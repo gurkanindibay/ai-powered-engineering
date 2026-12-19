@@ -10,6 +10,7 @@ import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.
 import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/professional_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/public_registration_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/reconciliation_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/statement_balance_repository.dart';
@@ -34,6 +35,7 @@ class RepositoryRegistry {
   static ManagementTermRepository Function()? _managementTerms;
   static AccountantRepository Function()? _accountant;
   static ProfessionalRepository Function()? _professionals;
+  static PublicRegistrationRepository Function()? _publicRegistration;
   static Future<void> Function()? _sessionRefresh;
 
   static void register({
@@ -51,6 +53,7 @@ class RepositoryRegistry {
     ManagementTermRepository Function()? managementTerms,
     AccountantRepository Function()? accountant,
     ProfessionalRepository Function()? professionals,
+    PublicRegistrationRepository Function()? publicRegistration,
   }) {
     _person = person;
     _personDirectory = personDirectory;
@@ -66,6 +69,7 @@ class RepositoryRegistry {
     _managementTerms = managementTerms;
     _accountant = accountant;
     _professionals = professionals;
+    _publicRegistration = publicRegistration;
   }
 
   @visibleForTesting
@@ -84,6 +88,7 @@ class RepositoryRegistry {
     _managementTerms = null;
     _accountant = null;
     _professionals = null;
+    _publicRegistration = null;
     _sessionRefresh = null;
   }
 
@@ -124,6 +129,9 @@ class RepositoryRegistry {
 
   static ProfessionalRepository professionals() =>
       _require(_professionals, 'ProfessionalRepository')();
+
+  static PublicRegistrationRepository publicRegistration() =>
+      _require(_publicRegistration, 'PublicRegistrationRepository')();
 
   static FiscalYearRepository fiscalYears() =>
       _require(_fiscalYears, 'FiscalYearRepository')();

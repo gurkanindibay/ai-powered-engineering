@@ -1,0 +1,226 @@
+import 'package:flutter/foundation.dart';
+import 'package:sitepulse/l10n/app_strings.dart';
+import 'package:sitepulse_data/logging/app_logger.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
+import 'package:sitepulse_domain/domain/models/household_relationship.dart';
+import 'package:sitepulse_domain/domain/models/public_registration_models.dart';
+import 'package:sitepulse_domain/domain/repositories/public_registration_repository.dart';
+
+/// Current lifecycle stage of the public self-registration flow.
+enum PublicRegistrationStage {
+  form,
+  submittedPending,
+  completedUnitResident,
+  invalidToken,
+}
+
+/// ViewModel driving public site and unit-scoped resident self-registration.
+class PublicRegistrationViewModel extends ChangeNotifier {
+  PublicRegistrationViewModel({
+    required this.target,
+    required PublicRegistrationRepository repository,
+  }) : _repository = repository {
+    _relationship = HouseholdRelationship.fromValue(target.relationship).code;
+    if (!target.hasValidLinkStructure) {
+      _stage = PublicRegistrationStage.invalidToken;
+      _errorMessage =
+          'Davet bağlantısı eksik veya hatalı. Site yöneticinizden ya da ev sahibinizden yeni bir davet bağlantısı isteyin.';
+    } else {
+      _stage = PublicRegistrationStage.form;
+    }
+  }
+
+  final PublicRegistrationRouteTarget target;
+  final PublicRegistrationRepository _repository;
+
+  late PublicRegistrationStage _stage;
+  PublicRegistrationStage get stage => _stage;
+
+  bool _isSubmitting = false;
+  bool get isSubmitting => _isSubmitting;
+
+  String? _errorMessage;
+  String? get errorMessage => _errorMessage;
+
+  RegistrationOccupancyRole _occupancyRole = RegistrationOccupancyRole.owner;
+  RegistrationOccupancyRole get occupancyRole => _occupancyRole;
+
+  late String _relationship;
+  String get relationship => _relationship;
+
+  PendingSelfRegistrationResult? _pendingResult;
+  PendingSelfRegistrationResult? get pendingResult => _pendingResult;
+
+  UnitResidentRegistrationResult? _unitResult;
+  UnitResidentRegistrationResult? get unitResult => _unitResult;
+
+  bool get canRetryWithAnotherToken => target.hasValidLinkStructure;
+
+  void setOccupancyRole(RegistrationOccupancyRole role) {
+    if (_occupancyRole == role) return;
+    _occupancyRole = role;
+    notifyListeners();
+  }
+
+  void setRelationship(String code) {
+    final normalized = HouseholdRelationship.fromValue(code).code;
+    if (_relationship == normalized) return;
+    _relationship = normalized;
+    notifyListeners();
+  }
+
+  void clearError() {
+    if (_errorMessage == null) return;
+    _errorMessage = null;
+    notifyListeners();
+  }
+
+  void retryWithAnotherToken() {
+    if (!canRetryWithAnotherToken) return;
+    _stage = PublicRegistrationStage.form;
+    _errorMessage = null;
+    notifyListeners();
+  }
+
+  Future<bool> submitSiteRegistration({
+    required String token,
+    required String block,
+    required int unitNo,
+    required int floor,
+    required String fullName,
+    required String email,
+    required String phone,
+  }) async {
+    if (_isSubmitting) return false;
+    _isSubmitting = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final result = await _repository.submitSiteRegistration(
+        SiteSelfRegistrationRequest(
+          siteSlug: target.siteSlug,
+          token: token.trim(),
+          block: block.trim(),
+          unitNo: unitNo,
+          floor: floor,
+          fullName: fullName.trim(),
+          email: email.trim(),
+          phone: phone.trim(),
+          isResident: _occupancyRole.isResident,
+        ),
+      );
+      _pendingResult = result;
+      _stage = PublicRegistrationStage.submittedPending;
+      _isSubmitting = false;
+      notifyListeners();
+      return true;
+    } on AppException catch (error) {
+      _handleAppException(error);
+      return false;
+    } catch (error, stack) {
+      AppLogger.warn(
+        'Public site registration submission failed',
+        tag: 'PublicRegistration',
+        error: error,
+        stackTrace: stack,
+      );
+      _isSubmitting = false;
+      _errorMessage =
+          'Sunucuya ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> submitUnitRegistration({
+    required String token,
+    required String fullName,
+    required String email,
+    String? phone,
+  }) async {
+    if (_isSubmitting) return false;
+    _isSubmitting = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    final trimmedPhone = phone?.trim() ?? '';
+    try {
+      final result = await _repository.registerUnitResident(
+        UnitResidentRegistrationRequest(
+          token: token.trim(),
+          fullName: fullName.trim(),
+          email: email.trim(),
+          phone: trimmedPhone.isEmpty ? null : trimmedPhone,
+          relationship: _relationship,
+        ),
+      );
+      _unitResult = result;
+      _stage = PublicRegistrationStage.completedUnitResident;
+      _isSubmitting = false;
+      notifyListeners();
+      return true;
+    } on AppException catch (error) {
+      _handleAppException(error);
+      return false;
+    } catch (error, stack) {
+      AppLogger.warn(
+        'Public unit resident registration failed',
+        tag: 'PublicRegistration',
+        error: error,
+        stackTrace: stack,
+      );
+      _isSubmitting = false;
+      _errorMessage =
+          'Sunucuya ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  void _handleAppException(AppException error) {
+    _isSubmitting = false;
+    if (error is ApiException) {
+      if (_isInvalidOrExpiredTokenError(error)) {
+        _stage = PublicRegistrationStage.invalidToken;
+        _errorMessage = target.isUnitInvite
+            ? 'Bu daire davet bağlantısı geçersiz, kullanılmış veya süresi dolmuş. Ev sahibinizden yeni bir davet bağlantısı isteyin.'
+            : 'Bu davet bağlantısı geçersiz, kullanılmış veya süresi dolmuş. Site yöneticinizden yeni bir davet bağlantısı isteyin.';
+        notifyListeners();
+        return;
+      }
+      if (error.isConflict) {
+        _errorMessage =
+            'Bu e-posta adresi ile zaten kayıtlı bir hesap bulunuyor. Giriş ekranından oturum açabilirsiniz.';
+        notifyListeners();
+        return;
+      }
+      final fallback = error.message.trim().isNotEmpty
+          ? error.message.trim()
+          : 'Kayıt gönderilemedi. Bilgilerinizi kontrol edip tekrar deneyin.';
+      _errorMessage = AppStrings.localizedErrorMessage(
+        error.code,
+        fallback: fallback,
+      );
+      notifyListeners();
+      return;
+    }
+    _errorMessage = error.message;
+    notifyListeners();
+  }
+
+  static bool _isInvalidOrExpiredTokenError(ApiException error) {
+    if (error.statusCode == 410) return true;
+    if (error.isNotFound && error.message.toLowerCase().contains('unit')) {
+      return true;
+    }
+    final normalized = error.message.toLowerCase();
+    return normalized.contains('invitation token') ||
+        normalized.contains('invalid or has expired') ||
+        normalized.contains('already been used') ||
+        normalized.contains('has expired') ||
+        normalized.contains('token is invalid') ||
+        normalized.contains('süresi dolmuş') ||
+        normalized.contains('geçersiz');
+  }
+}

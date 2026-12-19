@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:sitepulse_domain/domain/repositories/public_registration_repository.dart';
 
 import '../auth/account_link_screen.dart';
 import '../auth/dev_quick_login.dart';
@@ -6,6 +7,7 @@ import '../auth/force_password_change_screen.dart';
 import '../auth/login_screen.dart';
 import '../dashboard/dashboard_controller.dart';
 import '../dashboard/dashboard_screen.dart';
+import '../features/registration/views/public_registration_screen.dart';
 import 'app_routes.dart';
 
 /// Parses browser URLs into [Uri]s and back (no transformation needed).
@@ -33,6 +35,7 @@ class AppRouteParser extends RouteInformationParser<Uri> {
 class AppRouterDelegate extends RouterDelegate<Uri>
     with ChangeNotifier, PopNavigatorRouterDelegateMixin<Uri> {
   final DashboardController controller;
+  final PublicRegistrationRepository? publicRegistrationRepository;
 
   @override
   final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
@@ -43,13 +46,18 @@ class AppRouterDelegate extends RouterDelegate<Uri>
   /// An activation or email-confirmation link being handled; shown above everything else.
   Uri? _accountLink;
 
+  /// A public `/join/...` invitation link being handled without requiring login.
+  Uri? _publicRegistrationUri;
+
   // Page identity for the Navigator, not an automation target. testid-lint: ignore
   static const _accountLinkPageKey = ValueKey('account-link');
+  // Page identity for the Navigator, not an automation target. testid-lint: ignore
+  static const _publicRegistrationPageKey = ValueKey('public-registration');
   bool _wasAuthenticated;
   bool _wasPasswordChangeRequired;
   Object? _sessionIdentity;
 
-  AppRouterDelegate(this.controller)
+  AppRouterDelegate(this.controller, {this.publicRegistrationRepository})
     : _wasAuthenticated = controller.isAuthenticated,
       _wasPasswordChangeRequired = controller.requiresPasswordChange,
       _sessionIdentity = controller.isAuthenticated
@@ -72,6 +80,7 @@ class AppRouterDelegate extends RouterDelegate<Uri>
     final previousIdentity = _sessionIdentity;
     final previousTab = _tab;
     final previousAccountLink = _accountLink;
+    final previousPublicRegistration = _publicRegistrationUri;
 
     final authenticated = controller.isAuthenticated;
     final mustChange = controller.requiresPasswordChange;
@@ -108,7 +117,8 @@ class AppRouterDelegate extends RouterDelegate<Uri>
         mustChange != previousMustChange ||
         nextIdentity != previousIdentity ||
         _tab != previousTab ||
-        _accountLink != previousAccountLink) {
+        _accountLink != previousAccountLink ||
+        _publicRegistrationUri != previousPublicRegistration) {
       notifyListeners();
     }
   }
@@ -121,6 +131,7 @@ class AppRouterDelegate extends RouterDelegate<Uri>
 
   @override
   Uri get currentConfiguration =>
+      _publicRegistrationUri ??
       _accountLink ??
       (controller.requiresPasswordChange
           ? Uri(path: AppRoutes.changePassword)
@@ -131,15 +142,29 @@ class AppRouterDelegate extends RouterDelegate<Uri>
     notifyListeners();
   }
 
+  void _closePublicRegistration() {
+    if (_publicRegistrationUri == null) return;
+    _publicRegistrationUri = null;
+    notifyListeners();
+  }
+
   @override
   Future<void> setNewRoutePath(Uri configuration) async {
+    if (AppRoutes.isPublicRegistrationUri(configuration)) {
+      _accountLink = null;
+      _publicRegistrationUri = configuration;
+      notifyListeners();
+      return;
+    }
     if (configuration.path == AppRoutes.activate ||
         configuration.path == AppRoutes.confirmEmail ||
         configuration.path == AppRoutes.resetPassword) {
+      _publicRegistrationUri = null;
       _accountLink = configuration;
       notifyListeners();
       return;
     }
+    _publicRegistrationUri = null;
     if (!controller.isAuthenticated) {
       final quickLoginTab = await DevQuickLoginGate.tryHandleQuickLogin(
         uri: configuration,
@@ -180,6 +205,9 @@ class AppRouterDelegate extends RouterDelegate<Uri>
   @override
   Widget build(BuildContext context) {
     final signedIn = controller.isAuthenticated;
+    final publicRegistrationTarget = _publicRegistrationUri == null
+        ? null
+        : AppRoutes.parsePublicRegistration(_publicRegistrationUri!);
     return Navigator(
       key: navigatorKey,
       pages: [
@@ -218,9 +246,19 @@ class AppRouterDelegate extends RouterDelegate<Uri>
               onDone: _closeAccountLink,
             ),
           ),
+        if (publicRegistrationTarget != null)
+          MaterialPage<void>(
+            key: _publicRegistrationPageKey,
+            child: PublicRegistrationScreen(
+              target: publicRegistrationTarget,
+              onDone: _closePublicRegistration,
+              repository: publicRegistrationRepository,
+            ),
+          ),
       ],
       onDidRemovePage: (page) {
         if (page.key == _accountLinkPageKey) _closeAccountLink();
+        if (page.key == _publicRegistrationPageKey) _closePublicRegistration();
       },
     );
   }
