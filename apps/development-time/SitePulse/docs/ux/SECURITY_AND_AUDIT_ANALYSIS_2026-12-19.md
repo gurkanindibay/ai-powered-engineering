@@ -66,7 +66,7 @@ Every list fetch and every "Load older events" click writes an `AUDIT_LOG_READ` 
 - Residents and owners see only this section, a lone password field with no explanation (the test confirms this layout: `flutter/test/session_security_test.dart:172-180`).
 
 ### F-5. Error handling hides the real cause (Medium)
-- `verifyStepUpPassword` returns `false` for **any** non-200 response (`auth_security_remote_datasource.dart:78`). Rate limiting (429), server errors (5xx) and an expired session (401) all show "Verification failed. Check your password", which sends the user to retype a password that may be correct.
+- `verifyStepUpPassword` returns `false` for **any** non-200 response (`flutter/packages/sitepulse_data/lib/data/datasources/auth_security_remote_datasource.dart:78`). Rate limiting (429), server errors (5xx) and an expired session (401) all show "Verification failed. Check your password", which sends the user to retype a password that may be correct.
 - An empty password is sent to the server. The sibling `StepUpPromptPage` checks for this first (`step_up_prompt.dart:68-71`).
 - `fetchAuditEvents` has **no timeout**, unlike the other calls in the same datasource (15 s). A request that hangs leaves the progress bar running forever.
 - After a failed load, `_events` is empty and `_busy` is false, so the screen shows **both** "Audit access is unavailable…" and "No events in your scope." (`security_center_page.dart:139`). The second line suggests the log is empty when it simply failed to load.
