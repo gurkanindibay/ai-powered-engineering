@@ -186,7 +186,10 @@ async fn audit_events_resolve_actor_name_inside_the_tenant_only() {
         .expect("site b")
         .get(0);
     let manager_a: i64 = client
-        .query_one("SELECT id FROM users WHERE site_id = $1", &[&site_a])
+        .query_one(
+            "SELECT id FROM users WHERE email = $1",
+            &[&format!("manager{site_a}@audit.test")],
+        )
         .await
         .expect("manager a")
         .get(0);
