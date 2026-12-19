@@ -52,6 +52,10 @@ class AppStrings {
   static const logout = 'Çıkış Yap';
   static const loading = 'Yükleniyor';
   static const offlineBanner = 'Çevrimdışısınız';
+  static const noBankAccountTitle = 'Banka Hesabı Tanımlanmadı';
+  static const noBankAccountMessage =
+      'Bu site için henüz aktif bir banka hesabı tanımlanmamış. Ekstre yüklemek ve sanal IBAN ile eşleştirme yapmak için bir banka hesabı ekleyin.';
+  static const addBankAccount = 'Banka Hesabı Ekle';
 
   // Shared metric and resident-summary labels (used by several screens).
   static const totalUnits = 'Toplam Daire';

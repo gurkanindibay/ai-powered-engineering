@@ -78,14 +78,13 @@ class ReconciliationAccountSection extends StatelessWidget {
             if (activeAccount == null) {
               return SpGuidanceCard(
                 icon: Icons.account_balance_outlined,
-                title: 'Banka Hesabı Tanımlanmadı',
-                message:
-                    'Bu site için henüz aktif bir banka hesabı tanımlanmamış. Ekstre yüklemek ve sanal IBAN ile eşleştirme yapmak için bir banka hesabı ekleyin.',
+                title: AppStrings.noBankAccountTitle,
+                message: AppStrings.noBankAccountMessage,
                 tone: SpTone.info,
                 tonedBorder: true,
                 action: SpTonalButton(
                   id: 'reconciliation_add_bank_account_btn',
-                  label: 'Banka Hesabı Ekle',
+                  label: AppStrings.addBankAccount,
                   icon: Icons.add,
                   tone: SpTone.info,
                   onPressed: () => _showChangeBankAccountDialog(context),
@@ -290,19 +289,13 @@ class ReconciliationAccountSection extends StatelessWidget {
   void _showChangeBankAccountDialog(BuildContext context) {
     final isDark = AppColors.isDark(context);
     final currentAccount = controller.siteBankAccount;
-    final isTest = controller.isTestMode;
     SupportedBank selectedBank =
         currentAccount?.supportedBank ?? SupportedBank.kuveytTurk;
     final ibanController = TextEditingController(
-      text:
-          currentAccount?.iban ?? (isTest ? 'TR190020500009863791600001' : ''),
+      text: currentAccount?.iban ?? '',
     );
     final holderController = TextEditingController(
-      text:
-          currentAccount?.accountHolder ??
-          (controller.siteName.isNotEmpty
-              ? '${controller.siteName} Yönetimi'
-              : ''),
+      text: currentAccount?.accountHolder ?? '',
     );
     String? dialogError;
 

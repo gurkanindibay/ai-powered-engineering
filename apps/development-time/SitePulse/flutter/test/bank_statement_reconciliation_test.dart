@@ -480,31 +480,40 @@ void main() {
     });
 
     testWidgets('ReconciliationAccountSection shows empty state and add action when no bank account is configured', (tester) async {
-      final emptyController = DashboardController(startAuthenticated: true, isTestMode: false);
-      expect(emptyController.siteBankAccount, isNull);
+      for (final isTestMode in [false, true]) {
+        final emptyController = DashboardController(
+          startAuthenticated: true,
+          isTestMode: isTestMode,
+        );
+        expect(emptyController.siteBankAccount, isNull);
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: ReconciliationAccountSection(controller: emptyController),
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: ReconciliationAccountSection(controller: emptyController),
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('Banka Hesabı Tanımlanmadı'), findsOneWidget);
-      expect(find.text('Banka Hesabı Ekle'), findsOneWidget);
-      expect(find.textContaining('Format:'), findsNothing);
-      expect(find.textContaining('IBAN:'), findsNothing);
-      expect(find.textContaining('Yönetimi'), findsNothing);
-      expect(find.text('Değiştir'), findsNothing);
+        expect(find.text('Banka Hesabı Tanımlanmadı'), findsOneWidget);
+        expect(find.text('Banka Hesabı Ekle'), findsOneWidget);
+        expect(find.textContaining('Format:'), findsNothing);
+        expect(find.textContaining('IBAN:'), findsNothing);
+        expect(find.textContaining('Yönetimi'), findsNothing);
+        expect(find.text('Değiştir'), findsNothing);
 
-      await tester.tap(find.byKey(const Key('reconciliation_add_bank_account_btn')));
-      await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('reconciliation_add_bank_account_btn')));
+        await tester.pumpAndSettle();
 
-      expect(find.text('Site Banka Hesabı Tanımla'), findsOneWidget);
+        expect(find.text('Site Banka Hesabı Tanımla'), findsOneWidget);
+        expect(find.text('TR190020500009863791600001'), findsNothing);
+
+        await tester.tap(find.text('Vazgeç'));
+        await tester.pumpAndSettle();
+      }
     });
 
     test('CSV Referans column is used as transactionId and missing references get stable non-colliding IDs', () {
