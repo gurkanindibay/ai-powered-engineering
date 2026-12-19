@@ -8,6 +8,7 @@ use sitepulse_backend::domain::TrIban;
 use sitepulse_backend::models::*;
 use sitepulse_backend::services::accounting_service::AccountingService;
 use sitepulse_backend::services::analytics_service::AnalyticsService;
+use sitepulse_backend::services::announcement_service::AnnouncementService;
 use sitepulse_backend::services::assembly_service::AssemblyService;
 use sitepulse_backend::services::autopay_service::AutopayService;
 use sitepulse_backend::services::bank_matching_service::BankMatchingService;
@@ -831,6 +832,103 @@ async fn when_a_site_announcement_is_published_then_residents_can_read_it() {
     assert_eq!(resident_notices.len(), 1);
     assert_eq!(resident_notices[0].subject, "Planlı Su Kesintisi");
     assert_eq!(resident_notices[0].body, "Salı 10:00-14:00");
+}
+
+#[tokio::test]
+async fn when_no_announcement_exists_then_the_site_list_is_empty_and_not_fabricated() {
+    let state = fixture().await;
+    let list = AnnouncementService::new(&state)
+        .site_announcements(SITE)
+        .await;
+    assert_eq!(list.count, 0);
+    assert!(list.items.is_empty());
+}
+
+#[tokio::test]
+async fn when_announcements_are_published_then_the_list_is_tenant_scoped_and_newest_first() {
+    let state = fixture().await;
+    let service = NotificationService::new(&state);
+    for title in ["Birinci", "İkinci"] {
+        service
+            .broadcast(&manager(), "NOTICE_BOARD", "ANNOUNCEMENT", title, "Gövde")
+            .await
+            .unwrap();
+    }
+    // A debt notice is not an announcement and must not be listed.
+    service
+        .broadcast(&manager(), "NOTICE_BOARD", "SYSTEM", "Sistem", "Gövde")
+        .await
+        .unwrap();
+
+    let list = AnnouncementService::new(&state)
+        .site_announcements(SITE)
+        .await;
+    assert_eq!(list.count, 2);
+    assert_eq!(list.items[0].title, "İkinci");
+    assert_eq!(list.items[1].title, "Birinci");
+    // Another tenant sees none of them.
+    assert_eq!(
+        AnnouncementService::new(&state)
+            .site_announcements("site-other")
+            .await
+            .count,
+        0
+    );
+}
+
+#[tokio::test]
+async fn when_a_resident_files_an_issue_report_then_it_is_stored_with_a_reference_and_listed() {
+    let state = fixture().await;
+    let svc = ResidentRequestService::new(&state);
+    assert!(matches!(
+        svc.create_issue_report(
+            &owner(),
+            "d-14",
+            CreateIssueReportRequest {
+                category: "Asansör".into(),
+                description: "abc".into(),
+            },
+        )
+        .await,
+        Err(FinanceError::Invalid(_))
+    ));
+    let receipt = svc
+        .create_issue_report(
+            &owner(),
+            "d-14",
+            CreateIssueReportRequest {
+                category: "Asansör".into(),
+                description: "  Asansör 3. katta takılıyor  ".into(),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(receipt.reference, format!("TLP-{}", receipt.report.id));
+    assert_ne!(receipt.reference, "TLP-842");
+    assert_eq!(receipt.report.status, "OPEN");
+    assert_eq!(receipt.report.description, "Asansör 3. katta takılıyor");
+    assert_eq!(receipt.report.reported_by, owner().actor());
+
+    // The unit sees it; the manager sees it in the site queue; another unit does not.
+    assert_eq!(svc.issue_reports(&owner(), Some("d-14")).await.len(), 1);
+    assert_eq!(svc.issue_reports(&manager(), None).await.len(), 1);
+    assert!(svc.issue_reports(&tenant(), Some("d-15")).await.is_empty());
+}
+
+#[tokio::test]
+async fn when_an_issue_report_targets_an_unknown_unit_then_it_is_refused() {
+    let state = fixture().await;
+    let result = ResidentRequestService::new(&state)
+        .create_issue_report(
+            &owner(),
+            "no-such-unit",
+            CreateIssueReportRequest {
+                category: "Diğer".into(),
+                description: "Bir sorun var".into(),
+            },
+        )
+        .await;
+    assert!(matches!(result, Err(FinanceError::NotFound(_))));
 }
 
 // ---------------------------------------------------------------------------

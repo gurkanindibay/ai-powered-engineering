@@ -118,8 +118,9 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
         isOwner: isOwner,
         onReceiptsTap: () => showReceiptsDialog(context, controller),
         onInviteTap: controller.generateUnitInviteLink,
-        onRequestsTap: () => showIssueReportDialog(context),
+        onRequestsTap: () => showIssueReportDialog(context, controller),
         onAnnouncementsTap: () => showAnnouncementsDialog(context, controller),
+        announcementCount: controller.announcementCount,
       ),
       // Tells automation the values above will not change any more. It is a
       // node of its own: Flutter does not repaint the DOM when only an identifier changes.

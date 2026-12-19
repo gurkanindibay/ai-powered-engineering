@@ -42,6 +42,7 @@ pub mod unit_store;
 // SPEC-009 (payments phase 3).
 pub mod accounting_service;
 pub mod analytics_service;
+pub mod announcement_service;
 pub mod assembly_budget_service;
 pub mod assembly_schedule_service;
 pub mod assembly_service;

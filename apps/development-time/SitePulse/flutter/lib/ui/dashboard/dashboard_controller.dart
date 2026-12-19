@@ -18,6 +18,7 @@ import 'package:sitepulse_domain/domain/repositories/reconciliation_repository.d
 import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 import '../features/capital_projects/view_models/capital_projects_controller.dart';
+import 'package:sitepulse/community_api.dart';
 import '../features/payments/view_models/payments_controller.dart';
 import '../features/auth/view_models/auth_session_store.dart';
 import '../features/reconciliation/view_models/reconciliation_controller.dart';
@@ -462,6 +463,12 @@ class DashboardController extends ChangeNotifier {
   String _announcementContent = 'Yönetim bir duyuru paylaştığında burada görüntülenecek.';
   String get announcementTitle => _announcementTitle;
   String get announcementContent => _announcementContent;
+
+  /// Real site announcements (newest first) loaded from the server.
+  List<SiteAnnouncement> _announcements = const [];
+  List<SiteAnnouncement> get announcements => _announcements;
+  int _announcementCount = 0;
+  int get announcementCount => _announcementCount;
 
   // Manager state
   ComplexCollectionSummary _collectionSummary = ComplexCollectionSummary();
@@ -1500,6 +1507,7 @@ class DashboardController extends ChangeNotifier {
     }
     _announcementTitle = s.announcementTitle ?? _announcementTitle;
     _announcementContent = s.announcementContent ?? _announcementContent;
+    _announcementCount = s.announcementCount;
     if (updateUnit) _activeUnit = s.applyToUnit(_activeUnit);
     if (updateUnit &&
         (_userSession.role == UserRole.homeOwner || isHomeResident) &&

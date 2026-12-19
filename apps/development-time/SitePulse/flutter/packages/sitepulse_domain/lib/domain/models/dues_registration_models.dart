@@ -71,6 +71,30 @@ class UnitResidentMember {
   }
 }
 
+/// One site announcement as the server returns it for residents.
+class SiteAnnouncement {
+  final String id;
+  final String title;
+  final String body;
+  final DateTime? createdAt;
+
+  const SiteAnnouncement({
+    required this.id,
+    required this.title,
+    required this.body,
+    this.createdAt,
+  });
+
+  factory SiteAnnouncement.fromJson(Map<String, dynamic> json) =>
+      SiteAnnouncement(
+        id: json['id']?.toString() ?? '',
+        title: json['title']?.toString() ?? '',
+        body: json['body']?.toString() ?? '',
+        createdAt: DateTime.tryParse(json['created_at']?.toString() ?? '')
+            ?.toLocal(),
+      );
+}
+
 class UnitInviteInfo {
   final String inviteUrl;
   final String token;
