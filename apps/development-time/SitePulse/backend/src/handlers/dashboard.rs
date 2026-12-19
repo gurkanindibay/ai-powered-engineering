@@ -445,6 +445,13 @@ pub async fn get_site_overview(
     if let Err(denied) = scope.pin_opt(&mut query.site_id) {
         return denied.json().into_response();
     }
+    let own_site_only = || -> Vec<String> {
+        scope
+            .own_site()
+            .filter(|s| !s.is_empty())
+            .map(|s| vec![s.to_string()])
+            .unwrap_or_default()
+    };
     let accessible_site_ids = if scope.is_platform() {
         None
     } else if let Some(axum::Extension(ref c)) = claims {
@@ -467,22 +474,16 @@ pub async fn get_site_overview(
                     Err(err) => return err.into_response(),
                 }
             }
-            Err(_) => Some(
-                scope
-                    .own_site()
-                    .filter(|s| !s.is_empty())
-                    .map(|s| vec![s.to_string()])
-                    .unwrap_or_default(),
-            ),
+            Err(err) => {
+                tracing::warn!(
+                    error = ?err,
+                    "Failed to load user for site switcher; falling back to scope site"
+                );
+                Some(own_site_only())
+            }
         }
     } else {
-        Some(
-            scope
-                .own_site()
-                .filter(|s| !s.is_empty())
-                .map(|s| vec![s.to_string()])
-                .unwrap_or_default(),
-        )
+        Some(own_site_only())
     };
     // Read-only: no advance offset (that used to settle every tenant's dues on
     // each overview load, under the global write lock).
