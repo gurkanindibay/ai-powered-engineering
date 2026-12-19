@@ -134,6 +134,8 @@ class ConsoleQueryMixin:
         t3_instances: list[dict[str, Any]] = []
         seen_t3: set[tuple[str, str]] = set()
         for target in registry.get("targets", []):
+            if isinstance(target, dict) and target.get("review_only", False):
+                continue
             if target.get("transport") != "t3":
                 continue
             prov_id = str(target.get("provider", ""))

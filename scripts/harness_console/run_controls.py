@@ -162,6 +162,8 @@ class RunControlsMixin:
         health = self.provider_health().get("providers", {})
         destinations: dict[str, dict[str, Any]] = {}
         for target in registry.get("targets", []):
+            if isinstance(target, dict) and target.get("review_only", False):
+                continue
             if not isinstance(target, dict) or not target.get("provider"):
                 continue
             name = str(target["provider"])

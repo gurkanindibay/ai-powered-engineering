@@ -63,6 +63,8 @@ def _resolve_canonical_provider(target_name: str, registry: dict[str, Any] | Non
         return "copilot"
     if isinstance(registry, dict):
         for target in registry.get("targets", []):
+            if isinstance(target, dict) and target.get("review_only", False):
+                continue
             if not isinstance(target, dict):
                 continue
             if (
@@ -360,6 +362,8 @@ class ConsoleService(CockpitOverviewMixin, RunControlsMixin, ConsoleQueryMixin):
         model = DEFAULT_PROBE_MODELS.get(pool)
         if probe_name is None or model is None:
             for target in registry.get("targets", []):
+                if isinstance(target, dict) and target.get("review_only", False):
+                    continue
                 if not isinstance(target, dict) or routing.canonical_provider(target) != pool:
                     continue
                 candidate = str(target.get("provider", "")).lower()
