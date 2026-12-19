@@ -5,10 +5,11 @@ This is an independent remediation task against the existing application, not a 
 
 ## Decisions
 Owners can read/pay/invite/manage their own household; residents can read/pay only.
-Site managers operate only inside their active site; platform administrators have platform rights only.
+Site managers operate only inside their active site; auditors review books read-only with large-expense approval; accountants operate across assigned sites; platform administrators have platform rights only.
 Resource scope failures use scoped 404; missing permissions use 403. Keep bearer credentials in memory for web/mobile for now.
-Require a recent password verification for sensitive operations. Support access requires a different platform administrator's approval and expires.
-Access credentials expire after 10 minutes. Sessions are persistent with rotating 7-day refresh credentials and immediate revocation.
+Require a recent password verification (step-up) for sensitive operations. Support access requires a different platform administrator's approval and expires.
+Access credentials expire after 10 minutes. Sessions are persistent with rotating 7-day refresh credentials (delivered via refresh cookie / token rotation) and immediate revocation. Users with multiple assigned sites or unit profiles switch contexts via `/api/v1/auth/sites`, `/switch-site`, `/profiles`, and `/switch-profile`.
+Self-service account activation, password recovery, and email-change confirmation use single-use SHA-256 token digests (`account_activations`, `V21`, `V92`), and login email changes invalidate active sessions and open password-reset links.
 Retain audit evidence indefinitely until an approved retention policy exists. No external immutable storage or BFF is provisioned by this task.
 
 ## Acceptance

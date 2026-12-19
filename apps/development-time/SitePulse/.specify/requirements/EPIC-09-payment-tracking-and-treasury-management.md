@@ -3,7 +3,7 @@
 > **Epic ID:** EPIC-09  
 > **Module:** `backend-rust`, `flutter-ui`, `flutter-domain`, `postgres-db`  
 > **Bounded Context:** `Treasury & Billing Context` (Integrated with `Property & Occupancy Registry Context`)  
-> **Status:** SPECIFIED / IN PROGRESS (7 / 7 Stories Specified)  
+> **Status:** SPECIFIED / IN PROGRESS (12 / 12 Stories Specified)  
 > **Target Audience:** `SITE_MANAGER`, `HOME_OWNER`, `HOME_RESIDENT`, `AUDITOR`, `ACCOUNTANT`, `SAAS_ADMIN` (debtor types: `OWNER`, `TENANT`)  
 > **Governing Standards:** Kat Mülkiyeti Kanunu (634 Sayılı KMK Madde 20 & 22), Türk Borçlar Kanunu (TBK Madde 83 & 314), GAAP Dual-Ledger Accounting, TCMB FAST / Açık Bankacılık Standartları  
 > **Invariants:** Strict decimal precision (`NUMERIC(15, 2)` / `rust_decimal::Decimal`), English-only code identifiers, zero floating-point arithmetic, immutable collection ledger.
@@ -273,6 +273,7 @@ Executable scenarios: [`STORY-09-04-payment-receipts.feature`](../features/EPIC-
   3. Freezes historical receivables without deleting them.
   4. Automatically shifts future recurring operational dues liabilities to Property Owner while unit is `VACANT`.
   5. Joint owner liability for tenant operational dues under KMK Art. 22 is tracked automatically via `dues_liability_joint_owners` (`V47__tenant_joint_liability_owners.sql`) and surfaced on the resident statement (`backend/src/services/resident_statement.rs`) without requiring a manual guarantor transfer on move-out.
+  6. **Four-Eyes Advance Exit Settlements (`V39`):** Any remaining advance balance of a departing resident is disposed only via an explicit, four-eyes `advance_exit_settlements` request (`PAYOUT` recorded in `advance_exit_disbursements`, or `TRANSFER` to the other debtor role) via `POST /api/v1/site-admin/units/{unit_id}/advance-exit-settlements`, `GET /api/v1/site-admin/advance-exit-settlements`, and `POST /api/v1/site-admin/advance-exit-settlements/{id}/decide`. Exit settlements are blocked while the departing debtor still holds unpaid frozen exit dues.
 - **Acceptance Criteria (Gherkin):**
   ```gherkin
   Scenario: Move-out freezes tenant balance and shifts recurring accrual to owner
@@ -316,6 +317,7 @@ Executable scenarios: [`STORY-09-06-tenant-pays-capital-on-behalf.feature`](../f
   2. **New Owner Assignment:** The new owner is bound to `units.owner_person_id` starting from the deed transfer date.
   3. **Tenancy Preservation:** If an active tenant resides in the unit, their lease, deposit notes, and operational dues schedule continue seamlessly without interruption.
   4. **Subsequent Assessments:** All future capital levies and any vacant-period operational dues are automatically debited to the New Owner.
+  5. **Person-Scoped Advance Holds (`V52`):** Any remaining seller advance at title transfer moves out of the unit's role bucket into `person_advance_holds` (mirrored in `advance_ledger_entries.person_id` with `TITLE_TRANSFER_HOLD` / `TITLE_TRANSFER_DEBIT`) so the buyer starts with zero advance and the seller's funds stay held until an approved `V39` exit payout or transfer.
 - **Acceptance Criteria (Gherkin):**
   ```gherkin
   Scenario: Property ownership transfer freezes old owner balance and binds new owner
@@ -328,6 +330,91 @@ Executable scenarios: [`STORY-09-06-tenant-pays-capital-on-behalf.feature`](../f
   ```
 
 Executable scenarios: [`STORY-09-07-change-of-ownership.feature`](../features/EPIC-09/STORY-09-07-change-of-ownership.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
+
+---
+
+### STORY-09-08: Per-Unit Monthly Tariff Override & Bulk Tariff Correction
+- **Epic Ref:** `EPIC-09` | **Migrations:** `V51__unit_monthly_tariff_override.sql`
+- **Description:** Support explicit per-unit monthly dues overrides (`units.monthly_tariff_override`, `NUMERIC(15, 2) > 0`) with deterministic accrual precedence (`operating-budget share > unit override > house-type tariff`), and provide a four-eyes bulk tariff correction workflow (`POST /api/v1/billing-periods/{id}/bulk-tariff-correction` via `bulk_tariff_correction_service.rs`) to adjust mis-accrued open liabilities across a billing period. Paid liabilities cannot be edited in place and direct staff to payment reversal or supplementary charges.
+- **Acceptance Criteria (Gherkin):**
+  ```gherkin
+  Scenario: Accrual respects per-unit monthly tariff override over house-type tariff
+    Given a unit without an operating-budget share override and with units.monthly_tariff_override set
+    When monthly operational dues are accrued for the billing period
+    Then the accrual uses the unit's monthly_tariff_override instead of the house-type tariff
+  ```
+
+Executable scenarios: [`STORY-09-08-tariff-override-and-bulk-correction.feature`](../features/EPIC-09/STORY-09-08-tariff-override-and-bulk-correction.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
+
+---
+
+### STORY-09-09: Payment Reversals, Reassignments, Edit Validation & Value Date
+- **Epic Ref:** `EPIC-09` | **Migrations:** `V16__payment_ledger_integrity.sql`, `V17__payment_ledger_hardening.sql`, `V18__payments_phase2.sql`, `V71__payment_value_date.sql`
+- **Description:** Preserve an immutable collection ledger by disallowing destructive in-place payment edits and providing audited remediation workflows in `handlers/payments.rs`:
+  1. **Payment Reversal (`POST /api/v1/payments/reverse`):** Requires step-up (`PaymentReverse`), reverses settlement allocations, and stamps an offsetting reversal record.
+  2. **Four-Eyes Payment Reassignment (`POST /api/v1/payments/reassignments`, `POST /api/v1/payments/reassignments/{id}/decide`, `GET /api/v1/payments/reassignments`):** Moves a misattributed payment to the correct unit/debtor after approval by a second authorized user.
+  3. **Receipt Edit Validation (`POST /api/v1/payments/receipts/{id}/validate-edit`):** Evaluates whether a proposed receipt change is permissible or requires reversal/reassignment.
+  4. **Value Date (`V71`):** Stores `value_date` (`valör tarihi`) on `payment_receipts` and `payment_entries` so late-fee and backdated settlement calculations use the bank value date.
+- **Acceptance Criteria (Gherkin):**
+  ```gherkin
+  Scenario: Site Manager requests four-eyes payment reassignment with value date preserved
+    Given a settled payment receipt recorded with value_date on the wrong unit
+    When an authorized user submits POST /api/v1/payments/reassignments and a second approver decides it
+    Then the original allocations are reversed and re-applied to the target unit preserving value_date
+  ```
+
+Executable scenarios: [`STORY-09-09-payment-reversals-and-reassignments.feature`](../features/EPIC-09/STORY-09-09-payment-reversals-and-reassignments.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
+
+---
+
+### STORY-09-10: Reconciliation Queue Manual Assign & Reject
+- **Epic Ref:** `EPIC-09` | **Cross-Ref:** `EPIC-11` (`STORY-11-09`) | **Migrations:** `V49__reconciliation_match_assignments.sql`, `V88__bank_reconciliation_run_account.sql`
+- **Description:** Enable Site Managers to manually triage unmatched bank statement lines in the reconciliation queue (`handlers/reconciliation/match_actions.rs`):
+  1. **Assign (`POST /api/v1/bank/statements/reconciliation-queue/{match_id}/assign`):** Stores `assigned_unit_id` and `assigned_debtor_role` (`OWNER` or `TENANT`) separately from machine-matched `matched_unit_id` (`V49`), enforced by `TenantScope` so unbound or cross-site items cannot be assigned.
+  2. **Reject (`POST /api/v1/bank/statements/reconciliation-queue/{match_id}/reject`):** Marks non-dues or erroneous statement items as rejected within the caller's tenant boundary.
+  3. **Account-Scoped Reconciliation Runs (`V88`):** Links `bank_reconciliation_runs.site_bank_account_id` to `site_bank_accounts` for multi-account year-close verification.
+- **Acceptance Criteria (Gherkin):**
+  ```gherkin
+  Scenario: Site Manager assigns an unmatched reconciliation queue item to a unit and debtor role
+    Given an unmatched bank statement line in the site's reconciliation queue
+    When calling POST /api/v1/bank/statements/reconciliation-queue/{match_id}/assign with unit and debtor role
+    Then assigned_unit_id and assigned_debtor_role are stored apart from matched_unit_id for confirmation
+  ```
+
+Executable scenarios: [`STORY-09-10-reconciliation-queue-assign-reject.feature`](../features/EPIC-09/STORY-09-10-reconciliation-queue-assign-reject.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
+
+---
+
+### STORY-09-11: KMK Art. 22 Owner Joint-Liability Payment Settlement
+- **Epic Ref:** `EPIC-09` | **Cross-Ref:** `EPIC-08` (`STORY-08-14`), `EPIC-11` (`STORY-11-03`) | **Migrations:** `V47__tenant_joint_liability_owners.sql`
+- **Description:** Allow an authenticated `HOME_OWNER` to settle open tenant operational dues for which the owner is jointly liable under KMK Art. 22/1 (`dues_liability_joint_owners`) by flagging `pays_tenant_liability = true` on `payment_intents` (`card_payment_service.rs`). The payment routes to the `TENANT` operational ledger while recording `settles_tenant_joint_liability` and `OWNER` as the payer on the receipt without mixing owner and tenant ledgers.
+- **Acceptance Criteria (Gherkin):**
+  ```gherkin
+  Scenario: Owner pays jointly liable tenant operational dues via pays_tenant_liability
+    Given a unit with an active owner and unpaid tenant operational dues covered by dues_liability_joint_owners
+    When the owner initiates a payment intent with pays_tenant_liability = true
+    Then the payment settles the tenant operational dues and marks settles_tenant_joint_liability on the receipt
+  ```
+
+Executable scenarios: [`STORY-09-11-kmk22-joint-liability-payment.feature`](../features/EPIC-09/STORY-09-11-kmk22-joint-liability-payment.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
+
+---
+
+### STORY-09-12: Supplementary Charges, Effective Due Dates & Backdated Penalty Re-evaluation
+- **Epic Ref:** `EPIC-09` | **Migrations:** `V41__penalty_reevaluation_adjustments.sql`, `V45__effective_due_date.sql`, `V46__supplementary_charges.sql`
+- **Description:** Support accurate billing and late-fee accounting when charges are posted mid-period or payments are backdated:
+  1. **Supplementary Charges (`V46`):** When a backdated move-in or missed billing occurs for a closed period, `supplementary_charge_service.rs` posts a supplementary liability in the currently open period carrying `source_period` (`uq_unit_period_expense` and `uq_unit_period_key_expense` distinguish `COALESCE(source_period, '')`).
+  2. **Effective Due Date (`V45`):** `dues_liabilities.effective_due_date` (`>= due_date`) sets the start date for grace periods, KMK delay-penalty accrual, and aging without altering `due_date` FIFO and limitation ordering.
+  3. **Backdated Penalty Re-evaluation (`V41`):** Recording a payment with an earlier payment/value date triggers system-generated `PENALTY_REEVALUATION` (`source = 'PAYMENT_DATE'`) entries in `ledger_adjustments` to reverse excess late fees with a balanced GL entry rather than mutating history.
+- **Acceptance Criteria (Gherkin):**
+  ```gherkin
+  Scenario: Backdated payment re-evaluates KMK late fees via an audited ledger adjustment
+    Given an overdue liability with accrued KMK delay penalty
+    When a backdated payment is recorded with an earlier value date
+    Then a system-generated PENALTY_REEVALUATION adjustment (source PAYMENT_DATE) reverses excess penalty without mutating prior rows
+  ```
+
+Executable scenarios: [`STORY-09-12-supplementary-charges-and-effective-due-dates.feature`](../features/EPIC-09/STORY-09-12-supplementary-charges-and-effective-due-dates.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
 
 ---
 

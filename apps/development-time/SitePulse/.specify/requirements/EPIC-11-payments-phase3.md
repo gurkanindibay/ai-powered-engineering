@@ -30,6 +30,8 @@ SPEC-007 closed card checkout, the core işletme projesi and the resident statem
 | STORY-11-13 | management company | a portfolio summary and monthly e-Arşiv / e-Fatura fee invoices | I run many sites from one console (F-15) | `…management_company_invoices…` |
 | STORY-11-14 | manager | collection rate, on-time rate, DSO, channel shares, a forecast and at-risk units | I can see and act on collection trends (F-17) | `…analytics_are_computed…` |
 | STORY-11-15 | manager | a workspace listing every debtor by debt age with reminder, promise to pay, installment plan and legal handover | late payers are followed up without keeping periods open (#929) | `…collections_workspace…`, Flutter `the collections workspace lists debtors…` |
+| STORY-11-16 | manager | to grant an assigned accountant time-limited contact access for a specific collection case | external accountants can coordinate follow-up without exposing site-wide PII | `POST/DELETE /api/v1/collections/cases/{id}/accountant-contact-access` |
+| STORY-11-17 | owner / manager | a self-service card showing the unit's virtual IBAN, sender IBANs, payer names, and transfer description templates | bank transfers outside the virtual IBAN match reliably without manual intervention | `UnitMatchingCriteriaCard`, `/api/v1/residents/{unit_id}/matching-criteria*` |
 
 ## 2a. Story details and executable acceptance
 
@@ -93,6 +95,7 @@ Executable scenarios: [`STORY-11-08-collection-cases.feature`](../features/EPIC-
 - **As a:** manager  
 - **I want to:** payer hints (TCKN, phone, block/unit) and a daily bank reconciliation  
 - **So that:** transfers outside the virtual IBAN are matched (F-10)
+- **Notes (`V49`, `V88`):** Daily reconciliation runs optionally bind to `site_bank_account_id` (`V88`), and unmatched reconciliation queue lines can be manually assigned (`assigned_unit_id`, `assigned_debtor_role`) or rejected (`EPIC-09` `STORY-09-10`, `V49`).
 
 Executable scenarios: [`STORY-11-09-payer-hints-and-reconciliation.feature`](../features/EPIC-11/STORY-11-09-payer-hints-and-reconciliation.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
 
@@ -114,6 +117,7 @@ Executable scenarios: [`STORY-11-11-heating-cost-split.feature`](../features/EPI
 - **As a:** manager  
 - **I want to:** meetings, quorum, votes and a numbered decisions book  
 - **So that:** decisions approve budgets with evidence (F-14)
+- **UI & Cross-Reference:** Management term elections from the decisions book, current/outgoing manager & auditor visibility, and handover notices are rendered via `ManagementTermsPage` (`flutter/lib/ui/components/management/management_terms_page.dart`) and `HandoverNotice` (`flutter/lib/ui/components/management/handover_notice.dart`); see `EPIC-15` for the full management terms, adopted budget, and handover lifecycle (`V81`–`V85`).
 
 Executable scenarios: [`STORY-11-12-assembly-decisions-book.feature`](../features/EPIC-11/STORY-11-12-assembly-decisions-book.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
 
@@ -137,6 +141,20 @@ Executable scenarios: [`STORY-11-14-collection-analytics.feature`](../features/E
 - **So that:** late payers are followed up without keeping periods open (#929)
 
 Executable scenarios: [`STORY-11-15-collections-workspace.feature`](../features/EPIC-11/STORY-11-15-collections-workspace.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
+
+### STORY-11-16: Time-limited accountant contact access for collection cases
+- **As a:** manager  
+- **I want to:** grant and revoke time-limited, per-case contact data access for an assigned `ACCOUNTANT` (`POST /api/v1/collections/cases/{id}/accountant-contact-access`, `DELETE /api/v1/collections/cases/{id}/accountant-contact-access/{grant_id}`)  
+- **So that:** accountants can assist with specific collection cases with audited, bounded PII exposure without gaining blanket contact access (`handlers/accountant.rs`).
+
+Executable scenarios: [`STORY-11-16-accountant-contact-access.feature`](../features/EPIC-11/STORY-11-16-accountant-contact-access.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
+
+### STORY-11-17: Resident unit matching criteria self-service card (`UnitMatchingCriteriaCard`)
+- **As a:** home owner or site manager  
+- **I want to:** view and maintain the unit's virtual IBAN, registered sender IBANs, accepted payer names, and transfer description templates in `UnitMatchingCriteriaCard` (`flutter/lib/ui/components/unit_matching_criteria_card.dart`, backed by `GET /api/v1/residents/{unit_id}/matching-criteria`, `POST/DELETE .../ibans`, `PUT .../payer-names`)  
+- **So that:** bank transfers are matched automatically with minimal reconciliation queue fallbacks (`HOME_RESIDENT` remains read-only).
+
+Executable scenarios: [`STORY-11-17-unit-matching-criteria-card.feature`](../features/EPIC-11/STORY-11-17-unit-matching-criteria-card.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
 
 ## 3. Verification
 - Rust: `backend/tests/it/payments_phase3_tests.rs` (28 scenarios, via `--test it`), domain unit tests, `backend/tests/it/finance_store_pg_tests.rs` (opt-in PostgreSQL round trip of every record).

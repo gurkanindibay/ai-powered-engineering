@@ -93,7 +93,7 @@ Executable scenarios: [STORY-12-06-unit-action-person-inputs.feature](../feature
 ### STORY-12-07: Person card and cross-navigation
 - **Status:** IN PROGRESS
 - **Task Ref:** task-43 / GitHub issue #100
-- **Description:** Expand the person card with edit, login, unit links and role actions that start from the person; unit tabs link to the person card.
+- **Description:** Expand the person card (`person_profile_page.dart`) with edit, login, TCKN (`PUT /api/v1/site-admin/persons/{person_id}/national-id`), contact preferences (`PUT /api/v1/site-admin/persons/{person_id}/preferences`), pre-submit duplicate check (`POST /api/v1/site-admin/persons/duplicate-check`), activation resend (`POST /api/v1/site-admin/home-owners/{id}/resend-activation`, redeemed via `AccountLinkScreen` in `EPIC-06` `STORY-06-07`), unit links and role actions that start from the person; unit tabs link to the person card.
 - **Acceptance Criteria:**
   - Unit to person to unit navigation keeps the unit list's search, filters and focus.
   - A card edit updates the owner, tenant and household roles the person holds on every unit shown.
@@ -132,3 +132,23 @@ Executable scenarios: [STORY-12-09-person-import-excel.feature](../features/EPIC
 - **Acceptance Criteria:**
 Executable scenarios: [STORY-12-10-person-action-cycles.feature](../features/EPIC-12/STORY-12-10-person-action-cycles.feature).
 - **Verification:** `cargo nextest run --locked --profile db --test it -E 'test(/db_unit_person_action_cycles_tests::/)' --run-ignored ignored-only --test-threads 1` (gate `rust-db-test`).
+
+### STORY-12-11: Bulk block and unit creation UI (`BlockUnitsCreatePage`)
+- **Status:** DONE
+- **Description:** Provide a dedicated fullscreen bulk creation form (`BlockUnitsCreatePage` / `showBlockUnitsCreatePage` in `flutter/lib/ui/residents/block_units_create_page.dart`) launched from the Owners & Residents workspace (`owners_residents_module_page.dart`, `owners_residents_units_tab.dart`). Site Managers specify block name, starting unit number, unit count, total floors, optional house type, and optional per-unit monthly dues override (`V51`) via `POST /api/v1/site-admin/blocks`.
+- **Acceptance Criteria:**
+  - Validates block name, unit range, floor count, and optional decimal monthly dues override (`SpMoneyFormField`).
+  - Submits block and unit batch creation to the backend and reports creation success via toast.
+- **Verification:** targeted Flutter tests, Flutter analysis, shared-component reuse checks.
+
+Executable scenarios: [`STORY-12-11-bulk-block-units-create-ui.feature`](../features/EPIC-12/STORY-12-11-bulk-block-units-create-ui.feature).
+
+### STORY-12-12: House types and dues tariffs manager (`HouseTypesModal`)
+- **Status:** DONE
+- **Description:** Provide a fullscreen CRUD manager (`showManageHouseTypesFullscreen` / `_ManageHouseTypesPage` in `flutter/lib/ui/components/house_types_modal.dart`) launched from the Site Manager dashboard and Owners & Residents workspace, backed by `GET/POST/DELETE /api/v1/site-admin/house-types` (`SiteManage`). House types define reusable unit templates and default monthly dues tariffs used by `BlockUnitsCreatePage`, accrual fallback (`EPIC-09` `STORY-09-08`), and `HOUSE_TYPE` budget allocation keys (`EPIC-11` `STORY-11-01`).
+- **Acceptance Criteria:**
+  - Lists configured house types with monthly dues tariffs formatted in `Decimal`.
+  - Supports creating and deleting house types with loading/error states and server confirmation.
+- **Verification:** targeted Flutter tests, Flutter analysis, shared-component reuse checks.
+
+Executable scenarios: [`STORY-12-12-house-types-modal.feature`](../features/EPIC-12/STORY-12-12-house-types-modal.feature).

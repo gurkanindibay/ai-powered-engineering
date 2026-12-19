@@ -3,11 +3,11 @@
 > **Feature ID:** SPEC-009
 > **Epic ID:** EPIC-11 (`.specify/requirements/EPIC-11-payments-phase3.md`)
 > **Domain:** Treasury, Accounting, Collections and Governance contexts
-> **Target Roles:** Home Owner, Home Resident (tenant), Site Manager, Auditor (denetçi, read-only), SaaS Admin, management company staff, lawyer (token access)
+> **Target Roles:** Home Owner, Home Resident (tenant), Site Manager, Auditor (denetçi, read-only), Accountant (`ACCOUNTANT`), SaaS Admin, management company staff, lawyer (token access)
 > **Governance:** KMK 20/22/25/30/35/37 (Law 7579), İİK 68/1, TBK 147/1, 6698 KVKK and Decision 2026/348, 6493, VUK (e-Arşiv). Items marked **(verify)** follow `docs/payments/PAYMENTS_PRODUCT_OWNER_EVALUATION.md` and need counsel before production use.
 > **Depends on:** SPEC-005, SPEC-006, SPEC-007 (V16–V18)
 > **Source analysis:** `docs/payments/PAYMENTS_PRODUCT_OWNER_EVALUATION.md` §3–§4 (F-01 … F-17, §3.3 hygiene)
-> **Schema:** migration `V20__payments_phase3.sql`
+> **Schema:** migration `V20__payments_phase3.sql`, `V49__reconciliation_match_assignments.sql`, `V64__payment_promises.sql`, `V65__payment_promises_debtor_scope.sql`, `V88__bank_reconciliation_run_account.sql`
 
 ---
 
@@ -74,7 +74,7 @@ SPEC-007 closed the PSP checkout, the core işletme projesi lifecycle, the resid
 ### R9 (F-10): multi-bank feeds and payer matching
 - `domain::payer_match` extracts a TCKN (with its checksum), a Turkish mobile number and a block/unit reference from a transfer description. `POST /bank-matching/suggest` ranks candidate units for transfers that bypass the virtual IBAN.
 - Bank feed connections per site keep a credential *reference*, never the secret. The `SANDBOX` feed and the statement-file feed fetch through the `BankFeed` port.
-- `POST /bank-matching/daily-reconciliation`: the bank's closing balance and lines for a day are compared with the ledger's bank movements. The run stores the differences.
+- `POST /bank-matching/daily-reconciliation`: the bank's closing balance and lines for a day are compared with the ledger's bank movements. The run stores the differences and optionally links `site_bank_account_id` (`V88`). Unmatched items in `reconciliation_queue` can be manually assigned (`assigned_unit_id`, `assigned_debtor_role` per `V49`) or rejected via `/api/v1/bank/statements/reconciliation-queue/{match_id}/assign|reject`.
 
 ### R10 (F-11): payment plans, waivers, write-offs
 - A plan over open debts is split into equal instalments with `domain::apportion` (the remainder goes to the earliest instalments). Progress counts payments on the covered debts after the plan opened. An instalment overdue past the grace days makes the plan `BROKEN`, notifies the debtor and resumes dunning. A completed plan may waive the penalty accrued during it.
@@ -98,6 +98,13 @@ SPEC-007 closed the PSP checkout, the core işletme projesi lifecycle, the resid
 - The payment stream reports this month's collection rate and the share per channel.
 - `receipt_hash_v2` also covers the payer and the allocation breakdown for new receipts; verification accepts v1 for older receipts.
 
+### R16 (STORY-11-15, V64–V65): collections workspace & debtor-scoped payment promises
+- The collections workspace lists every unit with open or overdue debt grouped by `(unit_id, debtor_type)` (`OWNER` vs `TENANT`), showing per-period amounts, aging bucket, accrued late fee, last reminder, active case stage, and latest payment promise.
+- `payment_promises` (`V64`, extended with `debtor_type` in `V65` and tenant RLS) stores collector payment promises (`promised_amount > 0`, `promised_on`, `note`, `created_by`, `created_at`). A promise is a collector note: it does not modify debt balances or pause dunning, and a newer promise for `(unit_id, debtor_type)` supersedes the earlier one in the workspace view.
+
+### R17 (RL-4): accountant role & per-case contact access
+- Managers (`FinanceManage`) can grant and revoke time-limited, per-case contact data access for an assigned `ACCOUNTANT` via `POST /api/v1/collections/cases/{id}/accountant-contact-access` and `DELETE /api/v1/collections/cases/{id}/accountant-contact-access/{grant_id}` (`handlers/accountant.rs`).
+
 ## 3. Acceptance
 - Domain unit tests in each `src/domain/*.rs` module (tax id, KVKK channel rule, dunning steps, instalments, double entry, heat share, assembly vote, collection metrics, KMK 22 rent cap, payer hints, limitation).
 - `tests/payments_phase3_tests.rs`: 28 in-memory scenarios covering R1–R15, including two-site isolation and the daily job. Dates are the site's local date (Europe/Istanbul), the same date every service uses.
@@ -105,7 +112,7 @@ SPEC-007 closed the PSP checkout, the core işletme projesi lifecycle, the resid
 - Flutter: `test/payments_phase3_test.dart` (models, designation total, the shared `showSpTextPrompt` page, the finance desk and its read-only auditor view, designated payment).
 
 ### 3.1 Client
-- Manager: **Finans Masası** (cockpit tile `cockpit_finance_hub`): expenses and approvals, ledger and the yearly account report PDF, collection cases with the evidence pack, payment plans, waiver and write-off approvals, resident requests, the decisions book, analytics and the KVKK access log.
+- Manager: **Finans Masası** (cockpit tile `cockpit_finance_hub`): expenses and approvals, ledger and the yearly account report PDF, collection cases with the evidence pack, collections workspace (debtor rows by debt age, reminders, payment promises, installment plans, legal handover), payment plans, waiver and write-off approvals, resident requests, the decisions book (`ManagementTermsPage` / `HandoverNotice`), analytics and the KVKK access log.
 - Auditor (`AUDITOR`): `/auditor/home` shows the same desk read-only (expense approval allowed).
 - Resident: under the statement, choose the items to pay (TBK 101 designation) and optionally save the card, dispute an item, request a virman; the **Otomatik Ödeme** and **Gizlilik ve İzinler** pages.
 
