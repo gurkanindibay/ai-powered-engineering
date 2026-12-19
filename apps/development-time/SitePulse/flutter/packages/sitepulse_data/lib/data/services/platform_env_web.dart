@@ -37,6 +37,10 @@ Stream<bool> platformOfflineChanges() {
   return controller.stream;
 }
 
+/// Returns the browser's current offline status.
+Future<bool> refreshPlatformConnectivity() =>
+    Future<bool>.value(isPlatformOffline());
+
 /// Saves bytes as a file through the browser's download. Returns false if blocked.
 bool downloadBytes(String filename, List<int> bytes, String mimeType) {
   try {

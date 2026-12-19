@@ -206,6 +206,9 @@ class ApiPersonRepository implements PersonRepository, PersonDirectoryGateway {
   Future<String?> openLogin(int personId) => _directory.openLogin(personId);
 
   @override
+  Future<void> removeLogin(int personId) => _directory.removeLogin(personId);
+
+  @override
   Future<String?> setNationalId(int personId, String nationalId) =>
       _directory.setNationalId(personId, nationalId);
 
