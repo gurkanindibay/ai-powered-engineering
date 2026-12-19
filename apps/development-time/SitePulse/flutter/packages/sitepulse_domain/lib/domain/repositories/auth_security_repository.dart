@@ -1,3 +1,5 @@
+import '../models/audit_event.dart';
+
 /// Repository contract for account activation, email confirmation, step-up
 /// password verification, and tenant-scoped audit log queries.
 abstract interface class AuthSecurityRepository {
@@ -19,7 +21,7 @@ abstract interface class AuthSecurityRepository {
 
   Future<bool> verifyStepUpPassword(String password);
 
-  Future<List<Map<String, dynamic>>> fetchAuditEvents({
+  Future<List<AuditEvent>> fetchAuditEvents({
     bool export = false,
     int? beforeEventId,
     int limit = 100,

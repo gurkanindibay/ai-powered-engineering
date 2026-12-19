@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
+import 'package:sitepulse_domain/domain/models/audit_event.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
 import 'package:sitepulse/repository_registry.dart';
@@ -21,7 +22,7 @@ class SecurityCenterPage extends StatefulWidget {
 
 class _SecurityCenterPageState extends State<SecurityCenterPage> {
   final _password = TextEditingController();
-  List<Map<String, dynamic>> _events = const [];
+  List<AuditEvent> _events = const [];
   String? _message;
   String? _passwordError;
   bool _busy = false;
@@ -110,11 +111,11 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
       if (export) {
         await AppFullscreenPage.push<void>(context: context, builder: (_) =>
           AppFullscreenPage(title: 'Audit export', subtitle: 'Up to 100 recent events',
-            child: SelectableText(const JsonEncoder.withIndent('  ').convert(rows))));
+            child: SelectableText(const JsonEncoder.withIndent('  ').convert(rows.map((e) => e.toJson()).toList()))));
       } else {
         setState(() {
           _events = [..._events, ...rows];
-          _before = rows.isEmpty ? _before : rows.last['event_id'] as int;
+          _before = rows.isEmpty ? _before : rows.last.eventId;
           _more = rows.length == 100;
         });
       }
@@ -171,9 +172,9 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
         )),
         for (final event in _events)
           ListTile(contentPadding: EdgeInsets.zero,
-            title: Text('${event['action']}'),
-            subtitle: Text('${event['occurred_at']} · ${event['actor_id'] ?? event['actor_kind']}\n${event['resource_type']} ${event['resource_id'] ?? ''}'),
-            trailing: Text('${event['outcome']}')),
+            title: Text(event.action),
+            subtitle: Text('${event.occurredAt?.toIso8601String() ?? ''} · ${event.actorId ?? event.actorKind}\n${event.resourceType} ${event.resourceId ?? ''}'),
+            trailing: Text(event.rawOutcome ?? '')),
         if (!_busy && _events.isEmpty) const Text('No events in your scope.'),
         if (_more)
           testId('security_more', OutlinedButton(
