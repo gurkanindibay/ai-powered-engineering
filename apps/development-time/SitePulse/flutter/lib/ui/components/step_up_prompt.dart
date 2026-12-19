@@ -30,20 +30,30 @@ Future<bool> showStepUpPrompt(
 const stepUpEmptyPasswordMessage = 'Şifrenizi girin.';
 const stepUpWrongPasswordMessage = 'Şifre yanlış. Kontrol edip tekrar deneyin.';
 
-/// Maps a step-up verification failure to its own Turkish message so that a
-/// rate limit, an expired session or an unreachable server is never reported
-/// as a wrong password.
-String stepUpFailureMessage(Object error) {
+/// Why a step-up verification request failed, independent of display language.
+enum StepUpFailure { sessionExpired, tooManyAttempts, unreachable }
+
+/// Classifies a step-up verification error so that a rate limit, an expired
+/// session or an unreachable server is never reported as a wrong password.
+/// Each page renders the result in its own language.
+StepUpFailure classifyStepUpFailure(Object error) {
   if (error is ApiException) {
-    if (error.statusCode == 401) {
-      return 'Oturumunuzun süresi doldu. Lütfen yeniden giriş yapın.';
-    }
-    if (error.statusCode == 429) {
-      return 'Çok fazla deneme yaptınız. Bir dakika bekleyip tekrar deneyin.';
-    }
+    if (error.statusCode == 401) return StepUpFailure.sessionExpired;
+    if (error.statusCode == 429) return StepUpFailure.tooManyAttempts;
   }
-  return 'Sunucuya ulaşılamadı. Biraz sonra tekrar deneyin.';
+  return StepUpFailure.unreachable;
 }
+
+/// Turkish message for [classifyStepUpFailure] (used by [StepUpPromptPage]).
+String stepUpFailureMessage(Object error) =>
+    switch (classifyStepUpFailure(error)) {
+      StepUpFailure.sessionExpired =>
+        'Oturumunuzun süresi doldu. Lütfen yeniden giriş yapın.',
+      StepUpFailure.tooManyAttempts =>
+        'Çok fazla deneme yaptınız. Bir dakika bekleyip tekrar deneyin.',
+      StepUpFailure.unreachable =>
+        'Sunucuya ulaşılamadı. Biraz sonra tekrar deneyin.',
+    };
 
 /// Runs [action]; when its result reports `needs_step_up`, asks for the password
 /// with [showStepUpPrompt] and runs [action] once more. Use it for controller calls

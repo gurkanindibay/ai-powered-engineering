@@ -45,9 +45,19 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
     super.dispose();
   }
 
+  static String _failureMessage(Object error) =>
+      switch (classifyStepUpFailure(error)) {
+        StepUpFailure.sessionExpired =>
+          'Your session has expired. Please sign in again.',
+        StepUpFailure.tooManyAttempts =>
+          'Too many attempts. Wait a minute and try again.',
+        StepUpFailure.unreachable =>
+          'Unable to reach the server. Try again shortly.',
+      };
+
   Future<void> _verify() async {
     if (_password.text.isEmpty) {
-      setState(() => _passwordError = stepUpEmptyPasswordMessage);
+      setState(() => _passwordError = 'Enter your password.');
       return;
     }
     setState(() {
@@ -62,11 +72,11 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
       if (mounted) {
         setState(() => _message = verified
             ? 'Sensitive actions are verified for five minutes.'
-            : stepUpWrongPasswordMessage);
+            : 'Verification failed. Check your password and try again.');
       }
     } catch (error) {
       if (mounted) {
-        setState(() => _message = stepUpFailureMessage(error));
+        setState(() => _message = _failureMessage(error));
       }
     } finally {
       if (mounted) {

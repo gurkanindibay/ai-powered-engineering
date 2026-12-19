@@ -17,6 +17,10 @@ import 'package:sitepulse_domain/domain/repositories/auth_security_repository.da
 
 const _expired = 'Oturumunuzun süresi doldu. Lütfen yeniden giriş yapın.';
 const _tooMany = 'Çok fazla deneme yaptınız. Bir dakika bekleyip tekrar deneyin.';
+const _wrongEn = 'Verification failed. Check your password and try again.';
+const _expiredEn = 'Your session has expired. Please sign in again.';
+const _tooManyEn = 'Too many attempts. Wait a minute and try again.';
+const _unreachableEn = 'Unable to reach the server. Try again shortly.';
 const _unreachable = 'Sunucuya ulaşılamadı. Biraz sonra tekrar deneyin.';
 
 class _FakeRepo extends Fake implements AuthSecurityRepository {
@@ -101,12 +105,21 @@ void main() {
     });
   });
 
-  final outcomes = <String, (Future<bool> Function(), String)>{
-    'wrong password (false)': (() async => false, stepUpWrongPasswordMessage),
-    '401': (() async => throw _status(401), _expired),
-    '429': (() async => throw _status(429), _tooMany),
-    '500': (() async => throw _status(500), _unreachable),
-    'timeout': (() async => throw TimeoutException('slow'), _unreachable),
+  // (outcome, Turkish StepUpPromptPage text, English SecurityCenterPage text)
+  final outcomes = <String, (Future<bool> Function(), String, String)>{
+    'wrong password (false)': (
+      () async => false,
+      stepUpWrongPasswordMessage,
+      _wrongEn,
+    ),
+    '401': (() async => throw _status(401), _expired, _expiredEn),
+    '429': (() async => throw _status(429), _tooMany, _tooManyEn),
+    '500': (() async => throw _status(500), _unreachable, _unreachableEn),
+    'timeout': (
+      () async => throw TimeoutException('slow'),
+      _unreachable,
+      _unreachableEn,
+    ),
   };
 
   group('SecurityCenterPage step-up errors', () {
@@ -130,7 +143,7 @@ void main() {
         await tester.tap(find.byKey(const Key('security_verify')));
         await tester.pumpAndSettle();
         expect(repo.calls, 1);
-        expect(find.text(entry.value.$2), findsOneWidget);
+        expect(find.text(entry.value.$3), findsOneWidget);
       });
     }
 
@@ -151,7 +164,7 @@ void main() {
       await tester.tap(find.byKey(const Key('security_verify')));
       await tester.pumpAndSettle();
       expect(repo.calls, 0);
-      expect(find.text(stepUpEmptyPasswordMessage), findsOneWidget);
+      expect(find.text('Enter your password.'), findsOneWidget);
     });
   });
 
