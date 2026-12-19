@@ -12,7 +12,7 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
 use crate::authorization::AuthzContext;
-use crate::db::person_directory_repository::ImportUnit;
+use crate::db::person_import_repository::ImportUnit;
 use crate::db::Storage;
 use crate::domain::email::NormalizedEmail;
 use crate::domain::text::fold_turkish;
@@ -414,7 +414,7 @@ impl PersonImportService {
             Storage::Postgres(pool) => {
                 let site = crate::db::require_id("site", site_id).map_err(storage)?;
                 let (raw_units, login_emails, people) =
-                    crate::db::person_directory_repository::fetch_import_site_facts(
+                    crate::db::person_import_repository::fetch_import_site_facts(
                         pool, site, emails,
                     )
                     .await
@@ -585,7 +585,7 @@ impl PersonImportService {
             i64::try_from(rows).unwrap_or(i64::MAX),
             i64::try_from(created).unwrap_or(i64::MAX),
         );
-        crate::db::person_directory_repository::record_person_import_audit(
+        crate::db::person_import_repository::record_person_import_audit(
             pool,
             &ctx.request_id,
             &ctx.claims.sub,
