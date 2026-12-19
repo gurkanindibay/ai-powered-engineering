@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:intl/intl.dart';
 import 'package:sitepulse_domain/domain/models/audit_event.dart';
 
@@ -115,3 +117,97 @@ String auditOutcomeLabel(AuditEvent event) => switch (event.outcome) {
   AuditOutcome.failure => 'Failed',
   AuditOutcome.unknown => event.rawOutcome ?? 'Unknown',
 };
+
+const String auditSupportGrantBadge = 'Support access';
+const String auditDetailTitle = 'Event details';
+const String auditDetailChangesHeading = 'Changes';
+const String auditDetailNoChanges = 'No field changes recorded for this event.';
+const String auditDetailBefore = 'Before';
+const String auditDetailAfter = 'After';
+const String auditDetailEmptyValue = 'empty';
+const String auditDetailRoleLabel = 'Role';
+const String auditDetailSupportGrantLabel = 'Support grant';
+const String auditDetailRequestIdLabel = 'Request ID';
+const String auditDetailRequestIdNone = 'Not recorded';
+const String auditDetailCopyRequestId = 'Copy request ID';
+const String auditDetailRequestIdCopied = 'Request ID copied';
+const String auditDetailCopyFailed =
+    'Could not copy. Please select and copy the text manually.';
+const String auditDetailTimeLabel = 'Time';
+const String auditDetailActorLabel = 'Actor';
+const String auditDetailResourceLabel = 'Resource';
+const String auditDetailOutcomeLabel = 'Outcome';
+const String auditDetailActionLabel = 'Action';
+
+/// One field-level change. [hasBefore] is false when the server only sent a
+/// single value, so the sheet shows it as the new value without a "before".
+class AuditFieldChange {
+  final String field;
+  final Object? before;
+  final Object? after;
+  final bool hasBefore;
+  const AuditFieldChange(
+    this.field,
+    this.before,
+    this.after, {
+    this.hasBefore = true,
+  });
+}
+
+const _beforeKeys = ['before', 'old', 'from', 'previous'];
+const _afterKeys = ['after', 'new', 'to', 'current'];
+
+String? _firstKey(Map<dynamic, dynamic> m, List<String> keys) {
+  for (final k in keys) {
+    if (m.containsKey(k)) return k;
+  }
+  return null;
+}
+
+/// Turns the free-form `changes` object into field rows. Tolerates
+/// `{field: {before, after}}`, top-level `{before: {...}, after: {...}}` and
+/// plain `{field: value}`; a non-map input yields no rows.
+List<AuditFieldChange> auditFieldChanges(Object? changes) {
+  if (changes is! Map || changes.isEmpty) return const [];
+  final bKey = _firstKey(changes, _beforeKeys);
+  final aKey = _firstKey(changes, _afterKeys);
+  if (bKey != null &&
+      aKey != null &&
+      changes[bKey] is Map &&
+      changes[aKey] is Map) {
+    final before = changes[bKey] as Map;
+    final after = changes[aKey] as Map;
+    final fields = <String>{
+      ...before.keys.map((k) => '$k'),
+      ...after.keys.map((k) => '$k'),
+    };
+    return [for (final f in fields) AuditFieldChange(f, before[f], after[f])];
+  }
+  final rows = <AuditFieldChange>[];
+  changes.forEach((key, value) {
+    if (value is Map) {
+      final b = _firstKey(value, _beforeKeys);
+      final a = _firstKey(value, _afterKeys);
+      if (b != null || a != null) {
+        rows.add(
+          AuditFieldChange(
+            '$key',
+            b == null ? null : value[b],
+            a == null ? null : value[a],
+          ),
+        );
+        return;
+      }
+    }
+    rows.add(AuditFieldChange('$key', null, value, hasBefore: false));
+  });
+  return rows;
+}
+
+/// Display text for a changed value; null and empty show a placeholder.
+String auditValueText(Object? value) {
+  if (value == null) return auditDetailEmptyValue;
+  if (value is String) return value.isEmpty ? auditDetailEmptyValue : value;
+  if (value is Map || value is List) return jsonEncode(value);
+  return '$value';
+}
