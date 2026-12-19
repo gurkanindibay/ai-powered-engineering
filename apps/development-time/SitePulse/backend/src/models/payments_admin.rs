@@ -1,3 +1,4 @@
+use super::SiteFlatStatusDto;
 use super::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -61,31 +62,6 @@ pub struct SiteCollectionSummaryDto {
     pub overdue_units_count: usize,
     pub total_units_count: usize,
     pub collection_percentage: u32,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SiteFlatStatusDto {
-    pub id: String,
-    pub block: String,
-    pub unit_no: i32,
-    pub resident_name: String,
-    pub amount_due: Decimal,
-    pub billed_amount: Decimal,
-    pub collected_amount: Decimal,
-    pub days_overdue: i32,
-    pub is_paid: bool,
-    pub paid_date_str: Option<String>,
-    pub virtual_iban: Option<String>,
-    pub advance_balance: Decimal,
-    /// Unpaid debt from periods before the selected one.
-    #[serde(default)]
-    pub older_debt: Decimal,
-    #[serde(default)]
-    pub registered_payer_names: Vec<String>,
-    #[serde(default)]
-    pub house_type: Option<String>,
-    #[serde(default)]
-    pub collectable_due_ids: std::collections::BTreeMap<String, Vec<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
