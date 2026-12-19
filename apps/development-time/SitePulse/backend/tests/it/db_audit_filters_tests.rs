@@ -95,6 +95,7 @@ fn sorted(mut values: Vec<String>) -> Vec<String> {
     values
 }
 
+// covers: SC-06-08-08
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn audit_filters_are_applied_server_side_validated_and_tenant_scoped() {
