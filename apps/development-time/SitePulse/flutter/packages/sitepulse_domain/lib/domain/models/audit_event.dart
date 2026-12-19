@@ -36,6 +36,9 @@ class AuditEvent {
   final String? requestId;
   final Map<String, dynamic> changes;
 
+  /// Unmodified server row, used for export so no fields are dropped.
+  final Map<String, dynamic> raw;
+
   const AuditEvent({
     required this.eventId,
     this.occurredAt,
@@ -51,6 +54,7 @@ class AuditEvent {
     this.supportGrantId,
     this.requestId,
     this.changes = const {},
+    this.raw = const {},
   });
 
   /// Defensive parser: tolerates missing optional fields and wrong types.
@@ -77,10 +81,18 @@ class AuditEvent {
       changes: rawChanges is Map
           ? Map<String, dynamic>.from(rawChanges)
           : const {},
+      raw: Map<String, dynamic>.from(row),
     );
   }
 
-  Map<String, dynamic> toJson() => {
+  /// Original server row when parsed from the wire, otherwise a rebuilt map.
+  Map<String, dynamic> toJson() => raw.isNotEmpty ? Map.of(raw) : _rebuild();
+
+  /// Server timestamp text exactly as received, for display.
+  String get occurredAtText =>
+      _str(raw['occurred_at']) ?? occurredAt?.toIso8601String() ?? '';
+
+  Map<String, dynamic> _rebuild() => {
     'event_id': eventId,
     'occurred_at': occurredAt?.toIso8601String(),
     'actor_kind': actorKind,
