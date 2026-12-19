@@ -697,12 +697,12 @@ void main() {
     });
 
     testWidgets('a wrong password keeps the page open and says so', (tester) async {
-      ApiClient.transport = MockClient((_) async => http.Response('{}', 401));
+      ApiClient.transport = MockClient((_) async => http.Response('{}', 403));
       await tester.pumpWidget(MaterialApp(theme: AppTheme.light(), home: const StepUpPromptPage(reason: 'r')));
       await tester.enterText(find.byKey(const Key('step_up_password')), 'wrong');
       await tester.tap(find.byKey(const Key('btn_step_up_verify')));
       await tester.pumpAndSettle();
-      expect(find.textContaining('doğrulanamadı'), findsOneWidget);
+      expect(find.text('Şifre yanlış. Kontrol edip tekrar deneyin.'), findsOneWidget);
     });
   });
 

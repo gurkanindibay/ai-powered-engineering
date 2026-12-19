@@ -7,6 +7,7 @@ import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../../testing/test_id.dart';
 import 'app_fullscreen_page.dart';
+import 'step_up_prompt.dart';
 
 /// Session verification and tenant-scoped audit access.
 class SecurityCenterPage extends StatefulWidget {
@@ -22,6 +23,7 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
   final _password = TextEditingController();
   List<Map<String, dynamic>> _events = const [];
   String? _message;
+  String? _passwordError;
   bool _busy = false;
   int? _before;
   bool _more = true;
@@ -43,8 +45,26 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
     super.dispose();
   }
 
+  static String _failureMessage(Object error) =>
+      switch (classifyStepUpFailure(error)) {
+        StepUpFailure.sessionExpired =>
+          'Your session has expired. Please sign in again.',
+        StepUpFailure.tooManyAttempts =>
+          'Too many attempts. Wait a minute and try again.',
+        StepUpFailure.unreachable =>
+          'Unable to reach the server. Try again shortly.',
+      };
+
   Future<void> _verify() async {
-    setState(() => _busy = true);
+    if (_password.text.isEmpty) {
+      setState(() => _passwordError = 'Enter your password.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _passwordError = null;
+      _message = null;
+    });
     final password = _password.text;
     _password.clear();
     try {
@@ -54,9 +74,9 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
             ? 'Sensitive actions are verified for five minutes.'
             : 'Verification failed. Check your password and try again.');
       }
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
-        setState(() => _message = 'Unable to verify your session.');
+        setState(() => _message = _failureMessage(error));
       }
     } finally {
       if (mounted) {
@@ -115,7 +135,7 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
     },
         key: const Key('security_password'), controller: _password,
         obscureText: true, enableSuggestions: false, autocorrect: false,
-        decoration: const InputDecoration(labelText: 'Current password'),
+        decoration: InputDecoration(labelText: 'Current password', errorText: _passwordError),
       )),
       const SizedBox(height: AppSpacing.md),
       testId('security_verify', FilledButton(

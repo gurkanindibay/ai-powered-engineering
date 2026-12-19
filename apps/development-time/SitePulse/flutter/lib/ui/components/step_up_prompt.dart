@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
 import 'package:sitepulse/repository_registry.dart';
 import '../../testing/test_id.dart';
@@ -25,6 +26,34 @@ Future<bool> showStepUpPrompt(
   );
   return verified ?? false;
 }
+
+const stepUpEmptyPasswordMessage = 'Şifrenizi girin.';
+const stepUpWrongPasswordMessage = 'Şifre yanlış. Kontrol edip tekrar deneyin.';
+
+/// Why a step-up verification request failed, independent of display language.
+enum StepUpFailure { sessionExpired, tooManyAttempts, unreachable }
+
+/// Classifies a step-up verification error so that a rate limit, an expired
+/// session or an unreachable server is never reported as a wrong password.
+/// Each page renders the result in its own language.
+StepUpFailure classifyStepUpFailure(Object error) {
+  if (error is ApiException) {
+    if (error.statusCode == 401) return StepUpFailure.sessionExpired;
+    if (error.statusCode == 429) return StepUpFailure.tooManyAttempts;
+  }
+  return StepUpFailure.unreachable;
+}
+
+/// Turkish message for [classifyStepUpFailure] (used by [StepUpPromptPage]).
+String stepUpFailureMessage(Object error) =>
+    switch (classifyStepUpFailure(error)) {
+      StepUpFailure.sessionExpired =>
+        'Oturumunuzun süresi doldu. Lütfen yeniden giriş yapın.',
+      StepUpFailure.tooManyAttempts =>
+        'Çok fazla deneme yaptınız. Bir dakika bekleyip tekrar deneyin.',
+      StepUpFailure.unreachable =>
+        'Sunucuya ulaşılamadı. Biraz sonra tekrar deneyin.',
+    };
 
 /// Runs [action]; when its result reports `needs_step_up`, asks for the password
 /// with [showStepUpPrompt] and runs [action] once more. Use it for controller calls
@@ -66,7 +95,7 @@ class _StepUpPromptPageState extends State<StepUpPromptPage> {
 
   Future<void> _verify() async {
     if (_password.text.isEmpty) {
-      setState(() => _error = 'Şifrenizi girin.');
+      setState(() => _error = stepUpEmptyPasswordMessage);
       return;
     }
     setState(() {
@@ -82,9 +111,9 @@ class _StepUpPromptPageState extends State<StepUpPromptPage> {
         Navigator.pop(context, true);
         return;
       }
-      setState(() => _error = 'Şifre doğrulanamadı. Kontrol edip tekrar deneyin.');
-    } catch (_) {
-      if (mounted) setState(() => _error = 'Sunucuya ulaşılamadı. Tekrar deneyin.');
+      setState(() => _error = stepUpWrongPasswordMessage);
+    } catch (error) {
+      if (mounted) setState(() => _error = stepUpFailureMessage(error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
