@@ -23,17 +23,23 @@ const Map<String, Duration?> _auditPeriods = {
   'Last 90 days': Duration(days: 90),
 };
 const List<String> _auditOutcomes = ['SUCCESS', 'DENIED', 'FAILURE'];
+
+/// First segments of the action names the backend emits (migrations and handlers).
 const List<String> _auditCategories = [
   'AUTH',
   'PAYMENT',
   'LEDGER',
-  'RECONCILIATION',
   'BANK',
   'ROLE',
   'REGISTRATION',
   'UNIT',
   'SITE',
   'SUPPORT',
+  'ACCOUNTANT',
+  'DUES',
+  'FISCAL',
+  'PERSON',
+  'AUDIT',
 ];
 const String _anyOption = 'Any';
 
