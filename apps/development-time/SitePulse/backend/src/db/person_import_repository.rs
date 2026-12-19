@@ -25,8 +25,8 @@ pub async fn fetch_import_site_facts(
         .query(
             "SELECT b.block_name, u.unit_number, o.full_name, o.email, t.email \
              FROM units u JOIN blocks b ON b.id = u.block_id \
-             LEFT JOIN persons o ON o.id = u.owner_person_id AND o.site_id = u.site_id \
-             LEFT JOIN persons t ON t.id = u.tenant_person_id AND t.site_id = u.site_id \
+             LEFT JOIN persons o ON o.id = u.owner_person_id AND o.site_id = u.site_id AND o.deleted_at IS NULL \
+             LEFT JOIN persons t ON t.id = u.tenant_person_id AND t.site_id = u.site_id AND t.deleted_at IS NULL \
              WHERE u.site_id = $1 AND u.deleted_at IS NULL",
             &[&site],
         )

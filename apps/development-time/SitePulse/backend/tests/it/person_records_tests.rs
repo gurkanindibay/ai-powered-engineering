@@ -83,6 +83,17 @@ async fn a_commit_registers_the_rows_and_a_second_import_is_refused_row_by_row()
         "{details:?}"
     );
 
+    // Turkish casing of the name is still the same person.
+    let recased = file().replace("Deniz Arslan", "DENİZ ARSLAN");
+    let report = service
+        .import(&manager(), SITE, &recased, true)
+        .await
+        .unwrap();
+    assert_eq!(
+        report.rows[0].errors,
+        ["Bu satır daha önce içe aktarılmış."]
+    );
+
     // Another person on a taken unit is not "already imported".
     let other = file().replace("deniz", "other").replace("Deniz", "Other");
     let report = service
