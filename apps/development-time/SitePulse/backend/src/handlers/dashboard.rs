@@ -1,7 +1,7 @@
 //! Resident dashboard and site manager overview (read-only views).
 
 use super::*;
-use crate::services::dues_periods::{older_debt, period_sort_key};
+use crate::services::dues_periods::{older_debt_by_unit, period_sort_key};
 
 fn site_ids_match(left: &str, right: &str) -> bool {
     left == right
@@ -628,6 +628,7 @@ pub async fn get_site_overview(
     let mut paid_count = 0;
     let mut overdue_count = 0;
 
+    let older_debts = older_debt_by_unit(&inner.dues, &selected_period);
     for unit in &matching_units {
         let resident_name = unit
             .tenant_user_id
@@ -745,7 +746,10 @@ pub async fn get_site_overview(
             paid_date_str,
             virtual_iban: unit.virtual_iban.clone(),
             advance_balance: advance,
-            older_debt: older_debt(&inner.dues, &unit.id, &selected_period),
+            older_debt: older_debts
+                .get(unit.id.as_str())
+                .copied()
+                .unwrap_or_default(),
             registered_payer_names: inner
                 .unit_payer_names
                 .get(&unit.id)
