@@ -339,6 +339,8 @@ def test_previous_owner_advance_transfer_waits_for_second_approver(login_as, pag
     Shell(page).confirm_step_up(actors["manager"]["password"])  # the transfer asks for the password
     by_id(page, "module_confirm_transfer_ownership_btn").wait_for(state="detached", timeout=15_000)
 
+    # The advance request follows the transfer, which now waits for the on-demand password check.
+    stack.wait_sql(f"SELECT count(*) FROM advance_exit_settlements WHERE unit_id = {int(a14)};", "1", timeout_s=15)
     settlement_id = stack.sql(
         f"SELECT id FROM advance_exit_settlements WHERE unit_id = {int(a14)} ORDER BY id DESC LIMIT 1;"
     )
