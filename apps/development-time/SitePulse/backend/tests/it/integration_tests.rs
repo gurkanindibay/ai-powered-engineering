@@ -5463,14 +5463,20 @@ async fn when_platform_scope_requests_overview_then_available_sites_includes_all
         inner.sites.push(overview_test_site("102", "Güneş Sitesi"));
         inner.sites.push(overview_test_site("103", "Diğer Site"));
     }
+    let token = crate::support::token(&state, "saas-1", Role::SaasAdmin, "", None).await;
+    let raw_claims = sitepulse_backend::auth::verify_token(&token).expect("valid SaasAdmin token");
+    let (claims, _, _, _) = sitepulse_backend::security::validate(&state, raw_claims)
+        .await
+        .expect("validated SaasAdmin claims");
+    let scope = sitepulse_backend::tenancy::TenantScope::from_claims(&claims);
     let resp = sitepulse_backend::handlers::get_site_overview(
         axum::extract::State(state),
-        sitepulse_backend::tenancy::TenantScope::platform(),
+        scope,
         axum::extract::Query(sitepulse_backend::models::SiteOverviewQuery {
             site_id: None,
             period: None,
         }),
-        None,
+        Some(axum::Extension(claims)),
     )
     .await
     .into_response();
