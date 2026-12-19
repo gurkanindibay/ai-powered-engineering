@@ -13,7 +13,7 @@ standards, designs, test plans and reports are easy to find.
 | [standards/](standards/) | Normative standards: [RUST_STANDARDS.md](standards/RUST_STANDARDS.md), [LOGGING_STANDARDS.md](standards/LOGGING_STANDARDS.md) and [UX_USABILITY_STANDARDS.md](standards/UX_USABILITY_STANDARDS.md). |
 | [testing/](testing/) | **[TEST_STRATEGY.md](testing/TEST_STRATEGY.md), the single SitePulse test strategy and report**, with **[PM_TEST_PLAYBOOK.md](testing/PM_TEST_PLAYBOOK.md)** as its manual and exploratory lane for the Product Manager Workbench. The other files are narrowed references (GUI scenario catalogue, journey fixtures, EPIC-10 boundary data, mutation backlog) or superseded history; each carries a banner. |
 | [engineering-process/](engineering-process/) | Engineering harness guide, CMMI pipeline (agent roles, pipeline specification, traceability matrix) and the harness plan and report. |
-| [ux/](ux/) | UX and UI evaluation, [UX_USABILITY_ANALYSIS_2026-11-29.md](ux/UX_USABILITY_ANALYSIS_2026-11-29.md) (issue-ready usability audit), Papara design guidelines, page layout standard, UX reference pages and images. |
+| [ux/](ux/) | UX and UI evaluation, [UX_USABILITY_ANALYSIS_2026-11-29.md](ux/UX_USABILITY_ANALYSIS_2026-11-29.md) (issue-ready usability audit), [SECURITY_AND_AUDIT_ANALYSIS_2026-12-19.md](ux/SECURITY_AND_AUDIT_ANALYSIS_2026-12-19.md) (Security and audit screen review), Papara design guidelines, page layout standard, UX reference pages and images. |
 | [api/](api/) | Generated OpenAPI specification ([openapi.json](api/openapi.json)); regenerate with `generate_openapi`. |
 
 ## Conventions
