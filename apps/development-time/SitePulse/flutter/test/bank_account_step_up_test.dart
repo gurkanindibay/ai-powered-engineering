@@ -1,7 +1,10 @@
 @Tags(['finance'])
 library;
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
+import 'package:sitepulse/ui/features/reconciliation/widgets/reconciliation_account_section.dart';
 import 'package:sitepulse/ui/features/reconciliation/view_models/reconciliation_controller.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
@@ -88,5 +91,30 @@ void main() {
     expect(controller.bankAccountNeedsStepUp, isFalse);
     expect(controller.siteBankAccount, isNull);
     expect(controller.bankStatementError, isNotNull);
+  });
+
+  testWidgets('declining the password prompt keeps the dialog open with an error', (tester) async {
+    final controller = DashboardController(
+      startAuthenticated: true,
+      reconciliationRepository: _Repo([_stepUp]),
+    );
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: SingleChildScrollView(child: ReconciliationAccountSection(controller: controller))),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reconciliation_add_bank_account_btn')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).first, 'TR620020500009863791600001');
+    await tester.enterText(find.byType(TextFormField).last, 'Begonya Sitesi Yönetimi');
+    await tester.tap(find.text('Kaydet & Formatı Uygula'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('step_up_password')), findsOneWidget);
+    Navigator.of(tester.element(find.byKey(const Key('step_up_password')))).pop();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Şifre doğrulanmadı. Banka hesabı değiştirilmedi.'), findsOneWidget);
+    expect(find.textContaining('olarak güncellendi'), findsNothing);
+    expect(controller.siteBankAccount, isNull);
   });
 }
