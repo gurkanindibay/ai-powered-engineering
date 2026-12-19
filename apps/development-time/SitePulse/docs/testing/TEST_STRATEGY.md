@@ -2,6 +2,8 @@
 
 **Status:** Active, single source of truth for SitePulse testing · **Last assessed:** 2026-11-24 at `2f16868` · **Owner:** SitePulse maintainers
 
+Harness stack tests cover fetching the current master revision for service restarts and rejecting modified runtime checkouts.
+
 Period collection controller and overview mapper tests cover paid and partially paid units, decimal totals, and paid counts.
 
 Manager dashboard layout tests cover the view switcher label and permission tooltip at mobile and desktop widths.
