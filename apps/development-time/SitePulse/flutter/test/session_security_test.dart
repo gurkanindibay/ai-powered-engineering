@@ -587,7 +587,7 @@ void main() {
     await tester.tap(find.byKey(const Key('security_export')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('security_export_error')), findsOneWidget);
-    expect(find.text('PAYMENT_CREATED'), findsOneWidget);
+    expect(find.text('Payment created'), findsOneWidget);
     expect(find.byKey(const Key('security_list_error')), findsNothing);
   });
 }
