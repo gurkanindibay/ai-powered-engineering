@@ -85,8 +85,15 @@ fn is_masked(column: &str, include_sensitive: bool) -> bool {
 
 /// Prefix cells a spreadsheet would execute as a formula.
 fn neutralise_formula(text: &str) -> String {
-    match text.chars().next() {
-        Some('=' | '+' | '-' | '@' | '\t' | '\r') => format!("'{text}"),
+    match text
+        .trim_start()
+        .chars()
+        .next()
+        .or_else(|| text.chars().next())
+    {
+        Some(
+            '=' | '+' | '-' | '@' | '\t' | '\r' | '\u{ff1d}' | '\u{ff0b}' | '\u{ff0d}' | '\u{ff20}',
+        ) => format!("'{text}"),
         _ => text.to_string(),
     }
 }
@@ -180,6 +187,17 @@ mod tests {
         assert!(csv.contains("\"a,b\""));
         assert!(csv.contains("'=HYPERLINK(\"\"x\"\")"));
         assert!(csv.contains("\"{\"\"note\"\":\"\"line1\\nline2\"\"}\""));
+    }
+
+    #[test]
+    fn formulas_behind_leading_whitespace_or_fullwidth_signs_are_neutralised() {
+        for value in [" =cmd", "  +1", "\u{ff1d}cmd", "\u{ff20}SUM"] {
+            let csv = to_csv(&[json!({"actor_id": value})], false);
+            let data = csv.split("\r\n").nth(1).expect("row");
+            assert!(data.contains(&format!("'{value}")), "{value:?} -> {data}");
+        }
+        let plain = to_csv(&[json!({"actor_id": "a=b"})], false);
+        assert!(plain.contains("a=b") && !plain.contains("'a=b"));
     }
 
     #[test]
