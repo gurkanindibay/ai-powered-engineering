@@ -217,7 +217,7 @@ class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
                 ),
                 _figure(
                   context,
-                  'Tahsil edilen',
+                  'Tahsil edilen (kayıtlı zam dahil)',
                   formatTry(
                     figures.collectedByClose + figures.collectedAfterClose,
                   ),
