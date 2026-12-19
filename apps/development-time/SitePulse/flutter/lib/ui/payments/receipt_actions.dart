@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../components/sp_dialog_pages.dart';
+import '../components/step_up_prompt.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
 
@@ -80,7 +82,18 @@ Future<String?> reverseReceiptWithReason(
   final messenger = ScaffoldMessenger.of(context);
   final repo = repository ?? RepositoryRegistry.paymentsPhase2();
   try {
-    final number = await repo.reverseReceipt(receiptNumber, reason, siteId: siteId);
+    String number;
+    try {
+      number = await repo.reverseReceipt(receiptNumber, reason, siteId: siteId);
+    } on ApiException catch (e) {
+      if (e.code != 'STEP_UP_REQUIRED' || !context.mounted) rethrow;
+      final verified = await showStepUpPrompt(
+        context,
+        reason: 'Makbuz iptali geri alınamaz. Devam etmek için şifrenizi doğrulayın.',
+      );
+      if (!verified) return null;
+      number = await repo.reverseReceipt(receiptNumber, reason, siteId: siteId);
+    }
     SpToast.showOn(messenger, '$receiptNumber iptal edildi: $number', ToastKind.success);
     return number;
   } catch (e) {

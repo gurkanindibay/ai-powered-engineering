@@ -72,7 +72,6 @@ def test_manager_downloads_the_receipt_pdf_and_reverses_the_receipt(login_as, pa
     login_as("manager")
     ManagerCockpit(page).wait()
     from pages.shell import Shell
-    Shell(page).verify_sensitive(actors["manager"]["password"])
     PaymentStream(page).open()
     by_id_prefix(page, "payment_entry_").first.click()
     by_id(page, "receipt_number").wait_for(timeout=10_000)
@@ -87,6 +86,7 @@ def test_manager_downloads_the_receipt_pdf_and_reverses_the_receipt(login_as, pa
     by_id(page, "btn_reverse_receipt").click()
     fill(page, "reverse_reason_input", "Hatalı kayıt")
     by_id(page, "reverse_confirm_button").click()
+    Shell(page).confirm_step_up(actors["manager"]["password"])  # reversal asks for the password
     status = stack.wait_sql(f"SELECT settlement_status FROM payment_entries WHERE receipt_id = {int(receipt['id'])};",
                             "REVERSED", timeout_s=15)
     assert status == "REVERSED"

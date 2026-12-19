@@ -55,8 +55,7 @@ def test_saas_admin_journey(journey, first_sign_in, sign_in_again, page, api, ac
         by_id(page, f"btn_edit_site_{new_site}").wait_for(state="detached", timeout=15_000)
 
     with j.step("reset a site manager's password after re-entering the admin password"):
-        Shell(page).verify_sensitive(account.new_password)
-        credentials = portfolio.reset_admin_password("1")
+        credentials = portfolio.reset_admin_password("1", account.new_password)
         reset = credentials.password()
         credentials.close()
         assert api.login(actors["manager"]["email"], reset).user["must_change_password"] is True
