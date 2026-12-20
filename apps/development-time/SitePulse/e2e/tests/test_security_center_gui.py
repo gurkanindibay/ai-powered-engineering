@@ -7,7 +7,6 @@ the rendered rows are compared with what PostgreSQL holds for the manager's site
 from __future__ import annotations
 
 import csv
-import json
 import time
 from urllib.parse import parse_qs, urlparse
 
@@ -15,6 +14,7 @@ import pytest
 
 from pages import ManagerCockpit, SecurityCenter, Shell
 from support.flutter import by_id
+from support.journey_gui import sign_in_stepped_up
 
 PAGE_SIZE = 100
 AUDIT_EVENTS = "/api/v1/audit/events"
@@ -67,10 +67,14 @@ def _query(response) -> dict[str, str]:
     return {k: v[0] for k, v in parse_qs(urlparse(response.url).query).items()}
 
 
-def _open_center(login_as, page, stack, actors, bulk: int = 0):
+def _open_center(login_as, page, stack, actors, bulk: int = 0, api=None):
+    """Sign the manager in (with a fresh password check when `api` is given) and open the audit page."""
     site, manager = _site_and_manager(stack, actors)
     run = _arrange_events(stack, site, manager, bulk)
-    login_as("manager")
+    if api is None:
+        login_as("manager")
+    else:
+        sign_in_stepped_up(page, api, actors["manager"]["email"], actors["manager"]["password"])
     ManagerCockpit(page).wait()
     return SecurityCenter(page).open(), site, run
 
@@ -230,11 +234,9 @@ def test_audit_list_shows_error_state_and_recovers_on_retry(login_as, page, stac
 @pytest.mark.area_auth
 @pytest.mark.covers("SC-06-08-11")
 def test_audit_export_downloads_csv_of_the_active_filter(login_as, page, stack, actors, api):
-    center, site, run = _open_center(login_as, page, stack, actors)
-    # Exporting needs a fresh password check (AuditLogExport is step-up gated). Verify it for the
-    # browser's own session first, so the export is accepted at the first request.
-    token = json.loads(page.evaluate("() => window.localStorage.getItem('sitepulse.e2e_session')"))["access_token"]
-    api.call("POST", "/api/v1/auth/step-up", token, body={"password": actors["manager"]["password"]})
+    # Exporting needs a fresh password check (AuditLogExport is step-up gated), so the session is
+    # stepped up before the page opens and the export is accepted at the first request.
+    center, site, run = _open_center(login_as, page, stack, actors, api=api)
 
     center.type_into("actor", f"{run}-a")
     center.apply()

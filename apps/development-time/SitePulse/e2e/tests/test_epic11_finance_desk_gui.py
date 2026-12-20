@@ -6,6 +6,7 @@ from decimal import Decimal
 import pytest
 
 from pages import ManagerCockpit
+from support.professionals import activate, invite, manager_session
 from support.flutter import by_id, by_id_prefix, text_of
 
 D = Decimal
@@ -25,15 +26,12 @@ def test_manager_pays_an_approved_expense_and_the_ledger_stays_balanced(login_as
         "vendor_id": vendor["id"], "invoice_number": "FT-2026-001", "invoice_date": today,
         "category": "CLEANING", "net_amount": str(NET), "vat_amount": str(VAT),
     })
-    # Four eyes: a second manager of the site, not the recorder, approves.
-    approver_email = "second.manager@e2e.test"
-    stack.sql(
-        "INSERT INTO users (site_id, email, password_hash, role, is_active, must_change_password) "
-        f"SELECT site_id, '{approver_email}', password_hash, 'SITE_MANAGER', TRUE, FALSE "
-        f"FROM users WHERE id = {int(manager.user['id'])};"
-    )
-    stack.restart_backend()  # the backend keeps users in memory; a user inserted with SQL is unknown until it reloads
-    approver = api.login(approver_email, actors["manager"]["password"])
+    # Four eyes: an invited auditor (who holds the expense approval permission) approves.
+    approver_email, approver_password = "approver.auditor@e2e.test", "Approver-Pass-2026"
+    owner = manager_session(api, actors["manager"]["email"], actors["manager"]["password"])
+    invite(api, owner, approver_email, "AUDITOR")
+    activate(api, stack, approver_email, approver_password)
+    approver = api.login(approver_email, approver_password)
     api.call("POST", f"/api/v1/accounting/expenses/{expense['id']}/approve", approver.token)
     invoice_id = expense["id"]
     assert stack.sql(f"SELECT status FROM expense_invoices WHERE id = {invoice_id};") == "APPROVED"

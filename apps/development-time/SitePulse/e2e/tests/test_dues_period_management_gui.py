@@ -117,6 +117,7 @@ def test_reopen_request_with_a_short_reason_is_not_sent(login_as, page, api, man
     fill(page, f"period_reopen_reason_{period_id}", "kisa")
     by_id(page, f"period_reopen_submit_{period_id}").click()
 
-    page.get_by_text("en az 20 karakterlik").first.wait_for(timeout=10_000)
+    by_id(page, f"period_reopen_reason_error_{period_id}").wait_for(timeout=10_000)
+    assert "20 karakter" in text_of(by_id(page, f"period_reopen_reason_error_{period_id}"))
     assert by_id(page, f"period_reopen_reason_{period_id}").count() == 1, "the form stays open"
     assert stack.sql(f"SELECT count(*) FROM dues_period_reopen_requests WHERE period_id = {period_id};") == "0"
