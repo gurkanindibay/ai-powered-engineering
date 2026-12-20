@@ -107,8 +107,13 @@ class GuiBrowserRatchetTests(unittest.TestCase):
         self.assertEqual(self._problems("# covers: SC-42-02-01\ndef test_a(page): assert 1\n"), [])
 
     def test_repository_baseline_is_empty_or_only_shrinks(self):
+        self.assertEqual(ft.load_gui_baseline(), [], "the baseline may only shrink; it starts empty")
         catalogue = ft.load_catalogue()
         self.assertEqual([p for p in ft.check(catalogue) if "@layer:gui" in p or "baseline" in p], [])
+
+    def test_declared_gui_layer_without_a_browser_fixture_is_not_browser_evidence(self):
+        source = "import pytest\n# covers: SC-42-02-01\n@pytest.mark.layer('gui')\ndef test_a(api): assert 1\n"
+        self.assertEqual(len(self._problems(source)), 1)
 
 
 class CatalogueTests(unittest.TestCase):

@@ -397,7 +397,8 @@ def browser_backed(scenario: Scenario, links: list[dict], e2e: dict[str, dict]) 
             continue
         module = ".".join(Path(ref_file).with_suffix("").parts[1:])
         row = e2e.get(f"{module}::{test['name']}") or e2e.get(f"{module}::*")
-        if row and row["layer"] == "gui":
+        # `inferred` is what the test really requests; a declared layer("gui") marker alone is not browser evidence.
+        if row and row["layer"] == "gui" and row.get("inferred", "gui") == "gui":
             return True
     return False
 
@@ -423,7 +424,7 @@ def gui_browser_problems(catalogue: Catalogue, resolved: dict, baseline: list[st
         where = f"{scenario.file}:{scenario.line}: {scenario.id}"
         if not backed and scenario.id not in allowed:
             problems.append(f"{where} is @layer:gui but no Playwright browser test covers it; link a browser test, "
-                            "retag it @layer:backend/@layer:flutter, or mark it @pending")
+                            "retag it @layer:backend/@layer:flutter/@layer:api, or mark it @pending")
         elif backed and scenario.id in allowed:
             problems.append(f"{where} now has browser evidence; remove it from {GUI_BASELINE.name} (the baseline only shrinks)")
     for sid in sorted(allowed - gui_ids):
