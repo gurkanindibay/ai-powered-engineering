@@ -1918,7 +1918,7 @@ def arrange_implicit_read(api, stack, manager, ids, arrangement: str | None) -> 
 
 
 @pytest.mark.parametrize("path,arrangement", IMPLICIT_READ_CASES.items(), ids=IMPLICIT_READ_CASES)
-def test_implicit_reads_follow_manager_site(api, stack, two_sites, path, arrangement):
+def test_implicit_reads_follow_manager_site(api, stack, actors, two_sites, path, arrangement):
     first, second, ids = two_sites
     paths = api.call("GET", "/api/v1/openapi.json")["paths"]
     assert "get" in paths.get(path, {}), f"GET {path} is missing from generated OpenAPI"
@@ -1951,6 +1951,10 @@ def test_implicit_reads_follow_manager_site(api, stack, two_sites, path, arrange
             f"Foreign POST {create_path} returned {foreign_status}"
         )
 
+    if path == "/api/v1/audit/export":
+        # Exporting the audit log needs a fresh step-up from each caller (#1288).
+        api.call("POST", "/api/v1/auth/step-up", second.token, body={"password": "Nightly-Manager-2026!"})
+        api.call("POST", "/api/v1/auth/step-up", first.token, body={"password": actors["manager"]["password"]})
     owner_status, owner_body = get_response(api, path, second.token)
     assert owner_status == 200, f"Second-site GET {path} returned {owner_status}"
     assert marker in field_values(json.loads(owner_body), field), f"GET {path} did not return the seeded {field}"
