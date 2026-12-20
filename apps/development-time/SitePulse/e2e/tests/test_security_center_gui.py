@@ -114,15 +114,19 @@ def test_audit_outcome_category_actor_and_resource_filters_narrow_the_list(login
     assert _query(center.apply())["outcome"] == "DENIED"
     denied = _db_ids(stack, site, "outcome = 'DENIED'")
     assert len(denied) >= 2
-    assert center.wait_for_event_count(len(denied)) == denied
+    # Rows of earlier tests survive the reset, so a filter can match more than one page: the list shows
+    # the newest PAGE_SIZE of the oracle (ids are ordered newest first on both sides).
+    assert center.wait_for_event_count(min(len(denied), PAGE_SIZE)) == denied[:PAGE_SIZE]
     center.clear()
     assert center.filter_label("outcome").endswith("Tümü")
     assert center.wait_for_event_count(min(len(everything), PAGE_SIZE)) == everything[:PAGE_SIZE]
 
     center.choose("category", "PAYMENT")
     assert _query(center.apply())["action_category"] == "PAYMENT"
-    payment = _db_ids(stack, site, "action LIKE 'PAYMENT\\_%'")
-    assert center.wait_for_event_count(len(payment)) == payment
+    # Same predicate as the backend category filter (`PAYMENT_%` or `PAYMENT.%`), first page only.
+    payment = _db_ids(stack, site, "action LIKE 'PAYMENT\\_%' OR action LIKE 'PAYMENT.%'")
+    assert len(payment) >= 2
+    assert center.wait_for_event_count(min(len(payment), PAGE_SIZE)) == payment[:PAGE_SIZE]
     center.clear()
 
     center.type_into("actor", f"{run}-b")
