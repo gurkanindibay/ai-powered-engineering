@@ -61,3 +61,15 @@ Feature: Period reopen approvals and auditor precedence
     When the manager requests the reopen of November
     Then the form offers one request for November and December
     And approving that request reopens both months
+
+  @SC-07-19-09 @layer:gui @linked @core @role_manager
+  Scenario: In the browser, a manager files a reopen request for a closed month from the period page
+    Given a closed billing period on the period management page
+    When the manager presses the reopen action and sends a reason of at least twenty characters
+    Then a pending request with that reason is stored and the month stays closed
+
+  @SC-07-19-10 @layer:gui @linked @edge @role_manager
+  Scenario: In the browser, a reopen reason that is too short is not sent
+    Given a closed billing period on the period management page
+    When the manager sends a reason shorter than twenty characters
+    Then the form shows the length message and no request is stored
