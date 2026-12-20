@@ -42,6 +42,7 @@ async fn send(
     (status, headers, String::from_utf8_lossy(&bytes).to_string())
 }
 
+// covers: SC-06-08-09
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn audit_export_is_step_up_protected_masked_escaped_and_audited() {

@@ -203,7 +203,8 @@ def build_snapshot(catalogue: ft.Catalogue, run_records: list[dict], summary: di
             "task": summary.get("task", ""), "status": summary.get("status", "NO RESULTS"),
             "junit": summary.get("junit", {}), "totals": totals, "epics": epics, "scenarios": scenarios,
             "catalogue_history": history["points"], "recent_changes": history["changes"],
-            "inventory": inv_data}
+            "inventory": inv_data,
+            **({"test_layers": summary["test_layers"]} if isinstance(summary.get("test_layers"), dict) else {})}
 
 
 def _dashboard_state(evidence: object) -> str:
@@ -828,6 +829,26 @@ def _inventory_html(latest: dict) -> str:
     return f'<section id="inventory"><h2>Test inventory</h2><p class="lede">Suites, gates, and unmapped test cases for this run.</p>{"".join(blocks)}</section>'
 
 
+def _layers_section(layers: object) -> str:
+    """Per-layer test counts; only Playwright UI tests drive a real browser."""
+    rows = layers.get("layers") if isinstance(layers, dict) else None
+    if not rows:
+        return ""
+    body = "".join(
+        f'<tr><td>{_esc(row.get("label", row.get("layer", "")))}</td><td class="num">{int(row.get("total", 0))}</td>'
+        f'<td class="num">{int(row.get("passed", 0))}</td><td class="num">{int(row.get("failed", 0))}</td>'
+        f'<td class="num">{int(row.get("skipped", 0))}</td></tr>' for row in rows)
+    breakdown = layers.get("e2e_breakdown") or {}
+    note = ("E2E API/SQL tests never open a browser: "
+            + ", ".join(f'{_esc(name)} {int(breakdown.get(name, {}).get("total", 0))}' for name in ("api", "math", "cargo"))
+            + ".") if breakdown else ""
+    return ('<section><h2>Tests by layer</h2><p class="lede">The headline pass rate mixes layers; '
+            'only Playwright UI tests drive a browser. ' + note + '</p>'
+            '<div class="scroll"><table class="epics"><thead><tr><th>Layer</th><th class="num">Tests</th>'
+            '<th class="num">Passed</th><th class="num">Failed</th><th class="num">Skipped</th></tr></thead>'
+            f'<tbody>{body}</tbody></table></div></section>')
+
+
 def render_html(snapshots: list[dict], links: dict | None = None) -> str:
     """The dashboard. `snapshots` are oldest first; the newest one with epics drives the page."""
     links = {"detail": "latest.html", "history": "history.html",
@@ -881,6 +902,7 @@ def render_html(snapshots: list[dict], links: dict | None = None) -> str:
             for state in ("passing", "failing", "skipped", "historical", "scheduled", "pending", "coarse", "incomplete", "unresolved")
             if evidence_counts.get(state, 0))
         tiles += _tile("Named scenario evidence", str(sum(evidence_counts.values())), evidence_summary)
+    layers_html = _layers_section(latest.get("test_layers"))
     legend = "".join(f'<span class="key"><i class="seg {state}"></i>{_esc(STATE_LABELS[state])}</span>'
                      for state in STATES)
     total_row = {**t, "id": "", "title": ""}
@@ -899,6 +921,7 @@ def render_html(snapshots: list[dict], links: dict | None = None) -> str:
 
 <section class="tiles">{tiles}</section>
 
+{layers_html}
 <section><h2>Coverage by epic</h2>
 <p class="lede">Each bar is the epic's acceptance scenarios, split by their state in the latest CI run.</p>
 <div class="legend">{legend}</div>
