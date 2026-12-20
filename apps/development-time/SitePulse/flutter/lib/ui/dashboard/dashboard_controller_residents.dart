@@ -728,8 +728,8 @@ extension DashboardControllerResidents on DashboardController {
     }
   }
 
-  Future<void> rejectRegistration(String requestId) =>
-      residentsController.rejectRegistration(requestId);
+  Future<void> rejectRegistration(String requestId, {String? reason}) =>
+      residentsController.rejectRegistration(requestId, reason: reason);
 
   void clearApprovalSuccess() {
     _approvalSuccessInfo = null;

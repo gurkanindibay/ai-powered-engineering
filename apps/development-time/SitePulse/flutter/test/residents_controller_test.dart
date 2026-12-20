@@ -16,6 +16,7 @@ class _FakeResidentsRepository implements ResidentsRepository {
   String? requestedRegistrationSiteId;
   bool rejectResult = true;
   String? rejectedRequestId;
+  String? rejectedReason;
   String? transferUnitId;
   String? transferSiteId;
   int? transferPersonId;
@@ -43,8 +44,9 @@ class _FakeResidentsRepository implements ResidentsRepository {
   }
 
   @override
-  Future<bool> rejectRegistration(String requestId) async {
+  Future<bool> rejectRegistration(String requestId, {String? reason}) async {
     rejectedRequestId = requestId;
+    rejectedReason = reason;
     return rejectResult;
   }
 
@@ -553,7 +555,11 @@ void main() {
       expect(controller.pendingRegistrations.single.id, registration.id);
 
       repository.rejectResult = true;
-      await controller.rejectRegistration(registration.id);
+      await controller.rejectRegistration(
+        registration.id,
+        reason: 'Not a resident',
+      );
+      expect(repository.rejectedReason, 'Not a resident');
       expect(controller.pendingRegistrations, isEmpty);
     },
   );

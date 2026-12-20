@@ -63,3 +63,10 @@ Feature: Targeted payment reminder and resident direct messaging
     Given a site whose previous month has a blocking close check on auto-close day
     When the automatic close fails
     Then the AutoCloseFailed notification body lists the failing check IDs and messages
+
+  @SC-02-04-11 @GUI-02-06 @layer:gui @linked @core @role_manager
+  Scenario: Debt aging single and batch reminders call the real reminder endpoint
+    Given the debt aging report lists overdue units
+    When the manager confirms a single or a batch payment reminder
+    Then each reminder is sent through the collections reminder endpoint and the delivery outcome is shown
+    And a failure is reported as an error instead of a success confirmation

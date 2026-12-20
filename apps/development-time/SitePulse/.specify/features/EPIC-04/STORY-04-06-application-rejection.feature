@@ -8,3 +8,10 @@ Feature: Application rejection
     When Site Manager clicks "Reddet"
     Then the application status transitions to "REJECTED"
     And the item is removed from the active approval queue
+
+  @SC-04-06-02 @GUI-04-04 @layer:gui @linked @core @role_manager
+  Scenario: Rejection captures and persists the manager's reason
+    Given a pending application in the approval queue
+    When Site Manager clicks "Reddet" and enters a reason
+    Then the reason is sent with the rejection and persisted with the REJECTED application
+    And the reason is optional so the rejection can also be confirmed without one
