@@ -13,6 +13,7 @@ is rejected: an allowance must name what it allows.
 """
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Iterable
 
@@ -24,7 +25,7 @@ GLOBAL_ALLOWED = (
     # backend runs without dev routes, so the answer is always 404.
     r"^404 GET \S+/api/v1/dev/users$",
     # Before anyone is signed in, the app preloads the SaaS site list and statistics for the
-    # quick-login shortcuts (DashboardController._initData). Both routes need a session, so the
+    # quick-login shortcuts (DashboardController._initData, tracked in #1407). Both routes need a session, so the
     # call is answered 401 and the session probe `auth/refresh` is answered 401 as well.
     r"^401 GET \S+/api/v1/saas/(sites|stats)$",
     r"^401 POST \S+/api/v1/auth/refresh$",
@@ -70,3 +71,28 @@ def is_allowed(allowances: list[tuple[int | None, re.Pattern]], status: int, met
         elif code == status and pattern.search(url):
             return True
     return False
+
+
+def _error_object(text: str) -> dict | None:
+    try:
+        body = json.loads(text)
+    except (TypeError, ValueError):
+        return None
+    error = body.get("error") if isinstance(body, dict) else None
+    return error if isinstance(error, dict) else None
+
+
+def is_step_up_body(text: str) -> bool:
+    """True when the body's `error.code` is exactly STEP_UP_REQUIRED (the app's password re-prompt)."""
+    error = _error_object(text)
+    return error is not None and error.get("code") == "STEP_UP_REQUIRED"
+
+
+def body_excerpt(text: str) -> str:
+    """Only the error `code` and `message` of a refused response; never raw body text (it may hold PII)."""
+    error = _error_object(text)
+    if error is None:
+        return "<non-JSON error body>"
+    code = str(error.get("code", ""))[:60]
+    message = str(error.get("message", ""))[:160]
+    return f"{code}: {message}" if message else code or "<no error code>"
