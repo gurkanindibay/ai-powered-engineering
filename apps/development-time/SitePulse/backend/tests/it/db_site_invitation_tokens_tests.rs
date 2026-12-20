@@ -38,6 +38,53 @@ async fn submit(app: &Router, email: &str, token: &str) -> (StatusCode, String) 
 // covers: SC-04-03-06
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn failed_invitation_usage_update_does_not_publish_registration() {
+    let db = crate::test_db::create("site_invite_atomic").await;
+    let client = db.owner.get().await.expect("connection");
+    let site: i64 = client
+        .query_one("SELECT id FROM sites WHERE slug = 'begonya-sitesi'", &[])
+        .await
+        .expect("site")
+        .get(0);
+    let state = AppState::with_pool(Some(db.pool.clone()));
+    state.reload_from_db().await.expect("load state");
+    let invite = RegistrationApprovalService::new(state.clone())
+        .generate_invitation_link(&site.to_string())
+        .await
+        .expect("invite");
+    client
+        .batch_execute(
+            "ALTER TABLE invitation_tokens ADD CONSTRAINT test_reject_usage CHECK (use_count = 0)",
+        )
+        .await
+        .expect("install failure");
+    let app = build_router(state.clone());
+    let email = "atomic-failure@example.com";
+    let (status, _) = submit(&app, email, &invite.token).await;
+    assert!(!status.is_success());
+    let count: i64 = client
+        .query_one(
+            "SELECT count(*) FROM pending_registrations WHERE email = $1",
+            &[&email],
+        )
+        .await
+        .expect("query registrations")
+        .get(0);
+    assert_eq!(count, 0);
+    assert!(!state
+        .inner
+        .read()
+        .await
+        .pending_registrations
+        .iter()
+        .any(|r| r.email == email));
+    drop(client);
+    db.drop_db().await;
+}
+
+// covers: SC-04-03-06
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn site_invitation_token_is_persisted_validated_counted_and_revocable() {
     let db = crate::test_db::create("site_invite_tokens").await;
     let client = db.owner.get().await.expect("connection");

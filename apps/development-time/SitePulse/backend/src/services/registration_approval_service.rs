@@ -171,7 +171,8 @@ impl RegistrationApprovalService {
             ));
         }
 
-        let mut inner = self.state.inner.write().await;
+        let _submission_guard = self.state.registration_submit_lock.lock().await;
+        let inner = self.state.inner.read().await;
         let email_norm = crate::domain::email::NormalizedEmail::normalize(&request.email);
 
         if inner
@@ -206,24 +207,25 @@ impl RegistrationApprovalService {
             status: RegistrationStatus::Pending,
             submitted_at: Utc::now(),
         };
-
-        inner.pending_registrations.push(item.clone());
         drop(inner);
 
         if let Some(ref pool) = self.state.pool {
-            crate::db::save_pending_registration(pool, &item)
-                .await
-                .map_err(|e| RegistrationError::Unavailable(e.to_string()))?;
+            let accepted =
+                crate::db::registration_repository::save_invited_registration(pool, &item, &digest)
+                    .await
+                    .map_err(|e| RegistrationError::Unavailable(e.to_string()))?;
+            if !accepted {
+                return Err(RegistrationError::InvalidInvitation(
+                    "Invitation token is invalid or has expired.".to_string(),
+                ));
+            }
         }
-        if let Err(e) = crate::db::registration_repository::record_site_invitation_use(
-            self.state.db_pool(),
-            &digest,
-            &item.site_id,
-        )
-        .await
-        {
-            tracing::warn!("Could not record site invitation usage: {e}");
-        }
+        self.state
+            .inner
+            .write()
+            .await
+            .pending_registrations
+            .push(item.clone());
 
         Ok(item)
     }

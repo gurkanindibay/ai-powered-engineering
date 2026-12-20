@@ -10,6 +10,20 @@ pub async fn save_pending_registration(
     let mut client = pool.get().await?;
     let site_id_num = require_id("entity", &req.site_id).map_err(RepositoryError::InvalidInput)?;
     let tx = super::tenant_guard::begin_tenant_tx(&mut client, site_id_num).await?;
+    insert_pending_registration(&tx, req, site_id_num).await?;
+    tx.commit().await?;
+    info!(
+        "Saved pending registration {} to PostgreSQL",
+        req.request_id
+    );
+    Ok(())
+}
+
+async fn insert_pending_registration(
+    tx: &tokio_postgres::Transaction<'_>,
+    req: &PendingRegistrationResponse,
+    site_id_num: i64,
+) -> Result<(), RepositoryError> {
     tx
         .execute(
             r#"
@@ -36,12 +50,28 @@ pub async fn save_pending_registration(
             ],
         )
         .await?;
-    tx.commit().await?;
-    info!(
-        "Saved pending registration {} ({}) to PostgreSQL",
-        req.request_id, req.email
-    );
     Ok(())
+}
+
+/// Validates and counts an invitation in the same transaction as its submission.
+pub async fn save_invited_registration(
+    pool: &Pool,
+    req: &PendingRegistrationResponse,
+    token_digest: &str,
+) -> Result<bool, RepositoryError> {
+    let site_id = require_id("site", &req.site_id).map_err(RepositoryError::InvalidInput)?;
+    let mut client = pool.get().await?;
+    let tx = super::tenant_guard::begin_tenant_tx(&mut client, site_id).await?;
+    let updated = tx.execute(
+        "UPDATE invitation_tokens SET use_count = use_count + 1, last_used_at = $3 WHERE token = $1 AND token_type = 'SITE' AND site_id = $2 AND revoked_at IS NULL AND expires_at > $3",
+        &[&token_digest, &site_id, &crate::e2e_clock::now_utc()],
+    ).await?;
+    if updated != 1 {
+        return Ok(false);
+    }
+    insert_pending_registration(&tx, req, site_id).await?;
+    tx.commit().await?;
+    Ok(true)
 }
 
 pub async fn update_pending_registration_status(
@@ -126,27 +156,6 @@ pub async fn find_site_invitation_token(
         expires_at: r.get(0),
         revoked_at: r.get(1),
     })))
-}
-
-/// Counts one accepted registration submission against a reusable site link.
-pub async fn record_site_invitation_use(
-    pool: Option<&Pool>,
-    token_digest: &str,
-    site_id: &str,
-) -> Result<(), RepositoryError> {
-    let Some(pool) = pool else {
-        return Ok(());
-    };
-    let site_id_num = require_id("site", site_id).map_err(RepositoryError::InvalidInput)?;
-    let mut client = pool.get().await?;
-    let tx = super::tenant_guard::begin_tenant_tx(&mut client, site_id_num).await?;
-    tx.execute(
-        "UPDATE invitation_tokens SET use_count = use_count + 1, last_used_at = $3 WHERE token = $1 AND token_type = 'SITE' AND site_id = $2",
-        &[&token_digest, &site_id_num, &crate::e2e_clock::now_utc()],
-    )
-    .await?;
-    tx.commit().await?;
-    Ok(())
 }
 
 /// Revokes every active site link of the tenant; returns how many were revoked.
