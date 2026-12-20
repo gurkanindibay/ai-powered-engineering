@@ -666,6 +666,11 @@ class DashboardController extends ChangeNotifier {
   List<TenantSiteItem> _saasSites = [];
   List<TenantSiteItem> get saasSites => _saasSites;
 
+  SaasGlobalStats? _saasStats;
+
+  /// Live platform metrics from `/api/v1/saas/stats`; null until first load.
+  SaasGlobalStats? get saasStats => _saasStats;
+
   List<DevQuickUser> _devUsers = [];
   List<DevQuickUser> get devUsers => _devUsers;
   bool _devUsersLoaded = false;
@@ -1145,6 +1150,7 @@ class DashboardController extends ChangeNotifier {
     _flatsList = [];
     _pendingRegistrations = [];
     _saasSites = [];
+    _saasStats = null;
     _managedSitesList = [];
     _currentManagedSite = null;
     residentsController.unitResidents = [];
@@ -1265,6 +1271,12 @@ class DashboardController extends ChangeNotifier {
   @visibleForTesting
   void setPendingRegistrationsForTesting(List<RegistrationRequestItem> items) {
     _pendingRegistrations = List.from(items);
+    notifyListeners();
+  }
+
+  @visibleForTesting
+  void setSaasStatsForTesting(SaasGlobalStats? stats) {
+    _saasStats = stats;
     notifyListeners();
   }
 
@@ -1657,6 +1669,7 @@ class DashboardController extends ChangeNotifier {
 
   Future<void> fetchSaasSites() async {
     if (isTestMode) return;
+    unawaited(fetchSaasStats());
     try {
       final url = ApiClient.uri('/api/v1/saas/sites');
       final response = await ApiClient.get(url).timeout(const Duration(seconds: 4));
@@ -1694,6 +1707,23 @@ class DashboardController extends ChangeNotifier {
       }
     } catch (e) {
       debugPrint('fetchSaasSites error: $e');
+    }
+  }
+
+  Future<void> fetchSaasStats() async {
+    if (isTestMode) return;
+    try {
+      final url = ApiClient.uri('/api/v1/saas/stats');
+      final response = await ApiClient.get(url).timeout(const Duration(seconds: 4));
+      if (response.statusCode == 200) {
+        final data = json.decode(utf8.decode(response.bodyBytes));
+        if (data is Map<String, dynamic>) {
+          _saasStats = SaasGlobalStats.fromJson(data);
+          notifyListeners();
+        }
+      }
+    } catch (e) {
+      debugPrint('fetchSaasStats error: $e');
     }
   }
 
