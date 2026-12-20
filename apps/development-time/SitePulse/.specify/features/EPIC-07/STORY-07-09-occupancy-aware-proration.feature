@@ -95,3 +95,9 @@ Feature: Occupancy-aware accrual and proration
     Given unit "A-3" owes a supplementary charge for "2026-10" and its own charge for "2026-11"
     When 1016.13 is received for unit "A-3"
     Then the charge that refers to "2026-10" is paid and the "2026-11" charge is untouched
+
+  @SC-07-09-11 @layer:flutter @linked @core @role_manager
+  Scenario: Manager toggles occupancy proration policy from accrual settings
+    Given the site's proration policy is disabled
+    When the manager opens accrual settings and enables occupancy proration
+    Then PUT /api/v1/site-admin/proration-policy updates the policy and shows the active badge
