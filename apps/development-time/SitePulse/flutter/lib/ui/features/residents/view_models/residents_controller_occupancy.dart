@@ -26,7 +26,7 @@ extension ResidentsOccupancyController on ResidentsController {
           person: person,
           notes: notes,
         );
-        if (result.ok) await fetchHomeOwners(siteId: _resolveSiteId());
+        if (result.ok) await fetchHomeOwners(siteId: _knownSiteId());
         return result;
       } catch (error) {
         AppLogger.warn(
@@ -115,7 +115,7 @@ extension ResidentsOccupancyController on ResidentsController {
           notes: notes,
           endDate: endDate,
         );
-        if (success) await fetchHomeOwners(siteId: _resolveSiteId());
+        if (success) await fetchHomeOwners(siteId: _knownSiteId());
         return success;
       } catch (error) {
         AppLogger.warn(
@@ -168,7 +168,7 @@ extension ResidentsOccupancyController on ResidentsController {
           notes: notes,
           personId: personId,
         );
-        if (success) await fetchHomeOwners(siteId: _resolveSiteId());
+        if (success) await fetchHomeOwners(siteId: _knownSiteId());
         return success;
       } catch (error) {
         AppLogger.warn(

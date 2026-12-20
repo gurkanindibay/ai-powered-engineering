@@ -11,6 +11,7 @@ extension ResidentsHouseholdController on ResidentsController {
   }) async {
     final effectiveUnitId = _resolveUnitId(unitId);
     final effectiveSiteId = _resolveSiteId();
+    final refetchSiteId = _knownSiteId();
     if (!isTestModeProvider()) {
       try {
         final created = await _repository.addHouseholdMember(
@@ -28,7 +29,7 @@ extension ResidentsHouseholdController on ResidentsController {
         );
         if (!created) return false;
         await fetchHouseholdMembers(effectiveUnitId);
-        await fetchHomeOwners(siteId: effectiveSiteId);
+        await fetchHomeOwners(siteId: refetchSiteId);
         publishChanges();
         return true;
       } catch (error) {
@@ -74,6 +75,7 @@ extension ResidentsHouseholdController on ResidentsController {
     required String relationship,
   }) async {
     final effectiveSiteId = _resolveSiteId();
+    final refetchSiteId = _knownSiteId();
     if (!isTestModeProvider()) {
       try {
         final updated = await _repository.updateHouseholdMember(
@@ -87,7 +89,7 @@ extension ResidentsHouseholdController on ResidentsController {
         );
         if (!updated) return false;
         await fetchHouseholdMembers(unitId);
-        await fetchHomeOwners(siteId: effectiveSiteId);
+        await fetchHomeOwners(siteId: refetchSiteId);
         publishChanges();
         return true;
       } catch (error) {
@@ -125,6 +127,7 @@ extension ResidentsHouseholdController on ResidentsController {
   }) async {
     final effectiveUnitId = _resolveUnitId(unitId);
     final effectiveSiteId = _resolveSiteId(siteId);
+    final refetchSiteId = _knownSiteId(siteId);
     if (!isTestModeProvider()) {
       try {
         final deleted = await _repository.deleteHouseholdMember(
@@ -134,7 +137,7 @@ extension ResidentsHouseholdController on ResidentsController {
         );
         if (!deleted) return false;
         await fetchHouseholdMembers(effectiveUnitId);
-        await fetchHomeOwners(siteId: effectiveSiteId);
+        await fetchHomeOwners(siteId: refetchSiteId);
         publishChanges();
         return true;
       } catch (error) {
