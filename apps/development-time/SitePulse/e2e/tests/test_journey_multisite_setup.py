@@ -7,6 +7,7 @@ import pytest
 @pytest.mark.covers("SC-13-26-01")
 @pytest.mark.smoke
 @pytest.mark.core
+@pytest.mark.layer("api")
 def test_onboarding_attempt_starts_with_an_empty_site_list(stack, api, actors):
     """Use the disposable E2E database, retaining no shared demo-site fixtures."""
     stack.reset_empty()

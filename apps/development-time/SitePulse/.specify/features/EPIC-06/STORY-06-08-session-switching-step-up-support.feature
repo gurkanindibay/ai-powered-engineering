@@ -16,3 +16,50 @@ Feature: Multi-site and multi-profile switching, step-up auth, refresh cookies, 
     Given an authenticated site manager opens SecurityCenterPage
     When the manager enters their password for 5-minute step-up verification
     Then tenant-scoped audit events load from GET /api/v1/audit/events and can be exported via GET /api/v1/audit/export
+
+  @SC-06-08-03 @layer:flutter @linked @edge @role_manager
+  Scenario: A failed audit load is an error state, an empty result is an empty list
+    Given a site manager with audit read permission opens the Security and audit screen
+    When the audit events request is refused, then a later request returns no events
+    Then the refusal shows a retryable error without the empty text or paging
+    And the empty result shows an empty list without an error or paging
+
+  @SC-06-08-04 @layer:flutter @linked @core @role_manager
+  Scenario: Older audit events are loaded page by page with the last event id as cursor
+    Given the first page of audit events holds a full page
+    When the manager loads older events
+    Then the request carries the last event id as its before cursor
+    And the older rows are appended and a short page ends the list
+
+  @SC-06-08-05 @layer:flutter @linked @core @role_manager
+  Scenario: Audit export is offered by permission and handles step-up and failures
+    Given a site manager without the audit export permission
+    Then the screen shows no export action
+    When a manager with the export permission exports and the server asks for a recent password check
+    Then the password prompt appears and a verified password retries the export and saves the file
+    And a refused export or a cancelled password check saves no file
+
+  @SC-06-08-06 @layer:flutter @linked @core @role_manager
+  Scenario: Opening an audit row shows its detail sheet
+    Given the audit list shows an event
+    When the manager taps the row
+    Then a detail sheet opens with the change diff, actor, role and request id
+
+  @SC-06-08-07 @layer:backend @linked @core @role_manager
+  Scenario: Audit access events are hidden by default and shown on request
+    Given audit reads are themselves recorded as access events
+    When the manager lists audit events with and without the access events toggle
+    Then access events appear only when requested and the toggle reloads from the first page
+
+  @SC-06-08-08 @layer:backend @linked @core @role_manager
+  Scenario: Audit filters are applied server side and stay active while paging
+    Given audit events of several actors, outcomes and categories
+    When the manager filters by period, category, outcome, actor or resource type, also while paging
+    Then only matching tenant events are returned and an invalid window is rejected
+
+  @SC-06-08-09 @layer:backend @linked @edge @role_manager
+  Scenario: Audit export requires a recent step-up and masks sensitive data
+    Given a site manager with the audit export permission
+    When the manager exports without a recent password check
+    Then the server answers STEP_UP_REQUIRED
+    And after step-up the CSV file is escaped, masked and itself audited
