@@ -105,8 +105,8 @@ class DunningWorkflowActions extends StatelessWidget {
 }
 
 class _DunningStepInput {
-  _DunningStepInput(DunningStep step)
-    : days = TextEditingController(text: '${step.days}'),
+  _DunningStepInput(DunningStep step, {bool blankDays = false})
+    : days = TextEditingController(text: blankDays ? '' : '${step.days}'),
       kind = step.kind,
       channel = step.channel;
 
@@ -215,7 +215,11 @@ class _DunningFormState extends State<_DunningForm> {
           label: 'Adım ekle',
           onPressed: () => setState(
             () => _steps.add(
-              _DunningStepInput((days: 365, kind: 'REMINDER', channel: 'PUSH')),
+              _DunningStepInput((
+                days: 1,
+                kind: 'REMINDER',
+                channel: 'PUSH',
+              ), blankDays: true),
             ),
           ),
         ),

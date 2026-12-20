@@ -2,6 +2,7 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/models/finance_hub_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
@@ -168,12 +169,23 @@ class _AdjustmentFormState extends State<_AdjustmentForm> {
     return FinanceForm(
       submitLabel: 'Onaya gönder',
       successMessage: 'Talep onaya gönderildi.',
-      submit: () => widget.repository.requestAdjustment(
-        due?.dueId ?? _due.text.trim(),
-        widget.kind,
-        _reason.text.trim(),
-        amount: MoneyInput.parse(_amount.text).amount,
-      ),
+      submit: () async {
+        try {
+          await widget.repository.requestAdjustment(
+            due?.dueId ?? _due.text.trim(),
+            widget.kind,
+            _reason.text.trim(),
+            amount: MoneyInput.parse(_amount.text).amount,
+          );
+        } on ApiException catch (error) {
+          if (due == null && error.isNotFound) {
+            throw const FormatException(
+              'Borç referansı bulunamadı. Referansı kontrol edin.',
+            );
+          }
+          rethrow;
+        }
+      },
       children: [
         if (due == null)
           TextFormField(

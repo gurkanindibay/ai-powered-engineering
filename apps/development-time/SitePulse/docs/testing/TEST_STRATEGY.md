@@ -540,3 +540,5 @@ named case in its CI gate. Other standalone script and file declarations are rej
 
 
 **Limits.** Assertion strength is judged statically, so a helper that asserts internally counts as an assertion only if its name starts with `assert`, `expect`, `check` or `verify`. Dynamic skips inside helpers can be missed. Line, branch and mutation coverage were not measured in this review; their numbers come from the repo documents cited.
+
+Finance hub workflow widget tests cover blank new dunning intervals and unknown adjustment debt references.
