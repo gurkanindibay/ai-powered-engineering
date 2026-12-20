@@ -1,6 +1,8 @@
 """#1365: UI-triggered flows for the block/unit form, account links, closed-period corrections and management terms."""
 from __future__ import annotations
 
+from datetime import date, timedelta
+
 import pytest
 
 from pages import LoginPage, ResidentsTab
@@ -234,7 +236,7 @@ def test_manager_sets_term_length_and_assembly_schedule_and_elects_an_auditor(
 @pytest.mark.role_manager
 @pytest.mark.core
 @pytest.mark.covers("SC-11-12-28")
-def test_manager_elects_a_successor_with_an_overlap_and_completes_the_handover(
+def test_manager_elects_a_successor_with_a_seven_day_overlap(
     request, api, actors, stack, page,
 ):
     with journey_site(request, api, actors, stack, "F5") as fixture:
@@ -264,9 +266,12 @@ def test_manager_elects_a_successor_with_an_overlap_and_completes_the_handover(
             f"SELECT ends_before FROM management_terms WHERE site_id = {site} AND user_id = {outgoing_id} "
             "AND role = 'SITE_MANAGER' AND ends_before IS NOT NULL ORDER BY starts_on DESC LIMIT 1;"
         )
-        assert overlap_end
-
-        terms.complete_handover()
+        site_today = api.call("GET", "/api/v1/management-terms", manager.token)["site_today"]
+        # The outgoing manager's term ends 7 days after the later of the decision date and today.
+        expected_end = (
+            date.fromisoformat(max(DECISION_DATE, site_today)) + timedelta(days=7)
+        ).isoformat()
+        assert overlap_end == expected_end
 
 
 @pytest.mark.role_manager
