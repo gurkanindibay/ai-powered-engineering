@@ -23,6 +23,7 @@ def test_issue_description_has_accessible_name(page, login_as):
 
 @pytest.mark.core
 @pytest.mark.covers("SC-10-01-03")
+@pytest.mark.layer("api")
 def test_additional_tenant_resource_reads_require_membership(api, stack, actors, two_sites):
     """Run the existing nightly tenant-resource contract in the commit-gated lane."""
     _tenant_reads(api, stack, actors, two_sites)
