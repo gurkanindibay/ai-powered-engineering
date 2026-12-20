@@ -298,6 +298,7 @@ void main() {
     expect(find.byKey(const Key('security_export')), findsNothing);
   });
 
+  // covers: SC-06-08-07
   testWidgets('audit access toggle reloads events from the first page', (
     tester,
   ) async {
@@ -571,6 +572,7 @@ void main() {
     expect(find.byKey(const Key('security_list_error')), findsNothing);
   });
 
+  // covers: SC-06-08-05
   testWidgets(
     'export asks for the password when step-up is required, then saves the file',
     (tester) async {
