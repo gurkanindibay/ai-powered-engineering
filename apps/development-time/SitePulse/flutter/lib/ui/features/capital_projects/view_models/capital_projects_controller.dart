@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:decimal/decimal.dart';
 import 'package:flutter/foundation.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
@@ -474,6 +476,27 @@ class CapitalProjectsController extends ChangeNotifier {
     }
     notifyListeners();
     return newProject;
+  }
+
+  /// CSV bytes of the project audit report, or null when the export failed.
+  Future<List<int>?> exportCapitalProjectAudit(String projectId) async {
+    if (isTestMode) {
+      return utf8.encode(
+        'section,reference,description,amount,date,actor,status\n'
+        'project,"$projectId","Audit export",0,,,\n',
+      );
+    }
+    try {
+      return await _repository.auditExportCsv(projectId);
+    } catch (e, stackTrace) {
+      AppLogger.warn(
+        'Capital project audit export failed',
+        tag: 'CapitalProjects',
+        error: e,
+        stackTrace: stackTrace,
+      );
+      return null;
+    }
   }
 
   Future<Map<String, dynamic>> accrueCapitalInstallment(String projectId, int installmentNumber) async {

@@ -1066,6 +1066,7 @@ async fn with_roof_project(state: &AppState, recorded: &str) {
         total_units_count: 1,
         installments_count: 1,
         created_at: None,
+        created_by: None,
     });
 }
 
@@ -1143,6 +1144,7 @@ async fn pay_contractor(state: &AppState, id: &str, amount: &str) {
             disbursement_method: DisbursementMethod::BankTransfer,
             notes: None,
             created_at: None,
+            authorized_by: None,
         });
 }
 

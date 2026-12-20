@@ -12,3 +12,9 @@ Feature: Installment scheduling and accrual
     And one "CAPITAL_DUES" liability per unit is charged to "OWNER" totalling 30000.00
     And no capital liability is charged to any other debtor
     And installment 1 is stored as accrued
+
+  @SC-10-02-90 @layer:api @linked @role_system
+  Scenario: The daily scheduler accrues matured installments once
+    Given a capital project has an installment whose due date has arrived
+    When the daily scheduler runs twice and the manager triggers the accrual
+    Then the installment is accrued exactly once

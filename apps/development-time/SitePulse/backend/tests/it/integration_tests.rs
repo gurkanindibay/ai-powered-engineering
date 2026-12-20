@@ -1555,6 +1555,7 @@ async fn when_querying_resident_dashboard_then_separates_capital_dues_by_project
         total_units_count: 1,
         installments_count: 1,
         created_at: None,
+        created_by: None,
     };
     state
         .inner

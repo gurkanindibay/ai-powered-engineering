@@ -925,6 +925,7 @@ impl AppStateInner {
                 total_units_count: 12,
                 installments_count: 3,
                 created_at: Some(Utc::now()),
+                created_by: None,
             });
 
             self.capital_installments
@@ -982,6 +983,7 @@ impl AppStateInner {
                     disbursement_method: DisbursementMethod::BankTransfer,
                     notes: Some("Sözleşme gereği peşin avans ödendi".to_string()),
                     created_at: Some(Utc::now()),
+                    authorized_by: None,
                 });
         }
     }

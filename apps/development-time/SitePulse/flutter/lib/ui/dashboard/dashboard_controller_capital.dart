@@ -25,6 +25,9 @@ extension DashboardControllerCapital on DashboardController {
     String projectId,
   ) => capitalProjectsController.fetchCapitalDisbursements(projectId);
 
+  Future<List<int>?> exportCapitalProjectAudit(String projectId) =>
+      capitalProjectsController.exportCapitalProjectAudit(projectId);
+
   Future<List<UnitCapitalShareItem>> fetchUnitCapitalShares(String projectId) =>
       capitalProjectsController.fetchUnitCapitalShares(projectId);
 
