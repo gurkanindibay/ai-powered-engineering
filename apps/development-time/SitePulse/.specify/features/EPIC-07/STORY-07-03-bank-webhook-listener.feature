@@ -9,7 +9,7 @@ Feature: Real-time bank webhook and payment notification listener
     Then the dues of the unit are paid and an official sequential receipt is issued
     And a duplicate request is reported as duplicate without double-crediting
 
-  @SC-07-03-02 @layer:gui @linked @core
+  @SC-07-03-02 @layer:backend @linked @core
   Scenario: A statement row containing the virtual IBAN matches the flat with full confidence
     Given a statement transaction that contains the virtual IBAN of unit "A Blok D:14"
     When the reconciliation engine matches it

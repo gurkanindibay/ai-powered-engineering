@@ -153,8 +153,7 @@ Feature: Meetings, quorum, votes and decisions book
     Then candidates contain each account once and omit synthetic people
     And decisions superseded for both roles are omitted
 
-  # Pending: Browser steps for the handover notice are not yet automated.
-  @SC-11-12-23 @layer:ui @pending
+  @SC-11-12-23 @layer:gui @linked @core @role_manager
   Scenario: Managers see the end date of a temporary handover
     Given an outgoing and incoming manager have an active handover overlap
     When a manager views the management dashboard or terms

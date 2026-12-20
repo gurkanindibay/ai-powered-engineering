@@ -17,7 +17,7 @@ Feature: Unified payment inflow stream and multi-channel ledger
     When the site manager opens the debt aging report
     Then the aging buckets add up to the total overdue sum
 
-  @SC-09-01-03 @GUI-09-08 @layer:gui @edge @role_manager @linked
+  @SC-09-01-03 @GUI-09-08 @layer:flutter @edge @role_manager @linked
   Scenario: Opening payment tracking requests the payment stream once
     Given the site manager is in the dues management view
     When the site manager opens the payment tracking module
@@ -71,7 +71,7 @@ Feature: Unified payment inflow stream and multi-channel ledger
     Then the filtered rows remain visible
     And the directory shows a refresh indicator
 
-  @SC-09-01-10 @layer:gui @role_manager @linked
+  @SC-09-01-10 @layer:flutter @role_manager @linked
   Scenario: An empty directory provides a retry after a superseded first load
     Given a first owner-directory request was superseded before returning rows
     When the directory is idle and empty

@@ -21,7 +21,7 @@ Feature: Cross-platform Flutter login and registration experience
     When they sign in with email and password
     Then the role's dashboard is shown
 
-  @SC-06-05-04 @layer:gui @linked @smoke @role_manager
+  @SC-06-05-04 @layer:flutter @linked @smoke @role_manager
   Scenario: Sign-in is a single form with no role choice
     Given the user is on the SitePulse login screen
     When the sign-in form is shown
@@ -29,13 +29,13 @@ Feature: Cross-platform Flutter login and registration experience
     And the sign-in button is exposed to assistive technology as a button
     And the account's role, as returned by the server, decides which dashboard opens
 
-  @SC-06-05-05 @linked @layer:gui @edge
+  @SC-06-05-05 @linked @layer:flutter @edge
   Scenario: Production profile hides developer role simulation controls
     Given a resident is using a live authenticated profile, including in debug builds
     When the profile role controls are displayed
     Then role simulation choices are hidden
 
-  @SC-06-05-10 @linked @layer:gui @edge
+  @SC-06-05-10 @linked @layer:flutter @edge
   Scenario: Test mode switches to accountant and auditor role previews
     Given a user opens the profile screen in test mode
     When the user selects the accountant role preview
@@ -43,13 +43,13 @@ Feature: Cross-platform Flutter login and registration experience
     When the user opens the profile screen again and selects the auditor role preview
     Then the active role changes to auditor
 
-  @SC-06-05-06 @linked @layer:gui @edge
+  @SC-06-05-06 @linked @layer:flutter @edge
   Scenario: The sign-in form does not prefill credentials in production
     Given a user opens the login screen outside test mode
     When the email and password fields are displayed
     Then both fields start empty
 
-  @SC-06-05-07 @linked @layer:gui @edge
+  @SC-06-05-07 @linked @layer:flutter @edge
   Scenario: Login screen fits narrow phones and large text
     Given the login screen is shown at phone and desktop widths in light and dark themes
     When the developer shortcuts are open or closed at normal or double text size

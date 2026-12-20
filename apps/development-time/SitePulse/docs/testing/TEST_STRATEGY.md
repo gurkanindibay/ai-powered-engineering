@@ -1,6 +1,6 @@
 # SitePulse Test Strategy and Report (single source)
 
-**Status:** Active, single source of truth for SitePulse testing · **Last assessed:** 2026-11-24 at `2f16868` · **Owner:** SitePulse maintainers
+**Status:** Active, single source of truth for SitePulse testing · **Last assessed:** 2026-12-20 at `8364ead3f3` · **Owner:** SitePulse maintainers
 
 Public invitation tests cover expired site link cleanup on issuance, the INVALID_INVITATION error code, inline field errors and duplicate co-resident email conflicts (HTTP 409).
 
@@ -39,19 +39,15 @@ Password recovery is covered by backend token, pending account and identity-chan
 
 This is SitePulse's single test strategy and its current-state report. It replaces 15 separate testing documents (see Governance). The strategy sections come first; the assessment that justifies them follows.
 
-The suite is broad and well traced, but "traced" is not the same as "verified". As assessed at `2f16868` (2026-11-23), 1,705 tests across Rust, Flutter, Python harness and browser E2E back 466 Gherkin scenarios, and the repo's own `feature_traceability.py check` passes. Following each link to its test and to how that test runs in CI shows that **409 scenarios (88%) are verified by a precise, running, asserting test**. The other 57 are not:
+The suite is broad and well traced, but "traced" is not the same as "verified". As assessed at `8364ead3f3` (2026-12-20), 3,988 tests across Rust, Flutter and Python (harness, scripts and E2E) back 893 Gherkin scenarios, and the repo's own `feature_traceability.py check` passes with 0 warnings. `feature_traceability.py` links **854 of 893 scenarios (96%) to a test**. The 88% precision figure from the manual read at `2f16868` (409 of 466) has not been repeated, so treat it as historical. The other 39 are `@pending` with no automation: 0 `@smoke`, 9 `@core` and 30 with no priority tag, spread over 11 epics (2 in EPIC-13). Eleven of the 854 are automated only by Gherkin steps, which run only in the browser tier. The scanner (`test_strategy_scan.py`) reports no mis-covered scenario and no test outside a CI gate. The earlier manual read at `2f16868` found 16 mis-covered scenarios; the detail tables below are that historical read.
 
-- **30 pending** with no automation, including 2 `@smoke` and 13 `@core` (22 of them in EPIC-13 journeys). Seven are blocked by product gaps, not missing tests.
-- **16 mis-covered**: linked only to tests that never run or always skip in CI (4), only to a whole-suite wrapper (6), only to a file-level comment (2), only to a script (1), or only to a GUI check that waits but asserts nothing (3).
-- **11 automated by Gherkin steps**: fine, but they run only in the browser tier.
-
-**Overall effectiveness: good on breadth and money correctness, weak on proof.** Nothing measures line or branch coverage. Mutation testing samples 58 curated faults in 18 of about 300 source files and does not gate PRs. Seven tests never run in CI: three are compiled out, three are ignored and outside every gate, and one always skips. 41 fixed sleeps and 89 wall-clock reads make the slow tiers both slower and flakier than they need to be.
+**Overall effectiveness: good on breadth and money correctness, weak on proof.** Nothing measures line or branch coverage. Mutation testing samples 58 curated faults in 18 of about 300 source files and does not gate PRs. The scanner now finds no test outside a CI gate (seven at `2f16868`). Fixed waits fell from 41 to 2 `wait_for_timeout` calls, both in the shared Flutter helper, and 2 `time.sleep` calls remain in `e2e/support/stack.py`. The 89 wall-clock reads of `2f16868` were not re-measured.
 
 | Layer | Tests | Runs in CI | Strength | Main gap |
 | --- | --- | --- | --- | --- |
 | Rust backend (unit + integration + DB) | 678 | 678 (70 via `rust-db-test`) | Money rules, RLS tenant isolation, state machines | 6 never run; `is_err()`-only error checks; env-var races |
 | Flutter frontend | 366 | 366 | Widget + Decimal money behaviour | 13 untagged files invisible to `--area` runs; no coverage numbers |
-| Browser E2E (pytest + Playwright) | 250 | 228, plus 1 that always skips (wrapper file ignored in CI) | Journeys per role, 8-way sharding | \~7 s median per test, 41 fixed waits, 30 pending GUI scenarios |
+| Browser E2E (pytest + Playwright) | 322 | 301, plus 21 in `test_linked_backend_suites.py` ignored in CI | Journeys per role, 8-way sharding | \~7 s median per test (`2f16868`, not re-measured), 2 fixed waits, 39 pending scenarios (7 tagged `@layer:gui`) |
 | Harness / tooling (Python) | 410 | 410 (6 env-conditional, all met in CI) | Lints, traceability, report tooling | Validates tooling, not product |
 | Mutation (nightly) | 58 mutants | Nightly, not on PRs | 96.6% kill rate on sampled faults | 18 files targeted; \~24 min; no PR signal |
 
@@ -107,7 +103,7 @@ Ten rules govern every test, gate and report. Each is enforceable by a gate, a l
 
 1. **A scenario is verified only by evidence.** Evidence means a named test that runs in CI, asserts the rule, and passed on the commit. A `covers:` line alone is a claim. *Enforced by the evidence-based traceability check.*
 2. **Real toolchains, no silent passes.** A missing tool, database or env var fails or skips loudly; it never returns early as PASS. Skipped gates are reported, never counted. *Enforced by the test-quality lint and `run_tests.py` reporting.*
-3. **Exact money, everywhere.** Decimal to the kuruş, half away from zero, the same cases in Rust and Dart from `harness/fixtures/financial_cases.json`. *Enforced by the `money-fixtures` gate and the Financial Precision Gate in the constitution.*
+3. **Exact money, everywhere.** Decimal to the kuruş, HALF_EVEN (banker's rounding, `round_money` / `roundMoney`), the same cases (including the `rounding_midpoint_cases` table) in Rust and Dart from `harness/fixtures/financial_cases.json`. *Enforced by the `money-fixtures` gate and the Financial Precision Gate in the constitution.*
 4. **Test each rule at the cheapest layer that can prove it.** Browser tests prove journeys, not arithmetic. *Enforced by review and by the levels table below.*
 5. **One rule, one test case, one precise assertion.** Assert the value, id, variant or status code, not that "something" happened. *Enforced by the lint: no `is_err()`-only, unwrap-only or wait-only tests; at most 3 scenarios claimed per test.*
 6. **Determinism.** Injected clock and config, named starting states, no fixed sleeps, no process-env mutation, no shared mutable data between tests. A page object waits for the app to report a final server answer (such as `resident_dashboard_ready`), never for a widget that also renders as a placeholder. *Enforced by the lint and the flake report.*
@@ -122,7 +118,7 @@ Each layer proves one kind of claim, and a rule belongs to the lowest layer that
 
 ```mermaid
 flowchart TB
-    E2E["Browser E2E journeys · 229 tests<br/>a user can finish the job, per role"]
+    E2E["Browser E2E journeys · 301 tests<br/>a user can finish the job, per role"]
     API["API and system checks · OpenAPI + api-system<br/>contract, authorisation, tenant scoping"]
     DB["PostgreSQL integration · 68 tests<br/>constraints, RLS, rollback, concurrency"]
     FL["Flutter widget and use case · 366 tests<br/>the UI shows exact values and states"]
@@ -132,7 +128,7 @@ flowchart TB
     E2E --- API --- DB --- FL --- RI --- RD --- ST
     style RD stroke-width:3px
 ```
-Across every layer: scenario traceability (466) · mutation testing (58 mutants) · changed-lines coverage.
+Across every layer: scenario traceability (893) · mutation testing (58 mutants) · changed-lines coverage.
 
 Ownership follows the harness roles. The developer role writes domain, service and widget tests with the change. The tester role (`.specify/agents/tester-agent.md`) owns `.specify/features`, E2E steps and tests, boundary cases and mutation probes. CI owns evidence. Nobody owns a test that runs in no lane: it is deleted or given a lane.
 
@@ -190,6 +186,8 @@ Every test starts from a named, versioned state, not from data it invents. The j
 
 **Typing into Flutter web.** E2E text entry goes through `fill()`, or `fill_input()` for an `<input>` that carries no test id such as the date picker's, both in `e2e/support/flutter.py`. They type only once Flutter has attached its `input` listener to the field, blurring and focusing again when it did not, and retry the entry until the app keeps the value. Text typed earlier stays in the DOM input and reads back correctly while the app holds nothing (#520), so a DOM value is not proof of entry. Contexts a test creates itself call `track_text_connections` before loading the app.
 
+**Page guard and backend 4xx (#1363).** The autouse `page_guard` fixture in `e2e/conftest.py` fails a browser test on an uncaught page error, any backend 5xx, a 403 `PASSWORD_CHANGE_REQUIRED`, and any backend 4xx the test did not declare. A test that provokes a client error on purpose says so with `@pytest.mark.allow_client_errors(...)` (registered in `e2e/pytest.ini`, matched by `e2e/support/client_errors.py`): an `int` status (`409`), optionally narrowed with `url=<regex>`, or a regex over `"<status> <METHOD> <url>"`. Keep the allowance as narrow as the behaviour under test (status plus URL); a bare marker is rejected, and a 4xx that is not the point of the test is an application bug to fix, not to allow. Every 4xx is still recorded in the JUnit `client_errors` property, allowed or not. `allow_server_errors` and `allow_password_gate` keep their meaning.
+
 **Hang bound.** `pytest-timeout` limits each test body. Because its signal cannot free a browser call, a fixture setup or a teardown that never returns, `e2e/support/hang_guard.py` arms a watchdog for the whole runtest protocol — setup, call and teardown, with an allowance for the first setup of a lane to build the stack — and again for the session finalizers after the last test. It ends the pytest process at the deadline and prints every thread's stack. The rest of that lane does not run; the job fails and keeps its artifacts. With no `junit.xml` written, the hung test is named in a job error annotation and in `.artifacts/hang-guard.json`.
 
 **Environments.** Local runs use `run_tests.py`. CI uses the GitHub service PostgreSQL. Each browser shard downloads the debug backend and `web-e2e` bundle produced by the workflow's `build-e2e` job. Real Google OIDC, the SMS provider and the live bank are replaced by in-repo fakes with recorded contracts, so their scenarios can run instead of staying skipped or pending.
@@ -204,7 +202,7 @@ The backend Cargo build, Clippy, format, unit, integration and documentation gat
 
 Area-specific Rust library tests use `cargo nextest run --workspace --profile area-unit --lib` with a test filter for the selected modules. Each filter uses `(^|::)name::` boundaries so a module such as `iban` cannot select `virtual_iban`, or `clock` select `wall_clock`. The `area-unit` profile writes its JUnit report to `target/nextest/area-unit/area-unit-junit.xml`, separate from the integration report produced by the `ci` profile. The change-selection map covers every file-backed declaration in `sitepulse-domain/src/domain/mod.rs`; tests resolve `#[path]` aliases and directory-backed modules and require each source file to map to a functional area or to the explicit core-only list. The declaration parser is scoped to this declaration-only `mod.rs` input and is not a general Rust lexer for character literals or raw strings.
 
-The once-daily nightly run cannot reliably match the commit most recently published to Pages when master receives multiple updates in a day. The accessible issue-description name (`SC-01-04-04`) and tenant membership resource reads (`SC-10-01-03`) therefore also run in the main `core` lane, where each report carries the tested commit, workflow run and attempt. Their broader accessibility and tenant-authorization suites remain in the nightly matrix.
+The once-daily nightly run cannot reliably match the commit most recently published to Pages when master receives multiple updates in a day. The accessible issue-description name (`SC-01-04-04`), tenant membership resource reads (`SC-10-01-03`) and the auditor closing-pack site scope (`SC-07-14-09`) therefore also run in the main `core` lane, where each report carries the tested commit, workflow run and attempt. Their broader accessibility and tenant-authorization suites remain in the nightly matrix.
 
 Targeted PR lanes trade early cross-epic coverage for speed: a regression outside the selected epic tests may only be caught by the full E2E suite on master. When a master E2E run fails, the author of the merged change owns triage and a fix or revert; maintainers coordinate when several changes may be involved.
 
@@ -222,7 +220,7 @@ Targeted PR lanes trade early cross-epic coverage for speed: a regression outsid
 | --- | --- | --- | --- | --- |
 | 1 | E2E setup | Each of the 8 shards installed Rust and Flutter, compiled the backend with `--features e2e`, and restored or built the web bundle | Implemented in #375. One `build-e2e` job builds the backend binary and `flutter/build/web-e2e` once and uploads them. Shards download and run both artifacts. | Removes 7 redundant compiles per PR |
 | 2 | E2E per-test cost | Median 6.9 s per test, 20–30 s per journey; every test signs in through the UI | Playwright `storage_state` per role, created once per worker. Seed data through the API or SQL fixtures (F0–F6), not through screens. Keep one UI sign-in test per role | Typically 30–50% off GUI test time |
-| 3 | Fixed waits | 41 `wait_for_timeout` calls, about 48 s per full pass | State-based waits (`expect`, `wait_for_response`) | Saves about 48 s per pass and removes timing flakes |
+| 3 | Fixed waits | 2 `wait_for_timeout` calls (50 ms and 100 ms) in `e2e/support/flutter.py`, down from 41 at `2f16868` | State-based waits (`expect`, `wait_for_response`) where the helper can use them | Removes the last timing waits from the shared helper |
 | 4 | Shard balance | 1 min 52 s spread between shards. Balancing used local recorded runs, which hold only 115 of 250 E2E tests | Master CI ingests JUnit durations from every shard into a cache-backed `e2e_shard.py` store; PR shards restore the latest master store | Shard assignments use recent CI timings and converge |
 | 5 | Risk-based lanes | `smoke`/`core`/`edge` markers are declared as P0/P1/P2 but CI ran everything on every PR | **PR**: lint, unit, integration, DB, Flutter, E2E `smoke or core` plus tests from affected epics. **Merge to master**: the full suite. **Nightly**: `edge`, the full mutation catalogue, mobile viewport, flaky tests and random journeys | Faster PR feedback; full coverage still runs |
 | 6 | Change-based selection | `run_tests.py --changed` and `.specify/features/impact-map.json` existed but CI did not use them | `ci_e2e_plan.py` runs `feature_traceability.py affected`, skips E2E for PRs with no behaviour paths, and skips Rust only for Flutter-only diffs; shared code changes retain broad coverage | Docs-only PRs skip E2E build and shards; Flutter-only PRs skip Rust/database |
@@ -365,7 +363,7 @@ flowchart LR
 
 **Serenity report.** The published Serenity BDD site is a second view of the same CI results, not of the pilot. Job `serenity-report` runs no test: `scripts/serenity_report.py` turns the `e2e-test-report` artifact into one outcome per catalogue scenario, and the Serenity command line tool locked in `e2e-cucumber/package-lock.json` renders it (so Java, Node and that lock file stay until the tool is pinned elsewhere). Only scenarios pytest-bdd executed show per-step results; others list their matched test cases; planned ones are Pending, and scheduled or unmatched ones are Ignored, never passed. Raw error text and stack traces are left out because the site is public. The job runs on PRs too (artifact `serenity-site`), never gates, and only master pushes publish it.
 
-# Current-state assessment (2026-11-24)
+# Current-state assessment (2026-12-20)
 
 The sections below are the evidence behind the strategy above: what exists, how it runs, and where it falls short. Re-run the scanner in Method and reproduction each quarter, and update only these sections.
 
@@ -380,7 +378,7 @@ Every test function was parsed from source (Rust attributes, Dart `test`/`testWi
 | Rust PostgreSQL | `backend/tests/it/db_*`, `#[ignore]` + 2 env opt-ins | 70 | `rust-db-test` (rust) | 70 | 0 |
 | Rust, never reached | `sale_clearance_tests`, `payments_phase2_tests`, `e2e_clock*` | 6 | none | 0 | **6** |
 | Flutter | `flutter/test/*_test.dart` | 366 | `flutter-test`, `money-fixtures` (flutter) | 366 | 0 |
-| Browser E2E | `e2e/tests/**` | 229 | `gui-e2e`, 8 shards (e2e) | 229 | 0 |
+| Browser E2E | `e2e/tests/**` | 301 | `gui-e2e`, 8 shards (e2e) | 301 | 0 |
 | E2E suite wrappers | `e2e/tests/test_linked_backend_suites.py` | 21 | ignored in CI (`PYTEST_ADDOPTS --ignore`) | 0 | 21 by design |
 | SitePulse harness | `harness/tests` | 267 | `harness-selftest` (lint) | 267 | 0 |
 | Engineering harness | `tests/**` | 143 | `engineering-harness-ci.yml` | 143 | 0 |
@@ -404,7 +402,7 @@ There are no active xfail markers. `e2e/pytest.ini` keeps `xfail_strict = true` 
 | `SITEPULSE_PG_TESTS=1` early return | `accrual_corrections`, `finance_store_pg` | 0 | Replaced with `#[ignore = "needs PostgreSQL"]` and added to `rust-db-test` (#369) | Resolved |
 | `pytest.skip` when `GOOGLE_CLIENT_ID` is unset | `test_p2_edge.py` Google redirect | 1 | **Always skipped**: CI never sets it | Stub the provider or mark it pending |
 | `skipUnless` / `skipIf` | harness, engineering harness | 6 | Run (CI meets the conditions) | Good |
-| Gherkin `@pending` | `.specify/features` | 30 scenarios | Deselected | See mis-coverage |
+| Gherkin `@pending` | `.specify/features` | 39 scenarios (8364ead3f3) | Deselected | See mis-coverage |
 | Gherkin `@linked` | `.specify/features` | 425 scenarios | Deselected, verified through `covers` | Check what the link points at |
 | Gherkin `@smoke` / `@core` / `@edge` | features | 38 / 266 / 101 tag uses | Priority only; no CI lane selects on them | Use them for PR vs nightly lanes |
 | pytest `smoke` / `core` / `edge` | e2e | 31 / 141 / 51 | Declared "P0 every change, P1 each merge, P2 nightly" | Implemented in #377: PR selects smoke/core plus impacted epics, master runs all, nightly selects edge |
@@ -422,7 +420,7 @@ Most tests assert precisely, using exact Decimal amounts, IDs and row counts. Th
 | "Accepted" proven only by `.unwrap()` | 3 | `when_payment_date_is_within_the_backdating_window_then_it_is_accepted` (:4737) | Passes if nothing panics; never checks that the payment was allocated or for how much | Assert the allocation result, ledger rows and balances |
 | Weak-only assertions (`is_ok`, `is_some`, `isNotNull`, `isTrue`) | 9 | `advance_exit_settlement_service.rs` `request_requires_*` (3 tests) | Proves "something" happened, not the rule | Assert the specific rejection reason and field |
 | GUI test only waits for an element | 5 | `test_confirming_matched_rows_keeps_the_unmatched_ones`: sleeps 1.5 s, then waits for the first "assign unmatched" button | Never counts matched vs unmatched rows or checks the confirmed payments | `expect(locator).to_have_count(n)` plus an API read-back of what was confirmed |
-| Fixed sleeps | 41 `wait_for_timeout` (1–3 s) in 24 E2E tests; 2 `time.sleep` | e2e bank and occupancy tests | About 48 s of pure waiting per full pass; flaky on slow runners and wasteful on fast ones | Wait on state: `expect(...).to_be_visible()`, a network response, or an API poll with a deadline |
+| Fixed sleeps | 2 `wait_for_timeout` (50 ms, 100 ms) in `e2e/support/flutter.py`; 2 `time.sleep` in `e2e/support/stack.py` | E2E support helpers, not test bodies | Short, but still timing-based waits in shared code | Wait on state: `expect(...).to_be_visible()`, a network response, or an API poll with a deadline |
 | Process-env mutation in parallel tests | 15 `set_var`/`remove_var` lines in 4 test files, no `serial_test` | The Google token test removes `GOOGLE_CLIENT_ID` while other tests run in parallel threads | Order-dependent results, and `remove_var` becomes `unsafe` in Rust 2024 | Inject config through `AppState`/a settings struct; `#[serial]` as a stopgap |
 | Wall-clock dates | 89 `Utc::now()` in `backend/tests`, 12 `DateTime.now()` in `flutter/test` | Backdating-window tests compute `now - 10 days` | Fails at month and period boundaries and around UTC+3 midnight, which the suite itself tests for | One injectable `Clock` (the `e2e` clock exists); freeze dates per test |
 | Results discarded | 16 tests (`let _ = ….await`, `.ok();`, `unwrap_or_default()`) | `billing_period_lifecycle_tests` reopen test | Some are legitimate cleanup; others hide a failed setup step | Make setup `expect("…")`; keep `let _` for teardown only |
@@ -430,6 +428,8 @@ Most tests assert precisely, using exact Decimal amounts, IDs and row counts. Th
 | Constructor-only check | 1 | `test_project_dag_is_valid` builds a `TaskDag` and asserts nothing | Acceptable smoke, but silent on content | Assert node count, no cycles, known roots |
 
 ## Mis-coverage
+
+> Historical (`2f16868`): the figures and tables in this section and in "Pending scenarios" are the manual read made at that commit. Current counts are in the Executive summary and the KPI table.
 
 `feature_traceability.py check` proves that a `covers:` line exists for each `@linked` scenario. It does not prove the linked test runs in CI, asserts the rule, or is even a test. Following each of the 642 links to its test produced 16 scenarios that look covered but are not, plus 30 that are openly pending.
 
@@ -449,7 +449,7 @@ Three systemic gaps sit behind these:
 
 - **82 links are attached only by proximity.** The comment sits inside a test body or more than 6 lines above it, so the repo's own report records the link with no test name.
 - **100 links point at the 21 wrapper tests.** CI ignores the wrapper file, so in CI those scenarios get no per-scenario evidence. The wrapped suites still run in their own gates, but a scenario passes as soon as its file does. The wrappers also run `cargo test` without `--ignored`, so an ignored test inside a wrapped file is never exercised.
-- **Layer drift:** 3 `@layer:gui` scenarios (SC-07-08-03, SC-12-08-01, SC-12-08-02) are covered only by Rust DB or Flutter widget tests.
+- **Layer drift (gate `feature-traceability`, issue #1368):** every non-`@pending` `@layer:gui` scenario must be browser-backed: executed by pytest-bdd (`e2e/tests/test_features.py`) or linked to an `e2e/tests` test that opens a Playwright page (directly or through a fixture, classified by `scripts/test_layers.py`). The 63 scenarios that were covered only by Flutter widget, Rust or API/SQL tests were retagged `@layer:flutter`, `@layer:backend` or `@layer:api`. `feature_traceability.py check` now fails a new `@layer:gui` scenario without browser evidence unless its id is listed in `.specify/features/gui-browser-baseline.json`. The baseline starts empty, may only shrink, and `check` also fails when a listed id gains browser evidence or stops being `@layer:gui`.
 
 ### Pending scenarios (25)
 
@@ -516,10 +516,10 @@ Ongoing: close pending scenarios (smoke first) · product-gap backlog · flake q
 
 | KPI | Today | G1 (week 4) | G3 (week 12) |
 | --- | --- | --- | --- |
-| Scenarios verified by a running, asserting test | 409 of 466 (88%) | All non-pending | All non-pending |
-| Pending scenarios (smoke / core) | 30 (2 / 13) | 28 (0 / 13) | 15 or fewer (0 / 5) |
-| Tests that never run in CI | 7 | 0 | 0 |
-| Shortcut-lint findings (weak, unwrap-only and wait-only assertions, sleeps, env mutation) | about 90 (17 any-error, 3 unwrap-only, 9 weak, 5 wait-only, 43 sleeps, 15 env lines; some overlap) | 45 | 10 or fewer |
+| Scenarios linked to a verified test (traceability) | 854 of 893 (96%); precision read not repeated | All non-pending | All non-pending |
+| Pending scenarios (smoke / core) | 39 (0 / 9) | 37 (0 / 9) | 15 or fewer (0 / 5) |
+| Tests that never run in CI | 0 (scanner) | 0 | 0 |
+| Shortcut-lint findings (weak, unwrap-only and wait-only assertions, sleeps, env mutation) | At `8364ead3f3` the scanner flags 3 unwrap-only, 6 weak-only, 3 wait-only and 4 fixed waits in `e2e/support` (none in E2E test bodies). Any-error and env-mutation lines were not re-measured (`2f16868`: 17 and 15; the 43 sleeps of that read are superseded) | 45 | 10 or fewer |
 | Line / branch coverage | Not measured | Published | Changed lines ≥ 80% |
 | Mutation score (mutants) | 96.6% (58, nightly) | Unchanged | ≥ 95% (66+) plus PR in-diff |
 | E2E median per test | 6.9 s | 6.9 s | 4 s or less |
@@ -527,12 +527,13 @@ Ongoing: close pending scenarios (smoke first) · product-gap backlog · flake q
 
 ## Method and reproduction
 
-The assessment covers master at `2f16868` (2026-11-23), read from a shallow clone. Nothing was executed against PostgreSQL or a browser. GitHub Actions timings were not reachable, so CI durations come from the repo's own records: `test-time-analysis.md`, `mutation-coverage-improvement.md` and 36 recorded runs in `.specify/executions/runs`.
+The assessment covers master at `8364ead3f3` (2026-12-20). Scenario, pending, E2E test-function, `wait_for_timeout`, `time.sleep` and Pages-deploy counts were re-measured at that commit with the commands in step 5 below; the other rows keep their `2f16868` figures unless marked. Nothing was executed against PostgreSQL or a browser. GitHub Actions timings were not reachable, so CI durations come from the repo's own records: `test-time-analysis.md`, `mutation-coverage-improvement.md` and 36 recorded runs in `.specify/executions/runs`.
 
 1. **Inventory.** `scripts/test_strategy_scan.py` parses Rust test attributes and bodies, Dart `test`/`testWidgets` calls and Python test functions through the AST. It reads the gate commands from `harness/loop/verification_gates.py` to classify each test as running in CI, running in the DB gate, conditional, or never run.
 2. **Shortcuts.** Per test it counts explicit assertions, unwrap-only bodies, weak-only assertions, wait-only GUI checks, fixed sleeps, swallowed results and env-guarded early returns. Every flagged item quoted in this report was opened and read by hand. Heuristic flags that turned out wrong were reclassified (for example, the suite wrappers fail through `pytest.fail`).
 3. **Mis-coverage.** It loads the catalogue and links through the repo's own `feature_traceability.py`, resolves each of the 642 links to the enclosing or next test by line range, and classifies the scenario by the strongest running, asserting link.
 4. **Rerun** from `apps/development-time/SitePulse`: `python3 -I scripts/test_strategy_scan.py` prints totals, never-run tests and mis-covered scenarios; `--json` gives the summary as JSON and `--output scan.json` writes every test and scenario row. `harness/tests/test_test_strategy.py` keeps the strategy wired into AGENTS.md, the tester agent and the harness policy.
+5. **Refresh (2026-12-20).** `python3 -I scripts/test_strategy_scan.py --json` gives the scenario and test totals. `python3 scripts/feature_traceability.py --json check` gives verdicts and warnings. E2E test functions: count `def test_` / `async def test_` in `e2e/tests/**` (AST, 322 in 60 files, 21 in the suite wrapper). `grep -rn 'wait_for_timeout(' e2e --include=*.py` and `grep -rn 'time\.sleep(' e2e --include=*.py` give fixed waits. Pages deployment: `sitepulse-ci.yml` job `build-pages` uploads with `actions/upload-pages-artifact` (v5.0.0) and deploys with `actions/deploy-pages` (v5.0.1, step `Deploy Pages artifact`), and that step runs only while the candidate is still master's head; `engineering-harness-pages.yml` also deploys with `actions/deploy-pages`.
 
 `python3 scripts/feature_traceability.py --json check` and the scanner report the same
 `verified_scenarios` count. This is a static count of Gherkin scenarios and linked scenarios

@@ -636,7 +636,7 @@ fn collection_for(
     .unwrap_or(u32::MAX);
     let collected_percent = if accrued > Decimal::ZERO {
         ((collected_by_close + collected_after_close) * Decimal::from(100) / accrued)
-            .round_dp_with_strategy(1, rust_decimal::RoundingStrategy::MidpointAwayFromZero)
+            .round_dp_with_strategy(1, rust_decimal::RoundingStrategy::MidpointNearestEven)
     } else {
         Decimal::ZERO
     };

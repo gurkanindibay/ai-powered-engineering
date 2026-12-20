@@ -18,6 +18,7 @@ pub mod household_relationship;
 pub mod iban;
 pub mod ids;
 pub mod management_term;
+pub mod money;
 pub mod period_lifecycle;
 pub mod period_refusal;
 pub mod person_matching;
@@ -37,6 +38,7 @@ pub use fiscal_year::{
 };
 pub use iban::{IbanError, TrIban};
 pub use ids::{parse_id_to_i64, same_id};
+pub use money::{round_money, MONEY_SCALE};
 pub use period_lifecycle::{
     plan_board_review, AppliedBoardReview, BoardReviewPlan, PeriodBoardVote, PeriodReviewStatus,
     PeriodState, PeriodTransition, TransitionError,

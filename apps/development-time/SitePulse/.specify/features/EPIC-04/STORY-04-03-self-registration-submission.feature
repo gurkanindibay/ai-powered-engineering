@@ -2,7 +2,7 @@
 Feature: Resident public self-registration submission API
   A prospective resident submits a registration through a valid invitation link.
 
-  @SC-04-03-01 @layer:gui @linked @core
+  @SC-04-03-01 @layer:flutter @linked @core
   Scenario: Home owner submits online registration
     Given a valid site invitation link
     When the home owner fills "Kerem Yılmaz", "B Blok D:18", "kerem.yilmaz@gmail.com"
@@ -24,14 +24,14 @@ Feature: Resident public self-registration submission API
     Then an invalid-link guidance card is shown instead of a generic error
     And the visitor can return to login or retry with another token
 
-  @SC-04-03-04 @layer:gui @linked @edge
+  @SC-04-03-04 @layer:flutter @linked @edge
   Scenario: Self-registration form blocks invalid applicant or unit inputs client-side
     Given a visitor opens the public self-registration form
     When required fields, unit number, email, or phone fail validation
     Then field-level validation errors are displayed
     And no registration request is dispatched
 
-  @SC-04-03-05 @layer:gui @linked @core
+  @SC-04-03-05 @layer:flutter @linked @core
   Scenario: Unauthenticated co-resident opens public unit invitation link and registers
     Given an unauthenticated visitor opens "/join/begonya-sitesi/units/d-14?token=SP-HANE-XXXX"
     When the co-resident selects a household relationship, enters contact details, and submits

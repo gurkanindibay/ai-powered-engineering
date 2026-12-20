@@ -183,7 +183,7 @@ Decisions still open for the product owner or counsel are marked **(decide)**.
   1. Operational dues for a period are split between the occupants of that period by the days each
      one was responsible: the tenant while a lease is active, the owner while the unit is vacant or
      owner-occupied. The split uses the actual number of days in the month and is rounded to kuruş
-     half away from zero; the last share absorbs the remainder so the shares add up to the unit's
+     HALF_EVEN (banker's rounding); the last share absorbs the remainder so the shares add up to the unit's
      monthly amount exactly.
   2. A unit created during a period is charged only from its creation date. Whether this applies or
      the first period is charged in full is a site setting. The implementation defaults proration

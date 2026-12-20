@@ -2,7 +2,7 @@
 Feature: Site bank account configuration and statement format enforcement
   The configured bank fixes the statement format; mismatching uploads are rejected.
 
-  @SC-07-06-01 @layer:gui @linked @core @role_manager
+  @SC-07-06-01 @layer:backend @linked @core @role_manager
   Scenario: Configuring the bank account sets the statement format automatically
     Given the site manager configures bank "KUVEYT_TURK" with a valid IBAN
     When the configuration is saved

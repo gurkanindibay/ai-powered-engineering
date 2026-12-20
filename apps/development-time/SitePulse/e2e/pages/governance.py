@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from playwright.sync_api import Page
 
-from support.flutter import by_id, fill, text_of
+from support.flutter import by_id, fill, text_of, wait_for_app
 
 
 class ManagementTermsPage:
@@ -55,7 +55,6 @@ class AccountLinkPage:
         self.page = page
 
     def open(self, base_url: str, route: str, token: str) -> "AccountLinkPage":
-        from support.flutter import wait_for_app
         self.page.goto(f"{base_url}/#{route}?token={token}" if token else f"{base_url}/#{route}")
         wait_for_app(self.page)
         return self

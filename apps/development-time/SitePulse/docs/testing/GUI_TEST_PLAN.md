@@ -221,7 +221,7 @@ Each journey is one test that follows a single user from the first sign-in with 
 ### Cross-cutting
 | ID | Role | Pri | Steps → Expected | UI |
 |---|---|---|---|---|
-| GUI-X-01 | Any | P0 | Every test fails if there are uncaught browser console errors, failed (5xx) API calls, or any call refused with 403 `PASSWORD_CHANGE_REQUIRED` (the client called a business route with a temporary password; opt out with `allow_password_gate`) | — |
+| GUI-X-01 | Any | P0 | Every test fails if there are uncaught browser console errors, failed (5xx) API calls, any backend 4xx not declared with `allow_client_errors`, or any call refused with 403 `PASSWORD_CHANGE_REQUIRED` (the client called a business route with a temporary password; opt out with `allow_password_gate`) | — |
 | GUI-X-02 | Any | P1 | Theme toggle on the login screen (`controller.toggleTheme`) switches dark/light, and the choice holds after login | ✅ |
 | GUI-X-03 | Manager | P1 | Zero-data guidance on a fresh site (no units, no periods) shows the guidance cards, not errors | ✅ |
 | GUI-X-04 | Homeowner, Manager | P1 | At 375×812 (mobile): login, dashboard, payment checkout and residents module work with no horizontal scroll | — |

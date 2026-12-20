@@ -34,7 +34,7 @@ Provides residents of managed complexes with full transparency into their financ
   - `apps/development-time/SitePulse/flutter/packages/sitepulse_domain/lib/domain/models/money.dart`
   - `apps/development-time/SitePulse/backend/src/models/mod.rs`
   - `apps/development-time/SitePulse/backend/src/models/dues.rs`
-- **Known Implementation Divergence:** Current Rust services (`RoundingStrategy::MidpointAwayFromZero`) and Dart (`CalculateDuesUseCase` `.round()`) use half-away-from-zero rounding rather than `HALF_EVEN` (tracked under `group:req-audit-security-integrity`).
+- **Rounding Implementation:** Rust (`sitepulse_domain::domain::round_money`) and Dart (`roundMoney`) both implement `HALF_EVEN`, held to one midpoint table in `harness/fixtures/financial_cases.json` (resolved under #1316; decision: migrate to `HALF_EVEN`, the spec is unchanged).
 - **Verification & Tests:**
   - `apps/development-time/SitePulse/backend/tests/it/money_rules_proptest.rs`
   - `apps/development-time/SitePulse/backend/tests/it/financial_fixtures.rs`

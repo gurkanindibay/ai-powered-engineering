@@ -16,7 +16,7 @@ SitePulse is a mission-critical residential property and financial management pl
 Because AI-driven and agentic software engineering is stochastic, software verification cannot rely on manual spot checks, simulated mocks, or tautological asserts. Testing in SitePulse adheres to five core tenets:
 
 1. **Real Toolchains, Zero Shortcuts:** Every gate invokes the authentic toolchain (`cargo`, `flutter`, `pytest`, `tokio-postgres`). A missing toolchain or unreachable dependency fails the gate; tests are never marked as passed unless the underlying tool exits successfully.
-2. **Deterministic Financial Invariants:** Shared cross-language test fixtures (`harness/fixtures/financial_cases.json`) execute identically in Rust (`backend/tests/financial_fixtures.rs`) and Dart (`flutter/test/financial_fixture_test.dart`), enforcing half-away-from-zero rounding and zero-loss ledger rules.
+2. **Deterministic Financial Invariants:** Shared cross-language test fixtures (`harness/fixtures/financial_cases.json`) execute identically in Rust (`backend/tests/financial_fixtures.rs`) and Dart (`flutter/test/financial_fixture_test.dart`), enforcing HALF_EVEN (banker's) rounding and zero-loss ledger rules.
 3. **Multi-Layered Verification Pyramid:** Fast static architectural linters catch design drift in seconds; domain unit tests guard logic; contract fixtures guard inter-process boundaries; system checks verify live PostgreSQL database constraints; and Playwright browser suites validate the integrated user experience.
 4. **Granular Area Isolation:** Developers and subagents must not be forced to wait 15–20 minutes for the entire regression battery when modifying a single widget or service. Tests are reorganized into 6 functional areas (`finance`, `auth`, `residents`, `ui`, `db`, `core`) executable independently.
 5. **Change-Driven Selective Testing:** The test harness automatically inspects `git diff` / `git status`, maps modified files to their affected functional domains, and runs the exact subset of tests required to guarantee comprehensive coverage of the change without unnecessary overhead.
@@ -55,7 +55,7 @@ An evaluation of all existing test suites in the repository reveals six distinct
 ### 2.2 Cross-Language Contract Fixtures
 | Gate Name | Tool / Test Targets | Invariants Verified | Execution Time |
 | :--- | :--- | :--- | :---: |
-| `money-fixtures` | `backend/tests/financial_fixtures.rs`<br/>`flutter/test/financial_fixture_test.dart` | Single source of financial truth (`financial_cases.json`). Validates KMK 5% statutory delay penalty, half-up rounding, allocation waterfalls, and surplus balance roll-forward across Rust and Dart engines. | ~0.1s (Rust)<br/>~1.2s (Dart) |
+| `money-fixtures` | `backend/tests/financial_fixtures.rs`<br/>`flutter/test/financial_fixture_test.dart` | Single source of financial truth (`financial_cases.json`). Validates KMK 5% statutory delay penalty, HALF_EVEN rounding (midpoint table), allocation waterfalls, and surplus balance roll-forward across Rust and Dart engines. | ~0.1s (Rust)<br/>~1.2s (Dart) |
 
 ### 2.3 Backend Rust Unit & Integration Tests
 Located in `apps/development-time/SitePulse/backend/tests/` and internal `src/` modules:

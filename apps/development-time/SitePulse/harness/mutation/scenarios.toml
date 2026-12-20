@@ -257,14 +257,17 @@ operator = "rounding-strategy"
 risk = "high"
 file = "backend/src/services/dues/dues_calculation.rs"
 original = '''
-            / Decimal::from(30))
-            .round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero)
+            round_money(
+                outstanding_principal * Self::monthly_rate() * Decimal::from(segment_days)
+                    / Decimal::from(30),
+            )
 '''
 mutant = '''
-            / Decimal::from(30))
-            .round_dp_with_strategy(2, RoundingStrategy::MidpointNearestEven)
+            (outstanding_principal * Self::monthly_rate() * Decimal::from(segment_days)
+                / Decimal::from(30))
+            .round_dp_with_strategy(2, rust_decimal::RoundingStrategy::MidpointAwayFromZero)
 '''
-intent = "Late fees round half-kuruş values with banker's rounding instead of half away from zero."
+intent = "Late fees round half-kuruş values half away from zero instead of with banker's rounding (HALF_EVEN)."
 suites = ["rust-unit", "rust-integration"]
 
 [[scenario]]
@@ -275,12 +278,12 @@ operator = "constant"
 risk = "high"
 file = "backend/src/services/dues/dues_calculation.rs"
 original = '''
-            (outstanding_principal * Self::monthly_rate() * Decimal::from(segment_days)
-                / Decimal::from(30))
+                outstanding_principal * Self::monthly_rate() * Decimal::from(segment_days)
+                    / Decimal::from(30),
 '''
 mutant = '''
-            (outstanding_principal * Self::monthly_rate() * Decimal::from(segment_days)
-                / Decimal::from(31))
+                outstanding_principal * Self::monthly_rate() * Decimal::from(segment_days)
+                    / Decimal::from(31),
 '''
 intent = "The daily late-fee basis uses a 31-day month instead of the 30-day convention."
 suites = ["rust-unit", "rust-integration"]
@@ -719,7 +722,7 @@ area = "money-format"
 operator = "rounding"
 risk = "high"
 file = "flutter/packages/sitepulse_domain/lib/domain/formatting/money_formatter.dart"
-original = "final rounded = amount.round(scale: 2);"
+original = "final rounded = roundMoney(amount);"
 mutant = "final rounded = amount.truncate(scale: 2);"
 intent = "Displayed amounts truncate half-kuruş values instead of rounding (₺999,999 shows ₺999,99)."
 suites = ["flutter-money", "flutter-all"]

@@ -53,7 +53,7 @@ def _workspace(tmp: str, feature: str = FEATURE, second_story: bool = True) -> P
         "#[test]\nfn unrelated_backend_test() {}\n", encoding="utf-8")
     (root / "e2e" / "tests").mkdir(parents=True)
     (root / "e2e" / "tests" / "test_demo.py").write_text(
-        "# covers: SC-42-02-01\ndef test_when_linked_then_listed(): assert 2 + 2 == 4\n", encoding="utf-8")
+        "# covers: SC-42-02-01\ndef test_when_linked_then_listed(page): assert 2 + 2 == 4\n", encoding="utf-8")
     return root
 
 
@@ -62,6 +62,58 @@ def _record(scenario: str, status: str, run: int, steps: list[dict] | None = Non
     return {"run_id": f"2026010{run}T000000Z-abc", "started_at": f"2026-01-0{run}T00:00:00Z", "commit": "abc1234",
             "branch": "master", "dirty": False, "epic": epic, "story": story, "scenario": scenario,
             "status": status, "duration_s": 1.5, "steps": steps or [], "test": "t", "error": ""}
+
+
+class GuiBrowserRatchetTests(unittest.TestCase):
+    """Issue #1368: @layer:gui scenarios need a browser-backed Playwright test or a shrink-only baseline entry."""
+
+    def _problems(self, test_source: str, baseline: list[str] | None = None) -> list[str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _workspace(tmp)
+            (root / "e2e" / "tests" / "test_demo.py").write_text(test_source, encoding="utf-8")
+            if baseline is not None:
+                (root / ".specify" / "features" / "gui-browser-baseline.json").write_text(
+                    json.dumps({"scenarios": baseline}), encoding="utf-8")
+            return [p for p in ft.check(ft.load_catalogue(root)) if "gui-browser-baseline" in p or "@layer:gui but" in p]
+
+    def test_browser_backed_link_passes(self):
+        self.assertEqual(self._problems("# covers: SC-42-02-01\ndef test_a(page): assert 1\n"), [])
+
+    def test_transitive_browser_fixture_counts_as_browser_backed(self):
+        source = ("import pytest\n@pytest.fixture\ndef ui(login_page):\n    return 1\n"
+                  "# covers: SC-42-02-01\ndef test_a(ui): assert 1\n")
+        self.assertEqual(self._problems(source), [])
+
+    def test_new_gui_scenario_without_browser_test_fails(self):
+        problems = self._problems("# covers: SC-42-02-01\ndef test_a(api): assert 1\n")
+        self.assertEqual(len(problems), 1)
+        self.assertIn("SC-42-02-01 is @layer:gui but no Playwright browser test", problems[0])
+
+    def test_baseline_exempts_known_exception(self):
+        self.assertEqual(self._problems("# covers: SC-42-02-01\ndef test_a(api): assert 1\n", ["SC-42-02-01"]), [])
+
+    def test_baseline_entry_with_browser_evidence_must_be_removed(self):
+        problems = self._problems("# covers: SC-42-02-01\ndef test_a(page): assert 1\n", ["SC-42-02-01"])
+        self.assertEqual(len(problems), 1)
+        self.assertIn("remove it from gui-browser-baseline.json", problems[0])
+
+    def test_stale_baseline_entry_must_be_removed(self):
+        problems = self._problems("# covers: SC-42-02-01\ndef test_a(page): assert 1\n", ["SC-99-01-01"])
+        self.assertEqual(len(problems), 1)
+        self.assertIn("SC-99-01-01 is no longer", problems[0])
+
+    def test_pending_and_gherkin_gui_scenarios_are_not_flagged(self):
+        # SC-42-01-01 is executed by pytest-bdd (gherkin), SC-42-01-02 is @pending.
+        self.assertEqual(self._problems("# covers: SC-42-02-01\ndef test_a(page): assert 1\n"), [])
+
+    def test_repository_baseline_is_empty_or_only_shrinks(self):
+        self.assertEqual(ft.load_gui_baseline(), [], "the baseline may only shrink; it starts empty")
+        catalogue = ft.load_catalogue()
+        self.assertEqual([p for p in ft.check(catalogue) if "@layer:gui" in p or "baseline" in p], [])
+
+    def test_declared_gui_layer_without_a_browser_fixture_is_not_browser_evidence(self):
+        source = "import pytest\n# covers: SC-42-02-01\n@pytest.mark.layer('gui')\ndef test_a(api): assert 1\n"
+        self.assertEqual(len(self._problems(source)), 1)
 
 
 class CatalogueTests(unittest.TestCase):
@@ -165,14 +217,14 @@ class CatalogueTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = _workspace(tmp)
             (root / "e2e" / "tests" / "test_demo.py").write_text(
-                "def test_enclosing():\n"
+                "def test_enclosing(page):\n"
                 "    # covers: SC-42-02-01\n"
                 "    assert 2 + 2 == 4\n"
                 "\n"
                 '@pytest.mark.covers(\n'
                 '    "SC-42-02-01",\n'
                 ')\n'
-                "def test_decorated():\n"
+                "def test_decorated(page):\n"
                 "    assert 2 + 2 == 4\n"
             )
             (root / "backend" / "tests" / "demo.rs").write_text(
@@ -281,7 +333,7 @@ class CatalogueTests(unittest.TestCase):
             )
             catalogue = ft.load_catalogue(root)
             evidence = ft.scenario_evidence(catalogue)
-            self.assertEqual(ft.check(catalogue, evidence), [])
+            self.assertEqual(ft.check(catalogue, evidence, gui_baseline=["SC-42-02-01"]), [])
             self.assertEqual(evidence[0]["SC-42-02-01"][0]["test"]["run"], "ci-db-gate")
 
     def test_gate_and_scanner_agree_on_verified_count(self):
