@@ -17,6 +17,7 @@ import 'audit_export_saver.dart';
 import 'step_up_prompt.dart';
 
 /// Date windows offered by the audit filter. The server accepts at most 92 days.
+/// Keys are internal identifiers; [_auditPeriodTitles] holds the Turkish text.
 const Map<String, Duration?> _auditPeriods = {
   'Any time': null,
   'Last 24 hours': Duration(hours: 24),
@@ -24,7 +25,19 @@ const Map<String, Duration?> _auditPeriods = {
   'Last 30 days': Duration(days: 30),
   'Last 90 days': Duration(days: 90),
 };
+const Map<String, String> _auditPeriodTitles = {
+  'Any time': 'Tüm zamanlar',
+  'Last 24 hours': 'Son 24 saat',
+  'Last 7 days': 'Son 7 gün',
+  'Last 30 days': 'Son 30 gün',
+  'Last 90 days': 'Son 90 gün',
+};
 const List<String> _auditOutcomes = ['SUCCESS', 'DENIED', 'FAILURE'];
+const Map<String, String> _auditOutcomeTitles = {
+  'SUCCESS': 'Başarılı',
+  'DENIED': 'Reddedildi',
+  'FAILURE': 'Hata',
+};
 
 /// First segments of the action names the backend emits (migrations and handlers).
 const List<String> _auditCategories = [
@@ -43,7 +56,33 @@ const List<String> _auditCategories = [
   'PERSON',
   'AUDIT',
 ];
+const Map<String, String> _auditCategoryTitles = {
+  'AUTH': 'Kimlik doğrulama',
+  'PAYMENT': 'Ödeme',
+  'LEDGER': 'Defter',
+  'BANK': 'Banka',
+  'ROLE': 'Rol',
+  'REGISTRATION': 'Kayıt',
+  'UNIT': 'Birim',
+  'SITE': 'Site',
+  'SUPPORT': 'Destek',
+  'ACCOUNTANT': 'Muhasebeci',
+  'DUES': 'Aidat',
+  'FISCAL': 'Mali yıl',
+  'PERSON': 'Kişi',
+  'AUDIT': 'Denetim',
+};
 const String _anyOption = 'Any';
+const String _anyOptionTitle = 'Tümü';
+
+/// Display text for a filter option; the option value itself stays the server code.
+String _optionTitle(String option) {
+  if (option == _anyOption) return _anyOptionTitle;
+  return _auditPeriodTitles[option] ??
+      _auditCategoryTitles[option] ??
+      _auditOutcomeTitles[option] ??
+      option;
+}
 
 /// Tenant-scoped audit access. Sensitive actions ask for the password on demand (see `step_up_prompt.dart`).
 class SecurityCenterPage extends StatefulWidget {
@@ -166,7 +205,7 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
       context: context,
       title: title,
       options: [_anyOption, ...options],
-      labelOf: (o) => o,
+      labelOf: _optionTitle,
       selected: selected ?? _anyOption,
       idOf: (o) => '${idPrefix}_option_$o',
     );
@@ -189,7 +228,7 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
               onPressed: _listLoading
                   ? null
                   : () => _pick(
-                      title: 'Period',
+                      title: 'Dönem',
                       options: _auditPeriods.keys
                           .where((k) => k != 'Any time')
                           .toList(),
@@ -199,7 +238,7 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
                       assign: (v) => _periodLabel = v ?? 'Any time',
                       idPrefix: 'security_filter_period',
                     ),
-              child: Text('Period: $_periodLabel'),
+              child: Text('Dönem: ${_optionTitle(_periodLabel)}'),
             ),
           ),
           testId(
@@ -209,13 +248,13 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
               onPressed: _listLoading
                   ? null
                   : () => _pick(
-                      title: 'Action category',
+                      title: 'İşlem kategorisi',
                       options: _auditCategories,
                       selected: _category,
                       assign: (v) => _category = v,
                       idPrefix: 'security_filter_category',
                     ),
-              child: Text('Category: ${_category ?? _anyOption}'),
+              child: Text('Kategori: ${_optionTitle(_category ?? _anyOption)}'),
             ),
           ),
           testId(
@@ -225,13 +264,13 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
               onPressed: _listLoading
                   ? null
                   : () => _pick(
-                      title: 'Outcome',
+                      title: 'Sonuç',
                       options: _auditOutcomes,
                       selected: _outcome,
                       assign: (v) => _outcome = v,
                       idPrefix: 'security_filter_outcome',
                     ),
-              child: Text('Outcome: ${_outcome ?? _anyOption}'),
+              child: Text('Sonuç: ${_optionTitle(_outcome ?? _anyOption)}'),
             ),
           ),
         ],
@@ -242,7 +281,9 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
         TextFormField(
           key: const Key('security_filter_actor'),
           controller: _actor,
-          decoration: const InputDecoration(labelText: 'Actor (user ID)'),
+          decoration: const InputDecoration(
+            labelText: 'Kullanıcı (kullanıcı kimliği)',
+          ),
         ),
       ),
       testId(
@@ -250,7 +291,7 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
         TextFormField(
           key: const Key('security_filter_resource_type'),
           controller: _resourceType,
-          decoration: const InputDecoration(labelText: 'Resource type'),
+          decoration: const InputDecoration(labelText: 'Kaynak türü'),
         ),
       ),
       const SizedBox(height: AppSpacing.sm),
@@ -261,7 +302,7 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
             FilledButton(
               key: const Key('security_filter_apply'),
               onPressed: _listLoading ? null : _applyFilters,
-              child: const Text('Apply filters'),
+              child: const Text('Filtreleri uygula'),
             ),
           ),
           const SizedBox(width: AppSpacing.sm),
@@ -270,7 +311,7 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
             TextButton(
               key: const Key('security_filter_clear'),
               onPressed: _listLoading ? null : _clearFilters,
-              child: const Text('Clear filters'),
+              child: const Text('Filtreleri temizle'),
             ),
           ),
         ],
@@ -301,12 +342,12 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
     } on ApiException {
       if (mounted && generation == _listGeneration) {
         setState(
-          () => _listError = 'Audit access is unavailable or not permitted.',
+          () => _listError = 'Denetim kaydına erişilemiyor veya izniniz yok.',
         );
       }
     } catch (_) {
       if (mounted && generation == _listGeneration) {
-        setState(() => _listError = 'Unable to load audit events.');
+        setState(() => _listError = 'Denetim olayları yüklenemedi.');
       }
     } finally {
       if (mounted && generation == _listGeneration) {
@@ -326,7 +367,8 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
       // recent password check the same request is retried once after the prompt.
       final result = await runWithStepUp(
         context,
-        reason: 'Exporting the audit log needs your password.',
+        reason:
+            'Denetim kaydını dışa aktarmak için şifrenizi girmeniz gerekir.',
         repository: _repo,
         action: () async {
           final file = await _repo.exportAuditEvents(filter: _filter);
@@ -341,23 +383,27 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
       }
       if (file is! AuditExportFile) {
         setState(
-          () => _exportError = 'Audit export needs password verification.',
+          () => _exportError =
+              'Denetim dışa aktarımı için şifre doğrulaması gerekiyor.',
         );
         return;
       }
       await (widget.exportSaver ?? saveAuditExport)(file);
       if (mounted) {
-        setState(() => _exportNotice = 'Audit export ready: ${file.filename}');
+        setState(
+          () => _exportNotice = 'Denetim dışa aktarımı hazır: ${file.filename}',
+        );
       }
     } on ApiException {
       if (mounted) {
         setState(
-          () => _exportError = 'Audit export is unavailable or not permitted.',
+          () => _exportError =
+              'Denetim dışa aktarımı kullanılamıyor veya izniniz yok.',
         );
       }
     } catch (_) {
       if (mounted) {
-        setState(() => _exportError = 'Unable to export audit events.');
+        setState(() => _exportError = 'Denetim olayları dışa aktarılamadı.');
       }
     } finally {
       if (mounted) {
@@ -387,16 +433,16 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
           'security_list_error',
           SpErrorState(
             key: const Key('security_list_error'),
-            title: 'Audit events unavailable',
+            title: 'Denetim olayları kullanılamıyor',
             message: _listError,
-            retryLabel: 'Retry',
+            retryLabel: 'Yeniden dene',
             onRetry: _load,
           ),
         ),
       ];
     }
     if (firstLoad) {
-      return const [Text('No events in your scope.')];
+      return const [Text('Yetki kapsamınızda olay yok.')];
     }
     return [
       for (final event in _events) AuditEventTile(event: event),
@@ -419,7 +465,9 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
           OutlinedButton(
             key: const Key('security_more'),
             onPressed: _listLoading ? null : _load,
-            child: Text(_listError != null ? 'Retry' : 'Load older events'),
+            child: Text(
+              _listError != null ? 'Yeniden dene' : 'Daha eski olayları yükle',
+            ),
           ),
         ),
     ];
@@ -427,15 +475,15 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
 
   @override
   Widget build(BuildContext context) => AppFullscreenPage(
-    title: 'Security and audit',
-    subtitle: 'Your current authorized scope',
+    title: 'Denetim kayıtları',
+    subtitle: 'Yetkili olduğunuz kapsam',
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (widget.session.hasPermission('AUDIT_LOG_READ')) ...[
           const SizedBox(height: AppSpacing.xl),
           const Text(
-            'Audit events',
+            'Denetim olayları',
             style: TextStyle(fontWeight: FontWeight.w600),
           ),
           if (widget.session.hasPermission('AUDIT_LOG_EXPORT'))
@@ -457,7 +505,7 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
                         ),
                       )
                     : const Icon(Icons.download_outlined),
-                label: const Text('Export audit events (CSV)'),
+                label: const Text('Denetim olaylarını dışa aktar (CSV)'),
               ),
             ),
           if (_exportNotice != null)
@@ -477,7 +525,7 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
               contentPadding: EdgeInsets.zero,
               value: _includeAccessEvents,
               onChanged: _listLoading ? null : _toggleAccessEvents,
-              title: const Text('Show audit access events'),
+              title: const Text('Denetim erişim olaylarını göster'),
             ),
           ),
           _buildFilters(),

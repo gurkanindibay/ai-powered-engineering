@@ -275,9 +275,7 @@ void main() {
     controller.dispose();
   });
 
-  testWidgets('residents see no tenant audit access', (
-    tester,
-  ) async {
+  testWidgets('residents see no tenant audit access', (tester) async {
     const session = UserSession(
       id: '1',
       fullName: 'Resident',
@@ -294,7 +292,7 @@ void main() {
     );
     expect(find.byKey(const Key('security_verify')), findsNothing);
     expect(find.byKey(const Key('security_password')), findsNothing);
-    expect(find.text('Audit events'), findsNothing);
+    expect(find.text('Denetim olayları'), findsNothing);
     expect(find.byKey(const Key('security_export')), findsNothing);
   });
 
@@ -328,12 +326,12 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(repo.calls, [(false, null)]);
-    expect(find.text('Show audit access events'), findsOneWidget);
+    expect(find.text('Denetim erişim olaylarını göster'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('security_show_access_events')));
     await tester.pumpAndSettle();
     expect(repo.calls.last, (true, null));
-    expect(find.text('Audit log viewed'), findsOneWidget);
+    expect(find.text('Denetim kaydı görüntülendi'), findsOneWidget);
   });
 
   // covers: SC-06-08-08
@@ -461,16 +459,16 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('security_list_error')), findsOneWidget);
-      expect(find.text('Unable to load audit events.'), findsOneWidget);
-      expect(find.text('No events in your scope.'), findsNothing);
+      expect(find.text('Denetim olayları yüklenemedi.'), findsOneWidget);
+      expect(find.text('Yetki kapsamınızda olay yok.'), findsNothing);
       expect(find.byKey(const Key('security_more')), findsNothing);
 
       repo.pages.add(() => Future.value(<AuditEvent>[]));
-      await tester.ensureVisible(find.text('Retry'));
-      await tester.tap(find.text('Retry'));
+      await tester.ensureVisible(find.text('Yeniden dene'));
+      await tester.tap(find.text('Yeniden dene'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('security_list_error')), findsNothing);
-      expect(find.text('No events in your scope.'), findsOneWidget);
+      expect(find.text('Yetki kapsamınızda olay yok.'), findsOneWidget);
       expect(find.byKey(const Key('security_more')), findsNothing);
     },
   );
@@ -488,7 +486,7 @@ void main() {
       );
       await tester.pump();
       expect(find.byKey(const Key('security_list_loading')), findsOneWidget);
-      expect(find.text('No events in your scope.'), findsNothing);
+      expect(find.text('Yetki kapsamınızda olay yok.'), findsNothing);
       expect(find.byKey(const Key('security_more')), findsNothing);
 
       first.complete([for (var i = 100; i > 0; i--) _event(i)]);
@@ -516,7 +514,7 @@ void main() {
     await tester.tap(find.byKey(const Key('security_more')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('security_list_page_error')), findsOneWidget);
-    expect(find.text('No events in your scope.'), findsNothing);
+    expect(find.text('Yetki kapsamınızda olay yok.'), findsNothing);
     expect(repo.calls.last.$2, 1);
   });
 
@@ -568,7 +566,7 @@ void main() {
     await tester.tap(find.byKey(const Key('security_export')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('security_export_error')), findsOneWidget);
-    expect(find.text('Payment created'), findsOneWidget);
+    expect(find.text('Ödeme oluşturuldu'), findsOneWidget);
     expect(find.byKey(const Key('security_list_error')), findsNothing);
   });
 
