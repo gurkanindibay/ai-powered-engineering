@@ -1164,10 +1164,8 @@ class DashboardController extends ChangeNotifier {
       fetchReconciliationQueue();
     }
     if (!isTestMode) {
+      // Sites and stats need a session, so they load after sign-in (#1407).
       _restoreE2ESession();
-      if (!_isAuthenticated) {
-        fetchSaasSites();
-      }
     }
   }
 

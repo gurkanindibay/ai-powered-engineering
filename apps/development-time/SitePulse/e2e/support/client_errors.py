@@ -24,11 +24,6 @@ GLOBAL_ALLOWED = (
     # The login screen's dev quick-login panel probes the Development-only user list; the E2E
     # backend runs without dev routes, so the answer is always 404.
     r"^404 GET \S+/api/v1/dev/users$",
-    # Before anyone is signed in, the app preloads the SaaS site list and statistics for the
-    # quick-login shortcuts (DashboardController._initData, tracked in #1407). Both routes need a session, so the
-    # call is answered 401 and the session probe `auth/refresh` is answered 401 as well.
-    r"^401 GET \S+/api/v1/saas/(sites|stats)$",
-    r"^401 POST \S+/api/v1/auth/refresh$",
     # "No bank account yet" for a site is a 404 on the optional bank-account resource, which the
     # manager screens read to decide whether to show the set-up prompt.
     r"^404 GET \S+/api/v1/site-admin/bank-account/\d+$",

@@ -10,6 +10,11 @@ import 'package:sitepulse_data/logging/app_logger.dart';
 import '../services/platform_env.dart';
 import 'http_client_factory.dart';
 
+/// Preference marking that this browser holds (or recently held) a signed-in
+/// session. Without it the startup cookie probe (`POST /api/v1/auth/refresh`)
+/// cannot succeed, so it is skipped and no needless 401 is produced (#1407).
+const sessionHintPreferenceKey = 'session_hint';
+
 /// Holds per-client authentication tokens, epoch counters, and auth event streams.
 class SessionStore {
   final bool allowCookieRefresh;
@@ -42,6 +47,7 @@ class SessionStore {
     _renewal = null;
     _accessToken = access;
     _refreshToken = allowCookieRefresh ? null : refresh as String;
+    writePreference(sessionHintPreferenceKey, '1');
   }
 
   void setAccessToken(String? token) {
@@ -62,6 +68,7 @@ class SessionStore {
             refreshToken.isNotEmpty)
         ? refreshToken
         : null;
+    writePreference(sessionHintPreferenceKey, '1');
   }
 
   void clearSession() {
@@ -76,6 +83,7 @@ class SessionStore {
   void expireIfEpochUnchanged(int epoch) {
     if (_sessionEpoch == epoch) {
       clearSession();
+      writePreference(sessionHintPreferenceKey, null);
       _expired.add(null);
     }
   }
@@ -200,6 +208,7 @@ class SitePulseApiClient {
   Future<void> logout() async {
     final reqHeaders = headers(null);
     sessionStore.clearSession();
+    writePreference(sessionHintPreferenceKey, null);
     try {
       await transport
           .post(uri('/api/v1/auth/logout'), headers: reqHeaders)
@@ -211,9 +220,15 @@ class SitePulseApiClient {
 
   /// Attempts to restore an in-memory access token on startup using the
   /// browser's `HttpOnly` refresh cookie (`POST /api/v1/auth/refresh`).
+  ///
+  /// The cookie cannot be read from script, so a locally stored session hint
+  /// stands in for it: a browser that never signed in skips the probe.
   Future<bool> restoreSessionFromCookie({
     Duration timeout = const Duration(seconds: 3),
   }) async {
+    if (readPreference(sessionHintPreferenceKey) == null) {
+      return false;
+    }
     try {
       final response = await transport
           .post(
@@ -223,6 +238,7 @@ class SitePulseApiClient {
           )
           .timeout(timeout);
       if (response.statusCode != 200) {
+        writePreference(sessionHintPreferenceKey, null);
         return false;
       }
       final data = jsonDecode(response.body) as Map<String, dynamic>;
