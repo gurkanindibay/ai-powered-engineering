@@ -12,7 +12,8 @@
 //!   (`accounting_service`), and the resident statement lists them.
 
 use chrono::Utc;
-use rust_decimal::{Decimal, RoundingStrategy};
+use rust_decimal::Decimal;
+use sitepulse_domain::domain::round_money;
 
 use crate::db::correction_repository::{
     apply_accrual_correction, reject_accrual_correction, Approval, CorrectionWrite,
@@ -26,7 +27,7 @@ use crate::services::finance_store::FinanceStore;
 use crate::state::AppState;
 
 fn round2(value: Decimal) -> Decimal {
-    value.round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero)
+    round_money(value)
 }
 
 pub(crate) fn credit_note_plan(due: &DuesLiability, amount: Decimal) -> CorrectionPlan {
@@ -51,7 +52,7 @@ pub(crate) fn credit_note_plan(due: &DuesLiability, amount: Decimal) -> Correcti
 ///   its whole late fee is reversed and everything it had received moves to the
 ///   advance balance.
 /// * Credit note of `amount`: the principal drops by `amount`, the late fee is
-///   scaled to the new principal (rounded half away from zero), and whatever was
+///   scaled to the new principal (rounded half to even), and whatever was
 ///   paid beyond the new amounts moves to the advance balance.
 /// * Responsibility transfer of `amount`: credits `amount` off the original
 ///   liability (cancelling it when `amount == principal`, otherwise applying a

@@ -94,6 +94,12 @@ class RustStandardsLintTests(unittest.TestCase):
         report = _lint({"src/a.rs": "fn f(d: Decimal) -> Decimal { let x: f64 = 0.1; d.round_dp(2) }\n"})
         self.assertEqual(_rules(report), ["float-money", "implicit-rounding"])
 
+    def test_away_from_zero_rounding_is_reported(self):
+        source = "fn f(d: Decimal) -> Decimal { d.round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero) }\n"
+        self.assertEqual(_rules(_lint({"src/a.rs": source})), ["away-from-zero-rounding"])
+        even = source.replace("AwayFromZero", "NearestEven")
+        self.assertEqual(_rules(_lint({"src/a.rs": even})), [])
+
     def test_ad_hoc_hash_outside_fingerprint(self):
         source = "use sha2::Sha256;\n"
         self.assertEqual(_rules(_lint({"src/handlers/mod.rs": source})), ["ad-hoc-hash"])

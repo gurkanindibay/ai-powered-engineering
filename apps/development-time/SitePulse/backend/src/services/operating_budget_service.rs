@@ -10,6 +10,7 @@
 
 use chrono::{Datelike, Months, NaiveDate, Utc};
 use rust_decimal::{Decimal, RoundingStrategy};
+use sitepulse_domain::domain::round_money;
 
 use crate::models::{
     ApproveBudgetRequest, BudgetComplianceStatus, BudgetLineInput, BudgetObjection,
@@ -246,8 +247,7 @@ pub fn compute_unit_shares_with_house_types(
             unit_label: inner.unit_label(&u.block_id, u.unit_number),
             land_share: u.land_share.max(1),
             annual_amount: yearly,
-            monthly_amount: (yearly / Decimal::from(12))
-                .round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero),
+            monthly_amount: round_money(yearly / Decimal::from(12)),
         })
         .collect()
 }

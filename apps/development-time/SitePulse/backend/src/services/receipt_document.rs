@@ -9,7 +9,8 @@ use chrono::{DateTime, Utc};
 use printpdf::{
     Color, IndirectFontRef, Line, Mm, PdfDocument, PdfLayerReference, Point, Rect, Rgb,
 };
-use rust_decimal::{Decimal, RoundingStrategy};
+use rust_decimal::Decimal;
+use sitepulse_domain::domain::round_money;
 
 use crate::models::{PaymentReceipt, LEDGER_KIND_REVERSAL};
 
@@ -18,7 +19,7 @@ const FONT_BOLD: &[u8] = include_bytes!("../../assets/fonts/DejaVuSans-Bold.ttf"
 
 /// `1234.5` -> `1.234,50` (Turkish grouping, always two decimals).
 pub fn format_try(amount: Decimal) -> String {
-    let rounded = amount.round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero);
+    let rounded = round_money(amount);
     let negative = rounded.is_sign_negative() && !rounded.is_zero();
     let text = format!("{:.2}", rounded.abs());
     let (int_part, frac) = text.split_once('.').unwrap_or((&text, "00"));

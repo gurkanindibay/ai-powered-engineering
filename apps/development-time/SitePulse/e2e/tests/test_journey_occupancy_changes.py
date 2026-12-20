@@ -480,7 +480,7 @@ def test_handover_on_the_same_day_splits_the_month(journey_site):
     ("tariff", "move_ins", "shares"),
     [
         ("1500.01", [("2026-11-16", "Selin Demir", "selin")],
-         [("Burak Şahin", "750.01"), ("Selin Demir", "750.00")]),
+         [("Burak Şahin", "750.00"), ("Selin Demir", "750.01")]),  # 750.005 is a midpoint: HALF_EVEN keeps 750.00
         ("1000.00", [("2026-11-11", "Selin Demir", "selin"), ("2026-11-21", "Mert Kılıç", "mert")],
          [("Burak Şahin", "333.33"), ("Selin Demir", "333.33"), ("Mert Kılıç", "333.34")]),
     ],
