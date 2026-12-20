@@ -301,12 +301,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('expense_pay_1')), findsOneWidget);
     expect(find.byKey(const Key('finance_tab_requests')), findsOneWidget);
+    expect(find.byKey(const Key('finance_tab_operations')), findsOneWidget);
 
     await tester.pumpWidget(_app(const FinanceHubView(readOnly: true)));
     await tester.pumpAndSettle();
     expect(find.text('Temiz A.Ş. · F-1'), findsOneWidget);
     expect(find.byKey(const Key('expense_pay_1')), findsNothing);
     expect(find.byKey(const Key('finance_tab_requests')), findsNothing);
+    expect(find.byKey(const Key('finance_tab_operations')), findsNothing);
   });
 
   testWidgets('when a reopen approval is refused with RC-7 then the hub says '

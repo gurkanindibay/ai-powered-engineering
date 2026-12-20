@@ -1,3 +1,4 @@
+import 'package:sitepulse_data/data/datasources/finance_operations_remote_datasource.dart';
 import 'package:flutter/foundation.dart';
 
 import 'package:sitepulse/repository_registry.dart';
@@ -63,6 +64,7 @@ void registerDataRepositories({SitePulseApiClient? client}) {
     personDirectory: () => personRepo,
     paymentsPhase2: () => phase2Repo,
     paymentsPhase3: () => phase3Repo,
+    financeOperations: () => FinanceOperationsRemoteDatasource(resolvedClient),
     payments: () => paymentsRepo,
     authSecurity: () => authSecurityRepo,
     capitalProjects: () => capitalProjectsRepo,

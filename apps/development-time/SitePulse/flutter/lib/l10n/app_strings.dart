@@ -440,6 +440,19 @@ class AppStrings {
     )) {
       return 'Denetçi atanmamışken bağımsız inceleme yok kaydını yalnızca site yöneticisi girebilir.';
     }
+    if (normalized.contains(
+      'a site with an active auditor cannot record no independent review',
+    )) {
+      return 'Yıl için denetçi atanmış. Denetim raporunu görevli denetçi imzalamalı.';
+    }
+    if (normalized.contains(
+      'the audit report cannot be signed while a blocking finding remains open',
+    )) {
+      return 'İmzayı engelleyen açık bulgular kapatılmadan rapor imzalanamaz.';
+    }
+    if (normalized.contains('only a closed fiscal year can be signed off')) {
+      return 'Denetim raporu yalnızca kapanmış mali yıllar için imzalanabilir.';
+    }
     if (normalized.contains('only an auditor can sign the audit report')) {
       return 'Denetim raporunu yalnızca denetçi imzalayabilir.';
     }

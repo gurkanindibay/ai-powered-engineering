@@ -5,6 +5,7 @@ import '../../testing/test_id.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
+import '../components/year_close/fiscal_year_page.dart';
 import '../components/management/management_terms_card.dart';
 import '../components/accountant/accountant_board_view.dart';
 import '../components/app_fullscreen_page.dart';
@@ -580,15 +581,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
       case UserRole.accountant:
         return const AccountantBoardView();
       case UserRole.auditor:
-        return const Column(
+        return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SpPageHeader(title: 'Finans Masası', icon: Icons.account_balance_outlined),
-            SizedBox(height: AppSpacing.lg),
-            ManagementTermsCard(),
-            AuditorClosedPeriods(),
-            SizedBox(height: AppSpacing.lg),
-            FinanceHubView(readOnly: true),
+            SpPageHeader(
+              title: 'Finans Masası',
+              icon: Icons.account_balance_outlined,
+              actions: [FiscalYearPage.entryButton(context, role: UserRole.auditor)],
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            const ManagementTermsCard(),
+            const AuditorClosedPeriods(),
+            const SizedBox(height: AppSpacing.lg),
+            const FinanceHubView(readOnly: true),
           ],
         );
       case UserRole.saasAdmin:
