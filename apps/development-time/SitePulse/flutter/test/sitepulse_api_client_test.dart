@@ -224,6 +224,7 @@ void main() {
 
   test('restoreSessionFromCookie skips the probe when no session was ever stored', () async {
     writePreference(sessionHintPreferenceKey, null);
+    writePreference(sessionHintMigratedKey, '1');
     var calls = 0;
     final client = SitePulseApiClient(
       sessionStore: SessionStore(allowCookieRefresh: true),
@@ -234,6 +235,50 @@ void main() {
     );
     expect(await client.restoreSessionFromCookie(), isFalse);
     expect(calls, 0);
+  });
+
+  test('a browser signed in before the hint existed gets one probe, then the hint is rebuilt', () async {
+    writePreference(sessionHintPreferenceKey, null);
+    writePreference(sessionHintMigratedKey, null);
+    var calls = 0;
+    final client = SitePulseApiClient(
+      sessionStore: SessionStore(allowCookieRefresh: true),
+      transport: MockClient((_) async {
+        calls++;
+        return http.Response('{"access_token":"legacy-jwt"}', 200);
+      }),
+    );
+
+    expect(await client.restoreSessionFromCookie(), isTrue);
+    expect(calls, 1);
+    expect(client.accessToken, 'legacy-jwt');
+    expect(readPreference(sessionHintPreferenceKey), '1');
+    expect(readPreference(sessionHintMigratedKey), isNotNull);
+  });
+
+  test('a refused migration probe is not repeated on the next start', () async {
+    writePreference(sessionHintPreferenceKey, null);
+    writePreference(sessionHintMigratedKey, null);
+    var calls = 0;
+    final client = SitePulseApiClient(
+      sessionStore: SessionStore(allowCookieRefresh: true),
+      transport: MockClient((_) async {
+        calls++;
+        return http.Response('{}', 401);
+      }),
+    );
+
+    expect(await client.restoreSessionFromCookie(), isFalse);
+    expect(await client.restoreSessionFromCookie(), isFalse);
+    expect(calls, 1);
+  });
+
+  test('renewing tokens does not rewrite an existing session hint', () async {
+    writePreference(sessionHintPreferenceKey, 'kept');
+    final store = SessionStore(allowCookieRefresh: true);
+    store.setRestoredSession('a');
+    store.setSession({'access_token': 'b'});
+    expect(readPreference(sessionHintPreferenceKey), 'kept');
   });
 
   test('restoreSessionFromCookie keeps the hint on a transient 503 and recovers on retry', () async {

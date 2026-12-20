@@ -15,6 +15,18 @@ import 'http_client_factory.dart';
 /// cannot succeed, so it is skipped and no needless 401 is produced (#1407).
 const sessionHintPreferenceKey = 'session_hint';
 
+/// One-time marker: set once the startup probe has answered definitively. A
+/// browser signed in before the hint existed has a valid refresh cookie but no
+/// hint, so it is allowed one probe while this marker is absent (#1407).
+const sessionHintMigratedKey = 'session_hint_migrated';
+
+/// Writes the hint only when it is missing, not on every token renewal.
+void _rememberSession() {
+  if (readPreference(sessionHintPreferenceKey) == null) {
+    writePreference(sessionHintPreferenceKey, '1');
+  }
+}
+
 /// Holds per-client authentication tokens, epoch counters, and auth event streams.
 class SessionStore {
   final bool allowCookieRefresh;
@@ -47,7 +59,7 @@ class SessionStore {
     _renewal = null;
     _accessToken = access;
     _refreshToken = allowCookieRefresh ? null : refresh as String;
-    writePreference(sessionHintPreferenceKey, '1');
+    _rememberSession();
   }
 
   void setAccessToken(String? token) {
@@ -68,7 +80,7 @@ class SessionStore {
             refreshToken.isNotEmpty)
         ? refreshToken
         : null;
-    writePreference(sessionHintPreferenceKey, '1');
+    _rememberSession();
   }
 
   void clearSession() {
@@ -226,7 +238,8 @@ class SitePulseApiClient {
   Future<bool> restoreSessionFromCookie({
     Duration timeout = const Duration(seconds: 3),
   }) async {
-    if (readPreference(sessionHintPreferenceKey) == null) {
+    if (readPreference(sessionHintPreferenceKey) == null &&
+        readPreference(sessionHintMigratedKey) != null) {
       return false;
     }
     try {
@@ -242,6 +255,7 @@ class SitePulseApiClient {
         // the next start can still recover from the valid refresh cookie.
         if (response.statusCode == 401) {
           writePreference(sessionHintPreferenceKey, null);
+          writePreference(sessionHintMigratedKey, '1');
         }
         return false;
       }
@@ -255,6 +269,7 @@ class SitePulseApiClient {
         access,
         refreshToken: refresh is String && refresh.isNotEmpty ? refresh : null,
       );
+      writePreference(sessionHintMigratedKey, '1');
       return true;
     } catch (_) {
       return false;
