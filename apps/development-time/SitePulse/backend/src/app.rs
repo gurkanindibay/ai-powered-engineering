@@ -318,6 +318,10 @@ routes! {
     post "/api/v1/residents/{unit_id}/virman-requests" => handlers::create_virman_request, Require(UnitRead);
     get "/api/v1/residents/{unit_id}/disputes" => handlers::unit_disputes, Require(UnitRead);
     post "/api/v1/residents/{unit_id}/disputes" => handlers::create_dispute, Require(UnitRead);
+    post "/api/v1/residents/{unit_id}/issue-reports" => handlers::create_issue_report, Require(UnitRead);
+    get "/api/v1/residents/{unit_id}/issue-reports" => handlers::unit_issue_reports, Require(UnitRead);
+    get "/api/v1/residents/{unit_id}/announcements" => handlers::unit_announcements, Require(UnitRead);
+    get "/api/v1/resident-requests/issue-reports" => handlers::site_issue_reports, Require(FinanceManage);
     get "/api/v1/residents/{unit_id}/payment-plans" => handlers::unit_plans, Require(UnitRead);
     get "/api/v1/resident-requests/virman" => handlers::site_virman_requests, Require(FinanceManage);
     post "/api/v1/resident-requests/virman/{id}/decide" => handlers::decide_virman_request, Require(FinanceManage);

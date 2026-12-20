@@ -82,6 +82,52 @@ void main() {
       expect(AppRoutes.resolve(manager, Uri.parse('/manager/unknown')), 0);
     });
 
+    test('the cockpit finance tab is /manager/finance and resolves to tab 3', () {
+      final manager = _controller(role: UserRole.siteManager);
+      expect(AppRoutes.managerCockpitHasFinanceTab(manager), isTrue);
+      expect(AppRoutes.tabSegments(manager), ['home', 'dues', 'residents', 'finance']);
+      expect(AppRoutes.pathFor(manager, 3).path, '/manager/finance');
+      expect(AppRoutes.resolve(manager, Uri.parse('/manager/finance')), 3);
+      expect(
+        AppRoutes.resolve(manager, AppRoutes.pathFor(manager, 3)),
+        3,
+        reason: 'the finance URL round-trips',
+      );
+    });
+
+    test('the finance segment is only in the cockpit; other roles and paths keep their tabs', () {
+      final manager = _controller(role: UserRole.siteManager);
+      manager.setSiteAdminPath(SiteAdminActivePath.myFlatOwner);
+      expect(AppRoutes.managerCockpitHasFinanceTab(manager), isFalse);
+      expect(AppRoutes.tabSegments(manager), ['home', 'unit']);
+      expect(AppRoutes.resolve(manager, Uri.parse('/manager/finance')), 3);
+      expect(manager.siteAdminPath, SiteAdminActivePath.managerCockpit);
+
+      final resident = _controller();
+      expect(AppRoutes.managerCockpitHasFinanceTab(resident), isFalse);
+      expect(AppRoutes.tabSegments(resident), ['home', 'unit']);
+      expect(AppRoutes.pathFor(resident, 3).path, '/resident/home');
+
+      final admin = _controller(role: UserRole.saasAdmin);
+      expect(AppRoutes.tabSegments(admin), ['home', 'sites']);
+      expect(AppRoutes.resolve(admin, Uri.parse('/manager/finance')), isNull);
+    });
+
+    test('selecting the finance tab updates the route to /manager/finance', () async {
+      final c = _controller(role: UserRole.siteManager);
+      final router = AppRouterDelegate(c);
+      addTearDown(router.dispose);
+      await router.setNewRoutePath(Uri.parse('/manager/finance'));
+      expect(router.tab, 3);
+      expect(router.currentConfiguration.path, '/manager/finance');
+
+      router.selectTab(1);
+      expect(router.currentConfiguration.path, '/manager/dues');
+      router.selectTab(3);
+      expect(router.tab, 3);
+      expect(router.currentConfiguration.path, '/manager/finance');
+    });
+
     test(
       'router keeps the tab in its URL and applies a deep link after login',
       () async {

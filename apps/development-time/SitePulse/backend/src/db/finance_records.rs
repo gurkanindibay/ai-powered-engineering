@@ -123,6 +123,10 @@ finance_record!(LedgerDispute, "ledger_disputes", {
     site_id: id, unit_id: id, due_id: id, debtor_type: plain, reason: plain, raised_by: plain,
     status: plain, resolution_note: plain, resolved_by: plain, resolved_at: plain, created_at: plain,
 });
+finance_record!(ResidentIssueReport, "resident_issue_reports", {
+    site_id: id, unit_id: id, category: plain, description: plain, reported_by: plain,
+    status: plain, created_at: plain,
+});
 finance_record!(SavedPaymentMethod, "saved_payment_methods", {
     site_id: id, unit_id: id, debtor_type: plain, owner_ref: plain, provider: plain,
     token_ref: plain, brand: plain, last4: plain, exp_month: plain, exp_year: plain,

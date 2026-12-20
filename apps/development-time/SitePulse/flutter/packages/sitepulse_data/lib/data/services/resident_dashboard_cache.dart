@@ -108,6 +108,7 @@ class ResidentDashboardSnapshot {
   final Decimal advancePayment;
   final String? announcementTitle;
   final String? announcementContent;
+  final int announcementCount;
   final List<DuesLiability> dues;
   final List<AccountTransactionItem>? transactions;
 
@@ -118,6 +119,7 @@ class ResidentDashboardSnapshot {
     required this.advancePayment,
     required this.announcementTitle,
     required this.announcementContent,
+    this.announcementCount = 0,
     required this.dues,
     required this.transactions,
   });
@@ -190,6 +192,7 @@ class ResidentDashboardSnapshot {
       advancePayment: readDecimal(data, 'advance_payment'),
       announcementTitle: data['announcement_title'] as String?,
       announcementContent: data['announcement_content'] as String?,
+      announcementCount: (data['announcement_count'] as num?)?.toInt() ?? 0,
       dues: dues,
       transactions: txList
           ?.map(

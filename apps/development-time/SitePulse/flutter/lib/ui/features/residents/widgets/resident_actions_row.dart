@@ -10,6 +10,9 @@ class ResidentActionsRow extends StatelessWidget {
   final VoidCallback onRequestsTap;
   final VoidCallback onAnnouncementsTap;
 
+  /// Real number of site announcements; the badge is hidden when zero.
+  final int announcementCount;
+
   const ResidentActionsRow({
     super.key,
     required this.isOwner,
@@ -17,6 +20,7 @@ class ResidentActionsRow extends StatelessWidget {
     required this.onInviteTap,
     required this.onRequestsTap,
     required this.onAnnouncementsTap,
+    this.announcementCount = 0,
   });
 
   @override
@@ -63,7 +67,7 @@ class ResidentActionsRow extends StatelessWidget {
           label: 'Duyurular',
           actionId: 'announcements',
           color: AppColors.accentGreen,
-          badgeText: '3 Yeni',
+          badgeText: announcementCount > 0 ? '$announcementCount' : null,
           badgeColor: AppColors.accentGreen,
           onTap: onAnnouncementsTap,
         ),
