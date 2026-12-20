@@ -48,6 +48,7 @@ ZERO_SITE = "0|0|0|0|0|0|0:0:0:0:0|0|0|0"  # no payment, advance, liability or p
         pytest.param("Ekim 2025", "1500.00", "2026-10-10", "outside period", id="date-outside-period"),
     ],
 )
+@pytest.mark.layer("api")
 def test_invalid_accrual_input_is_rejected_and_creates_nothing(
     request, api, actors, stack, period, amount, due, reason
 ):
@@ -66,6 +67,7 @@ def test_invalid_accrual_input_is_rejected_and_creates_nothing(
 @pytest.mark.covers("SC-13-05-03")
 @pytest.mark.edge
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_duplicate_accrual_with_a_different_amount_changes_nothing(request, api, actors, stack):
     with journey_site(request, api, actors, stack, "F4") as (fixture, _):
         before = financial_snapshot(stack, fixture.site_id)
@@ -91,6 +93,7 @@ def test_duplicate_accrual_with_a_different_amount_changes_nothing(request, api,
 @pytest.mark.covers("SC-13-05-04")
 @pytest.mark.edge
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_two_managers_accruing_at_once_create_one_set_of_liabilities(request, api, actors, stack):
     with journey_site(request, api, actors, stack, "F2") as (fixture, _):
         reviewer = second_manager(api, stack, fixture)
@@ -114,6 +117,7 @@ def test_two_managers_accruing_at_once_create_one_set_of_liabilities(request, ap
 @pytest.mark.edge
 @pytest.mark.role_manager
 @pytest.mark.parametrize("kind", ["PAYOUT", "TRANSFER"])
+@pytest.mark.layer("api")
 def test_move_out_with_an_advance_needs_a_second_approver(request, api, actors, stack, kind):
     with journey_site(request, api, actors, stack, "F5") as (fixture, _):
         a2 = fixture.unit_ids[1]
@@ -170,6 +174,7 @@ def test_move_out_with_an_advance_needs_a_second_approver(request, api, actors, 
 @pytest.mark.covers("SC-13-05-08")
 @pytest.mark.edge
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_second_move_out_and_move_in_on_an_occupied_unit_are_refused(request, api, actors, stack):
     with journey_site(request, api, actors, stack, "F5") as (fixture, _):
         a5, a1 = fixture.unit_ids[4], fixture.unit_ids[0]
@@ -200,6 +205,7 @@ def test_second_move_out_and_move_in_on_an_occupied_unit_are_refused(request, ap
 @pytest.mark.covers("SC-13-05-12")
 @pytest.mark.core
 @pytest.mark.role_resident
+@pytest.mark.layer("api")
 def test_resident_cannot_call_manager_actions(request, api, actors, stack):
     with journey_site(request, api, actors, stack, "F5") as (fixture, _):
         site = fixture.site_id
@@ -225,6 +231,7 @@ def test_resident_cannot_call_manager_actions(request, api, actors, stack):
 @pytest.mark.covers("SC-13-05-13")
 @pytest.mark.core
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_manager_of_another_site_sees_nothing_of_this_site(request, api, actors, stack):
     with journey_site(request, api, actors, stack, "F5") as (home, _):
         with journey_site(request, api, actors, stack, "F5", name_suffix="other") as (other, _):
@@ -255,6 +262,7 @@ def test_manager_of_another_site_sees_nothing_of_this_site(request, api, actors,
 @pytest.mark.covers("SC-13-05-05")
 @pytest.mark.edge
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_scheduler_catches_up_missed_months(request, api, actors, stack):
     with journey_site(request, api, actors, stack, "F2") as (fixture, _):
         site = int(fixture.site_id)
@@ -348,6 +356,7 @@ def test_scheduler_catches_up_missed_months(request, api, actors, stack):
 @pytest.mark.covers("SC-13-05-11")
 @pytest.mark.edge
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_merging_duplicate_people_preserves_liabilities_and_payments(request, api, actors, stack):
     with journey_site(request, api, actors, stack, "F5") as (fixture, _):
         site = int(fixture.site_id)

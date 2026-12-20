@@ -74,6 +74,7 @@ def test_an_owner_invited_as_auditor_switches_role(api, stack, page, login_page)
 
 @pytest.mark.role_manager
 @pytest.mark.covers("SC-07-22-09")
+@pytest.mark.layer("api")
 def test_an_owner_auditor_decides_reopens_in_the_database(request, api, actors, stack):
     """The reopen roster comes from SQL: an owner chosen as auditor holds the role in a row only."""
     with journey_site(request, api, actors, stack, "F2") as (fixture, _):
@@ -121,6 +122,7 @@ def _professionals(api, actors, stack, site: int = 1):
 
 
 @pytest.mark.role_saas
+@pytest.mark.layer("api")
 def test_the_platform_administrator_manages_professionals_in_the_database(api, actors, stack):
     saas, base = _professionals(api, actors, stack)
     email = "platform-accountant@e2e.test"
@@ -142,6 +144,7 @@ def test_the_platform_administrator_manages_professionals_in_the_database(api, a
 
 
 @pytest.mark.role_saas
+@pytest.mark.layer("api")
 def test_the_database_refuses_a_manager_as_auditor_of_the_same_site(api, actors, stack):
     saas, base = _professionals(api, actors, stack)
     status, text = raw_call(api, "POST", base, saas.token, {
@@ -159,6 +162,7 @@ def test_the_database_refuses_a_manager_as_auditor_of_the_same_site(api, actors,
 
 
 @pytest.mark.role_saas
+@pytest.mark.layer("api")
 def test_an_address_of_a_deactivated_account_is_invited_like_any_other(api, actors, stack):
     saas, base = _professionals(api, actors, stack)
     invitation = {"email": "left-earlier@e2e.test", "full_name": "Left Earlier", "role": "AUDITOR"}
@@ -173,6 +177,7 @@ def test_an_address_of_a_deactivated_account_is_invited_like_any_other(api, acto
 
 
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_removing_a_role_keeps_the_persons_other_sessions(api, actors, stack):
     manager = manager_session(api, MANAGER_EMAIL, MANAGER_PASSWORD)
     owner_email, owner_id = stack.sql(

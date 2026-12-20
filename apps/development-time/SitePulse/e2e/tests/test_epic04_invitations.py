@@ -53,6 +53,7 @@ def test_approving_a_registration_creates_an_active_account(login_as, page, two_
 
 @pytest.mark.core
 @pytest.mark.covers("SC-04-03-01")
+@pytest.mark.layer("api")
 def test_home_owner_submits_online_registration(api):
     req = api.submit_registration("begonya-sitesi", "Kerem Yılmaz", "kerem.submit@e2e.test", "B Blok", 18)
     assert req.get("status") == "PENDING"
