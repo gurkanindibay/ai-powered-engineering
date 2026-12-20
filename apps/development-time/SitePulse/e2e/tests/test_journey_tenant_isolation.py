@@ -61,6 +61,7 @@ def create_manifest(request) -> JourneyManifest:
 @pytest.mark.covers("SC-13-10-01")
 @pytest.mark.core
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_manager_lists_and_searches_are_site_scoped(request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     manifest = create_manifest(request)
@@ -133,6 +134,7 @@ def test_manager_lists_and_searches_are_site_scoped(request, api, actors, stack)
 @pytest.mark.covers("SC-13-10-02")
 @pytest.mark.core
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_direct_reads_and_downloads_require_site_access(request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     manifest = create_manifest(request)
@@ -204,6 +206,7 @@ def test_direct_reads_and_downloads_require_site_access(request, api, actors, st
 @pytest.mark.covers("SC-13-10-03")
 @pytest.mark.core
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_site_parameter_cannot_widen_manager_permissions(request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     manifest = create_manifest(request)
@@ -257,6 +260,7 @@ def test_site_parameter_cannot_widen_manager_permissions(request, api, actors, s
 @pytest.mark.covers("SC-13-10-04")
 @pytest.mark.core
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_manager_cannot_mutate_another_site_records(request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     manifest = create_manifest(request)
@@ -320,6 +324,7 @@ def test_manager_cannot_mutate_another_site_records(request, api, actors, stack)
 @pytest.mark.covers("SC-13-10-05")
 @pytest.mark.core
 @pytest.mark.role_resident
+@pytest.mark.layer("api")
 def test_resident_cannot_read_another_unit_financial_records(request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     manifest = create_manifest(request)
@@ -388,6 +393,7 @@ def test_resident_cannot_read_another_unit_financial_records(request, api, actor
 @pytest.mark.covers("SC-09-02-03")
 @pytest.mark.core
 @pytest.mark.role_resident
+@pytest.mark.layer("api")
 def test_tenant_statement_excludes_owner_private_transactions(request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     manifest = create_manifest(request)
@@ -493,6 +499,7 @@ def test_tenant_statement_excludes_owner_private_transactions(request, api, acto
 @pytest.mark.covers("SC-13-10-07")
 @pytest.mark.core
 @pytest.mark.role_resident
+@pytest.mark.layer("api")
 def test_replacing_tenant_keeps_history_and_receipts_private(request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     manifest = create_manifest(request)
