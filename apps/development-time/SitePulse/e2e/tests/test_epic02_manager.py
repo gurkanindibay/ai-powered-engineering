@@ -210,6 +210,7 @@ def test_resident_without_history_can_be_deleted(login_as, page, stack):
 @pytest.mark.role_manager
 @pytest.mark.gui_id("GUI-02-05")
 @pytest.mark.covers("SC-02-03-04")
+@pytest.mark.allow_client_errors(409, url=r"/api/v1/site-admin/home-owners/\d+")
 # Zero data loss: a unit with ledger history is refused (409) and its card stays.
 def test_refused_delete_keeps_the_resident_card(login_as, page, october_dues_b3_paid, stack):
     login_as("manager")

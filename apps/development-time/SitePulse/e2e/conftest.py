@@ -156,6 +156,14 @@ def _is_step_up_challenge(resp) -> bool:
         return False
 
 
+def _body_excerpt(resp) -> str:
+    """The first 200 characters of a refused response, so a failure names its reason."""
+    try:
+        return " ".join(resp.text().split())[:200]
+    except Exception:  # body no longer available
+        return "<no body>"
+
+
 def _is_password_gate(resp) -> bool:
     try:
         return "PASSWORD_CHANGE_REQUIRED" in resp.text()
@@ -175,6 +183,7 @@ def page_guard(request, page, browser_name):
     gate_errors: list[str] = []
     unexpected_client_errors: list[str] = []
     gate_entries: set[str] = set()
+    error_bodies: dict[str, str] = {}
     page_errors: list[str] = []
     ignored_page_errors: list[str] = []
 
@@ -206,6 +215,7 @@ def page_guard(request, page, browser_name):
                     resp.status == 403 and _is_step_up_challenge(resp)
                 ):
                     unexpected_client_errors.append(entry)
+                    error_bodies.setdefault(entry, _body_excerpt(resp))
                 # A business call made while the password is still temporary is a client fault
                 # (STORY-06-06): the change screen must be the only thing the app opens.
                 if resp.status == 403 and _is_password_gate(resp):
@@ -222,7 +232,7 @@ def page_guard(request, page, browser_name):
     if "allow_password_gate" not in request.keywords:
         errors += gate_errors
     errors += [
-        f"unexpected client error {e} (annotate an intentional one with @pytest.mark.allow_client_errors)"
+        f"unexpected client error {e} -> {error_bodies.get(e, '')} (annotate an intentional one with @pytest.mark.allow_client_errors)"
         for e in sorted(set(unexpected_client_errors))
         if e not in gate_entries
     ]
