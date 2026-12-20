@@ -519,7 +519,7 @@ Ongoing: close pending scenarios (smoke first) · product-gap backlog · flake q
 | Scenarios linked to a verified test (traceability) | 854 of 893 (96%); precision read not repeated | All non-pending | All non-pending |
 | Pending scenarios (smoke / core) | 39 (0 / 9) | 37 (0 / 9) | 15 or fewer (0 / 5) |
 | Tests that never run in CI | 0 (scanner) | 0 | 0 |
-| Shortcut-lint findings (weak, unwrap-only and wait-only assertions, sleeps, env mutation) | At `8364ead3f3` the scanner flags 3 unwrap-only, 6 weak-only, 3 wait-only and 4 fixed waits in `e2e/support` (none in E2E test bodies). Any-error and env-mutation lines were not re-measured (`2f16868`: 17 and 15; the 43 sleeps of that read are superseded) | 45 | 10 or fewer |
+| Shortcut-lint findings (weak, unwrap-only and wait-only assertions, sleeps, env mutation) | At `8364ead3f3` the scanner flags 3 unwrap-only, 6 weak-only, 3 wait-only; the two grep commands in Method step 5 count 4 fixed waits in `e2e/support` (none in E2E test bodies). Any-error and env-mutation lines were not re-measured (`2f16868`: 17 and 15; the 43 sleeps of that read are superseded) | 45 | 10 or fewer |
 | Line / branch coverage | Not measured | Published | Changed lines ≥ 80% |
 | Mutation score (mutants) | 96.6% (58, nightly) | Unchanged | ≥ 95% (66+) plus PR in-diff |
 | E2E median per test | 6.9 s | 6.9 s | 4 s or less |
