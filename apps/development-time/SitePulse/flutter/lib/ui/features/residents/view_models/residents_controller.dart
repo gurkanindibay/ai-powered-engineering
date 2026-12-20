@@ -348,10 +348,12 @@ class ResidentsController extends ChangeNotifier {
     }
   }
 
-  Future<void> rejectRegistration(String requestId) async {
+  Future<void> rejectRegistration(String requestId, {String? reason}) async {
     if (!isTestModeProvider()) {
       try {
-        if (!await _repository.rejectRegistration(requestId)) return;
+        if (!await _repository.rejectRegistration(requestId, reason: reason)) {
+          return;
+        }
       } catch (error) {
         AppLogger.warn(
           'Registration rejection failed',

@@ -324,6 +324,7 @@ pub async fn reject_registration_in_db(
     pool: Option<&Pool>,
     site: i64,
     request_id: &str,
+    reason: Option<&str>,
 ) -> Result<Option<PendingRegistrationResponse>, RegistrationDbError> {
     let Some(mut client) = crate::db::security_connection(pool)
         .await
@@ -340,8 +341,8 @@ pub async fn reject_registration_in_db(
         .map_err(|_| RegistrationDbError::Unavailable)?;
     let row = tx
         .query_opt(
-            "UPDATE pending_registrations SET status='REJECTED' WHERE request_id=$1 AND site_id=$2 AND status='PENDING' RETURNING block,unit_no,floor,full_name,email,phone,is_resident,submitted_at",
-            &[&request_id, &site],
+            "UPDATE pending_registrations SET status='REJECTED', rejection_reason=$3 WHERE request_id=$1 AND site_id=$2 AND status='PENDING' RETURNING block,unit_no,floor,full_name,email,phone,is_resident,submitted_at",
+            &[&request_id, &site, &reason],
         )
         .await
         .map_err(|_| RegistrationDbError::Unavailable)?

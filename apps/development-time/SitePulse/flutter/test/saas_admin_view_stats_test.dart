@@ -27,7 +27,10 @@ void main() {
 
     expect(find.text('57 Daire'), findsOneWidget);
     expect(find.text('2 / 3'), findsOneWidget);
+    expect(find.text('Toplam Tahakkuk Hacmi'), findsOneWidget);
+    expect(find.text('Platform Hacmi'), findsNothing);
     expect(find.textContaining('123.456,78'), findsOneWidget);
+    expect(find.textContaining('/ay'), findsNothing);
     expect(find.textContaining('240.000'), findsNothing);
     expect(find.textContaining('99.98'), findsNothing);
     expect(find.text('Uptime'), findsNothing);

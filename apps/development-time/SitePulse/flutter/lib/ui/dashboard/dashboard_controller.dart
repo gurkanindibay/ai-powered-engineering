@@ -1731,7 +1731,7 @@ class DashboardController extends ChangeNotifier {
         }
       }
     } catch (e) {
-      debugPrint('fetchSaasStats error: $e');
+      AppLogger.warn('fetchSaasStats error: $e', tag: 'SaaS');
     }
   }
 

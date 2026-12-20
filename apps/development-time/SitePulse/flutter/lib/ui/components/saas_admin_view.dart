@@ -137,7 +137,7 @@ class SaasAdminView extends StatelessWidget {
                 alignment: WrapAlignment.spaceBetween,
                 children: [
                   SpMetricValue(label: 'Toplam Bağımsız Bölüm', value: '$totalUnits Daire'),
-                  SpMetricValue(label: 'Platform Hacmi', value: '${formatTry(monthlyVolume)} /ay', tone: SpTone.success),
+                  SpMetricValue(label: 'Toplam Tahakkuk Hacmi', value: formatTry(monthlyVolume), tone: SpTone.success),
                   SpMetricValue(label: 'Aktif Site', value: '$activeSites / $siteCount', tone: SpTone.info),
                 ]),
             ],
