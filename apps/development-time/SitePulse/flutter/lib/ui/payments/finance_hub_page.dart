@@ -81,7 +81,10 @@ extension on FinanceSection {
 }
 
 class _FinanceHubViewState extends State<FinanceHubView> {
-  late FinanceSection _section = _canOpen(widget.initialSection) ? widget.initialSection : FinanceSection.expenses;
+  late FinanceSection _selectedSection = widget.initialSection;
+  FinanceSection get _section => _canOpen(_selectedSection)
+      ? _selectedSection
+      : FinanceSection.expenses;
   int _reload = 0;
 
   PaymentsPhase3Repository get _repo =>
@@ -138,7 +141,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
 
   bool _canOpen(FinanceSection section) => switch (section) {
     FinanceSection.requests => _manage,
-    FinanceSection.kvkk => !widget.accountant,
+    FinanceSection.kvkk || FinanceSection.corrections => !widget.accountant,
     _ => true,
   };
 
@@ -164,7 +167,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
                   id: 'finance_tab_${s.name}',
                   label: s.label,
                   selected: _section == s,
-                  onSelected: () => setState(() => _section = s),
+                  onSelected: () => setState(() => _selectedSection = s),
                 ),
             ],
           ),
