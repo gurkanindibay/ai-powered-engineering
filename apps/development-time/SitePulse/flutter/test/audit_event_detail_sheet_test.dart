@@ -46,6 +46,11 @@ void main() {
       expect(top.map((c) => c.field), ['a', 'b']);
       final plain = auditFieldChanges({'a': 'x'});
       expect(plain.single.hasBefore, isFalse);
+      final nested = auditFieldChanges({
+        'address': {'current': 'x', 'city': 'y'},
+      });
+      expect(nested.single.hasBefore, isFalse);
+      expect(nested.single.after, isA<Map>());
       expect(auditFieldChanges('nope'), isEmpty);
       expect(auditFieldChanges(null), isEmpty);
       expect(auditValueText(null), auditDetailEmptyValue);

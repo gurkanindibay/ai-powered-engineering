@@ -133,7 +133,6 @@ class AuthSecurityRemoteDatasource {
   }
 
   Future<List<AuditEvent>> fetchAuditEvents({
-    bool export = false,
     int? beforeEventId,
     int limit = 100,
     bool includeAccessEvents = false,
@@ -142,13 +141,13 @@ class AuthSecurityRemoteDatasource {
     final result = await _client
         .get(
           _client.uri(
-            export ? '/api/v1/audit/export' : '/api/v1/audit/events',
+            '/api/v1/audit/events',
             {
               'limit': '$limit',
               ...filter.toQueryParameters(),
-              if (!export && includeAccessEvents)
+              if (includeAccessEvents)
                 'include_access_events': 'true',
-              if (!export && beforeEventId != null) 'before': '$beforeEventId',
+              if (beforeEventId != null) 'before': '$beforeEventId',
             },
           ),
         )

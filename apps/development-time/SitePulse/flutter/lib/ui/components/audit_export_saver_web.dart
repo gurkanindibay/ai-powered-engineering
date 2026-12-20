@@ -13,7 +13,13 @@ Future<void> saveAuditExport(AuditExportFile file) async {
   final url = web.URL.createObjectURL(blob);
   final anchor = web.HTMLAnchorElement()
     ..href = url
-    ..download = file.filename;
+    ..download = file.filename
+    ..style.display = 'none';
+  // Attached while clicking, and revoked later: some browsers cancel the
+  // download when the object URL disappears in the same task.
+  web.document.body?.append(anchor);
   anchor.click();
+  anchor.remove();
+  await Future<void>.delayed(const Duration(seconds: 10));
   web.URL.revokeObjectURL(url);
 }
