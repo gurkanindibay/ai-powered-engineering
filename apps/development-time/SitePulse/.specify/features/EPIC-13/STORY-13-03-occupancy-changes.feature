@@ -234,7 +234,7 @@ Feature: Residents and owners change after periods were accrued (state F6)
     And the jointly liable owner shown on that liability is "Ahmet Yılmaz" for days 1 to 14 and "Gül Tanrıverdi" from day 15
     And the ledger invariants hold
 
-  @SC-13-03-19 @J-10 @depth:1 @state:F5 @layer:gui @core @role_manager @linked
+  @SC-13-03-19 @J-10 @depth:1 @state:F5 @layer:flutter @core @role_manager @linked
   Scenario: The sale clearance statement lists everything that does or does not move with the unit
     Given the site is in state F5
     And the clock has advanced to "2026-12-20"

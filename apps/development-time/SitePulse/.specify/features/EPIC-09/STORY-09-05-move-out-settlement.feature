@@ -7,7 +7,7 @@ Feature: Occupancy lifecycle financial settlement on move-out
   transferred while that debt remains open. Ledger changes wait for a different
   authorized approver.
 
-  @SC-09-05-01 @layer:gui @core @role_manager @linked
+  @SC-09-05-01 @layer:backend @core @role_manager @linked
   Scenario: Move-out freezes tenant balance and shifts recurring accrual to owner
     Given tenant "Zeynep Kaya" vacates "B Blok D:12" with 1400.00 unpaid dues
     When the move-out action is finalized in the property registry

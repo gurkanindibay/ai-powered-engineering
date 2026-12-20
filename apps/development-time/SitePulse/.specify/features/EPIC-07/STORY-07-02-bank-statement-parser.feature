@@ -18,7 +18,7 @@ Feature: Zero-approval bank statement parser
     Then the dues of unit "A Blok D:14" are paid
     And the resident's hero balance shows 0.00
 
-  @SC-07-02-03 @layer:gui @linked @core
+  @SC-07-02-03 @layer:backend @linked @core
   Scenario: MT940 statement transactions are extracted and matched to dues
     Given the manager uploads an MT940 statement with a transfer for unit "A Blok D:14"
     When the statement parsing engine processes the transactions
