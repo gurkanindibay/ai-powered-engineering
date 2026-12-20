@@ -541,19 +541,7 @@ extension DashboardControllerAuth on DashboardController {
       siteName: cached.siteName,
       unitName: cached.unitName,
     );
-    _activeUnit = ApartmentUnit(
-      id: cached.unitId,
-      siteId: cached.siteId,
-      siteName: cached.siteName,
-      block: '',
-      unitNo: 0,
-      floor: 0,
-      landShare: 1,
-      ownerName: cached.fullName.isNotEmpty ? cached.fullName : cached.email,
-      tenantName: '',
-      virtualIban: cached.snapshot.virtualIban ?? '',
-      advancePayment: cached.snapshot.advancePayment,
-    );
+    _activeUnit = cached.toApartmentUnit();
     residentDashboardLoad.markAnswered(cached.unitId);
     _isOffline = true;
     _lastSyncTime = 'Çevrimdışı önbellekten yüklendi';
@@ -603,7 +591,7 @@ extension DashboardControllerAuth on DashboardController {
           );
         } else if (const [400, 401, 403, 503].contains(response.statusCode)) {
           final errorBody = utf8.decode(response.bodyBytes);
-          _authMessage = errorBody.contains('Invalid email or password') || errorBody.contains('kullanıcı adı veya şifre hatalı')
+          _authMessage = isInvalidCredentialsBody(errorBody)
               ? 'Hatalı e-posta veya şifre. Lütfen girdiğiniz bilgileri kontrol edin.'
               : extractErrorMessage(response, fallback: 'E-posta veya şifre hatalı.');
           notify();
@@ -634,31 +622,19 @@ extension DashboardControllerAuth on DashboardController {
       return true;
     }
 
-    final matchedSite = _saasSites.cast<TenantSiteItem?>().firstWhere(
-      (s) => s?.adminEmail.toLowerCase() == trimmedEmail.toLowerCase(),
-      orElse: () => null,
-    );
+    final matchedSite = findSiteByAdminEmail(_saasSites, trimmedEmail);
     if (matchedSite != null) {
       loginAsSiteManager(matchedSite, adminPath: adminPath);
       return true;
     }
 
-    final matchedHo = _homeOwners.cast<HomeOwnerItem?>().firstWhere(
-      (h) => h?.email.toLowerCase() == trimmedEmail.toLowerCase() || h?.tenantEmail?.toLowerCase() == trimmedEmail.toLowerCase(),
-      orElse: () => null,
-    );
+    final matchedHo = findHomeOwnerByEmail(_homeOwners, trimmedEmail);
     if (matchedHo != null) {
       loginAsHomeOwner(matchedHo);
       return true;
     }
 
-    final role = targetRole ?? (trimmedEmail.contains('admin')
-        ? UserRole.saasAdmin
-        : (trimmedEmail.contains('yonetim') || trimmedEmail.contains('yonetici') || trimmedEmail.contains('manager') || trimmedEmail.contains('mehmet'))
-            ? UserRole.siteManager
-            : (trimmedEmail.contains('sakin') || trimmedEmail.contains('zeynep'))
-                ? UserRole.homeResident
-                : UserRole.homeOwner);
+    final role = targetRole ?? inferRoleFromEmail(trimmedEmail);
 
     if (adminPath != null) {
       _siteAdminPath = adminPath;
@@ -977,17 +953,6 @@ extension DashboardControllerAuth on DashboardController {
     notify();
   }
 
-  static bool _isStepUpRequired(http.Response response) {
-    try {
-      ApiClient.decode(response);
-      return false;
-    } on ApiException catch (error) {
-      return error.code == 'STEP_UP_REQUIRED';
-    } catch (_) {
-      return false;
-    }
-  }
-
   /// Generates/renews a temporary management password for a site manager.
   /// Sets mustChangePassword and triggers credentials presentation dialog.
   Future<bool> resetSiteManagerPassword(String siteId) async {
@@ -1012,7 +977,7 @@ extension DashboardControllerAuth on DashboardController {
           }
           tempPassword = issued;
         } else {
-          _siteAdminResetNeedsStepUp = _isStepUpRequired(response);
+          _siteAdminResetNeedsStepUp = isStepUpRequired(() => ApiClient.decode(response));
           // The dialog asks for the password next; a failure message would show first.
           _authMessage = _siteAdminResetNeedsStepUp ? null : extractErrorMessage(
             response,
