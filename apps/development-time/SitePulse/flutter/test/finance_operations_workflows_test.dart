@@ -72,6 +72,9 @@ class _FinanceRepository implements FinanceOperationsRepository {
   };
 
   @override
+  Future<void> createMeeting(FinanceRecord body) async => saved = body;
+
+  @override
   Future<void> castVote(int id, FinanceRecord body) async =>
       saved = {'id': id, ...body};
 
@@ -194,6 +197,33 @@ void main() {
         },
       ],
     });
+  });
+
+  testWidgets('meeting rejects invalid local dates and missing times', (
+    tester,
+  ) async {
+    final repo = _FinanceRepository();
+    await _open(tester, (context) => showMeetings(context, repo));
+    await _tap(tester, 'finance_ops_new_meeting');
+    await _enter(tester, 'location', 'Hall');
+    await _enter(tester, 'agenda_titles', 'Budget');
+    for (final value in [
+      '2026-02-30 10:00',
+      '2026-02-28',
+      '2026-02-28 25:00',
+    ]) {
+      await _enter(tester, 'scheduled_at', value);
+      await _tap(tester, 'finance_ops_save');
+      expect(find.text('Geçerli bir değer girin.'), findsOneWidget);
+      expect(repo.saved, isNull);
+      expect(_key('finance_ops_scheduled_at'), findsOneWidget);
+    }
+    await _enter(tester, 'scheduled_at', '2026-02-28 10:00');
+    await _tap(tester, 'finance_ops_save');
+    expect(
+      repo.saved?['scheduled_at'],
+      DateTime(2026, 2, 28, 10).toUtc().toIso8601String(),
+    );
   });
 
   // covers: SC-11-12-25
