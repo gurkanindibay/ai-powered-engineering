@@ -16,6 +16,16 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 import '../dashboard_controller.dart';
 
+/// Categories the backend accepts for resident issue reports. Keep in sync
+/// with `ISSUE_REPORT_CATEGORIES` in `resident_request_service.rs`.
+const List<String> kIssueReportCategories = [
+  'Asansör',
+  'Tesisat / Su',
+  'Aydınlatma',
+  'Otopark',
+  'Diğer',
+];
+
 void showIssueReportDialog(
   BuildContext context,
   DashboardController controller,
@@ -118,13 +128,7 @@ void showIssueReportDialog(
               spacing: 8,
               runSpacing: 8,
               children:
-                  [
-                    'Asansör',
-                    'Tesisat / Su',
-                    'Aydınlatma',
-                    'Otopark',
-                    'Diğer',
-                  ].map((cat) {
+                  kIssueReportCategories.map((cat) {
                     final isSelected = selectedCategory == cat;
                     return ChoiceChip(
                       label: Text(

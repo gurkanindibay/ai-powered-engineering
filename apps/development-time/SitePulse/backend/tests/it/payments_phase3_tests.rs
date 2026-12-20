@@ -26,7 +26,9 @@ use sitepulse_backend::services::notification_service::NotificationService;
 use sitepulse_backend::services::plan_service::PlanService;
 use sitepulse_backend::services::portfolio_service::PortfolioService;
 use sitepulse_backend::services::receipt_document::render_text_document;
-use sitepulse_backend::services::resident_request_service::ResidentRequestService;
+use sitepulse_backend::services::resident_request_service::{
+    ResidentRequestService, ISSUE_REPORT_CATEGORIES,
+};
 use sitepulse_backend::services::{
     CardPaymentService, OperatingBudgetService, PaymentTrackingService,
 };
@@ -913,6 +915,67 @@ async fn when_a_resident_files_an_issue_report_then_it_is_stored_with_a_referenc
     assert_eq!(svc.issue_reports(&owner(), Some("d-14")).await.len(), 1);
     assert_eq!(svc.issue_reports(&manager(), None).await.len(), 1);
     assert!(svc.issue_reports(&tenant(), Some("d-15")).await.is_empty());
+}
+
+#[tokio::test]
+async fn when_an_issue_report_category_is_not_offered_then_it_is_refused() {
+    let state = fixture().await;
+    let svc = ResidentRequestService::new(&state);
+    let too_long = "x".repeat(40);
+    for category in ["Başka", "asansör ", too_long.as_str()] {
+        let result = svc
+            .create_issue_report(
+                &owner(),
+                "d-14",
+                CreateIssueReportRequest {
+                    category: category.into(),
+                    description: "Bir sorun var".into(),
+                },
+            )
+            .await;
+        assert!(
+            matches!(result, Err(FinanceError::Invalid(_))),
+            "category {category:?} must be refused"
+        );
+    }
+    for category in ISSUE_REPORT_CATEGORIES {
+        svc.create_issue_report(
+            &owner(),
+            "d-14",
+            CreateIssueReportRequest {
+                category: category.into(),
+                description: "Bir sorun var".into(),
+            },
+        )
+        .await
+        .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn when_unit_announcements_are_requested_then_the_unit_resolves_the_site() {
+    let state = fixture().await;
+    NotificationService::new(&state)
+        .broadcast(
+            &manager(),
+            "NOTICE_BOARD",
+            "ANNOUNCEMENT",
+            "Duyuru",
+            "Gövde",
+        )
+        .await
+        .unwrap();
+    let svc = AnnouncementService::new(&state);
+    assert_eq!(svc.unit_announcements(SITE, "d-14").await.unwrap().count, 1);
+    // A unit that is not in the caller's site is refused, never read across tenants.
+    assert!(matches!(
+        svc.unit_announcements("site-other", "d-14").await,
+        Err(FinanceError::NotFound(_))
+    ));
+    assert!(matches!(
+        svc.unit_announcements(SITE, "no-such-unit").await,
+        Err(FinanceError::NotFound(_))
+    ));
 }
 
 #[tokio::test]
