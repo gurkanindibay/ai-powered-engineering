@@ -39,11 +39,7 @@ Password recovery is covered by backend token, pending account and identity-chan
 
 This is SitePulse's single test strategy and its current-state report. It replaces 15 separate testing documents (see Governance). The strategy sections come first; the assessment that justifies them follows.
 
-The suite is broad and well traced, but "traced" is not the same as "verified". As assessed at `8364ead3f3` (2026-12-20), 3,988 tests across Rust, Flutter and Python (harness, scripts and E2E) back 893 Gherkin scenarios, and the repo's own `feature_traceability.py check` passes with 0 warnings. `feature_traceability.py` links **854 of 893 scenarios (96%) to a test**. The 88% precision figure from the manual read at `2f16868` (409 of 466) has not been repeated, so treat it as historical. The other 39 are `@pending`:
-
-- **30 pending** with no automation, including 2 `@smoke` and 13 `@core` (22 of them in EPIC-13 journeys). Seven are blocked by product gaps, not missing tests.
-- **16 mis-covered**: linked only to tests that never run or always skip in CI (4), only to a whole-suite wrapper (6), only to a file-level comment (2), only to a script (1), or only to a GUI check that waits but asserts nothing (3).
-- **11 automated by Gherkin steps**: fine, but they run only in the browser tier.
+The suite is broad and well traced, but "traced" is not the same as "verified". As assessed at `8364ead3f3` (2026-12-20), 3,988 tests across Rust, Flutter and Python (harness, scripts and E2E) back 893 Gherkin scenarios, and the repo's own `feature_traceability.py check` passes with 0 warnings. `feature_traceability.py` links **854 of 893 scenarios (96%) to a test**. The 88% precision figure from the manual read at `2f16868` (409 of 466) has not been repeated, so treat it as historical. The other 39 are `@pending` with no automation: 0 `@smoke`, 9 `@core` and 30 with no priority tag, spread over 11 epics (2 in EPIC-13). Eleven of the 854 are automated only by Gherkin steps, which run only in the browser tier. The scanner (`test_strategy_scan.py`) reports no mis-covered scenario and no test outside a CI gate. The earlier manual read at `2f16868` found 16 mis-covered scenarios; the detail tables below are that historical read.
 
 **Overall effectiveness: good on breadth and money correctness, weak on proof.** Nothing measures line or branch coverage. Mutation testing samples 58 curated faults in 18 of about 300 source files and does not gate PRs. The scanner now finds no test outside a CI gate (seven at `2f16868`). Fixed waits fell from 41 to 2 `wait_for_timeout` calls, both in the shared Flutter helper, and 2 `time.sleep` calls remain in `e2e/support/stack.py`. The 89 wall-clock reads of `2f16868` were not re-measured.
 
@@ -406,7 +402,7 @@ There are no active xfail markers. `e2e/pytest.ini` keeps `xfail_strict = true` 
 | `SITEPULSE_PG_TESTS=1` early return | `accrual_corrections`, `finance_store_pg` | 0 | Replaced with `#[ignore = "needs PostgreSQL"]` and added to `rust-db-test` (#369) | Resolved |
 | `pytest.skip` when `GOOGLE_CLIENT_ID` is unset | `test_p2_edge.py` Google redirect | 1 | **Always skipped**: CI never sets it | Stub the provider or mark it pending |
 | `skipUnless` / `skipIf` | harness, engineering harness | 6 | Run (CI meets the conditions) | Good |
-| Gherkin `@pending` | `.specify/features` | 30 scenarios | Deselected | See mis-coverage |
+| Gherkin `@pending` | `.specify/features` | 39 scenarios (8364ead3f3) | Deselected | See mis-coverage |
 | Gherkin `@linked` | `.specify/features` | 425 scenarios | Deselected, verified through `covers` | Check what the link points at |
 | Gherkin `@smoke` / `@core` / `@edge` | features | 38 / 266 / 101 tag uses | Priority only; no CI lane selects on them | Use them for PR vs nightly lanes |
 | pytest `smoke` / `core` / `edge` | e2e | 31 / 141 / 51 | Declared "P0 every change, P1 each merge, P2 nightly" | Implemented in #377: PR selects smoke/core plus impacted epics, master runs all, nightly selects edge |
@@ -432,6 +428,8 @@ Most tests assert precisely, using exact Decimal amounts, IDs and row counts. Th
 | Constructor-only check | 1 | `test_project_dag_is_valid` builds a `TaskDag` and asserts nothing | Acceptable smoke, but silent on content | Assert node count, no cycles, known roots |
 
 ## Mis-coverage
+
+> Historical (`2f16868`): the figures and tables in this section and in "Pending scenarios" are the manual read made at that commit. Current counts are in the Executive summary and the KPI table.
 
 `feature_traceability.py check` proves that a `covers:` line exists for each `@linked` scenario. It does not prove the linked test runs in CI, asserts the rule, or is even a test. Following each of the 642 links to its test produced 16 scenarios that look covered but are not, plus 30 that are openly pending.
 
@@ -521,7 +519,7 @@ Ongoing: close pending scenarios (smoke first) · product-gap backlog · flake q
 | Scenarios linked to a verified test (traceability) | 854 of 893 (96%); precision read not repeated | All non-pending | All non-pending |
 | Pending scenarios (smoke / core) | 39 (0 / 9) | 37 (0 / 9) | 15 or fewer (0 / 5) |
 | Tests that never run in CI | 0 (scanner) | 0 | 0 |
-| Shortcut-lint findings (weak, unwrap-only and wait-only assertions, sleeps, env mutation) | about 90 (17 any-error, 3 unwrap-only, 9 weak, 5 wait-only, 43 sleeps, 15 env lines; some overlap) | 45 | 10 or fewer |
+| Shortcut-lint findings (weak, unwrap-only and wait-only assertions, sleeps, env mutation) | At `8364ead3f3` the scanner flags 3 unwrap-only, 6 weak-only, 3 wait-only and 4 fixed waits in `e2e/support` (none in E2E test bodies). Any-error and env-mutation lines were not re-measured (`2f16868`: 17 and 15; the 43 sleeps of that read are superseded) | 45 | 10 or fewer |
 | Line / branch coverage | Not measured | Published | Changed lines ≥ 80% |
 | Mutation score (mutants) | 96.6% (58, nightly) | Unchanged | ≥ 95% (66+) plus PR in-diff |
 | E2E median per test | 6.9 s | 6.9 s | 4 s or less |
