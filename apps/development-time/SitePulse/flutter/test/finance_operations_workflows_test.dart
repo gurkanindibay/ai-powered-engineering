@@ -1,0 +1,241 @@
+@Tags(['finance', 'ui'])
+library;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sitepulse/ui/features/finance_operations/assembly_workflow.dart';
+import 'package:sitepulse/ui/features/finance_operations/bank_workflows.dart';
+import 'package:sitepulse/ui/features/finance_operations/company_workflow.dart';
+import 'package:sitepulse/ui/features/finance_operations/site_finance_workflows.dart';
+import 'package:sitepulse_domain/domain/repositories/finance_operations_repository.dart';
+
+class _FinanceRepository implements FinanceOperationsRepository {
+  FinanceRecord? saved;
+
+  @override
+  Future<List<FinanceRecord>> units() async => [
+    {'id': 'unit-1', 'label': 'A Blok 1'},
+  ];
+
+  @override
+  Future<List<FinanceRecord>> leases() async => [];
+
+  @override
+  Future<FinanceRecord> jointExposure() async => {
+    'total_claimable': '0',
+    'legal_note': 'Kira sınırı',
+    'rows': <FinanceRecord>[],
+  };
+
+  @override
+  Future<void> saveLease(FinanceRecord body) async => saved = body;
+
+  @override
+  Future<List<FinanceRecord>> heatPeriods() async => [
+    {'id': 11, 'label': 'Kış dönemi'},
+  ];
+
+  @override
+  Future<FinanceRecord> heatPeriod(int id) async => {
+    'id': id,
+    'status': 'DRAFT',
+    'total_cost': '10.99',
+    'shares': <FinanceRecord>[],
+  };
+
+  @override
+  Future<void> recordHeatReadings(int id, FinanceRecord body) async =>
+      saved = {'id': id, ...body};
+
+  @override
+  Future<List<FinanceRecord>> meetings() async => [await meeting(22)];
+
+  @override
+  Future<FinanceRecord> meeting(int id) async => {
+    'id': id,
+    'status': 'HELD',
+    'location': 'Toplantı salonu',
+    'scheduled_at': '2026-01-15T10:00:00Z',
+    'quorum': {
+      'has_quorum': true,
+      'units_present': 1,
+      'units_total': 1,
+      'land_share_present': 100,
+      'land_share_total': 100,
+    },
+    'agenda': [
+      {'id': 23, 'title': 'Yıllık bütçe', 'rule': 'SIMPLE', 'status': 'OPEN'},
+    ],
+    'attendance': [
+      {'unit_id': 'unit-1', 'attendee_name': 'Katılımcı', 'is_proxy': false},
+    ],
+  };
+
+  @override
+  Future<void> castVote(int id, FinanceRecord body) async =>
+      saved = {'id': id, ...body};
+
+  @override
+  Future<List<FinanceRecord>> feeds() async => [
+    {'id': 33, 'provider': 'SANDBOX', 'status': 'ACTIVE'},
+  ];
+
+  @override
+  Future<FinanceRecord> syncFeed(int id) async {
+    saved = {'id': id};
+    return {'fetched_lines': 2};
+  }
+
+  @override
+  Future<List<FinanceRecord>> companies() async => [
+    {'id': 44, 'name': 'Yönetim şirketi'},
+  ];
+
+  @override
+  Future<FinanceRecord> companySummary(int id) async => {
+    'company': {'id': id, 'name': 'Yönetim şirketi'},
+    'sites': <FinanceRecord>[],
+    'total_receivables': '0',
+    'total_monthly_fees': '0',
+  };
+
+  @override
+  Future<List<FinanceRecord>> feeInvoices(int id) async => [];
+
+  @override
+  Future<void> issueFeeInvoices(int id, FinanceRecord body) async =>
+      saved = {'id': id, ...body};
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+Finder _key(String id) => find.byKey(Key(id));
+
+Future<void> _open(
+  WidgetTester tester,
+  Future<void> Function(BuildContext) show,
+) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => show(context),
+            child: const Text('Open'),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('Open'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _tap(WidgetTester tester, String id) async {
+  final target = _key(id);
+  await tester.ensureVisible(target);
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _enter(WidgetTester tester, String field, String value) async {
+  final input = find.descendant(
+    of: _key('finance_ops_$field'),
+    matching: find.byType(EditableText),
+  );
+  await tester.ensureVisible(input);
+  await tester.enterText(input, value);
+}
+
+Future<void> _selectUnit(WidgetTester tester) async {
+  await _tap(tester, 'finance_ops_unit_id');
+  await _tap(tester, 'finance_ops_unit_id_unit-1');
+}
+
+void main() {
+  // covers: SC-11-03-03
+  testWidgets('lease form submits an exact amount for the selected unit', (
+    tester,
+  ) async {
+    final repo = _FinanceRepository();
+    await _open(tester, (context) => showLeases(context, repo));
+    await _tap(tester, 'finance_ops_new_lease');
+    await _selectUnit(tester);
+    await _enter(tester, 'tenant_name', 'Kiracı');
+    await _enter(tester, 'monthly_rent', '1.234,56');
+    await _enter(tester, 'lease_start', '2026-01-15');
+    await _tap(tester, 'finance_ops_save');
+    expect(repo.saved, {
+      'unit_id': 'unit-1',
+      'tenant_name': 'Kiracı',
+      'monthly_rent': '1234.56',
+      'lease_start': '2026-01-15',
+    });
+  });
+
+  // covers: SC-11-11-02
+  testWidgets('heat readings preserve fractional precision', (tester) async {
+    final repo = _FinanceRepository();
+    await _open(tester, (context) => showHeatPeriods(context, repo));
+    await _tap(tester, 'finance_ops_heat_11');
+    await _tap(tester, 'finance_ops_heat_reading');
+    await _selectUnit(tester);
+    await _enter(tester, 'previous_reading', '1,123');
+    await _enter(tester, 'current_reading', '1,456');
+    await _tap(tester, 'finance_ops_save');
+    expect(repo.saved, {
+      'id': 11,
+      'readings': [
+        {
+          'unit_id': 'unit-1',
+          'previous_reading': '1.123',
+          'current_reading': '1.456',
+        },
+      ],
+    });
+  });
+
+  // covers: SC-11-12-25
+  testWidgets('assembly vote uses the selected attendee and agenda item', (
+    tester,
+  ) async {
+    final repo = _FinanceRepository();
+    await _open(tester, (context) => showMeetings(context, repo));
+    await _tap(tester, 'finance_ops_meeting_22');
+    expect(find.text('Toplantı yeter sayısı sağlandı'), findsOneWidget);
+    await _tap(tester, 'finance_ops_vote_23');
+    await _selectUnit(tester);
+    await _tap(tester, 'finance_ops_vote');
+    await _tap(tester, 'finance_ops_vote_YES');
+    await _tap(tester, 'finance_ops_save');
+    expect(repo.saved, {
+      'id': 23,
+      'votes': [
+        {'unit_id': 'unit-1', 'vote': 'YES'},
+      ],
+    });
+  });
+
+  // covers: SC-11-09-03
+  testWidgets('bank sync submits the selected feed', (tester) async {
+    final repo = _FinanceRepository();
+    await _open(tester, (context) => showBankFeeds(context, repo));
+    await _tap(tester, 'finance_ops_sync_33');
+    await _tap(tester, 'finance_ops_save');
+    expect(repo.saved, {'id': 33});
+  });
+
+  // covers: SC-11-13-02
+  testWidgets('company console issues fees scoped to the company and month', (
+    tester,
+  ) async {
+    final repo = _FinanceRepository();
+    await _open(tester, (context) => showCompanies(context, repo, const {}));
+    await _tap(tester, 'finance_ops_company_44');
+    await _tap(tester, 'finance_ops_issue_fees');
+    await _enter(tester, 'period', '2026-01');
+    await _tap(tester, 'finance_ops_save');
+    expect(repo.saved, {'id': 44, 'period': '2026-01'});
+  });
+}
