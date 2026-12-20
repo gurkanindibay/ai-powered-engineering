@@ -1,6 +1,7 @@
 //! Site announcements as residents read them (STORY-01-04, STORY-02-05).
 
 use crate::models::{Notification, SiteAnnouncementDto, SiteAnnouncementList};
+use crate::services::finance_common::{find_unit, FinanceResult};
 use crate::services::finance_store::FinanceStore;
 use crate::state::AppState;
 
@@ -19,6 +20,22 @@ impl AnnouncementService {
     pub async fn site_announcements(&self, site_id: &str) -> SiteAnnouncementList {
         self.store
             .read(|inner| site_announcements(inner, site_id))
+            .await
+    }
+
+    /// Announcements for the site that owns `unit_id`. The unit is resolved
+    /// inside the caller's tenant first (unknown or foreign units are
+    /// `NotFound`), then its own site selects the announcements.
+    pub async fn unit_announcements(
+        &self,
+        caller_site_id: &str,
+        unit_id: &str,
+    ) -> FinanceResult<SiteAnnouncementList> {
+        self.store
+            .read(|inner| {
+                let unit = find_unit(inner, caller_site_id, unit_id)?;
+                Ok(site_announcements(inner, &unit.site_id))
+            })
             .await
     }
 }

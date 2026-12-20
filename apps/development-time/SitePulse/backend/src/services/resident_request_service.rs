@@ -15,6 +15,12 @@ use crate::state::AppState;
 /// Status of a freshly filed issue report.
 pub const ISSUE_REPORT_OPEN: &str = "OPEN";
 
+/// Categories the resident issue-report dialog offers. Must stay in sync with
+/// `kIssueReportCategories` in the Flutter community dialogs; the service
+/// refuses anything else (no DB CHECK constraint, to avoid migration churn).
+pub const ISSUE_REPORT_CATEGORIES: [&str; 5] =
+    ["Asansör", "Tesisat / Su", "Aydınlatma", "Otopark", "Diğer"];
+
 pub struct ResidentRequestService {
     state: AppState,
     store: FinanceStore,
@@ -285,6 +291,12 @@ impl ResidentRequestService {
         let category = non_empty(&req.category, 2, "category")?;
         if category.chars().count() > 32 {
             return Err(invalid("category must be at most 32 characters"));
+        }
+        if !ISSUE_REPORT_CATEGORIES.contains(&category.as_str()) {
+            return Err(invalid(format!(
+                "category must be one of: {}",
+                ISSUE_REPORT_CATEGORIES.join(", ")
+            )));
         }
         let description = non_empty(&req.description, 5, "description")?;
         if description.chars().count() > 2_000 {

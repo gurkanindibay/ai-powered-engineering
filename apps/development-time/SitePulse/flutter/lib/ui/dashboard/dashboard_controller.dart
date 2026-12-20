@@ -459,8 +459,11 @@ class DashboardController extends ChangeNotifier {
 
   UnitInviteInfo? get unitInviteInfo => residentsController.unitInviteInfo;
 
-  String _announcementTitle = 'Henüz site duyurusu yok';
-  String _announcementContent = 'Yönetim bir duyuru paylaştığında burada görüntülenecek.';
+  static const String _emptyAnnouncementTitle = 'Henüz site duyurusu yok';
+  static const String _emptyAnnouncementContent =
+      'Yönetim bir duyuru paylaştığında burada görüntülenecek.';
+  String _announcementTitle = _emptyAnnouncementTitle;
+  String _announcementContent = _emptyAnnouncementContent;
   String get announcementTitle => _announcementTitle;
   String get announcementContent => _announcementContent;
 
@@ -1517,8 +1520,9 @@ class DashboardController extends ChangeNotifier {
     if (isHomeResident && !_isOffline) {
       unawaited(fetchResidentCapitalProjects(_activeUnit.siteId));
     }
-    _announcementTitle = s.announcementTitle ?? _announcementTitle;
-    _announcementContent = s.announcementContent ?? _announcementContent;
+    // A unit without announcements must not keep the previous unit's text.
+    _announcementTitle = s.announcementTitle ?? _emptyAnnouncementTitle;
+    _announcementContent = s.announcementContent ?? _emptyAnnouncementContent;
     _announcementCount = s.announcementCount;
     if (updateUnit) _activeUnit = s.applyToUnit(_activeUnit);
     if (updateUnit &&

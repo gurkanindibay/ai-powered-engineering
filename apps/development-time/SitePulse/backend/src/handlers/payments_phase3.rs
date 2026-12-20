@@ -700,11 +700,11 @@ pub async fn site_issue_reports(
 pub async fn unit_announcements(
     State(state): State<AppState>,
     ctx: AuthzContext,
-    Path(_unit_id): Path<String>,
-) -> Json<SiteAnnouncementList> {
-    Json(
+    Path(unit_id): Path<String>,
+) -> ApiResult<SiteAnnouncementList> {
+    ok(
         crate::services::announcement_service::AnnouncementService::new(&state)
-            .site_announcements(&ctx.claims.site_id)
+            .unit_announcements(&ctx.claims.site_id, &unit_id)
             .await,
     )
 }
