@@ -156,6 +156,47 @@ async fn test_reject_registration_already_processed_blocked() {
     assert_eq!(resp.status(), StatusCode::CONFLICT);
 }
 
+// covers: SC-04-06-02
+#[tokio::test]
+async fn test_reject_registration_accepts_optional_reason_body() {
+    let state = AppState::new_with_test_fixtures();
+    let app = build_router(state.clone());
+    let token = support::token(&state, "mgr-site-1", Role::SiteManager, "site-1", None).await;
+
+    // Over-long reason is a bad request and does not reject the request.
+    let too_long = serde_json::json!({ "reason": "x".repeat(501) });
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/registration/reject/req-seed-01")
+        .header("authorization", format!("Bearer {}", token))
+        .header("content-type", "application/json")
+        .body(Body::from(too_long.to_string()))
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+
+    // Malformed body is a bad request.
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/registration/reject/req-seed-01")
+        .header("authorization", format!("Bearer {}", token))
+        .body(Body::from("not-json"))
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+
+    // A valid reason rejects the request.
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/registration/reject/req-seed-01")
+        .header("authorization", format!("Bearer {}", token))
+        .header("content-type", "application/json")
+        .body(Body::from(r#"{"reason":"Unit is not part of this site"}"#))
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+}
+
 #[tokio::test]
 async fn record_payment_rejects_foreign_unit_via_handler_scope() {
     let state = AppState::new_with_test_fixtures();

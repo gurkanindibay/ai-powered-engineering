@@ -11,7 +11,7 @@ import '../../components/announcement_composer_page.dart';
 import '../../components/app_fullscreen_page.dart';
 import '../../design_system/sp_clipboard.dart';
 import '../../design_system/sp_feedback.dart';
-
+import '../../design_system/sp_share.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 import '../dashboard_controller.dart';
@@ -400,7 +400,12 @@ Widget _buildAnnouncementItem(
   );
 }
 
-void showInviteDialog(BuildContext context, UnitInviteInfo invite) {
+/// [launcher] opens the WhatsApp share link; tests inject a fake.
+void showInviteDialog(
+  BuildContext context,
+  UnitInviteInfo invite, {
+  SpUriLauncher? launcher,
+}) {
   AppFullscreenPage.push<Object?>(
     context: context,
     builder: (ctx) => AppFullscreenPage(
@@ -420,6 +425,7 @@ void showInviteDialog(BuildContext context, UnitInviteInfo invite) {
           testId(
             'btn_copy_invite_link',
             OutlinedButton(
+              key: const Key('btn_copy_invite_link'),
               onPressed: () async {
                 Navigator.pop(ctx);
                 // Invitation URLs are copied verbatim (no IBAN normalisation).
@@ -438,6 +444,32 @@ void showInviteDialog(BuildContext context, UnitInviteInfo invite) {
               ),
               child: Text(
                 'Linki Kopyala',
+                style: TextStyle(
+                  color: AppColors.primaryText(context),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+          testId(
+            'btn_share_invite_whatsapp',
+            OutlinedButton.icon(
+              key: const Key('btn_share_invite_whatsapp'),
+              onPressed: () => spShareViaWhatsApp(
+                context,
+                'SitePulse davet bağlantınız: ${invite.inviteUrl}',
+                launcher: launcher ?? defaultSpUriLauncher,
+              ),
+              icon: const Icon(Icons.chat_outlined, size: 18),
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                side: BorderSide(color: AppColors.border(context)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              label: Text(
+                'WhatsApp ile Paylaş',
                 style: TextStyle(
                   color: AppColors.primaryText(context),
                   fontWeight: FontWeight.w600,
