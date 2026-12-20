@@ -55,6 +55,16 @@ class ClassifyTest(unittest.TestCase):
         problems = tl.check_e2e_layers(tl.classify_e2e_tests(tests))
         self.assertEqual(len(problems), 2)
 
+    def test_check_flags_same_named_tests_in_two_classes_of_one_module(self):
+        tests = self.write({"test_z.py": (
+            "class TestA:\n    def test_same(self, api):\n        pass\n"
+            "class TestB:\n    def test_same(self, page):\n        pass\n")})
+        found = tl.classify_e2e_tests(tests)
+        self.assertEqual(found["tests.test_z::test_same"]["duplicates"], 2)
+        problems = tl.check_e2e_layers(found)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("with different layers", problems[0])
+
     def test_repository_tests_have_no_contradicting_labels_and_label_every_non_browser_test(self):
         found = tl.classify_e2e_tests()
         self.assertEqual(tl.check_e2e_layers(found), [])

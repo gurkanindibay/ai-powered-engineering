@@ -16,7 +16,9 @@ declares one; otherwise by static analysis: it is `gui` when it requests (direct
 fixture) a Playwright page, else `api`.
 
 CLI: `python3 scripts/test_layers.py [--json] [--check]` prints the static e2e classification
-and with `--check` fails when a declared marker contradicts the inferred layer.
+and with `--check` (gate `test-layers-lint`) fails when a declared marker contradicts the inferred layer
+or two tests of one module share a name. The inferred api count (107) is below the 117 API/SQL estimate in
+docs/testing/e2e-ui-coverage-evaluation-2026-12-19.md because that estimate used file-level heuristics.
 """
 from __future__ import annotations
 
@@ -45,7 +47,7 @@ REPORT_LAYERS = (
 E2E_BREAKDOWN = ("api", "math", "cargo")
 
 
-def _fixture_name(node: ast.FunctionDef) -> bool:
+def _is_fixture(node: ast.FunctionDef) -> bool:
     for deco in node.decorator_list:
         target = deco.func if isinstance(deco, ast.Call) else deco
         if (isinstance(target, ast.Attribute) and target.attr == "fixture") or \
@@ -81,7 +83,7 @@ def _browser_fixtures(trees: list[ast.Module]) -> set[str]:
     deps: dict[str, set[str]] = {}
     for tree in trees:
         for node in ast.walk(tree):
-            if isinstance(node, ast.FunctionDef) and _fixture_name(node):
+            if isinstance(node, ast.FunctionDef) and _is_fixture(node):
                 deps.setdefault(node.name, set()).update(_args(node))
     browser = set(BROWSER_ROOTS)
     changed = True
@@ -106,6 +108,7 @@ def classify_e2e_tests(tests_dir: Path = E2E_TESTS) -> dict[str, dict]:
     conftests = [ast.parse(p.read_text(encoding="utf-8")) for p in sorted(e2e_root.glob("conftest.py"))]
     browser = _browser_fixtures([*conftests, *trees.values()])
     result: dict[str, dict] = {}
+    duplicates: dict[str, int] = {}
     for path, tree in trees.items():
         if not path.name.startswith("test_"):
             continue
@@ -117,17 +120,29 @@ def classify_e2e_tests(tests_dir: Path = E2E_TESTS) -> dict[str, dict]:
                 continue
             declared = _declared_layer(node, module_layer)
             inferred = "gui" if set(_args(node)) & browser else "api"
-            result[f"{module}::{node.name}"] = {"layer": declared or inferred, "declared": declared,
-                                               "inferred": inferred}
+            key = f"{module}::{node.name}"
+            if key in result:
+                # Same-named tests in two classes of one module share a JUnit key; keep both visible.
+                duplicates[key] = duplicates.get(key, 1) + 1
+                if result[key]["layer"] != (declared or inferred):
+                    result[key]["conflict"] = True
+                continue
+            result[key] = {"layer": declared or inferred, "declared": declared, "inferred": inferred}
         if bdd:
             result[f"{module}::*"] = {"layer": "gui", "declared": None, "inferred": "gui"}
+    for key, count in duplicates.items():
+        result[key]["duplicates"] = count
     return result
 
 
 def check_e2e_layers(classified: dict[str, dict]) -> list[str]:
-    """Problems: an unknown layer name, or a `gui` label on a test that never opens a browser, and the reverse."""
+    """Problems: an unknown layer name, or a `gui` label on a test that never opens a browser (and the reverse), or duplicate `<module>::<test>` keys."""
     problems = []
     for key, row in sorted(classified.items()):
+        if row.get("duplicates"):
+            problems.append(f"{key}: {row['duplicates']} tests share this module::name key"
+                            + (" with different layers" if row.get("conflict") else "")
+                            + "; rename one so reports can tell them apart")
         declared, inferred = row["declared"], row["inferred"]
         if declared is None:
             continue
