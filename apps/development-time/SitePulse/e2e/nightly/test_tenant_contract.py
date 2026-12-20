@@ -1282,7 +1282,6 @@ def test_additional_tenant_resource_reads_require_membership(api, stack, actors,
     for actor in (first, first_auditor):
         status, _ = get_response(api, snapshots_path, actor.token)
         assert status in {403, 404}, f"Foreign GET {snapshots_path} returned {status}"
-    # covers: SC-07-14-09
     pack_template = "/api/v1/dues/periods/{period_id}/closing-pack"
     pack_path = pack_template.format(period_id=ids["period"])
     assert "get" in api.call("GET", "/api/v1/openapi.json")["paths"].get(pack_template, {})
