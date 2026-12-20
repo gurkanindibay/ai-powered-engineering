@@ -57,6 +57,7 @@ void main() {
     });
   });
 
+  // covers: SC-06-08-06
   testWidgets('tap opens the sheet with diff, actor, role and request id', (
     tester,
   ) async {
