@@ -25,3 +25,4 @@ Feature: Payment plans, waivers and write-offs
     Given a staff member authorized to request an adjustment
     When the member selects a waiver or write-off and records the reason
     Then an adjustment request is sent for approval with the selected due and amount
+    And an unknown debt reference shows a specific error

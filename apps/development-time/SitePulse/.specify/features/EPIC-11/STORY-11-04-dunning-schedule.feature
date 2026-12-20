@@ -25,3 +25,4 @@ Feature: Dunning schedule and lawful channels
     Given a manager opens the dunning schedule
     When the manager edits the schedule and requests a notice from the action history
     Then the changed schedule is saved and the selected due's notice PDF is requested
+    And a newly added step starts with a blank day

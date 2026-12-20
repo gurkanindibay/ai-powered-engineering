@@ -12,9 +12,9 @@ import 'package:sitepulse_data/data/datasources/sitepulse_api_client.dart';
 import 'package:sitepulse_data/data/repositories/api_payments_phase3_repository.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 
-http.Response _json(Object body) => http.Response(
+http.Response _json(Object body, [int status = 200]) => http.Response(
   jsonEncode(body),
-  200,
+  status,
   headers: {'content-type': 'application/json'},
 );
 
@@ -298,9 +298,14 @@ void main() {
     });
     await _tap(tester, _id('finance_dunning_policy'));
     await _field(tester, '1. adımın gecikme günü', '4');
+    await _tap(tester, _id('finance_dunning_add_step'));
+    final added = find.widgetWithText(TextFormField, '2. adımın gecikme günü');
+    expect(tester.widget<TextFormField>(added).controller!.text, isEmpty);
+    await _field(tester, '2. adımın gecikme günü', '5');
     await _tap(tester, _id('finance_form_submit'));
     expect(saved?['steps'], [
       {..._step, 'day_offset': 4},
+      {..._step, 'day_offset': 5},
     ]);
 
     await _tap(tester, _id('finance_dunning_history'));
@@ -369,7 +374,11 @@ void main() {
               ],
             });
           case ('POST', '/api/v1/adjustments'):
-            requests.add(_body(request));
+            final body = _body(request);
+            if (body['due_id'] == 'missing') {
+              return _json({'message': 'Resource not found'}, 404);
+            }
+            requests.add(body);
             return _json({});
           default:
             fail('Unexpected request ${request.method} ${request.url}');
@@ -398,8 +407,14 @@ void main() {
       expect(_id('finance_tab_corrections'), findsNothing);
       await _tap(tester, _id('finance_request_adjustment'));
       await _tap(tester, find.text('Anapara silme'));
-      await _field(tester, 'Borç referansı', '29');
+      await _field(tester, 'Borç referansı', 'missing');
       await _field(tester, 'Gerekçe', 'Yönetim kararı');
+      await _tap(tester, _id('finance_form_submit'));
+      expect(
+        find.text('Borç referansı bulunamadı. Referansı kontrol edin.'),
+        findsOneWidget,
+      );
+      await _field(tester, 'Borç referansı', '29');
       await _tap(tester, _id('finance_form_submit'));
       expect(requests.last, {
         'due_id': '29',

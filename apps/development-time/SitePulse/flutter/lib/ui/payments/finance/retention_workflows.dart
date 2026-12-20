@@ -139,6 +139,7 @@ class _RetentionFormState extends State<_RetentionForm> {
   @override
   Widget build(BuildContext context) {
     final minMonths = switch (widget.category.category) {
+      // Keep aligned with the minimum in backend/src/services/kvkk_service.rs.
       'FINANCIAL_RECORDS' || 'STATEMENTS' => 120,
       _ => 1,
     };
