@@ -103,3 +103,9 @@ Feature: Accrual corrections with cancel, re-issue and credit note
     Given a closed billing period and configured house type tariffs
     When the manager submits a bulk tariff correction with optional house type filter and target amount
     Then the summary card shows created and skipped counts and refreshes pending corrections
+
+  @SC-07-11-16 @layer:gui @linked @core @role_manager
+  Scenario: Manager requests a credit note from the correction paths of a closed month page
+    Given a closed billing period with an unpaid operational dues liability
+    When the manager opens the closed month, chooses the CR-1 correction path and submits a credit note with a reason
+    Then a pending CREDIT_NOTE correction is stored for that liability and the liability principal is unchanged

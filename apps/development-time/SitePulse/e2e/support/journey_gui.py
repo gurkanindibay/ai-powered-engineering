@@ -1,6 +1,7 @@
 """Shared helpers for GUI journey tests: sign in to a journey site and read what a page shows."""
 from __future__ import annotations
 
+import json
 import os
 import re
 from contextlib import contextmanager
@@ -122,3 +123,32 @@ def resident_email(stack, fixture, full_name: str) -> str:
     return stack.sql(
         f"SELECT email FROM persons WHERE site_id = {int(fixture.site_id)} AND full_name = '{full_name}';"
     )
+
+
+def sign_in_stepped_up(page: Page, api, email: str, password: str) -> None:
+    """Open the manager's browser session with the password already re-entered (step-up).
+
+    The sign-in is seeded the way `login_as` does it, so the test knows the session token and can
+    step it up first; a sensitive action then runs once, without the refused call that raises the
+    in-app password prompt (a refused call is a 4xx the strict page guard rejects).
+    """
+    from support import stack as st
+    from support.flutter import wait_for_app
+
+    data = api.call(
+        "POST", "/api/v1/auth/login",
+        body={"email": email, "password": password},
+    )
+    payload = json.dumps(data)
+    page.add_init_script(
+        f"""(() => {{
+            if (!window.sessionStorage.getItem('__e2e_seeded')) {{
+                window.sessionStorage.setItem('__e2e_seeded', '1');
+                window.localStorage.setItem('sitepulse.e2e_session', {json.dumps(payload)});
+            }}
+        }})();"""
+    )
+    api.call("POST", "/api/v1/auth/step-up", data["access_token"], body={"password": password})
+    page.goto(st.web_base())
+    wait_for_app(page)
+    by_id(page, "login_submit").wait_for(state="detached", timeout=20_000)
