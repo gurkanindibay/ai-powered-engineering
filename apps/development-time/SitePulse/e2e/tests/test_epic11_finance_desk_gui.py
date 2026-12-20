@@ -32,7 +32,7 @@ def test_manager_pays_an_approved_expense_and_the_ledger_stays_balanced(login_as
         f"SELECT site_id, '{approver_email}', password_hash, 'SITE_MANAGER', TRUE, FALSE "
         f"FROM users WHERE id = {int(manager.user['id'])};"
     )
-    stack.restart_backend()
+    stack.restart_backend()  # the backend keeps users in memory; a user inserted with SQL is unknown until it reloads
     approver = api.login(approver_email, actors["manager"]["password"])
     api.call("POST", f"/api/v1/accounting/expenses/{expense['id']}/approve", approver.token)
     invoice_id = expense["id"]

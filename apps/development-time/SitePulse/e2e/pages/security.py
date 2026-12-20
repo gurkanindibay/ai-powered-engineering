@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from playwright.sync_api import Page, Response
 
-from support.flutter import by_id, by_id_prefix, fill, input_value, text_of, wait_for_frames
+from support.flutter import by_id, fill, input_value, text_of, wait_for_frames
 from pages.shell import Shell
 
 AUDIT_EVENTS_PATH = "/api/v1/audit/events"

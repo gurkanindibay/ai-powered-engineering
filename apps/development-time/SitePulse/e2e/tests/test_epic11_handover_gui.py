@@ -53,7 +53,7 @@ def test_election_with_overlap_shows_the_end_date_of_the_handover(login_as, page
 
     rows = stack.sql(
         "SELECT user_id || '|' || starts_on || '|' || COALESCE(ends_before::text, '') FROM management_terms "
-        "WHERE role = 'SITE_MANAGER' ORDER BY user_id;"
+        f"WHERE role = 'SITE_MANAGER' AND site_id = {manager.user['site_id']} ORDER BY user_id;"
     ).split("\n")
     assert f"{successor}|{today}|" in rows, "the elected manager's term starts on the decision date"
     assert any(r.startswith(f"{outgoing}|") and r.endswith(f"|{end}") for r in rows), \

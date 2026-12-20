@@ -185,9 +185,13 @@ def test_audit_access_events_are_hidden_until_toggled(login_as, page, stack, act
     assert center.event_ids() == [], "access events stay out of an AUDIT category list while the switch is off"
     assert by_id(page, "security_list_loading").count() == 0
 
-    shown = _db_ids(stack, site, "action LIKE 'AUDIT\\_%'", include_access=True)
     assert _query(center.toggle_access_events())["include_access_events"] == "true"
-    assert center.wait_for_event_count(min(len(shown), PAGE_SIZE)) == shown[:PAGE_SIZE]
+    # The toggle's own list read records one more access event after its query ran, so the rows on
+    # screen are every stored access event up to the newest one that existed before that read.
+    shown = center.event_ids()
+    stored = _db_ids(stack, site, "action LIKE 'AUDIT\\_%'", include_access=True)
+    assert shown and shown[0] >= max(hidden), "the access events recorded before the toggle are listed"
+    assert shown == [i for i in stored if i <= shown[0]][: len(shown)]
 
 
 @pytest.mark.role_manager
@@ -195,7 +199,7 @@ def test_audit_access_events_are_hidden_until_toggled(login_as, page, stack, act
 @pytest.mark.area_auth
 @pytest.mark.covers("SC-06-08-03")
 def test_audit_list_shows_error_state_and_recovers_on_retry(login_as, page, stack, actors):
-    site, manager = _site_and_manager(stack, actors)
+    site, _ = _site_and_manager(stack, actors)
     login_as("manager")
     ManagerCockpit(page).wait()
     Shell(page).open_profile()
