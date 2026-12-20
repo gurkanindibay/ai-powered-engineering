@@ -40,6 +40,7 @@ import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import '../../l10n/app_strings.dart';
 import 'package:http/http.dart' as http;
 import 'role_permission_scopes.dart';
+import 'dashboard_session_helpers.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 export '../features/capital_projects/view_models/capital_projects_controller.dart'
     show ResidentCapitalProjectDetails;
@@ -583,35 +584,7 @@ class DashboardController extends ChangeNotifier {
   }
 
   void _syncCollectionSummaryForMonth(String month) {
-    _collectionSummary = _summarizeFlats(_monthlyFlats[month] ?? _flatsList);
-  }
-
-  ComplexCollectionSummary _summarizeFlats(List<FlatPaymentStatus> list) {
-    var billed = Decimal.zero;
-    var collected = Decimal.zero;
-    var remaining = Decimal.zero;
-    var advance = Decimal.zero;
-    var paid = 0;
-    var overdue = 0;
-    for (final flat in list) {
-      billed += flat.billedAmount;
-      collected += flat.collectedAmount;
-      advance += flat.advanceBalance;
-      if (flat.isPaid && flat.billedAmount > Decimal.zero) paid++;
-      if (!flat.isPaid && flat.billedAmount > Decimal.zero) {
-        overdue++;
-        remaining += flat.amountDue;
-      }
-    }
-    return ComplexCollectionSummary(
-      totalExpected: billed,
-      totalCollected: collected,
-      totalOverdueWithInterest: remaining,
-      totalAdvanceBalance: advance,
-      paidUnitsCount: paid,
-      overdueUnitsCount: overdue,
-      totalUnitsCount: list.length,
-    );
+    _collectionSummary = summarizeFlats(_monthlyFlats[month] ?? _flatsList);
   }
 
   List<FlatPaymentStatus> get currentMonthFlats {
@@ -625,7 +598,7 @@ class DashboardController extends ChangeNotifier {
   }
 
   ComplexCollectionSummary get currentMonthSummary =>
-      _summarizeFlats(_monthlyFlats[_selectedDuesMonth] ?? _flatsList);
+      summarizeFlats(_monthlyFlats[_selectedDuesMonth] ?? _flatsList);
 
   List<ReconciliationQueueItem> get unmatchedBankTransactions =>
       _reconciliationQueue.where((item) => item.status == 'ESLESTIRILEMEDI').toList();
