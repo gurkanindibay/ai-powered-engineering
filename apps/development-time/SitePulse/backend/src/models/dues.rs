@@ -601,8 +601,14 @@ pub struct ResidentDashboardDto {
     pub total_debt: Decimal,
     pub is_overdue: bool,
     pub dues: Vec<DuesSummaryDto>,
-    pub announcement_title: String,
-    pub announcement_content: String,
+    /// Latest site announcement; `None` when the site has published none.
+    #[serde(default)]
+    pub announcement_title: Option<String>,
+    #[serde(default)]
+    pub announcement_content: Option<String>,
+    /// Real number of site announcements (drives the resident badge).
+    #[serde(default)]
+    pub announcement_count: usize,
     #[serde(default)]
     pub virtual_iban: Option<String>,
     #[serde(default)]

@@ -15,8 +15,10 @@ import pytest
 # control. Validate each route against the server's generated OpenAPI contract.
 READ_CASES = (
     ("/api/v1/home-residents/members/{unit_id}", "unit_id", "unit", False),
+    ("/api/v1/residents/{unit_id}/announcements", "unit_id", "unit", False),
     ("/api/v1/residents/{unit_id}/dashboard", "unit_id", "unit", False),
     ("/api/v1/residents/{unit_id}/disputes", "unit_id", "unit", False),
+    ("/api/v1/residents/{unit_id}/issue-reports", "unit_id", "unit", False),
     ("/api/v1/residents/{unit_id}/matching-criteria", "unit_id", "unit", False),
     ("/api/v1/residents/{unit_id}/operating-budget", "unit_id", "unit", False),
     ("/api/v1/residents/{unit_id}/payment-plans", "unit_id", "unit", False),
@@ -110,6 +112,7 @@ IMPLICIT_READ_CASES = {
     "/api/v1/operating-budgets/legal-basis": None,
     "/api/v1/payment-plans": "payment-plan",
     "/api/v1/resident-requests/disputes": "dispute",
+    "/api/v1/resident-requests/issue-reports": "issue-report",
     "/api/v1/resident-requests/virman": "virman",
     "/api/v1/site-admin/advance-exit-settlements": "exit-settlement",
     "/api/v1/site-admin/seller-pays-overrides": "seller-override",
@@ -1550,6 +1553,14 @@ def test_additional_tenant_resource_reads_require_membership(api, stack, actors,
         f"Foreign POST {dispute_path} returned {foreign_dispute_status}"
     )
     dispute_id = json.loads(dispute_response)["id"]
+    report_path = "/api/v1/residents/" + str(ids["unit"]) + "/issue-reports"
+    report_body = {"category": "Diğer", "description": "Nightly tenant-scope issue report"}
+    report_status, _ = get_response(api, report_path, second.token, method="POST", body=report_body)
+    assert report_status == 201, f"Same-site POST {report_path} returned {report_status}"
+    foreign_report_status, _ = get_response(api, report_path, first.token, method="POST", body=report_body)
+    assert foreign_report_status in {403, 404}, (
+        f"Foreign POST {report_path} returned {foreign_report_status}"
+    )
     assert_write_is_site_scoped(
         api, f"/api/v1/resident-requests/disputes/{dispute_id}/resolve", second, first,
         {"accept": False, "note": "Nightly scope rejection"}, success={200},
@@ -1874,6 +1885,9 @@ def arrange_implicit_read(api, stack, manager, ids, arrangement: str | None) -> 
     if arrangement == "dispute":
         post(f"/residents/{unit}/disputes", {"due_id": due, "reason": marker})
         return "reason", marker
+    if arrangement == "issue-report":
+        post(f"/residents/{unit}/issue-reports", {"category": "Diğer", "description": marker})
+        return "description", marker
     if arrangement == "payment-plan":
         cancel_due = stack.sql(f"""
             INSERT INTO dues_liabilities (
@@ -1904,7 +1918,7 @@ def arrange_implicit_read(api, stack, manager, ids, arrangement: str | None) -> 
 
 
 @pytest.mark.parametrize("path,arrangement", IMPLICIT_READ_CASES.items(), ids=IMPLICIT_READ_CASES)
-def test_implicit_reads_follow_manager_site(api, stack, two_sites, path, arrangement):
+def test_implicit_reads_follow_manager_site(api, stack, actors, two_sites, path, arrangement):
     first, second, ids = two_sites
     paths = api.call("GET", "/api/v1/openapi.json")["paths"]
     assert "get" in paths.get(path, {}), f"GET {path} is missing from generated OpenAPI"
@@ -1937,6 +1951,10 @@ def test_implicit_reads_follow_manager_site(api, stack, two_sites, path, arrange
             f"Foreign POST {create_path} returned {foreign_status}"
         )
 
+    if path == "/api/v1/audit/export":
+        # Exporting the audit log needs a fresh step-up from each caller (#1288).
+        api.call("POST", "/api/v1/auth/step-up", second.token, body={"password": "Nightly-Manager-2026!"})
+        api.call("POST", "/api/v1/auth/step-up", first.token, body={"password": actors["manager"]["password"]})
     owner_status, owner_body = get_response(api, path, second.token)
     assert owner_status == 200, f"Second-site GET {path} returned {owner_status}"
     assert marker in field_values(json.loads(owner_body), field), f"GET {path} did not return the seeded {field}"

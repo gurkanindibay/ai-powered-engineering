@@ -504,6 +504,50 @@ pub struct ResolveDisputeRequest {
     pub note: String,
 }
 
+/// A resident's issue or maintenance report for a unit (STORY-01-04).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ResidentIssueReport {
+    pub id: i64,
+    pub site_id: String,
+    pub unit_id: String,
+    pub category: String,
+    pub description: String,
+    pub reported_by: String,
+    pub status: String,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CreateIssueReportRequest {
+    pub category: String,
+    pub description: String,
+}
+
+/// Answer to a filed report: the stored record plus its human reference.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IssueReportReceipt {
+    pub reference: String,
+    #[serde(flatten)]
+    pub report: ResidentIssueReport,
+}
+
+/// One site announcement as residents read it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SiteAnnouncementDto {
+    pub id: i64,
+    pub title: String,
+    pub body: String,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Announcements of the caller's site, newest first, with the total count that
+/// drives the resident badge.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SiteAnnouncementList {
+    pub count: usize,
+    pub items: Vec<SiteAnnouncementDto>,
+}
+
 // ---------------------------------------------------------------------------
 // R6: autopay
 // ---------------------------------------------------------------------------

@@ -12,6 +12,9 @@ use crate::services::finance_common::*;
 use crate::services::finance_store::FinanceStore;
 use crate::state::AppState;
 
+/// Status of a freshly filed issue report.
+pub const ISSUE_REPORT_OPEN: &str = "OPEN";
+
 pub struct ResidentRequestService {
     state: AppState,
     store: FinanceStore,
@@ -270,5 +273,63 @@ impl ResidentRequestService {
         dispute.resolved_by = Some(caller.actor());
         dispute.resolved_at = Some(Utc::now());
         Ok(self.store.update(dispute, col::disputes).await?)
+    }
+
+    /// STORY-01-04: a resident files an issue or maintenance report for a unit.
+    pub async fn create_issue_report(
+        &self,
+        caller: &Caller,
+        unit_id: &str,
+        req: CreateIssueReportRequest,
+    ) -> FinanceResult<IssueReportReceipt> {
+        let category = non_empty(&req.category, 2, "category")?;
+        if category.chars().count() > 32 {
+            return Err(invalid("category must be at most 32 characters"));
+        }
+        let description = non_empty(&req.description, 5, "description")?;
+        if description.chars().count() > 2_000 {
+            return Err(invalid("description must be at most 2000 characters"));
+        }
+        let unit = self
+            .store
+            .read(|inner| find_unit(inner, &caller.site_id, unit_id))
+            .await?;
+        let report = ResidentIssueReport {
+            id: 0,
+            site_id: caller.site_id.clone(),
+            unit_id: unit.id.clone(),
+            category,
+            description,
+            reported_by: caller.actor(),
+            status: ISSUE_REPORT_OPEN.to_string(),
+            created_at: Utc::now(),
+        };
+        let stored = self.store.insert(report, col::issue_reports).await?;
+        Ok(IssueReportReceipt {
+            reference: format!("TLP-{}", stored.id),
+            report: stored,
+        })
+    }
+
+    /// Reports of one unit (residents) or of the whole site (staff, `unit_id` None).
+    pub async fn issue_reports(
+        &self,
+        caller: &Caller,
+        unit_id: Option<&str>,
+    ) -> Vec<ResidentIssueReport> {
+        self.store
+            .read(|inner| {
+                let mut rows: Vec<ResidentIssueReport> = inner
+                    .finance
+                    .issue_reports
+                    .iter()
+                    .filter(|r| crate::auth::same_id(&r.site_id, &caller.site_id))
+                    .filter(|r| unit_id.is_none_or(|u| crate::auth::same_id(&r.unit_id, u)))
+                    .cloned()
+                    .collect();
+                rows.sort_by_key(|r| std::cmp::Reverse((r.created_at, r.id)));
+                rows
+            })
+            .await
     }
 }
