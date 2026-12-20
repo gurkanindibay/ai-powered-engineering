@@ -4,7 +4,7 @@
 
 Harness stack tests cover fetching the current master revision for service restarts and rejecting modified runtime checkouts.
 
-Phase 3 finance widget tests cover exact tenant rent amounts, bank feed selection, fractional heating readings, assembly votes scoped to an attendee and agenda item, and fee invoice requests scoped to a company and month. The corresponding browser journeys remain pending.
+Phase 3 finance widget tests cover exact tenant rent amounts, bank feed selection, fractional heating readings, assembly local date and time validation and votes scoped to an attendee and agenda item, and fee invoice requests scoped to a company and month. The corresponding browser journeys remain pending.
 
 Period collection controller and overview mapper tests cover paid and partially paid units, decimal totals, and paid counts.
 

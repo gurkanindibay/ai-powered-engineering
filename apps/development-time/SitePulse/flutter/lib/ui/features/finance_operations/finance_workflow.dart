@@ -175,6 +175,22 @@ class _FinanceFormState extends State<_FinanceForm> {
     return parsed;
   }
 
+  DateTime? _localDateTime(String text) {
+    final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$')
+        .firstMatch(text);
+    if (match == null) return null;
+    final parts = [for (var i = 1; i <= 5; i++) int.parse(match.group(i)!)];
+    final value = DateTime(parts[0], parts[1], parts[2], parts[3], parts[4]);
+    if (value.year != parts[0] ||
+        value.month != parts[1] ||
+        value.day != parts[2] ||
+        value.hour != parts[3] ||
+        value.minute != parts[4]) {
+      return null;
+    }
+    return value;
+  }
+
   Object? _value(FinanceField field, String text) => switch (field.kind) {
     FinanceFieldKind.integer => int.tryParse(text),
     FinanceFieldKind.money => MoneyFormatter.tryParse(text)?.toString(),
@@ -185,7 +201,7 @@ class _FinanceFormState extends State<_FinanceForm> {
     FinanceFieldKind.date => _calendarDate(text) == null ? null : text,
     FinanceFieldKind.month =>
       RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(text) ? text : null,
-    FinanceFieldKind.dateTime => DateTime.tryParse(
+    FinanceFieldKind.dateTime => _localDateTime(
       text,
     )?.toUtc().toIso8601String(),
     _ => text,
