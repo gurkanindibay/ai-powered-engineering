@@ -216,6 +216,30 @@ void main() {
     expect(saved.single.$2, [6]);
   });
 
+  testWidgets('dissent requires a note and submits the note with the vote', (
+    tester,
+  ) async {
+    await open(tester, UserRole.auditor);
+    await tap(tester, 'fiscal_year_audit_report_open');
+    await tap(tester, 'fiscal_year_audit_review');
+    await tester.tap(find.byType(DropdownButtonFormField<FiscalYearAuditVote>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Karşı oy').last);
+    await tester.pumpAndSettle();
+    await tap(tester, 'fiscal_year_audit_submit');
+    expect(find.text('Karşı oy gerekçesini girin.'), findsOneWidget);
+    expect(repository.requests, ['audit:2025']);
+    await tester.enterText(
+      find.byType(TextFormField).last,
+      '  Disputed balance  ',
+    );
+    await tap(tester, 'fiscal_year_audit_submit');
+    expect(repository.requests, [
+      'audit:2025',
+      'sign:2025:dissent:null:Disputed balance:false',
+    ]);
+  });
+
   // covers: SC-07-24-08
   testWidgets(
     'accountant can read reports and closed-year signing stays role gated',
