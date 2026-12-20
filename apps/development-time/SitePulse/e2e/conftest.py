@@ -36,16 +36,7 @@ pytest_plugins = [
     "support.executions",
     "support.hang_guard",
     "steps.capital_steps",
-    "steps.epic01_steps",
-    "steps.epic02_steps",
-    "steps.epic03_steps",
-    "steps.epic04_steps",
-    "steps.epic05_steps",
-    "steps.epic06_steps",
     "steps.epic07_steps",
-    "steps.epic08_steps",
-    "steps.epic09_steps",
-    "steps.epic11_steps",
 ]
 
 

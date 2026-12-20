@@ -1,6 +1,6 @@
 # SitePulse Test Strategy and Report (single source)
 
-**Status:** Active, single source of truth for SitePulse testing · **Last assessed:** 2026-11-24 at `2f16868` · **Owner:** SitePulse maintainers
+**Status:** Active, single source of truth for SitePulse testing · **Last assessed:** 2026-12-20 at `aef349f9` (counts refreshed; per-scenario verification figures date from `2f16868`, 2026-11-23) · **Owner:** SitePulse maintainers
 
 Harness stack tests cover fetching the current master revision for service restarts and rejecting modified runtime checkouts.
 
@@ -31,7 +31,7 @@ Password recovery is covered by backend token, pending account and identity-chan
 
 This is SitePulse's single test strategy and its current-state report. It replaces 15 separate testing documents (see Governance). The strategy sections come first; the assessment that justifies them follows.
 
-The suite is broad and well traced, but "traced" is not the same as "verified". As assessed at `2f16868` (2026-11-23), 1,705 tests across Rust, Flutter, Python harness and browser E2E back 466 Gherkin scenarios, and the repo's own `feature_traceability.py check` passes. Following each link to its test and to how that test runs in CI shows that **409 scenarios (88%) are verified by a precise, running, asserting test**. The other 57 are not:
+The suite is broad and well traced, but "traced" is not the same as "verified". As assessed at `2f16868` (2026-11-23), 1,705 tests across Rust, Flutter, Python harness and browser E2E backed 466 Gherkin scenarios (live `HEAD` at `aef349f9`: 861 scenarios, 295 `e2e/tests/` test functions), and the repo's own `feature_traceability.py check` passes. Following each link to its test and to how that test runs in CI shows that **409 scenarios (88%) are verified by a precise, running, asserting test**. The other 57 are not:
 
 - **30 pending** with no automation, including 2 `@smoke` and 13 `@core` (22 of them in EPIC-13 journeys). Seven are blocked by product gaps, not missing tests.
 - **16 mis-covered**: linked only to tests that never run or always skip in CI (4), only to a whole-suite wrapper (6), only to a file-level comment (2), only to a script (1), or only to a GUI check that waits but asserts nothing (3).
@@ -114,7 +114,7 @@ Each layer proves one kind of claim, and a rule belongs to the lowest layer that
 
 ```mermaid
 flowchart TB
-    E2E["Browser E2E journeys · 229 tests<br/>a user can finish the job, per role"]
+    E2E["Browser E2E journeys · 295 tests<br/>a user can finish the job, per role"]
     API["API and system checks · OpenAPI + api-system<br/>contract, authorisation, tenant scoping"]
     DB["PostgreSQL integration · 68 tests<br/>constraints, RLS, rollback, concurrency"]
     FL["Flutter widget and use case · 366 tests<br/>the UI shows exact values and states"]
@@ -124,7 +124,7 @@ flowchart TB
     E2E --- API --- DB --- FL --- RI --- RD --- ST
     style RD stroke-width:3px
 ```
-Across every layer: scenario traceability (466) · mutation testing (58 mutants) · changed-lines coverage.
+Across every layer: scenario traceability (861) · mutation testing (58 mutants) · changed-lines coverage.
 
 Ownership follows the harness roles. The developer role writes domain, service and widget tests with the change. The tester role (`.specify/agents/tester-agent.md`) owns `.specify/features`, E2E steps and tests, boundary cases and mutation probes. CI owns evidence. Nobody owns a test that runs in no lane: it is deleted or given a lane.
 
@@ -213,7 +213,7 @@ Targeted PR lanes trade early cross-epic coverage for speed: a regression outsid
 | --- | --- | --- | --- | --- |
 | 1 | E2E setup | Each of the 8 shards installed Rust and Flutter, compiled the backend with `--features e2e`, and restored or built the web bundle | Implemented in #375. One `build-e2e` job builds the backend binary and `flutter/build/web-e2e` once and uploads them. Shards download and run both artifacts. | Removes 7 redundant compiles per PR |
 | 2 | E2E per-test cost | Median 6.9 s per test, 20–30 s per journey; every test signs in through the UI | Playwright `storage_state` per role, created once per worker. Seed data through the API or SQL fixtures (F0–F6), not through screens. Keep one UI sign-in test per role | Typically 30–50% off GUI test time |
-| 3 | Fixed waits | 41 `wait_for_timeout` calls, about 48 s per full pass | State-based waits (`expect`, `wait_for_response`) | Saves about 48 s per pass and removes timing flakes |
+| 3 | Fixed waits | 41 `wait_for_timeout` calls at `2f16868`, now 2 (in `e2e/support/flutter.py`) | State-based waits (`expect`, `wait_for_response`) | Saves about 48 s per pass and removes timing flakes |
 | 4 | Shard balance | 1 min 52 s spread between shards. Balancing used local recorded runs, which hold only 115 of 250 E2E tests | Master CI ingests JUnit durations from every shard into a cache-backed `e2e_shard.py` store; PR shards restore the latest master store | Shard assignments use recent CI timings and converge |
 | 5 | Risk-based lanes | `smoke`/`core`/`edge` markers are declared as P0/P1/P2 but CI ran everything on every PR | **PR**: lint, unit, integration, DB, Flutter, E2E `smoke or core` plus tests from affected epics. **Merge to master**: the full suite. **Nightly**: `edge`, the full mutation catalogue, mobile viewport, flaky tests and random journeys | Faster PR feedback; full coverage still runs |
 | 6 | Change-based selection | `run_tests.py --changed` and `.specify/features/impact-map.json` existed but CI did not use them | `ci_e2e_plan.py` runs `feature_traceability.py affected`, skips E2E for PRs with no behaviour paths, and skips Rust only for Flutter-only diffs; shared code changes retain broad coverage | Docs-only PRs skip E2E build and shards; Flutter-only PRs skip Rust/database |
@@ -354,7 +354,7 @@ flowchart LR
 
 **Serenity report.** The published Serenity BDD site is a second view of the same CI results, not of the pilot. Job `serenity-report` runs no test: `scripts/serenity_report.py` turns the `e2e-test-report` artifact into one outcome per catalogue scenario, and the Serenity command line tool locked in `e2e-cucumber/package-lock.json` renders it (so Java, Node and that lock file stay until the tool is pinned elsewhere). Only scenarios pytest-bdd executed show per-step results; others list their matched test cases; planned ones are Pending, and scheduled or unmatched ones are Ignored, never passed. Raw error text and stack traces are left out because the site is public. The job runs on PRs too (artifact `serenity-site`), never gates, and only master pushes publish it.
 
-# Current-state assessment (2026-11-24)
+# Current-state assessment (2026-12-20)
 
 The sections below are the evidence behind the strategy above: what exists, how it runs, and where it falls short. Re-run the scanner in Method and reproduction each quarter, and update only these sections.
 
@@ -369,7 +369,7 @@ Every test function was parsed from source (Rust attributes, Dart `test`/`testWi
 | Rust PostgreSQL | `backend/tests/it/db_*`, `#[ignore]` + 2 env opt-ins | 70 | `rust-db-test` (rust) | 70 | 0 |
 | Rust, never reached | `sale_clearance_tests`, `payments_phase2_tests`, `e2e_clock*` | 6 | none | 0 | **6** |
 | Flutter | `flutter/test/*_test.dart` | 366 | `flutter-test`, `money-fixtures` (flutter) | 366 | 0 |
-| Browser E2E | `e2e/tests/**` | 229 | `gui-e2e`, 8 shards (e2e) | 229 | 0 |
+| Browser E2E | `e2e/tests/**` | 295 | `gui-e2e`, 8 shards (e2e) | 295 | 0 |
 | E2E suite wrappers | `e2e/tests/test_linked_backend_suites.py` | 21 | ignored in CI (`PYTEST_ADDOPTS --ignore`) | 0 | 21 by design |
 | SitePulse harness | `harness/tests` | 267 | `harness-selftest` (lint) | 267 | 0 |
 | Engineering harness | `tests/**` | 143 | `engineering-harness-ci.yml` | 143 | 0 |
@@ -411,7 +411,7 @@ Most tests assert precisely, using exact Decimal amounts, IDs and row counts. Th
 | "Accepted" proven only by `.unwrap()` | 3 | `when_payment_date_is_within_the_backdating_window_then_it_is_accepted` (:4737) | Passes if nothing panics; never checks that the payment was allocated or for how much | Assert the allocation result, ledger rows and balances |
 | Weak-only assertions (`is_ok`, `is_some`, `isNotNull`, `isTrue`) | 9 | `advance_exit_settlement_service.rs` `request_requires_*` (3 tests) | Proves "something" happened, not the rule | Assert the specific rejection reason and field |
 | GUI test only waits for an element | 5 | `test_confirming_matched_rows_keeps_the_unmatched_ones`: sleeps 1.5 s, then waits for the first "assign unmatched" button | Never counts matched vs unmatched rows or checks the confirmed payments | `expect(locator).to_have_count(n)` plus an API read-back of what was confirmed |
-| Fixed sleeps | 41 `wait_for_timeout` (1–3 s) in 24 E2E tests; 2 `time.sleep` | e2e bank and occupancy tests | About 48 s of pure waiting per full pass; flaky on slow runners and wasteful on fast ones | Wait on state: `expect(...).to_be_visible()`, a network response, or an API poll with a deadline |
+| Fixed sleeps | 2 `wait_for_timeout` (50–100 ms, `e2e/support/flutter.py`); 41 at `2f16868` | e2e bank and occupancy tests | About 48 s of pure waiting per full pass; flaky on slow runners and wasteful on fast ones | Wait on state: `expect(...).to_be_visible()`, a network response, or an API poll with a deadline |
 | Process-env mutation in parallel tests | 15 `set_var`/`remove_var` lines in 4 test files, no `serial_test` | The Google token test removes `GOOGLE_CLIENT_ID` while other tests run in parallel threads | Order-dependent results, and `remove_var` becomes `unsafe` in Rust 2024 | Inject config through `AppState`/a settings struct; `#[serial]` as a stopgap |
 | Wall-clock dates | 89 `Utc::now()` in `backend/tests`, 12 `DateTime.now()` in `flutter/test` | Backdating-window tests compute `now - 10 days` | Fails at month and period boundaries and around UTC+3 midnight, which the suite itself tests for | One injectable `Clock` (the `e2e` clock exists); freeze dates per test |
 | Results discarded | 16 tests (`let _ = ….await`, `.ok();`, `unwrap_or_default()`) | `billing_period_lifecycle_tests` reopen test | Some are legitimate cleanup; others hide a failed setup step | Make setup `expect("…")`; keep `let _` for teardown only |
