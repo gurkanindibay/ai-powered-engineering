@@ -7,7 +7,7 @@ import '../dashboard/dashboard_controller.dart';
 /// | Who                         | Tabs (index → path)                                     |
 /// | --------------------------- | ------------------------------------------------------- |
 /// | Homeowner / resident        | 0 `/resident/home`, 1 `/resident/unit`                  |
-/// | Site manager (cockpit)      | 0 `/manager/home`, 1 `/manager/dues`, 2 `/manager/residents` |
+/// | Site manager (cockpit)      | 0 `/manager/home`, 1 `/manager/dues`, 2 `/manager/residents`, 3 `/manager/finance` (finance-permitted managers only) |
 /// | Site manager (own flat)     | 0 `/manager/my-flat/home`, 1 `/manager/my-flat/unit`    |
 /// | SaaS admin                  | 0 `/admin/home`, 1 `/admin/sites`                       |
 /// | Auditor (denetçi)           | 0 `/auditor/home`                                       |
@@ -28,13 +28,29 @@ class AppRoutes {
   static const resetPassword = '/reset-password';
   static const confirmEmail = '/confirm-email';
 
+  /// Whether the manager cockpit shows the 4th tab, "Finans Masası". Mirrors the
+  /// condition in `DashboardScreen._destinations` and `_buildCurrentTabContent`
+  /// (cockpit path, manager access, and `LEDGER_MANAGE_ALL`); keep them in step.
+  static bool managerCockpitHasFinanceTab(DashboardController controller) {
+    final session = controller.userSession;
+    final isManagerCockpit =
+        controller.userRole == UserRole.siteManager &&
+        (session.hasPermission('SITE_MANAGE') ||
+            session.hasPermission('FINANCE_READ')) &&
+        controller.siteAdminPath == SiteAdminActivePath.managerCockpit;
+    return isManagerCockpit && session.hasPermission('LEDGER_MANAGE_ALL');
+  }
+
   /// Tab path segments for the role/path the controller is in now.
   static List<String> tabSegments(DashboardController controller) {
     switch (controller.userRole) {
       case UserRole.siteManager:
-        return controller.siteAdminPath == SiteAdminActivePath.managerCockpit
-            ? const ['home', 'dues', 'residents']
-            : const ['home', 'unit'];
+        if (controller.siteAdminPath != SiteAdminActivePath.managerCockpit) {
+          return const ['home', 'unit'];
+        }
+        return managerCockpitHasFinanceTab(controller)
+            ? const ['home', 'dues', 'residents', 'finance']
+            : const ['home', 'dues', 'residents'];
       case UserRole.saasAdmin:
         return const ['home', 'sites'];
       case UserRole.auditor:
