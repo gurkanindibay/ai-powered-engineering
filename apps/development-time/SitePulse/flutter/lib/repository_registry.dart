@@ -1,6 +1,8 @@
 import 'package:meta/meta.dart';
 
 import 'package:sitepulse_domain/domain/repositories/accountant_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/accrual_correction_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/accrual_settings_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/capital_projects_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/fiscal_year_repository.dart';
@@ -36,6 +38,8 @@ class RepositoryRegistry {
   static AccountantRepository Function()? _accountant;
   static ProfessionalRepository Function()? _professionals;
   static PublicRegistrationRepository Function()? _publicRegistration;
+  static AccrualSettingsRepository Function()? _accrualSettings;
+  static AccrualCorrectionRepository Function()? _accrualCorrections;
   static Future<void> Function()? _sessionRefresh;
 
   static void register({
@@ -54,6 +58,8 @@ class RepositoryRegistry {
     AccountantRepository Function()? accountant,
     ProfessionalRepository Function()? professionals,
     PublicRegistrationRepository Function()? publicRegistration,
+    AccrualSettingsRepository Function()? accrualSettings,
+    AccrualCorrectionRepository Function()? accrualCorrections,
   }) {
     _person = person;
     _personDirectory = personDirectory;
@@ -70,6 +76,8 @@ class RepositoryRegistry {
     _accountant = accountant;
     _professionals = professionals;
     _publicRegistration = publicRegistration;
+    _accrualSettings = accrualSettings;
+    _accrualCorrections = accrualCorrections;
   }
 
   @visibleForTesting
@@ -89,6 +97,8 @@ class RepositoryRegistry {
     _accountant = null;
     _professionals = null;
     _publicRegistration = null;
+    _accrualSettings = null;
+    _accrualCorrections = null;
     _sessionRefresh = null;
   }
 
@@ -135,6 +145,12 @@ class RepositoryRegistry {
 
   static FiscalYearRepository fiscalYears() =>
       _require(_fiscalYears, 'FiscalYearRepository')();
+
+  static AccrualSettingsRepository accrualSettings() =>
+      _require(_accrualSettings, 'AccrualSettingsRepository')();
+
+  static AccrualCorrectionRepository accrualCorrections() =>
+      _require(_accrualCorrections, 'AccrualCorrectionRepository')();
 
   /// Null when none is registered, so the surrounding screen hides the card.
   static StatementBalanceRepository? statementBalancesOrNull() =>

@@ -9,6 +9,7 @@ import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/platform_env.dart';
+import '../features/dues_governance/views/accrual_corrections_page.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
 import '../components/sp_dialog_pages.dart';
@@ -55,7 +56,7 @@ class FinanceHubView extends StatefulWidget {
   State<FinanceHubView> createState() => _FinanceHubViewState();
 }
 
-enum FinanceSection { expenses, ledger, collections, requests, assembly, analytics, kvkk }
+enum FinanceSection { expenses, ledger, collections, requests, corrections, assembly, analytics, kvkk }
 
 extension on FinanceSection {
   String get label => switch (this) {
@@ -63,6 +64,7 @@ extension on FinanceSection {
         FinanceSection.ledger => 'Defter',
         FinanceSection.collections => 'Tahsilat',
         FinanceSection.requests => 'Talepler',
+        FinanceSection.corrections => 'Düzeltmeler',
         FinanceSection.assembly => 'Karar defteri',
         FinanceSection.analytics => 'Analiz',
         FinanceSection.kvkk => 'KVKK',
@@ -163,6 +165,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
             ),
             build: _requests,
           ),
+        FinanceSection.corrections => AccrualCorrectionsView(readOnly: widget.readOnly),
         FinanceSection.assembly => _Loader<List<DecisionItem>>(load: _repo.decisions, build: _decisions),
         FinanceSection.analytics => _Loader<CollectionAnalyticsData>(load: _repo.analytics, build: _analytics),
         FinanceSection.kvkk => _Loader<List<AccessLogItem>>(load: _repo.accessLog, build: _kvkk),

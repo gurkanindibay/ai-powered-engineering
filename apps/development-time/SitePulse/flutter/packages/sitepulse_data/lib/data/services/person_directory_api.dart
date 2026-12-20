@@ -43,6 +43,9 @@ class PersonDirectoryApi implements PersonDirectoryGateway {
   Future<String?> openLogin(int personId) => _datasource.openLogin(personId);
 
   @override
+  Future<void> removeLogin(int personId) => _datasource.removeLogin(personId);
+
+  @override
   Future<String?> setNationalId(int personId, String nationalId) =>
       _datasource.setNationalId(personId, nationalId);
 

@@ -40,6 +40,9 @@ class PersonProfilePage extends StatefulWidget {
   /// Called after the card changed, so other views of the same person can reload.
   final Future<void> Function(PersonSummary person)? onChanged;
 
+  /// Whether the caller has RBAC permission to manage this person's login.
+  final bool canManageLogin;
+
   const PersonProfilePage({
     super.key,
     required this.personId,
@@ -48,6 +51,7 @@ class PersonProfilePage extends StatefulWidget {
     this.onOpenUnit,
     this.onGiveRole,
     this.onChanged,
+    this.canManageLogin = true,
   }) : _api = api,
        _repository = repository;
 
@@ -61,6 +65,7 @@ class _PersonProfilePageState extends State<PersonProfilePage> {
   bool _resending = false;
   bool _savingId = false;
   bool _openingLogin = false;
+  bool _removingLogin = false;
   bool _merging = false;
 
   @override
@@ -136,6 +141,81 @@ class _PersonProfilePageState extends State<PersonProfilePage> {
       messenger.showSnackBar(spSnackBar(kind: ToastKind.error, content: const Text('Bağlantı gönderilemedi.')));
     } finally {
       if (mounted) setState(() => _resending = false);
+    }
+  }
+
+  static const _protectedLoginRoles = {
+    'SITE_MANAGER',
+    'SAAS_ADMIN',
+    'AUDITOR',
+    'ACCOUNTANT',
+  };
+
+  bool _isProtectedLoginRole(PersonProfile profile) =>
+      _protectedLoginRoles.contains(profile.person.role);
+
+  bool _canRemoveLogin(PersonProfile profile) {
+    if (!widget.canManageLogin) return false;
+    if (profile.person.login == PersonLogin.none) return false;
+    if (_isProtectedLoginRole(profile)) return false;
+    final allowed = profile.person.allowedActions;
+    if (allowed.isNotEmpty && !allowed.contains('REMOVE_LOGIN')) return false;
+    return true;
+  }
+
+  Future<void> _removeLogin(PersonProfile profile) async {
+    final confirmed = await showSpConfirmDialog(
+      context,
+      title: 'Giriş hesabını kaldır',
+      message:
+          '${profile.person.fullName} artık SitePulse hesabına giriş yapamayacak ve açık oturumları sonlandırılacak. Kişi kartı ve daire geçmişi korunur.',
+      confirmLabel: 'Hesabı kaldır',
+      destructive: true,
+      confirmKey: 'person_remove_login_confirm_btn',
+    );
+    if (!confirmed || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _removingLogin = true);
+    try {
+      try {
+        await widget.api.removeLogin(profile.person.personId);
+      } on ApiException catch (e) {
+        final needsStepUp =
+            e.code == 'STEP_UP_REQUIRED' ||
+            (e.isPermissionDenied && e.message.toLowerCase().contains('step-up'));
+        if (!needsStepUp || !mounted) rethrow;
+        final verified = await showStepUpPrompt(
+          context,
+          reason:
+              'Giriş hesabını kaldırmak hassas bir işlemdir. Devam etmek için şifrenizi doğrulayın.',
+        );
+        if (!verified) return;
+        await widget.api.removeLogin(profile.person.personId);
+      }
+      if (!mounted) return;
+      messenger.showSnackBar(
+        spSnackBar(
+          kind: ToastKind.success,
+          content: const Text('Giriş hesabı kaldırıldı.'),
+        ),
+      );
+      await _load();
+      await _notifyChanged();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        spSnackBar(kind: ToastKind.error, content: Text(AppStrings.userErrorMessage(e))),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        spSnackBar(
+          kind: ToastKind.error,
+          content: const Text('Giriş hesabı kaldırılamadı.'),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _removingLogin = false);
     }
   }
 
@@ -341,7 +421,52 @@ class _PersonProfilePageState extends State<PersonProfilePage> {
 
   Widget _login(BuildContext context, PersonProfile profile) {
     final login = profile.person.login;
-    final canResend = login == PersonLogin.pending && profile.activationUnit != null;
+    final canResend =
+        widget.canManageLogin &&
+        login == PersonLogin.pending &&
+        profile.activationUnit != null;
+    final canRemove = _canRemoveLogin(profile);
+    final managerSafeguard =
+        widget.canManageLogin &&
+        login != PersonLogin.none &&
+        _isProtectedLoginRole(profile);
+    final actions = <Widget>[
+      if (login == PersonLogin.none && widget.canManageLogin)
+        testId(
+          'person_open_login_btn',
+          FilledButton.icon(
+            key: const Key('person_open_login_btn'),
+            onPressed: _openingLogin ? null : () => _openLogin(profile),
+            icon: const Icon(Icons.login_outlined, size: 16),
+            label: const Text('Giriş hesabı aç'),
+          ),
+        ),
+      if (canResend)
+        testId(
+          'person_resend_activation_btn',
+          FilledButton.icon(
+            key: const Key('person_resend_activation_btn'),
+            onPressed: _resending ? null : () => _resend(profile),
+            icon: const Icon(Icons.send_outlined, size: 16),
+            label: const Text('Bağlantıyı yeniden gönder'),
+          ),
+        ),
+      if (canRemove)
+        testId(
+          'person_remove_login_btn',
+          OutlinedButton.icon(
+            key: const Key('person_remove_login_btn'),
+            onPressed: _removingLogin ? null : () => _removeLogin(profile),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: SpTone.danger.foreground(context),
+              side: BorderSide(color: SpTone.danger.accent(context)),
+            ),
+            icon: const Icon(SpIcons.deleteForever, size: 16),
+            label: const Text('Giriş hesabını kaldır'),
+          ),
+          label: 'Kişinin giriş hesabını kaldır',
+        ),
+    ];
     return SpGuidanceCard(
       icon: switch (login) {
         PersonLogin.active => Icons.verified_user_outlined,
@@ -359,20 +484,18 @@ class _PersonProfilePageState extends State<PersonProfilePage> {
         PersonLogin.pending => SpTone.warning,
         PersonLogin.none => SpTone.neutral,
       },
-      action: login == PersonLogin.none
-          ? testId('person_open_login_btn', FilledButton.icon(
-              key: const Key('person_open_login_btn'),
-              onPressed: _openingLogin ? null : () => _openLogin(profile),
-              icon: const Icon(Icons.login_outlined, size: 16),
-              label: const Text('Giriş hesabı aç'),
-            ))
-          : canResend
-          ? testId('person_resend_activation_btn', FilledButton.icon(
-              key: const Key('person_resend_activation_btn'),
-              onPressed: _resending ? null : () => _resend(profile),
-              icon: const Icon(Icons.send_outlined, size: 16),
-              label: const Text('Bağlantıyı yeniden gönder'),
-            ))
+      action: actions.isEmpty
+          ? null
+          : actions.length == 1
+          ? actions.single
+          : Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              alignment: WrapAlignment.center,
+              children: actions,
+            ),
+      tip: managerSafeguard
+          ? 'Yönetici veya denetim rolündeki giriş hesapları bu ekrandan kaldırılamaz.'
           : null,
     );
   }
