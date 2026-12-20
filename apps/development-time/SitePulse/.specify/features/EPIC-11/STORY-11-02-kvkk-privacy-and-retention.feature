@@ -25,3 +25,9 @@ Feature: Privacy notice, channel consents and retention
     Given a privacy status response with an SMS consent withdrawn
     When the Flutter domain parses it
     Then the notice version and each channel consent are exposed
+
+  @SC-11-02-05 @layer:flutter @linked
+  Scenario: Review and edit retention and confirm expired-record cleanup
+    Given a manager opens the retention review and sees an expired access log
+    When the manager changes the retention period and confirms the purge
+    Then the new duration is displayed and the number of purged records is reported

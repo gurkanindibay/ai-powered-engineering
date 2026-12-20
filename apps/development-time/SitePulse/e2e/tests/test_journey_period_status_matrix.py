@@ -62,6 +62,7 @@ def _liabilities(stack, site: str) -> str:
         ("CLOSED", "reopen"),
     ],
 )
+@pytest.mark.layer("api")
 def test_each_period_status_allows_only_its_own_commands(request, api, actors, stack, status, command):
     with journey_site(request, api, actors, stack, "F2") as (fixture, _):
         site, token = fixture.site_id, fixture.manager.token
@@ -169,6 +170,7 @@ def test_period_rows_show_status_and_only_the_matching_action(request, api, acto
         ("A-5", "Eylül 2026", "CANCELLED", "requests cancellation of"),
     ],
 )
+@pytest.mark.layer("api")
 def test_settled_or_cancelled_liability_cannot_be_paid_or_corrected(
     request, api, actors, stack, unit_name, period, status, command
 ):
@@ -267,6 +269,7 @@ def test_settled_or_cancelled_liability_cannot_be_paid_or_corrected(
 @pytest.mark.covers("SC-13-11-03")
 @pytest.mark.core
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_reversal_moves_paid_liability_back_to_overdue(request, api, actors, stack):
     with journey_site(request, api, actors, stack, "F5") as (fixture, _):
         site = int(fixture.site_id)
@@ -329,6 +332,7 @@ def test_reversal_moves_paid_liability_back_to_overdue(request, api, actors, sta
         ("already_processed", "ALREADY_PROCESSED", 1),
     ],
 )
+@pytest.mark.layer("api")
 def test_bank_statement_item_reconciliation_statuses(
     request, api, actors, stack, case, expected_status, expected_payments
 ):
@@ -417,6 +421,7 @@ def test_bank_statement_item_reconciliation_statuses(
 @pytest.mark.covers("SC-13-11-07")
 @pytest.mark.edge
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_rejected_or_approved_statement_item_cannot_change_status_again(request, api, actors, stack):
     with journey_site(request, api, actors, stack, "F5") as (fixture, _):
         site, token = fixture.site_id, fixture.manager.token
@@ -496,6 +501,7 @@ def test_rejected_or_approved_statement_item_cannot_change_status_again(request,
         ("A-2", "tenant-occupied", "move in owner", "OWNER_MOVE_IN"),
     ],
 )
+@pytest.mark.layer("api")
 def test_unit_occupancy_allowed_commands(
     request, api, actors, stack, unit_name, expected_state, refused_cmd, refused_kind
 ):

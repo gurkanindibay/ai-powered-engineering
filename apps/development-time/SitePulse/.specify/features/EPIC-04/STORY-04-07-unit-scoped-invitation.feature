@@ -15,4 +15,4 @@ Feature: Unit-scoped co-resident invitation link and home permissions
     When Zeynep Yılmaz registers with relationship "SPOUSE"
     Then account is created with role "HOME_RESIDENT" and assigned unitId "d-14"
     And Zeynep can view dues and submit maintenance tickets only for A Blok D:14
-    And Zeynep is added to the household member list
+    And Zeynep is added to the household member list with relationship "SPOUSE"

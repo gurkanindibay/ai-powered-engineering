@@ -12,7 +12,7 @@ D = Decimal
 NET, VAT = D("1000.00"), D("200.00")
 
 
-@pytest.mark.covers("SC-11-07-04")
+@pytest.mark.covers("SC-11-07-06")
 @pytest.mark.role_manager
 @pytest.mark.core
 @pytest.mark.area_finance

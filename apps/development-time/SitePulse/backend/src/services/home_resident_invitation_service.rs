@@ -1,6 +1,7 @@
 use chrono::Utc;
 use rand::{distr::Alphanumeric, RngExt};
 
+use crate::domain::household_relationship::HouseholdRelationship;
 use crate::models::{
     AuthProvider, HomeResidentResponse, RegisterHomeResidentRequest, Role, UnitInviteLinkResponse,
     UnitMemberDto, User,
@@ -14,6 +15,8 @@ pub enum InvitationError {
     NotFound(String),
     #[error("{0}")]
     Invalid(String),
+    #[error("{0}")]
+    InvalidInvitation(String),
     #[error("{0}")]
     Conflict(String),
     #[error("{0}")]
@@ -123,6 +126,15 @@ impl HomeResidentInvitationService {
             return Err(InvitationError::Invalid("Email is required".to_string()));
         }
 
+        let selected = request
+            .relationship
+            .as_deref()
+            .map(|value| {
+                HouseholdRelationship::from_input(value).ok_or_else(|| {
+                    InvitationError::Invalid("Invalid household relationship".to_string())
+                })
+            })
+            .transpose()?;
         if self.state.pool.is_some() {
             let password = generate_temporary_password();
             let draft = User {
@@ -145,9 +157,21 @@ impl HomeResidentInvitationService {
                 person_id: None,
             };
             let (user, unit) = crate::services::AuthService::new(self.state.clone())
-                .register_invited_db(draft, &request.token)
+                .register_invited_db(draft, &request.token, selected)
                 .await
-                .map_err(|e| InvitationError::Invalid(e.to_string()))?;
+                .map_err(|error| {
+                    use crate::services::auth_service::IdentityError;
+                    match error {
+                        IdentityError::InvalidInvitation(msg) => {
+                            InvitationError::InvalidInvitation(msg)
+                        }
+                        IdentityError::Conflict(msg) => InvitationError::Conflict(msg),
+                        IdentityError::Invalid(msg) => InvitationError::Invalid(msg),
+                        _ => {
+                            InvitationError::Unavailable("Unable to register resident".to_string())
+                        }
+                    }
+                })?;
             return Ok(HomeResidentResponse {
                 resident_id: user.id,
                 full_name: user.full_name,
@@ -180,13 +204,13 @@ impl HomeResidentInvitationService {
             .get(&digest)
             .cloned()
             .ok_or_else(|| {
-                InvitationError::Invalid(
+                InvitationError::InvalidInvitation(
                     "Invitation token is invalid or has already been used.".to_string(),
                 )
             })?;
         if token_info.expires_at < Utc::now() {
             inner.unit_invite_tokens.remove(&digest);
-            return Err(InvitationError::Invalid(
+            return Err(InvitationError::InvalidInvitation(
                 "Invitation token has expired.".to_string(),
             ));
         }
@@ -200,14 +224,9 @@ impl HomeResidentInvitationService {
                 InvitationError::NotFound("The invited unit no longer exists.".to_string())
             })?;
         inner.unit_invite_tokens.remove(&digest);
-        let relationship =
-            crate::domain::household_relationship::HouseholdRelationship::from_input(
-                request
-                    .relationship
-                    .as_deref()
-                    .unwrap_or(&token_info.relationship),
-            )
-            .unwrap_or(crate::domain::household_relationship::HouseholdRelationship::Other)
+        let relationship = selected
+            .or_else(|| HouseholdRelationship::from_input(&token_info.relationship))
+            .unwrap_or(HouseholdRelationship::Other)
             .as_str()
             .to_string();
 

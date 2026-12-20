@@ -1,0 +1,36 @@
+/// Record exchanged with the phase 3 finance endpoints.
+typedef FinanceRecord = Map<String, dynamic>;
+
+abstract interface class FinanceOperationsRepository {
+  Future<List<FinanceRecord>> units();
+  Future<List<FinanceRecord>> leases();
+  Future<void> saveLease(FinanceRecord body);
+  Future<FinanceRecord> jointExposure();
+  Future<List<int>> rentCertificate(String receipt);
+  Future<List<FinanceRecord>> feeds();
+  Future<void> createFeed(FinanceRecord body);
+  Future<FinanceRecord> syncFeed(int id);
+  Future<List<FinanceRecord>> suggest(FinanceRecord body);
+  Future<FinanceRecord> bankStatus();
+  Future<void> configureBank(FinanceRecord body);
+  Future<FinanceRecord> testBank();
+  Future<List<FinanceRecord>> heatPeriods();
+  Future<void> createHeatPeriod(FinanceRecord body);
+  Future<FinanceRecord> heatPeriod(int id);
+  Future<void> recordHeatReadings(int id, FinanceRecord body);
+  Future<void> approveHeatPeriod(int id);
+  Future<List<FinanceRecord>> meetings();
+  Future<void> createMeeting(FinanceRecord body);
+  Future<FinanceRecord> meeting(int id);
+  Future<void> recordAttendance(int id, FinanceRecord body);
+  Future<void> castVote(int id, FinanceRecord body);
+  Future<FinanceRecord> closeAgendaItem(int id, FinanceRecord body);
+  Future<List<FinanceRecord>> companies();
+  Future<void> createCompany(FinanceRecord body);
+  Future<FinanceRecord> companySummary(int id);
+  Future<FinanceRecord> portfolioSummary(int id);
+  Future<void> attachSite(int id, FinanceRecord body);
+  Future<void> addCompanyMember(int id, FinanceRecord body);
+  Future<List<FinanceRecord>> feeInvoices(int id);
+  Future<void> issueFeeInvoices(int id, FinanceRecord body);
+}

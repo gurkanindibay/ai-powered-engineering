@@ -50,6 +50,7 @@ pub async fn load_all_from_db(pool: &Pool, state: &mut AppStateInner) -> DbResul
     state.pending_registrations = snap.pending_registrations;
     state.unit_members = snap.unit_members;
     state.unit_occupancies = snap.unit_occupancies;
+    state.site_invite_tokens = snap.site_invite_tokens;
     state.unit_invite_tokens = snap.unit_invite_tokens;
 
     state.advance_balances.clear();

@@ -71,6 +71,7 @@ def _party_names(j: OccupancyJourney, unit_number: int) -> dict[str, str]:
 @pytest.mark.smoke
 @pytest.mark.core
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_mid_month_move_in_splits_the_period(journey_site):
     j = journey_site()
     ekim = j.shares(2, "Ekim 2026")
@@ -92,6 +93,7 @@ def test_mid_month_move_in_splits_the_period(journey_site):
 @pytest.mark.covers("SC-13-03-04")
 @pytest.mark.core
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_resident_added_after_accruals_is_charged_from_start_date(journey_site):
     j = journey_site()
     unit = int(j.unit_id(3))
@@ -115,6 +117,7 @@ def test_resident_added_after_accruals_is_charged_from_start_date(journey_site):
 @pytest.mark.covers("SC-13-03-06")
 @pytest.mark.edge
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_title_transfer_keeps_the_sellers_advance(journey_site):
     j = journey_site("F2")
     unit = j.unit_id(4)
@@ -195,6 +198,7 @@ def test_title_transfer_keeps_the_sellers_advance(journey_site):
         ("Şubat 2027", "2027-02-10", "2027-02-15", "750.00", "750.00"),
     ],
 )
+@pytest.mark.layer("api")
 def test_proration_respects_month_length_and_edge_days(journey_site, period, due, move_in, owner_share, tenant_share):
     j = journey_site("BASE", vacate_a2=False)
     seed_tenant_occupancy(j, 3, "Selin Demir", move_in)
@@ -214,6 +218,7 @@ def test_proration_respects_month_length_and_edge_days(journey_site, period, due
     [(True, "483.87", "1016.13"), (False, "0.00", "1500.00")],
     ids=["enabled", "disabled"],
 )
+@pytest.mark.layer("api")
 def test_switching_proration_changes_responsibility(journey_site, enabled, owner_share, tenant_share):
     j = journey_site("BASE", vacate_a2=False, proration=enabled)
     j.clock.advance_to("2026-10-11")
@@ -229,6 +234,7 @@ def test_switching_proration_changes_responsibility(journey_site, enabled, owner
 @pytest.mark.covers("SC-13-03-15")
 @pytest.mark.core
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_unit_created_mid_month_is_billed_for_chargeable_days(journey_site):
     j = journey_site("BASE", vacate_a2=False)
     unit = int(j.unit_id(3))
@@ -244,6 +250,7 @@ def test_unit_created_mid_month_is_billed_for_chargeable_days(journey_site):
 @pytest.mark.covers("SC-13-03-18")
 @pytest.mark.core
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_sale_of_a_tenant_occupied_unit_with_the_same_tenant_is_not_split(journey_site):
     j = journey_site("BASE")
     j.clock.advance_to("2026-10-11")
@@ -268,6 +275,7 @@ def test_sale_of_a_tenant_occupied_unit_with_the_same_tenant_is_not_split(journe
 @pytest.mark.covers("SC-13-05-18")
 @pytest.mark.core
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_tenant_left_without_notice_is_moved_out_at_the_real_date(journey_site):
     j = journey_site("F6")
     j.clock.advance_to("2026-12-01")
@@ -310,6 +318,7 @@ def test_tenant_left_without_notice_is_moved_out_at_the_real_date(journey_site):
 @pytest.mark.covers("SC-13-05-18")
 @pytest.mark.core
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_tenant_left_without_notice_delayed_approval_sets_due_date_to_approval_date(journey_site):
     j = journey_site("F6")
     j.clock.advance_to("2026-12-01")
@@ -332,6 +341,7 @@ def test_tenant_left_without_notice_delayed_approval_sets_due_date_to_approval_d
 @pytest.mark.covers("SC-13-03-11")
 @pytest.mark.edge
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_duplicate_national_id_returns_match_without_second_person(journey_site):
     j = journey_site("F6")
     mert_id = int(j.people["Mert Kılıç"])
@@ -377,6 +387,7 @@ def test_duplicate_national_id_returns_match_without_second_person(journey_site)
 @pytest.mark.covers("SC-13-05-09")
 @pytest.mark.edge
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_move_out_after_accrual_resplits_open_liability(journey_site):
     j = journey_site("F6")
     j.clock.advance_to("2026-11-26")
@@ -417,6 +428,7 @@ def test_move_out_after_accrual_resplits_open_liability(journey_site):
 @pytest.mark.covers("SC-13-03-02")
 @pytest.mark.core
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_tenant_replaced_mid_month_keeps_the_old_debt_with_the_old_tenant(journey_site):
     j = journey_site()
     assert j.shares(2, "Kasım 2026") == {"Selin Demir": D("700.00"), "Mert Kılıç": D("800.00")}
@@ -440,6 +452,7 @@ def test_tenant_replaced_mid_month_keeps_the_old_debt_with_the_old_tenant(journe
 @pytest.mark.covers("SC-13-03-07")
 @pytest.mark.edge
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_handover_on_the_same_day_splits_the_month(journey_site):
     j = journey_site()
     j.clock.advance_to("2026-12-12")
@@ -473,6 +486,7 @@ def test_handover_on_the_same_day_splits_the_month(journey_site):
     ],
     ids=["two-segments", "three-segments"],
 )
+@pytest.mark.layer("api")
 def test_a_tariff_that_does_not_divide_evenly_keeps_every_kurus(journey_site, tariff, move_ins, shares):
     j = journey_site("BASE", vacate_a2=False)
     unit = int(j.unit_id(3))
@@ -500,6 +514,7 @@ def test_a_tariff_that_does_not_divide_evenly_keeps_every_kurus(journey_site, ta
 @pytest.mark.covers("SC-13-03-21")
 @pytest.mark.core
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_every_liability_row_names_the_person_who_owes_it(journey_site):
     j = journey_site()
     for unit_number, expected in [(2, "Ahmet Yılmaz"), (3, "Burak Şahin")]:

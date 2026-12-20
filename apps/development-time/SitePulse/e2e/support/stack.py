@@ -26,6 +26,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 from pathlib import Path
 
 SITEPULSE = Path(__file__).resolve().parents[2]
@@ -182,6 +183,13 @@ def build_web(force: bool = False) -> None:
 
 
 class _QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def do_GET(self) -> None:
+        path = urllib.parse.urlsplit(self.path).path
+        fs_path = Path(self.translate_path(path))
+        if not fs_path.is_file() and "." not in Path(path).name:
+            self.path = "/index.html"
+        super().do_GET()
+
     def log_message(self, *args) -> None:  # keep test output readable
         pass
 

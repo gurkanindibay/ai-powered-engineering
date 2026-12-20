@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
@@ -7,6 +8,8 @@ import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/accountant_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
+import '../../../testing/test_id.dart';
+import '../../payments/finance_hub_page.dart';
 import '../app_fullscreen_page.dart';
 import '../dues/close_month_card.dart';
 import '../dues/dues_close_wizard.dart';
@@ -72,7 +75,24 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
     subtitle: 'Ay ve yıl kapanışı',
     maxWidth: 960,
     actions: [
-      FiscalYearPage.entryButton(context, canRecordAssemblyDecision: false),
+      FiscalYearPage.entryButton(context, role: UserRole.accountant, canRecordAssemblyDecision: false),
+      testId(
+        'accountant_finance_hub',
+        IconButton(
+          key: const Key('accountant_finance_hub'),
+          tooltip: 'Finans Masası',
+          icon: const Icon(Icons.account_balance_outlined),
+          onPressed: () => AppFullscreenPage.push<void>(
+            context: context,
+            builder: (_) => FinanceHubPage(
+              siteName: widget.site.siteName,
+              repository: widget.periodRepository,
+              initialSection: FinanceSection.collections,
+              accountant: true,
+            ),
+          ),
+        ),
+      ),
     ],
     child: _body(),
   );

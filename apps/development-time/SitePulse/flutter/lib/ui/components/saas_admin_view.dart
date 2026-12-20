@@ -1,3 +1,7 @@
+import 'package:sitepulse/repository_registry.dart';
+import '../features/finance_operations/bank_workflows.dart';
+import '../features/finance_operations/company_workflow.dart';
+import '../features/finance_operations/finance_workflow.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
 import '../../testing/test_id.dart';
 import 'package:flutter/material.dart';
@@ -43,6 +47,16 @@ class SaasAdminView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SpPageHeader(title: 'Platform Yönetimi', icon: Icons.domain_outlined),
+        const SizedBox(height: AppSpacing.md),
+        financeActions([
+          financeAction('finance_ops_companies', 'Yönetim şirketleri', () =>
+            showCompanies(context, RepositoryRegistry.financeOperations(), {
+              for (final site in sites) site.id: site.name,
+            })),
+          financeAction('finance_ops_kuveyt_config', 'Kuveyt Türk entegrasyonu', () =>
+            showBankConfiguration(context, RepositoryRegistry.financeOperations())),
+        ]),
+
         const SizedBox(height: AppSpacing.lg),
         // 1. SaaS Global Metrics Header Card
         Container(

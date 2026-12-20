@@ -1,3 +1,4 @@
+import 'package:sitepulse_data/data/datasources/finance_operations_remote_datasource.dart';
 import 'package:flutter/foundation.dart';
 
 import 'package:sitepulse/repository_registry.dart';
@@ -14,6 +15,7 @@ import 'package:sitepulse_data/data/repositories/api_payments_phase2_repository.
 import 'package:sitepulse_data/data/repositories/api_payments_phase3_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_payments_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_person_repository.dart';
+import 'package:sitepulse_data/data/repositories/api_public_registration_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_reconciliation_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_residents_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_statement_balance_repository.dart';
@@ -52,6 +54,9 @@ void registerDataRepositories({SitePulseApiClient? client}) {
   );
   final accountantRepo = ApiAccountantRepository(client: resolvedClient);
   final professionalRepo = ApiProfessionalRepository(client: resolvedClient);
+  final publicRegistrationRepo = ApiPublicRegistrationRepository(
+    client: resolvedClient,
+  );
   final accrualSettingsRepo = ApiAccrualSettingsRepository(
     client: resolvedClient,
   );
@@ -63,6 +68,7 @@ void registerDataRepositories({SitePulseApiClient? client}) {
     personDirectory: () => personRepo,
     paymentsPhase2: () => phase2Repo,
     paymentsPhase3: () => phase3Repo,
+    financeOperations: () => FinanceOperationsRemoteDatasource(resolvedClient),
     payments: () => paymentsRepo,
     authSecurity: () => authSecurityRepo,
     capitalProjects: () => capitalProjectsRepo,
@@ -73,6 +79,7 @@ void registerDataRepositories({SitePulseApiClient? client}) {
     managementTerms: () => managementTermRepo,
     accountant: () => accountantRepo,
     professionals: () => professionalRepo,
+    publicRegistration: () => publicRegistrationRepo,
     accrualSettings: () => accrualSettingsRepo,
     accrualCorrections: () => accrualCorrectionRepo,
   );

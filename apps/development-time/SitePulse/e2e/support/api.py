@@ -165,11 +165,22 @@ class Api:
             raise ApiError(f"webhook -> {exc.code}: {exc.read().decode()[:300]}") from None
 
     def submit_registration(self, slug: str, full_name: str, email: str, block: str, unit_no: int,
-                            floor: int = 1, phone: str = "+90 532 000 00 00", is_resident: bool = False) -> dict:
+                            floor: int = 1, phone: str = "+90 532 000 00 00", is_resident: bool = False,
+                            token: str | None = None) -> dict:
         """Public self-registration form (STORY-04-03); the request waits for the manager."""
+        if token is None:
+            from pathlib import Path
+            fixtures = Path(__file__).resolve().parents[1] / "fixtures"
+            actors_file = fixtures / "actors.json"
+            if not actors_file.exists():
+                actors_file = fixtures / "actors.example.json"
+            manager = json.loads(actors_file.read_text(encoding="utf-8"))["manager"]
+            session = self.login(manager["email"], manager["password"])
+            invite = self.call("GET", "/api/v1/registration/invite-link?site_id=1", session.token)
+            token = invite["token"]
         return self.call("POST", f"/api/v1/registration/submit/{slug}", body={
             "full_name": full_name, "email": email, "phone": phone, "block": block,
-            "unit_no": unit_no, "floor": floor, "is_resident": is_resident})
+            "unit_no": unit_no, "floor": floor, "is_resident": is_resident, "token": token})
 
     def move_in(self, session: Session, unit_id: str, full_name: str, email: str, role: str = "TENANT",
                 phone: str = "+90 533 000 00 00", effective_date: str | None = None) -> dict:

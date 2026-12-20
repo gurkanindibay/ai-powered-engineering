@@ -158,3 +158,16 @@ Feature: Meetings, quorum, votes and decisions book
     Given an outgoing and incoming manager have an active handover overlap
     When a manager views the management dashboard or terms
     Then a temporary transition notice shows the date the outgoing manager access ends
+
+  @SC-11-12-25 @layer:ui @linked
+  Scenario: Manager casts a vote for an attendee
+    Given a manager opens a meeting held with quorum
+    When the manager records an attendee’s vote against an agenda item
+    Then the vote is saved for that attendee and item
+
+  # Pending: the browser suite needs a meeting with quorum and submitted votes.
+  @SC-11-12-26 @layer:ui @pending
+  Scenario: Browser users close an agenda item and read its decision in the decisions book
+    Given a meeting has quorum and its agenda item has votes
+    When the manager closes the vote with a decision text
+    Then the numbered decision appears in the decisions book

@@ -35,6 +35,7 @@ ZERO = D("0.00")
 @pytest.mark.covers("SC-13-09-02")
 @pytest.mark.core
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_partial_payment_reduces_the_principal_used_for_later_fees(request, api, actors, stack):
     with journey_site(request, api, actors, stack, "F2") as (fixture, _):
         a5 = fixture.unit_ids[4]
@@ -66,6 +67,7 @@ def test_partial_payment_reduces_the_principal_used_for_later_fees(request, api,
 @pytest.mark.covers("SC-13-09-06")
 @pytest.mark.edge
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_concurrent_deliveries_of_one_bank_event_are_credited_once(request, api, actors, stack):
     with journey_site(request, api, actors, stack, "F5") as (fixture, _):
         a3 = fixture.unit_ids[2]
@@ -100,6 +102,7 @@ def _import_unmatched_item(api, fixture) -> dict:
 @pytest.mark.covers("SC-13-09-07")
 @pytest.mark.core
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_unmatched_statement_item_is_queued_and_changes_no_balance(request, api, actors, stack):
     with journey_site(request, api, actors, stack, "F5") as (fixture, _):
         a3 = fixture.unit_ids[2]
@@ -138,6 +141,7 @@ STATEMENT_BUCKETS = ("current_due", "overdue_1_30_days", "overdue_31_60_days", "
 @pytest.mark.edge
 @pytest.mark.role_manager
 @pytest.mark.parametrize("days, admin_bucket, statement_bucket, fee", AGING_ROWS)
+@pytest.mark.layer("api")
 def test_aging_bucket_changes_at_each_day_boundary(
     request, api, actors, stack, days, admin_bucket, statement_bucket, fee
 ):
@@ -167,6 +171,7 @@ def test_aging_bucket_changes_at_each_day_boundary(
 @pytest.mark.covers("SC-13-09-08")
 @pytest.mark.core
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_operational_and_capital_balances_separate_for_tenant(request, api, actors, stack):
     with journey_site(request, api, actors, stack, "F2") as (fixture, _):
         manager = fixture.manager

@@ -66,6 +66,7 @@ def _shared_seed_checksum(stack) -> dict[str, str]:
 @pytest.mark.covers("SC-13-07-01", "SC-13-07-02", "SC-13-07-03")
 @pytest.mark.core
 @pytest.mark.parametrize("state", ["F0", "F1", "F2", "F3", "F4", "F5"])
+@pytest.mark.layer("api")
 def test_site_admin_reference_fixtures(state, request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     seed_checksum = _shared_seed_checksum(stack)
@@ -120,6 +121,7 @@ def test_site_admin_reference_fixtures(state, request, api, actors, stack):
 @pytest.mark.covers("SC-13-07-10", "SC-13-07-02", "SC-13-07-03")
 @pytest.mark.core
 @pytest.mark.parametrize("state", ["F6", "F7"])
+@pytest.mark.layer("api")
 def test_site_admin_historical_reference_fixtures(state, request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     seed_checksum = _shared_seed_checksum(stack)
@@ -177,6 +179,7 @@ def test_site_admin_historical_reference_fixtures(state, request, api, actors, s
 
 @pytest.mark.covers("SC-13-07-05")
 @pytest.mark.core
+@pytest.mark.layer("api")
 def test_teardown_works_after_half_built_state(request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     seed_checksum = _shared_seed_checksum(stack)
@@ -214,6 +217,7 @@ def test_teardown_works_after_half_built_state(request, api, actors, stack):
 @pytest.mark.core
 @pytest.mark.role_manager
 @pytest.mark.parametrize("state", ["F4", "F5", "F6", "F7"])
+@pytest.mark.layer("api")
 def test_balances_identical_after_backend_restart(state, request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     seed_checksum = _shared_seed_checksum(stack)
@@ -265,6 +269,7 @@ def test_balances_identical_after_backend_restart(state, request, api, actors, s
 
 @pytest.mark.covers("SC-13-07-04", "SC-13-07-07", "SC-13-07-09")
 @pytest.mark.core
+@pytest.mark.layer("api")
 def test_failed_attempt_evidence_and_retry_cleanup_are_isolated(request, api, actors, stack, monkeypatch):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     baseline_rows = _database_row_counts(stack)
@@ -327,6 +332,7 @@ def test_failed_attempt_evidence_and_retry_cleanup_are_isolated(request, api, ac
 
 @pytest.mark.covers("SC-13-07-06")
 @pytest.mark.core
+@pytest.mark.layer("api")
 def test_parallel_journey_managers_only_see_their_site_data(request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     manifest = JourneyManifest.create(
@@ -364,6 +370,7 @@ def test_parallel_journey_managers_only_see_their_site_data(request, api, actors
 
 @pytest.mark.covers("SC-13-07-08")
 @pytest.mark.core
+@pytest.mark.layer("api")
 def test_stale_attempt_recovery_preserves_live_attempt(request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     stale = JourneyManifest.create(

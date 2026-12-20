@@ -13,3 +13,16 @@ Feature: Payer hints and daily bank reconciliation
     Given a bank statement with differences
     When the daily reconciliation runs
     Then differences and unmatched lines are stored
+
+  @SC-11-09-03 @layer:ui @linked
+  Scenario: Manager syncs a selected bank feed
+    Given the bank matching workspace lists a configured feed
+    When the manager confirms a sync
+    Then the workspace syncs the selected feed
+
+  # Pending: the browser suite needs a deterministic Kuveyt Türk sandbox fixture.
+  @SC-11-09-04 @layer:ui @pending
+  Scenario: Browser users test a configured Kuveyt Türk sandbox connection
+    Given a platform administrator has configured the sandbox credentials
+    When the administrator verifies their password and tests the connection
+    Then the connection result is displayed
