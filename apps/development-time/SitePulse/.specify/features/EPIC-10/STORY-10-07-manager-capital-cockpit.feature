@@ -14,7 +14,7 @@ Feature: Capital segment in the site manager cockpit
       | Action button "Hakediş / Gider Çıkışı Yap"                              |
       | Action button "Taksit Tahakkuk Ettir"                                   |
 
-  @SC-10-07-02 @GUI-10-12 @layer:gui @linked @role_manager
+  @SC-10-07-02 @GUI-10-12 @layer:flutter @linked @role_manager
   Scenario: Manager exports the capital project audit report
     Given the site manager is on the capital projects segment with an active project
     When the manager presses the audit report export button

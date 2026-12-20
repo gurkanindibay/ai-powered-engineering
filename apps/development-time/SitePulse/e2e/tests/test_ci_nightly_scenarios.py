@@ -5,6 +5,7 @@ import pytest
 from playwright.sync_api import expect
 
 from nightly.test_tenant_contract import test_additional_tenant_resource_reads_require_membership as _tenant_reads
+from nightly.test_tenant_contract import test_closing_pack_download_follows_auditor_site as _closing_pack
 from pages import ResidentHome
 from support.flutter import by_id
 
@@ -27,3 +28,11 @@ def test_issue_description_has_accessible_name(page, login_as):
 def test_additional_tenant_resource_reads_require_membership(api, stack, actors, two_sites):
     """Run the existing nightly tenant-resource contract in the commit-gated lane."""
     _tenant_reads(api, stack, actors, two_sites)
+
+
+@pytest.mark.core
+@pytest.mark.covers("SC-07-14-09")
+@pytest.mark.layer("api")
+def test_closing_pack_download_follows_auditor_site(api, stack, actors, two_sites):
+    """Run the nightly closing-pack site-scope check in the commit-gated lane."""
+    _closing_pack(api, stack, actors, two_sites)

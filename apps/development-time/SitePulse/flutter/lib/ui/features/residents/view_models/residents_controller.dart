@@ -548,8 +548,13 @@ class ResidentsController extends ChangeNotifier {
     if (!isTestMode && !canReadDirectoryProvider()) return;
     if (!requestIsCurrent(requestGeneration)) return;
 
-    final effectiveSiteId =
-        siteId ?? siteIdProvider() ?? fallbackSiteIdProvider() ?? '1';
+    final resolvedSiteId =
+        siteId ?? siteIdProvider() ?? fallbackSiteIdProvider();
+    // Against the real backend only the session's own site may be asked for:
+    // a guessed default site answers 404 for a manager of another site (#1406).
+    // The site overview loads the directory once the site is attached.
+    if (!isTestMode && resolvedSiteId == null) return;
+    final effectiveSiteId = resolvedSiteId ?? '1';
     isLoadingHomeOwners = true;
     notifyListeners();
 
