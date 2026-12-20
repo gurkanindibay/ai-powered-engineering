@@ -23,6 +23,11 @@ import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import '../features/finance_operations/assembly_workflow.dart';
+import '../features/finance_operations/bank_workflows.dart';
+import '../features/finance_operations/company_workflow.dart';
+import '../features/finance_operations/finance_workflow.dart';
+import '../features/finance_operations/site_finance_workflows.dart';
 import 'widgets/finance_hub_collections_cards.dart';
 
 /// The manager's finance desk (SPEC-009): expenses with four-eyes approval,
@@ -56,7 +61,17 @@ class FinanceHubView extends StatefulWidget {
   State<FinanceHubView> createState() => _FinanceHubViewState();
 }
 
-enum FinanceSection { expenses, ledger, collections, requests, corrections, assembly, analytics, kvkk }
+enum FinanceSection {
+  expenses,
+  ledger,
+  collections,
+  requests,
+  corrections,
+  assembly,
+  analytics,
+  kvkk,
+  operations,
+}
 
 extension on FinanceSection {
   String get label => switch (this) {
@@ -68,6 +83,7 @@ extension on FinanceSection {
         FinanceSection.assembly => 'Karar defteri',
         FinanceSection.analytics => 'Analiz',
         FinanceSection.kvkk => 'KVKK',
+        FinanceSection.operations => 'Finans işlemleri',
       };
 }
 
@@ -135,7 +151,10 @@ class _FinanceHubViewState extends State<FinanceHubView> {
             spacing: AppSpacing.sm,
             runSpacing: AppSpacing.sm,
             children: [
-              for (final s in FinanceSection.values.where((s) => _manage || s != FinanceSection.requests))
+              for (final s in FinanceSection.values.where(
+                (s) => _manage ||
+                    (s != FinanceSection.requests && s != FinanceSection.operations),
+              ))
                 SpFilterChip(
                   id: 'finance_tab_${s.name}',
                   label: s.label,
@@ -169,6 +188,19 @@ class _FinanceHubViewState extends State<FinanceHubView> {
         FinanceSection.assembly => _Loader<List<DecisionItem>>(load: _repo.decisions, build: _decisions),
         FinanceSection.analytics => _Loader<CollectionAnalyticsData>(load: _repo.analytics, build: _analytics),
         FinanceSection.kvkk => _Loader<List<AccessLogItem>>(load: _repo.accessLog, build: _kvkk),
+        FinanceSection.operations => financeActions([
+              financeAction('finance_ops_leases', 'Kira sözleşmeleri', () =>
+                showLeases(context, RepositoryRegistry.financeOperations())),
+              financeAction('finance_ops_bank_feeds', 'Banka akışları', () =>
+                showBankFeeds(context, RepositoryRegistry.financeOperations(),
+                  paymentProfiles: RepositoryRegistry.payments())),
+              financeAction('finance_ops_heat', 'Isınma gideri', () =>
+                showHeatPeriods(context, RepositoryRegistry.financeOperations())),
+              financeAction('finance_ops_assembly', 'Kurul toplantıları', () =>
+                showMeetings(context, RepositoryRegistry.financeOperations())),
+              financeAction('finance_ops_portfolio', 'Şirket portföyü', () =>
+                showPortfolio(context, RepositoryRegistry.financeOperations())),
+            ]),
       };
 
   // ---- expenses ----------------------------------------------------------
