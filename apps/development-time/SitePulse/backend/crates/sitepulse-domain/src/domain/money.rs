@@ -4,7 +4,7 @@
 //! Every service and domain rule that rounds a currency amount calls
 //! [`round_money`] instead of spelling out a strategy, so the rule cannot drift
 //! again. The Dart twin is `roundMoney` in
-//! `flutter/packages/sitepulse_domain/lib/domain/models/money.dart`; both are
+//! `flutter/packages/sitepulse_domain/lib/domain/models/money_rounding.dart`; both are
 //! held to the same midpoint table in
 //! `harness/fixtures/financial_cases.json` (`rounding_midpoint_cases`).
 
