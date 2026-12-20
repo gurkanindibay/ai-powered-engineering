@@ -238,7 +238,11 @@ class SitePulseApiClient {
           )
           .timeout(timeout);
       if (response.statusCode != 200) {
-        writePreference(sessionHintPreferenceKey, null);
+        // Only a definitive rejection ends the hint; a transient 5xx keeps it so
+        // the next start can still recover from the valid refresh cookie.
+        if (response.statusCode == 401) {
+          writePreference(sessionHintPreferenceKey, null);
+        }
         return false;
       }
       final data = jsonDecode(response.body) as Map<String, dynamic>;

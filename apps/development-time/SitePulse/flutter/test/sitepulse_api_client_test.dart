@@ -236,6 +236,30 @@ void main() {
     expect(calls, 0);
   });
 
+  test('restoreSessionFromCookie keeps the hint on a transient 503 and recovers on retry', () async {
+    writePreference(sessionHintPreferenceKey, '1');
+    final statuses = [503, 200];
+    var calls = 0;
+    final store = SessionStore(allowCookieRefresh: true);
+    final client = SitePulseApiClient(
+      sessionStore: store,
+      transport: MockClient((_) async {
+        final status = statuses[calls++];
+        return status == 200
+            ? http.Response('{"access_token":"restored-jwt"}', 200)
+            : http.Response('{}', status);
+      }),
+    );
+
+    expect(await client.restoreSessionFromCookie(), isFalse);
+    expect(readPreference(sessionHintPreferenceKey), '1');
+    expect(client.accessToken, isNull);
+
+    expect(await client.restoreSessionFromCookie(), isTrue);
+    expect(calls, 2);
+    expect(client.accessToken, 'restored-jwt');
+  });
+
   test('restoreSessionFromCookie populates in-memory access token on 200 and clears on 401', () async {
     writePreference(sessionHintPreferenceKey, '1');
     final store = SessionStore(allowCookieRefresh: true);
