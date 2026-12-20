@@ -301,12 +301,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('expense_pay_1')), findsOneWidget);
     expect(find.byKey(const Key('finance_tab_requests')), findsOneWidget);
+    expect(find.byKey(const Key('finance_tab_operations')), findsOneWidget);
 
     await tester.pumpWidget(_app(const FinanceHubView(readOnly: true)));
     await tester.pumpAndSettle();
     expect(find.text('Temiz A.Ş. · F-1'), findsOneWidget);
     expect(find.byKey(const Key('expense_pay_1')), findsNothing);
     expect(find.byKey(const Key('finance_tab_requests')), findsNothing);
+    expect(find.byKey(const Key('finance_tab_operations')), findsNothing);
   });
 
   testWidgets('when a reopen approval is refused with RC-7 then the hub says '
@@ -827,7 +829,9 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('adjustment_approve_77')));
+      final approval = find.byKey(const Key('adjustment_approve_77'));
+      await tester.ensureVisible(approval);
+      await tester.tap(approval);
       await tester.pumpAndSettle();
 
       expect(repository.sawStepUpFailure, isTrue);
@@ -871,7 +875,8 @@ void main() {
         return _json({}, 200);
       });
 
-      await tester.tap(find.byKey(const Key('adjustment_approve_77')));
+      await tester.ensureVisible(approval);
+      await tester.tap(approval);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('step_up_password')), findsOneWidget);
       Navigator.of(tester.element(find.byKey(const Key('step_up_password')))).pop(false);

@@ -193,7 +193,7 @@ def _user_id(stack, email: str) -> str:
 
 @pytest.mark.role_manager
 @pytest.mark.core
-@pytest.mark.covers("SC-11-12-25")
+@pytest.mark.covers("SC-11-12-27")
 def test_manager_sets_term_length_and_assembly_schedule_and_elects_an_auditor(
     request, api, actors, stack, page,
 ):
@@ -233,7 +233,7 @@ def test_manager_sets_term_length_and_assembly_schedule_and_elects_an_auditor(
 
 @pytest.mark.role_manager
 @pytest.mark.core
-@pytest.mark.covers("SC-11-12-26")
+@pytest.mark.covers("SC-11-12-28")
 def test_manager_elects_a_successor_with_an_overlap_and_completes_the_handover(
     request, api, actors, stack, page,
 ):
@@ -271,7 +271,7 @@ def test_manager_elects_a_successor_with_an_overlap_and_completes_the_handover(
 
 @pytest.mark.role_manager
 @pytest.mark.core
-@pytest.mark.covers("SC-11-12-27")
+@pytest.mark.covers("SC-11-12-29")
 def test_incoming_manager_completes_the_handover_and_ends_the_overlap(
     request, api, actors, stack, page,
 ):

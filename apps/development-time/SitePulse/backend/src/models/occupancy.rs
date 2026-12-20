@@ -271,6 +271,13 @@ pub struct SiteInvitationLinkResponse {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SiteInviteTokenRecord {
+    pub token_digest: String,
+    pub site_id: String,
+    pub expires_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SubmitSelfRegistrationRequest {
     pub block: String,
     pub unit_no: i32,
@@ -279,6 +286,8 @@ pub struct SubmitSelfRegistrationRequest {
     pub email: String,
     pub phone: String,
     pub is_resident: bool,
+    #[serde(default)]
+    pub token: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

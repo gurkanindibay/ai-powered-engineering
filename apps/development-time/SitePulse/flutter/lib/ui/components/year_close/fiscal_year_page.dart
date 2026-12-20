@@ -4,6 +4,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
+import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/fiscal_year_models.dart';
 import 'package:sitepulse_domain/domain/models/management_term_models.dart';
@@ -20,6 +21,7 @@ import '../app_fullscreen_page.dart';
 import '../sp_dialog_pages.dart';
 import '../step_up_prompt.dart';
 import 'assembly_budget_section.dart';
+import 'fiscal_year_documents.dart';
 import 'statement_balance_card.dart';
 import 'year_close_labels.dart';
 import 'year_close_wizard.dart';
@@ -30,6 +32,8 @@ class FiscalYearPage extends StatefulWidget {
   const FiscalYearPage({
     super.key,
     this.repository,
+    this.documents,
+    this.role = UserRole.siteManager,
     this.periods,
     this.canRecordAssemblyDecision = true,
     this.security,
@@ -39,6 +43,8 @@ class FiscalYearPage extends StatefulWidget {
   });
 
   final FiscalYearRepository? repository;
+  final FiscalYearDocumentRepository? documents;
+  final UserRole role;
   final PaymentsPhase3Repository? periods;
   final bool canRecordAssemblyDecision;
   final AuthSecurityRepository? security;
@@ -49,6 +55,7 @@ class FiscalYearPage extends StatefulWidget {
   /// The "Mali yıl" action of the billing periods page.
   static Widget entryButton(
     BuildContext context, {
+    UserRole role = UserRole.siteManager,
     bool canRecordAssemblyDecision = true,
   }) => testId(
     'fiscal_year_open',
@@ -57,7 +64,9 @@ class FiscalYearPage extends StatefulWidget {
       onPressed: () => AppFullscreenPage.push<void>(
         context: context,
         builder: (_) => FiscalYearPage(
-          canRecordAssemblyDecision: canRecordAssemblyDecision,
+          role: role,
+          canRecordAssemblyDecision:
+              canRecordAssemblyDecision && role == UserRole.siteManager,
         ),
       ),
       child: const Text('Mali yıl'),
@@ -130,7 +139,10 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
       final years = await _repository.fiscalYears();
       final selected = year ?? _selected ?? years.firstOrNull?.year;
       final current = years.where((item) => item.year == selected).firstOrNull;
-      final checks = current == null || !current.isClosing
+      final checks =
+          current == null ||
+              !current.isClosing ||
+              widget.role == UserRole.auditor
           ? null
           : await _repository.yearCloseChecks(current.year);
       final snapshot = current?.snapshotVersion == null
@@ -399,7 +411,17 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
     subtitle: 'Yıl durumu ve yıl sonu kapanışı',
     maxWidth: 960,
     child: _body(context),
+    actions: [
+      if (widget.role == UserRole.siteManager && _documents != null)
+        FiscalYearSettingsPage.entryButton(context, _documents!),
+    ],
   );
+
+  FiscalYearDocumentRepository? get _documents =>
+      widget.documents ??
+      (_repository is FiscalYearDocumentRepository
+          ? _repository as FiscalYearDocumentRepository
+          : null);
 
   Widget _body(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
@@ -512,7 +534,16 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
           Text('Yedek akçe: ${formatTry(_snapshot!.reserveBalance)}'),
           Text('Toplam borç: ${formatTry(_snapshot!.totalDebt)}'),
         ],
-        if (year.isClosing) ...[
+        if (year.snapshotVersion != null && _documents != null)
+          FiscalYearDocuments(
+            key: ValueKey(year.year),
+            year: year.year,
+            canReview: year.state == 'CLOSED',
+            repository: _documents!,
+            role: widget.role,
+            onAuditChanged: () => _load(year.year),
+          ),
+        if (year.isClosing && widget.role != UserRole.auditor) ...[
           const SizedBox(height: 24),
           testId(
             'year_close_start',

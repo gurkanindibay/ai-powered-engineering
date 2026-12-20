@@ -9,8 +9,8 @@ use crate::models::{
     BlockDto, CapitalContractorDisbursement, CapitalProject, DuesLiability, DuesPeriod,
     DuesPeriodReopenRequest, DuesPeriodSnapshot, HomeownerPaymentRecord, IndependentUnit,
     JointLiabilityOwner, OccupancyHistoryItem, PaymentEntry, PaymentReceipt,
-    PendingRegistrationResponse, ReconciliationMatch, Site, UnitInviteLinkResponse, UnitMemberDto,
-    User,
+    PendingRegistrationResponse, ReconciliationMatch, Site, SiteInviteTokenRecord,
+    UnitInviteLinkResponse, UnitMemberDto, User,
 };
 
 #[derive(Default)]
@@ -45,6 +45,7 @@ pub struct DbLoadedSnapshot {
     pub pending_registrations: Vec<PendingRegistrationResponse>,
     pub unit_members: HashMap<String, Vec<UnitMemberDto>>,
     pub unit_occupancies: HashMap<String, Vec<OccupancyHistoryItem>>,
+    pub site_invite_tokens: HashMap<String, SiteInviteTokenRecord>,
     pub unit_invite_tokens: HashMap<String, UnitInviteLinkResponse>,
     pub advance_balances: Vec<(String, String, Decimal)>,
     pub held_advances: Vec<(String, String, String, Decimal)>,

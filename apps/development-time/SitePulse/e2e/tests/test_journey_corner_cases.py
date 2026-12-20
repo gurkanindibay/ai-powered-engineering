@@ -17,6 +17,7 @@ D = Decimal
 @pytest.mark.covers("SC-13-05-06")
 @pytest.mark.edge
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_moving_out_with_debt_keeps_the_debt_and_the_history(request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     manifest = JourneyManifest.create(

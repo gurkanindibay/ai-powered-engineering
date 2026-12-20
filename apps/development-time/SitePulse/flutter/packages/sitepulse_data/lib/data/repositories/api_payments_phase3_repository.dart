@@ -1,5 +1,6 @@
 import 'package:decimal/decimal.dart';
 
+import 'package:sitepulse_domain/domain/models/finance_hub_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
@@ -18,6 +19,92 @@ class ApiPaymentsPhase3Repository implements PaymentsPhase3Repository {
     PaymentsPhase3RemoteDatasource? datasource,
   }) : _datasource =
            datasource ?? PaymentsPhase3RemoteDatasource(client: client);
+
+  @override
+  Future<List<FinanceVendor>> vendors() => _datasource.vendors();
+
+  @override
+  Future<void> createVendor(
+    String name,
+    String taxId, {
+    String? iban,
+    String? email,
+    String? phone,
+  }) => _datasource.createVendor(
+    name,
+    taxId,
+    iban: iban,
+    email: email,
+    phone: phone,
+  );
+
+  @override
+  Future<void> createExpense(ExpenseDraft draft) =>
+      _datasource.createExpense(draft);
+
+  @override
+  Future<Decimal> expenseApprovalLimit() => _datasource.expenseApprovalLimit();
+
+  @override
+  Future<void> setExpenseApprovalLimit(Decimal limit) =>
+      _datasource.setExpenseApprovalLimit(limit);
+
+  @override
+  Future<List<FinanceAccount>> financeAccounts() =>
+      _datasource.financeAccounts();
+
+  @override
+  Future<List<FinanceJournalEntry>> journalEntries({
+    DateTime? from,
+    DateTime? to,
+  }) => _datasource.journalEntries(from: from, to: to);
+
+  @override
+  Future<void> createJournalEntry(JournalDraft draft) =>
+      _datasource.createJournalEntry(draft);
+
+  @override
+  Future<FinanceBudgetReport> financeBudgetReport(int year) =>
+      _datasource.financeBudgetReport(year);
+
+  @override
+  Future<FinanceReserveReport> financeReserveReport(int year) =>
+      _datasource.financeReserveReport(year);
+
+  @override
+  Future<FinanceDunningPolicy> dunningPolicy() => _datasource.dunningPolicy();
+
+  @override
+  Future<void> setDunningPolicy(FinanceDunningPolicy policy) =>
+      _datasource.setDunningPolicy(policy);
+
+  @override
+  Future<List<FinanceDunningAction>> dunningActions() =>
+      _datasource.dunningActions();
+
+  @override
+  Future<List<int>> noticeLetterPdf(String dueId) =>
+      _datasource.noticeLetterPdf(dueId);
+
+  @override
+  Future<FinanceRetentionReview> retentionReview() =>
+      _datasource.retentionReview();
+
+  @override
+  Future<void> setRetentionMonths(String category, int months) =>
+      _datasource.setRetentionMonths(category, months);
+
+  @override
+  Future<FinanceRetentionReview> purgeRetention() =>
+      _datasource.purgeRetention();
+
+  @override
+  Future<void> requestAdjustment(
+    String dueId,
+    AdjustmentKind kind,
+    String reason, {
+    Decimal? amount,
+  }) => _datasource.requestAdjustment(dueId, kind, reason, amount: amount);
 
   @override
   Future<List<PeriodSnapshot>> billingPeriodSnapshots(String periodId) =>

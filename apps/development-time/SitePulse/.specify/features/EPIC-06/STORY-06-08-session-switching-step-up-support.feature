@@ -19,7 +19,7 @@ Feature: Multi-site and multi-profile switching, step-up auth, refresh cookies, 
 
   @SC-06-08-03 @layer:flutter @linked @edge @role_manager
   Scenario: A failed audit load is an error state, an empty result is an empty list
-    Given a site manager with audit read permission opens the Security and audit screen
+    Given a site manager with audit read permission opens the "Denetim kayıtları" screen
     When the audit events request is refused, then a later request returns no events
     Then the refusal shows a retryable error without the empty text or paging
     And the empty result shows an empty list without an error or paging

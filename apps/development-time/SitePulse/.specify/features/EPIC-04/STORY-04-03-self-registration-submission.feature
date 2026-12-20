@@ -9,3 +9,31 @@ Feature: Resident public self-registration submission API
     And submits the form
     Then return 201 Created with status "PENDING"
     And assign a unique requestId
+
+  @SC-04-03-02 @layer:gui @linked @core
+  Scenario: Unauthenticated resident opens public site invitation link and submits registration
+    Given an unauthenticated visitor opens "/join/begonya-sitesi?token=SP-INV-XXXX"
+    When the visitor chooses an occupancy role, enters unit and contact details, and submits
+    Then the registration is sent to the public submission endpoint without prior login
+    And a pending approval confirmation screen with the request id is shown
+
+  @SC-04-03-03 @layer:gui @linked @edge
+  Scenario: Invalid or expired invite token displays an unusable link state
+    Given a visitor opens a site or unit invitation link whose token is invalid or expired
+    When the registration request is rejected for an invalid or expired token
+    Then an invalid-link guidance card is shown instead of a generic error
+    And the visitor can return to login or retry with another token
+
+  @SC-04-03-04 @layer:gui @linked @edge
+  Scenario: Self-registration form blocks invalid applicant or unit inputs client-side
+    Given a visitor opens the public self-registration form
+    When required fields, unit number, email, or phone fail validation
+    Then field-level validation errors are displayed
+    And no registration request is dispatched
+
+  @SC-04-03-05 @layer:gui @linked @core
+  Scenario: Unauthenticated co-resident opens public unit invitation link and registers
+    Given an unauthenticated visitor opens "/join/begonya-sitesi/units/d-14?token=SP-HANE-XXXX"
+    When the co-resident selects a household relationship, enters contact details, and submits
+    Then the registration is sent to the unit-resident registration endpoint without prior login
+    And the unit-scoped registration confirmation and temporary password are shown

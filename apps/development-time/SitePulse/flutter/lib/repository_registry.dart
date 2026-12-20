@@ -6,12 +6,14 @@ import 'package:sitepulse_domain/domain/repositories/accrual_settings_repository
 import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/capital_projects_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/fiscal_year_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/finance_operations_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/management_term_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase2_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/professional_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/public_registration_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/reconciliation_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/statement_balance_repository.dart';
@@ -26,6 +28,7 @@ class RepositoryRegistry {
   static PersonDirectoryGateway Function()? _personDirectory;
   static PaymentsPhase2Repository Function()? _paymentsPhase2;
   static PaymentsPhase3Repository Function()? _paymentsPhase3;
+  static FinanceOperationsRepository Function()? _financeOperations;
   static PaymentsRepository Function()? _payments;
   static AuthSecurityRepository Function()? _authSecurity;
   static CapitalProjectsRepository Function()? _capitalProjects;
@@ -36,6 +39,7 @@ class RepositoryRegistry {
   static ManagementTermRepository Function()? _managementTerms;
   static AccountantRepository Function()? _accountant;
   static ProfessionalRepository Function()? _professionals;
+  static PublicRegistrationRepository Function()? _publicRegistration;
   static AccrualSettingsRepository Function()? _accrualSettings;
   static AccrualCorrectionRepository Function()? _accrualCorrections;
   static Future<void> Function()? _sessionRefresh;
@@ -45,6 +49,7 @@ class RepositoryRegistry {
     required PersonDirectoryGateway Function() personDirectory,
     required PaymentsPhase2Repository Function() paymentsPhase2,
     required PaymentsPhase3Repository Function() paymentsPhase3,
+    FinanceOperationsRepository Function()? financeOperations,
     required PaymentsRepository Function() payments,
     required AuthSecurityRepository Function() authSecurity,
     required CapitalProjectsRepository Function() capitalProjects,
@@ -55,6 +60,7 @@ class RepositoryRegistry {
     ManagementTermRepository Function()? managementTerms,
     AccountantRepository Function()? accountant,
     ProfessionalRepository Function()? professionals,
+    PublicRegistrationRepository Function()? publicRegistration,
     AccrualSettingsRepository Function()? accrualSettings,
     AccrualCorrectionRepository Function()? accrualCorrections,
   }) {
@@ -62,6 +68,7 @@ class RepositoryRegistry {
     _personDirectory = personDirectory;
     _paymentsPhase2 = paymentsPhase2;
     _paymentsPhase3 = paymentsPhase3;
+    _financeOperations = financeOperations;
     _payments = payments;
     _authSecurity = authSecurity;
     _capitalProjects = capitalProjects;
@@ -72,6 +79,7 @@ class RepositoryRegistry {
     _managementTerms = managementTerms;
     _accountant = accountant;
     _professionals = professionals;
+    _publicRegistration = publicRegistration;
     _accrualSettings = accrualSettings;
     _accrualCorrections = accrualCorrections;
   }
@@ -82,6 +90,7 @@ class RepositoryRegistry {
     _personDirectory = null;
     _paymentsPhase2 = null;
     _paymentsPhase3 = null;
+    _financeOperations = null;
     _payments = null;
     _authSecurity = null;
     _capitalProjects = null;
@@ -92,6 +101,7 @@ class RepositoryRegistry {
     _managementTerms = null;
     _accountant = null;
     _professionals = null;
+    _publicRegistration = null;
     _accrualSettings = null;
     _accrualCorrections = null;
     _sessionRefresh = null;
@@ -110,6 +120,9 @@ class RepositoryRegistry {
 
   static PaymentsPhase2Repository paymentsPhase2() =>
       _require(_paymentsPhase2, 'PaymentsPhase2Repository')();
+
+  static FinanceOperationsRepository financeOperations() =>
+      _require(_financeOperations, 'FinanceOperationsRepository')();
 
   static PaymentsPhase3Repository paymentsPhase3() =>
       _require(_paymentsPhase3, 'PaymentsPhase3Repository')();
@@ -134,6 +147,9 @@ class RepositoryRegistry {
 
   static ProfessionalRepository professionals() =>
       _require(_professionals, 'ProfessionalRepository')();
+
+  static PublicRegistrationRepository publicRegistration() =>
+      _require(_publicRegistration, 'PublicRegistrationRepository')();
 
   static FiscalYearRepository fiscalYears() =>
       _require(_fiscalYears, 'FiscalYearRepository')();

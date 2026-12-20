@@ -7,3 +7,16 @@ Feature: Heating costs split by meter readings and area
     Given a heating period with meter readings and areas
     When the period is approved
     Then the shares add up to the total and the occupant is billed
+
+  @SC-11-11-02 @layer:ui @linked
+  Scenario: Manager records a fractional meter reading
+    Given a manager opens a draft heating period
+    When the manager saves a reading for a unit
+    Then the full fractional reading is saved against the selected period and unit
+
+  # Pending: the browser suite needs a draft heating period with meter shares.
+  @SC-11-11-03 @layer:ui @pending
+  Scenario: Browser users approve a period and view posted shares
+    Given a draft heating period has readings and calculated shares
+    When a finance manager approves the period
+    Then the period is approved and its shares remain visible

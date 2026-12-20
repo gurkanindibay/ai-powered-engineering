@@ -19,3 +19,15 @@ Feature: Vendors, invoices, ledger and yearly account report
     Given a running backend
     When the finance desk API check runs
     Then the ledger, dunning, analytics, four-eyes and isolation checks pass
+
+  @SC-11-07-04 @layer:flutter @linked
+  Scenario: Record an expense invoice and configure its approval limit
+    Given a manager is using the Finance Hub
+    When the manager adds a vendor, records an invoice and updates the approval limit
+    Then the invoice and approval policy are submitted with exact decimal amounts
+
+  @SC-11-07-05 @layer:flutter @linked
+  Scenario: Post a journal entry and review budget and reserve reports
+    Given a manager opens the ledger
+    When the manager balances a new journal entry and opens the annual reports
+    Then the entry is listed and the budget and reserve data is displayed

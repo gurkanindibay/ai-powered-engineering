@@ -21,6 +21,7 @@ E2E = Path(__file__).resolve().parents[1]
 
 @pytest.mark.covers("SC-13-13-01")
 @pytest.mark.core
+@pytest.mark.layer("api")
 def test_onboard_two_sites_and_create_88_units_from_zero(request, api: Api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     manifest = JourneyManifest.create(

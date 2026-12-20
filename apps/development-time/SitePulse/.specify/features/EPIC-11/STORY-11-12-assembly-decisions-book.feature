@@ -160,19 +160,32 @@ Feature: Meetings, quorum, votes and decisions book
     When a manager views the management dashboard or terms
     Then a temporary transition notice shows the date the outgoing manager access ends
 
-  @SC-11-12-25 @layer:gui @linked @core @role_manager
+  @SC-11-12-25 @layer:ui @linked
+  Scenario: Manager casts a vote for an attendee
+    Given a manager opens a meeting held with quorum
+    When the manager records an attendee’s vote against an agenda item
+    Then the vote is saved for that attendee and item
+
+  # Pending: the browser suite needs a meeting with quorum and submitted votes.
+  @SC-11-12-26 @layer:ui @pending
+  Scenario: Browser users close an agenda item and read its decision in the decisions book
+    Given a meeting has quorum and its agenda item has votes
+    When the manager closes the vote with a decision text
+    Then the numbered decision appears in the decisions book
+
+  @SC-11-12-27 @layer:gui @linked @core @role_manager
   Scenario: Manager sets the term length and the assembly schedule and elects an auditor on the management terms page
     Given a recorded assembly decision and a site user who is eligible for election
     When the manager sets a two-year term, plans the assembly month with the plan article and records the election of an auditor
     Then the site stores the term length and schedule and the auditor term starts on the decision date
 
-  @SC-11-12-26 @layer:gui @linked @core @role_manager
+  @SC-11-12-28 @layer:gui @linked @core @role_manager
   Scenario: Manager elects a successor with a seven-day handover overlap on the management terms page
     Given a recorded assembly decision and an eligible successor
     When the manager records the election of the successor with a seven-day handover overlap
     Then the successor holds an open manager term and the outgoing managers' terms end after the overlap
 
-  @SC-11-12-27 @layer:gui @linked @core @role_manager
+  @SC-11-12-29 @layer:gui @linked @core @role_manager
   Scenario: The incoming manager completes the handover and ends the overlap early
     Given an election with a handover overlap where the incoming manager has re-entered the password
     When the incoming manager completes the handover on the management terms page

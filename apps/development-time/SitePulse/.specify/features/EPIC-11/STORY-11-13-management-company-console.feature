@@ -7,3 +7,16 @@ Feature: Portfolio summary and fee invoices
     Given a management company with sites
     When fee invoices are generated for a period
     Then each period is invoiced once and only members see the portfolio
+
+  @SC-11-13-02 @layer:ui @linked
+  Scenario: Administrator issues fees from a company portfolio
+    Given a platform administrator opens a management company
+    When the administrator issues fee invoices for a month
+    Then the request identifies the selected company and billing month
+
+  # Pending: the browser suite needs an assigned company member and portfolio.
+  @SC-11-13-03 @layer:ui @pending
+  Scenario: Browser users open a portfolio as a company member
+    Given a site manager is a member of a management company
+    When the manager opens the portfolio using the company number
+    Then the portfolio shows that company’s sites and open receivables

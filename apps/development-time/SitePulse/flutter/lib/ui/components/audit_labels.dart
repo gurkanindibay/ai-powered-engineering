@@ -3,59 +3,73 @@ import 'dart:convert';
 import 'package:intl/intl.dart';
 import 'package:sitepulse_domain/domain/models/audit_event.dart';
 
-/// Every user-facing string of the audit list lives in this file so the page
-/// can be translated in one pass. The Turkish wording, the relative-time
-/// suffixes and the locale-aware date format are tracked in #1285.
+/// Every user-facing string of the audit screens lives in this file (Turkish,
+/// inline like the neighbouring screens; identifiers and server codes stay English).
 
 /// Readable labels for the event-catalog actions (architecture report 6.5) and
 /// the access events the page already knows. Keys are the stable server codes.
 const Map<String, String> auditActionLabels = {
-  'AUTH_LOGIN_SUCCEEDED': 'Signed in',
-  'AUTH_LOGIN_FAILED': 'Sign-in failed',
-  'AUTH_SESSION_REVOKED': 'Session ended',
-  'AUTH_PASSWORD_CHANGED': 'Password changed',
-  'AUTH_PASSWORD_RESET_BY_ADMIN': 'Password reset by administrator',
-  'AUTHZ_DENIED': 'Access denied',
-  'REGISTRATION_APPROVED': 'Registration approved',
-  'REGISTRATION_REJECTED': 'Registration rejected',
-  'ROLE_GRANTED': 'Role granted',
-  'ROLE_REVOKED': 'Role revoked',
-  'HOUSEHOLD_MEMBER_ADDED': 'Household member added',
-  'HOUSEHOLD_MEMBER_REMOVED': 'Household member removed',
-  'UNIT_OWNERSHIP_TRANSFERRED': 'Unit ownership transferred',
-  'UNIT_MOVE_IN': 'Move-in recorded',
-  'UNIT_MOVE_OUT': 'Move-out recorded',
-  'PAYMENT_RECORDED_MANUAL': 'Payment recorded manually',
-  'PAYMENT_RECORDED': 'Payment recorded',
-  'PAYMENT_CREATED': 'Payment created',
-  'PAYMENT_REVERSED': 'Payment reversed',
-  'LEDGER_TRANSFER': 'Ledger transfer',
-  'RECONCILIATION_CONFIRMED': 'Bank match confirmed',
-  'BANK_ACCOUNT_CHANGED': 'Bank account changed',
-  'BANK_INTEGRATION_CONFIGURED': 'Bank integration configured',
-  'SITE_CREATED': 'Site created',
-  'SITE_SUSPENDED': 'Site suspended',
-  'SUBSCRIPTION_CHANGED': 'Subscription changed',
-  'SUPPORT_GRANT_CREATED': 'Support access granted',
-  'SUPPORT_GRANT_USED': 'Support access used',
-  'SUPPORT_GRANT_REVOKED': 'Support access revoked',
-  'AUDIT_LOG_READ': 'Audit log viewed',
-  'AUDIT_LOG_EXPORTED': 'Audit log exported',
+  'AUTH_LOGIN_SUCCEEDED': 'Giriş yapıldı',
+  'AUTH_LOGIN_FAILED': 'Giriş başarısız',
+  'AUTH_SESSION_REVOKED': 'Oturum sonlandırıldı',
+  'AUTH_PASSWORD_CHANGED': 'Şifre değiştirildi',
+  'AUTH_PASSWORD_RESET_BY_ADMIN': 'Şifre yönetici tarafından sıfırlandı',
+  'AUTHZ_DENIED': 'Erişim reddedildi',
+  'REGISTRATION_APPROVED': 'Kayıt onaylandı',
+  'REGISTRATION_REJECTED': 'Kayıt reddedildi',
+  'ROLE_GRANTED': 'Rol verildi',
+  'ROLE_REVOKED': 'Rol alındı',
+  'HOUSEHOLD_MEMBER_ADDED': 'Hane üyesi eklendi',
+  'HOUSEHOLD_MEMBER_REMOVED': 'Hane üyesi çıkarıldı',
+  'UNIT_OWNERSHIP_TRANSFERRED': 'Birim mülkiyeti devredildi',
+  'UNIT_MOVE_IN': 'Taşınma kaydedildi',
+  'UNIT_MOVE_OUT': 'Taşınma çıkışı kaydedildi',
+  'PAYMENT_RECORDED_MANUAL': 'Ödeme elle kaydedildi',
+  'PAYMENT_RECORDED': 'Ödeme kaydedildi',
+  'PAYMENT_CREATED': 'Ödeme oluşturuldu',
+  'PAYMENT_REVERSED': 'Ödeme geri alındı',
+  'LEDGER_TRANSFER': 'Defter transferi',
+  'RECONCILIATION_CONFIRMED': 'Banka eşleşmesi onaylandı',
+  'BANK_ACCOUNT_CHANGED': 'Banka hesabı değiştirildi',
+  'BANK_INTEGRATION_CONFIGURED': 'Banka entegrasyonu yapılandırıldı',
+  'SITE_CREATED': 'Site oluşturuldu',
+  'SITE_SUSPENDED': 'Site askıya alındı',
+  'SUBSCRIPTION_CHANGED': 'Abonelik değiştirildi',
+  'SUPPORT_GRANT_CREATED': 'Destek erişimi verildi',
+  'SUPPORT_GRANT_USED': 'Destek erişimi kullanıldı',
+  'SUPPORT_GRANT_REVOKED': 'Destek erişimi iptal edildi',
+  'AUDIT_LOG_READ': 'Denetim kaydı görüntülendi',
+  'AUDIT_LOG_EXPORTED': 'Denetim kaydı dışa aktarıldı',
 };
 
 /// Past-tense wording for the `table.OPERATION` secondary actions.
 const Map<String, String> auditOperationLabels = {
-  'INSERT': 'created',
-  'CREATE': 'created',
-  'UPDATE': 'updated',
-  'DELETE': 'deleted',
+  'INSERT': 'oluşturuldu',
+  'CREATE': 'oluşturuldu',
+  'UPDATE': 'güncellendi',
+  'DELETE': 'silindi',
 };
 
-const String auditActorSystem = 'System';
-const String auditActorUnknown = 'Unknown user';
-const String auditTimeUnknown = 'Time unknown';
-const String auditResourceNone = 'No resource';
-const String auditOutcomePrefix = 'Outcome';
+const String auditActorSystem = 'Sistem';
+const String auditActorUnknown = 'Bilinmeyen kullanıcı';
+const String auditTimeUnknown = 'Zaman bilinmiyor';
+const String auditResourceNone = 'Kaynak yok';
+const String auditOutcomePrefix = 'Sonuç';
+
+/// Turkish names for the audited tables; unmapped tables get a neutral word.
+const Map<String, String> auditTableLabels = {
+  'payment_entries': 'Ödeme kaydı',
+  'units': 'Birim',
+  'blocks': 'Blok',
+  'sites': 'Site',
+  'users': 'Kullanıcı',
+  'bank_accounts': 'Banka hesabı',
+};
+
+const String auditTableFallback = 'Kayıt';
+
+String _tableLabel(String table) =>
+    auditTableLabels[table.trim().toLowerCase()] ?? auditTableFallback;
 
 String _sentence(String words) {
   final cleaned = words
@@ -70,17 +84,17 @@ String _sentence(String words) {
 /// Human label for an action code; unknown codes get a readable fallback.
 String auditActionLabel(String action) {
   final code = action.trim();
-  if (code.isEmpty) return 'Unknown action';
+  if (code.isEmpty) return 'Bilinmeyen işlem';
   final known = auditActionLabels[code.toUpperCase()];
   if (known != null) return known;
   final dot = code.indexOf('.');
   if (dot > 0 && dot < code.length - 1) {
-    final table = _sentence(code.substring(0, dot));
+    final table = _tableLabel(code.substring(0, dot));
     final op = code.substring(dot + 1).toUpperCase();
-    final verb = auditOperationLabels[op] ?? _sentence(op).toLowerCase();
-    return '$table $verb';
+    final verb = auditOperationLabels[op];
+    if (verb != null) return '$table $verb';
   }
-  return _sentence(code);
+  return 'Bilinmeyen işlem';
 }
 
 /// Readable relative time for recent events, absolute date and time otherwise.
@@ -88,10 +102,10 @@ String auditTimeLabel(DateTime? at, {DateTime? now}) {
   if (at == null) return auditTimeUnknown;
   final reference = (now ?? DateTime.now()).toUtc();
   final diff = reference.difference(at.toUtc());
-  if (diff.isNegative || diff < const Duration(minutes: 1)) return 'Just now';
-  if (diff < const Duration(hours: 1)) return '${diff.inMinutes} min ago';
-  if (diff < const Duration(hours: 24)) return '${diff.inHours} h ago';
-  return DateFormat('d MMM yyyy, HH:mm').format(at.toLocal());
+  if (diff.isNegative || diff < const Duration(minutes: 1)) return 'Az önce';
+  if (diff < const Duration(hours: 1)) return '${diff.inMinutes} dk önce';
+  if (diff < const Duration(hours: 24)) return '${diff.inHours} sa önce';
+  return DateFormat('dd.MM.yyyy HH:mm').format(at.toLocal());
 }
 
 /// Server-resolved actor name; never a raw id or email.
@@ -105,38 +119,39 @@ String auditActorLabel(AuditEvent event) {
 /// Resource type in words plus the resource id when the server sent one.
 String auditResourceLabel(AuditEvent event) {
   if (event.resourceType.isEmpty) return auditResourceNone;
-  final type = _sentence(event.resourceType);
+  final type = _tableLabel(event.resourceType);
   final id = event.resourceId;
   return id == null ? type : '$type #$id';
 }
 
 /// Outcome wording; unknown server values keep their raw text.
 String auditOutcomeLabel(AuditEvent event) => switch (event.outcome) {
-  AuditOutcome.success => 'Succeeded',
-  AuditOutcome.denied => 'Denied',
-  AuditOutcome.failure => 'Failed',
-  AuditOutcome.unknown => event.rawOutcome ?? 'Unknown',
+  AuditOutcome.success => 'Başarılı',
+  AuditOutcome.denied => 'Reddedildi',
+  AuditOutcome.failure => 'Başarısız',
+  AuditOutcome.unknown => event.rawOutcome ?? 'Bilinmiyor',
 };
 
-const String auditSupportGrantBadge = 'Support access';
-const String auditDetailTitle = 'Event details';
-const String auditDetailChangesHeading = 'Changes';
-const String auditDetailNoChanges = 'No field changes recorded for this event.';
-const String auditDetailBefore = 'Before';
-const String auditDetailAfter = 'After';
-const String auditDetailEmptyValue = 'empty';
-const String auditDetailRoleLabel = 'Role';
-const String auditDetailSupportGrantLabel = 'Support grant';
-const String auditDetailRequestIdLabel = 'Request ID';
-const String auditDetailRequestIdNone = 'Not recorded';
-const String auditDetailCopyRequestId = 'Copy request ID';
-const String auditDetailRequestIdCopied = 'Request ID copied';
+const String auditSupportGrantBadge = 'Destek erişimi';
+const String auditDetailTitle = 'Olay ayrıntıları';
+const String auditDetailChangesHeading = 'Değişiklikler';
+const String auditDetailNoChanges =
+    'Bu olay için alan değişikliği kaydedilmedi.';
+const String auditDetailBefore = 'Önce';
+const String auditDetailAfter = 'Sonra';
+const String auditDetailEmptyValue = 'boş';
+const String auditDetailRoleLabel = 'Rol';
+const String auditDetailSupportGrantLabel = 'Destek yetkisi';
+const String auditDetailRequestIdLabel = 'İstek kimliği';
+const String auditDetailRequestIdNone = 'Kaydedilmedi';
+const String auditDetailCopyRequestId = 'İstek kimliğini kopyala';
+const String auditDetailRequestIdCopied = 'İstek kimliği kopyalandı';
 const String auditDetailCopyFailed =
-    'Could not copy. Please select and copy the text manually.';
-const String auditDetailTimeLabel = 'Time';
-const String auditDetailActorLabel = 'Actor';
-const String auditDetailResourceLabel = 'Resource';
-const String auditDetailOutcomeLabel = 'Outcome';
+    'Kopyalanamadı. Metni seçip elle kopyalayın.';
+const String auditDetailTimeLabel = 'Zaman';
+const String auditDetailActorLabel = 'Kullanıcı';
+const String auditDetailResourceLabel = 'Kaynak';
+const String auditDetailOutcomeLabel = 'Sonuç';
 
 /// One field-level change. [hasBefore] is false when the server only sent a
 /// single value, so the sheet shows it as the new value without a "before".
