@@ -2,6 +2,8 @@
 
 **Status:** Active, single source of truth for SitePulse testing · **Last assessed:** 2026-11-24 at `2f16868` · **Owner:** SitePulse maintainers
 
+SC-04-07-02 checks that an invalid relationship leaves the invitation usable and that PostgreSQL stores the applicant’s selected household relationship.
+
 Harness stack tests cover fetching the current master revision for service restarts and rejecting modified runtime checkouts.
 
 Period collection controller and overview mapper tests cover paid and partially paid units, decimal totals, and paid counts.

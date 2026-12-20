@@ -98,6 +98,7 @@ pub async fn accept_unit_invite(
     pool: &Pool,
     digest: &str,
     user: &User,
+    selected: Option<HouseholdRelationship>,
 ) -> Result<AcceptedUnitInvite, AuthInviteDbError> {
     let mut client = pool
         .get()
@@ -199,7 +200,8 @@ pub async fn accept_unit_invite(
             &user.full_name,
             &user.email,
             &user.phone,
-            &HouseholdRelationship::from_input(relationship.as_deref().unwrap_or(""))
+            &selected
+                .or_else(|| relationship.as_deref().and_then(HouseholdRelationship::from_input))
                 .unwrap_or(HouseholdRelationship::Other)
                 .as_str(),
         ],

@@ -141,10 +141,18 @@ def test_adding_a_resident_to_an_occupied_unit_warns_and_saves_nothing(login_as,
 def test_co_resident_joins_through_a_unit_invite(login_page, page, api, actors, stack):
     owner = api.login(**actors["homeowner"])
     link = api.call("GET", f"/api/v1/home-residents/invite-link/{owner.user['unit_id']}?site_id=1", owner.token)
+    with pytest.raises(ApiError, match="-> (400|422)"):
+        api.call("POST", "/api/v1/home-residents/register", body={
+            "token": link["token"], "full_name": "Zeynep Kaya", "email": "zeynep.kaya@e2e.test",
+            "relationship": "UNKNOWN"})
     joined = api.call("POST", "/api/v1/home-residents/register", body={
         "token": link["token"], "full_name": "Zeynep Kaya", "email": "zeynep.kaya@e2e.test",
         "phone": "+90 542 333 44 55", "relationship": "SPOUSE"})
     zeynep = api.login("zeynep.kaya@e2e.test", joined["temporary_password"])
+    assert stack.sql(
+        "SELECT relationship FROM occupancy_members "
+        f"WHERE resident_user_id = {int(joined['resident_id'])};"
+    ) == "SPOUSE"
     assert zeynep.user["role"] == "HOME_RESIDENT"
     assert zeynep.user["unit_id"] == owner.user["unit_id"]
     # A temporary password must be changed before other authenticated operations.

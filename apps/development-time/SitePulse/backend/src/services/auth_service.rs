@@ -409,7 +409,7 @@ impl AuthService {
                 created_at: Utc::now(),
                 person_id: None,
             };
-            let (user, _) = self.register_invited_db(draft, token).await?;
+            let (user, _) = self.register_invited_db(draft, token, None).await?;
             return self.auth_response(&user).await;
         }
         let existing = {
@@ -567,7 +567,7 @@ impl AuthService {
                 created_at: Utc::now(),
                 person_id: None,
             };
-            let (user, _) = self.register_invited_db(draft, token).await?;
+            let (user, _) = self.register_invited_db(draft, token, None).await?;
             return self.auth_response(&user).await;
         }
         let scope = self.consume_invite_token(token.trim()).await?;
@@ -691,24 +691,26 @@ impl AuthService {
         &self,
         mut user: User,
         raw_token: &str,
+        selected: Option<crate::domain::household_relationship::HouseholdRelationship>,
     ) -> IdentityResult<(User, String)> {
         let pool = self.state.db_pool().ok_or_else(|| {
             IdentityError::Unavailable("Identity storage unavailable".to_string())
         })?;
         let digest = auth::token_digest(raw_token.trim());
-        let accepted = crate::db::auth_repository::accept_unit_invite(pool, &digest, &user)
-            .await
-            .map_err(|err| match err {
-                crate::db::auth_repository::AuthInviteDbError::Invalid(msg) => {
-                    IdentityError::Invalid(msg)
-                }
-                crate::db::auth_repository::AuthInviteDbError::Conflict(msg) => {
-                    IdentityError::Conflict(msg)
-                }
-                crate::db::auth_repository::AuthInviteDbError::Unavailable(msg) => {
-                    IdentityError::Unavailable(msg)
-                }
-            })?;
+        let accepted =
+            crate::db::auth_repository::accept_unit_invite(pool, &digest, &user, selected)
+                .await
+                .map_err(|err| match err {
+                    crate::db::auth_repository::AuthInviteDbError::Invalid(msg) => {
+                        IdentityError::Invalid(msg)
+                    }
+                    crate::db::auth_repository::AuthInviteDbError::Conflict(msg) => {
+                        IdentityError::Conflict(msg)
+                    }
+                    crate::db::auth_repository::AuthInviteDbError::Unavailable(msg) => {
+                        IdentityError::Unavailable(msg)
+                    }
+                })?;
         user.id = accepted.user_id.to_string();
         user.site_id = accepted.site_id.to_string();
         user.person_id = Some(accepted.person_id);
