@@ -19,3 +19,9 @@ Feature: Vendors, invoices, ledger and yearly account report
     Given a running backend
     When the finance desk API check runs
     Then the ledger, dunning, analytics, four-eyes and isolation checks pass
+
+  @SC-11-07-04 @layer:gui @linked @core @role_manager
+  Scenario: In the browser, the manager pays the open amount of an approved invoice
+    Given an expense invoice recorded by the manager and approved by a second manager
+    When the manager presses pay on the finance desk
+    Then the invoice shows as paid, one payment of the full total is stored and the trial balance stays balanced
