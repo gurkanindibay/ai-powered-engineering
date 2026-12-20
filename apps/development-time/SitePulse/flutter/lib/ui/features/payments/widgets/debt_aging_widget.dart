@@ -1,6 +1,6 @@
 part of '../views/payment_tracking_page.dart';
 
-class DebtAgingWidget extends StatelessWidget {
+class DebtAgingWidget extends StatefulWidget {
   final DashboardController controller;
   final bool isEmbedded;
 
@@ -15,8 +15,19 @@ class DebtAgingWidget extends StatelessWidget {
     this.repository,
   });
 
+  @override
+  State<DebtAgingWidget> createState() => _DebtAgingWidgetState();
+}
+
+class _DebtAgingWidgetState extends State<DebtAgingWidget> {
+  /// True while the batch reminder loop runs; blocks a second batch send.
+  bool _batchSending = false;
+
+  DashboardController get controller => widget.controller;
+  bool get isEmbedded => widget.isEmbedded;
+
   PaymentsPhase3Repository get _repo =>
-      repository ?? RepositoryRegistry.paymentsPhase3();
+      widget.repository ?? RepositoryRegistry.paymentsPhase3();
 
   @override
   Widget build(BuildContext context) {
@@ -332,12 +343,20 @@ class DebtAgingWidget extends StatelessWidget {
                     'btn_remind_batch',
                     TextButton.icon(
                       key: const Key('btn_remind_batch'),
-                      onPressed: () =>
-                          _sendBatchPaymentReminder(context, report),
-                      icon: const Icon(Icons.send_outlined, size: 14),
-                      label: const Text(
-                        'Toplu Hatırlat',
-                        style: TextStyle(fontSize: 12),
+                      onPressed: _batchSending
+                          ? null
+                          : () => _sendBatchPaymentReminder(context, report),
+                      icon: _batchSending
+                          ? const SizedBox(
+                              key: Key('remind_batch_progress'),
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.send_outlined, size: 14),
+                      label: Text(
+                        _batchSending ? 'Gönderiliyor...' : 'Toplu Hatırlat',
+                        style: const TextStyle(fontSize: 12),
                       ),
                     ),
                   ),
@@ -435,27 +454,32 @@ class DebtAgingWidget extends StatelessWidget {
       confirmLabel: 'Tümüne Gönder',
       confirmKey: 'btn_confirm_remind_batch',
     );
-    if (!confirmed || !context.mounted) return;
+    if (!confirmed || !context.mounted || _batchSending) return;
     final messenger = ScaffoldMessenger.of(context);
+    setState(() => _batchSending = true);
     var sent = 0;
     var notSent = 0;
     var failed = 0;
     Object? firstError;
-    for (final bracket in report.brackets) {
-      try {
-        final status = await _repo.sendCollectionReminder(
-          bracket.unitId,
-          debtorType: bracket.debtorType,
-        );
-        if (status == 'SENT') {
-          sent++;
-        } else {
-          notSent++;
+    try {
+      for (final bracket in report.brackets) {
+        try {
+          final status = await _repo.sendCollectionReminder(
+            bracket.unitId,
+            debtorType: bracket.debtorType,
+          );
+          if (status == 'SENT') {
+            sent++;
+          } else {
+            notSent++;
+          }
+        } catch (error) {
+          failed++;
+          firstError ??= error;
         }
-      } catch (error) {
-        failed++;
-        firstError ??= error;
       }
+    } finally {
+      if (mounted) setState(() => _batchSending = false);
     }
     if (failed == report.brackets.length && firstError != null) {
       SpToast.showOn(

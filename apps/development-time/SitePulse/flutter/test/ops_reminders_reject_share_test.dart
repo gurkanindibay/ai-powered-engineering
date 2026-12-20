@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:decimal/decimal.dart';
@@ -35,6 +36,9 @@ class _AgingController extends DashboardController {
 class _ReminderRepository implements PaymentsPhase3Repository {
   final List<({String unitId, String debtorType})> sent = [];
   final Set<String> failingUnits = {};
+
+  /// When set, every reminder waits for this completer before returning.
+  Completer<void>? gate;
   String status = 'SENT';
 
   @override
@@ -43,6 +47,7 @@ class _ReminderRepository implements PaymentsPhase3Repository {
     required String debtorType,
   }) async {
     sent.add((unitId: unitId, debtorType: debtorType));
+    if (gate != null) await gate!.future;
     if (failingUnits.contains(unitId)) throw Exception('boom');
     return status;
   }
@@ -192,6 +197,40 @@ void main() {
     });
 
     // covers: SC-02-04-11
+    testWidgets('a second batch tap while sending sends no extra requests', (
+      tester,
+    ) async {
+      final repository = _ReminderRepository()..gate = Completer<void>();
+      await _pumpAging(tester, repository);
+
+      await tester.tap(find.byKey(const Key('btn_remind_batch')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('btn_confirm_remind_batch')));
+      await tester.pump();
+      await tester.pump();
+
+      expect(repository.sent, hasLength(1));
+      expect(find.byKey(const Key('remind_batch_progress')), findsOneWidget);
+      final button = tester.widget<TextButton>(
+        find.byKey(const Key('btn_remind_batch')),
+      );
+      expect(button.onPressed, isNull);
+
+      await tester.tap(
+        find.byKey(const Key('btn_remind_batch')),
+        warnIfMissed: false,
+      );
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Toplu Ödeme Hatırlatması'), findsNothing);
+
+      repository.gate!.complete();
+      await tester.pumpAndSettle();
+
+      expect(repository.sent, hasLength(2));
+      expect(find.byKey(const Key('remind_batch_progress')), findsNothing);
+    });
+
+    // covers: SC-02-04-11
     testWidgets('batch reminder reports partial failures', (tester) async {
       final repository = _ReminderRepository()..failingUnits.add('u2');
       await _pumpAging(tester, repository);
@@ -239,6 +278,42 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(result, 'Daire bu siteye ait değil');
+    });
+
+    // covers: SC-04-06-02
+    testWidgets('the reason limit counts runes like the backend', (
+      tester,
+    ) async {
+      String? result;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async => result = await showSpPage<String>(
+                context: context,
+                builder: (_) => const RegistrationRejectReasonPage(
+                  requestId: 'r1',
+                  applicantName: 'Ayşe Kaya',
+                ),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      // Family emoji: one grapheme cluster, 7 Unicode scalar values.
+      const family = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}';
+      await tester.enterText(
+        find.byKey(const Key('reject_reason_input_r1')),
+        family * 100,
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('reject_reason_confirm_r1')));
+      await tester.pumpAndSettle();
+
+      expect(result!.runes.length, kRegistrationRejectReasonMaxLength);
     });
 
     // covers: SC-04-06-02

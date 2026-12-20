@@ -348,11 +348,14 @@ class ResidentsController extends ChangeNotifier {
     }
   }
 
-  Future<void> rejectRegistration(String requestId, {String? reason}) async {
+  /// Rejects a registration request. Returns a user-readable message when the
+  /// server refused the request (for example a 400 validation error), or null
+  /// when the request was rejected or failed without a user-facing reason.
+  Future<String?> rejectRegistration(String requestId, {String? reason}) async {
     if (!isTestModeProvider()) {
       try {
         if (!await _repository.rejectRegistration(requestId, reason: reason)) {
-          return;
+          return null;
         }
       } catch (error) {
         AppLogger.warn(
@@ -360,13 +363,14 @@ class ResidentsController extends ChangeNotifier {
           tag: 'ResidentsController',
           error: error,
         );
-        return;
+        return AppStrings.userErrorMessage(error);
       }
     }
     pendingRegistrations = pendingRegistrations
         .where((request) => request.id != requestId)
         .toList();
     notifyListeners();
+    return null;
   }
 
   Future<ApprovedRegistrationRequest?> approveRegistration(
