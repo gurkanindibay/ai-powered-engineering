@@ -13,6 +13,7 @@ import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.
 import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/professional_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/public_registration_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/reconciliation_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/statement_balance_repository.dart';
@@ -38,6 +39,7 @@ class RepositoryRegistry {
   static ManagementTermRepository Function()? _managementTerms;
   static AccountantRepository Function()? _accountant;
   static ProfessionalRepository Function()? _professionals;
+  static PublicRegistrationRepository Function()? _publicRegistration;
   static AccrualSettingsRepository Function()? _accrualSettings;
   static AccrualCorrectionRepository Function()? _accrualCorrections;
   static Future<void> Function()? _sessionRefresh;
@@ -58,6 +60,7 @@ class RepositoryRegistry {
     ManagementTermRepository Function()? managementTerms,
     AccountantRepository Function()? accountant,
     ProfessionalRepository Function()? professionals,
+    PublicRegistrationRepository Function()? publicRegistration,
     AccrualSettingsRepository Function()? accrualSettings,
     AccrualCorrectionRepository Function()? accrualCorrections,
   }) {
@@ -76,6 +79,7 @@ class RepositoryRegistry {
     _managementTerms = managementTerms;
     _accountant = accountant;
     _professionals = professionals;
+    _publicRegistration = publicRegistration;
     _accrualSettings = accrualSettings;
     _accrualCorrections = accrualCorrections;
   }
@@ -97,6 +101,7 @@ class RepositoryRegistry {
     _managementTerms = null;
     _accountant = null;
     _professionals = null;
+    _publicRegistration = null;
     _accrualSettings = null;
     _accrualCorrections = null;
     _sessionRefresh = null;
@@ -142,6 +147,9 @@ class RepositoryRegistry {
 
   static ProfessionalRepository professionals() =>
       _require(_professionals, 'ProfessionalRepository')();
+
+  static PublicRegistrationRepository publicRegistration() =>
+      _require(_publicRegistration, 'PublicRegistrationRepository')();
 
   static FiscalYearRepository fiscalYears() =>
       _require(_fiscalYears, 'FiscalYearRepository')();

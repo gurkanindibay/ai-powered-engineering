@@ -1,4 +1,5 @@
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
+import 'package:sitepulse_domain/domain/models/public_registration_models.dart';
 
 import '../dashboard/dashboard_controller.dart';
 
@@ -27,6 +28,15 @@ class AppRoutes {
   static const activate = '/activate';
   static const resetPassword = '/reset-password';
   static const confirmEmail = '/confirm-email';
+
+  /// Public unauthenticated resident self-registration invite links (`/join/...`).
+  static const join = '/join';
+
+  static PublicRegistrationRouteTarget? parsePublicRegistration(Uri uri) =>
+      PublicRegistrationRouteTarget.tryParse(uri);
+
+  static bool isPublicRegistrationUri(Uri uri) =>
+      parsePublicRegistration(uri) != null;
 
   /// Whether the manager cockpit shows the 4th tab, "Finans Masası". Mirrors the
   /// condition in `DashboardScreen._destinations` and `_buildCurrentTabContent`

@@ -65,6 +65,53 @@ pub async fn update_pending_registration_status(
     Ok(())
 }
 
+pub async fn save_site_invitation_token(
+    pool: Option<&Pool>,
+    token_digest: &str,
+    site_id: &str,
+    expires_at: chrono::DateTime<chrono::Utc>,
+) -> Result<(), RepositoryError> {
+    let Some(pool) = pool else {
+        return Ok(());
+    };
+    let site_id_num = require_id("site", site_id).map_err(RepositoryError::InvalidInput)?;
+    let mut client = pool.get().await?;
+    let tx = super::tenant_guard::begin_tenant_tx(&mut client, site_id_num).await?;
+    tx.execute(
+        r#"
+        INSERT INTO invitation_tokens (token, token_type, site_id, unit_id, invite_url, expires_at)
+        VALUES ($1, 'SITE', $2, NULL, '', $3)
+        ON CONFLICT (token) DO UPDATE SET
+            site_id = EXCLUDED.site_id,
+            expires_at = EXCLUDED.expires_at
+        "#,
+        &[&token_digest, &site_id_num, &expires_at],
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+pub async fn find_site_invitation_token(
+    pool: Option<&Pool>,
+    token_digest: &str,
+    site_id: &str,
+) -> Result<Option<Option<chrono::DateTime<chrono::Utc>>>, RepositoryError> {
+    let Some(pool) = pool else {
+        return Ok(None);
+    };
+    let site_id_num = require_id("site", site_id).map_err(RepositoryError::InvalidInput)?;
+    let mut conn = pool.get().await?;
+    let client = super::tenant_guard::begin_tenant_read(&mut conn, site_id_num).await?;
+    let row = client
+        .query_opt(
+            "SELECT expires_at FROM invitation_tokens WHERE token = $1 AND token_type = 'SITE' AND site_id = $2",
+            &[&token_digest, &site_id_num],
+        )
+        .await?;
+    Ok(Some(row.map(|r| r.get(0))))
+}
+
 pub enum RegistrationDbError {
     NotFound,
     Conflict,

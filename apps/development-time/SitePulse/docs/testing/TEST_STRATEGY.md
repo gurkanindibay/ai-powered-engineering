@@ -2,6 +2,8 @@
 
 **Status:** Active, single source of truth for SitePulse testing · **Last assessed:** 2026-11-24 at `2f16868` · **Owner:** SitePulse maintainers
 
+SC-04-07-02 checks that an invalid relationship leaves the invitation usable and that PostgreSQL stores the applicant’s selected household relationship.
+
 Harness stack tests cover fetching the current master revision for service restarts and rejecting modified runtime checkouts.
 
 Phase 3 finance widget tests cover exact tenant rent amounts, bank feed selection, fractional heating readings, assembly local date and time validation and votes scoped to an attendee and agenda item, and fee invoice requests scoped to a company and month. The corresponding browser journeys remain pending.
