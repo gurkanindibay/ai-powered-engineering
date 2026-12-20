@@ -4,7 +4,7 @@
 > **Module:** `backend-rust`, `flutter-ui`, `flutter-domain`, `postgres-db`
 > **Specification:** [SPEC-009](../specs/009-payments-phase3/spec.md), migration `V20__payments_phase3.sql`
 > **Source:** [docs/payments/PAYMENTS_PRODUCT_OWNER_EVALUATION.md](../../docs/payments/PAYMENTS_PRODUCT_OWNER_EVALUATION.md) §3–§4 (F-01 … F-17)
-> **Status:** IN PROGRESS / IMPLEMENTED in backend (sandbox providers; items marked *verify* need counsel before production; Flutter supports leases, heat-share, bank feeds, assembly voting, and company portfolios; other stories have partial UI; 8 `@pending` scenarios in `STORY-11-03`, `11-09`, `11-11`, `11-12`, `11-13`, `11-16`, `11-17`)
+> **Status:** IN PROGRESS (backend implemented with sandbox providers; items marked *verify* need counsel before production; Flutter supports leases, heat-share, bank feeds, assembly voting, and company portfolios; other stories have partial UI; 7 `@pending` scenarios in `STORY-11-03`, `11-09`, `11-11`, `11-12`, `11-13`, `11-16`, `11-17`)
 > **Target Audience:** `SITE_MANAGER`, `AUDITOR`, `ACCOUNTANT`, `HOME_OWNER`, `HOME_RESIDENT`, `SAAS_ADMIN`, management-company members, lawyers (token)
 > **Invariants:** `rust_decimal` / `Decimal` money and `NUMERIC(15,2)` columns; every split through `domain::apportion`; four-eyes on every waiver, write-off, payment plan and invoice approval; debt notices only on personal channels (KVKK 2026/348); no card data in SitePulse (6493).
 
