@@ -20,6 +20,7 @@ import 'dues/dues_close_wizard.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import '../../l10n/app_strings.dart';
+import '../design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 class ManagerCockpitView extends StatelessWidget {
   final DashboardController controller;
@@ -698,6 +699,7 @@ class ManagerCockpitView extends StatelessWidget {
               const SizedBox(width: 8),
               testId('btn_reject_${req.id}', OutlinedButton(
                 onPressed: () async {
+                  final messenger = ScaffoldMessenger.of(context);
                   final reason = await showSpPage<String>(
                     context: context,
                     builder: (_) => RegistrationRejectReasonPage(
@@ -706,10 +708,13 @@ class ManagerCockpitView extends StatelessWidget {
                     ),
                   );
                   if (reason == null) return;
-                  await controller.rejectRegistration(
+                  final error = await controller.rejectRegistration(
                     req.id,
                     reason: reason.isEmpty ? null : reason,
                   );
+                  if (error != null) {
+                    SpToast.showOn(messenger, error, ToastKind.error);
+                  }
                 },
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppColors.accentRed,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 import '../../testing/test_id.dart';
@@ -6,6 +7,28 @@ import 'sp_dialog_pages.dart';
 
 /// Longest rejection reason the backend accepts.
 const int kRegistrationRejectReasonMaxLength = 500;
+
+/// Truncates input to [maxLength] Unicode scalar values, the unit the backend
+/// counts. The stock formatter counts grapheme clusters, which lets an
+/// emoji-heavy reason pass the client and fail server validation.
+class RuneLengthLimitingFormatter extends TextInputFormatter {
+  const RuneLengthLimitingFormatter(this.maxLength);
+
+  final int maxLength;
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    if (newValue.text.runes.length <= maxLength) return newValue;
+    final kept = String.fromCharCodes(newValue.text.runes.take(maxLength));
+    return TextEditingValue(
+      text: kept,
+      selection: TextSelection.collapsed(offset: kept.length),
+    );
+  }
+}
 
 /// Asks the manager why a registration request is rejected.
 ///
@@ -58,7 +81,20 @@ class _RegistrationRejectReasonPageState
               controller: _reasonController,
               autofocus: true,
               maxLines: 3,
-              maxLength: kRegistrationRejectReasonMaxLength,
+              inputFormatters: const [
+                RuneLengthLimitingFormatter(kRegistrationRejectReasonMaxLength),
+              ],
+              buildCounter:
+                  (
+                    context, {
+                    required currentLength,
+                    required isFocused,
+                    required maxLength,
+                  }) => Text(
+                    '${_reasonController.text.runes.length}/'
+                    '$kRegistrationRejectReasonMaxLength',
+                  ),
+              onChanged: (_) => setState(() {}),
               decoration: const InputDecoration(
                 labelText: 'Red nedeni (isteğe bağlı)',
                 border: OutlineInputBorder(),

@@ -749,7 +749,7 @@ extension DashboardControllerResidents on DashboardController {
     errorMessage: (r) => extractErrorMessage(r, fallback: 'Talebiniz iletilemedi.'),
   );
 
-  Future<void> rejectRegistration(String requestId, {String? reason}) =>
+  Future<String?> rejectRegistration(String requestId, {String? reason}) =>
       residentsController.rejectRegistration(requestId, reason: reason);
 
   void clearApprovalSuccess() {
