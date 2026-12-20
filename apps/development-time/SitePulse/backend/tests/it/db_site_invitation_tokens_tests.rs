@@ -1,0 +1,136 @@
+//! Site invitation tokens are persisted as SHA-256 digests with site, expiry and
+//! revocation/usage metadata, and `POST /api/v1/registration/submit/{slug}` rejects
+//! unknown, expired and revoked tokens with HTTP 400 `INVALID_INVITATION` (issue #1315).
+//!
+//! Needs PostgreSQL and `DB_PASS`; run by the `rust-db-test` gate.
+
+use axum::body::{to_bytes, Body};
+use axum::http::{Request, StatusCode};
+use axum::Router;
+use sitepulse_backend::{
+    app::build_router, auth, services::registration_approval_service::RegistrationApprovalService,
+    state::AppState,
+};
+use tower::ServiceExt;
+
+async fn submit(app: &Router, email: &str, token: &str) -> (StatusCode, String) {
+    let body = serde_json::json!({
+        "block": "B Blok", "unit_no": 18, "floor": 4, "full_name": "Kerem Yilmaz",
+        "email": email, "phone": "05321112233", "is_resident": false, "token": token,
+    });
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/registration/submit/begonya-sitesi")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = resp.status();
+    let bytes = to_bytes(resp.into_body(), 1 << 20).await.unwrap();
+    (status, String::from_utf8_lossy(&bytes).to_string())
+}
+
+// covers: SC-04-03-06
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn site_invitation_token_is_persisted_validated_counted_and_revocable() {
+    let db = crate::test_db::create("site_invite_tokens").await;
+    let client = db.owner.get().await.expect("connection");
+    let site: i64 = client
+        .query_one("SELECT id FROM sites WHERE slug = 'begonya-sitesi'", &[])
+        .await
+        .expect("site")
+        .get(0);
+
+    let state = AppState::with_pool(Some(db.pool.clone()));
+    state.reload_from_db().await.expect("load state");
+    let service = RegistrationApprovalService::new(state.clone());
+    let invite = service
+        .generate_invitation_link(&site.to_string())
+        .await
+        .expect("invite generated");
+    let digest = auth::token_digest(&invite.token);
+    let app = build_router(state);
+
+    // Persisted as a digest (never the raw token) with site and a ~7-day expiry.
+    let row = client
+        .query_one(
+            "SELECT token, site_id, expires_at > now() + interval '6 days 23 hours', \
+             expires_at < now() + interval '7 days 1 hour', use_count, revoked_at IS NULL \
+             FROM invitation_tokens WHERE token_type = 'SITE' AND site_id = $1",
+            &[&site],
+        )
+        .await
+        .expect("persisted token");
+    assert_eq!(row.get::<_, String>(0), digest);
+    assert_ne!(row.get::<_, String>(0), invite.token);
+    assert_eq!(row.get::<_, i64>(1), site);
+    assert!(row.get::<_, bool>(2) && row.get::<_, bool>(3));
+    assert_eq!(row.get::<_, i32>(4), 0);
+    assert!(row.get::<_, bool>(5));
+
+    // Unknown token is rejected.
+    let (status, body) = submit(&app, "k1@example.com", "SP-INV-WRONG").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(body.contains("INVALID_INVITATION"), "{body}");
+
+    // Valid token is accepted and its use is counted.
+    let (status, body) = submit(&app, "k2@example.com", &invite.token).await;
+    assert!(status.is_success(), "{body}");
+    let (count, used): (i32, bool) = {
+        let r = client
+            .query_one(
+                "SELECT use_count, last_used_at IS NOT NULL FROM invitation_tokens WHERE token = $1",
+                &[&digest],
+            )
+            .await
+            .expect("usage");
+        (r.get(0), r.get(1))
+    };
+    assert_eq!((count, used), (1, true));
+
+    // Expired token is rejected.
+    client
+        .execute(
+            "UPDATE invitation_tokens SET expires_at = now() - interval '1 day' WHERE token = $1",
+            &[&digest],
+        )
+        .await
+        .expect("expire");
+    let (status, body) = submit(&app, "k3@example.com", &invite.token).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(
+        body.contains("INVALID_INVITATION") && body.contains("expired"),
+        "{body}"
+    );
+
+    // Revoked token is rejected even if it has not expired.
+    client
+        .execute(
+            "UPDATE invitation_tokens SET expires_at = now() + interval '1 day' WHERE token = $1",
+            &[&digest],
+        )
+        .await
+        .expect("unexpire");
+    let revoked = sitepulse_backend::db::registration_repository::revoke_site_invitation_tokens(
+        Some(&db.pool),
+        &site.to_string(),
+    )
+    .await
+    .expect("revoke");
+    assert_eq!(revoked, 1);
+    let (status, body) = submit(&app, "k4@example.com", &invite.token).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(
+        body.contains("INVALID_INVITATION") && body.contains("revoked"),
+        "{body}"
+    );
+
+    drop(client);
+    db.drop_db().await;
+}

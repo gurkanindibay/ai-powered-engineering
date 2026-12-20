@@ -143,15 +143,21 @@ impl RegistrationApprovalService {
         .await
         .map_err(|e| RegistrationError::Unavailable(e.to_string()))?;
 
-        let expires_at = match db_lookup {
-            Some(found) => found,
-            None => memory_token_expiry,
+        let (expires_at, revoked_at) = match db_lookup {
+            Some(found) => found.map(|r| (r.expires_at, r.revoked_at)),
+            None => memory_token_expiry.map(|e| (e, None)),
         }
         .ok_or_else(|| {
             RegistrationError::InvalidInvitation(
                 "Invitation token is invalid or has expired.".to_string(),
             )
         })?;
+
+        if revoked_at.is_some() {
+            return Err(RegistrationError::InvalidInvitation(
+                "Invitation token has been revoked.".to_string(),
+            ));
+        }
 
         if expires_at <= crate::e2e_clock::now_utc() {
             self.state
@@ -208,6 +214,15 @@ impl RegistrationApprovalService {
             crate::db::save_pending_registration(pool, &item)
                 .await
                 .map_err(|e| RegistrationError::Unavailable(e.to_string()))?;
+        }
+        if let Err(e) = crate::db::registration_repository::record_site_invitation_use(
+            self.state.db_pool(),
+            &digest,
+            &item.site_id,
+        )
+        .await
+        {
+            tracing::warn!("Could not record site invitation usage: {e}");
         }
 
         Ok(item)

@@ -24,6 +24,13 @@ Feature: Resident public self-registration submission API
     Then an invalid-link guidance card is shown instead of a generic error
     And the visitor can return to login or retry with another token
 
+  @SC-04-03-06 @layer:backend @linked @edge
+  Scenario: Persisted site invitation token is validated, counted and revocable
+    Given a site manager has generated a 7-day site invitation link whose SHA-256 digest is stored with its site and expiry
+    When a visitor submits a registration with a valid, an unknown, an expired or a revoked token
+    Then only the valid token creates a pending registration and its use is counted
+    And the unknown, expired and revoked tokens are rejected with HTTP 400 INVALID_INVITATION
+
   @SC-04-03-04 @layer:gui @linked @edge
   Scenario: Self-registration form blocks invalid applicant or unit inputs client-side
     Given a visitor opens the public self-registration form

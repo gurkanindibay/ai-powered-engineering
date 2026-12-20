@@ -78,6 +78,9 @@ mod db_audit_export_tests;
 #[path = "it/db_audit_filters_tests.rs"]
 mod db_audit_filters_tests;
 
+#[path = "it/db_site_invitation_tokens_tests.rs"]
+mod db_site_invitation_tokens_tests;
+
 #[path = "it/db_audit_loader_tests.rs"]
 mod db_audit_loader_tests;
 
