@@ -19,3 +19,9 @@ Feature: Dunning schedule and lawful channels
     Given a debt notice targeting a group channel
     When the notice is sent
     Then it is blocked and the block is logged
+
+  @SC-11-04-04 @layer:flutter @linked
+  Scenario: Configure reminders, review actions and generate a notice
+    Given a manager opens the dunning schedule
+    When the manager edits the schedule and requests a notice from the action history
+    Then the changed schedule is saved and the selected due's notice PDF is requested

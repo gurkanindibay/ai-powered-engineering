@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart' show ResidentStatement;
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse/repository_registry.dart';
@@ -23,11 +24,17 @@ import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'finance/adjustment_workflows.dart';
+import 'finance/dunning_workflows.dart';
+import 'finance/expense_workflows.dart';
+import 'finance/ledger_workflows.dart';
+import 'finance/retention_workflows.dart';
 import '../features/finance_operations/assembly_workflow.dart';
 import '../features/finance_operations/bank_workflows.dart';
 import '../features/finance_operations/company_workflow.dart';
 import '../features/finance_operations/finance_workflow.dart';
 import '../features/finance_operations/site_finance_workflows.dart';
+
 import 'widgets/finance_hub_collections_cards.dart';
 
 /// The manager's finance desk (SPEC-009): expenses with four-eyes approval,
@@ -37,14 +44,15 @@ class FinanceHubPage extends StatelessWidget {
   final String siteName;
   final PaymentsPhase3Repository? repository;
   final FinanceSection initialSection;
-  const FinanceHubPage({super.key, required this.siteName, this.repository, this.initialSection = FinanceSection.expenses});
+  final bool accountant;
+  const FinanceHubPage({super.key, required this.siteName, this.repository, this.initialSection = FinanceSection.expenses, this.accountant = false});
 
   @override
   Widget build(BuildContext context) => AppFullscreenPage(
         title: 'Finans Masası',
         subtitle: siteName,
         icon: const Icon(Icons.account_balance_outlined, color: AppColors.accentCyan),
-        child: FinanceHubView(repository: repository, initialSection: initialSection),
+        child: FinanceHubView(repository: repository, initialSection: initialSection, accountant: accountant),
       );
 }
 
@@ -53,9 +61,11 @@ class FinanceHubPage extends StatelessWidget {
 /// approval but no other changes and no resident requests.
 class FinanceHubView extends StatefulWidget {
   final bool readOnly;
+  final bool accountant;
+  final FinanceDueLookup? loadDues;
   final PaymentsPhase3Repository? repository;
   final FinanceSection initialSection;
-  const FinanceHubView({super.key, this.readOnly = false, this.repository, this.initialSection = FinanceSection.expenses});
+  const FinanceHubView({super.key, this.readOnly = false, this.accountant = false, this.loadDues, this.repository, this.initialSection = FinanceSection.expenses});
 
   @override
   State<FinanceHubView> createState() => _FinanceHubViewState();
@@ -88,7 +98,10 @@ extension on FinanceSection {
 }
 
 class _FinanceHubViewState extends State<FinanceHubView> {
-  late FinanceSection _section = widget.initialSection;
+  late FinanceSection _selectedSection = widget.initialSection;
+  FinanceSection get _section => _canOpen(_selectedSection)
+      ? _selectedSection
+      : FinanceSection.expenses;
   int _reload = 0;
 
   PaymentsPhase3Repository get _repo =>
@@ -140,7 +153,22 @@ class _FinanceHubViewState extends State<FinanceHubView> {
     }
   }
 
-  bool get _manage => !widget.readOnly;
+  bool get _manage => !widget.readOnly && !widget.accountant;
+  bool get _adjustments => _manage || widget.accountant;
+
+  bool _canOpen(FinanceSection section) => switch (section) {
+    FinanceSection.requests || FinanceSection.operations => _manage,
+    FinanceSection.kvkk || FinanceSection.corrections => !widget.accountant,
+    _ => true,
+  };
+
+  Future<ResidentStatement> _statement(String unitId) =>
+      widget.loadDues?.call(unitId) ?? RepositoryRegistry.paymentsPhase2().statement(unitId);
+
+  Future<void> _notice(String dueId) => _download(
+    () => _repo.noticeLetterPdf(dueId),
+    'ihtarname-$dueId.pdf',
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -151,15 +179,12 @@ class _FinanceHubViewState extends State<FinanceHubView> {
             spacing: AppSpacing.sm,
             runSpacing: AppSpacing.sm,
             children: [
-              for (final s in FinanceSection.values.where(
-                (s) => _manage ||
-                    (s != FinanceSection.requests && s != FinanceSection.operations),
-              ))
+              for (final s in FinanceSection.values.where(_canOpen))
                 SpFilterChip(
                   id: 'finance_tab_${s.name}',
                   label: s.label,
                   selected: _section == s,
-                  onSelected: () => setState(() => _section = s),
+                  onSelected: () => setState(() => _selectedSection = s),
                 ),
             ],
           ),
@@ -170,7 +195,14 @@ class _FinanceHubViewState extends State<FinanceHubView> {
   }
 
   Widget _body() => switch (_section) {
-        FinanceSection.expenses => _Loader<List<ExpenseItem>>(load: _repo.expenses, build: _expenses),
+        FinanceSection.expenses => _Loader<List<ExpenseItem>>(load: _repo.expenses, build: (context, rows) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ExpenseWorkflowActions(repository: _repo, canManage: _manage, refreshExpenses: _refresh),
+            const SizedBox(height: AppSpacing.md),
+            _expenses(context, rows),
+          ],
+        )),
         FinanceSection.ledger => _Loader<TrialBalanceData>(load: _repo.trialBalance, build: _ledger),
         FinanceSection.collections => _Loader<(List<CaseItem>, List<PlanItem>, List<AdjustmentItem>)>(
             load: () async => (await _repo.cases(), await _repo.plans(), await _repo.adjustments()),
@@ -222,7 +254,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
           amount: e.total,
           badge: SpStatusBadge(label: e.status, tone: _tone(e.status)),
           actions: [
-            if (e.status == 'PENDING_APPROVAL') ...[
+            if (!widget.accountant && e.status == 'PENDING_APPROVAL') ...[
               _Action('expense_approve_${e.id}', 'Onayla', () => _run(() => _repo.approveExpense(e.id), 'Onay kaydedildi.')),
               _Action('expense_reject_${e.id}', 'Reddet', () async {
                 final reason = await showSpTextPrompt(context: context, title: 'Faturayı reddet', label: 'Gerekçe');
@@ -255,6 +287,8 @@ class _FinanceHubViewState extends State<FinanceHubView> {
           label: Text('$year hesap raporu (KMK 35)'),
           onPressed: () => _download(() => _repo.accountReportPdf(year), 'hesap-raporu-$year.pdf'),
         )),
+        const SizedBox(height: AppSpacing.md),
+        LedgerWorkflowActions(repository: _repo, canManage: _manage, refreshLedger: _refresh),
         const SizedBox(height: AppSpacing.md),
         for (final r in tb.rows)
           testId('trial_balance_${r.code}', Padding(
@@ -302,6 +336,9 @@ class _FinanceHubViewState extends State<FinanceHubView> {
           },
         )),
         const SizedBox(height: AppSpacing.lg),
+        DunningWorkflowActions(
+          repository: _repo, canManage: _manage, downloadNotice: _notice, loadDues: _statement,
+        ),
         _heading(context, 'Takip dosyaları'),
         if (cases.isEmpty) _empty(context, 'Açık takip dosyası yok.'),
         for (final c in cases)
@@ -344,17 +381,18 @@ class _FinanceHubViewState extends State<FinanceHubView> {
           ),
         const SizedBox(height: AppSpacing.lg),
         _heading(context, 'Vazgeçme ve silme onayları'),
+        if (_adjustments) AdjustmentRequestButton(repository: _repo, loadDues: _manage ? _statement : null, onSaved: _refresh),
         if (adjustments.where((a) => a.status == 'PENDING').isEmpty) _empty(context, 'Onay bekleyen kayıt yok.'),
         for (final a in adjustments.where((a) => a.status == 'PENDING'))
           _Row(
             id: 'adjustment_${a.id}',
-            title: a.kind == 'PENALTY_WAIVER' ? 'Gecikme tazminatı vazgeçme' : 'Anapara silme',
+            title: adjustmentLabel(a),
             subtitle: '${a.reason} · talep: ${a.requestedBy}',
             amount: a.amount,
             badge: const SpStatusBadge(label: 'Onay bekliyor', tone: SpTone.warning),
             actions: [
-              if (_manage) _Action('adjustment_approve_${a.id}', 'Onayla', () => _run(() => _repo.decideAdjustment(a.id, true), 'Onaylandı.', stepUpReason: 'Tek yönetici onayı için şifrenizi doğrulayın.')),
-              if (_manage) _Action('adjustment_reject_${a.id}', 'Reddet', () => _run(() => _repo.decideAdjustment(a.id, false), 'Reddedildi.')),
+              if (_adjustments) _Action('adjustment_approve_${a.id}', 'Onayla', () => _run(() => _repo.decideAdjustment(a.id, true), 'Onaylandı.', stepUpReason: 'Tek yönetici onayı için şifrenizi doğrulayın.')),
+              if (_adjustments) _Action('adjustment_reject_${a.id}', 'Reddet', () => _run(() => _repo.decideAdjustment(a.id, false), 'Reddedildi.')),
             ],
           ),
       ],
@@ -496,6 +534,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
           },
         )),
         const SizedBox(height: AppSpacing.lg),
+        if (_manage) RetentionWorkflowButton(repository: _repo),
         _heading(context, 'Finansal veri erişim kaydı'),
         if (rows.isEmpty) _empty(context, 'Kayıt yok.'),
         for (final r in rows)
