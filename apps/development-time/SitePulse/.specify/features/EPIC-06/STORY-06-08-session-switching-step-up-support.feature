@@ -63,3 +63,15 @@ Feature: Multi-site and multi-profile switching, step-up auth, refresh cookies, 
     When the manager exports without a recent password check
     Then the server answers STEP_UP_REQUIRED
     And after step-up the CSV file is escaped, masked and itself audited
+
+  @SC-06-08-10 @layer:gui @linked @core @role_manager
+  Scenario: In the browser, audit filters and paging show the site's stored events
+    Given the site holds more than one page of audit events with several actors, outcomes and categories
+    When the manager filters by outcome, category, actor, resource type and period and loads older events
+    Then the rows on screen are exactly the stored events that match, newest first
+
+  @SC-06-08-11 @layer:gui @linked @core @role_manager
+  Scenario: In the browser, a verified manager exports the filtered audit events
+    Given a site manager with a recent password check opens the Security and audit screen with a filter applied
+    When the manager exports the audit events
+    Then a CSV with exactly the filtered rows is downloaded, the screen confirms it and the export is audited with the filter

@@ -139,6 +139,13 @@ class _DuesReopenReasonPageState extends State<DuesReopenReasonPage> {
                   labelText: 'İstek nedeni',
                   border: OutlineInputBorder(),
                 ),
+                errorBuilder: (context, message) => testId(
+                  'period_reopen_reason_error_${widget.periodId}',
+                  Text(
+                    message,
+                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  ),
+                ),
                 // The server always asks for twenty characters.
                 validator: (value) =>
                     value == null || value.trim().runes.length < 20

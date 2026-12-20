@@ -3,6 +3,8 @@ import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_domain/domain/models/management_term_models.dart';
 
+import '../../../testing/test_id.dart';
+
 class HandoverNotice extends StatelessWidget {
   const HandoverNotice({super.key, required this.overview});
 
@@ -42,11 +44,15 @@ class HandoverNotice extends StatelessWidget {
     final end = ends.last;
     final date =
         '${end.day.toString().padLeft(2, '0')}.${end.month.toString().padLeft(2, '0')}.${end.year}';
-    return SpGuidanceCard(
-      icon: Icons.info_outline,
-      title: 'Geçici devir süreci',
-      message: 'Önceki yöneticinin erişimi $date tarihinde sona erer.',
-      tone: SpTone.warning,
+    return testId(
+      'handover_notice',
+      SpGuidanceCard(
+        icon: Icons.info_outline,
+        title: 'Geçici devir süreci',
+        message: 'Önceki yöneticinin erişimi $date tarihinde sona erer.',
+        tone: SpTone.warning,
+      ),
+      label: 'Geçici devir süreci. Önceki yöneticinin erişimi $date tarihinde sona erer.',
     );
   }
 }

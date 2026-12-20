@@ -31,3 +31,9 @@ Feature: Vendors, invoices, ledger and yearly account report
     Given a manager opens the ledger
     When the manager balances a new journal entry and opens the annual reports
     Then the entry is listed and the budget and reserve data is displayed
+
+  @SC-11-07-06 @layer:gui @linked @core @role_manager
+  Scenario: In the browser, the manager pays the open amount of an approved invoice
+    Given an expense invoice recorded by the manager and approved by a second manager
+    When the manager presses pay on the finance desk
+    Then the invoice shows as paid, one payment of the full total is stored and the trial balance stays balanced
