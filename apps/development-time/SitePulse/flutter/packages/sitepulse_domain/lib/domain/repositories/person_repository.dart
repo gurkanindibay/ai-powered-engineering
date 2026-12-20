@@ -114,6 +114,8 @@ abstract interface class PersonDirectoryGateway {
 
   Future<String?> openLogin(int personId);
 
+  Future<void> removeLogin(int personId);
+
   Future<String?> setNationalId(int personId, String nationalId);
 
   Future<int?> mergePerson(

@@ -78,6 +78,13 @@ class PersonDirectoryRemoteDatasource {
     return data is Map<String, dynamic> ? data['status']?.toString() : null;
   }
 
+  Future<void> removeLogin(int personId) async {
+    final response = await _client
+        .delete(_client.uri('/api/v1/site-admin/persons/$personId/login'))
+        .timeout(const Duration(seconds: 15));
+    _client.decode(response);
+  }
+
   Future<String?> setNationalId(int personId, String nationalId) async {
     final response = await _client
         .put(

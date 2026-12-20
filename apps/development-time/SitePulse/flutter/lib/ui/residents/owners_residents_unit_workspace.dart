@@ -41,6 +41,9 @@ extension _UnitWorkspace on _OwnersResidentsModulePageState {
         onOpenUnit: _openUnitById,
         onGiveRole: _giveRole,
         onChanged: _refreshPeople,
+        canManageLogin: widget.controller.userSession.hasPermission(
+          'PERSON_MANAGE',
+        ),
       ),
     );
   }
