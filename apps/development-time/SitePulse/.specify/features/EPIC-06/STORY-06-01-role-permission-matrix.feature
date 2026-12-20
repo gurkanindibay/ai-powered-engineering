@@ -9,7 +9,7 @@ Feature: Multi-role scoped permission matrix
     Then access is denied with 403 Forbidden
     And they are permitted only to view dues and open tickets for "A Blok D:14"
 
-  @SC-06-01-02 @layer:gui @linked @core @role_homeowner
+  @SC-06-01-02 @layer:flutter @linked @core @role_homeowner
   Scenario: Show a localized reason for an authorization denial
     Given the backend returns a forbidden response with a specific reason
     When the application displays the error to the user

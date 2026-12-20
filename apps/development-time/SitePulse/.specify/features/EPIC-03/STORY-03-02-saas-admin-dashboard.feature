@@ -8,7 +8,7 @@ Feature: SaaS super admin management dashboard
     When accessing the SaaS Super Yönetici dashboard
     Then display active site cards for every registered site
 
-  @SC-03-02-02 @GUI-03-01 @layer:gui @linked @smoke @role_saas
+  @SC-03-02-02 @GUI-03-01 @layer:api @linked @smoke @role_saas
   Scenario: Portfolio statistics agree with the site list
     Given a user with SAAS_ADMIN role
     When accessing the SaaS Super Yönetici dashboard

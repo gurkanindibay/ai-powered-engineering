@@ -26,7 +26,7 @@ Feature: Debt aging, delinquency tracking and sub-ledger statement
     Then the payment shows September and October as its allocated periods
     And the newest payments appear first
 
-  @SC-09-03-04 @layer:gui @role_manager @linked
+  @SC-09-03-04 @layer:flutter @role_manager @linked
   Scenario: Debt aging report labels all-periods scope, reconciles principal and late fees, and sizes boxes to content
     Given unpaid operational dues exist across multiple billing periods with accrued delay penalties
     When the site manager opens the debt aging report on a desktop viewport

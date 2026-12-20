@@ -64,7 +64,7 @@ Feature: Targeted payment reminder and resident direct messaging
     When the automatic close fails
     Then the AutoCloseFailed notification body lists the failing check IDs and messages
 
-  @SC-02-04-11 @GUI-02-06 @layer:gui @linked @core @role_manager
+  @SC-02-04-11 @GUI-02-06 @layer:flutter @linked @core @role_manager
   Scenario: Debt aging single and batch reminders call the real reminder endpoint
     Given the debt aging report lists overdue units
     When the manager confirms a single or a batch payment reminder

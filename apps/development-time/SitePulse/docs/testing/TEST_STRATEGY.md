@@ -449,7 +449,7 @@ Three systemic gaps sit behind these:
 
 - **82 links are attached only by proximity.** The comment sits inside a test body or more than 6 lines above it, so the repo's own report records the link with no test name.
 - **100 links point at the 21 wrapper tests.** CI ignores the wrapper file, so in CI those scenarios get no per-scenario evidence. The wrapped suites still run in their own gates, but a scenario passes as soon as its file does. The wrappers also run `cargo test` without `--ignored`, so an ignored test inside a wrapped file is never exercised.
-- **Layer drift:** 3 `@layer:gui` scenarios (SC-07-08-03, SC-12-08-01, SC-12-08-02) are covered only by Rust DB or Flutter widget tests.
+- **Layer drift (gate `feature-traceability`, issue #1368):** every non-`@pending` `@layer:gui` scenario must be browser-backed: executed by pytest-bdd (`e2e/tests/test_features.py`) or linked to an `e2e/tests` test that opens a Playwright page (directly or through a fixture, classified by `scripts/test_layers.py`). The 63 scenarios that were covered only by Flutter widget, Rust or API/SQL tests were retagged `@layer:flutter`, `@layer:backend` or `@layer:api`. `feature_traceability.py check` now fails a new `@layer:gui` scenario without browser evidence unless its id is listed in `.specify/features/gui-browser-baseline.json`. The baseline starts empty, may only shrink, and `check` also fails when a listed id gains browser evidence or stops being `@layer:gui`.
 
 ### Pending scenarios (25)
 
