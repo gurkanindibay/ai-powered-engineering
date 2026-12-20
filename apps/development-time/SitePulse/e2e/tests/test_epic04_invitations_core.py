@@ -4,7 +4,7 @@ import re
 import pytest
 
 from pages import ManagerCockpit, ResidentHome
-from support.flutter import by_id, text_of
+from support.flutter import by_id, fill, text_of
 
 
 
@@ -74,9 +74,30 @@ def test_rejected_registration_leaves_the_queue(login_as, page, api, stack):
     ManagerCockpit(page).wait()
     reject_btn = by_id(page, f"btn_reject_{request['request_id']}")
     reject_btn.click(timeout=5_000)
+    # The optional reason is skipped: confirm straight away.
+    by_id(page, f"reject_reason_confirm_{request['request_id']}").click(timeout=5_000)
     reject_btn.wait_for(state="detached", timeout=10_000)
     assert stack.sql(f"SELECT status FROM pending_registrations WHERE request_id = '{request['request_id']}';") \
         == "REJECTED"
+    assert stack.sql("SELECT count(*) FROM pending_registrations "
+                     f"WHERE request_id = '{request['request_id']}' AND rejection_reason IS NULL;") == "1"
+
+
+@pytest.mark.core
+@pytest.mark.role_manager
+@pytest.mark.gui_id("GUI-04-04")
+@pytest.mark.covers("SC-04-06-02")
+def test_rejection_reason_is_persisted(login_as, page, api, stack):
+    request = api.submit_registration("begonya-sitesi", "Kerem Yılmaz", "kerem.yilmaz@e2e.test", "B Blok", 18)
+    login_as("manager")
+    ManagerCockpit(page).wait()
+    reject_btn = by_id(page, f"btn_reject_{request['request_id']}")
+    reject_btn.click(timeout=5_000)
+    fill(page, f"reject_reason_input_{request['request_id']}", "Unit is not part of this site")
+    by_id(page, f"reject_reason_confirm_{request['request_id']}").click(timeout=5_000)
+    reject_btn.wait_for(state="detached", timeout=10_000)
+    assert stack.sql("SELECT status || '|' || rejection_reason FROM pending_registrations "
+                     f"WHERE request_id = '{request['request_id']}';") == "REJECTED|Unit is not part of this site"
 
 
 @pytest.mark.core
