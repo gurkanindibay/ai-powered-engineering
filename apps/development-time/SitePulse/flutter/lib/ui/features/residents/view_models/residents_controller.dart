@@ -243,7 +243,7 @@ class ResidentsController extends ChangeNotifier {
           lastDeleteHomeOwnerError = result.error;
           return false;
         }
-        await fetchHomeOwners(siteId: _resolveSiteId(siteId));
+        await fetchHomeOwners(siteId: _knownSiteId(siteId));
         return true;
       } catch (error) {
         AppLogger.warn(
@@ -413,8 +413,11 @@ class ResidentsController extends ChangeNotifier {
   String _resolveUnitId(String? unitId) =>
       unitId ?? activeUnitIdProvider() ?? fallbackUnitNumberProvider() ?? '1';
 
-  String _resolveSiteId([String? siteId]) =>
-      siteId ?? siteIdProvider() ?? fallbackSiteIdProvider() ?? '1';
+  /// The site the session is known to belong to, or null when none is attached.
+  String? _knownSiteId([String? siteId]) =>
+      siteId ?? siteIdProvider() ?? fallbackSiteIdProvider();
+
+  String _resolveSiteId([String? siteId]) => _knownSiteId(siteId) ?? '1';
 
   Future<List<DuplicateCandidate>> findPossibleDuplicates({
     required String fullName,
@@ -553,7 +556,13 @@ class ResidentsController extends ChangeNotifier {
     // Against the real backend only the session's own site may be asked for:
     // a guessed default site answers 404 for a manager of another site (#1406).
     // The site overview loads the directory once the site is attached.
-    if (!isTestMode && resolvedSiteId == null) return;
+    if (!isTestMode && resolvedSiteId == null) {
+      AppLogger.debug(
+        'Resident directory skipped: no site attached to the session',
+        tag: 'ResidentsController',
+      );
+      return;
+    }
     final effectiveSiteId = resolvedSiteId ?? '1';
     isLoadingHomeOwners = true;
     notifyListeners();

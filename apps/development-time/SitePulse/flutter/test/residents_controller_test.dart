@@ -709,4 +709,30 @@ void main() {
     expect(repository.registeredBlock, 'A');
     expect(repository.registeredDues, Decimal.parse('1200.00'));
   });
+
+  test('does not request the directory when no site is attached (real backend)', () async {
+    final repository = _FakeResidentsRepository();
+    final controller = ResidentsController(
+      repository: repository,
+      isTestModeProvider: () => false,
+      canReadDirectoryProvider: () => true,
+      isManagerMyFlatOwnerProvider: () => false,
+      isSiteManagerProvider: () => true,
+      siteIdProvider: () => null,
+      activeUnitIdProvider: () => null,
+      fallbackUnitNumberProvider: () => null,
+      fallbackSiteIdProvider: () => null,
+      fallbackFlatsProvider: () => const [],
+      requestIsCurrent: (_) => true,
+    );
+    addTearDown(controller.dispose);
+
+    await controller.fetchHomeOwners();
+
+    expect(repository.requestedSiteId, isNull);
+    expect(controller.isLoadingHomeOwners, isFalse);
+
+    await controller.fetchHomeOwners(siteId: 'site-7');
+    expect(repository.requestedSiteId, 'site-7');
+  });
 }
