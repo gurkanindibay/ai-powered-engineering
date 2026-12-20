@@ -43,8 +43,6 @@ import 'role_permission_scopes.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 export '../features/capital_projects/view_models/capital_projects_controller.dart'
     show ResidentCapitalProjectDetails;
-part 'flat_collection_summary.dart';
-part 'local_block_creation.dart';
 part 'dashboard_controller_auth.dart';
 part 'dashboard_controller_residents.dart';
 part 'dashboard_controller_reconciliation.dart';
@@ -588,6 +586,34 @@ class DashboardController extends ChangeNotifier {
     _collectionSummary = _summarizeFlats(_monthlyFlats[month] ?? _flatsList);
   }
 
+  ComplexCollectionSummary _summarizeFlats(List<FlatPaymentStatus> list) {
+    var billed = Decimal.zero;
+    var collected = Decimal.zero;
+    var remaining = Decimal.zero;
+    var advance = Decimal.zero;
+    var paid = 0;
+    var overdue = 0;
+    for (final flat in list) {
+      billed += flat.billedAmount;
+      collected += flat.collectedAmount;
+      advance += flat.advanceBalance;
+      if (flat.isPaid && flat.billedAmount > Decimal.zero) paid++;
+      if (!flat.isPaid && flat.billedAmount > Decimal.zero) {
+        overdue++;
+        remaining += flat.amountDue;
+      }
+    }
+    return ComplexCollectionSummary(
+      totalExpected: billed,
+      totalCollected: collected,
+      totalOverdueWithInterest: remaining,
+      totalAdvanceBalance: advance,
+      paidUnitsCount: paid,
+      overdueUnitsCount: overdue,
+      totalUnitsCount: list.length,
+    );
+  }
+
   List<FlatPaymentStatus> get currentMonthFlats {
     final list = _monthlyFlats[_selectedDuesMonth] ?? _flatsList;
     if (_flatFilter == 'OVERDUE') {
@@ -989,9 +1015,6 @@ class DashboardController extends ChangeNotifier {
 
     if (isTestMode) {
       _addBlockWithUnitsLocally(
-        blocks: _blocks,
-        houseTypes: _houseTypes,
-        homeOwners: _homeOwners,
         siteId: effectiveSiteId,
         blockName: trimmedName,
         startUnit: startUnit,
@@ -1068,6 +1091,57 @@ class DashboardController extends ChangeNotifier {
       await fetchHouseTypes(siteId: siteId);
     }
     await fetchHomeOwners(siteId: siteId);
+  }
+
+  /// Offline simulation of the structure commands for widget tests.
+  void _addBlockWithUnitsLocally({
+    required String siteId,
+    required String blockName,
+    required int startUnit,
+    required int unitCount,
+    required String? houseType,
+    required Decimal? monthlyDues,
+    required bool createTariff,
+  }) {
+    final existingBlockIdx = _blocks.indexWhere((b) => b.toLowerCase() == blockName.toLowerCase());
+    if (existingBlockIdx == -1) {
+      _blocks.add(blockName);
+    }
+    if (createTariff && monthlyDues != null && houseType != null) {
+      _houseTypes.add(HouseTypeTariff(
+        id: '${_houseTypes.length + 1}',
+        siteId: siteId,
+        typeName: houseType,
+        duesAmount: monthlyDues,
+        description: 'Blok oluşturulurken tanımlandı',
+      ));
+    }
+    final existingKeys = {
+      for (final unit in _homeOwners) '${unit.block.toLowerCase().trim()}-${unit.unitNo}',
+    };
+    for (var offset = 0; offset < unitCount; offset++) {
+      final unitNo = startUnit + offset;
+      if (!existingKeys.add('${blockName.toLowerCase()}-$unitNo')) {
+        continue;
+      }
+      _homeOwners.add(HomeOwnerItem(
+        unitId: 'local-${blockName.toLowerCase()}-$unitNo',
+        siteId: siteId,
+        block: blockName,
+        unitNo: unitNo,
+        floor: ((unitNo - 1) ~/ 4) + 1,
+        ownerFullName: '',
+        email: '',
+        phone: '',
+        landShare: '1',
+        monthlyDues: monthlyDues ?? Decimal.zero,
+        houseType: houseType,
+        isResident: false,
+        mustChangePassword: false,
+        createdAt: DateTime.now(),
+        occupancyStatus: 'VACANT',
+      ));
+    }
   }
 
   String? get bankStatementError => reconciliationController.bankStatementError;
