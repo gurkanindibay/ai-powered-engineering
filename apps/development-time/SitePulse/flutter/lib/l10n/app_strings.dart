@@ -281,6 +281,9 @@ class AppStrings {
       'no site has given this account access yet. ask the site manager to add you or to record the data processing agreement.' => 'Henüz hiçbir site bu hesaba erişim vermedi. Site yöneticisinden sizi eklemesini veya veri işleme sözleşmesini kaydetmesini isteyin.',
       'invalid email or password (kullanıcı adı veya şifre hatalı).' =>
         'E-posta veya parola geçersiz.',
+      'the person has no login to remove' =>
+        'Bu kişinin kaldırılacak giriş hesabı yok.',
+      'person not found' => 'Kişi bulunamadı.',
       _ => null,
     };
     if (fixedSecurityMessage != null) return fixedSecurityMessage;
