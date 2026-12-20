@@ -1,5 +1,6 @@
 import '../models/dues_models.dart';
 import '../models/fiscal_year_models.dart';
+import '../models/fiscal_year_document_models.dart';
 import '../models/management_term_models.dart';
 import '../models/payments_phase2_models.dart';
 
@@ -42,4 +43,24 @@ abstract class FiscalYearRepository {
     AssemblyElection? election,
     AssemblyBudgetAdoption? budget,
   });
+}
+
+/// Snapshot documents and audit operations used from the fiscal year page.
+abstract interface class FiscalYearDocumentRepository {
+  Future<List<int>> yearEndPack(int year);
+  Future<List<FiscalYearUnitStatement>> annualUnitStatements(int year);
+  Future<FiscalYearUnitStatement> annualUnitStatement(int year, String unitId);
+  Future<List<int>> annualUnitStatementPdf(int year, String unitId);
+  Future<FiscalYearAuditReport> auditReport(int year);
+  Future<List<int>> auditReportPdf(int year);
+  Future<FiscalYearAuditReport> signAuditReport(
+    int year, {
+    FiscalYearAuditVote? vote,
+    String? summary,
+    String? dissentNote,
+    bool noIndependentReview = false,
+  });
+  Future<FiscalYearSettings> fiscalYearSettings();
+  Future<FiscalYearSettings> updateFiscalYearSettings(int startMonth);
+  Future<bool> updateAuditBoardSettings(bool unanimityRequired);
 }

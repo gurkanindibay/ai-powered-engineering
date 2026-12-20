@@ -1,16 +1,20 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart';
+import 'package:sitepulse/platform_env.dart';
 import 'package:sitepulse/register_data_repositories.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/professional_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/public_registration_repository.dart';
 import 'ui/dashboard/dashboard_controller.dart';
 import 'ui/navigation/app_router.dart';
+import 'ui/navigation/app_routes.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'testing/test_id.dart';
 
@@ -19,7 +23,7 @@ void main() {
   enableE2ESemantics();
   ensureDataRepositoriesRegistered();
   final controller = DashboardController(startAuthenticated: false);
-  runApp(SitePulseApp(controller: controller, restoreSessionOnStart: kIsWeb));
+  runApp(SitePulseApp(controller: controller, restoreSessionOnStart: true));
 }
 
 /// Attempts a silent cookie-based session restore on Flutter Web before the
@@ -45,17 +49,36 @@ Future<bool> restoreWebSessionIfPresent(
   }
 }
 
+/// Restores a resident's cached offline dashboard on native cold start when
+/// connectivity is unavailable and an authorized resident snapshot is on disk.
+Future<bool> restoreNativeOfflineSessionIfPresent(
+  DashboardController controller, {
+  bool? isWebOverride,
+}) async {
+  if ((isWebOverride ?? kIsWeb) || controller.isTestMode) {
+    return false;
+  }
+  final offline = await refreshPlatformConnectivity();
+  if (!offline) return false;
+  controller.setNetworkOffline(true);
+  return controller.restoreOfflineResidentSession();
+}
+
 /// Turkish is the default (and today the only) locale.
 const kAppLocale = Locale('tr', 'TR');
 
 class SitePulseApp extends StatefulWidget {
   final DashboardController controller;
   final bool restoreSessionOnStart;
+  final PublicRegistrationRepository? publicRegistrationRepository;
+  final Uri Function()? initialBrowserUriProvider;
 
   const SitePulseApp({
     super.key,
     required this.controller,
     this.restoreSessionOnStart = false,
+    this.publicRegistrationRepository,
+    this.initialBrowserUriProvider,
   });
 
   @override
@@ -63,12 +86,19 @@ class SitePulseApp extends StatefulWidget {
 }
 
 class _SitePulseAppState extends State<SitePulseApp> with WidgetsBindingObserver {
-  late final AppRouterDelegate _routerDelegate = AppRouterDelegate(widget.controller);
+  late final AppRouterDelegate _routerDelegate = AppRouterDelegate(
+    widget.controller,
+    publicRegistrationRepository: widget.publicRegistrationRepository,
+    initialBrowserUriProvider: widget.initialBrowserUriProvider,
+  );
   final AppRouteParser _routeParser = const AppRouteParser();
   late bool _restoringSession =
       widget.restoreSessionOnStart &&
       !widget.controller.isAuthenticated &&
-      !widget.controller.isTestMode;
+      !widget.controller.isTestMode &&
+      !AppRoutes.isPublicRegistrationUri(
+        (widget.initialBrowserUriProvider ?? () => Uri.base)(),
+      );
 
   @override
   void initState() {
@@ -83,7 +113,14 @@ class _SitePulseAppState extends State<SitePulseApp> with WidgetsBindingObserver
   }
 
   Future<void> _restoreSession() async {
-    await restoreWebSessionIfPresent(widget.controller, isWebOverride: true);
+    if (kIsWeb) {
+      await restoreWebSessionIfPresent(widget.controller, isWebOverride: true);
+    } else {
+      await restoreNativeOfflineSessionIfPresent(
+        widget.controller,
+        isWebOverride: false,
+      );
+    }
     if (mounted) {
       setState(() => _restoringSession = false);
     }
@@ -128,14 +165,23 @@ class _SitePulseAppState extends State<SitePulseApp> with WidgetsBindingObserver
       valueListenable: widget.controller.themeNotifier,
       builder: (context, _, __) {
         if (_restoringSession) {
-          return MaterialApp(
-            title: 'SitePulse',
-            debugShowCheckedModeBanner: false,
-            theme: AppTheme.light(),
-            darkTheme: AppTheme.dark(),
-            themeMode: widget.controller.isDarkMode ? ThemeMode.dark : ThemeMode.light,
-            home: const Scaffold(
-              body: Center(child: CircularProgressIndicator()),
+          // No Navigator while the session is restored: a MaterialApp would report its own
+          // route to the browser and replace the deep link (an emailed activation or
+          // password-reset link) in the address bar before the router could read it.
+          return Theme(
+            data: widget.controller.isDarkMode ? AppTheme.dark() : AppTheme.light(),
+            child: Localizations(
+              locale: kAppLocale,
+              delegates: GlobalMaterialLocalizations.delegates,
+              child: MediaQuery.fromView(
+                view: View.of(context),
+                child: const Directionality(
+                  textDirection: ui.TextDirection.ltr,
+                  child: Material(
+                    child: Center(child: CircularProgressIndicator()),
+                  ),
+                ),
+              ),
             ),
           );
         }

@@ -374,25 +374,12 @@ pub async fn get_resident_dashboard(
     } else {
         Vec::new()
     };
-    let site_announcement = inner
-        .finance
-        .notifications
-        .iter()
-        .filter(|notification| {
-            crate::auth::same_id(&notification.site_id, &unit.site_id)
-                && notification.category == "ANNOUNCEMENT"
-                && notification.recipient_ref == format!("site:{}:all", unit.site_id)
-        })
-        .max_by_key(|notification| notification.created_at);
-    let announcement_title = site_announcement
-        .map(|notification| notification.subject.clone())
-        .unwrap_or_else(|| "Planlı Su Kesintisi Hakkında".to_string());
-    let announcement_content = site_announcement
-        .map(|notification| notification.body.clone())
-        .unwrap_or_else(|| {
-            "İSKİ ana hat yenilemesi sebebiyle 18 Eylül 10:00 - 14:00 arası su kesilecektir."
-                .to_string()
-        });
+    let announcements =
+        crate::services::announcement_service::site_announcements(&inner, &unit.site_id);
+    let latest_announcement = announcements.items.first();
+    let announcement_title = latest_announcement.map(|a| a.title.clone());
+    let announcement_content = latest_announcement.map(|a| a.body.clone());
+    let announcement_count = announcements.count;
     drop(inner);
 
     if may_view_capital_dues {
@@ -426,6 +413,7 @@ pub async fn get_resident_dashboard(
         dues: dues_dtos,
         announcement_title,
         announcement_content,
+        announcement_count,
         virtual_iban: unit.virtual_iban,
         advance_payment,
         transactions,

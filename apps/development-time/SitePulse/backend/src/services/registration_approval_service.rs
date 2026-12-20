@@ -3,7 +3,7 @@ use rand::{distr::Alphanumeric, RngExt};
 
 use crate::models::{
     ApprovalResultResponse, AuthProvider, PendingRegistrationResponse, RegistrationStatus, Role,
-    SiteInvitationLinkResponse, SubmitSelfRegistrationRequest, User,
+    SiteInvitationLinkResponse, SiteInviteTokenRecord, SubmitSelfRegistrationRequest, User,
 };
 use crate::state::AppState;
 
@@ -12,6 +12,8 @@ use crate::state::AppState;
 pub enum RegistrationError {
     #[error("{0}")]
     Invalid(String),
+    #[error("{0}")]
+    InvalidInvitation(String),
     #[error("{0}")]
     Conflict(String),
     #[error("{0}")]
@@ -27,15 +29,21 @@ impl RegistrationApprovalService {
         Self { state }
     }
 
-    pub async fn generate_invitation_link(&self, site_id: &str) -> SiteInvitationLinkResponse {
-        let inner = self.state.inner.read().await;
-        let site = inner.sites.iter().find(|s| s.id == site_id);
-        let site_name = site
-            .map(|s| s.name.clone())
-            .unwrap_or_else(|| format!("Site {}", site_id));
-        let slug = site
-            .map(|s| s.slug.clone())
-            .unwrap_or_else(|| crate::services::to_slug(site_id));
+    pub async fn generate_invitation_link(
+        &self,
+        site_id: &str,
+    ) -> Result<SiteInvitationLinkResponse, RegistrationError> {
+        let (site_name, slug) = {
+            let inner = self.state.inner.read().await;
+            let site = inner.sites.iter().find(|s| s.id == site_id);
+            let site_name = site
+                .map(|s| s.name.clone())
+                .unwrap_or_else(|| format!("Site {}", site_id));
+            let slug = site
+                .map(|s| s.slug.clone())
+                .unwrap_or_else(|| crate::services::to_slug(site_id));
+            (site_name, slug)
+        };
 
         let token_part: String = rand::rng()
             .sample_iter(&Alphanumeric)
@@ -44,16 +52,40 @@ impl RegistrationApprovalService {
             .collect();
         let token = format!("SP-INV-{}", token_part);
         let join_url = format!("https://sitepulse.app/join/{}?token={}", slug, token);
-        let expires_at = Utc::now() + chrono::Days::new(7);
+        let expires_at = crate::e2e_clock::now_utc() + chrono::Days::new(7);
+        let digest = crate::auth::token_digest(&token);
 
-        SiteInvitationLinkResponse {
+        crate::db::registration_repository::save_site_invitation_token(
+            self.state.db_pool(),
+            &digest,
+            site_id,
+            expires_at,
+        )
+        .await
+        .map_err(|e| RegistrationError::Unavailable(e.to_string()))?;
+
+        let mut inner = self.state.inner.write().await;
+        let now = crate::e2e_clock::now_utc();
+        inner
+            .site_invite_tokens
+            .retain(|_, record| record.expires_at > now);
+        inner.site_invite_tokens.insert(
+            digest.clone(),
+            SiteInviteTokenRecord {
+                token_digest: digest,
+                site_id: site_id.to_string(),
+                expires_at,
+            },
+        );
+
+        Ok(SiteInvitationLinkResponse {
             site_id: site_id.to_string(),
             site_name,
             slug,
             token,
             join_url,
             expires_at,
-        }
+        })
     }
 
     pub async fn submit_self_registration(
@@ -61,6 +93,11 @@ impl RegistrationApprovalService {
         slug: &str,
         request: SubmitSelfRegistrationRequest,
     ) -> Result<PendingRegistrationResponse, RegistrationError> {
+        if request.token.trim().is_empty() {
+            return Err(RegistrationError::Invalid(
+                "Invitation token is required.".to_string(),
+            ));
+        }
         if request.full_name.trim().is_empty() {
             return Err(RegistrationError::Invalid(
                 "Full name cannot be empty".to_string(),
@@ -74,6 +111,57 @@ impl RegistrationApprovalService {
         if request.block.trim().is_empty() {
             return Err(RegistrationError::Invalid(
                 "Block cannot be empty".to_string(),
+            ));
+        }
+
+        let digest = crate::auth::token_digest(request.token.trim());
+        let (site_id, memory_token_expiry) = {
+            let inner = self.state.inner.read().await;
+            let site_id = inner
+                .sites
+                .iter()
+                .find(|s| s.slug == slug)
+                .map(|s| s.id.clone())
+                .ok_or_else(|| {
+                    RegistrationError::InvalidInvitation(
+                        "Invitation token is invalid or has expired.".to_string(),
+                    )
+                })?;
+            let memory_token_expiry = inner
+                .site_invite_tokens
+                .get(&digest)
+                .filter(|record| crate::auth::same_id(&record.site_id, &site_id))
+                .map(|record| record.expires_at);
+            (site_id, memory_token_expiry)
+        };
+
+        let db_lookup = crate::db::registration_repository::find_site_invitation_token(
+            self.state.db_pool(),
+            &digest,
+            &site_id,
+        )
+        .await
+        .map_err(|e| RegistrationError::Unavailable(e.to_string()))?;
+
+        let expires_at = match db_lookup {
+            Some(found) => found,
+            None => memory_token_expiry,
+        }
+        .ok_or_else(|| {
+            RegistrationError::InvalidInvitation(
+                "Invitation token is invalid or has expired.".to_string(),
+            )
+        })?;
+
+        if expires_at <= crate::e2e_clock::now_utc() {
+            self.state
+                .inner
+                .write()
+                .await
+                .site_invite_tokens
+                .remove(&digest);
+            return Err(RegistrationError::InvalidInvitation(
+                "Invitation token has expired.".to_string(),
             ));
         }
 
@@ -98,12 +186,6 @@ impl RegistrationApprovalService {
             .max()
             .unwrap_or(0);
         let request_id = (max_req + 1).to_string();
-        let site_id = inner
-            .sites
-            .iter()
-            .find(|s| s.slug == slug)
-            .map(|s| s.id.clone())
-            .unwrap_or_default();
 
         let item = PendingRegistrationResponse {
             request_id: request_id.clone(),
@@ -329,6 +411,7 @@ impl RegistrationApprovalService {
         &self,
         ctx: &crate::authorization::AuthzContext,
         request_id: &str,
+        reason: Option<&str>,
     ) -> Result<PendingRegistrationResponse, crate::authorization::SecurityError> {
         use crate::authorization::SecurityError;
         ctx.require(
@@ -346,6 +429,7 @@ impl RegistrationApprovalService {
                 self.state.db_pool(),
                 site,
                 request_id,
+                reason,
             )
             .await
             .map_err(map_registration_db_error)?

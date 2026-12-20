@@ -479,6 +479,9 @@ class _OwnersResidentsModulePageState extends State<OwnersResidentsModulePage>
             if (activeTab == 1)
               PeopleDirectoryPage(
                 embedded: true,
+                canManagePersons: widget.controller.userSession.hasPermission(
+                  'PERSON_MANAGE',
+                ),
                 api: widget.personDirectoryGateway,
                 personRepository: widget.personRepository,
                 reloadTrigger: _peopleReloadTrigger,

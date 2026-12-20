@@ -93,6 +93,33 @@ def safe_summary(raw: object, run_id: str, attempt: str, run_number: int | None 
     return result
 
 
+LAYER_IDS = {"playwright_ui", "flutter_widget", "e2e_api_sql", "rust_backend", "other"}
+LAYER_FIELDS = ("total", "passed", "failed", "skipped", "other")
+
+
+def _safe_test_layers(raw: object) -> dict | None:
+    """Per-layer test counts (schema 1): known layer ids and numeric fields only."""
+    if not isinstance(raw, dict) or not isinstance(raw.get("layers"), list):
+        return None
+    layers = []
+    for row in raw["layers"]:
+        if not isinstance(row, dict) or row.get("layer") not in LAYER_IDS:
+            continue
+        clean = {"layer": row["layer"], "label": _safe_label(row.get("label"), row["layer"])}
+        clean.update({key: int(value) for key in LAYER_FIELDS if (value := _nonnegative_number(row.get(key))) is not None})
+        layers.append(clean)
+    if not layers:
+        return None
+    breakdown = raw.get("e2e_breakdown")
+    clean_breakdown = {}
+    for name in ("api", "math", "cargo"):
+        row = breakdown.get(name) if isinstance(breakdown, dict) else None
+        if isinstance(row, dict):
+            clean_breakdown[name] = {key: int(value) for key in LAYER_FIELDS
+                                     if (value := _nonnegative_number(row.get(key))) is not None}
+    return {"schema": 1, "layers": layers, "e2e_breakdown": clean_breakdown}
+
+
 def _safe_snapshot(raw: object, summary: dict) -> dict | None:
     if not isinstance(raw, dict):
         return None
@@ -118,6 +145,9 @@ def _safe_snapshot(raw: object, summary: dict) -> dict | None:
     if isinstance(totals, dict):
         result["totals"] = {key: int(value) for key in TOTAL_NUMBERS
                              if (value := _nonnegative_number(totals.get(key))) is not None}
+    layers = _safe_test_layers(raw.get("test_layers"))
+    if layers:
+        result["test_layers"] = layers
     epics = raw.get("epics")
     if isinstance(epics, list):
         safe_epics = []
@@ -177,6 +207,7 @@ def _safe_snapshot(raw: object, summary: dict) -> dict | None:
                         tested_commit = ""
                     public_cases.append({
                         "test_name": _safe_title(case.get("test_name"), "test case"),
+                        **({"layer": case["layer"]} if case.get("layer") in LAYER_IDS else {}),
                         "status": status,
                         "test_status": test_status,
                         "workflow_run": (case.get("workflow_run") if isinstance(case.get("workflow_run"), str)

@@ -9,9 +9,10 @@ from .shell import ProfileSheet, Shell
 from .resident import ResidentHome
 from .manager import (AddBlockForm, AddResidentForm, CapitalProjects, DuesManagement, ImportSummary, ManagerCockpit,
                       Occupancy, PaymentStream, ResidentsTab)
-from .person import PersonPicker, UnitWorkspace
+from .person import HouseholdMemberForm, PeopleDirectory, PersonPicker, PersonProfileScreen, UnitWorkspace
 from .saas import AddSiteForm, SaasAdmin, SiteCredentials
 
 __all__ = ["LoginPage", "Shell", "ProfileSheet", "ResidentHome", "ManagerCockpit", "ResidentsTab", "DuesManagement",
            "AddResidentForm", "AddBlockForm", "ImportSummary", "PaymentStream", "CapitalProjects", "Occupancy",
-           "SaasAdmin", "AddSiteForm", "SiteCredentials", "PersonPicker", "UnitWorkspace"]
+           "SaasAdmin", "AddSiteForm", "SiteCredentials", "PersonPicker", "UnitWorkspace",
+           "HouseholdMemberForm", "PeopleDirectory", "PersonProfileScreen"]

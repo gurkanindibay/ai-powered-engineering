@@ -1,4 +1,5 @@
 import 'package:decimal/decimal.dart';
+import 'package:sitepulse_domain/domain/models/finance_hub_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
@@ -7,6 +8,56 @@ import 'package:sitepulse_domain/domain/models/period_snapshot.dart';
 /// Repository contract for SPEC-009 finance desk, resident self-service,
 /// sale clearance, advance exit settlements, collections, and KVKK actions.
 abstract interface class PaymentsPhase3Repository {
+  Future<List<FinanceVendor>> vendors();
+
+  Future<void> createVendor(
+    String name,
+    String taxId, {
+    String? iban,
+    String? email,
+    String? phone,
+  });
+
+  Future<void> createExpense(ExpenseDraft draft);
+
+  Future<Decimal> expenseApprovalLimit();
+
+  Future<void> setExpenseApprovalLimit(Decimal limit);
+
+  Future<List<FinanceAccount>> financeAccounts();
+
+  Future<List<FinanceJournalEntry>> journalEntries({
+    DateTime? from,
+    DateTime? to,
+  });
+
+  Future<void> createJournalEntry(JournalDraft draft);
+
+  Future<FinanceBudgetReport> financeBudgetReport(int year);
+
+  Future<FinanceReserveReport> financeReserveReport(int year);
+
+  Future<FinanceDunningPolicy> dunningPolicy();
+
+  Future<void> setDunningPolicy(FinanceDunningPolicy policy);
+
+  Future<List<FinanceDunningAction>> dunningActions();
+
+  Future<List<int>> noticeLetterPdf(String dueId);
+
+  Future<FinanceRetentionReview> retentionReview();
+
+  Future<void> setRetentionMonths(String category, int months);
+
+  Future<FinanceRetentionReview> purgeRetention();
+
+  Future<void> requestAdjustment(
+    String dueId,
+    AdjustmentKind kind,
+    String reason, {
+    Decimal? amount,
+  });
+
   Future<List<PeriodSnapshot>> billingPeriodSnapshots(String periodId);
 
   Future<DuesPeriodCollection> billingPeriodCollection(String periodId);

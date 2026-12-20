@@ -458,7 +458,10 @@ async fn when_generating_invite_link_then_returns_valid_url_and_token() {
     let state = AppState::new();
     let service = RegistrationApprovalService::new(state);
 
-    let res = service.generate_invitation_link("site-1").await;
+    let res = service
+        .generate_invitation_link("site-1")
+        .await
+        .expect("site invite link generated");
     assert!(res.token.starts_with("SP-INV-"));
     assert!(res
         .join_url
@@ -469,6 +472,10 @@ async fn when_generating_invite_link_then_returns_valid_url_and_token() {
 async fn when_submitting_self_registration_then_creates_pending_request() {
     let state = AppState::new();
     let service = RegistrationApprovalService::new(state);
+    let invite = service
+        .generate_invitation_link("site-1")
+        .await
+        .expect("site invite link generated");
 
     let req = SubmitSelfRegistrationRequest {
         block: "C Blok".to_string(),
@@ -478,6 +485,7 @@ async fn when_submitting_self_registration_then_creates_pending_request() {
         email: "murat.guven@gmail.com".to_string(),
         phone: "+90 533 777 8899".to_string(),
         is_resident: true,
+        token: invite.token,
     };
 
     let res = service
@@ -486,6 +494,94 @@ async fn when_submitting_self_registration_then_creates_pending_request() {
         .expect("Submit failed");
     assert_eq!(res.status, RegistrationStatus::Pending);
     assert_eq!(res.full_name, "Murat Güven");
+}
+
+#[tokio::test]
+async fn when_submitting_self_registration_with_invalid_or_expired_token_then_rejects() {
+    use axum::{
+        body::Body,
+        http::{Request, StatusCode},
+    };
+    use tower::ServiceExt;
+
+    let state = AppState::new();
+    let service = RegistrationApprovalService::new(state.clone());
+    let invite = service
+        .generate_invitation_link("site-1")
+        .await
+        .expect("site invite link generated");
+
+    // 1. Missing or unknown token is rejected via HTTP POST /api/v1/registration/submit/{slug}
+    let app = sitepulse_backend::app::build_router(state.clone());
+    let missing_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/registration/submit/begonya-sitesi")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"block":"B Blok","unit_no":18,"floor":4,"full_name":"Kerem","email":"k1@example.com","phone":"05321112233","is_resident":false}"#,
+                ))
+                .expect("request built"),
+        )
+        .await
+        .expect("handler response");
+    assert_eq!(missing_resp.status(), StatusCode::BAD_REQUEST);
+
+    let invalid_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/registration/submit/begonya-sitesi")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"block":"B Blok","unit_no":18,"floor":4,"full_name":"Kerem","email":"k2@example.com","phone":"05321112233","is_resident":false,"token":"SP-INV-WRONG"}"#,
+                ))
+                .expect("request built"),
+        )
+        .await
+        .expect("handler response");
+    assert_eq!(invalid_resp.status(), StatusCode::BAD_REQUEST);
+
+    // 2. Expired token is rejected via HTTP POST /api/v1/registration/submit/{slug}
+    let digest = sitepulse_backend::auth::token_digest(&invite.token);
+    {
+        let mut inner = state.inner.write().await;
+        inner
+            .site_invite_tokens
+            .get_mut(&digest)
+            .expect("invite stored")
+            .expires_at = chrono::DateTime::parse_from_rfc3339("2020-01-01T00:00:00Z")
+            .expect("valid timestamp")
+            .with_timezone(&chrono::Utc);
+    }
+    let expired_body = format!(
+        r#"{{"block":"B Blok","unit_no":18,"floor":4,"full_name":"Kerem","email":"k3@example.com","phone":"05321112233","is_resident":false,"token":"{}"}}"#,
+        invite.token
+    );
+    let expired_resp = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/registration/submit/begonya-sitesi")
+                .header("content-type", "application/json")
+                .body(Body::from(expired_body))
+                .expect("request built"),
+        )
+        .await
+        .expect("handler response");
+    assert_eq!(expired_resp.status(), StatusCode::BAD_REQUEST);
+    let body_bytes = axum::body::to_bytes(expired_resp.into_body(), usize::MAX)
+        .await
+        .expect("body read");
+    let body_text = String::from_utf8_lossy(&body_bytes);
+    assert!(body_text.contains("INVALID_INVITATION"));
+    assert!(
+        body_text.contains("expired"),
+        "unexpected body: {body_text}"
+    );
 }
 
 #[tokio::test]
@@ -1555,6 +1651,7 @@ async fn when_querying_resident_dashboard_then_separates_capital_dues_by_project
         total_units_count: 1,
         installments_count: 1,
         created_at: None,
+        created_by: None,
     };
     state
         .inner
@@ -5492,4 +5589,41 @@ async fn when_platform_scope_requests_overview_then_available_sites_includes_all
         .filter_map(|s| s["id"].as_str())
         .collect();
     assert_eq!(ids, vec!["101", "102", "103"]);
+}
+
+#[tokio::test]
+async fn when_no_sites_exist_then_global_stats_are_all_zero() {
+    let state = AppState::new();
+    {
+        let mut inner = state.inner.write().await;
+        inner.sites.clear();
+        inner.units.clear();
+        inner.dues.clear();
+    }
+    let stats = SaasTenantService::new(state).get_global_stats().await;
+    assert_eq!(stats.total_sites, 0);
+    assert_eq!(stats.active_sites, 0);
+    assert_eq!(stats.total_units, 0);
+    assert_eq!(stats.monthly_collection_volume, Decimal::ZERO);
+}
+
+#[tokio::test]
+async fn when_stats_requested_then_units_and_volume_are_counted_not_estimated() {
+    let state = AppState::new();
+    let (expected_units, expected_volume, expected_sites) = {
+        let inner = state.inner.read().await;
+        (
+            inner.units.len(),
+            inner
+                .dues
+                .iter()
+                .map(|d| d.principal_amount)
+                .sum::<Decimal>(),
+            inner.sites.len(),
+        )
+    };
+    let stats = SaasTenantService::new(state).get_global_stats().await;
+    assert_eq!(stats.total_sites, expected_sites);
+    assert_eq!(stats.total_units, expected_units);
+    assert_eq!(stats.monthly_collection_volume, expected_volume);
 }

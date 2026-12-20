@@ -19,3 +19,10 @@ Feature: Payment plans, waivers and write-offs
     Given a payment plan with installments and four-eyes approval in the Finance Hub
     When the manager expands the payment plan card
     Then the localized plan status, four-eyes approval state, and installment schedule are shown
+
+  @SC-11-10-04 @layer:flutter @linked
+  Scenario: Request a penalty waiver or principal write-off
+    Given a staff member authorized to request an adjustment
+    When the member selects a waiver or write-off and records the reason
+    Then an adjustment request is sent for approval with the selected due and amount
+    And an unknown debt reference shows a specific error

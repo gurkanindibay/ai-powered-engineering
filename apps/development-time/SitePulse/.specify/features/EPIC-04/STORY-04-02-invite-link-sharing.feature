@@ -14,3 +14,9 @@ Feature: Quick action and modal bottom sheet link sharing
     Given no pending registration requests
     When the site manager views the dashboard
     Then "Onay Bekleyen Başvuru Bulunmuyor" is displayed
+
+  @SC-04-02-03 @GUI-04-01 @layer:gui @linked @core @role_manager
+  Scenario: Site Admin shares the invite link through WhatsApp
+    Given the invite link modal is open
+    When the manager taps "WhatsApp ile Paylaş"
+    Then a wa.me link carrying the invitation URL is opened in the external app

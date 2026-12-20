@@ -12,7 +12,7 @@
 | Measure | Value | Source |
 | :--- | :--- | :--- |
 | Requirements repository | **157** user stories across **15** epics (`EPIC-01`–`EPIC-15`) | `.specify/requirements/README.md` |
-| Feature scenarios (`EPIC-01`–`13`) | **838** scenarios (`790 @linked`, `37 @pending`, `11 @gherkin`), **1,024** test declarations, **801** verified scenarios | `python3 scripts/feature_traceability.py check` |
+| Feature scenarios (`EPIC-01`–`13`) | **888** scenarios (`837 @linked`, `40 @pending`, `11 @gherkin`), **1,115** test declarations, **848** verified scenarios | `python3 scripts/feature_traceability.py check` |
 | Unmigrated new domains | `STORY-14-01`–`14-04` (`EPIC-14`) & `STORY-15-01`–`15-05` (`EPIC-15`) have no `.feature` files yet (`NOT MIGRATED`); `STORY-07-14`–`07-27` remain traced under `.specify/features/EPIC-07/` | `python3 scripts/feature_traceability.py report` |
 | GUI scenario traceability | **157** stories: `79 NOT RUN`, `17 GAP`, `61 EXCLUDED`, `0 MISSING`, `0 FAIL` (no local `e2e/.artifacts/junit.xml` report present) | `python3 scripts/gui_traceability.py` |
 | Task DAG nodes | **44** (`task-01`–`task-44`: **14** `VERIFIED` from prior recorded evidence on `task-30`–`38`/`40`–`44`, **30** `UNVERIFIED` on `task-01`–`29`/`39`) | `.specify/tasks/task-dag.json` & `python3 harness/harness_cli.py status` |
@@ -31,22 +31,22 @@ A task becomes `VERIFIED` only when the global build gates, its own gates, and i
 
 | Epic ID | Epic Title | Spec Stories | Declared Epic Status | Feature Scenarios | `@linked` | `@gherkin` | `@pending` |
 | :--- | :--- | :---: | :--- | :---: | :---: | :---: | :---: |
-| **EPIC-01** | Resident Dues Management & Financial Transparency | 6 | COMPLETED | 13 | 13 | 0 | 0 |
-| **EPIC-02** | Site Manager Financial Oversight & Community Operations | 5 | IN PROGRESS | 31 | 30 | 0 | 1 |
-| **EPIC-03** | SaaS Multi-Tenancy & Autonomous Site Onboarding | 8 | IN PROGRESS | 17 | 15 | 0 | 2 |
-| **EPIC-04** | Digital Resident Self-Registration & Approval Queue | 7 | COMPLETED | 10 | 10 | 0 | 0 |
+| **EPIC-01** | Resident Dues Management & Financial Transparency | 6 | COMPLETED | 15 | 13 | 0 | 2 |
+| **EPIC-02** | Site Manager Financial Oversight & Community Operations | 5 | IN PROGRESS | 32 | 31 | 0 | 1 |
+| **EPIC-03** | SaaS Multi-Tenancy & Autonomous Site Onboarding | 8 | IN PROGRESS | 18 | 16 | 0 | 2 |
+| **EPIC-04** | Digital Resident Self-Registration & Approval Queue | 7 | COMPLETED | 16 | 16 | 0 | 0 |
 | **EPIC-05** | Backend Persistence, REST APIs & Verification Harness | 6 | COMPLETED | 7 | 7 | 0 | 0 |
-| **EPIC-06** | Identity, Authentication & Scoped Permission Model | 10 | IN PROGRESS | 42 | 32 | 0 | 10 |
-| **EPIC-07** | Bank Account Integration, Virtual IBAN, Automated Reconciliation & Periodic Dues Accrual | 13 | IN PROGRESS | 312 *(includes `07-14..27`)* | 307 | 1 | 4 *(in `07-27`)* |
+| **EPIC-06** | Identity, Authentication & Scoped Permission Model | 10 | IN PROGRESS | 49 | 40 | 0 | 9 |
+| **EPIC-07** | Bank Account Integration, Virtual IBAN, Automated Reconciliation & Periodic Dues Accrual | 13 | IN PROGRESS | 322 *(includes `07-14..27`)* | 317 | 1 | 4 *(in `07-27`)* |
 | **EPIC-08** | Unit Occupancy Lifecycle & Dual-Ledger Financial Responsibility | 14 | IN PROGRESS | 66 | 64 | 0 | 2 |
 | **EPIC-09** | Payment Tracking, Dual-Ledger Treasury & Delinquency Management | 12 | IN PROGRESS | 43 | 35 | 0 | 8 |
-| **EPIC-10** | Capital Expenditure & Fixture Dues Management (Demirbaş & Yatırım Projeleri) | 7 | IN PROGRESS | 19 | 8 | 10 | 1 |
-| **EPIC-11** | Payments Phase 3 (Compliance Gates, Collections, Accounting and Governance) | 17 | IN PROGRESS / IMPLEMENTED in backend | 68 | 65 | 0 | 3 |
-| **EPIC-12** | Unified People and Unit Directory | 12 | IN PROGRESS | 49 | 45 | 0 | 4 |
+| **EPIC-10** | Capital Expenditure & Fixture Dues Management (Demirbaş & Yatırım Projeleri) | 7 | IN PROGRESS | 22 | 11 | 10 | 1 |
+| **EPIC-11** | Payments Phase 3 (Compliance Gates, Collections, Accounting and Governance) | 17 | IN PROGRESS / IMPLEMENTED in backend | 86 | 78 | 0 | 8 |
+| **EPIC-12** | Unified People and Unit Directory | 12 | IN PROGRESS | 51 | 50 | 0 | 1 |
 | **EPIC-13** | Site Admin Journeys | 17 | IN PROGRESS | 161 | 159 | 0 | 2 |
 | **EPIC-14** | Fiscal Year Lifecycle, Period Governance, Audit & Professional Roles | 18 | IN PROGRESS | *(14 under `EPIC-07`; 4 `NOT MIGRATED`)* | — | — | — |
 | **EPIC-15** | Management Terms, Elections, Assembly Schedule, Adopted Budget & Handovers | 5 | IMPLEMENTED | 0 *(`NOT MIGRATED`)* | — | — | — |
-| **Total** | **All Epics (`EPIC-01`–`EPIC-15`)** | **157** | — | **838** | **790** | **11** | **37** |
+| **Total** | **All Epics (`EPIC-01`–`EPIC-15`)** | **157** | — | **888** | **837** | **11** | **40** |
 
 ---
 
@@ -262,7 +262,7 @@ python3 apps/development-time/SitePulse/harness/rtm_validator.py
 
 ### Live Tooling Checks Observed (2026-12-19)
 
-- **`feature_traceability.py check`:** Passed (`OK: 838 scenarios in EPIC-01..EPIC-13 (790 linked, 37 pending, 11 gherkin), 1024 declarations, 801 verified scenarios`). Note: `SC-06-04-08` and `SC-07-27-01`..`04` emit warnings because they remain `@pending` on closed issues (`#1247`, `#1003`, `#1009`).
+- **`feature_traceability.py check`:** Passed (`OK: 888 scenarios in EPIC-01..EPIC-13 (837 linked, 40 pending, 11 gherkin), 1115 declarations, 848 verified scenarios`). Note: `SC-06-04-08` and `SC-07-27-01`..`04` emit warnings because they remain `@pending` on closed issues (`#1247`, `#1003`, `#1009`).
 - **`gui_traceability.py`:** Passed (`157 stories: 79 NOT RUN, 17 GAP, 61 EXCLUDED, 0 MISSING, 0 FAIL` without a local `e2e/.artifacts/junit.xml` run report).
 - **`harness/rtm_validator.py`:** Passed bidirectional link validation (`44` requirements traced across `44` Task DAG nodes; `0 Verified` on `HEAD` until CI records current-commit evidence).
 - **`run_tests.py --area all --plan` Scope:** Covers gates `harness-selftest`, `persistence-lint`, `rust-standards-lint`, `testid-lint`, `ui-style-lint`, `flutter-reuse`, `rust-build`, `rust-clippy`, `money-fixtures`, `flutter-analyze`, `schema-integrity`, `api-system`; 14 Rust integration test binaries + 47 Rust lib unit-test modules; 23 Flutter test files (`auth`, `core`, `finance`, `residents`, `ui`). Full multi-job CI execution runs in `.github/workflows/sitepulse-ci.yml` (`test-report` job & `e2e-test-report` artifacts).
@@ -271,8 +271,8 @@ python3 apps/development-time/SitePulse/harness/rtm_validator.py
 
 ## 6. Backlog Roadmap & Known Open Gaps
 
-1. **Pending Feature Scenarios & Unmigrated Epics (37 `@pending` + 9 unmigrated stories):**
-   - Automate or resolve open blockers for the **37** `@pending` scenarios across `EPIC-02` (1), `EPIC-03` (2), `EPIC-06` (10), `EPIC-07`/`14` (`STORY-07-27`: 4), `EPIC-08` (2), `EPIC-09` (8), `EPIC-10` (1), `EPIC-11` (3), `EPIC-12` (4), and `EPIC-13` (2).
+1. **Pending Feature Scenarios & Unmigrated Epics (40 `@pending` + 9 unmigrated stories):**
+   - Automate or resolve open blockers for the **40** `@pending` scenarios across `EPIC-01` (2), `EPIC-02` (1), `EPIC-03` (2), `EPIC-06` (9), `EPIC-07`/`14` (`STORY-07-27`: 4), `EPIC-08` (2), `EPIC-09` (8), `EPIC-10` (1), `EPIC-11` (8), `EPIC-12` (1), and `EPIC-13` (2).
    - Migrate `STORY-14-01`–`14-04` (`EPIC-14`) and `STORY-15-01`–`15-05` (`EPIC-15`) into `.specify/features/`.
 2. **Backend-Implemented Features Lacking Flutter UI & GUI Coverage Gaps (17 `GAP` stories in `GUI_TEST_PLAN.md`):**
    - `EPIC-04` (`STORY-04-03` public self-registration form), `EPIC-06` (`STORY-06-05` open sign-up / Google link UI), `EPIC-07` (`STORY-07-09`–`07-11` proration, accrual schedule & corrections UI), `EPIC-10` (`STORY-10-07` project audit export; `STORY-10-02` manual-only installment accrual), `EPIC-11` (`STORY-11-03`, `11-11` heating cost split by meter readings/area, `11-13` management company console are backend-only; `STORY-11-02`, `11-04`, `11-07`, `11-09`, `11-10`, `11-12` have partial Flutter UI), and `EPIC-12` (`STORY-12-07` `DELETE .../login` UI).

@@ -152,6 +152,7 @@ pub struct AppStateInner {
     pub dues: Vec<DuesLiability>,
     pub pending_registrations: Vec<PendingRegistrationResponse>,
     pub unit_members: HashMap<String, Vec<UnitMemberDto>>,
+    pub site_invite_tokens: HashMap<String, crate::models::SiteInviteTokenRecord>,
     pub unit_invite_tokens: HashMap<String, UnitInviteLinkResponse>,
     pub reconciliation_queue: Vec<ReconciliationMatch>,
     pub site_bank_accounts: Vec<SiteBankAccount>,
@@ -261,6 +262,7 @@ impl AppStateInner {
             dues: Vec::new(),
             pending_registrations: Vec::new(),
             unit_members: HashMap::new(),
+            site_invite_tokens: HashMap::new(),
             unit_invite_tokens: HashMap::new(),
             reconciliation_queue: Vec::new(),
             site_bank_accounts: Vec::new(),
@@ -799,6 +801,7 @@ impl AppStateInner {
         self.pending_registrations.clear();
         self.unit_members.clear();
         self.unit_primary_contacts.clear();
+        self.site_invite_tokens.clear();
         self.unit_invite_tokens.clear();
         self.reconciliation_queue.clear();
         self.site_bank_accounts.clear();
@@ -925,6 +928,7 @@ impl AppStateInner {
                 total_units_count: 12,
                 installments_count: 3,
                 created_at: Some(Utc::now()),
+                created_by: None,
             });
 
             self.capital_installments
@@ -982,6 +986,7 @@ impl AppStateInner {
                     disbursement_method: DisbursementMethod::BankTransfer,
                     notes: Some("Sözleşme gereği peşin avans ödendi".to_string()),
                     created_at: Some(Utc::now()),
+                    authorized_by: None,
                 });
         }
     }

@@ -1,5 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse/ui/features/residents/view_models/residents_controller.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/person_directory_models.dart';
@@ -15,7 +16,9 @@ class _FakeResidentsRepository implements ResidentsRepository {
   List<RegistrationRequestItem> registrationQueue = [];
   String? requestedRegistrationSiteId;
   bool rejectResult = true;
+  Object? rejectError;
   String? rejectedRequestId;
+  String? rejectedReason;
   String? transferUnitId;
   String? transferSiteId;
   int? transferPersonId;
@@ -43,8 +46,10 @@ class _FakeResidentsRepository implements ResidentsRepository {
   }
 
   @override
-  Future<bool> rejectRegistration(String requestId) async {
+  Future<bool> rejectRegistration(String requestId, {String? reason}) async {
     rejectedRequestId = requestId;
+    rejectedReason = reason;
+    if (rejectError != null) throw rejectError!;
     return rejectResult;
   }
 
@@ -553,10 +558,58 @@ void main() {
       expect(controller.pendingRegistrations.single.id, registration.id);
 
       repository.rejectResult = true;
-      await controller.rejectRegistration(registration.id);
+      await controller.rejectRegistration(
+        registration.id,
+        reason: 'Not a resident',
+      );
+      expect(repository.rejectedReason, 'Not a resident');
       expect(controller.pendingRegistrations, isEmpty);
     },
   );
+
+  // covers: SC-04-06-02
+  test('surfaces a rejection validation error and keeps the request', () async {
+    final registration = RegistrationRequestItem(
+      id: 'request-3',
+      block: 'B',
+      unitNo: 4,
+      floor: 1,
+      fullName: 'Mary Jackson',
+      email: 'mary@example.com',
+      phone: '555-0300',
+      isResident: true,
+      duesAmount: Decimal.zero,
+      timeAgoStr: 'just now',
+    );
+    final repository = _FakeResidentsRepository()
+      ..rejectError = const ApiException(
+        message: 'Rejection reason is too long',
+        statusCode: 400,
+      );
+    final controller = ResidentsController(
+      repository: repository,
+      isTestModeProvider: () => false,
+      canReadDirectoryProvider: () => false,
+      isManagerMyFlatOwnerProvider: () => false,
+      isSiteManagerProvider: () => true,
+      siteIdProvider: () => null,
+      activeUnitIdProvider: () => null,
+      fallbackUnitNumberProvider: () => null,
+      fallbackSiteIdProvider: () => null,
+      fallbackFlatsProvider: () => const [],
+      requestIsCurrent: (_) => true,
+    )..pendingRegistrations = [registration];
+    addTearDown(controller.dispose);
+
+    final message = await controller.rejectRegistration(
+      registration.id,
+      reason: 'x',
+    );
+
+    expect(message, isNotNull);
+    expect(message, isNotEmpty);
+    expect(controller.pendingRegistrations.single.id, registration.id);
+  });
 
   test(
     'stores unit and site invite links returned by the repository',

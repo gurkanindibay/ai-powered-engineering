@@ -30,6 +30,7 @@ class PeopleDirectoryPage extends StatefulWidget {
   final PersonDirectoryGateway? _api;
   final PersonRepository? _personRepository;
   final bool embedded;
+  final bool canManagePersons;
   final ValueListenable<int>? reloadTrigger;
   final int? highlightedPersonId;
 
@@ -49,6 +50,7 @@ class PeopleDirectoryPage extends StatefulWidget {
     PersonDirectoryGateway? api,
     PersonRepository? personRepository,
     this.embedded = false,
+    this.canManagePersons = true,
     this.reloadTrigger,
     this.highlightedPersonId,
     this.onOpenUnit,
@@ -340,6 +342,7 @@ class _PeopleDirectoryPageState extends State<PeopleDirectoryPage>
         onOpenUnit: widget.onOpenUnit,
         onGiveRole: widget.onGiveRole,
         onChanged: widget.onChanged,
+        canManageLogin: widget.canManagePersons,
       ),
     );
     if (mounted) _reload(resetPage: false, preserveItems: true);

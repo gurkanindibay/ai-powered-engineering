@@ -13,3 +13,15 @@ Feature: Capital segment in the site manager cockpit
       | Action button "Yeni Demirbaş Projesi Tanımla"                           |
       | Action button "Hakediş / Gider Çıkışı Yap"                              |
       | Action button "Taksit Tahakkuk Ettir"                                   |
+
+  @SC-10-07-02 @GUI-10-12 @layer:gui @linked @role_manager
+  Scenario: Manager exports the capital project audit report
+    Given the site manager is on the capital projects segment with an active project
+    When the manager presses the audit report export button
+    Then a CSV file with the project schedule, disbursements and actors is downloaded
+
+  @SC-10-07-03 @layer:api @linked @role_manager
+  Scenario: Audit report export is tenant scoped
+    Given a capital project belongs to site 1
+    When a manager of site 2 requests its audit export
+    Then the project is reported as not found

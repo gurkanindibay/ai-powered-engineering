@@ -270,6 +270,46 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/resident-requests/issue-reports",
+      "applicability": "implicit_tenant_scope",
+      "reason": "The operation derives its site or account scope from the authenticated caller.",
+      "evidence": "backend/src/app.rs: handlers::site_issue_reports (Require(FinanceManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_implicit_reads_follow_manager_site"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/residents/{unit_id}/announcements",
+      "applicability": "tenant_reference",
+      "reason": "Route accepts tenant resource path parameter unit_id.",
+      "evidence": "backend/src/app.rs: handlers::unit_announcements (Require(UnitRead))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/residents/{unit_id}/issue-reports",
+      "applicability": "tenant_reference",
+      "reason": "Route accepts tenant resource path parameter unit_id.",
+      "evidence": "backend/src/app.rs: handlers::unit_issue_reports (Require(UnitRead))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/residents/{unit_id}/issue-reports",
+      "applicability": "tenant_reference",
+      "reason": "Route accepts tenant resource path parameter unit_id.",
+      "evidence": "backend/src/app.rs: handlers::create_issue_report (Require(UnitRead))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_additional_tenant_resource_reads_require_membership"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/site-mode",
       "applicability": "implicit_tenant_scope",
       "reason": "The operation derives its site scope from the authenticated caller.",
@@ -788,6 +828,16 @@
       "applicability": "tenant_reference",
       "reason": "Route accepts tenant resource path parameter id.",
       "evidence": "backend/src/app.rs: handlers::list_capital_installments (Require(UnitRead))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/capital-projects/{id}/audit-export",
+      "applicability": "tenant_reference",
+      "reason": "Route accepts tenant resource path parameter id.",
+      "evidence": "backend/src/app.rs: handlers::export_capital_project_audit (Require(SiteManage))",
       "runtime_tests": [
         "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
       ]

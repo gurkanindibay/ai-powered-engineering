@@ -20,6 +20,7 @@ import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 import '../../dashboard/dashboard_controller.dart';
 import '../../design_system/sp_feedback.dart';
+import '../../features/dues_governance/widgets/dues_governance_entry.dart';
 import '../../payments/finance_hub_page.dart';
 import '../app_fullscreen_page.dart';
 import '../sp_dialog_pages.dart';
@@ -69,7 +70,14 @@ class DuesPeriodManagementPage extends StatelessWidget {
       title: 'Aidat dönemleri',
       subtitle: 'Tahakkuk, kapatma ve yeniden açma',
       maxWidth: 960,
-      actions: [FiscalYearPage.entryButton(context)],
+      actions: [
+        ...DuesGovernanceEntry.periodHeaderActions(
+          context,
+          siteId: controller.currentManagedSite?.id,
+          siteName: controller.currentManagedSite?.name ?? '',
+        ),
+        FiscalYearPage.entryButton(context),
+      ],
       leading: testId(
         'period_management_back',
         IconButton(

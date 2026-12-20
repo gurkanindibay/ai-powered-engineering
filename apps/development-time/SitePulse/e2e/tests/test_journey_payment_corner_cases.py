@@ -53,6 +53,7 @@ def _step_up(api, fixture) -> None:
 @pytest.mark.covers("SC-13-04-07")
 @pytest.mark.edge
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_same_bank_transaction_sent_twice_is_applied_once(request, api, actors, stack):
     with journey_site(request, api, actors, stack, "F5") as (fixture, _):
         a3 = fixture.unit_ids[2]
@@ -74,6 +75,7 @@ def test_same_bank_transaction_sent_twice_is_applied_once(request, api, actors, 
 @pytest.mark.covers("SC-13-04-08")
 @pytest.mark.edge
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_two_parallel_transfers_for_one_unit_are_both_applied(request, api, actors, stack):
     with journey_site(request, api, actors, stack, "F5") as (fixture, _):
         a5 = fixture.unit_ids[4]
@@ -103,6 +105,7 @@ def test_two_parallel_transfers_for_one_unit_are_both_applied(request, api, acto
 @pytest.mark.covers("SC-13-04-09")
 @pytest.mark.edge
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_transfer_for_another_site_is_applied_only_there(request, api, actors, stack):
     with journey_site(request, api, actors, stack, "F5") as (home, _):
         with journey_site(request, api, actors, stack, "F5", name_suffix="other") as (other, _):
@@ -126,6 +129,7 @@ def test_transfer_for_another_site_is_applied_only_there(request, api, actors, s
 @pytest.mark.covers("SC-13-04-11")
 @pytest.mark.core
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_correction_after_partial_payment_moves_paid_amount_to_advance(request, api, actors, stack):
     with journey_site(request, api, actors, stack, "F2") as (fixture, _):
         a5 = fixture.unit_ids[4]
@@ -172,6 +176,7 @@ def test_correction_after_partial_payment_moves_paid_amount_to_advance(request, 
 @pytest.mark.covers("SC-13-04-12")
 @pytest.mark.edge
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_requester_of_a_correction_cannot_approve_it(request, api, actors, stack):
     with journey_site(request, api, actors, stack, "F5") as (fixture, _):
         a5 = fixture.unit_ids[4]
@@ -198,6 +203,7 @@ def test_requester_of_a_correction_cannot_approve_it(request, api, actors, stack
 @pytest.mark.covers("SC-13-04-14")
 @pytest.mark.core
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_payment_reversal_restores_the_debt_and_the_fee(request, api, actors, stack):
     with journey_site(request, api, actors, stack, "F5") as (fixture, _):
         a3 = fixture.unit_ids[2]
@@ -255,6 +261,7 @@ def test_payment_reversal_restores_the_debt_and_the_fee(request, api, actors, st
 @pytest.mark.covers("SC-13-04-16")
 @pytest.mark.edge
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_payment_for_unit_without_debt_becomes_the_payers_advance(request, api, actors, stack):
     with journey_site(request, api, actors, stack, "F5") as (fixture, _):
         a1 = fixture.unit_ids[0]
@@ -310,6 +317,7 @@ def _hold_transfer(api, stack, j, a2: str) -> dict:
 @pytest.mark.covers("SC-13-04-15")
 @pytest.mark.core
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_transfer_on_unit_with_several_debtors_is_held_for_the_manager(request, api, actors, stack):
     with _multi_debtor_unit(request, api, actors, stack) as (j, a2):
         owner_before = _debtor_items(api, j, a2, "OWNER")
@@ -342,6 +350,7 @@ def test_transfer_on_unit_with_several_debtors_is_held_for_the_manager(request, 
 @pytest.mark.covers("SC-13-04-15")
 @pytest.mark.core
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_approved_held_transfer_settles_only_the_assigned_person(request, api, actors, stack):
     with _multi_debtor_unit(request, api, actors, stack) as (j, a2):
         item = _hold_transfer(api, stack, j, a2)
@@ -385,6 +394,7 @@ def _statement_counts(stack, unit_id: str) -> tuple[int, int, Decimal]:
 @pytest.mark.covers("SC-13-09-07")
 @pytest.mark.core
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_unmatched_statement_item_is_assigned_and_approved_exactly_once(request, api, actors, stack):
     with journey_site(request, api, actors, stack, "F5") as (fixture, _):
         a3 = fixture.unit_ids[2]

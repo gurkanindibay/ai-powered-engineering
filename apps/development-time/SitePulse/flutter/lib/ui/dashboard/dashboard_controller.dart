@@ -18,6 +18,7 @@ import 'package:sitepulse_domain/domain/repositories/reconciliation_repository.d
 import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 import '../features/capital_projects/view_models/capital_projects_controller.dart';
+import 'package:sitepulse/community_api.dart';
 import '../features/payments/view_models/payments_controller.dart';
 import '../features/auth/view_models/auth_session_store.dart';
 import '../features/reconciliation/view_models/reconciliation_controller.dart';
@@ -39,6 +40,7 @@ import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import '../../l10n/app_strings.dart';
 import 'package:http/http.dart' as http;
 import 'role_permission_scopes.dart';
+import 'dashboard_session_helpers.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 export '../features/capital_projects/view_models/capital_projects_controller.dart'
     show ResidentCapitalProjectDetails;
@@ -173,6 +175,8 @@ class DashboardController extends ChangeNotifier {
     _offlineSubscription = platformOfflineChanges().listen(setNetworkOffline);
     _sessionSubscription = ApiClient.sessionExpired.listen((_) {
       if (kE2E) writePreference(_e2eSessionKey, null);
+      ResidentDashboardCache.clear();
+      _restoredFromOfflineCache = false;
       _clearSessionAndSiteData();
       _isAuthenticated = false;
       _authMessage = 'Session expired. Please sign in again.';
@@ -401,6 +405,7 @@ class DashboardController extends ChangeNotifier {
 
   // Offline Sync State
   bool _isOffline = false;
+  bool _restoredFromOfflineCache = false;
   bool get isOffline => _isOffline;
   String _lastSyncTime = 'Az önce';
   String get lastSyncTime => _lastSyncTime;
@@ -458,10 +463,19 @@ class DashboardController extends ChangeNotifier {
 
   UnitInviteInfo? get unitInviteInfo => residentsController.unitInviteInfo;
 
-  String _announcementTitle = 'Henüz site duyurusu yok';
-  String _announcementContent = 'Yönetim bir duyuru paylaştığında burada görüntülenecek.';
+  static const String _emptyAnnouncementTitle = 'Henüz site duyurusu yok';
+  static const String _emptyAnnouncementContent =
+      'Yönetim bir duyuru paylaştığında burada görüntülenecek.';
+  String _announcementTitle = _emptyAnnouncementTitle;
+  String _announcementContent = _emptyAnnouncementContent;
   String get announcementTitle => _announcementTitle;
   String get announcementContent => _announcementContent;
+
+  /// Real site announcements (newest first) loaded from the server.
+  List<SiteAnnouncement> _announcements = const [];
+  List<SiteAnnouncement> get announcements => _announcements;
+  int _announcementCount = 0;
+  int get announcementCount => _announcementCount;
 
   // Manager state
   ComplexCollectionSummary _collectionSummary = ComplexCollectionSummary();
@@ -570,35 +584,7 @@ class DashboardController extends ChangeNotifier {
   }
 
   void _syncCollectionSummaryForMonth(String month) {
-    _collectionSummary = _summarizeFlats(_monthlyFlats[month] ?? _flatsList);
-  }
-
-  ComplexCollectionSummary _summarizeFlats(List<FlatPaymentStatus> list) {
-    var billed = Decimal.zero;
-    var collected = Decimal.zero;
-    var remaining = Decimal.zero;
-    var advance = Decimal.zero;
-    var paid = 0;
-    var overdue = 0;
-    for (final flat in list) {
-      billed += flat.billedAmount;
-      collected += flat.collectedAmount;
-      advance += flat.advanceBalance;
-      if (flat.isPaid && flat.billedAmount > Decimal.zero) paid++;
-      if (!flat.isPaid && flat.billedAmount > Decimal.zero) {
-        overdue++;
-        remaining += flat.amountDue;
-      }
-    }
-    return ComplexCollectionSummary(
-      totalExpected: billed,
-      totalCollected: collected,
-      totalOverdueWithInterest: remaining,
-      totalAdvanceBalance: advance,
-      paidUnitsCount: paid,
-      overdueUnitsCount: overdue,
-      totalUnitsCount: list.length,
-    );
+    _collectionSummary = summarizeFlats(_monthlyFlats[month] ?? _flatsList);
   }
 
   List<FlatPaymentStatus> get currentMonthFlats {
@@ -612,7 +598,7 @@ class DashboardController extends ChangeNotifier {
   }
 
   ComplexCollectionSummary get currentMonthSummary =>
-      _summarizeFlats(_monthlyFlats[_selectedDuesMonth] ?? _flatsList);
+      summarizeFlats(_monthlyFlats[_selectedDuesMonth] ?? _flatsList);
 
   List<ReconciliationQueueItem> get unmatchedBankTransactions =>
       _reconciliationQueue.where((item) => item.status == 'ESLESTIRILEMEDI').toList();
@@ -665,6 +651,11 @@ class DashboardController extends ChangeNotifier {
   // SaaS Admin & Managed Site state
   List<TenantSiteItem> _saasSites = [];
   List<TenantSiteItem> get saasSites => _saasSites;
+
+  SaasGlobalStats? _saasStats;
+
+  /// Live platform metrics from `/api/v1/saas/stats`; null until first load.
+  SaasGlobalStats? get saasStats => _saasStats;
 
   List<DevQuickUser> _devUsers = [];
   List<DevQuickUser> get devUsers => _devUsers;
@@ -1145,6 +1136,7 @@ class DashboardController extends ChangeNotifier {
     _flatsList = [];
     _pendingRegistrations = [];
     _saasSites = [];
+    _saasStats = null;
     _managedSitesList = [];
     _currentManagedSite = null;
     residentsController.unitResidents = [];
@@ -1265,6 +1257,12 @@ class DashboardController extends ChangeNotifier {
   @visibleForTesting
   void setPendingRegistrationsForTesting(List<RegistrationRequestItem> items) {
     _pendingRegistrations = List.from(items);
+    notifyListeners();
+  }
+
+  @visibleForTesting
+  void setSaasStatsForTesting(SaasGlobalStats? stats) {
+    _saasStats = stats;
     notifyListeners();
   }
 
@@ -1467,6 +1465,9 @@ class DashboardController extends ChangeNotifier {
             siteId: _activeUnit.siteId,
             unitId: effectiveUnitId,
             data: data,
+            fullName: _userSession.fullName,
+            siteName: _activeUnit.siteName,
+            unitName: _activeUnit.displayLabel,
           );
         }
       } else if (response.statusCode >= 500 &&
@@ -1498,8 +1499,10 @@ class DashboardController extends ChangeNotifier {
     if (isHomeResident && !_isOffline) {
       unawaited(fetchResidentCapitalProjects(_activeUnit.siteId));
     }
-    _announcementTitle = s.announcementTitle ?? _announcementTitle;
-    _announcementContent = s.announcementContent ?? _announcementContent;
+    // A unit without announcements must not keep the previous unit's text.
+    _announcementTitle = s.announcementTitle ?? _emptyAnnouncementTitle;
+    _announcementContent = s.announcementContent ?? _emptyAnnouncementContent;
+    _announcementCount = s.announcementCount;
     if (updateUnit) _activeUnit = s.applyToUnit(_activeUnit);
     if (updateUnit &&
         (_userSession.role == UserRole.homeOwner || isHomeResident) &&
@@ -1657,6 +1660,7 @@ class DashboardController extends ChangeNotifier {
 
   Future<void> fetchSaasSites() async {
     if (isTestMode) return;
+    unawaited(fetchSaasStats());
     try {
       final url = ApiClient.uri('/api/v1/saas/sites');
       final response = await ApiClient.get(url).timeout(const Duration(seconds: 4));
@@ -1694,6 +1698,23 @@ class DashboardController extends ChangeNotifier {
       }
     } catch (e) {
       debugPrint('fetchSaasSites error: $e');
+    }
+  }
+
+  Future<void> fetchSaasStats() async {
+    if (isTestMode) return;
+    try {
+      final url = ApiClient.uri('/api/v1/saas/stats');
+      final response = await ApiClient.get(url).timeout(const Duration(seconds: 4));
+      if (response.statusCode == 200) {
+        final data = json.decode(utf8.decode(response.bodyBytes));
+        if (data is Map<String, dynamic>) {
+          _saasStats = SaasGlobalStats.fromJson(data);
+          notifyListeners();
+        }
+      }
+    } catch (e) {
+      AppLogger.warn('fetchSaasStats error: $e', tag: 'SaaS');
     }
   }
 
@@ -1885,8 +1906,20 @@ class DashboardController extends ChangeNotifier {
   /// Switches to the opposite of what is shown now and saves the choice.
   void toggleTheme() => _themeStore.toggleTheme();
 
-  /// Real connectivity change reported by the platform (browser online/offline events).
+  /// Real connectivity change reported by the platform (browser or native).
   void setNetworkOffline(bool offline) {
+    if (!offline &&
+        _restoredFromOfflineCache &&
+        ApiClient.accessToken == null &&
+        !isTestMode) {
+      _restoredFromOfflineCache = false;
+      _isOffline = false;
+      _isAuthenticated = false;
+      _lastSyncTime = 'Az önce';
+      _authMessage = 'Bağlantı sağlandı. Devam etmek için tekrar giriş yapın.';
+      notifyListeners();
+      return;
+    }
     if (_isOffline == offline) return;
     toggleOfflineMode(offline);
   }

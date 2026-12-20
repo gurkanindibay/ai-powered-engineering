@@ -1,3 +1,7 @@
+import 'package:sitepulse/repository_registry.dart';
+import '../features/finance_operations/bank_workflows.dart';
+import '../features/finance_operations/company_workflow.dart';
+import '../features/finance_operations/finance_workflow.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
 import '../../testing/test_id.dart';
 import 'package:flutter/material.dart';
@@ -30,13 +34,29 @@ class SaasAdminView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sites = controller.saasSites;
-    final totalUnits = sites.fold<int>(0, (sum, s) => sum + s.totalUnits);
+    // Live platform metrics; before the stats call lands, derive from the loaded site list.
+    final stats = controller.saasStats;
+    final siteCount = stats?.totalSites ?? sites.length;
+    final totalUnits = stats?.totalUnits ?? sites.fold<int>(0, (sum, s) => sum + s.totalUnits);
+    final activeSites = stats?.activeSites ?? sites.where((s) => s.siteStatus == TenantSiteStatus.active).length;
+    final monthlyVolume = stats?.monthlyCollectionVolume ??
+        sites.fold<Decimal>(Decimal.zero, (sum, s) => sum + s.monthlyCollectionVolume);
     final isDark = AppColors.isDark(context);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SpPageHeader(title: 'Platform Yönetimi', icon: Icons.domain_outlined),
+        const SizedBox(height: AppSpacing.md),
+        financeActions([
+          financeAction('finance_ops_companies', 'Yönetim şirketleri', () =>
+            showCompanies(context, RepositoryRegistry.financeOperations(), {
+              for (final site in sites) site.id: site.name,
+            })),
+          financeAction('finance_ops_kuveyt_config', 'Kuveyt Türk entegrasyonu', () =>
+            showBankConfiguration(context, RepositoryRegistry.financeOperations())),
+        ]),
+
         const SizedBox(height: AppSpacing.lg),
         // 1. SaaS Global Metrics Header Card
         Container(
@@ -110,7 +130,7 @@ class SaasAdminView extends StatelessWidget {
                 runSpacing: 8,
                 children: [
                   Text(
-                    '${sites.length}',
+                    '$siteCount',
                     style: TextStyle(
                       color: AppColors.textPrimary(context),
                       fontSize: 34,
@@ -131,8 +151,8 @@ class SaasAdminView extends StatelessWidget {
                 alignment: WrapAlignment.spaceBetween,
                 children: [
                   SpMetricValue(label: 'Toplam Bağımsız Bölüm', value: '$totalUnits Daire'),
-                  SpMetricValue(label: 'Platform Hacmi', value: '${formatTry(Decimal.fromInt(240000))} /ay', tone: SpTone.success),
-                  const SpMetricValue(label: 'Uptime', value: '%99.98', tone: SpTone.info),
+                  SpMetricValue(label: 'Toplam Tahakkuk Hacmi', value: formatTry(monthlyVolume), tone: SpTone.success),
+                  SpMetricValue(label: 'Aktif Site', value: '$activeSites / $siteCount', tone: SpTone.info),
                 ]),
             ],
           ),

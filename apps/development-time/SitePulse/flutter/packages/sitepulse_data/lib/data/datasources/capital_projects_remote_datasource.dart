@@ -71,6 +71,15 @@ class CapitalProjectsRemoteDatasource {
         .toList();
   }
 
+  Future<List<int>> auditExportCsv(String projectId) async {
+    final response = await _client
+        .get(_client.uri('$_base/$projectId/audit-export', {'format': 'csv'}))
+        .timeout(_timeout);
+    // decodeMap raises the API error for non-success statuses.
+    if (response.statusCode != 200) _client.decodeMap(response);
+    return response.bodyBytes;
+  }
+
   Future<CapitalProjectItem> createProject(CapitalProjectDraft draft) async {
     final response = await _client
         .post(

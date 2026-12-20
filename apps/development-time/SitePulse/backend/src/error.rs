@@ -12,6 +12,9 @@ pub enum AppError {
     #[error("Validation error: {0}")]
     Validation(String, Option<serde_json::Value>),
 
+    #[error("{0}")]
+    InvalidInvitation(String),
+
     #[error("Resource not found: {0}")]
     NotFound(String),
 
@@ -99,6 +102,12 @@ impl IntoResponse for AppError {
         let timestamp = chrono::Utc::now();
 
         let (status, code, client_message, details) = match self {
+            AppError::InvalidInvitation(msg) => (
+                StatusCode::BAD_REQUEST,
+                "INVALID_INVITATION".to_string(),
+                msg,
+                None,
+            ),
             AppError::Validation(msg, details) => {
                 tracing::warn!(trace_id = %trace_id, error = %msg, "Validation rejection");
                 (
@@ -299,6 +308,7 @@ impl From<crate::services::registration_approval_service::RegistrationError> for
     fn from(err: crate::services::registration_approval_service::RegistrationError) -> Self {
         use crate::services::registration_approval_service::RegistrationError;
         match err {
+            RegistrationError::InvalidInvitation(msg) => AppError::InvalidInvitation(msg),
             RegistrationError::Invalid(msg) => AppError::Validation(msg, None),
             RegistrationError::Conflict(msg) => AppError::Conflict(msg),
             RegistrationError::Unavailable(msg) => AppError::Unavailable(sanitized(
@@ -314,6 +324,7 @@ impl From<crate::services::home_resident_invitation_service::InvitationError> fo
         use crate::services::home_resident_invitation_service::InvitationError;
         match err {
             InvitationError::NotFound(msg) => AppError::NotFound(msg),
+            InvitationError::InvalidInvitation(msg) => AppError::InvalidInvitation(msg),
             InvitationError::Invalid(msg) => AppError::Validation(msg, None),
             InvitationError::Conflict(msg) => AppError::Conflict(msg),
             InvitationError::Unavailable(msg) => AppError::Unavailable(sanitized(
@@ -398,6 +409,7 @@ impl From<crate::services::auth_service::IdentityError> for AppError {
         use crate::services::auth_service::IdentityError;
         match err {
             IdentityError::Unauthorized(msg) => AppError::Unauthorized(msg),
+            IdentityError::InvalidInvitation(msg) => AppError::InvalidInvitation(msg),
             IdentityError::Invalid(msg) => AppError::Validation(msg, None),
             IdentityError::NotFound(msg) => AppError::NotFound(msg),
             IdentityError::Conflict(msg) => AppError::Conflict(msg),

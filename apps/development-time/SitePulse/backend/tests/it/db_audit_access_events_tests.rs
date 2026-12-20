@@ -80,6 +80,7 @@ fn actions(body: &serde_json::Value) -> Vec<String> {
         .collect()
 }
 
+// covers: SC-06-08-07
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn audit_access_events_are_hidden_by_default_but_still_recorded() {

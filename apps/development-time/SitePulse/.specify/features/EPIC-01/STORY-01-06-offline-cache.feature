@@ -1,3 +1,6 @@
+# Native clients store resident names, emails and dues as unencrypted JSON in
+# app-private preferences (~/.sitepulse/sitepulse_preferences.json on Linux).
+# Access protection relies on operating system file permissions.
 @EPIC-01 @STORY-01-06
 Feature: Offline cache and synchronization layer
   The dashboard degrades to the cached statement when offline.

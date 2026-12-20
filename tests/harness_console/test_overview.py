@@ -150,6 +150,13 @@ class QuotaOverviewTests(OverviewTestCase):
             self.assertIn(fragment, html)
         self.assertIn("title = exhaustedNotes", html)
 
+    def test_review_history_details_preserves_open_state_across_refresh(self):
+        html = (Path(__file__).resolve().parents[2] / "scripts/harness_console/ui.html").read_text(encoding="utf-8")
+        self.assertIn('<details id="review-history"><summary>Past review attempts', html)
+        render_review = html.split("function renderReview(review) {", 1)[1].split("function renderPool(", 1)[0]
+        self.assertIn("body.querySelectorAll('details[open]')", render_review)
+        self.assertIn("open.forEach(id => { const el = document.getElementById(id); if (el) el.open = true; });", render_review)
+
     def test_restriction_past_its_reset_is_not_current_evidence(self) -> None:
         self.snapshot_quota("codex", "EXHAUSTED", reset_at=iso(timedelta(hours=-1)))
         codex = self.pool("codex")

@@ -69,6 +69,7 @@ fn assert_same(memory: &FinanceBook, db: &FinanceBook) {
         dunning_actions,
         virman_requests,
         disputes,
+        issue_reports,
         payment_methods,
         mandates,
         vendors,
@@ -322,6 +323,18 @@ async fn every_spec009_record_round_trips_through_postgresql() {
     )
     .await
     .unwrap();
+    let report = rr
+        .create_issue_report(
+            &mgr,
+            &unit,
+            CreateIssueReportRequest {
+                category: "Asansör".into(),
+                description: "Asansör 3. katta takılıyor".into(),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(report.reference, format!("TLP-{}", report.report.id));
     // R6
     let method = store
         .insert(

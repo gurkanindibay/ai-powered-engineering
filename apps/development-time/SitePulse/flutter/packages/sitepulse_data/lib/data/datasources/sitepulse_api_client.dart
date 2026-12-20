@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
+import '../services/platform_env.dart';
 import 'http_client_factory.dart';
 
 /// Holds per-client authentication tokens, epoch counters, and auth event streams.
@@ -301,8 +302,14 @@ class SitePulseApiClient {
     http.Response response;
     try {
       response = await send(reqHeaders);
+      reportPlatformTransportConnectivity(true);
     } catch (e, stack) {
       stopwatch.stop();
+      // Let the connectivity probe confirm outages after slow requests.
+      if (e is http.ClientException ||
+          e.runtimeType.toString().contains('SocketException')) {
+        reportPlatformTransportConnectivity(false);
+      }
       AppLogger.error(
         '<-- Network failure: ${url.path} (${stopwatch.elapsedMilliseconds}ms)',
         tag: 'ApiClient',

@@ -591,6 +591,9 @@ pub struct CapitalProject {
     pub installments_count: i64,
     #[serde(default)]
     pub created_at: Option<DateTime<Utc>>,
+    /// Authenticated user who created the project (audit trail).
+    #[serde(default)]
+    pub created_by: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -628,6 +631,19 @@ pub struct CapitalContractorDisbursement {
     pub notes: Option<String>,
     #[serde(default)]
     pub created_at: Option<DateTime<Utc>>,
+    /// Authenticated user who authorized the disbursement (audit trail).
+    #[serde(default)]
+    pub authorized_by: Option<String>,
+}
+
+/// Tenant-scoped audit report of one capital project: the project, its
+/// installment schedule and every contractor disbursement with its actor.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CapitalProjectAuditReport {
+    pub project: CapitalProject,
+    pub installments: Vec<CapitalProjectInstallment>,
+    pub disbursements: Vec<CapitalContractorDisbursement>,
+    pub generated_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

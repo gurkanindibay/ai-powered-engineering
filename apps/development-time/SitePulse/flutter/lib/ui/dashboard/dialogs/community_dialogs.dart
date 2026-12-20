@@ -1,19 +1,38 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+
 import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 import '../../components/announcement_composer_page.dart';
 import '../../components/app_fullscreen_page.dart';
 import '../../design_system/sp_clipboard.dart';
 import '../../design_system/sp_feedback.dart';
+import '../../design_system/sp_share.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+
 import '../dashboard_controller.dart';
 
-void showIssueReportDialog(BuildContext context) {
+/// Categories the backend accepts for resident issue reports. Keep in sync
+/// with `ISSUE_REPORT_CATEGORIES` in `resident_request_service.rs`.
+const List<String> kIssueReportCategories = [
+  'Asansör',
+  'Tesisat / Su',
+  'Aydınlatma',
+  'Otopark',
+  'Diğer',
+];
+
+void showIssueReportDialog(
+  BuildContext context,
+  DashboardController controller,
+) {
   String selectedCategory = 'Asansör';
   final descCtrl = TextEditingController();
+  var submitting = false;
 
   AppFullscreenPage.push<Object?>(
     context: context,
@@ -54,13 +73,30 @@ void showIssueReportDialog(BuildContext context) {
               ),
             ),
             ElevatedButton(
-              onPressed: () {
-                Navigator.pop(ctx);
-                SpToast.success(
-                  context,
-                  'Talebiniz #TLP-842 numarasıyla site yönetimine iletildi.',
-                );
-              },
+              onPressed: submitting
+                  ? null
+                  : () async {
+                      setDlgState(() => submitting = true);
+                      final result = await controller.submitIssueReport(
+                        category: selectedCategory,
+                        description: descCtrl.text,
+                      );
+                      if (!ctx.mounted) return;
+                      final reference = result.reference;
+                      if (reference == null) {
+                        setDlgState(() => submitting = false);
+                        SpToast.error(
+                          ctx,
+                          result.error ?? 'Talebiniz iletilemedi.',
+                        );
+                        return;
+                      }
+                      Navigator.pop(ctx);
+                      SpToast.success(
+                        context,
+                        'Talebiniz #$reference numarasıyla site yönetimine iletildi.',
+                      );
+                    },
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primaryFill,
                 foregroundColor: Colors.white,
@@ -92,13 +128,7 @@ void showIssueReportDialog(BuildContext context) {
               spacing: 8,
               runSpacing: 8,
               children:
-                  [
-                    'Asansör',
-                    'Tesisat / Su',
-                    'Aydınlatma',
-                    'Otopark',
-                    'Diğer',
-                  ].map((cat) {
+                  kIssueReportCategories.map((cat) {
                     final isSelected = selectedCategory == cat;
                     return ChoiceChip(
                       label: Text(
@@ -133,27 +163,31 @@ void showIssueReportDialog(BuildContext context) {
               ),
             ),
             const SizedBox(height: 8),
-            TextFormField(
-              textInputAction: TextInputAction.newline,
-              controller: descCtrl,
-              maxLines: 4,
-              style: TextStyle(
-                color: AppColors.textPrimary(context),
-                fontSize: 13,
-              ),
-              decoration: InputDecoration(
-                labelText: 'Açıklama',
-                hintText: 'Sorunun yerini ve detayını kısaca yazın...',
-                hintStyle: TextStyle(
-                  color: AppColors.textSecondary(context),
+            testId(
+              'issue_report_description',
+              TextFormField(
+                key: const Key('issue_report_description'),
+                textInputAction: TextInputAction.newline,
+                controller: descCtrl,
+                maxLines: 4,
+                style: TextStyle(
+                  color: AppColors.textPrimary(context),
                   fontSize: 13,
                 ),
-                filled: true,
-                fillColor: AppColors.card(context),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
+                decoration: InputDecoration(
+                  labelText: 'Açıklama',
+                  hintText: 'Sorunun yerini ve detayını kısaca yazın...',
+                  hintStyle: TextStyle(
+                    color: AppColors.textSecondary(context),
+                    fontSize: 13,
+                  ),
+                  filled: true,
+                  fillColor: AppColors.card(context),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  contentPadding: const EdgeInsets.all(12),
                 ),
-                contentPadding: const EdgeInsets.all(12),
               ),
             ),
             const SizedBox(height: 16),
@@ -195,60 +229,88 @@ void showAnnouncementsDialog(
   BuildContext context,
   DashboardController controller,
 ) {
+  unawaited(controller.fetchAnnouncements());
   AppFullscreenPage.push<Object?>(
     context: context,
-    builder: (ctx) => AppFullscreenPage(
-      title: 'Site Duyuruları',
-      subtitle: 'Yönetim kurulu güncel bilgilendirmeleri',
-      icon: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: AppColors.accentGreen.withValues(alpha: 0.15),
-          borderRadius: BorderRadius.circular(10),
+    builder: (ctx) => ListenableBuilder(
+      listenable: controller,
+      builder: (ctx, _) => AppFullscreenPage(
+        title: 'Site Duyuruları',
+        subtitle: 'Yönetim kurulu güncel bilgilendirmeleri',
+        icon: Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: AppColors.accentGreen.withValues(alpha: 0.15),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: const Icon(
+            Icons.campaign_outlined,
+            color: AppColors.accentGreen,
+            size: 20,
+          ),
         ),
-        child: const Icon(
-          Icons.campaign_outlined,
-          color: AppColors.accentGreen,
-          size: 20,
-        ),
-      ),
-      bottomBar: AppFullscreenPage.buildBottomBar(
-        context: ctx,
-        children: [
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primaryFill,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+        bottomBar: AppFullscreenPage.buildBottomBar(
+          context: ctx,
+          children: [
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primaryFill,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: const Text(
+                AppStrings.close,
+                style: TextStyle(fontWeight: FontWeight.bold),
               ),
             ),
-            child: const Text(
-              AppStrings.close,
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          testId(
-            'site_announcement',
-            _buildAnnouncementItem(
-              context,
-              tag: 'Site Duyurusu',
-              tagColor: AppColors.accentCyan,
-              title: controller.announcementTitle,
-              date: 'Güncel',
-              desc: controller.announcementContent,
-            ),
-          ),
-        ],
+          ],
+        ),
+        child: Column(
+          children: [
+            if (controller.announcements.isEmpty)
+              testId(
+                'site_announcement',
+                _buildAnnouncementItem(
+                  context,
+                  tag: 'Site Duyurusu',
+                  tagColor: AppColors.accentCyan,
+                  title: 'Henüz site duyurusu yok',
+                  date: '',
+                  desc:
+                      'Yönetim bir duyuru paylaştığında burada görüntülenecek.',
+                ),
+              )
+            else
+              for (final item in controller.announcements)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: testId(
+                    'site_announcement',
+                    _buildAnnouncementItem(
+                      context,
+                      tag: 'Site Duyurusu',
+                      tagColor: AppColors.accentCyan,
+                      title: item.title,
+                      date: _formatAnnouncementDate(item.createdAt),
+                      desc: item.body,
+                    ),
+                  ),
+                ),
+          ],
+        ),
       ),
     ),
   );
+}
+
+String _formatAnnouncementDate(DateTime? value) {
+  if (value == null) return '';
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(value.day)}.${two(value.month)}.${value.year}';
 }
 
 void showCreateAnnouncementPage(
@@ -342,7 +404,12 @@ Widget _buildAnnouncementItem(
   );
 }
 
-void showInviteDialog(BuildContext context, UnitInviteInfo invite) {
+/// [launcher] opens the WhatsApp share link; tests inject a fake.
+void showInviteDialog(
+  BuildContext context,
+  UnitInviteInfo invite, {
+  SpUriLauncher? launcher,
+}) {
   AppFullscreenPage.push<Object?>(
     context: context,
     builder: (ctx) => AppFullscreenPage(
@@ -362,6 +429,7 @@ void showInviteDialog(BuildContext context, UnitInviteInfo invite) {
           testId(
             'btn_copy_invite_link',
             OutlinedButton(
+              key: const Key('btn_copy_invite_link'),
               onPressed: () async {
                 Navigator.pop(ctx);
                 // Invitation URLs are copied verbatim (no IBAN normalisation).
@@ -380,6 +448,32 @@ void showInviteDialog(BuildContext context, UnitInviteInfo invite) {
               ),
               child: Text(
                 'Linki Kopyala',
+                style: TextStyle(
+                  color: AppColors.primaryText(context),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+          testId(
+            'btn_share_invite_whatsapp',
+            OutlinedButton.icon(
+              key: const Key('btn_share_invite_whatsapp'),
+              onPressed: () => spShareViaWhatsApp(
+                context,
+                'SitePulse davet bağlantınız: ${invite.inviteUrl}',
+                launcher: launcher ?? defaultSpUriLauncher,
+              ),
+              icon: const Icon(Icons.chat_outlined, size: 18),
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                side: BorderSide(color: AppColors.border(context)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              label: Text(
+                'WhatsApp ile Paylaş',
                 style: TextStyle(
                   color: AppColors.primaryText(context),
                   fontWeight: FontWeight.w600,

@@ -22,6 +22,7 @@ extension DashboardControllerAuth on DashboardController {
     ResidentDashboardCache.clear();
     if (kE2E) writePreference(DashboardController._e2eSessionKey, null);
     _userSession = _userSession.copyWith(permissions: const []);
+    _restoredFromOfflineCache = false;
     _isAuthenticated = false;
     _authMessage = null;
     _lastSiteRegistrationError = null;
@@ -55,6 +56,7 @@ extension DashboardControllerAuth on DashboardController {
     _managedSitesList = [];
     capitalProjectsController.clear();
     paymentsController.clear();
+    _restoredFromOfflineCache = false;
     _userSession = _createSession(UserRole.homeOwner, AuthProvider.local);
   }
 
@@ -398,6 +400,7 @@ extension DashboardControllerAuth on DashboardController {
     }
 
     final resolvedRole = await _openServerUser(userData, email, AuthProvider.local);
+    _restoredFromOfflineCache = false;
     _isAuthenticated = true;
     final prefix = successMessagePrefix ?? 'Giriş yapıldı';
     _authMessage = '$prefix (${resolvedRole.displayName}).';
@@ -505,14 +508,6 @@ extension DashboardControllerAuth on DashboardController {
     // A temporary password unlocks nothing but the password change
     // screen: business data is loaded only once it is changed.
     final mustChangePassword = user['must_change_password'] == true;
-    if (!mustChangePassword) {
-      await _loadRoleData(
-        role: role,
-        email: email,
-        siteId: user['site_id']?.toString() ?? '',
-        unitId: user['unit_id']?.toString() ?? '',
-      );
-    }
     _userSession = _createSession(
       role,
       provider,
@@ -521,7 +516,41 @@ extension DashboardControllerAuth on DashboardController {
       customPhone: user['phone']?.toString() ?? '',
       mustChangePassword: mustChangePassword,
     ).copyWith(id: user['id']?.toString(), permissions: permissions);
+    if (!mustChangePassword) {
+      await _loadRoleData(
+        role: role,
+        email: email,
+        siteId: user['site_id']?.toString() ?? '',
+        unitId: user['unit_id']?.toString() ?? '',
+      );
+    }
     return role;
+  }
+
+  /// Restores the last synchronized resident dashboard on native offline cold start.
+  bool restoreOfflineResidentSession() {
+    final cached = ResidentDashboardCache.readAuthorizedOfflineSession();
+    if (cached == null) return false;
+    _userSession = _createSession(
+      cached.role,
+      AuthProvider.local,
+      customName: cached.fullName.isNotEmpty ? cached.fullName : cached.email,
+      customEmail: cached.email,
+    ).copyWith(
+      id: cached.residentId,
+      siteName: cached.siteName,
+      unitName: cached.unitName,
+    );
+    _activeUnit = cached.toApartmentUnit();
+    residentDashboardLoad.markAnswered(cached.unitId);
+    _isOffline = true;
+    _lastSyncTime = 'Çevrimdışı önbellekten yüklendi';
+    _restoredFromOfflineCache = true;
+    _isAuthenticated = true;
+    _applySnapshot(cached.snapshot);
+    _authMessage = null;
+    notify();
+    return true;
   }
 
   Future<bool> loginWithPassword(
@@ -562,7 +591,7 @@ extension DashboardControllerAuth on DashboardController {
           );
         } else if (const [400, 401, 403, 503].contains(response.statusCode)) {
           final errorBody = utf8.decode(response.bodyBytes);
-          _authMessage = errorBody.contains('Invalid email or password') || errorBody.contains('kullanıcı adı veya şifre hatalı')
+          _authMessage = isInvalidCredentialsBody(errorBody)
               ? 'Hatalı e-posta veya şifre. Lütfen girdiğiniz bilgileri kontrol edin.'
               : extractErrorMessage(response, fallback: 'E-posta veya şifre hatalı.');
           notify();
@@ -593,31 +622,19 @@ extension DashboardControllerAuth on DashboardController {
       return true;
     }
 
-    final matchedSite = _saasSites.cast<TenantSiteItem?>().firstWhere(
-      (s) => s?.adminEmail.toLowerCase() == trimmedEmail.toLowerCase(),
-      orElse: () => null,
-    );
+    final matchedSite = findSiteByAdminEmail(_saasSites, trimmedEmail);
     if (matchedSite != null) {
       loginAsSiteManager(matchedSite, adminPath: adminPath);
       return true;
     }
 
-    final matchedHo = _homeOwners.cast<HomeOwnerItem?>().firstWhere(
-      (h) => h?.email.toLowerCase() == trimmedEmail.toLowerCase() || h?.tenantEmail?.toLowerCase() == trimmedEmail.toLowerCase(),
-      orElse: () => null,
-    );
+    final matchedHo = findHomeOwnerByEmail(_homeOwners, trimmedEmail);
     if (matchedHo != null) {
       loginAsHomeOwner(matchedHo);
       return true;
     }
 
-    final role = targetRole ?? (trimmedEmail.contains('admin')
-        ? UserRole.saasAdmin
-        : (trimmedEmail.contains('yonetim') || trimmedEmail.contains('yonetici') || trimmedEmail.contains('manager') || trimmedEmail.contains('mehmet'))
-            ? UserRole.siteManager
-            : (trimmedEmail.contains('sakin') || trimmedEmail.contains('zeynep'))
-                ? UserRole.homeResident
-                : UserRole.homeOwner);
+    final role = targetRole ?? inferRoleFromEmail(trimmedEmail);
 
     if (adminPath != null) {
       _siteAdminPath = adminPath;
@@ -936,17 +953,6 @@ extension DashboardControllerAuth on DashboardController {
     notify();
   }
 
-  static bool _isStepUpRequired(http.Response response) {
-    try {
-      ApiClient.decode(response);
-      return false;
-    } on ApiException catch (error) {
-      return error.code == 'STEP_UP_REQUIRED';
-    } catch (_) {
-      return false;
-    }
-  }
-
   /// Generates/renews a temporary management password for a site manager.
   /// Sets mustChangePassword and triggers credentials presentation dialog.
   Future<bool> resetSiteManagerPassword(String siteId) async {
@@ -971,7 +977,7 @@ extension DashboardControllerAuth on DashboardController {
           }
           tempPassword = issued;
         } else {
-          _siteAdminResetNeedsStepUp = _isStepUpRequired(response);
+          _siteAdminResetNeedsStepUp = isStepUpRequired(() => ApiClient.decode(response));
           // The dialog asks for the password next; a failure message would show first.
           _authMessage = _siteAdminResetNeedsStepUp ? null : extractErrorMessage(
             response,

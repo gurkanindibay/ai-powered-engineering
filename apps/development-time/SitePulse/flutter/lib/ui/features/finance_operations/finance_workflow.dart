@@ -1,0 +1,342 @@
+import 'package:flutter/material.dart';
+import 'package:sitepulse/l10n/app_strings.dart';
+import 'package:sitepulse/testing/test_id.dart';
+import 'package:sitepulse/ui/components/app_fullscreen_page.dart';
+import 'package:sitepulse/ui/components/sp_dialog_pages.dart';
+import 'package:sitepulse/ui/design_system/sp_feedback.dart';
+import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'package:sitepulse_domain/domain/formatting/json_decimal.dart';
+import 'package:sitepulse_domain/domain/repositories/finance_operations_repository.dart';
+
+extension FinanceRecordPresentation on FinanceRecord {
+  int get id => this['id'] as int;
+  String text(String key) => this[key]?.toString() ?? '';
+  String money(String key) => formatTry(readDecimal(this, key));
+  FinanceRecord record(String key) => this[key] as FinanceRecord;
+  List<FinanceRecord> rows(String key) =>
+      (this[key] as List).cast<FinanceRecord>();
+}
+
+Widget financeAction(String id, String label, VoidCallback onPressed) => testId(
+  id,
+  OutlinedButton(key: ValueKey(id), onPressed: onPressed, child: Text(label)),
+);
+
+Widget financeActions(List<Widget> actions) =>
+    Wrap(spacing: AppSpacing.sm, runSpacing: AppSpacing.sm, children: actions);
+
+Widget financeRows(List<Widget> rows, String emptyMessage) => rows.isEmpty
+    ? SpGuidanceCard(
+        icon: Icons.inbox_outlined,
+        title: emptyMessage,
+        message: 'Yeni kayıtlar burada görünür.',
+      )
+    : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows);
+
+Future<void> showFinanceWorkflow<T>(
+  BuildContext context, {
+  required String title,
+  required Future<T> Function() load,
+  required Widget Function(BuildContext, T, VoidCallback) build,
+}) => AppFullscreenPage.push<void>(
+  context: context,
+  builder: (_) => _Workflow<T>(title: title, load: load, content: build),
+);
+
+class _Workflow<T> extends StatefulWidget {
+  const _Workflow({
+    required this.title,
+    required this.load,
+    required this.content,
+  });
+
+  final String title;
+  final Future<T> Function() load;
+  final Widget Function(BuildContext, T, VoidCallback) content;
+
+  @override
+  State<_Workflow<T>> createState() => _WorkflowState<T>();
+}
+
+class _WorkflowState<T> extends State<_Workflow<T>> {
+  late Future<T> _data = widget.load();
+
+  void _reload() {
+    final data = widget.load();
+    setState(() {
+      _data = data;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => AppFullscreenPage(
+    title: widget.title,
+    child: FutureBuilder<T>(
+      future: _data,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          return Column(
+            children: [
+              Text(AppStrings.userErrorMessage(snapshot.error!)),
+              financeAction('finance_ops_retry', 'Tekrar dene', _reload),
+            ],
+          );
+        }
+        return widget.content(context, snapshot.requireData, _reload);
+      },
+    ),
+  );
+}
+
+enum FinanceFieldKind {
+  text,
+  multiline,
+  money,
+  decimal,
+  integer,
+  date,
+  month,
+  dateTime,
+  password,
+}
+
+class FinanceField {
+  const FinanceField(
+    this.name,
+    this.label, {
+    this.kind = FinanceFieldKind.text,
+    this.optional = false,
+    this.initial = '',
+    this.options = const {},
+  });
+
+  final String name;
+  final String label;
+  final FinanceFieldKind kind;
+  final bool optional;
+  final String initial;
+  final Map<String, String> options;
+}
+
+Future<bool> showFinanceForm(
+  BuildContext context, {
+  required String title,
+  required List<FinanceField> fields,
+  required Future<void> Function(FinanceRecord) save,
+}) async =>
+    await AppFullscreenPage.push<bool>(
+      context: context,
+      builder: (_) => _FinanceForm(title: title, fields: fields, save: save),
+    ) ??
+    false;
+
+class _FinanceForm extends StatefulWidget {
+  const _FinanceForm({
+    required this.title,
+    required this.fields,
+    required this.save,
+  });
+
+  final String title;
+  final List<FinanceField> fields;
+  final Future<void> Function(FinanceRecord) save;
+
+  @override
+  State<_FinanceForm> createState() => _FinanceFormState();
+}
+
+class _FinanceFormState extends State<_FinanceForm> {
+  final _form = GlobalKey<FormState>(); // testid-lint: ignore
+  late final _inputs = {
+    for (final field in widget.fields)
+      field.name: TextEditingController(text: field.initial),
+  };
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    for (final input in _inputs.values) {
+      input.dispose();
+    }
+    super.dispose();
+  }
+
+  DateTime? _calendarDate(String text) {
+    final parsed = DateTime.tryParse(text);
+    if (parsed == null || parsed.toIso8601String().substring(0, 10) != text) {
+      return null;
+    }
+    return parsed;
+  }
+
+  DateTime? _localDateTime(String text) {
+    final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$')
+        .firstMatch(text);
+    if (match == null) return null;
+    final parts = [for (var i = 1; i <= 5; i++) int.parse(match.group(i)!)];
+    final value = DateTime(parts[0], parts[1], parts[2], parts[3], parts[4]);
+    if (value.year != parts[0] ||
+        value.month != parts[1] ||
+        value.day != parts[2] ||
+        value.hour != parts[3] ||
+        value.minute != parts[4]) {
+      return null;
+    }
+    return value;
+  }
+
+  Object? _value(FinanceField field, String text) => switch (field.kind) {
+    FinanceFieldKind.integer => int.tryParse(text),
+    FinanceFieldKind.money => MoneyFormatter.tryParse(text)?.toString(),
+    FinanceFieldKind.decimal =>
+      RegExp(r'^\d+(?:[.,]\d+)?$').hasMatch(text)
+          ? text.replaceAll(',', '.')
+          : null,
+    FinanceFieldKind.date => _calendarDate(text) == null ? null : text,
+    FinanceFieldKind.month =>
+      RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(text) ? text : null,
+    FinanceFieldKind.dateTime => _localDateTime(
+      text,
+    )?.toUtc().toIso8601String(),
+    _ => text,
+  };
+
+  Future<void> _save() async {
+    if (_busy || !_form.currentState!.validate()) return;
+    final body = <String, dynamic>{
+      for (final field in widget.fields)
+        if (_inputs[field.name]!.text.trim().isNotEmpty)
+          field.name: _value(field, _inputs[field.name]!.text.trim()),
+    };
+    setState(() => _busy = true);
+    try {
+      await widget.save(body);
+      if (mounted) Navigator.pop(context, true);
+    } catch (error) {
+      if (!mounted) return;
+      SpToast.error(context, AppStrings.userErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _buildInput(FinanceField field) {
+    final input = _inputs[field.name]!;
+    final decoration = InputDecoration(labelText: field.label);
+    if (field.options.isNotEmpty) {
+      return FormField<String>(
+        initialValue: input.text.isEmpty ? null : input.text,
+        validator: (value) =>
+            value != null || field.optional ? null : 'Bir seçenek seçin.',
+        builder: (state) => InkWell(
+          onTap: _busy
+              ? null
+              : () async {
+                  final choice = await showSpSelection(
+                    context: context,
+                    title: field.label,
+                    options: field.options.keys.toList(),
+                    labelOf: (value) => field.options[value]!,
+                    selected: state.value,
+                    idOf: (value) => 'finance_ops_${field.name}_$value',
+                  );
+                  if (choice == null || !state.mounted) return;
+                  input.text = choice;
+                  state.didChange(choice);
+                },
+          child: InputDecorator(
+            decoration: decoration.copyWith(
+              errorText: state.errorText,
+              suffixIcon: const Icon(Icons.chevron_right),
+            ),
+            child: Text(field.options[state.value] ?? 'Seçin'),
+          ),
+        ),
+      );
+    }
+    if (field.kind == FinanceFieldKind.money) {
+      return SpMoneyFormField(
+        controller: input,
+        decoration: decoration,
+        required: !field.optional,
+        enabled: !_busy,
+      );
+    }
+    return TextFormField(
+      controller: input,
+      maxLines: field.kind == FinanceFieldKind.multiline ? 4 : 1,
+      enabled: !_busy,
+      obscureText: field.kind == FinanceFieldKind.password,
+      autocorrect: field.kind != FinanceFieldKind.password,
+      enableSuggestions: field.kind != FinanceFieldKind.password,
+      decoration: decoration,
+      validator: (value) {
+        final text = value?.trim() ?? '';
+        if (text.isEmpty) return field.optional ? null : 'Bu alan zorunludur.';
+        return _value(field, text) == null ? 'Geçerli bir değer girin.' : null;
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_busy,
+    child: AppFullscreenPage(
+      title: widget.title,
+      bottomBar: AppFullscreenPage.buildBottomBar(
+        context: context,
+        children: [
+          testId(
+            'finance_ops_save',
+            FilledButton(
+              key: const ValueKey('finance_ops_save'),
+              onPressed: _busy ? null : _save,
+              child: Text(_busy ? 'Kaydediliyor…' : 'Devam et'),
+            ),
+          ),
+        ],
+      ),
+      child: Form(
+        key: _form,
+        child: Column(
+          children: [
+            for (final field in widget.fields)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                child: testId(
+                  'finance_ops_${field.name}',
+                  KeyedSubtree(
+                    key: ValueKey('finance_ops_${field.name}'),
+                    child: _buildInput(field),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+Future<void> openFinanceForm(
+  BuildContext context,
+  VoidCallback reload, {
+  required String title,
+  required List<FinanceField> fields,
+  required Future<void> Function(FinanceRecord) save,
+}) async {
+  if (await showFinanceForm(
+    context,
+    title: title,
+    fields: fields,
+    save: save,
+  )) {
+    if (context.mounted) reload();
+  }
+}

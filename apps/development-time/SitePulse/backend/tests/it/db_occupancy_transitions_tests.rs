@@ -852,6 +852,50 @@ async fn when_registration_is_approved_on_an_occupied_unit_then_it_is_rejected()
     t.drop_db().await;
 }
 
+// covers: SC-04-06-02
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn when_a_registration_is_rejected_with_a_reason_then_the_reason_is_persisted() {
+    let t = TestDb::create("reject_reason").await;
+    let site = t.site().await;
+    let (app, token) = t.app().await;
+    t.exec(&format!(
+        "INSERT INTO pending_registrations (request_id, site_id, block, unit_no, floor, full_name, email, phone, is_resident, status, submitted_at)
+         VALUES ('rej-reason-1', {site}, 'A Blok', 14, 4, 'Reject Me', 'reject.me@x.test', '05320000001', TRUE, 'PENDING', CURRENT_TIMESTAMP),
+                ('rej-reason-2', {site}, 'A Blok', 15, 4, 'Reject Me Too', 'reject.too@x.test', '05320000002', TRUE, 'PENDING', CURRENT_TIMESTAMP)"
+    ))
+    .await;
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/api/v1/registration/reject/rej-reason-1",
+        Some(&token),
+        Some(json!({ "reason": "  Not a resident of this site  " })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        t.text("SELECT status || '|' || rejection_reason FROM pending_registrations WHERE request_id = 'rej-reason-1'")
+            .await,
+        "REJECTED|Not a resident of this site"
+    );
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/api/v1/registration/reject/rej-reason-2",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        t.int("SELECT COUNT(*) FROM pending_registrations WHERE request_id = 'rej-reason-2' AND status = 'REJECTED' AND rejection_reason IS NULL")
+            .await,
+        1
+    );
+    t.drop_db().await;
+}
+
 // covers: SC-08-04-02
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
