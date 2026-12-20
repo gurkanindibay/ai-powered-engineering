@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 
 from pages import HouseholdMemberForm, ManagerCockpit, PeopleDirectory, ResidentHome
-from support.flutter import by_id
+from support.flutter import by_id, by_id_prefix
 
 VALID_TCKN = "10000000146"  # passes the TCKN checksum; the server stores only hash + mask
 
@@ -57,6 +57,9 @@ def test_manager_opens_embedded_people_tab_without_leaving_the_module(login_as, 
     assert by_id(page, "add_resident_btn").count() == 0  # the header action follows the active tab
     expected = int(stack.sql("SELECT count(*) FROM persons WHERE deleted_at IS NULL AND merged_into_person_id IS NULL;"))
     assert expected > 0
+    # The embedded directory renders data: at least one person row is on screen.
+    by_id_prefix(page, "people_row_").first.wait_for(timeout=15_000)
+    assert by_id_prefix(page, "people_row_").count() > 0
     assert by_id(page, "people_empty_state").count() == 0
 
 
