@@ -9,7 +9,7 @@ from types import SimpleNamespace
 E2E = Path(__file__).resolve().parents[2] / "e2e"
 sys.path.insert(0, str(E2E))
 
-from support.client_errors import is_allowed, parse_allowances  # noqa: E402
+from support.client_errors import body_excerpt, is_allowed, is_step_up_body, parse_allowances  # noqa: E402
 
 
 def marker(*args, **kwargs):
@@ -53,6 +53,23 @@ class ClientErrorAllowanceTests(unittest.TestCase):
         for bad in (marker(), marker(500), marker(True), marker(409.5), marker(r"^409", url="x"), marker(409, foo=1)):
             with self.assertRaises(ValueError, msg=str(bad)):
                 parse_allowances([bad])
+
+
+class ErrorBodyTests(unittest.TestCase):
+    def test_step_up_matches_the_error_code_exactly(self) -> None:
+        self.assertTrue(is_step_up_body('{"error":{"code":"STEP_UP_REQUIRED","message":"x"}}'))
+        self.assertFalse(is_step_up_body('{"error":{"code":"NOT_STEP_UP_REQUIRED_AT_ALL"}}'))
+        self.assertFalse(is_step_up_body('{"error":{"code":"CONFLICT","message":"STEP_UP_REQUIRED"}}'))
+        self.assertFalse(is_step_up_body("STEP_UP_REQUIRED"))
+        self.assertFalse(is_step_up_body('{"error":"STEP_UP_REQUIRED"}'))
+
+    def test_excerpt_keeps_only_code_and_message(self) -> None:
+        text = '{"error":{"code":"CONFLICT","message":"Too low","trace_id":"t","email":"a@b.c"},"x":"secret"}'
+        self.assertEqual(body_excerpt(text), "CONFLICT: Too low")
+
+    def test_excerpt_never_echoes_non_json_text(self) -> None:
+        self.assertEqual(body_excerpt("owner a@b.c failed"), "<non-JSON error body>")
+        self.assertEqual(body_excerpt('{"detail":"a@b.c"}'), "<non-JSON error body>")
 
 
 if __name__ == "__main__":

@@ -27,7 +27,7 @@ from support import stack as st  # noqa: E402
 from support.api import Api, Builders  # noqa: E402
 from support.journey_attempts import reclaim_stale_attempts  # noqa: E402
 from support.flutter import by_id, track_text_connections, wait_for_app  # noqa: E402
-from support.client_errors import is_allowed, parse_allowances  # noqa: E402
+from support.client_errors import body_excerpt, is_allowed, is_step_up_body, parse_allowances  # noqa: E402
 from support.page_errors import describe_page_error  # noqa: E402
 from pages import LoginPage  # noqa: E402
 
@@ -151,15 +151,15 @@ def record_gui_ids(request):
 def _is_step_up_challenge(resp) -> bool:
     """403 STEP_UP_REQUIRED: the app asks for the password again, then repeats the call."""
     try:
-        return "STEP_UP_REQUIRED" in resp.text()
+        return is_step_up_body(resp.text())
     except Exception:  # body no longer available
         return False
 
 
 def _body_excerpt(resp) -> str:
-    """The first 200 characters of a refused response, so a failure names its reason."""
+    """The error code and message of a refused response, so a failure names its reason."""
     try:
-        return " ".join(resp.text().split())[:200]
+        return body_excerpt(resp.text())
     except Exception:  # body no longer available
         return "<no body>"
 
