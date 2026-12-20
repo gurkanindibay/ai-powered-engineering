@@ -205,7 +205,7 @@ class ConsoleServiceTests(unittest.TestCase):
                 return self.state
 
         manager = FakeReviewManager()
-        with patch("scripts.harness_stack._review_manager", return_value=manager), patch(
+        with patch("scripts.harness_stack._runtime_checkout", side_effect=lambda repo, _state: repo), patch("scripts.harness_stack._review_manager", return_value=manager), patch(
             "scripts.harness_stack._service_alive",
             side_effect=lambda entry: (True, "running") if entry and entry.get("pid") == 4242 else (False, "not_recorded"),
         ):
@@ -225,7 +225,7 @@ class ConsoleServiceTests(unittest.TestCase):
                 raise AssertionError("existing dispatcher must be joined, not duplicated")
 
         manager = ActiveReviewManager()
-        with patch("scripts.harness_stack._review_manager", return_value=manager), patch(
+        with patch("scripts.harness_stack._runtime_checkout", side_effect=lambda repo, _state: repo), patch("scripts.harness_stack._review_manager", return_value=manager), patch(
             "scripts.harness_stack._service_alive",
             side_effect=lambda entry: (True, "running") if entry and entry.get("pid") == 4242 else (False, "not_recorded"),
         ):
