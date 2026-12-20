@@ -5,6 +5,8 @@ or created through `SpPersonField` -> `showSpPersonPicker` -> `SpPersonForm`.
 """
 from __future__ import annotations
 
+import re
+
 from playwright.sync_api import Locator, Page
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
@@ -144,3 +146,141 @@ class UnitWorkspace:
             self._scroll_into_view(module)
             module.click()
             module.wait_for(state="detached", timeout=10_000)
+
+
+def choose_menu_item(page: Page, label: str) -> None:
+    """Pick an entry of the open Flutter dropdown menu (exposed as role=menuitem)."""
+    option = page.get_by_role("menuitem", name=re.compile(rf"^{re.escape(label)}$")).last
+    option.wait_for(timeout=5_000)
+    option.click()
+    option.wait_for(state="detached", timeout=5_000)
+
+
+class PeopleDirectory:
+    """'Kişiler' sub-tab of the owners & residents module, and the person screens opened from it."""
+
+    def __init__(self, page: Page):
+        self.page = page
+
+    def open(self) -> "PeopleDirectory":
+        """Cockpit -> Sakinler & Malikler -> Kişiler sub-tab (the embedded directory)."""
+        by_id(self.page, "btn_cockpit_manage_residents").click()
+        by_id(self.page, "module_people_directory_btn").click()
+        by_id(self.page, "people_search_input").wait_for(timeout=15_000)
+        return self
+
+    def search(self, query: str) -> None:
+        fill(self.page, "people_search_input", query)
+
+    def row(self, person_id: int | str) -> Locator:
+        return by_id(self.page, f"people_row_{person_id}")
+
+    def open_profile(self, person_id: int | str, query: str) -> "PersonProfileScreen":
+        self.search(query)
+        row = self.row(person_id)
+        row.wait_for(timeout=15_000)
+        row.click()
+        return PersonProfileScreen(self.page).wait()
+
+    def start_create(self) -> None:
+        """Tap 'Yeni Kişi Ekle' and wait for the person form."""
+        by_id(self.page, "add_person_btn").click()
+        by_id(self.page, "person_form_name").wait_for(timeout=10_000)
+
+    def save_person_form(self, full_name: str, phone: str = "", email: str = "") -> None:
+        """Fill and submit the person form (create or edit), waiting out the duplicate check."""
+        fill(self.page, "person_form_name", full_name)
+        if phone:
+            fill(self.page, "person_form_phone", phone)
+        if email:
+            fill(self.page, "person_form_email", email)
+        checking = by_id(self.page, "person_form_checking")
+        try:
+            checking.wait_for(timeout=1_500)
+        except PlaywrightTimeoutError:
+            pass
+        checking.wait_for(state="detached", timeout=15_000)
+        by_id(self.page, "person_form_save").click()
+
+
+class PersonProfileScreen:
+    """A person's profile page (identity, contact, preferences, merge)."""
+
+    def __init__(self, page: Page):
+        self.page = page
+
+    def wait(self) -> "PersonProfileScreen":
+        by_id(self.page, "person_edit_btn").wait_for(timeout=15_000)
+        return self
+
+    def _scroll_to(self, test_id: str) -> Locator:
+        target = by_id(self.page, test_id)
+        target.wait_for(timeout=10_000)
+        target.scroll_into_view_if_needed()
+        return target
+
+    def edit(self, full_name: str, phone: str = "", email: str = "") -> None:
+        by_id(self.page, "person_edit_btn").click()
+        by_id(self.page, "person_form_name").wait_for(timeout=10_000)
+        PeopleDirectory(self.page).save_person_form(full_name, phone, email)
+        by_id(self.page, "person_form_save").wait_for(state="detached", timeout=15_000)
+
+    def set_national_id(self, value: str, password: str) -> None:
+        from pages.shell import Shell
+
+        self._scroll_to("person_national_id_btn").click()
+        fill(self.page, "field_sp_prompt", value)
+        by_id(self.page, "btn_sp_prompt_submit").click()
+        Shell(self.page).confirm_step_up(password)
+        by_id(self.page, "btn_sp_prompt_submit").wait_for(state="detached", timeout=15_000)
+
+    def edit_preferences(self, channel: str, language: str, emergency_name: str, emergency_phone: str) -> None:
+        self._scroll_to("person_preferences_btn").click()
+        by_id(self.page, "person_pref_channel").wait_for(timeout=10_000)
+        by_id(self.page, "person_pref_channel").click()
+        choose_menu_item(self.page, channel)
+        by_id(self.page, "person_pref_language").click()
+        choose_menu_item(self.page, language)
+        fill(self.page, "person_pref_emergency_name", emergency_name)
+        fill(self.page, "person_pref_emergency_phone", emergency_phone)
+        by_id(self.page, "person_pref_save_btn").click()
+        by_id(self.page, "person_pref_save_btn").wait_for(state="detached", timeout=15_000)
+
+    def merge_into(self, target_id: int | str, target_query: str, password: str) -> None:
+        from pages.shell import Shell
+
+        self._scroll_to("person_merge_btn").click()
+        by_id(self.page, "sp_person_search").wait_for(timeout=10_000)
+        fill(self.page, "sp_person_search", target_query)
+        result = by_id(self.page, f"sp_person_result_{target_id}")
+        result.wait_for(timeout=10_000)
+        result.click()
+        by_id(self.page, "person_merge_confirm_btn").click()
+        Shell(self.page).confirm_step_up(password)
+        by_id(self.page, "person_merge_btn").wait_for(state="detached", timeout=15_000)
+
+
+class HouseholdMemberForm:
+    """Resident self-service 'Yeni Hane Sakini Ekle' page, opened from the household card."""
+
+    def __init__(self, page: Page):
+        self.page = page
+
+    def open(self) -> "HouseholdMemberForm":
+        add = by_id(self.page, "btn_manual_add_resident")
+        add.wait_for(timeout=20_000)
+        add.scroll_into_view_if_needed()
+        add.click()
+        by_id(self.page, "household_name_field").wait_for(timeout=10_000)
+        return self
+
+    def save(self, full_name: str, relationship_label: str, phone: str = "", email: str = "") -> None:
+        fill(self.page, "household_name_field", full_name)
+        by_id(self.page, "household_relationship_field").click()
+        choose_menu_item(self.page, relationship_label)
+        if phone:
+            fill(self.page, "household_phone_field", phone)
+        if email:
+            fill(self.page, "household_email_field", email)
+        by_id(self.page, "household_save_button").click()
+        by_id(self.page, "household_save_button").wait_for(state="detached", timeout=15_000)
