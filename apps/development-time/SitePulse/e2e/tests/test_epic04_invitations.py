@@ -65,7 +65,12 @@ def test_home_owner_submits_online_registration(api):
 @pytest.mark.covers("SC-04-03-03")
 def test_signed_out_visitor_opens_generated_invite_link_and_submits(page, api, actors, stack):
     manager = api.login(**actors["manager"])
+    stack.sql(
+        "INSERT INTO invitation_tokens(token, token_type, site_id, invite_url, expires_at) "
+        "VALUES ('expired-site-test', 'SITE', 1, '', now() - interval '1 day');"
+    )
     invite = api.call("GET", "/api/v1/registration/invite-link?site_id=1", manager.token)
+    assert stack.sql("SELECT count(*) FROM invitation_tokens WHERE token = 'expired-site-test';") == "0"
     parsed = urlparse(invite["join_url"])
     invite_url = f"{st.web_base().rstrip('/')}{parsed.path}?{parsed.query}"
 

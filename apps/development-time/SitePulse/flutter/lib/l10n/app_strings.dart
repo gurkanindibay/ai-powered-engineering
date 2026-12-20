@@ -15,6 +15,21 @@ class AppStrings {
     caseSensitive: false,
   );
 
+  static const registrationIncompleteLink =
+      'Davet bağlantısı eksik veya hatalı. Site yöneticinizden ya da ev sahibinizden yeni bir davet bağlantısı isteyin.';
+  static const registrationNetworkError =
+      'Sunucuya ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.';
+  static const registrationInvalidUnitLink =
+      'Bu daire davet bağlantısı geçersiz, kullanılmış veya süresi dolmuş. Ev sahibinizden yeni bir davet bağlantısı isteyin.';
+  static const registrationInvalidSiteLink =
+      'Bu davet bağlantısı geçersiz, kullanılmış veya süresi dolmuş. Site yöneticinizden yeni bir davet bağlantısı isteyin.';
+  static const registrationConflict =
+      'Bu e-posta adresi ile zaten kayıtlı bir hesap bulunuyor. Giriş ekranından oturum açabilirsiniz.';
+  static const registrationFailure =
+      'Kayıt gönderilemedi. Bilgilerinizi kontrol edip tekrar deneyin.';
+  static const registrationOwner = 'Kat Maliki (Ev Sahibi)';
+  static const registrationResident = 'Ev Sakini / Kiracı';
+
   static const platformAdmin = 'Platform Yöneticisi';
   static const platformAdministration = 'Platform Yönetimi';
   static const enterPlatformPanel = 'Platform Paneline Gir';
@@ -249,8 +264,7 @@ class AppStrings {
       'assembly_overdue' => 'Genel kurul yapılmadı',
       'another election was just recorded; please retry' =>
         'Az önce başka bir seçim kaydedildi. Lütfen tekrar deneyin.',
-      'only the outgoing and incoming managers acknowledge a handover' =>
-        'Devir teslim tutanağını yalnızca giden ve gelen yönetici onaylayabilir.',
+      'only the outgoing and incoming managers acknowledge a handover' => 'Devir teslim tutanağını yalnızca giden ve gelen yönetici onaylayabilir.',
       'an account out of office cannot read the handovers' =>
         'Görevden ayrılan hesap devir teslim tutanaklarını okuyamaz.',
       'only an auditor can review a closed period' =>
@@ -510,8 +524,8 @@ class AppStrings {
       return 'Sorumlu her yönetici için ibra sonucunu seçin.';
     }
     if (normalized.contains(
-      'only an active incoming site manager can complete the handover',
-    ) ||
+          'only an active incoming site manager can complete the handover',
+        ) ||
         normalized.contains(
           'only an active site manager can complete the handover',
         )) {

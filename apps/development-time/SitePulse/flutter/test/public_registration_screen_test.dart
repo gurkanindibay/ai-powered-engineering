@@ -252,6 +252,52 @@ void main() {
       },
     );
 
+    testWidgets('validation errors mentioning invalid invitation stay inline', (
+      tester,
+    ) async {
+      final repo = _SpyPublicRegistrationRepository()
+        ..unitError = const ApiException(
+          statusCode: 400,
+          code: 'VALIDATION_FAILED',
+          message: 'Invitation token is required.',
+        );
+      await tester.pumpWidget(
+        buildScreen(
+          const PublicRegistrationRouteTarget(
+            siteSlug: 'site',
+            unitId: 'unit',
+            token: 'token',
+            isUnitPath: true,
+          ),
+          repo,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('public_registration_full_name_field')),
+        'Zeynep Yılmaz',
+      );
+      await tester.enterText(
+        find.byKey(const Key('public_registration_email_field')),
+        'zeynep@example.com',
+      );
+      await tester.ensureVisible(
+        find.byKey(const Key('public_registration_submit_button')),
+      );
+      await tester.tap(
+        find.byKey(const Key('public_registration_submit_button')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('public_registration_error_banner')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('public_registration_invalid_token')),
+        findsNothing,
+      );
+    });
+
     // covers: SC-04-03-03
     testWidgets(
       'shows invalid/expired token state when backend rejects invite token and supports incomplete links',
@@ -259,7 +305,7 @@ void main() {
         final repo = _SpyPublicRegistrationRepository()
           ..unitError = const ApiException(
             statusCode: 400,
-            code: 'VALIDATION_FAILED',
+            code: 'INVALID_INVITATION',
             message: 'Invitation token is invalid or has already been used.',
           );
 
@@ -452,7 +498,7 @@ void main() {
             return http.Response(
               jsonEncode({
                 'error': {
-                  'code': 'VALIDATION_FAILED',
+                  'code': 'INVALID_INVITATION',
                   'message': 'Invitation token has expired.',
                 },
               }),

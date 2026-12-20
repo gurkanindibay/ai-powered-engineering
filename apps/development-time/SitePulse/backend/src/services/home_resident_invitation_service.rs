@@ -16,6 +16,8 @@ pub enum InvitationError {
     #[error("{0}")]
     Invalid(String),
     #[error("{0}")]
+    InvalidInvitation(String),
+    #[error("{0}")]
     Conflict(String),
     #[error("{0}")]
     Unavailable(String),
@@ -157,7 +159,19 @@ impl HomeResidentInvitationService {
             let (user, unit) = crate::services::AuthService::new(self.state.clone())
                 .register_invited_db(draft, &request.token, selected)
                 .await
-                .map_err(|e| InvitationError::Invalid(e.to_string()))?;
+                .map_err(|error| {
+                    use crate::services::auth_service::IdentityError;
+                    match error {
+                        IdentityError::InvalidInvitation(msg) => {
+                            InvitationError::InvalidInvitation(msg)
+                        }
+                        IdentityError::Conflict(msg) => InvitationError::Conflict(msg),
+                        IdentityError::Invalid(msg) => InvitationError::Invalid(msg),
+                        _ => {
+                            InvitationError::Unavailable("Unable to register resident".to_string())
+                        }
+                    }
+                })?;
             return Ok(HomeResidentResponse {
                 resident_id: user.id,
                 full_name: user.full_name,
@@ -190,13 +204,13 @@ impl HomeResidentInvitationService {
             .get(&digest)
             .cloned()
             .ok_or_else(|| {
-                InvitationError::Invalid(
+                InvitationError::InvalidInvitation(
                     "Invitation token is invalid or has already been used.".to_string(),
                 )
             })?;
         if token_info.expires_at < Utc::now() {
             inner.unit_invite_tokens.remove(&digest);
-            return Err(InvitationError::Invalid(
+            return Err(InvitationError::InvalidInvitation(
                 "Invitation token has expired.".to_string(),
             ));
         }

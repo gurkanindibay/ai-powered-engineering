@@ -145,6 +145,10 @@ def test_co_resident_joins_through_a_unit_invite(login_page, page, api, actors, 
         api.call("POST", "/api/v1/home-residents/register", body={
             "token": link["token"], "full_name": "Zeynep Kaya", "email": "zeynep.kaya@e2e.test",
             "relationship": "UNKNOWN"})
+    with pytest.raises(ApiError, match="-> 409"):
+        api.call("POST", "/api/v1/home-residents/register", body={
+            "token": link["token"], "full_name": "Existing owner", "email": actors["homeowner"]["email"],
+            "relationship": "SPOUSE"})
     joined = api.call("POST", "/api/v1/home-residents/register", body={
         "token": link["token"], "full_name": "Zeynep Kaya", "email": "zeynep.kaya@e2e.test",
         "phone": "+90 542 333 44 55", "relationship": "SPOUSE"})
