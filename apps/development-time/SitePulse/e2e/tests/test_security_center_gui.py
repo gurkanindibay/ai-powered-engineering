@@ -106,13 +106,13 @@ def test_audit_outcome_category_actor_and_resource_filters_narrow_the_list(login
     everything = _db_ids(stack, site)
 
     center.choose("outcome", "DENIED")
-    assert center.filter_label("outcome").endswith("DENIED")
+    assert center.filter_label("outcome").endswith("Reddedildi")
     assert _query(center.apply())["outcome"] == "DENIED"
     denied = _db_ids(stack, site, "outcome = 'DENIED'")
     assert len(denied) >= 2
     assert center.wait_for_event_count(len(denied)) == denied
     center.clear()
-    assert center.filter_label("outcome").endswith("Any")
+    assert center.filter_label("outcome").endswith("Tümü")
     assert center.wait_for_event_count(min(len(everything), PAGE_SIZE)) == everything[:PAGE_SIZE]
 
     center.choose("category", "PAYMENT")
@@ -166,7 +166,7 @@ def test_audit_period_filter_bounds_the_window(login_as, page, stack, actors):
     assert sorted(center.wait_for_event_count(2)) == sorted(both), "the 40 day old event is inside 90 days"
 
     center.clear()
-    assert center.filter_label("period").endswith("Any time")
+    assert center.filter_label("period").endswith("Tüm zamanlar")
     assert center.typed("actor") == ""
 
 
