@@ -51,6 +51,7 @@ def _install_held_fetch(page: Page, path: str) -> None:
 @pytest.mark.role_manager
 @pytest.mark.covers("SC-13-08-04")
 @pytest.mark.gui_id("GUI-13-17")
+@pytest.mark.allow_client_errors(401, url=r"/api/v1/")  # the test fulfils every session request with 401 to expire the session
 def test_expired_manager_session_clears_previous_site_data(request, api, actors, stack, page, login_page):
     manifest = _manifest(request)
     try:

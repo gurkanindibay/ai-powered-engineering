@@ -27,6 +27,7 @@ from support import stack as st  # noqa: E402
 from support.api import Api, Builders  # noqa: E402
 from support.journey_attempts import reclaim_stale_attempts  # noqa: E402
 from support.flutter import by_id, track_text_connections, wait_for_app  # noqa: E402
+from support.client_errors import is_allowed, parse_allowances  # noqa: E402
 from support.page_errors import describe_page_error  # noqa: E402
 from pages import LoginPage  # noqa: E402
 
@@ -147,6 +148,22 @@ def record_gui_ids(request):
     yield
 
 
+def _is_step_up_challenge(resp) -> bool:
+    """403 STEP_UP_REQUIRED: the app asks for the password again, then repeats the call."""
+    try:
+        return "STEP_UP_REQUIRED" in resp.text()
+    except Exception:  # body no longer available
+        return False
+
+
+def _body_excerpt(resp) -> str:
+    """The first 200 characters of a refused response, so a failure names its reason."""
+    try:
+        return " ".join(resp.text().split())[:200]
+    except Exception:  # body no longer available
+        return "<no body>"
+
+
 def _is_password_gate(resp) -> bool:
     try:
         return "PASSWORD_CHANGE_REQUIRED" in resp.text()
@@ -156,10 +173,17 @@ def _is_password_gate(resp) -> bool:
 
 @pytest.fixture(autouse=True)
 def page_guard(request, page, browser_name):
-    """Fail on uncaught JS errors, backend 5xx and calls refused by the password gate; other 4xx are recorded only."""
+    """Fail on uncaught JS errors, backend 4xx/5xx and calls refused by the password gate.
+
+    A test that provokes a 4xx on purpose declares it with ``allow_client_errors`` (#1363); 4xx
+    responses are still recorded in the JUnit ``client_errors`` property either way.
+    """
     errors: list[str] = []
     client_errors: list[str] = []
     gate_errors: list[str] = []
+    unexpected_client_errors: list[str] = []
+    gate_entries: set[str] = set()
+    error_bodies: dict[str, str] = {}
     page_errors: list[str] = []
     ignored_page_errors: list[str] = []
 
@@ -178,15 +202,24 @@ def page_guard(request, page, browser_name):
     # A crashed renderer makes every later call hang until its timeout; say so instead.
     page.on("crash", lambda _page: errors.append("page crashed: the browser's renderer process died"))
 
+    allowances = parse_allowances(request.node.iter_markers("allow_client_errors"))
+
     def on_response(resp):
         if f":{st.E2E_API_PORT}" in resp.url:
             if resp.status >= 500:
                 errors.append(f"{resp.status} {resp.request.method} {resp.url}")
             elif resp.status >= 400:
-                client_errors.append(f"{resp.status} {resp.request.method} {resp.url}")
+                entry = f"{resp.status} {resp.request.method} {resp.url}"
+                client_errors.append(entry)
+                if not is_allowed(allowances, resp.status, resp.request.method, resp.url) and not (
+                    resp.status == 403 and _is_step_up_challenge(resp)
+                ):
+                    unexpected_client_errors.append(entry)
+                    error_bodies.setdefault(entry, _body_excerpt(resp))
                 # A business call made while the password is still temporary is a client fault
                 # (STORY-06-06): the change screen must be the only thing the app opens.
                 if resp.status == 403 and _is_password_gate(resp):
+                    gate_entries.add(entry)  # reported by the password-gate rule, not as a plain 4xx
                     gate_errors.append(f"403 PASSWORD_CHANGE_REQUIRED {resp.request.method} {resp.url}")
 
     page.on("response", on_response)
@@ -198,6 +231,11 @@ def page_guard(request, page, browser_name):
         errors, page_errors = [], []
     if "allow_password_gate" not in request.keywords:
         errors += gate_errors
+    errors += [
+        f"unexpected client error {e} -> {error_bodies.get(e, '')} (annotate an intentional one with @pytest.mark.allow_client_errors)"
+        for e in sorted(set(unexpected_client_errors))
+        if e not in gate_entries
+    ]
     errors = page_errors + errors
     if errors:
         pytest.fail("page/server errors during test:\n" + "\n".join(errors), pytrace=False)

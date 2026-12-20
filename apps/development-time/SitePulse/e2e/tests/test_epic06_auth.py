@@ -42,6 +42,7 @@ def test_homeowner_login_reaches_dashboard(login_page, actors, page):
 @pytest.mark.role_manager
 @pytest.mark.covers("SC-06-02-04")
 @pytest.mark.gui_id("GUI-06-03")
+@pytest.mark.allow_client_errors(401, url=r"/api/v1/auth/login$")  # the wrong password is refused on purpose
 def test_wrong_password_shows_error_and_stays_on_login(login_page, actors):
     login_page.login(actors["manager"]["email"], "definitely-wrong-password")
     login_page.error_banner.wait_for(timeout=10_000)
