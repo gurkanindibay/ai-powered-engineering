@@ -56,6 +56,21 @@ const String auditTimeUnknown = 'Zaman bilinmiyor';
 const String auditResourceNone = 'Kaynak yok';
 const String auditOutcomePrefix = 'Sonuç';
 
+/// Turkish names for the audited tables; unmapped tables get a neutral word.
+const Map<String, String> auditTableLabels = {
+  'payment_entries': 'Ödeme kaydı',
+  'units': 'Birim',
+  'blocks': 'Blok',
+  'sites': 'Site',
+  'users': 'Kullanıcı',
+  'bank_accounts': 'Banka hesabı',
+};
+
+const String auditTableFallback = 'Kayıt';
+
+String _tableLabel(String table) =>
+    auditTableLabels[table.trim().toLowerCase()] ?? auditTableFallback;
+
 String _sentence(String words) {
   final cleaned = words
       .split(RegExp(r'[_\s]+'))
@@ -74,12 +89,12 @@ String auditActionLabel(String action) {
   if (known != null) return known;
   final dot = code.indexOf('.');
   if (dot > 0 && dot < code.length - 1) {
-    final table = _sentence(code.substring(0, dot));
+    final table = _tableLabel(code.substring(0, dot));
     final op = code.substring(dot + 1).toUpperCase();
     final verb = auditOperationLabels[op];
     if (verb != null) return '$table $verb';
   }
-  return 'Bilinmeyen işlem: $code';
+  return 'Bilinmeyen işlem';
 }
 
 /// Readable relative time for recent events, absolute date and time otherwise.
@@ -104,7 +119,7 @@ String auditActorLabel(AuditEvent event) {
 /// Resource type in words plus the resource id when the server sent one.
 String auditResourceLabel(AuditEvent event) {
   if (event.resourceType.isEmpty) return auditResourceNone;
-  final type = _sentence(event.resourceType);
+  final type = _tableLabel(event.resourceType);
   final id = event.resourceId;
   return id == null ? type : '$type #$id';
 }
@@ -113,7 +128,7 @@ String auditResourceLabel(AuditEvent event) {
 String auditOutcomeLabel(AuditEvent event) => switch (event.outcome) {
   AuditOutcome.success => 'Başarılı',
   AuditOutcome.denied => 'Reddedildi',
-  AuditOutcome.failure => 'Hata',
+  AuditOutcome.failure => 'Başarısız',
   AuditOutcome.unknown => event.rawOutcome ?? 'Bilinmiyor',
 };
 

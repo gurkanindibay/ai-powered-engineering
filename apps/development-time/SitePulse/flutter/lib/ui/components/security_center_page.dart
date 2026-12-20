@@ -36,7 +36,7 @@ const List<String> _auditOutcomes = ['SUCCESS', 'DENIED', 'FAILURE'];
 const Map<String, String> _auditOutcomeTitles = {
   'SUCCESS': 'Başarılı',
   'DENIED': 'Reddedildi',
-  'FAILURE': 'Hata',
+  'FAILURE': 'Başarısız',
 };
 
 /// First segments of the action names the backend emits (migrations and handlers).
@@ -282,7 +282,7 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
           key: const Key('security_filter_actor'),
           controller: _actor,
           decoration: const InputDecoration(
-            labelText: 'Kullanıcı (kullanıcı kimliği)',
+            labelText: 'Kullanıcı kimliği',
           ),
         ),
       ),

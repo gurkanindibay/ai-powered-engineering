@@ -31,20 +31,14 @@ void main() {
     test('maps table.OPERATION secondary actions', () {
       expect(
         auditActionLabel('payment_entries.UPDATE'),
-        'Payment entries güncellendi',
+        'Ödeme kaydı güncellendi',
       );
-      expect(auditActionLabel('units.DELETE'), 'Units silindi');
+      expect(auditActionLabel('units.DELETE'), 'Birim silindi');
     });
 
     test('falls back to readable text for unknown codes', () {
-      expect(
-        auditActionLabel('SOMETHING_NEW_HAPPENED'),
-        'Bilinmeyen işlem: SOMETHING_NEW_HAPPENED',
-      );
-      expect(
-        auditActionLabel('units.ARCHIVE'),
-        'Bilinmeyen işlem: units.ARCHIVE',
-      );
+      expect(auditActionLabel('SOMETHING_NEW_HAPPENED'), 'Bilinmeyen işlem');
+      expect(auditActionLabel('units.ARCHIVE'), 'Bilinmeyen işlem');
       expect(auditActionLabel(''), 'Bilinmeyen işlem');
     });
   });
@@ -117,7 +111,7 @@ void main() {
       expect(find.text('Ödeme geri alındı'), findsOneWidget);
       expect(find.text('30 dk önce'), findsOneWidget);
       expect(find.text('Ayşe Demir'), findsOneWidget);
-      expect(find.text('Payment entries #15'), findsOneWidget);
+      expect(find.text('Ödeme kaydı #15'), findsOneWidget);
       expect(find.text('Reddedildi'), findsOneWidget);
       expect(find.byIcon(Icons.block), findsOneWidget);
       expect(find.text('PAYMENT_REVERSED'), findsNothing);
