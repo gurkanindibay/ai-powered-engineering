@@ -315,6 +315,16 @@ python3 apps/development-time/SitePulse/scripts/openapi_flutter_contract.py --ch
 ./scripts/test_quality_lint.py --update-baseline  # record an intentionally reviewed baseline change
 ```
 
+## 5b-3e. Test Layers (`test_layers.py`)
+
+- **Executable Script:** [apps/development-time/SitePulse/scripts/test_layers.py](file:///apps/development-time/SitePulse/scripts/test_layers.py)
+- **Purpose:** Classifies `e2e/tests` into browser (`gui`) and non-browser (`api`, `math`, `cargo` via `@pytest.mark.layer`) tests and aggregates per-layer counts (Playwright UI, Flutter Widget, E2E API/SQL, Rust Backend) for `ci_test_report.py` and the Pages dashboard. `--check` (gate `test-layers-lint`, group `lint`) rejects contradicting labels and duplicate `module::test` keys.
+
+```bash
+python3 scripts/test_layers.py            # counts per layer
+python3 scripts/test_layers.py --check --json
+```
+
 ## 5b-4. GUI Traceability (`gui_traceability.py`)
 
 - **Executable Script:** [apps/development-time/SitePulse/scripts/gui_traceability.py](file:///apps/development-time/SitePulse/scripts/gui_traceability.py) (symlinked to `scripts/gui_traceability.py`)

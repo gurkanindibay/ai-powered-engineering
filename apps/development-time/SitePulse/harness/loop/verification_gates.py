@@ -181,6 +181,7 @@ GATES: Dict[str, List[CommandSpec]] = {
     "schema-integrity": [CommandSpec(["python3", "scripts/schema_integrity_check.py", "--json"], ".", 600)],
     "persistence-lint": [CommandSpec(["python3", "scripts/memory_persistence_lint.py", "--json"], ".", 120)],
     # Ratchet weak assertions, fixed sleeps, environment mutation and test clock reads.
+    "test-layers-lint": [CommandSpec(["python3", "scripts/test_layers.py", "--check", "--json"], ".", 120)],
     "test-quality-lint": [CommandSpec(["python3", "scripts/test_quality_lint.py", "--json"], ".", 120)],
     "api-system": [CommandSpec(["python3", "scripts/api_system_check.py", "--json"], ".", 900)],
     # Every literal Flutter API route must be declared by the committed OpenAPI contract.
