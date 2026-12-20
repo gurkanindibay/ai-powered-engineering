@@ -58,7 +58,7 @@ Feature: Guarded state transitions
     Then the approval is rejected with the reason that the unit is occupied
     And Selin Demir remains the active tenant
 
-  @SC-08-07-09 @layer:gui @linked @core @role_manager
+  @SC-08-07-09 @layer:flutter @linked @core @role_manager
   Scenario: Resident details cannot change occupancy
     Given an existing unit with an active tenant and household members
     When the manager opens resident details
@@ -69,7 +69,7 @@ Feature: Guarded state transitions
     Then occupancy, ownership and household members are unchanged
     And the unit workspace still offers tenant replacement and owner return
 
-  @SC-08-07-10 @layer:gui @linked @core @role_manager
+  @SC-08-07-10 @layer:flutter @linked @core @role_manager
   Scenario Outline: Owner details preserve owner-occupied and vacant states
     Given an owned unit in state <state> with no tenant
     When the manager opens owner details

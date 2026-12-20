@@ -2,7 +2,7 @@
 
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
-use rust_decimal::RoundingStrategy;
+use sitepulse_domain::domain::round_money;
 
 use crate::domain::dues_ledger;
 use crate::models::{DebtStatus, DuesLiability};
@@ -26,8 +26,8 @@ impl DuesCalculationService {
     /// The penalty accrues in segments. `delay_penalty` is the amount accrued up
     /// to `penalty_accrued_through`; an evaluation adds only the segment from
     /// `max(due_date, penalty_accrued_through)` to `evaluation_date`:
-    /// `outstanding_principal * 0.05 * days / 30`, rounded to 2 decimals half away
-    /// from zero, then moves `penalty_accrued_through` to `evaluation_date`.
+    /// `outstanding_principal * 0.05 * days / 30`, rounded to 2 decimals half to
+    /// even (`round_money`), then moves `penalty_accrued_through` to `evaluation_date`.
     /// Payments run this first, so each segment uses the principal outstanding
     /// during that segment.
     ///
@@ -70,9 +70,10 @@ impl DuesCalculationService {
         };
         let segment_days = (evaluation_date - segment_start).num_days();
         let segment = if segment_days > 0 && outstanding_principal > Decimal::ZERO {
-            (outstanding_principal * Self::monthly_rate() * Decimal::from(segment_days)
-                / Decimal::from(30))
-            .round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero)
+            round_money(
+                outstanding_principal * Self::monthly_rate() * Decimal::from(segment_days)
+                    / Decimal::from(30),
+            )
         } else {
             Decimal::ZERO
         };
@@ -155,8 +156,9 @@ impl DuesCalculationService {
             let days = (to - from).num_days();
             let outstanding = (principal_amount - paid).max(Decimal::ZERO);
             if days > 0 && outstanding > Decimal::ZERO {
-                (outstanding * Self::monthly_rate() * Decimal::from(days) / Decimal::from(30))
-                    .round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero)
+                round_money(
+                    outstanding * Self::monthly_rate() * Decimal::from(days) / Decimal::from(30),
+                )
             } else {
                 Decimal::ZERO
             }

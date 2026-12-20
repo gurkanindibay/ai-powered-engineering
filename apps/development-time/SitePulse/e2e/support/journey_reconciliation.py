@@ -5,7 +5,7 @@ four monthly accruals and a payment timeline. This module recomputes accrued, co
 collected and open fees, posted operating cash and the open receivable rows from those fixture inputs alone,
 so a system under test can be compared with values that never came from the system itself.
 
-It uses no product code and no network. Money is `Decimal` and every amount is rounded half-up to two places.
+It uses no product code and no network. Money is `Decimal` and every amount is rounded HALF_EVEN (banker's rounding) to two places.
 Late fee rule: 5% per 30 days on outstanding principal, zero grace days, rounded per segment. A segment ends
 whenever the same debtor posts a payment on the same unit. The default waterfall pays accrued fees first and
 then principal oldest period first, within one debtor and unit. A designated payment settles only its own charge.
@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_EVEN, Decimal
 
 CENT = Decimal("0.01")
 FEE_RATE = Decimal("0.05")
@@ -32,7 +32,7 @@ SITE_BLOCKS = {"A": {"A": 24}, "B": {"B1": 32, "B2": 32}}
 
 
 def money(value: Decimal) -> Decimal:
-    return value.quantize(CENT, rounding=ROUND_HALF_UP)
+    return value.quantize(CENT, rounding=ROUND_HALF_EVEN)
 
 
 def unit_labels(site: str) -> list[str]:

@@ -137,7 +137,7 @@ Feature: Residents and owners change after periods were accrued (state F6)
     # domain/occupancy_proration.rs must give back the tariff exactly.
     Examples:
       | tariff  | segments                                              | shares                   |
-      | 1500.01 | owner days 1-15, tenant days 16-30                    | 750.01, 750.00           |
+      | 1500.01 | owner days 1-15, tenant days 16-30                    | 750.00, 750.01           |
       | 1000.00 | owner days 1-10, tenant 1 days 11-20, tenant 2 days 21-30 | 333.33, 333.33, 333.34 |
 
   @SC-13-03-10 @J-10 @depth:1 @state:F6 @layer:backend @edge @role_manager @linked
@@ -234,7 +234,7 @@ Feature: Residents and owners change after periods were accrued (state F6)
     And the jointly liable owner shown on that liability is "Ahmet Yılmaz" for days 1 to 14 and "Gül Tanrıverdi" from day 15
     And the ledger invariants hold
 
-  @SC-13-03-19 @J-10 @depth:1 @state:F5 @layer:gui @core @role_manager @linked
+  @SC-13-03-19 @J-10 @depth:1 @state:F5 @layer:flutter @core @role_manager @linked
   Scenario: The sale clearance statement lists everything that does or does not move with the unit
     Given the site is in state F5
     And the clock has advanced to "2026-12-20"

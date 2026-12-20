@@ -9,3 +9,4 @@ environment:
 
 dependencies:
   decimal: ^3.2.7
+  rational: ^2.3.0

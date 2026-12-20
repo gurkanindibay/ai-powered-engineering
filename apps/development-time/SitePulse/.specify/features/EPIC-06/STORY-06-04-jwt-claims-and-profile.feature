@@ -48,7 +48,7 @@ Feature: JWT claims, profile inspection and session handling
     When the home owner opens logout and cancels the confirmation
     Then the session is kept
 
-  # Pending: covered by backend integration and Flutter unit tests; add dedicated browser reload E2E step (#1247)
+  # Pending: covered by backend integration and Flutter unit tests; a dedicated browser reload E2E step is not yet written (no open tracking issue)
   @SC-06-04-08 @pending @layer:gui @core @role_homeowner
   Scenario: Browser refresh preserves the session via HttpOnly cookie and logout clears it
     Given the home owner is signed in on Flutter Web

@@ -9,7 +9,7 @@ Feature: Advance payment allocation, surplus balance and auto-offset
     Then the debt is paid and the remainder is recorded as advance payment
     And the hero balance card shows the advance in the advance style with an advance pill
 
-  @SC-07-05-02 @layer:gui @linked @core
+  @SC-07-05-02 @layer:backend @linked @core
   Scenario: A newly accrued period is offset by the advance balance
     Given a resident has an advance payment balance
     When a new dues period is accrued

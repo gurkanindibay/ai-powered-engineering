@@ -1,5 +1,7 @@
 import 'package:decimal/decimal.dart';
 
+import '../models/money_rounding.dart';
+
 /// The only way the UI turns an amount into text.
 ///
 /// Formats a [Decimal] in the Turkish Lira style used across the app,
@@ -13,7 +15,7 @@ class MoneyFormatter {
 
   /// `₺1.423,33`, or `-₺1.423,33` for negative amounts.
   static String format(Decimal amount) {
-    final rounded = amount.round(scale: 2);
+    final rounded = roundMoney(amount);
     final negative = rounded < Decimal.zero;
     final digits = (negative ? -rounded : rounded).toStringAsFixed(2);
     final dot = digits.indexOf('.');

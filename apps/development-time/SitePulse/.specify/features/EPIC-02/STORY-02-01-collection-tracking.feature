@@ -42,7 +42,7 @@ Feature: Complex-wide dues collection tracking and progress metrics
     Then the cockpit shows "96000.00" collected out of "120000.00" with the "%80 Tahsil Edildi" badge
     And the unit breakdown shows 24 total, 18 paid, 6 overdue and "24000.00" in remaining debt
 
-  @SC-02-01-07 @GUI-02-08 @layer:gui @linked @core @role_manager
+  @SC-02-01-07 @GUI-02-08 @layer:flutter @linked @core @role_manager
   Scenario: House type management refreshes tariffs from every entry point
     Given the Site Manager opens tariff management from the dashboard, owners module or resident registration
     When the latest tariffs are still loading or the refresh fails

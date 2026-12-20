@@ -1,13 +1,35 @@
 {
-  "description": "Single source of financial truth for SitePulse. Each case is checked by backend/tests/financial_fixtures.rs (DuesCalculationService, dues_ledger) and, for penalty cases, by flutter/test/financial_fixture_test.dart (CalculateDuesUseCase). Penalty = principal * 0.05 * days / 30, rounded half away from zero to 2 decimals.",
+  "description": "Single source of financial truth for SitePulse. Each case is checked by backend/tests/financial_fixtures.rs (DuesCalculationService, dues_ledger) and, for penalty cases, by flutter/test/financial_fixture_test.dart (CalculateDuesUseCase). Penalty = principal * 0.05 * days / 30, rounded HALF_EVEN (banker's rounding, EPIC-01 STORY-01-01) to 2 decimals. `rounding_midpoint_cases` is the shared midpoint table: backend/crates/sitepulse-domain/src/domain/money.rs (round_money) and flutter/test/financial_fixture_test.dart (roundMoney) must agree on every row.",
   "penalty_cases": [
     {"name": "10 days overdue on 1400.00", "principal": "1400.00", "due_date": "2026-09-15", "evaluation_date": "2026-09-25", "expected_penalty": "23.33", "expected_total": "1423.33", "expected_status": "OVERDUE"},
     {"name": "not yet due", "principal": "1400.00", "due_date": "2026-09-15", "evaluation_date": "2026-09-10", "expected_penalty": "0.00", "expected_total": "1400.00", "expected_status": "PENDING"},
     {"name": "due today", "principal": "1400.00", "due_date": "2026-09-15", "evaluation_date": "2026-09-15", "expected_penalty": "0.00", "expected_total": "1400.00", "expected_status": "PENDING"},
     {"name": "one full month", "principal": "1800.00", "due_date": "2026-01-15", "evaluation_date": "2026-02-14", "expected_penalty": "90.00", "expected_total": "1890.00", "expected_status": "OVERDUE"},
-    {"name": "half-cent tie rounds up (1.005)", "principal": "201.00", "due_date": "2026-03-01", "evaluation_date": "2026-03-04", "expected_penalty": "1.01", "expected_total": "202.01", "expected_status": "OVERDUE"},
-    {"name": "half-cent tie rounds up (2.675)", "principal": "535.00", "due_date": "2026-03-01", "evaluation_date": "2026-03-04", "expected_penalty": "2.68", "expected_total": "537.68", "expected_status": "OVERDUE"},
+    {"name": "half-cent tie rounds to even (1.005 -> 1.00)", "principal": "201.00", "due_date": "2026-03-01", "evaluation_date": "2026-03-04", "expected_penalty": "1.00", "expected_total": "202.00", "expected_status": "OVERDUE"},
+    {"name": "half-cent tie rounds to even (2.675 -> 2.68)", "principal": "535.00", "due_date": "2026-03-01", "evaluation_date": "2026-03-04", "expected_penalty": "2.68", "expected_total": "537.68", "expected_status": "OVERDUE"},
     {"name": "one day on one kurus", "principal": "0.01", "due_date": "2026-03-01", "evaluation_date": "2026-03-02", "expected_penalty": "0.00", "expected_total": "0.01", "expected_status": "OVERDUE"}
+  ],
+  "rounding_midpoint_cases": [
+    {"input": "0.005", "expected": "0.00"},
+    {"input": "0.015", "expected": "0.02"},
+    {"input": "0.025", "expected": "0.02"},
+    {"input": "0.035", "expected": "0.04"},
+    {"input": "0.045", "expected": "0.04"},
+    {"input": "1.005", "expected": "1.00"},
+    {"input": "1.115", "expected": "1.12"},
+    {"input": "1.125", "expected": "1.12"},
+    {"input": "1.135", "expected": "1.14"},
+    {"input": "2.675", "expected": "2.68"},
+    {"input": "-0.005", "expected": "0.00"},
+    {"input": "-0.015", "expected": "-0.02"},
+    {"input": "-0.025", "expected": "-0.02"},
+    {"input": "0.004", "expected": "0.00"},
+    {"input": "0.006", "expected": "0.01"},
+    {"input": "0.0051", "expected": "0.01"},
+    {"input": "23.3333", "expected": "23.33"},
+    {"input": "-23.3367", "expected": "-23.34"},
+    {"input": "5", "expected": "5.00"},
+    {"input": "1234.565", "expected": "1234.56"}
   ],
   "allocation_cases": [
     {

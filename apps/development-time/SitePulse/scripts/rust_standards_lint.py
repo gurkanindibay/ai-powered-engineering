@@ -13,6 +13,8 @@ Hard rules (any finding fails):
 * `regex-per-call`         `Regex::new` only inside a `static ...: LazyLock<...>` initializer.
 * `implicit-rounding`      money is never rounded with `round_dp(..)` (implicit strategy);
                            use `round_dp_with_strategy` or `domain::apportion`.
+* `away-from-zero-rounding` `RoundingStrategy::MidpointAwayFromZero` is forbidden: currency is
+                           rounded HALF_EVEN through `domain::round_money` (EPIC-01 STORY-01-01).
 * `float-money`            no `f32` / `f64` anywhere in `src/`.
 * `ad-hoc-hash`            SHA-256 / HMAC only in `domain::fingerprint` (and the allow-listed
                            token hash in `auth.rs` and migration checksums in `migrations.rs`).
@@ -69,6 +71,7 @@ IBAN_CHECK_RE = re.compile(r"starts_with\(\"TR\"\)")
 REGEX_NEW_RE = re.compile(r"\bRegex::new\(")
 LAZY_REGEX_RE = re.compile(r"static\s+\w+[\s\S]*?=\s*LazyLock::new\(\|\|\s*(?:\{\s*)?Regex::new\(")
 ROUND_DP_RE = re.compile(r"\.round_dp\(")
+AWAY_FROM_ZERO_RE = re.compile(r"\bMidpointAwayFromZero\b")
 FLOAT_RE = re.compile(r"\b(?:f32|f64)\b")
 HASH_RE = re.compile(r"\b(?:Sha256|Hmac)\b")
 NON_ASCII_IDENT_RE = re.compile(r"[A-Za-z_]*[^\x00-\x7F\s][A-Za-z0-9_]*")
@@ -265,6 +268,8 @@ def lint(backend: Path, baseline_path: Path | None = None, check_fmt: bool = Tru
                 add("utc-today", offset)
         for m in ROUND_DP_RE.finditer(code):
             add("implicit-rounding", m.start())
+        for m in AWAY_FROM_ZERO_RE.finditer(code):
+            add("away-from-zero-rounding", m.start())
         if rel not in FLOAT_ALLOWED:
             for m in FLOAT_RE.finditer(code):
                 add("float-money", m.start())

@@ -10,13 +10,13 @@ Feature: Monthly dues periodic accrual and duplicate prevention
     And the period row shows "Tüm daireler tahakkuk edildi" instead of an accrual button
     And the total number of liabilities is unchanged
 
-  @SC-07-07-02 @layer:gui @linked @core
+  @SC-07-07-02 @layer:backend @linked @core
   Scenario: Scheduler batch accrues and prevents duplicate accrual
     Given the scheduler batch runs for a period
     When the batch runs a second time for the same period
     Then the second run accrues nothing
 
-  @SC-07-07-03 @layer:gui @linked @core @role_manager
+  @SC-07-07-03 @layer:flutter @linked @core @role_manager
   Scenario: Accrual confirmation dialog shows the duplicate prevention note
     Given the manager opens the dues management view
     When the manager opens the Toplu Aidat Tahakkuku dialog

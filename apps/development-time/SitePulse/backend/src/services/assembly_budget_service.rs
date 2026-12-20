@@ -8,7 +8,8 @@
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, NaiveDate, Utc};
-use rust_decimal::{Decimal, RoundingStrategy};
+use rust_decimal::Decimal;
+use sitepulse_domain::domain::round_money;
 
 use crate::domain::billing_period::BillingPeriod;
 use crate::models::{
@@ -40,7 +41,7 @@ pub struct AdoptionContext<'a> {
 type ChargeKey = (String, String, &'static str, Option<i64>);
 
 fn round2(value: Decimal) -> Decimal {
-    value.round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero)
+    round_money(value)
 }
 
 fn month_start(date: NaiveDate) -> NaiveDate {

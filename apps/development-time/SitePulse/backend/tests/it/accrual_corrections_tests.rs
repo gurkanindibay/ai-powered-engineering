@@ -520,12 +520,14 @@ async fn when_a_credit_note_is_approved_then_the_amount_and_the_late_fee_drop_in
 
     let reduced = due_of(&state, "n-1").await;
     assert_eq!(reduced.principal_amount, d("700.00"));
-    assert_eq!(reduced.delay_penalty, d("11.67"));
-    assert_eq!(reduced.total_amount, d("711.67"));
-    assert_eq!(approved.penalty_reversed, Some(d("11.66")));
+    assert_eq!(reduced.delay_penalty, d("11.66"));
+    assert_eq!(reduced.total_amount, d("711.66"));
+    assert_eq!(approved.penalty_reversed, Some(d("11.67")));
     assert_eq!(approved.advance_credited, Some(Decimal::ZERO));
     let (receivable, _, balanced) = receivable_and_advance(&state).await;
     assert!(balanced);
+    // The books value the reduced liability by the live evaluation (700.00 for 10 days =
+    // 11.6667 -> 11.67), not by the stored 11.66 of the midpoint split above.
     assert_eq!(receivable, d("711.67"));
 }
 
@@ -756,12 +758,14 @@ async fn a_rejected_correction_leaves_the_liability_as_it_was_and_a_cancelled_on
 }
 
 #[test]
-fn the_credit_note_plan_rounds_the_remaining_late_fee_half_away_from_zero() {
+fn the_credit_note_plan_rounds_the_remaining_late_fee_half_to_even() {
+    // 23.33 * 700 / 1400 = 11.665 is a midpoint: HALF_EVEN keeps 11.66 and the
+    // reversed share is the remaining 11.67 (before: half away from zero, 11.67 / 11.66).
     let mut due = liability("p-1", "1400.00", today());
     due.delay_penalty = d("23.33");
     let plan = plan_correction(&due, "CREDIT_NOTE", d("700.00")).unwrap();
-    assert_eq!(plan.penalty, d("11.67"));
-    assert_eq!(plan.penalty_reversed, d("11.66"));
+    assert_eq!(plan.penalty, d("11.66"));
+    assert_eq!(plan.penalty_reversed, d("11.67"));
     assert!(!plan.cancel);
     let cancel = plan_correction(&due, "CANCEL", d("1400.00")).unwrap();
     assert!(cancel.cancel);

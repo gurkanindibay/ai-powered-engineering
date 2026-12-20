@@ -40,8 +40,9 @@ void main() {
       expect(MoneyFormatter.format(d('9007199254740993.01')), '₺9.007.199.254.740.993,01');
     });
 
-    test('rounds half kuruş away from zero, without double drift', () {
-      expect(MoneyFormatter.format(d('1.005')), '₺1,01');
+    test('rounds half kuruş to the even kuruş (HALF_EVEN), without double drift', () {
+      expect(MoneyFormatter.format(d('1.005')), '₺1,00');
+      expect(MoneyFormatter.format(d('1.015')), '₺1,02');
       expect(MoneyFormatter.format(d('2.675')), '₺2,68');
       expect(MoneyFormatter.format(d('23.333333')), '₺23,33');
     });

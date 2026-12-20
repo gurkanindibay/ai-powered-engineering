@@ -376,7 +376,64 @@ def scenario_evidence(catalogue: Catalogue) -> tuple[dict, list[str], int]:
     return catalogue._evidence
 
 
-def check(catalogue: Catalogue, evidence: tuple[dict, list[str], int] | None = None) -> list[str]:
+GUI_BASELINE = FEATURES / "gui-browser-baseline.json"
+
+
+def load_gui_baseline(path: Path | None = None) -> list[str]:
+    """Scenario ids allowed to carry @layer:gui without a browser-backed Playwright test (ratchet: only shrinks)."""
+    path = path or GUI_BASELINE
+    if not path.exists():
+        return []
+    return list(json.loads(path.read_text(encoding="utf-8")).get("scenarios", []))
+
+
+def browser_backed(scenario: Scenario, links: list[dict], e2e: dict[str, dict]) -> bool:
+    """True when the scenario runs in a browser: a pytest-bdd (gherkin) scenario or a linked e2e test that opens Playwright."""
+    if scenario.mode == "gherkin":
+        return True
+    for link in links:
+        test, ref_file = link.get("test"), link["ref"]["file"]
+        if link["problem"] or not test or not ref_file.startswith("e2e/tests/"):
+            continue
+        module = ".".join(Path(ref_file).with_suffix("").parts[1:])
+        row = e2e.get(f"{module}::{test['name']}") or e2e.get(f"{module}::*")
+        # `inferred` is what the test really requests; a declared layer("gui") marker alone is not browser evidence.
+        if row and row["layer"] == "gui" and row.get("inferred", "gui") == "gui":
+            return True
+    return False
+
+
+def gui_browser_problems(catalogue: Catalogue, resolved: dict, baseline: list[str],
+                         e2e: dict[str, dict] | None = None) -> list[str]:
+    """Ratchet: every non-pending @layer:gui scenario needs browser evidence unless it is in the shrink-only baseline."""
+    if e2e is None:
+        scripts = str(Path(__file__).resolve().parent)
+        if scripts not in sys.path:
+            sys.path.insert(0, scripts)
+        from test_layers import classify_e2e_tests
+        tests_dir = catalogue.root / "e2e" / "tests"
+        e2e = classify_e2e_tests(tests_dir) if tests_dir.exists() else {}
+    allowed = set(baseline)
+    gui_ids = set()
+    problems = []
+    for scenario in catalogue.scenarios:
+        if scenario.layer != "gui" or scenario.mode == "pending" or not scenario.id:
+            continue
+        gui_ids.add(scenario.id)
+        backed = browser_backed(scenario, resolved.get(scenario.id, []), e2e)
+        where = f"{scenario.file}:{scenario.line}: {scenario.id}"
+        if not backed and scenario.id not in allowed:
+            problems.append(f"{where} is @layer:gui but no Playwright browser test covers it; link a browser test, "
+                            "retag it @layer:backend/@layer:flutter/@layer:api, or mark it @pending")
+        elif backed and scenario.id in allowed:
+            problems.append(f"{where} now has browser evidence; remove it from {GUI_BASELINE.name} (the baseline only shrinks)")
+    for sid in sorted(allowed - gui_ids):
+        problems.append(f"{GUI_BASELINE.name}: {sid} is no longer a non-pending @layer:gui scenario; remove it from the baseline")
+    return problems
+
+
+def check(catalogue: Catalogue, evidence: tuple[dict, list[str], int] | None = None,
+          gui_baseline: list[str] | None = None) -> list[str]:
     resolved, verdicts, _ = evidence if evidence is not None else scenario_evidence(catalogue)
     problems = list(catalogue.problems)
     known = Counter(s.id for s in catalogue.scenarios if s.id)
@@ -407,6 +464,9 @@ def check(catalogue: Catalogue, evidence: tuple[dict, list[str], int] | None = N
             if link["problem"]:
                 ref = link["ref"]
                 problems.append(f"{ref['file']}:{ref['line']}: covers {sid}: {link['problem']}")
+    baseline = load_gui_baseline(catalogue.root / ".specify" / "features" / GUI_BASELINE.name) \
+        if gui_baseline is None else gui_baseline
+    problems += gui_browser_problems(catalogue, resolved, baseline)
     return problems
 
 

@@ -1,0 +1,4 @@
+{
+  "_comment": "Ratchet: scenario ids allowed to keep @layer:gui without a browser-backed Playwright test (issue #1368). Entries may only be removed.",
+  "scenarios": []
+}

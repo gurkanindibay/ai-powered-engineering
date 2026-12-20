@@ -1,5 +1,6 @@
 import 'package:decimal/decimal.dart';
 import '../models/dues_models.dart';
+import '../models/money_rounding.dart';
 
 /// Calculates KMK Statutory Delay Penalty (Article 20).
 /// Formula: DelayPenalty = Principal * 0.05 * (daysOverdue / 30)
@@ -32,13 +33,11 @@ class CalculateDuesUseCase {
     final daysDecimal = Decimal.fromInt(daysOverdue);
     final monthDays = Decimal.fromInt(30);
 
-    // Exact rational calculation, rounded to 2 decimal places half away from
-    // zero (same rule as the backend). No floating point is involved: a
+    // Exact rational calculation, rounded to 2 decimal places HALF_EVEN (same
+    // rule as the backend, `roundMoney`). No floating point is involved: a
     // double round-trip turns 1.005 into 1.00 and 2.675 into 2.67.
     final rationalPenalty = (dues.principalAmount * monthlyRate * daysDecimal) / monthDays;
-    final hundred = Decimal.fromInt(100);
-    final kurus = (rationalPenalty * hundred.toRational()).round();
-    final penalty = (Decimal.fromBigInt(kurus) / hundred).toDecimal();
+    final penalty = roundMoneyRational(rationalPenalty);
     final total = dues.principalAmount + penalty;
 
     return dues.copyWith(

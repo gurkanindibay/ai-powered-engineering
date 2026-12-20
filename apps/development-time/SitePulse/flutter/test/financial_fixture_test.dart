@@ -11,11 +11,24 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/liability_rules.dart';
+import 'package:sitepulse_domain/domain/models/money_rounding.dart';
 import 'package:sitepulse_domain/domain/usecases/calculate_dues_usecase.dart';
 
 void main() {
   final fixture = json.decode(File('../harness/fixtures/financial_cases.json').readAsStringSync()) as Map<String, dynamic>;
   final useCase = CalculateDuesUseCase();
+
+  // Rust twin: backend/crates/sitepulse-domain/src/domain/money.rs (round_money),
+  // which reads the same `rounding_midpoint_cases` table.
+  group('Shared financial fixture: HALF_EVEN midpoint table', () {
+    for (final raw in fixture['rounding_midpoint_cases'] as List<dynamic>) {
+      final c = raw as Map<String, dynamic>;
+      // covers: SC-01-01-01
+      test('roundMoney(${c['input']}) = ${c['expected']}', () {
+        expect(roundMoney(Decimal.parse(c['input'] as String)), Decimal.parse(c['expected'] as String));
+      });
+    }
+  });
 
   group('Shared financial fixture: penalty cases', () {
     for (final raw in fixture['penalty_cases'] as List<dynamic>) {

@@ -1282,7 +1282,6 @@ def test_additional_tenant_resource_reads_require_membership(api, stack, actors,
     for actor in (first, first_auditor):
         status, _ = get_response(api, snapshots_path, actor.token)
         assert status in {403, 404}, f"Foreign GET {snapshots_path} returned {status}"
-    # covers: SC-07-14-09
     pack_template = "/api/v1/dues/periods/{period_id}/closing-pack"
     pack_path = pack_template.format(period_id=ids["period"])
     assert "get" in api.call("GET", "/api/v1/openapi.json")["paths"].get(pack_template, {})
@@ -2146,6 +2145,35 @@ def _close_second_site_period(api, second, project_id) -> str:
     )
     api.close_period(second, period["id"])
     return str(period["id"])
+
+
+@pytest.mark.covers("SC-07-14-09")
+def test_closing_pack_download_follows_auditor_site(api, stack, actors, two_sites):
+    """An auditor downloads a closing pack only for a closed month in their own site."""
+    first, second, ids = two_sites
+    second_auditor_email = f"nightly-pack-auditor-{ids['site']}@example.test"
+    first_auditor_email = f"nightly-pack-auditor-{first.user['site_id']}@example.test"
+    for email, manager in ((second_auditor_email, second), (first_auditor_email, first)):
+        stack.sql(
+            "INSERT INTO users (site_id, email, password_hash, role, is_active, must_change_password) "
+            f"SELECT site_id, '{email}', password_hash, 'AUDITOR', TRUE, FALSE "
+            f"FROM users WHERE id = {int(manager.user['id'])};"
+        )
+    stack.restart_backend()
+    second_auditor = api.login(second_auditor_email, "Nightly-Manager-2026!")
+    first_auditor = api.login(first_auditor_email, actors["manager"]["password"])
+    period_id = _close_second_site_period(api, second, ids["project"])
+    pack_template = "/api/v1/dues/periods/{period_id}/closing-pack"
+    pack_path = pack_template.format(period_id=period_id)
+    assert "get" in api.call("GET", "/api/v1/openapi.json")["paths"].get(pack_template, {})
+
+    pack_status, pack_body = get_response(api, pack_path, second_auditor.token)
+    assert pack_status == 200, f"Same-site GET {pack_path} returned {pack_status}"
+    assert pack_body.startswith(b"%PDF"), "Same-site closing pack is not a PDF"
+
+    foreign_status, foreign_body = get_response(api, pack_path, first_auditor.token)
+    assert foreign_status in {403, 404}, f"Foreign GET {pack_path} returned {foreign_status}"
+    assert not foreign_body.startswith(b"%PDF"), "Foreign closing pack response contains a PDF"
 
 
 def test_year_end_statements_follow_manager_site(api, two_sites):
