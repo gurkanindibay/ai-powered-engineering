@@ -436,29 +436,42 @@ pub(crate) async fn load_core_tables(
 
     // 9. Load Invitation Tokens
     {
-        let rows = client.query("SELECT token, site_id, unit_id, building, unit_number, relationship, invite_url, security_notice, expires_at FROM invitation_tokens",
-            &[],).await?;
+        let rows = client.query(
+            "SELECT token, token_type, site_id, unit_id, building, unit_number, relationship, invite_url, security_notice, expires_at FROM invitation_tokens",
+            &[],
+        ).await?;
         for row in rows {
             let token: String = row.get(0);
-            let unit_id: Option<i64> = row.get(2);
-            let building: Option<String> = row.get(3);
-            let unit_number: Option<String> = row.get(4);
-            let relationship: Option<String> = row.get(5);
-            let invite_url: String = row.get(6);
-            let security_notice: Option<String> = row.get(7);
-            let expires_at: DateTime<Utc> = row.get(8);
+            let token_type: String = row.get(1);
+            let site_id: Option<i64> = row.get(2);
+            let unit_id: Option<i64> = row.get(3);
+            let building: Option<String> = row.get(4);
+            let unit_number: Option<String> = row.get(5);
+            let relationship: Option<String> = row.get(6);
+            let invite_url: String = row.get(7);
+            let security_notice: Option<String> = row.get(8);
+            let expires_at: DateTime<Utc> = row.get(9);
 
-            let invite = UnitInviteLinkResponse {
-                invite_url,
-                token: token.clone(),
-                unit_id: unit_id.map(|v| v.to_string()).unwrap_or_default(),
-                building: building.unwrap_or_default(),
-                unit_number: unit_number.unwrap_or_default(),
-                relationship: relationship.unwrap_or_default(),
-                expires_at,
-                security_notice: security_notice.unwrap_or_default(),
-            };
-            out.unit_invite_tokens.insert(token, invite);
+            if token_type == "SITE" {
+                let record = crate::models::SiteInviteTokenRecord {
+                    token_digest: token.clone(),
+                    site_id: site_id.map(|v| v.to_string()).unwrap_or_default(),
+                    expires_at,
+                };
+                out.site_invite_tokens.insert(token, record);
+            } else {
+                let invite = UnitInviteLinkResponse {
+                    invite_url,
+                    token: token.clone(),
+                    unit_id: unit_id.map(|v| v.to_string()).unwrap_or_default(),
+                    building: building.unwrap_or_default(),
+                    unit_number: unit_number.unwrap_or_default(),
+                    relationship: relationship.unwrap_or_default(),
+                    expires_at,
+                    security_notice: security_notice.unwrap_or_default(),
+                };
+                out.unit_invite_tokens.insert(token, invite);
+            }
         }
     }
 

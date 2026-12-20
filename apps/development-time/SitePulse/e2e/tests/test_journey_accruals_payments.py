@@ -69,6 +69,7 @@ def _wait_for_semantics_text(page, test_id: str, expected: str, timeout_ms: int 
 
 @pytest.mark.covers("SC-13-02-03")
 @pytest.mark.edge
+@pytest.mark.layer("api")
 def test_late_fee_follows_clock_day_by_day(request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     manifest = JourneyManifest.create(
@@ -111,6 +112,7 @@ def test_late_fee_follows_clock_day_by_day(request, api, actors, stack):
 
 @pytest.mark.covers("SC-13-02-05")
 @pytest.mark.core
+@pytest.mark.layer("api")
 def test_single_debt_in_previous_month_stays_attached(request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     manifest = JourneyManifest.create(
@@ -146,6 +148,7 @@ def test_single_debt_in_previous_month_stays_attached(request, api, actors, stac
 
 @pytest.mark.covers("SC-13-02-06")
 @pytest.mark.core
+@pytest.mark.layer("api")
 def test_single_debt_in_current_month_in_youngest_bucket(request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     manifest = JourneyManifest.create(
@@ -178,6 +181,7 @@ def test_single_debt_in_current_month_in_youngest_bucket(request, api, actors, s
 
 @pytest.mark.covers("SC-13-02-07")
 @pytest.mark.core
+@pytest.mark.layer("api")
 def test_multiple_debts_across_periods_listed_oldest_first(request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     manifest = JourneyManifest.create(
@@ -212,6 +216,7 @@ def test_multiple_debts_across_periods_listed_oldest_first(request, api, actors,
 
 @pytest.mark.covers("SC-13-02-08")
 @pytest.mark.core
+@pytest.mark.layer("api")
 def test_advance_balance_offsets_next_accrual(request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     manifest = JourneyManifest.create(
@@ -252,6 +257,7 @@ def test_advance_balance_offsets_next_accrual(request, api, actors, stack):
 
 @pytest.mark.covers("SC-13-02-09")
 @pytest.mark.core
+@pytest.mark.layer("api")
 def test_fourth_accrual_idempotent(request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     manifest = JourneyManifest.create(
@@ -297,6 +303,7 @@ def test_fourth_accrual_idempotent(request, api, actors, stack):
 
 @pytest.mark.covers("SC-13-02-10")
 @pytest.mark.core
+@pytest.mark.layer("api")
 def test_closed_period_accepts_no_new_accrual_keeps_debts(request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     manifest = JourneyManifest.create(
@@ -339,6 +346,7 @@ def test_closed_period_accepts_no_new_accrual_keeps_debts(request, api, actors, 
 
 @pytest.mark.covers("SC-13-02-11")
 @pytest.mark.edge
+@pytest.mark.layer("api")
 def test_payment_toward_closed_period_allocated_to_oldest_debt(request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     manifest = JourneyManifest.create(
@@ -367,6 +375,7 @@ def test_payment_toward_closed_period_allocated_to_oldest_debt(request, api, act
 @pytest.mark.covers("SC-13-04-01")
 @pytest.mark.smoke
 @pytest.mark.core
+@pytest.mark.layer("api")
 def test_payment_clears_oldest_period_first(request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     manifest = JourneyManifest.create(
@@ -409,6 +418,7 @@ def test_payment_clears_oldest_period_first(request, api, actors, stack):
 
 @pytest.mark.covers("SC-13-04-02")
 @pytest.mark.core
+@pytest.mark.layer("api")
 def test_exact_payment_settles_debt_leaving_zero(request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     manifest = JourneyManifest.create(
@@ -441,6 +451,7 @@ def test_exact_payment_settles_debt_leaving_zero(request, api, actors, stack):
 
 @pytest.mark.covers("SC-13-04-03")
 @pytest.mark.edge
+@pytest.mark.layer("api")
 def test_one_kurus_short_leaves_one_kurus_open(request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     manifest = JourneyManifest.create(
@@ -470,6 +481,7 @@ def test_one_kurus_short_leaves_one_kurus_open(request, api, actors, stack):
 
 @pytest.mark.covers("SC-13-04-04")
 @pytest.mark.core
+@pytest.mark.layer("api")
 def test_overpayment_becomes_advance_offsetting_next_accrual(request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     manifest = JourneyManifest.create(
@@ -510,6 +522,7 @@ def test_overpayment_becomes_advance_offsetting_next_accrual(request, api, actor
 
 @pytest.mark.covers("SC-13-04-05")
 @pytest.mark.edge
+@pytest.mark.layer("api")
 def test_invalid_payment_amounts_rejected(request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     manifest = JourneyManifest.create(
@@ -548,6 +561,7 @@ def test_invalid_payment_amounts_rejected(request, api, actors, stack):
 
 @pytest.mark.covers("SC-13-04-06")
 @pytest.mark.core
+@pytest.mark.layer("api")
 def test_bank_webhook_matches_transfer_and_allocates(request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     manifest = JourneyManifest.create(
@@ -593,6 +607,7 @@ def test_bank_webhook_matches_transfer_and_allocates(request, api, actors, stack
 @pytest.mark.smoke
 @pytest.mark.core
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_multi_site_journey_accruals_and_designated_payments(request, api, actors, stack):
     """Accrue four periods and verify designated payment history (Paid -> Unpaid -> Unpaid -> Paid)."""
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
@@ -864,6 +879,7 @@ def test_multi_site_journey_accruals_and_designated_payments(request, api, actor
 @pytest.mark.smoke
 @pytest.mark.core
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_multi_site_journey_accruals_through_march_first(request, api, actors, stack):
     """Accrue January and February, verify initial payment histories, and advance to March 1 (Issue #248)."""
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])

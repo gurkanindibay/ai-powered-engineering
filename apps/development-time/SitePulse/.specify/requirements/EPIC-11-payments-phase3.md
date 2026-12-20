@@ -4,7 +4,7 @@
 > **Module:** `backend-rust`, `flutter-ui`, `flutter-domain`, `postgres-db`
 > **Specification:** [SPEC-009](../specs/009-payments-phase3/spec.md), migration `V20__payments_phase3.sql`
 > **Source:** [docs/payments/PAYMENTS_PRODUCT_OWNER_EVALUATION.md](../../docs/payments/PAYMENTS_PRODUCT_OWNER_EVALUATION.md) §3–§4 (F-01 … F-17)
-> **Status:** IMPLEMENTED in backend (sandbox providers; items marked *verify* need counsel before production; Flutter UI is partial — `STORY-11-03`, `11-11`, `11-13` are backend-only and `STORY-11-02`, `11-04`, `11-07`, `11-09`, `11-10`, `11-12` have partial UI)
+> **Status:** IMPLEMENTED in backend (sandbox providers; items marked *verify* need counsel before production; Flutter supports leases, heat-share, bank feeds, assembly voting, and company portfolios. Other stories have partial UI.)
 > **Target Audience:** `SITE_MANAGER`, `AUDITOR`, `ACCOUNTANT`, `HOME_OWNER`, `HOME_RESIDENT`, `SAAS_ADMIN`, management-company members, lawyers (token)
 > **Invariants:** `rust_decimal` / `Decimal` money and `NUMERIC(15,2)` columns; every split through `domain::apportion`; four-eyes on every waiver, write-off, payment plan and invoice approval; debt notices only on personal channels (KVKK 2026/348); no card data in SitePulse (6493).
 
@@ -159,4 +159,4 @@ Executable scenarios: [`STORY-11-17-unit-matching-criteria-card.feature`](../fea
 ## 3. Verification
 - Rust: `backend/tests/it/payments_phase3_tests.rs` (28 scenarios, via `--test it`), domain unit tests, `backend/tests/it/finance_store_pg_tests.rs` (opt-in PostgreSQL round trip of every record).
 - System: `scripts/api_system_check.py` check `finance_desk_over_http`; `scripts/schema_integrity_check.py` replays V20.
-- Flutter: `flutter/test/payments_phase3_test.dart`.
+- Flutter: `flutter/test/payments_phase3_test.dart` and `flutter/test/finance_operations_workflows_test.dart`.

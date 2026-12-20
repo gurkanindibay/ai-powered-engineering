@@ -1,0 +1,122 @@
+import 'package:decimal/decimal.dart';
+
+import '../formatting/json_decimal.dart';
+
+class FiscalYearUnitStatement {
+  const FiscalYearUnitStatement({
+    required this.unitId,
+    required this.unitLabel,
+    required this.periodStart,
+    required this.periodEnd,
+    required this.snapshotVersion,
+    required this.snapshotStatus,
+    required this.openingBalance,
+    required this.accrued,
+    required this.lateFees,
+    required this.adjustments,
+    required this.paid,
+    required this.closingBalance,
+    required this.carriedForwardDebts,
+  });
+
+  factory FiscalYearUnitStatement.fromJson(Map<String, dynamic> json) {
+    final statement = json['statement'] as Map<String, dynamic>;
+    return FiscalYearUnitStatement(
+      unitId: statement['unit_id'] as String,
+      unitLabel: statement['unit_label'] as String,
+      periodStart: json['period_start'] as String,
+      periodEnd: json['period_end'] as String,
+      snapshotVersion: json['snapshot_version'] as int,
+      snapshotStatus: json['snapshot_status'] as String,
+      openingBalance: readDecimal(statement, 'opening_balance'),
+      accrued: readDecimal(statement, 'accrued'),
+      lateFees: readDecimal(statement, 'late_fees'),
+      adjustments: readDecimal(statement, 'adjustments'),
+      paid: readDecimal(statement, 'paid'),
+      closingBalance: readDecimal(statement, 'closing_balance'),
+      carriedForwardDebts: [
+        for (final debt in statement['carried_forward_debts'] as List? ?? [])
+          (
+            period: debt['period_key'] as String,
+            dueDate: debt['due_date'] as String,
+            remaining: readDecimal(debt, 'remaining_amount'),
+          ),
+      ],
+    );
+  }
+
+  final String unitId;
+  final String unitLabel;
+  final String periodStart;
+  final String periodEnd;
+  final int snapshotVersion;
+  final String snapshotStatus;
+  final Decimal openingBalance;
+  final Decimal accrued;
+  final Decimal lateFees;
+  final Decimal adjustments;
+  final Decimal paid;
+  final Decimal closingBalance;
+  final List<({String period, String dueDate, Decimal remaining})>
+  carriedForwardDebts;
+}
+
+enum FiscalYearAuditVote { approve, dissent }
+
+class FiscalYearAuditReport {
+  const FiscalYearAuditReport({
+    required this.status,
+    required this.snapshotVersion,
+    required this.noIndependentReview,
+    required this.findings,
+    required this.signatures,
+    this.summary,
+  });
+
+  factory FiscalYearAuditReport.fromJson(Map<String, dynamic> json) =>
+      FiscalYearAuditReport(
+        status: json['status'] as String,
+        snapshotVersion: json['snapshot_version'] as int,
+        noIndependentReview: json['no_independent_review'] as bool,
+        summary: json['summary'] as String?,
+        findings: [
+          for (final finding in json['findings'] as List)
+            (
+              message: finding['message'] as String,
+              blocking: finding['blocking'] as bool,
+              resolved: finding['resolved'] as bool,
+            ),
+        ],
+        signatures: [
+          for (final signature in json['signatures'] as List)
+            (
+              email: signature['email'] as String,
+              vote: FiscalYearAuditVote.values.byName(
+                (signature['vote'] as String).toLowerCase(),
+              ),
+              dissentNote: signature['dissent_note'] as String?,
+            ),
+        ],
+      );
+
+  final String status;
+  final int snapshotVersion;
+  final bool noIndependentReview;
+  final String? summary;
+  final List<({String message, bool blocking, bool resolved})> findings;
+  final List<({String email, FiscalYearAuditVote vote, String? dissentNote})>
+  signatures;
+}
+
+class FiscalYearSettings {
+  const FiscalYearSettings({required this.startMonth, this.effectiveOn});
+
+  factory FiscalYearSettings.fromJson(Map<String, dynamic> json) =>
+      FiscalYearSettings(
+        startMonth: json['start_month'] as int,
+        effectiveOn: json['effective_on'] as String?,
+      );
+
+  final int startMonth;
+  final String? effectiveOn;
+}

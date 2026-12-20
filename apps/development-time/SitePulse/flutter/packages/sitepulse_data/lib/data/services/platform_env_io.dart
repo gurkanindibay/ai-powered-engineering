@@ -7,6 +7,9 @@ import 'package:sitepulse_data/logging/app_logger.dart';
 
 /// JSON-file-backed preference store for mobile and desktop (`dart:io`) builds.
 class IoPlatformPreferencesStore {
+  static final Directory _testDirectory =
+      Directory.systemTemp.createTempSync('sitepulse_test_');
+
   final File file;
   Map<String, String>? _cache;
 
@@ -34,9 +37,8 @@ class IoPlatformPreferencesStore {
     final env = environmentOverride ?? Platform.environment;
     final temp = systemTempOverride ?? Directory.systemTemp;
     if (testMode) {
-      return Directory(
-        '${temp.path}${Platform.pathSeparator}sitepulse_test_$pid',
-      );
+      return systemTempOverride?.createTempSync('sitepulse_test_') ??
+          _testDirectory;
     }
     if (isWindowsOverride ?? Platform.isWindows) {
       final appData = env['APPDATA'] ?? env['LOCALAPPDATA'];
@@ -179,7 +181,7 @@ class IoPlatformConnectivityMonitor {
 
   IoPlatformConnectivityMonitor({
     Future<bool> Function()? probe,
-    this.pollInterval = const Duration(seconds: 5),
+    this.pollInterval = const Duration(seconds: 30),
     bool? enableMonitoring,
   }) : _probe = probe ?? defaultOfflineProbe,
        _monitoringEnabled =
@@ -372,7 +374,7 @@ bool openUrlInNewTab(String url) => false;
 void configurePlatformEnvForTest({
   Directory? preferencesDirectory,
   Future<bool> Function()? offlineProbe,
-  Duration pollInterval = const Duration(seconds: 5),
+  Duration pollInterval = const Duration(seconds: 30),
   bool enableConnectivityMonitoring = false,
 }) {
   if (preferencesDirectory != null) {

@@ -3,15 +3,20 @@ import 'dart:convert';
 import 'package:decimal/decimal.dart';
 import 'package:http/http.dart' as http;
 
+import 'package:sitepulse_domain/domain/formatting/json_decimal.dart';
+import 'package:sitepulse_domain/domain/models/finance_hub_models.dart';
 import 'package:sitepulse_domain/domain/models/management_term_models.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/fiscal_year_document_models.dart';
 import 'package:sitepulse_domain/domain/models/fiscal_year_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse_domain/domain/models/period_snapshot.dart';
 
 import 'sitepulse_api_client.dart';
+
+part 'finance_hub_remote_operations.dart';
 
 /// Remote datasource for SPEC-009 finance desk, resident self-service,
 /// sale clearance, advance exit settlements, collections, and KVKK endpoints.
@@ -100,6 +105,69 @@ class PaymentsPhase3RemoteDatasource {
         (await _get('/api/v1/dues/close-checks', {'period_id': periodId}))
             as Map<String, dynamic>,
       );
+
+  Future<List<int>> yearEndPack(int year) =>
+      _bytes('/api/v1/fiscal-years/$year/year-end-pack');
+
+  Future<List<FiscalYearUnitStatement>> annualUnitStatements(int year) async =>
+      _rows(await _get('/api/v1/fiscal-years/$year/unit-statements'))
+          .map(FiscalYearUnitStatement.fromJson)
+          .toList();
+
+  Future<FiscalYearUnitStatement> annualUnitStatement(
+    int year,
+    String unitId,
+  ) async => FiscalYearUnitStatement.fromJson(
+    await _get(
+      '/api/v1/fiscal-years/$year/units/${Uri.encodeComponent(unitId)}/statement',
+    ) as Map<String, dynamic>,
+  );
+
+  Future<List<int>> annualUnitStatementPdf(int year, String unitId) => _bytes(
+    '/api/v1/fiscal-years/$year/units/${Uri.encodeComponent(unitId)}/statement/pdf',
+  );
+
+  Future<FiscalYearAuditReport> auditReport(int year) async =>
+      FiscalYearAuditReport.fromJson(
+        await _get('/api/v1/fiscal-years/$year/audit-report')
+            as Map<String, dynamic>,
+      );
+
+  Future<List<int>> auditReportPdf(int year) =>
+      _bytes('/api/v1/fiscal-years/$year/audit-report/pdf');
+
+  Future<FiscalYearAuditReport> signAuditReport(
+    int year, {
+    FiscalYearAuditVote? vote,
+    String? summary,
+    String? dissentNote,
+    bool noIndependentReview = false,
+  }) async => FiscalYearAuditReport.fromJson(
+    await _post('/api/v1/fiscal-years/$year/audit-report/sign', {
+      if (vote != null) 'vote': vote.name.toUpperCase(),
+      if (summary != null) 'summary': summary,
+      if (dissentNote != null) 'dissent_note': dissentNote,
+      'no_independent_review': noIndependentReview,
+    }) as Map<String, dynamic>,
+  );
+
+  Future<FiscalYearSettings> fiscalYearSettings() async =>
+      FiscalYearSettings.fromJson(
+        await _get('/api/v1/fiscal-year-settings') as Map<String, dynamic>,
+      );
+
+  Future<FiscalYearSettings> updateFiscalYearSettings(int startMonth) async =>
+      FiscalYearSettings.fromJson(
+        await _put('/api/v1/fiscal-year-settings', {'start_month': startMonth})
+            as Map<String, dynamic>,
+      );
+
+  Future<bool> updateAuditBoardSettings(bool unanimityRequired) async {
+    final result = await _put('/api/v1/fiscal-year-settings/audit-board', {
+      'unanimity_required': unanimityRequired,
+    }) as Map<String, dynamic>;
+    return result['unanimity_required'] as bool;
+  }
 
   Future<List<FiscalYearOverview>> fiscalYears() async =>
       _rows(await _get('/api/v1/fiscal-years'))

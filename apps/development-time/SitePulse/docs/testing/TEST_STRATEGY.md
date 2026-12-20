@@ -2,7 +2,13 @@
 
 **Status:** Active, single source of truth for SitePulse testing · **Last assessed:** 2026-11-24 at `2f16868` · **Owner:** SitePulse maintainers
 
+Public invitation tests cover expired site link cleanup on issuance, the INVALID_INVITATION error code, inline field errors and duplicate co-resident email conflicts (HTTP 409).
+
+SC-04-07-02 checks that an invalid relationship leaves the invitation usable and that PostgreSQL stores the applicant’s selected household relationship.
+
 Harness stack tests cover fetching the current master revision for service restarts and rejecting modified runtime checkouts.
+
+Phase 3 finance widget tests cover exact tenant rent amounts, bank feed selection, fractional heating readings, assembly local date and time validation and votes scoped to an attendee and agenda item, and fee invoice requests scoped to a company and month. The corresponding browser journeys remain pending.
 
 Period collection controller and overview mapper tests cover paid and partially paid units, decimal totals, and paid counts.
 
@@ -18,6 +24,8 @@ Management term widget coverage checks the temporary handover notice and outgoin
 Accountant site widget coverage checks chronological period ordering across years.
 
 The finance test area includes the accountant site and contact access policy, the shared billing-period reopen approval policy, auditor closing-pack access with cross-tenant isolation and period-list retry coverage, and widget coverage for reopened, locked and unknown period states and actions.
+
+Finance Hub widget coverage checks vendor and invoice entry, approval limits, balanced journal posting, budget and reserve reports, dunning policy and PDF requests, retention review and purge, and waiver and write-off requests by role.
 
 Manual payment widget coverage checks the RC-1 refusal and the prefilled retry that retains the entered collection date as the value date.
 
@@ -146,6 +154,7 @@ SitePulse's hard cases are combinations: who is liable (owner, tenant, joint) ×
 | Period-close reconciliation (C5) | Rust service integration and PostgreSQL | Check that unmatched and pending-approval bank lines block close without an active bank account, and that approved lines clear C5 | `billing_period_lifecycle_tests`, `db_period_close_bank_tests` (SC-07-12-67) |
 | Fiscal year start month and locked-year reopen | Domain unit; Rust service integration; PostgreSQL for the billing-activity guard | A start-month change is free only before any year or billing period exists, an invalid stored month is an error, and a locked-year reopen is refused when requested | `fiscal_year` unit tests, `billing_period_lifecycle_tests` (SC-07-12-50, -51), `db_fiscal_year_settings_tests` (SC-07-12-49) |
 | Persistence invariants and RLS | PostgreSQL tests | Direct SQL constraint checks, two-connection concurrency, fault injection | `db_*` tests, `MUT-DB-002` control |
+| Fiscal year documents and audit actions | Flutter widget | Verify role visibility, year-end and unit PDF delivery, audit signature, dissent-note validation and PDF delivery, and independent fiscal-year and audit-board settings updates | `fiscal_year_documents_test.dart`; SC-07-20-09, SC-07-24-07 through SC-07-24-09 |
 | API contract and authorisation | API system check + OpenAPI/Flutter lint + nightly tenant contract | Live router OpenAPI must match the committed contract; every literal Flutter `/api/v1/...` call must exist in it; every tenant-applicable operation is classified with runtime evidence; cross-tenant resources must remain scoped | `openapi_tests.rs`, `openapi_flutter_contract.py`, `api_system_check.py`, `tenant_operation_inventory.py`, `test_tenant_contract.py` |
 | UI shows the right thing | Flutter widget | Shared Rust serde JSON goldens parsed by Dart `fromJson`; exact Decimal values | `contract_golden_test.dart`, 366 existing widget tests |
 | A user can finish the job | Browser E2E | One deep journey per role, plus `smoke` per epic | J-01 to J-19 journeys |
@@ -316,6 +325,8 @@ There is one place to look: the [SitePulse Pages dashboard](https://gurkanindiba
 | Quality signals | new | Verified-scenario share, changed-lines coverage, mutation score, test-quality findings, flake rate | Add one panel each, with a 30-run trend |
 | Timing | `run_tests.py --json` per gate, shard JUnit | Duration per gate, shard and test | Upload per-gate `duration_s` as an artifact (time analysis §5) and feed shard balancing |
 | Mutation | nightly shard JSON | Kills, survivors, per layer | Publish even when survivors fail the run |
+
+**Per-layer metrics.** A single pass rate mixes browser tests with Rust, Flutter widget and API/SQL tests, so `ci_test_report.py` also publishes per-layer counts (`test_layers` in `summary.json` and `product-status.json`, a "Tests by layer" table in `test-report.md`, the job summary and the Pages dashboard): Playwright UI, Flutter Widget, E2E API/SQL (with an api/math/cargo breakdown) and Rust Backend; harness self-tests, API system checks and money fixtures count as Other. Every `e2e/tests` test that never opens a browser carries `@pytest.mark.layer("api"|"math"|"cargo")` (API/SQL only, pure Python, cargo wrapper); browser tests are inferred from the Playwright `page` fixture, directly or through a fixture. `scripts/test_layers.py --check` rejects a label that contradicts the test body or two same-named tests in one module, and each scenario evidence case carries its `layer`. The same check runs as gate `test-layers-lint` in the `lint` group. It finds 107 api tests where the source evaluation estimated 117 API/SQL: that estimate used file-level heuristics, this count is per test with browser use traced through fixtures.
 
 **Evidence rules.** CI artifacts are the evidence of record. Committing a recorded run per task stays switched off (`require_recorded_run` in `settings.json`), as AGENTS.md rule 13 says. Shards merge into one run id. The master recorder matches gate and acceptance results to the same Actions run, attempt and commit. The `rust` job runs database gates as the non-superuser `sitepulse_runtime` so row-level security applies. `ci_scenario_evidence.py` compares stable `covers:` links with named CI cases across all lanes, adds a scenario evidence section to `test-report.md`, and writes `scenario-evidence.json` and `scenario-evidence.md` into the artifact. The same resolver drives product dashboard scenario, story and epic totals; the snapshot also retains the browser step history. A matched case from an incomplete, reused, mixed-attempt or mismatched-commit suite cannot verify a scenario, and any linked failure remains visible even when another linked case passes. The matcher compares full case names and sanitizes every case name it publishes. It reads each link's test from the gate's lexical resolver (so multi-line declarations and markers inside a test body resolve), matches an API system check by its registry key, and matches an interpolated Dart title only where each interpolated value is one word. A `@pending` scenario is reported as planned in the evidence artifact and as pending in product-status totals, with any linked cases listed, even when they pass; nightly-only scenarios are scheduled, wrapper/file-level links are coarse, and unresolved links remain unresolved. Product-status trend points mark the switch to `named-ci-evidence-v1`; earlier snapshots used browser step history alone.
 
@@ -535,3 +546,5 @@ named case in its CI gate. Other standalone script and file declarations are rej
 
 
 **Limits.** Assertion strength is judged statically, so a helper that asserts internally counts as an assertion only if its name starts with `assert`, `expect`, `check` or `verify`. Dynamic skips inside helpers can be missed. Line, branch and mutation coverage were not measured in this review; their numbers come from the repo documents cited.
+
+Finance hub workflow widget tests cover blank new dunning intervals and unknown adjustment debt references.

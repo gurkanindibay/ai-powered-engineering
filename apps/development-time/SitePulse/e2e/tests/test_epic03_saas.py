@@ -24,6 +24,7 @@ def test_portfolio_lists_every_site(login_as, page, api, actors):
 @pytest.mark.smoke
 @pytest.mark.role_saas
 @pytest.mark.gui_id("GUI-03-01")
+@pytest.mark.layer("api")
 def test_portfolio_stats_agree_with_site_list(api, actors):
     """The dashboard totals (from /saas/stats) must add up from the site list."""
     session = api.login(**actors["saas"])
@@ -76,6 +77,7 @@ def test_onboarding_a_site_issues_working_manager_credentials(login_page, page, 
 @pytest.mark.covers("SC-03-04-03")
 @pytest.mark.core
 @pytest.mark.role_saas
+@pytest.mark.layer("api")
 def test_onboarding_dispatches_the_manager_credential_sms(api, actors, stack):
     """The new manager's own mobile gets the credential alert, through the fake gateway."""
     from support.stack import SMS_GATEWAY_TOKEN
@@ -234,6 +236,7 @@ def test_admin_password_reset_issues_a_new_password_and_retires_the_old(saas_ui,
 
 @pytest.mark.covers("SC-03-07-02")
 @pytest.mark.role_saas
+@pytest.mark.layer("api")
 def test_reset_admin_password_non_existent_site_fails(api, saas_ready):
     api.call("POST", "/api/v1/auth/step-up", saas_ready.token, body={"password": SAAS_PASSWORD})
     with pytest.raises(ApiError) as exc_info:

@@ -194,6 +194,24 @@ class CachedResidentSession {
     required this.unitName,
     required this.snapshot,
   });
+
+  /// Apartment unit rebuilt from this cached offline session.
+  ApartmentUnit toApartmentUnit() {
+    final name = fullName.isNotEmpty ? fullName : email;
+    return ApartmentUnit(
+      id: unitId,
+      siteId: siteId,
+      siteName: siteName,
+      block: '',
+      unitNo: 0,
+      floor: 0,
+      landShare: 1,
+      ownerName: name,
+      tenantName: '',
+      virtualIban: snapshot.virtualIban ?? '',
+      advancePayment: snapshot.advancePayment,
+    );
+  }
 }
 
 /// Typed resident dashboard values parsed from the live or cached API payload.
