@@ -1,12 +1,11 @@
 /// Occupancy role selected during site-level public self-registration.
 enum RegistrationOccupancyRole {
-  owner(false, 'Kat Maliki (Ev Sahibi)'),
-  resident(true, 'Ev Sakini / Kiracı');
+  owner(false),
+  resident(true);
 
-  const RegistrationOccupancyRole(this.isResident, this.label);
+  const RegistrationOccupancyRole(this.isResident);
 
   final bool isResident;
-  final String label;
 }
 
 /// Parsed target from a public `/join/...` invitation link.

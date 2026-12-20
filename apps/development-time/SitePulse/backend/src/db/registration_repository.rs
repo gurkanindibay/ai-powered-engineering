@@ -77,6 +77,12 @@ pub async fn save_site_invitation_token(
     let site_id_num = require_id("site", site_id).map_err(RepositoryError::InvalidInput)?;
     let mut client = pool.get().await?;
     let tx = super::tenant_guard::begin_tenant_tx(&mut client, site_id_num).await?;
+    // Prune only expired site links for this tenant when issuing the next link.
+    tx.execute(
+        "DELETE FROM invitation_tokens WHERE site_id = $1 AND token_type = 'SITE' AND expires_at <= $2",
+        &[&site_id_num, &crate::e2e_clock::now_utc()],
+    )
+    .await?;
     tx.execute(
         r#"
         INSERT INTO invitation_tokens (token, token_type, site_id, unit_id, invite_url, expires_at)

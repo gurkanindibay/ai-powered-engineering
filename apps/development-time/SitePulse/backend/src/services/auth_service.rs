@@ -24,6 +24,8 @@ pub enum IdentityError {
     #[error("{0}")]
     Invalid(String),
     #[error("{0}")]
+    InvalidInvitation(String),
+    #[error("{0}")]
     NotFound(String),
     #[error("{0}")]
     Conflict(String),
@@ -702,7 +704,7 @@ impl AuthService {
                 .await
                 .map_err(|err| match err {
                     crate::db::auth_repository::AuthInviteDbError::Invalid(msg) => {
-                        IdentityError::Invalid(msg)
+                        IdentityError::InvalidInvitation(msg)
                     }
                     crate::db::auth_repository::AuthInviteDbError::Conflict(msg) => {
                         IdentityError::Conflict(msg)

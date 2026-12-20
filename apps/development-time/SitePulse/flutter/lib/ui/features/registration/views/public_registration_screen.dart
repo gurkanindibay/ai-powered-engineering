@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/testing/test_id.dart';
 import 'package:sitepulse/ui/design_system/sp_clipboard.dart';
@@ -65,7 +66,8 @@ class _PublicRegistrationScreenState extends State<PublicRegistrationScreen> {
       _tokenController.text = widget.target.token;
       _viewModel = PublicRegistrationViewModel(
         target: widget.target,
-        repository: widget.repository ?? RepositoryRegistry.publicRegistration(),
+        repository:
+            widget.repository ?? RepositoryRegistry.publicRegistration(),
       );
     }
   }
@@ -147,9 +149,8 @@ class _PublicRegistrationScreenState extends State<PublicRegistrationScreen> {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: switch (_viewModel.stage) {
-                      PublicRegistrationStage.invalidToken => _buildInvalidToken(
-                        context,
-                      ),
+                      PublicRegistrationStage.invalidToken =>
+                        _buildInvalidToken(context),
                       PublicRegistrationStage.submittedPending =>
                         _buildPendingSuccess(context),
                       PublicRegistrationStage.completedUnitResident =>
@@ -174,9 +175,7 @@ class _PublicRegistrationScreenState extends State<PublicRegistrationScreen> {
           key: const Key('public_registration_invalid_token'),
           icon: Icons.link_off,
           title: 'Davet Bağlantısı Geçersiz veya Süresi Dolmuş',
-          message:
-              _viewModel.errorMessage ??
-              'Bu davet bağlantısı kullanılamıyor. Lütfen yeni bir davet bağlantısı isteyin.',
+          message: _viewModel.errorMessage ?? 'Bu davet bağlantısı kullanılamıyor. Lütfen yeni bir davet bağlantısı isteyin.',
           tone: SpTone.warning,
           prominent: true,
           tonedBorder: true,
@@ -281,16 +280,14 @@ class _PublicRegistrationScreenState extends State<PublicRegistrationScreen> {
             children: [
               Text(
                 'Geçici Giriş Şifreniz',
-                style: Theme.of(
-                  context,
-                ).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
+                style: Theme.of(context).textTheme.labelMedium
+                    ?.copyWith(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: AppSpacing.sm),
               SelectableText(
                 result.temporaryPassword,
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: AppSpacing.md),
               SpTonalButton(
@@ -347,8 +344,7 @@ class _PublicRegistrationScreenState extends State<PublicRegistrationScreen> {
             key: Key('public_registration_missing_token_notice'),
             icon: Icons.warning_amber_rounded,
             title: 'Davet Kodu Eksik',
-            message:
-                'Bağlantıda davet kodu bulunamadı. Paylaşılan davet kodunu aşağıdaki alana girebilirsiniz.',
+            message: 'Bağlantıda davet kodu bulunamadı. Paylaşılan davet kodunu aşağıdaki alana girebilirsiniz.',
             tone: SpTone.warning,
             tonedBorder: true,
           ),
@@ -388,8 +384,7 @@ class _PublicRegistrationScreenState extends State<PublicRegistrationScreen> {
                   controller: _tokenController,
                   enabled: !busy,
                   onChanged: (_) => _viewModel.clearError(),
-                  validator: (v) =>
-                      _validateRequired(v, 'Davet kodu gerekli.'),
+                  validator: (v) => _validateRequired(v, 'Davet kodu gerekli.'),
                   decoration: const InputDecoration(
                     labelText: 'Davet Kodu',
                     hintText: 'ör. SP-INV-...',
@@ -413,7 +408,7 @@ class _PublicRegistrationScreenState extends State<PublicRegistrationScreen> {
                   children: [
                     SpFilterChip(
                       id: 'public_registration_role_owner',
-                      label: RegistrationOccupancyRole.owner.label,
+                      label: AppStrings.registrationOwner,
                       selected:
                           _viewModel.occupancyRole ==
                           RegistrationOccupancyRole.owner,
@@ -428,7 +423,7 @@ class _PublicRegistrationScreenState extends State<PublicRegistrationScreen> {
                     ),
                     SpFilterChip(
                       id: 'public_registration_role_resident',
-                      label: RegistrationOccupancyRole.resident.label,
+                      label: AppStrings.registrationResident,
                       selected:
                           _viewModel.occupancyRole ==
                           RegistrationOccupancyRole.resident,

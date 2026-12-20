@@ -13,6 +13,8 @@ pub enum RegistrationError {
     #[error("{0}")]
     Invalid(String),
     #[error("{0}")]
+    InvalidInvitation(String),
+    #[error("{0}")]
     Conflict(String),
     #[error("{0}")]
     Unavailable(String),
@@ -62,7 +64,12 @@ impl RegistrationApprovalService {
         .await
         .map_err(|e| RegistrationError::Unavailable(e.to_string()))?;
 
-        self.state.inner.write().await.site_invite_tokens.insert(
+        let mut inner = self.state.inner.write().await;
+        let now = crate::e2e_clock::now_utc();
+        inner
+            .site_invite_tokens
+            .retain(|_, record| record.expires_at > now);
+        inner.site_invite_tokens.insert(
             digest.clone(),
             SiteInviteTokenRecord {
                 token_digest: digest,
@@ -116,7 +123,7 @@ impl RegistrationApprovalService {
                 .find(|s| s.slug == slug)
                 .map(|s| s.id.clone())
                 .ok_or_else(|| {
-                    RegistrationError::Invalid(
+                    RegistrationError::InvalidInvitation(
                         "Invitation token is invalid or has expired.".to_string(),
                     )
                 })?;
@@ -141,7 +148,9 @@ impl RegistrationApprovalService {
             None => memory_token_expiry,
         }
         .ok_or_else(|| {
-            RegistrationError::Invalid("Invitation token is invalid or has expired.".to_string())
+            RegistrationError::InvalidInvitation(
+                "Invitation token is invalid or has expired.".to_string(),
+            )
         })?;
 
         if expires_at <= crate::e2e_clock::now_utc() {
@@ -151,7 +160,7 @@ impl RegistrationApprovalService {
                 .await
                 .site_invite_tokens
                 .remove(&digest);
-            return Err(RegistrationError::Invalid(
+            return Err(RegistrationError::InvalidInvitation(
                 "Invitation token has expired.".to_string(),
             ));
         }

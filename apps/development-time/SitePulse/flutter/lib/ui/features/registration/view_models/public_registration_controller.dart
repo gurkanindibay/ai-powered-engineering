@@ -23,8 +23,7 @@ class PublicRegistrationViewModel extends ChangeNotifier {
     _relationship = HouseholdRelationship.fromValue(target.relationship).code;
     if (!target.hasValidLinkStructure) {
       _stage = PublicRegistrationStage.invalidToken;
-      _errorMessage =
-          'Davet bağlantısı eksik veya hatalı. Site yöneticinizden ya da ev sahibinizden yeni bir davet bağlantısı isteyin.';
+      _errorMessage = AppStrings.registrationIncompleteLink;
     } else {
       _stage = PublicRegistrationStage.form;
     }
@@ -142,8 +141,7 @@ class PublicRegistrationViewModel extends ChangeNotifier {
       );
       if (_disposed) return false;
       _isSubmitting = false;
-      _errorMessage =
-          'Sunucuya ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.';
+      _errorMessage = AppStrings.registrationNetworkError;
       _notifyIfActive();
       return false;
     }
@@ -190,8 +188,7 @@ class PublicRegistrationViewModel extends ChangeNotifier {
       );
       if (_disposed) return false;
       _isSubmitting = false;
-      _errorMessage =
-          'Sunucuya ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.';
+      _errorMessage = AppStrings.registrationNetworkError;
       _notifyIfActive();
       return false;
     }
@@ -204,20 +201,19 @@ class PublicRegistrationViewModel extends ChangeNotifier {
       if (_isInvalidOrExpiredTokenError(error)) {
         _stage = PublicRegistrationStage.invalidToken;
         _errorMessage = target.isUnitInvite
-            ? 'Bu daire davet bağlantısı geçersiz, kullanılmış veya süresi dolmuş. Ev sahibinizden yeni bir davet bağlantısı isteyin.'
-            : 'Bu davet bağlantısı geçersiz, kullanılmış veya süresi dolmuş. Site yöneticinizden yeni bir davet bağlantısı isteyin.';
+            ? AppStrings.registrationInvalidUnitLink
+            : AppStrings.registrationInvalidSiteLink;
         _notifyIfActive();
         return;
       }
       if (error.isConflict) {
-        _errorMessage =
-            'Bu e-posta adresi ile zaten kayıtlı bir hesap bulunuyor. Giriş ekranından oturum açabilirsiniz.';
+        _errorMessage = AppStrings.registrationConflict;
         _notifyIfActive();
         return;
       }
       final fallback = error.message.trim().isNotEmpty
           ? error.message.trim()
-          : 'Kayıt gönderilemedi. Bilgilerinizi kontrol edip tekrar deneyin.';
+          : AppStrings.registrationFailure;
       _errorMessage = AppStrings.localizedErrorMessage(
         error.code,
         fallback: fallback,
@@ -229,18 +225,6 @@ class PublicRegistrationViewModel extends ChangeNotifier {
     _notifyIfActive();
   }
 
-  static bool _isInvalidOrExpiredTokenError(ApiException error) {
-    if (error.statusCode == 410) return true;
-    if (error.isNotFound && error.message.toLowerCase().contains('unit')) {
-      return true;
-    }
-    final normalized = error.message.toLowerCase();
-    return normalized.contains('invitation token') ||
-        normalized.contains('invalid or has expired') ||
-        normalized.contains('already been used') ||
-        normalized.contains('has expired') ||
-        normalized.contains('token is invalid') ||
-        normalized.contains('süresi dolmuş') ||
-        normalized.contains('geçersiz');
-  }
+  static bool _isInvalidOrExpiredTokenError(ApiException error) =>
+      error.statusCode == 400 && error.code == 'INVALID_INVITATION';
 }

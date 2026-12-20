@@ -577,6 +577,7 @@ async fn when_submitting_self_registration_with_invalid_or_expired_token_then_re
         .await
         .expect("body read");
     let body_text = String::from_utf8_lossy(&body_bytes);
+    assert!(body_text.contains("INVALID_INVITATION"));
     assert!(
         body_text.contains("expired"),
         "unexpected body: {body_text}"

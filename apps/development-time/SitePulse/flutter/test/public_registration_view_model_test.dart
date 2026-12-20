@@ -172,112 +172,150 @@ void main() {
       expect(result.status, 'PENDING');
     });
 
-    test('submits unit co-resident payload to /api/v1/home-residents/register', () async {
-      late http.Request captured;
-      final client = SitePulseApiClient(
-        sessionStore: SessionStore(allowCookieRefresh: false),
-        baseUrlOverride: 'https://api.example.test',
-        transport: MockClient((request) async {
-          captured = request;
-          return http.Response(
-            jsonEncode({
-              'resident_id': '55',
-              'full_name': 'Zeynep Yılmaz',
-              'email': 'zeynep@example.com',
-              'phone': '0532 111 22 33',
-              'unit_id': 'd-14',
-              'role': 'HOME_RESIDENT',
-              'temporary_password': 'SP-PASS-99',
-              'permission_scope': 'UNIT_ONLY (d-14)',
-              'created_at': '2026-12-19T18:30:00Z',
-            }),
-            201,
-            headers: {'content-type': 'application/json; charset=utf-8'},
-          );
-        }),
-      );
-      final repo = ApiPublicRegistrationRepository(client: client);
+    test(
+      'submits unit co-resident payload to /api/v1/home-residents/register',
+      () async {
+        late http.Request captured;
+        final client = SitePulseApiClient(
+          sessionStore: SessionStore(allowCookieRefresh: false),
+          baseUrlOverride: 'https://api.example.test',
+          transport: MockClient((request) async {
+            captured = request;
+            return http.Response(
+              jsonEncode({
+                'resident_id': '55',
+                'full_name': 'Zeynep Yılmaz',
+                'email': 'zeynep@example.com',
+                'phone': '0532 111 22 33',
+                'unit_id': 'd-14',
+                'role': 'HOME_RESIDENT',
+                'temporary_password': 'SP-PASS-99',
+                'permission_scope': 'UNIT_ONLY (d-14)',
+                'created_at': '2026-12-19T18:30:00Z',
+              }),
+              201,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }),
+        );
+        final repo = ApiPublicRegistrationRepository(client: client);
 
-      final result = await repo.registerUnitResident(
-        const UnitResidentRegistrationRequest(
-          token: 'SP-HANE-XYZ',
-          fullName: 'Zeynep Yılmaz',
-          email: 'zeynep@example.com',
-          phone: '0532 111 22 33',
-          relationship: 'SPOUSE',
-        ),
-      );
+        final result = await repo.registerUnitResident(
+          const UnitResidentRegistrationRequest(
+            token: 'SP-HANE-XYZ',
+            fullName: 'Zeynep Yılmaz',
+            email: 'zeynep@example.com',
+            phone: '0532 111 22 33',
+            relationship: 'SPOUSE',
+          ),
+        );
 
-      expect(captured.method, 'POST');
-      expect(captured.url.path, '/api/v1/home-residents/register');
-      expect(jsonDecode(captured.body), {
-        'token': 'SP-HANE-XYZ',
-        'full_name': 'Zeynep Yılmaz',
-        'email': 'zeynep@example.com',
-        'phone': '0532 111 22 33',
-        'relationship': 'SPOUSE',
-      });
-      expect(result.unitId, 'd-14');
-      expect(result.temporaryPassword, 'SP-PASS-99');
-    });
+        expect(captured.method, 'POST');
+        expect(captured.url.path, '/api/v1/home-residents/register');
+        expect(jsonDecode(captured.body), {
+          'token': 'SP-HANE-XYZ',
+          'full_name': 'Zeynep Yılmaz',
+          'email': 'zeynep@example.com',
+          'phone': '0532 111 22 33',
+          'relationship': 'SPOUSE',
+        });
+        expect(result.unitId, 'd-14');
+        expect(result.temporaryPassword, 'SP-PASS-99');
+      },
+    );
   });
 
   group('PublicRegistrationViewModel', () {
-    test('transitions to submittedPending on successful site submission', () async {
-      final repo = _FakePublicRegistrationRepository();
-      final vm = PublicRegistrationViewModel(
-        target: const PublicRegistrationRouteTarget(
-          siteSlug: 'begonya-sitesi',
+    test(
+      'transitions to submittedPending on successful site submission',
+      () async {
+        final repo = _FakePublicRegistrationRepository();
+        final vm = PublicRegistrationViewModel(
+          target: const PublicRegistrationRouteTarget(
+            siteSlug: 'begonya-sitesi',
+            token: 'SP-INV-1',
+          ),
+          repository: repo,
+        );
+        addTearDown(vm.dispose);
+
+        vm.setOccupancyRole(RegistrationOccupancyRole.resident);
+        final ok = await vm.submitSiteRegistration(
           token: 'SP-INV-1',
-        ),
-        repository: repo,
-      );
-      addTearDown(vm.dispose);
+          block: 'B Blok',
+          unitNo: 18,
+          floor: 2,
+          fullName: 'Kerem Yılmaz',
+          email: 'kerem@example.com',
+          phone: '05321234567',
+        );
 
-      vm.setOccupancyRole(RegistrationOccupancyRole.resident);
-      final ok = await vm.submitSiteRegistration(
-        token: 'SP-INV-1',
-        block: 'B Blok',
-        unitNo: 18,
-        floor: 2,
-        fullName: 'Kerem Yılmaz',
-        email: 'kerem@example.com',
-        phone: '05321234567',
-      );
+        expect(ok, isTrue);
+        expect(vm.stage, PublicRegistrationStage.submittedPending);
+        expect(vm.pendingResult?.requestId, '42');
+        expect(repo.lastSiteRequest?.isResident, isTrue);
+      },
+    );
 
-      expect(ok, isTrue);
-      expect(vm.stage, PublicRegistrationStage.submittedPending);
-      expect(vm.pendingResult?.requestId, '42');
-      expect(repo.lastSiteRequest?.isResident, isTrue);
-    });
+    test(
+      'transitions to invalidToken when backend rejects expired or used token',
+      () async {
+        final repo = _FakePublicRegistrationRepository()
+          ..unitError = const ApiException(
+            statusCode: 400,
+            code: 'INVALID_INVITATION',
+            message: 'Invitation token has expired.',
+          );
+        final vm = PublicRegistrationViewModel(
+          target: const PublicRegistrationRouteTarget(
+            siteSlug: 'begonya-sitesi',
+            unitId: 'd-14',
+            token: 'SP-HANE-OLD',
+            isUnitPath: true,
+          ),
+          repository: repo,
+        );
+        addTearDown(vm.dispose);
 
-    test('transitions to invalidToken when backend rejects expired or used token', () async {
+        final ok = await vm.submitUnitRegistration(
+          token: 'SP-HANE-OLD',
+          fullName: 'Zeynep Yılmaz',
+          email: 'zeynep@example.com',
+        );
+
+        expect(ok, isFalse);
+        expect(vm.stage, PublicRegistrationStage.invalidToken);
+        expect(vm.errorMessage, contains('süresi dolmuş'));
+      },
+    );
+
+    test('unit duplicate email conflict remains inline', () async {
       final repo = _FakePublicRegistrationRepository()
         ..unitError = const ApiException(
-          statusCode: 400,
-          code: 'VALIDATION_FAILED',
-          message: 'Invitation token has expired.',
+          statusCode: 409,
+          code: 'CONFLICT',
+          message: 'Duplicate email',
         );
       final vm = PublicRegistrationViewModel(
         target: const PublicRegistrationRouteTarget(
-          siteSlug: 'begonya-sitesi',
-          unitId: 'd-14',
-          token: 'SP-HANE-OLD',
+          siteSlug: 'site',
+          unitId: 'unit',
+          token: 'token',
           isUnitPath: true,
         ),
         repository: repo,
       );
       addTearDown(vm.dispose);
-
-      final ok = await vm.submitUnitRegistration(
-        token: 'SP-HANE-OLD',
-        fullName: 'Zeynep Yılmaz',
-        email: 'zeynep@example.com',
+      expect(
+        await vm.submitUnitRegistration(
+          token: 'token',
+          fullName: 'Name',
+          email: 'a@example.com',
+        ),
+        isFalse,
       );
-
-      expect(ok, isFalse);
-      expect(vm.stage, PublicRegistrationStage.invalidToken);
-      expect(vm.errorMessage, contains('süresi dolmuş'));
+      expect(vm.stage, PublicRegistrationStage.form);
+      expect(vm.errorMessage, contains('zaten kayıtlı'));
     });
 
     test('keeps form stage and reports duplicate email conflict', () async {
