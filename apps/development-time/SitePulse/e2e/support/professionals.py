@@ -29,3 +29,15 @@ def activate(api, stack, email: str, password: str) -> None:
         f"(SELECT id FROM users WHERE lower(email) = lower('{email}') AND is_active);"
     )
     api.call("POST", "/api/v1/auth/activate", body={"token": token, "new_password": password})
+
+
+def plant_token(stack, email: str, purpose: str = "ACTIVATE") -> str:
+    """Give the open link of `purpose` for `email` a known token (only its digest is stored)."""
+    token = uuid.uuid4().hex + uuid.uuid4().hex
+    digest = hashlib.sha256(token.encode()).hexdigest()
+    stack.sql(
+        f"UPDATE account_activations SET token_hash = '{digest}' "
+        f"WHERE used_at IS NULL AND purpose = '{purpose}' AND user_id = "
+        f"(SELECT id FROM users WHERE lower(email) = lower('{email}') AND is_active);"
+    )
+    return token
