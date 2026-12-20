@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse_data/data/datasources/sitepulse_api_client.dart';
 import 'package:sitepulse_data/data/repositories/api_accountant_repository.dart';
+import 'package:sitepulse_data/data/repositories/api_accrual_correction_repository.dart';
+import 'package:sitepulse_data/data/repositories/api_accrual_settings_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_professional_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_auth_security_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_capital_projects_repository.dart';
@@ -50,6 +52,12 @@ void registerDataRepositories({SitePulseApiClient? client}) {
   );
   final accountantRepo = ApiAccountantRepository(client: resolvedClient);
   final professionalRepo = ApiProfessionalRepository(client: resolvedClient);
+  final accrualSettingsRepo = ApiAccrualSettingsRepository(
+    client: resolvedClient,
+  );
+  final accrualCorrectionRepo = ApiAccrualCorrectionRepository(
+    client: resolvedClient,
+  );
   RepositoryRegistry.register(
     person: () => personRepo,
     personDirectory: () => personRepo,
@@ -65,6 +73,8 @@ void registerDataRepositories({SitePulseApiClient? client}) {
     managementTerms: () => managementTermRepo,
     accountant: () => accountantRepo,
     professionals: () => professionalRepo,
+    accrualSettings: () => accrualSettingsRepo,
+    accrualCorrections: () => accrualCorrectionRepo,
   );
   _dataRepositoriesRegistered = true;
 }

@@ -174,6 +174,8 @@ class DashboardController extends ChangeNotifier {
     _offlineSubscription = platformOfflineChanges().listen(setNetworkOffline);
     _sessionSubscription = ApiClient.sessionExpired.listen((_) {
       if (kE2E) writePreference(_e2eSessionKey, null);
+      ResidentDashboardCache.clear();
+      _restoredFromOfflineCache = false;
       _clearSessionAndSiteData();
       _isAuthenticated = false;
       _authMessage = 'Session expired. Please sign in again.';
@@ -402,6 +404,7 @@ class DashboardController extends ChangeNotifier {
 
   // Offline Sync State
   bool _isOffline = false;
+  bool _restoredFromOfflineCache = false;
   bool get isOffline => _isOffline;
   String _lastSyncTime = 'Az önce';
   String get lastSyncTime => _lastSyncTime;
@@ -1489,6 +1492,9 @@ class DashboardController extends ChangeNotifier {
             siteId: _activeUnit.siteId,
             unitId: effectiveUnitId,
             data: data,
+            fullName: _userSession.fullName,
+            siteName: _activeUnit.siteName,
+            unitName: _activeUnit.displayLabel,
           );
         }
       } else if (response.statusCode >= 500 &&
@@ -1927,8 +1933,20 @@ class DashboardController extends ChangeNotifier {
   /// Switches to the opposite of what is shown now and saves the choice.
   void toggleTheme() => _themeStore.toggleTheme();
 
-  /// Real connectivity change reported by the platform (browser online/offline events).
+  /// Real connectivity change reported by the platform (browser or native).
   void setNetworkOffline(bool offline) {
+    if (!offline &&
+        _restoredFromOfflineCache &&
+        ApiClient.accessToken == null &&
+        !isTestMode) {
+      _restoredFromOfflineCache = false;
+      _isOffline = false;
+      _isAuthenticated = false;
+      _lastSyncTime = 'Az önce';
+      _authMessage = 'Bağlantı sağlandı. Devam etmek için tekrar giriş yapın.';
+      notifyListeners();
+      return;
+    }
     if (_isOffline == offline) return;
     toggleOfflineMode(offline);
   }

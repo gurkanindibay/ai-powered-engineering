@@ -68,6 +68,18 @@ List<PermissionScope> permissionScopesFor(UserRole role) {
           isGranted: true,
           isolationNote: 'Site kapsamındaki denetim kayıtları',
         ),
+        PermissionScope(
+          code: 'PERSON_READ',
+          title: 'Kişi Dizini Görüntüleme',
+          isGranted: true,
+          isolationNote: 'Site kişi kayıtlarını görüntüleme',
+        ),
+        PermissionScope(
+          code: 'PERSON_MANAGE',
+          title: 'Kişi ve Giriş Hesabı Yönetimi',
+          isGranted: true,
+          isolationNote: 'Kişi düzenleme, giriş hesabı açma ve kaldırma',
+        ),
       ];
     case UserRole.homeOwner:
       return const [

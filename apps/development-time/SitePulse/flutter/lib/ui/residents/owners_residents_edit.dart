@@ -497,7 +497,11 @@ extension _OwnerEdits on _OwnersResidentsModulePageState {
                 ? null
                 : () => Navigator.of(ctx).push(
                     MaterialPageRoute<void>(
-                      builder: (_) => PersonProfilePage(personId: personId),
+                      builder: (_) => PersonProfilePage(
+                        personId: personId,
+                        canManageLogin: widget.controller.userSession
+                            .hasPermission('PERSON_MANAGE'),
+                      ),
                     ),
                   ),
             icon: const Icon(Icons.badge_outlined, size: 16),

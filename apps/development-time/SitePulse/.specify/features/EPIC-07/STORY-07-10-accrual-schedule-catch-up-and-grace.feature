@@ -55,3 +55,9 @@ Feature: Accrual schedule, catch-up and grace period
     When the late fee is evaluated on "2026-11-19"
     Then the late fee is 1.08, not 9.75
     And the statement shows the charge as created late
+
+  @SC-07-10-08 @layer:flutter @linked @core @role_manager
+  Scenario: Manager configures recurring accrual schedule days and catch-up limit
+    Given the site uses the default accrual schedule
+    When the manager updates the accrual day, due day, grace days, and catch-up limit in accrual settings
+    Then PUT /api/v1/accrual-schedule saves the updated schedule and disables the save button until further edits

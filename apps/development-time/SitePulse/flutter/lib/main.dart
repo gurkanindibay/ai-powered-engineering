@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart';
+import 'package:sitepulse/platform_env.dart';
 import 'package:sitepulse/register_data_repositories.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
@@ -19,7 +20,7 @@ void main() {
   enableE2ESemantics();
   ensureDataRepositoriesRegistered();
   final controller = DashboardController(startAuthenticated: false);
-  runApp(SitePulseApp(controller: controller, restoreSessionOnStart: kIsWeb));
+  runApp(SitePulseApp(controller: controller, restoreSessionOnStart: true));
 }
 
 /// Attempts a silent cookie-based session restore on Flutter Web before the
@@ -43,6 +44,21 @@ Future<bool> restoreWebSessionIfPresent(
   } catch (_) {
     return false;
   }
+}
+
+/// Restores a resident's cached offline dashboard on native cold start when
+/// connectivity is unavailable and an authorized resident snapshot is on disk.
+Future<bool> restoreNativeOfflineSessionIfPresent(
+  DashboardController controller, {
+  bool? isWebOverride,
+}) async {
+  if ((isWebOverride ?? kIsWeb) || controller.isTestMode) {
+    return false;
+  }
+  final offline = await refreshPlatformConnectivity();
+  if (!offline) return false;
+  controller.setNetworkOffline(true);
+  return controller.restoreOfflineResidentSession();
 }
 
 /// Turkish is the default (and today the only) locale.
@@ -83,7 +99,14 @@ class _SitePulseAppState extends State<SitePulseApp> with WidgetsBindingObserver
   }
 
   Future<void> _restoreSession() async {
-    await restoreWebSessionIfPresent(widget.controller, isWebOverride: true);
+    if (kIsWeb) {
+      await restoreWebSessionIfPresent(widget.controller, isWebOverride: true);
+    } else {
+      await restoreNativeOfflineSessionIfPresent(
+        widget.controller,
+        isWebOverride: false,
+      );
+    }
     if (mounted) {
       setState(() => _restoringSession = false);
     }

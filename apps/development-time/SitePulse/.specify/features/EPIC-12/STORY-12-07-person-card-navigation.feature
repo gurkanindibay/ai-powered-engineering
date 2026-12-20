@@ -24,3 +24,16 @@ Feature: Person card and cross-navigation
     Then the login request is sent for that person
     When the manager starts the tenant role action and selects Unit "B Blok 24"
     Then the unit workspace opens with the person kept as the starting point
+
+  @SC-12-07-04 @layer:flutter @linked @core @role_manager
+  Scenario: Manager removes a resident login after confirmation and step-up verification
+    Given a resident person card with an active or pending login
+    When the manager selects remove login, confirms the action, and completes step-up verification
+    Then a DELETE login request is sent for that person
+    And the person card reloads with no login
+
+  @SC-12-07-05 @layer:flutter @linked @edge @role_manager
+  Scenario: Login removal is hidden without manage permission or for protected manager roles
+    Given a caller without PERSON_MANAGE permission or a person card holding a manager role
+    When the person card is opened
+    Then the remove login action is not shown
