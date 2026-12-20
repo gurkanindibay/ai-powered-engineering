@@ -7,7 +7,9 @@
 //! final share receives the remainder so rounding cannot change the total.
 
 use chrono::{Datelike, Days, NaiveDate};
-use rust_decimal::{Decimal, RoundingStrategy};
+use rust_decimal::Decimal;
+
+use super::money::round_money;
 use thiserror::Error;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -130,9 +132,8 @@ pub fn split_monthly_dues(
         }
     }
 
-    let active_amount = (monthly_amount * Decimal::from(chargeable_days)
-        / Decimal::from(days_in_month))
-    .round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero);
+    let active_amount =
+        round_money(monthly_amount * Decimal::from(chargeable_days) / Decimal::from(days_in_month));
     let last_index = segments.len().saturating_sub(1);
     let mut allocated = Decimal::ZERO;
     let mut shares = Vec::with_capacity(segments.len());
@@ -140,8 +141,7 @@ pub fn split_monthly_dues(
         let amount = if index == last_index {
             active_amount - allocated
         } else {
-            (monthly_amount * Decimal::from(days) / Decimal::from(days_in_month))
-                .round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero)
+            round_money(monthly_amount * Decimal::from(days) / Decimal::from(days_in_month))
         };
         if amount > Decimal::ZERO {
             allocated += amount;
@@ -182,8 +182,7 @@ pub fn unbilled_days_amount(
     }
     let days = period_end.signed_duration_since(charge_start).num_days() + 1;
     let days_in_month = i64::from(period_end.day());
-    let amount = (monthly_amount * Decimal::from(days) / Decimal::from(days_in_month))
-        .round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero);
+    let amount = round_money(monthly_amount * Decimal::from(days) / Decimal::from(days_in_month));
     Ok((amount > Decimal::ZERO).then_some(amount))
 }
 
@@ -382,7 +381,7 @@ mod tests {
     }
 
     #[test]
-    fn move_out_end_date_is_exclusive_and_first_share_rounds_half_away() {
+    fn move_out_end_date_is_exclusive_and_first_share_is_rounded() {
         let spans = [OccupancySpan {
             party: ResponsibleParty::Tenant,
             person_id: None,
@@ -688,7 +687,9 @@ mod tests {
         .expect("valid amount");
         assert_eq!(
             shares.iter().map(|share| share.amount).collect::<Vec<_>>(),
-            vec![money("750.01"), money("750.00")]
+            // 1500.01 * 15 / 30 = 750.005 is a midpoint: HALF_EVEN keeps 750.00 and the
+            // last share absorbs the remaining kurus.
+            vec![money("750.00"), money("750.01")]
         );
         assert_eq!(
             shares.iter().map(|share| share.amount).sum::<Decimal>(),

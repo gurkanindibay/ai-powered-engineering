@@ -35,7 +35,7 @@ This plan replaces that with three ideas:
 | Flat tariff | 1500.00 operational per unit per month; `A-6` is larger: 2250.00 |
 | Due day | 10th of the month, grace days 0 (grace has its own scenarios) |
 | Effective due date | Every charge keeps its **period due date** (which month it belongs to, FIFO order) and gets an **effective due date** = the later of the period due date and the date the charge was created. Grace, late fee and aging count from the effective due date (Q9). A charge created by an approved correction counts as created on the approval date |
-| Late fee | KMK 5% per month, calculated per segment on outstanding principal: `principal x 5% x days / 30`, rounded to 2 decimals half away from zero |
+| Late fee | KMK 5% per month, calculated per segment on outstanding principal: `principal x 5% x days / 30`, rounded to 2 decimals HALF_EVEN (banker's rounding) |
 | Periods | `Eylül 2026` due 2026-09-10 (70 days late), `Ekim 2026` due 2026-10-10 (40 days late), `Kasım 2026` due 2026-11-10 (9 days late) |
 | Late fee per 1500.00 | Eylül 175.00, Ekim 100.00, Kasım 22.50 |
 | Late fee per 2250.00 | Eylül 262.50, Ekim 150.00, Kasım 33.75 |

@@ -6,7 +6,9 @@
 //! operational dues of the month of an owner-occupied sale are split by calendar days.
 
 use chrono::{Datelike, NaiveDate};
-use rust_decimal::{Decimal, RoundingStrategy};
+use rust_decimal::Decimal;
+
+use super::money::round_money;
 
 /// The sentence every clearance statement carries.
 pub const CLEARANCE_NOTICE: &str = "Existing debt stays with the seller. Capital installments \
@@ -70,8 +72,7 @@ pub fn split_month_by_days(
     if principal <= Decimal::ZERO || seller_days <= 0 || seller_days >= days_in_month {
         return None;
     }
-    let seller = (principal * Decimal::from(seller_days) / Decimal::from(days_in_month))
-        .round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero);
+    let seller = round_money(principal * Decimal::from(seller_days) / Decimal::from(days_in_month));
     let buyer = principal - seller;
     if seller <= Decimal::ZERO || buyer <= Decimal::ZERO {
         return None;

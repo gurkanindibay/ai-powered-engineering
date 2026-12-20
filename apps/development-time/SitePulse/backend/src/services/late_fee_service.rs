@@ -13,7 +13,8 @@
 //! (₺2.33 × 16 days = ₺37.28, not ₺37.33).
 
 use chrono::{DateTime, NaiveDate, Utc};
-use rust_decimal::{Decimal, RoundingStrategy};
+use rust_decimal::Decimal;
+use sitepulse_domain::domain::round_money;
 
 use crate::db::finance_records as rec;
 use crate::models::*;
@@ -28,8 +29,7 @@ pub fn segment_fee(principal: Decimal, days: i64) -> Decimal {
     if days <= 0 || principal <= Decimal::ZERO {
         return Decimal::ZERO;
     }
-    (principal * Decimal::new(5, 2) * Decimal::from(days) / Decimal::from(30))
-        .round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero)
+    round_money(principal * Decimal::new(5, 2) * Decimal::from(days) / Decimal::from(30))
 }
 
 /// The days still to accrue for one liability, as `LateFeeAccrual` rows without

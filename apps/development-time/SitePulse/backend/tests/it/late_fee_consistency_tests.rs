@@ -290,21 +290,21 @@ async fn when_a_credit_note_follows_daily_accruals_then_the_trial_balance_matche
     );
 
     let correction = approve_credit_note(&state, "lf-cn-1", "700.00").await;
-    assert_eq!(correction.penalty_reversed, Some(d("11.66")));
+    assert_eq!(correction.penalty_reversed, Some(d("11.67")));
     let reduced = stored(&state, "lf-cn-1").await;
     assert_eq!(reduced.principal_amount, d("700.00"));
-    assert_eq!(reduced.delay_penalty, d("11.67"));
+    assert_eq!(reduced.delay_penalty, d("11.66"));
 
     let tb = AccountingService::new(&state)
         .trial_balance(SITE, None, None)
         .await;
     assert!(tb.balanced);
     let row = |code: &str| tb.rows.iter().find(|r| r.account_code == code).cloned();
-    assert_eq!(row("120").unwrap().balance, d("711.67"));
-    assert_eq!(row("642").unwrap().balance.abs(), d("11.67"));
+    assert_eq!(row("120").unwrap().balance, d("711.66"));
+    assert_eq!(row("642").unwrap().balance.abs(), d("11.66"));
     // The dashboard's live evaluation agrees with the ledger.
     let live = DuesCalculationService::new().calculate_delay_penalty(reduced, today());
-    assert_eq!(live.total_amount, d("711.67"));
+    assert_eq!(live.total_amount, d("711.66"));
 }
 
 // covers: SC-07-12-06

@@ -116,7 +116,7 @@ In accordance with `num-overflow-explicit`, `num-cast-try-from`, and statutory r
 4. **Rounding Policy:**  
    Calculations must use banker's rounding (`RoundingStrategy::MidpointNearestEven`) to 2 decimal places (`round_dp_with_strategy(2, ...)`). The strategy is always written out: `round_dp(..)` (implicit strategy) is forbidden. Splitting a total across recipients never rounds per share; it uses `domain::apportion` (largest remainder on whole cents), which guarantees:
    $$\sum \text{UnitShares} = \text{TotalExpense}$$
-   **Recorded exception (pending decision):** the KMK 20 delay penalty in `dues_calculation_service.rs` uses `MidpointAwayFromZero`. It must not be changed silently; a change needs a product decision, updated midpoint fixtures in `harness/fixtures/financial_cases.json`, and a note here.
+   Currency is rounded only through `sitepulse_domain::domain::round_money` (HALF_EVEN, 2 decimals). Its Dart twin is `roundMoney`; both are held to the `rounding_midpoint_cases` table in `harness/fixtures/financial_cases.json`. `RoundingStrategy::MidpointAwayFromZero` is forbidden (lint `away-from-zero-rounding`); the KMK 20 delay penalty is no longer an exception (decision on #1316).
 5. **No Loss in Type Narrowing:**  
    Never cast financial IDs or amounts with `as`. Use `From` for lossless widening and `TryFrom` with explicit errors for narrowing.
 
@@ -247,7 +247,7 @@ A persisted contract is any value whose exact bytes are stored, printed, or comp
 2. Never compute `total / n` per recipient and "fix the drift" on one recipient afterwards.
 3. Any view or summary of an apportionment calls the same function as the code that posts it, so displayed and charged amounts cannot differ.
 4. Weights are non-negative integers (`u64`). Convert signed inputs with `u64::try_from` and reject negatives with a domain error.
-5. Explicit strategy only: `round_dp_with_strategy(2, RoundingStrategy::MidpointNearestEven)` unless an exception is recorded in section 4.
+5. Round a currency amount with `round_money(value)`; any other explicit rounding uses `round_dp_with_strategy(.., RoundingStrategy::MidpointNearestEven)`. No exceptions are recorded in section 4.
 
 ## 13. Identity & Text Normalization
 
@@ -297,7 +297,7 @@ Rules 5–8 are enforced by `tenant_isolation_lint.py` (gate `tenant-lint`); rul
 | `layering` | hard | §10 only `handlers`, `app.rs`, `main.rs` import `crate::handlers` |
 | `inline-email`, `inline-turkish-fold`, `inline-iban-check` | hard | §13 shared normalization |
 | `regex-per-call` | hard | §14.5 |
-| `implicit-rounding`, `float-money` | hard | §4, §12 |
+| `implicit-rounding`, `away-from-zero-rounding`, `float-money` | hard | §4, §12 |
 | `ad-hoc-hash` | hard | §11 hashing only in `domain::fingerprint` (allow-list: token hash in `auth.rs`, checksums in `migrations.rs`) |
 | `non-english-identifier` | hard | workspace English-only rule |
 | `domain-unformatted` | hard | §8 formatting policy |

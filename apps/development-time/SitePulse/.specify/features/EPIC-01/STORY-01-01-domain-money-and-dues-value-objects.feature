@@ -6,5 +6,5 @@ Feature: High-precision domain money and dues value objects
   Scenario: Preserve kurus-level precision in dues calculation
     Given a resident dues balance of 1450.00 and statutory interest
     When calculations are performed
-    Then all monetary fields maintain 2 decimal places (KMK delay penalty segments use midpoint away from zero, SPEC-005)
+    Then all monetary fields maintain 2 decimal places (currency rounds HALF_EVEN: 0.015 -> 0.02, 0.025 -> 0.02; shared midpoint table in financial_cases.json)
     And zero floating-point drift occurs across successive operations
