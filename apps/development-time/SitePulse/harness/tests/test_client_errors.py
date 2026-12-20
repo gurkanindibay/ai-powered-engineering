@@ -25,7 +25,9 @@ class ClientErrorAllowanceTests(unittest.TestCase):
 
     def test_global_app_probes_are_allowed_but_only_exactly(self) -> None:
         self.assertTrue(is_allowed([], 404, "GET", "http://localhost:8220/api/v1/dev/users"))
-        self.assertTrue(is_allowed([], 401, "POST", "http://localhost:8220/api/v1/auth/refresh"))
+        self.assertFalse(is_allowed([], 401, "POST", "http://localhost:8220/api/v1/auth/refresh"))
+        self.assertFalse(is_allowed([], 401, "GET", "http://localhost:8220/api/v1/saas/sites"))
+        self.assertFalse(is_allowed([], 401, "GET", "http://localhost:8220/api/v1/saas/stats"))
         self.assertFalse(is_allowed([], 401, "GET", "http://localhost:8220/api/v1/site-admin/units"))
         self.assertFalse(is_allowed([], 404, "GET", "http://localhost:8220/api/v1/dev/users/7"))
         self.assertFalse(is_allowed([], 400, "GET", "http://localhost:8220/api/v1/dev/users"))
