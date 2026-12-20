@@ -3,6 +3,7 @@
 
 pub mod app;
 pub mod audit;
+pub mod audit_export;
 pub mod audit_filter;
 pub mod auth;
 pub mod authorization;

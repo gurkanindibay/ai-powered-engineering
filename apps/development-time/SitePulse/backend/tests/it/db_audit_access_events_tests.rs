@@ -39,6 +39,25 @@ async fn login(app: &Router, email: &str) -> String {
     json["access_token"].as_str().expect("token").to_string()
 }
 
+async fn step_up(app: &Router, token: &str) {
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/auth/step-up")
+                .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {}", token))
+                .body(Body::from(
+                    serde_json::json!({ "password": manager_password() }).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK, "step-up");
+}
+
 async fn get(app: &Router, uri: &str, token: &str) -> (StatusCode, serde_json::Value) {
     let req = Request::builder()
         .method("GET")
@@ -104,6 +123,7 @@ async fn audit_access_events_are_hidden_by_default_but_still_recorded() {
     let app = build_router(state);
     let token = login(&app, &format!("manager{}@audit.test", site_a)).await;
 
+    step_up(&app, &token).await;
     // First read is recorded but never shown by default.
     let (status, first) = get(&app, "/api/v1/audit/events", &token).await;
     assert_eq!(status, StatusCode::OK, "{first}");
@@ -152,6 +172,84 @@ async fn audit_access_events_are_hidden_by_default_but_still_recorded() {
             "{uri} leaked another tenant's event"
         );
     }
+    drop(client);
+    db.drop_db().await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn audit_events_resolve_actor_name_inside_the_tenant_only() {
+    let db = crate::test_db::create("audit_actor_name").await;
+    let hash = auth::hash_password(manager_password()).expect("hash");
+    let client = db.owner.get().await.expect("connection");
+    client
+        .execute(
+            "WITH s AS (SELECT id FROM sites WHERE deleted_at IS NULL),
+                  p AS (INSERT INTO persons (full_name, email, person_type)
+                        SELECT 'Manager ' || id, 'manager' || id || '@audit.test', 'SITE_MANAGER' FROM s
+                        RETURNING id, email)
+             INSERT INTO users (site_id, person_id, email, password_hash, role, must_change_password)
+             SELECT s.id, p.id, p.email, $1, 'SITE_MANAGER', FALSE
+             FROM s JOIN p ON p.email = 'manager' || s.id || '@audit.test'",
+            &[&hash],
+        )
+        .await
+        .expect("seed managers");
+    let site_a: i64 = client
+        .query_one("SELECT id FROM sites WHERE slug = 'begonya-sitesi'", &[])
+        .await
+        .expect("site a")
+        .get(0);
+    let site_b: i64 = client
+        .query_one("SELECT id FROM sites WHERE slug = 'kardelen-rezidans'", &[])
+        .await
+        .expect("site b")
+        .get(0);
+    let manager_a: i64 = client
+        .query_one(
+            "SELECT id FROM users WHERE email = $1",
+            &[&format!("manager{site_a}@audit.test")],
+        )
+        .await
+        .expect("manager a")
+        .get(0);
+    // Site B's event names a site A user id: the name must not cross tenants.
+    client
+        .batch_execute(&format!(
+            "INSERT INTO audit_events(request_id,actor_kind,actor_id,site_id,action,resource_type,outcome)
+             VALUES ('seed-own','USER','{manager_a}',{site_a},'PAYMENT_RECORDED','payments','SUCCESS'),
+                    ('seed-svc','SERVICE',NULL,{site_a},'LEDGER_POSTED','ledger','SUCCESS'),
+                    ('seed-odd','USER','not-a-number',{site_a},'UNIT_UPDATED','units','SUCCESS'),
+                    ('seed-b','USER','{manager_a}',{site_b},'OTHER_TENANT_EVENT','payments','SUCCESS')"
+        ))
+        .await
+        .expect("seed events");
+
+    let state = AppState::with_pool(Some(db.pool.clone()));
+    state.reload_from_db().await.expect("load state");
+    let app = build_router(state);
+    let token = login(&app, &format!("manager{}@audit.test", site_a)).await;
+    let (status, body) = get(&app, "/api/v1/audit/events", &token).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let name_of = |action: &str| {
+        body["events"]
+            .as_array()
+            .expect("events")
+            .iter()
+            .find(|e| e["action"] == action)
+            .map(|e| e["actor_name"].clone())
+    };
+    assert_eq!(
+        name_of("PAYMENT_RECORDED"),
+        Some(serde_json::json!(format!("Manager {site_a}")))
+    );
+    assert_eq!(name_of("LEDGER_POSTED"), Some(serde_json::Value::Null));
+    assert_eq!(name_of("UNIT_UPDATED"), Some(serde_json::Value::Null));
+    assert_eq!(name_of("OTHER_TENANT_EVENT"), None, "other tenant leaked");
+    assert!(
+        !body.to_string().contains("@audit.test"),
+        "email must never be returned"
+    );
     drop(client);
     db.drop_db().await;
 }

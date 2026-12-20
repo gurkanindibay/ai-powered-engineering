@@ -402,6 +402,7 @@ impl RegistrationApprovalService {
         &self,
         ctx: &crate::authorization::AuthzContext,
         request_id: &str,
+        reason: Option<&str>,
     ) -> Result<PendingRegistrationResponse, crate::authorization::SecurityError> {
         use crate::authorization::SecurityError;
         ctx.require(
@@ -419,6 +420,7 @@ impl RegistrationApprovalService {
                 self.state.db_pool(),
                 site,
                 request_id,
+                reason,
             )
             .await
             .map_err(map_registration_db_error)?

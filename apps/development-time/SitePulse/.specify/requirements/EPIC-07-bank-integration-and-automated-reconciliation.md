@@ -2,7 +2,7 @@
 
 > **Epic ID:** EPIC-07  
 > **Module:** `backend-rust`, `flutter-ui`, `flutter-domain`, `mvp_ux_prototype`  
-> **Status:** IN PROGRESS (8 / 13 Stories Completed & Verified; STORY-07-09 to 07-13 planned)  
+> **Status:** IN PROGRESS (12 / 13 Stories Completed or Implemented; `STORY-07-09` `PLANNED`; `STORY-07-10`/`07-11` backend-only without Flutter UI; `STORY-07-14..27` extracted to `EPIC-14`)  
 > **Target Audience:** `SITE_MANAGER`, `HOME_RESIDENT`, `SAAS_ADMIN`, `AUDITOR`, `ACCOUNTANT`  
 > **Governance:** Turkish Condominium Law (634 Sayılı KMK Madde 35-f), TCMB Açık Bankacılık & 6493 Sayılı Kanun  
 > **Business Value:** Automates dues collection and ledger reconciliation directly with Turkish banks (*Kuveyt Türk Sandbox, Garanti BBVA, İş Bankası, Yapı Kredi, Akbank*) and licensed FinTech payment facilitators. Eliminates manual bank statement tracking, removes human matching errors via flat-specific Virtual IBANs (Sanal IBAN), provides a zero-permission Excel/MT940 parser for individual developers, manages advance balances (avans bakiye), and autonomously runs periodic monthly dues accrual with strict duplicate prevention.
@@ -267,7 +267,7 @@ Decisions still open for the product owner or counsel are marked **(decide)**.
 ---
 
 ### STORY-07-12: Billing Period Lifecycle & Close
-- **Status:** `IMPLEMENTED`
+- **Status:** `COMPLETED` (Backend & DB lifecycle implemented via `V60`/`V67`; Flutter month-close wizard and timeline live in `EPIC-14`)
 - **Target Role:** Site Manager, Accountant, Auditor
 - **Gap today:** `DuesPeriodStatus` previously defined `Closed` without lifecycle enforcement, and the
   general ledger was derived from current data on every read, rewriting figures already reported to

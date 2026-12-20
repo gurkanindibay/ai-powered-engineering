@@ -1,0 +1,128 @@
+@Tags(['auth'])
+library;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sitepulse/ui/components/audit_event_tile.dart';
+import 'package:sitepulse/ui/components/audit_labels.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
+import 'package:sitepulse_domain/domain/models/audit_event.dart';
+
+AuditEvent _event(Map<String, dynamic> over) => AuditEvent.tryParse({
+  'event_id': 9,
+  'occurred_at': '2026-12-19T10:00:00Z',
+  'actor_kind': 'USER',
+  'actor_id': '7f1c2d3e-aaaa-bbbb-cccc-1234567890ab',
+  'actor_name': 'Ayşe Demir',
+  'action': 'PAYMENT_REVERSED',
+  'resource_type': 'payment_entries',
+  'resource_id': '15',
+  'outcome': 'SUCCESS',
+  ...over,
+})!;
+
+void main() {
+  group('action labels', () {
+    test('maps catalog actions', () {
+      expect(auditActionLabel('PAYMENT_REVERSED'), 'Payment reversed');
+      expect(auditActionLabel('AUDIT_LOG_READ'), 'Audit log viewed');
+    });
+
+    test('maps table.OPERATION secondary actions', () {
+      expect(
+        auditActionLabel('payment_entries.UPDATE'),
+        'Payment entries updated',
+      );
+      expect(auditActionLabel('units.DELETE'), 'Units deleted');
+    });
+
+    test('falls back to readable text for unknown codes', () {
+      expect(
+        auditActionLabel('SOMETHING_NEW_HAPPENED'),
+        'Something new happened',
+      );
+      expect(auditActionLabel('units.ARCHIVE'), 'Units archive');
+      expect(auditActionLabel(''), 'Unknown action');
+    });
+  });
+
+  group('time and actor labels', () {
+    final now = DateTime.utc(2026, 12, 19, 10, 30);
+    test('relative for recent, absolute otherwise', () {
+      expect(
+        auditTimeLabel(DateTime.utc(2026, 12, 19, 10, 29, 40), now: now),
+        'Just now',
+      );
+      expect(
+        auditTimeLabel(DateTime.utc(2026, 12, 19, 10, 0), now: now),
+        '30 min ago',
+      );
+      expect(
+        auditTimeLabel(DateTime.utc(2026, 12, 19, 7, 30), now: now),
+        '3 h ago',
+      );
+      expect(
+        auditTimeLabel(DateTime.utc(2026, 1, 2, 12), now: now),
+        contains('2026'),
+      );
+      expect(
+        auditTimeLabel(DateTime.utc(2026, 12, 19, 11), now: now),
+        'Just now',
+      );
+      expect(auditTimeLabel(null, now: now), 'Time unknown');
+    });
+
+    test('actor is a name, never an id', () {
+      expect(auditActorLabel(_event({})), 'Ayşe Demir');
+      expect(auditActorLabel(_event({'actor_name': null})), 'Unknown user');
+      expect(
+        auditActorLabel(_event({'actor_name': null, 'actor_kind': 'SERVICE'})),
+        'System',
+      );
+    });
+  });
+
+  group('outcome semantics', () {
+    test('each outcome has a distinct tone and icon', () {
+      expect(auditOutcomeStyle(AuditOutcome.success).$1, SpTone.success);
+      expect(auditOutcomeStyle(AuditOutcome.denied).$1, SpTone.warning);
+      expect(auditOutcomeStyle(AuditOutcome.failure).$1, SpTone.danger);
+      expect(auditOutcomeStyle(AuditOutcome.unknown).$1, SpTone.neutral);
+      final icons = AuditOutcome.values
+          .map((o) => auditOutcomeStyle(o).$2)
+          .toSet();
+      expect(icons.length, AuditOutcome.values.length);
+    });
+
+    testWidgets('row shows readable parts and a labelled outcome', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AuditEventTile(
+              event: _event({'outcome': 'DENIED'}),
+              now: DateTime.utc(2026, 12, 19, 10, 30),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Payment reversed'), findsOneWidget);
+      expect(find.text('30 min ago'), findsOneWidget);
+      expect(find.text('Ayşe Demir'), findsOneWidget);
+      expect(find.text('Payment entries #15'), findsOneWidget);
+      expect(find.text('Denied'), findsOneWidget);
+      expect(find.byIcon(Icons.block), findsOneWidget);
+      expect(find.text('PAYMENT_REVERSED'), findsNothing);
+      expect(find.textContaining('7f1c2d3e'), findsNothing);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is Semantics && w.properties.label == 'Outcome: Denied',
+        ),
+        findsOneWidget,
+      );
+      handle.dispose();
+    });
+  });
+}

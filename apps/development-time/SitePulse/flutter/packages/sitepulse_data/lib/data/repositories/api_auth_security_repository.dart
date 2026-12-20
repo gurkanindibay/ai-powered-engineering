@@ -1,5 +1,6 @@
 import 'package:sitepulse_domain/domain/models/audit_event.dart';
 import 'package:sitepulse_domain/domain/models/audit_event_filter.dart';
+import 'package:sitepulse_domain/domain/models/audit_export_file.dart';
 import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
 
 import '../datasources/auth_security_remote_datasource.dart';
@@ -43,16 +44,19 @@ class ApiAuthSecurityRepository implements AuthSecurityRepository {
 
   @override
   Future<List<AuditEvent>> fetchAuditEvents({
-    bool export = false,
     int? beforeEventId,
     int limit = 100,
     bool includeAccessEvents = false,
     AuditEventFilter filter = const AuditEventFilter(),
   }) => _datasource.fetchAuditEvents(
-    export: export,
     beforeEventId: beforeEventId,
     limit: limit,
     includeAccessEvents: includeAccessEvents,
     filter: filter,
   );
+
+  @override
+  Future<AuditExportFile?> exportAuditEvents({
+    AuditEventFilter filter = const AuditEventFilter(),
+  }) => _datasource.exportAuditEvents(filter: filter);
 }

@@ -11,6 +11,8 @@ import '../payments/operating_budget_page.dart';
 import '../payments/finance_hub_page.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
 import 'app_fullscreen_page.dart';
+import 'registration_reject_reason_page.dart';
+import 'sp_dialog_pages.dart';
 import 'dues/close_month_card.dart';
 import 'management/management_terms_card.dart';
 import 'year_close/simple_mode_year_card.dart';
@@ -18,6 +20,7 @@ import 'dues/dues_close_wizard.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import '../../l10n/app_strings.dart';
+import '../design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 class ManagerCockpitView extends StatelessWidget {
   final DashboardController controller;
@@ -695,7 +698,24 @@ class ManagerCockpitView extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               testId('btn_reject_${req.id}', OutlinedButton(
-                onPressed: () => controller.rejectRegistration(req.id),
+                onPressed: () async {
+                  final messenger = ScaffoldMessenger.of(context);
+                  final reason = await showSpPage<String>(
+                    context: context,
+                    builder: (_) => RegistrationRejectReasonPage(
+                      requestId: req.id,
+                      applicantName: req.fullName,
+                    ),
+                  );
+                  if (reason == null) return;
+                  final error = await controller.rejectRegistration(
+                    req.id,
+                    reason: reason.isEmpty ? null : reason,
+                  );
+                  if (error != null) {
+                    SpToast.showOn(messenger, error, ToastKind.error);
+                  }
+                },
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppColors.accentRed,
                   side: const BorderSide(color: AppColors.accentRed),

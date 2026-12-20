@@ -18,6 +18,7 @@ import 'package:sitepulse_domain/domain/repositories/reconciliation_repository.d
 import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 import '../features/capital_projects/view_models/capital_projects_controller.dart';
+import 'package:sitepulse/community_api.dart';
 import '../features/payments/view_models/payments_controller.dart';
 import '../features/auth/view_models/auth_session_store.dart';
 import '../features/reconciliation/view_models/reconciliation_controller.dart';
@@ -458,10 +459,19 @@ class DashboardController extends ChangeNotifier {
 
   UnitInviteInfo? get unitInviteInfo => residentsController.unitInviteInfo;
 
-  String _announcementTitle = 'Henüz site duyurusu yok';
-  String _announcementContent = 'Yönetim bir duyuru paylaştığında burada görüntülenecek.';
+  static const String _emptyAnnouncementTitle = 'Henüz site duyurusu yok';
+  static const String _emptyAnnouncementContent =
+      'Yönetim bir duyuru paylaştığında burada görüntülenecek.';
+  String _announcementTitle = _emptyAnnouncementTitle;
+  String _announcementContent = _emptyAnnouncementContent;
   String get announcementTitle => _announcementTitle;
   String get announcementContent => _announcementContent;
+
+  /// Real site announcements (newest first) loaded from the server.
+  List<SiteAnnouncement> _announcements = const [];
+  List<SiteAnnouncement> get announcements => _announcements;
+  int _announcementCount = 0;
+  int get announcementCount => _announcementCount;
 
   // Manager state
   ComplexCollectionSummary _collectionSummary = ComplexCollectionSummary();
@@ -642,6 +652,9 @@ class DashboardController extends ChangeNotifier {
   String? _lastHomeOwnerError;
   /// The last registration failure, for the form to show next to its submit button.
   String? get lastHomeOwnerError => _lastHomeOwnerError;
+  bool _siteAdminResetNeedsStepUp = false;
+  /// The last site manager password reset was refused until the user re-enters their password.
+  bool get siteAdminResetNeedsStepUp => _siteAdminResetNeedsStepUp;
   bool _homeOwnerUpdateNeedsStepUp = false;
   /// The last edit changed a login email and the server asked for a password check first.
   bool get homeOwnerUpdateNeedsStepUp => _homeOwnerUpdateNeedsStepUp;
@@ -662,6 +675,11 @@ class DashboardController extends ChangeNotifier {
   // SaaS Admin & Managed Site state
   List<TenantSiteItem> _saasSites = [];
   List<TenantSiteItem> get saasSites => _saasSites;
+
+  SaasGlobalStats? _saasStats;
+
+  /// Live platform metrics from `/api/v1/saas/stats`; null until first load.
+  SaasGlobalStats? get saasStats => _saasStats;
 
   List<DevQuickUser> _devUsers = [];
   List<DevQuickUser> get devUsers => _devUsers;
@@ -1142,6 +1160,7 @@ class DashboardController extends ChangeNotifier {
     _flatsList = [];
     _pendingRegistrations = [];
     _saasSites = [];
+    _saasStats = null;
     _managedSitesList = [];
     _currentManagedSite = null;
     residentsController.unitResidents = [];
@@ -1262,6 +1281,12 @@ class DashboardController extends ChangeNotifier {
   @visibleForTesting
   void setPendingRegistrationsForTesting(List<RegistrationRequestItem> items) {
     _pendingRegistrations = List.from(items);
+    notifyListeners();
+  }
+
+  @visibleForTesting
+  void setSaasStatsForTesting(SaasGlobalStats? stats) {
+    _saasStats = stats;
     notifyListeners();
   }
 
@@ -1495,8 +1520,10 @@ class DashboardController extends ChangeNotifier {
     if (isHomeResident && !_isOffline) {
       unawaited(fetchResidentCapitalProjects(_activeUnit.siteId));
     }
-    _announcementTitle = s.announcementTitle ?? _announcementTitle;
-    _announcementContent = s.announcementContent ?? _announcementContent;
+    // A unit without announcements must not keep the previous unit's text.
+    _announcementTitle = s.announcementTitle ?? _emptyAnnouncementTitle;
+    _announcementContent = s.announcementContent ?? _emptyAnnouncementContent;
+    _announcementCount = s.announcementCount;
     if (updateUnit) _activeUnit = s.applyToUnit(_activeUnit);
     if (updateUnit &&
         (_userSession.role == UserRole.homeOwner || isHomeResident) &&
@@ -1654,6 +1681,7 @@ class DashboardController extends ChangeNotifier {
 
   Future<void> fetchSaasSites() async {
     if (isTestMode) return;
+    unawaited(fetchSaasStats());
     try {
       final url = ApiClient.uri('/api/v1/saas/sites');
       final response = await ApiClient.get(url).timeout(const Duration(seconds: 4));
@@ -1691,6 +1719,23 @@ class DashboardController extends ChangeNotifier {
       }
     } catch (e) {
       debugPrint('fetchSaasSites error: $e');
+    }
+  }
+
+  Future<void> fetchSaasStats() async {
+    if (isTestMode) return;
+    try {
+      final url = ApiClient.uri('/api/v1/saas/stats');
+      final response = await ApiClient.get(url).timeout(const Duration(seconds: 4));
+      if (response.statusCode == 200) {
+        final data = json.decode(utf8.decode(response.bodyBytes));
+        if (data is Map<String, dynamic>) {
+          _saasStats = SaasGlobalStats.fromJson(data);
+          notifyListeners();
+        }
+      }
+    } catch (e) {
+      AppLogger.warn('fetchSaasStats error: $e', tag: 'SaaS');
     }
   }
 

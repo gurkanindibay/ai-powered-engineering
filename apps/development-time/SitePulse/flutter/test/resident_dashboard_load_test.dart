@@ -194,4 +194,43 @@ void main() {
     controller.dispose();
     await tester.pump(const Duration(seconds: 30));
   });
+
+  testWidgets(
+    'switching to a unit without announcements resets the announcement card',
+    (tester) async {
+      ApiClient.transport = MockClient((request) async {
+        if (!request.url.path.endsWith('/dashboard')) {
+          return http.Response('[]', 200);
+        }
+        final withAnnouncement = request.url.path.contains('/residents/1/');
+        final body = {
+          ..._dashboard,
+          if (withAnnouncement) ...{
+            'announcement_title': 'Su kesintisi',
+            'announcement_content': 'Salı 10:00-14:00',
+            'announcement_count': 2,
+          },
+        };
+        return http.Response.bytes(utf8.encode(jsonEncode(body)), 200);
+      });
+      final controller = DashboardController(isTestMode: true);
+      controller.setActiveUnitForTesting(ApartmentUnit.empty.copyWith(id: '1'));
+
+      await controller.fetchResidentDashboard('1');
+      expect(controller.announcementTitle, 'Su kesintisi');
+      expect(controller.announcementContent, 'Salı 10:00-14:00');
+
+      controller.setActiveUnitForTesting(ApartmentUnit.empty.copyWith(id: '2'));
+      await controller.fetchResidentDashboard('2');
+      expect(controller.announcementTitle, 'Henüz site duyurusu yok');
+      expect(
+        controller.announcementContent,
+        'Yönetim bir duyuru paylaştığında burada görüntülenecek.',
+      );
+      expect(controller.announcementCount, 0);
+
+      controller.dispose();
+      await tester.pump(const Duration(seconds: 30));
+    },
+  );
 }

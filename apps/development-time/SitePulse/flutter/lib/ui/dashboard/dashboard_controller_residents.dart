@@ -720,6 +720,7 @@ extension DashboardControllerResidents on DashboardController {
       }
       _announcementTitle = cleanTitle;
       _announcementContent = cleanBody;
+      unawaited(fetchAnnouncements());
       notify();
       return true;
     } catch (_) {
@@ -728,8 +729,28 @@ extension DashboardControllerResidents on DashboardController {
     }
   }
 
-  Future<void> rejectRegistration(String requestId) =>
-      residentsController.rejectRegistration(requestId);
+  Future<void> fetchAnnouncements([String? unitId]) async {
+    final id = unitId ?? _activeUnit.id;
+    if (id.isEmpty) return;
+    final result = await CommunityApi.fetchAnnouncements(id);
+    if (result == null) return;
+    _announcements = result.items;
+    _announcementCount = result.count;
+    notify();
+  }
+
+  Future<({String? reference, String? error})> submitIssueReport({
+    required String category,
+    required String description,
+  }) => CommunityApi.submitIssueReport(
+    unitId: _activeUnit.id,
+    category: category,
+    description: description,
+    errorMessage: (r) => extractErrorMessage(r, fallback: 'Talebiniz iletilemedi.'),
+  );
+
+  Future<String?> rejectRegistration(String requestId, {String? reason}) =>
+      residentsController.rejectRegistration(requestId, reason: reason);
 
   void clearApprovalSuccess() {
     _approvalSuccessInfo = null;

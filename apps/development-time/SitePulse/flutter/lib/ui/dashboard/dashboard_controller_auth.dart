@@ -936,6 +936,17 @@ extension DashboardControllerAuth on DashboardController {
     notify();
   }
 
+  static bool _isStepUpRequired(http.Response response) {
+    try {
+      ApiClient.decode(response);
+      return false;
+    } on ApiException catch (error) {
+      return error.code == 'STEP_UP_REQUIRED';
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Generates/renews a temporary management password for a site manager.
   /// Sets mustChangePassword and triggers credentials presentation dialog.
   Future<bool> resetSiteManagerPassword(String siteId) async {
@@ -944,6 +955,7 @@ extension DashboardControllerAuth on DashboardController {
     final site = _saasSites[index];
 
     String tempPassword = 'SP-${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}-PASS';
+    _siteAdminResetNeedsStepUp = false;
 
     if (!isTestMode) {
       try {
@@ -959,7 +971,9 @@ extension DashboardControllerAuth on DashboardController {
           }
           tempPassword = issued;
         } else {
-          _authMessage = extractErrorMessage(
+          _siteAdminResetNeedsStepUp = _isStepUpRequired(response);
+          // The dialog asks for the password next; a failure message would show first.
+          _authMessage = _siteAdminResetNeedsStepUp ? null : extractErrorMessage(
             response,
             fallback: 'Şifre yenilenemedi.',
           );

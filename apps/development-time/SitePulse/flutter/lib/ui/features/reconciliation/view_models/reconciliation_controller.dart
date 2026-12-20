@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/foundation.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/reconciliation_repository.dart';
@@ -54,6 +55,38 @@ class ReconciliationController extends ChangeNotifier {
     }
   }
 
+  SiteBankAccount? _accountBeforeEdit;
+  ({String siteId, String bankCode, String iban, String accountHolder})? _pendingBankAccount;
+  Future<void> _bankAccountSync = Future.value();
+  bool _bankAccountNeedsStepUp = false;
+
+  /// Completes when the last [configureBankAccount] save has reached the server (or failed).
+  Future<void> get bankAccountSync => _bankAccountSync;
+
+  /// The server refused the last save until the user re-enters their password.
+  bool get bankAccountNeedsStepUp => _bankAccountNeedsStepUp;
+
+  /// Repeats the refused save once the password was verified.
+  Future<void> retryBankAccountSync() {
+    final pending = _pendingBankAccount;
+    if (pending == null) return Future.value();
+    return _bankAccountSync = _syncBankAccountToRepository(
+      siteId: pending.siteId,
+      bankCode: pending.bankCode,
+      iban: pending.iban,
+      accountHolder: pending.accountHolder,
+    );
+  }
+
+  /// Drops the unsaved account and restores the one the server still holds.
+  void revertBankAccount(String message) {
+    _siteBankAccount = _accountBeforeEdit;
+    _pendingBankAccount = null;
+    _bankAccountNeedsStepUp = false;
+    _bankStatementError = message;
+    notifyListeners();
+  }
+
   bool configureBankAccount({
     required String bankCode,
     required String iban,
@@ -79,6 +112,7 @@ class ReconciliationController extends ChangeNotifier {
 
     final effectiveSiteId =
         siteIdProvider() ?? activeUnitSiteIdProvider() ?? '1';
+    _accountBeforeEdit = _siteBankAccount;
     _siteBankAccount = SiteBankAccount(
       id: '1',
       siteId: effectiveSiteId,
@@ -95,14 +129,13 @@ class ReconciliationController extends ChangeNotifier {
     notifyListeners();
 
     if (!_isTestMode) {
-      unawaited(
-        _syncBankAccountToRepository(
-          siteId: effectiveSiteId,
-          bankCode: bank.code,
-          iban: cleanIban,
-          accountHolder: accountHolder.trim(),
-        ),
+      _pendingBankAccount = (
+        siteId: effectiveSiteId,
+        bankCode: bank.code,
+        iban: cleanIban,
+        accountHolder: accountHolder.trim(),
       );
+      unawaited(retryBankAccountSync());
     }
     return true;
   }
@@ -135,6 +168,7 @@ class ReconciliationController extends ChangeNotifier {
     required String iban,
     required String accountHolder,
   }) async {
+    _bankAccountNeedsStepUp = false;
     try {
       final account = await _repository.saveBankAccount(
         siteId: siteId,
@@ -143,6 +177,7 @@ class ReconciliationController extends ChangeNotifier {
         accountHolder: accountHolder,
         configuredBy: userIdProvider(),
       );
+      _pendingBankAccount = null;
       if (account != null) {
         _siteBankAccount = account;
         notifyListeners();
@@ -153,6 +188,11 @@ class ReconciliationController extends ChangeNotifier {
         tag: 'ReconciliationController',
         error: error,
       );
+      if (error is ApiException && error.code == 'STEP_UP_REQUIRED') {
+        _bankAccountNeedsStepUp = true;
+        return;
+      }
+      revertBankAccount('Banka hesabı sunucuya kaydedilemedi. Lütfen tekrar deneyin.');
     }
   }
 

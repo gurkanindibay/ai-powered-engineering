@@ -1,0 +1,172 @@
+//! EPIC-10 capital project audit trail, automatic accrual and audit export (#1321).
+
+use axum::body::{to_bytes, Body};
+use axum::http::{Request, StatusCode};
+use rust_decimal::Decimal;
+use sitepulse_backend::{
+    app::build_router,
+    daily_scheduler::run_daily_collections,
+    models::{CreateCapitalProjectRequest, CreateInstallmentItem, Role},
+    services::capital_project_service::{CapitalProjectError, CapitalProjectService},
+    state::AppState,
+};
+use tower::ServiceExt;
+
+use crate::support;
+
+async fn call(
+    state: &AppState,
+    method: &str,
+    path: &str,
+    bearer: &str,
+    body: Option<serde_json::Value>,
+) -> (StatusCode, String, String) {
+    let request = Request::builder()
+        .method(method)
+        .uri(path)
+        .header("content-type", "application/json")
+        .header("authorization", format!("Bearer {bearer}"))
+        .body(Body::from(body.map(|b| b.to_string()).unwrap_or_default()))
+        .unwrap();
+    let resp = build_router(state.clone()).oneshot(request).await.unwrap();
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default()
+        .to_string();
+    let bytes = to_bytes(resp.into_body(), 1 << 20).await.unwrap();
+    (
+        status,
+        content_type,
+        String::from_utf8_lossy(&bytes).into_owned(),
+    )
+}
+
+fn project_request(due_offset_days: i64) -> CreateCapitalProjectRequest {
+    CreateCapitalProjectRequest {
+        site_id: Some("site-1".to_string()),
+        title: "Audit roof".to_string(),
+        category: None,
+        description: None,
+        total_budget: Decimal::from(1200),
+        allocation_basis: None,
+        target_start_date: Some(support::site_today()),
+        target_completion_date: None,
+        contractor_name: None,
+        contractor_tax_no: None,
+        contractor_iban: None,
+        contract_amount: None,
+        installments: Some(vec![CreateInstallmentItem {
+            installment_number: 1,
+            total_installments: 1,
+            due_date: support::site_today() + chrono::Duration::days(due_offset_days),
+            installment_budget: Decimal::from(1200),
+            percentage: Some(Decimal::from(100)),
+        }]),
+    }
+}
+
+#[tokio::test]
+async fn creating_and_disbursing_record_the_authenticated_actor() {
+    let state = AppState::new_with_test_fixtures();
+    let token = support::token(&state, "mgr-audit", Role::SiteManager, "site-1", None).await;
+    let (status, _, body) = call(
+        &state,
+        "POST",
+        "/api/v1/capital-projects",
+        &token,
+        Some(serde_json::to_value(project_request(30)).unwrap()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let project: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(project["created_by"], "mgr-audit");
+
+    // Fund the project so a disbursement is allowed, then authorize one.
+    let id = project["id"].as_str().unwrap().to_string();
+    {
+        let mut inner = state.inner.write().await;
+        let p = inner
+            .capital_projects
+            .iter_mut()
+            .find(|p| p.id == id)
+            .unwrap();
+        p.collected_amount = Decimal::from(500);
+    }
+    let (status, _, body) = call(
+        &state,
+        "POST",
+        &format!("/api/v1/capital-projects/{id}/disbursements"),
+        &token,
+        Some(serde_json::json!({
+            "milestone_name": "Advance", "amount": "100.00",
+            "disbursement_date": "2026-11-01", "recipient_name": "Contractor",
+            "recipient_iban": "TR120006200000000000000099",
+            "disbursement_method": "BANK_TRANSFER"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let disbursement: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(disbursement["authorized_by"], "mgr-audit");
+}
+
+// covers: SC-10-02-90
+#[tokio::test]
+async fn the_daily_scheduler_accrues_due_installments_once() {
+    let state = AppState::new_with_test_fixtures();
+    let service = CapitalProjectService::new(state.clone());
+    let due = service.create_project(project_request(0)).await.unwrap();
+    let future = service.create_project(project_request(30)).await.unwrap();
+
+    assert_eq!(service.accrue_due_installments().await, 1);
+    assert!(service.list_installments(&due.id).await[0].is_accrued);
+    assert!(!service.list_installments(&future.id).await[0].is_accrued);
+    let dues_after_first = state.inner.read().await.dues.len();
+
+    // A second pass (scheduler restart) and the manual trigger accrue nothing more.
+    run_daily_collections(&state).await;
+    assert_eq!(service.accrue_due_installments().await, 0);
+    assert!(matches!(
+        service.accrue_installment(&due.id, 1).await,
+        Err(CapitalProjectError::Conflict(_))
+    ));
+    assert_eq!(state.inner.read().await.dues.len(), dues_after_first);
+}
+
+// covers: SC-10-07-03
+#[tokio::test]
+async fn the_audit_export_is_tenant_scoped_and_offers_json_and_csv() {
+    let state = AppState::new_with_test_fixtures();
+    state.inner.write().await.accrue_test_due(); // seeds cproj-1 in site-1
+    let own = support::token(&state, "mgr-1", Role::SiteManager, "site-1", None).await;
+    let other = support::token(&state, "mgr-2", Role::SiteManager, "site-2", None).await;
+    let path = "/api/v1/capital-projects/cproj-1/audit-export";
+
+    let (status, _, body) = call(&state, "GET", path, &own, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let report: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(report["project"]["id"], "cproj-1");
+    assert!(!report["disbursements"].as_array().unwrap().is_empty());
+
+    let (status, content_type, csv) =
+        call(&state, "GET", &format!("{path}?format=csv"), &own, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(content_type.starts_with("text/csv"));
+    assert!(csv.starts_with("section,reference,description,amount,date,actor,status\n"));
+    assert!(csv.contains("\nproject,"));
+    assert!(
+        csv.lines()
+            .any(|l| l.starts_with("project,") && l.ends_with(",ACTIVE")),
+        "status uses the as_str form, not Debug: {csv}"
+    );
+    assert!(csv.contains("\ndisbursement,"));
+
+    let (status, _, _) = call(&state, "GET", &format!("{path}?format=pdf"), &own, None).await;
+    assert_ne!(status, StatusCode::OK, "unsupported formats are refused");
+
+    let (status, _, _) = call(&state, "GET", path, &other, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "another tenant sees nothing");
+}

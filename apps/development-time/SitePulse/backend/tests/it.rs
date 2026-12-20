@@ -51,6 +51,8 @@ mod billing_period_tests;
 
 #[path = "it/capital_apportionment_tests.rs"]
 mod capital_apportionment_tests;
+#[path = "it/capital_audit_tests.rs"]
+mod capital_audit_tests;
 
 #[path = "it/close_check_rule_tests.rs"]
 mod close_check_rule_tests;
@@ -71,6 +73,8 @@ mod db_advance_exit_settlements_tests;
 #[path = "it/db_audit_access_events_tests.rs"]
 mod db_audit_access_events_tests;
 
+#[path = "it/db_audit_export_tests.rs"]
+mod db_audit_export_tests;
 #[path = "it/db_audit_filters_tests.rs"]
 mod db_audit_filters_tests;
 

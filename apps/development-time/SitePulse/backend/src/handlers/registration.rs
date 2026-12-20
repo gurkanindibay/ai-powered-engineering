@@ -79,15 +79,82 @@ pub async fn approve_registration(
         .map(Json)
 }
 
+/// Optional body of the rejection route.
+#[derive(Debug, serde::Deserialize)]
+pub struct RejectRegistrationRequest {
+    /// Why the manager rejected the request (optional, at most 500 characters).
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
+/// Longest accepted rejection reason, in characters (matches the column width).
+pub const MAX_REJECTION_REASON_CHARS: usize = 500;
+
+/// Trims the reason; blank means "none given", over-long is a bad request.
+pub fn normalize_rejection_reason(
+    reason: Option<String>,
+) -> Result<Option<String>, crate::authorization::SecurityError> {
+    let Some(reason) = reason else {
+        return Ok(None);
+    };
+    let trimmed = reason.trim();
+    if trimmed.chars().count() > MAX_REJECTION_REASON_CHARS {
+        return Err(crate::authorization::SecurityError::BadRequest);
+    }
+    Ok((!trimmed.is_empty()).then(|| trimmed.to_string()))
+}
+
 pub async fn reject_registration(
     Path(request_id): Path<String>,
     State(state): State<AppState>,
     ctx: crate::authorization::AuthzContext,
+    body: axum::body::Bytes,
 ) -> Result<Json<PendingRegistrationResponse>, crate::authorization::SecurityError> {
+    if body.len() > MAX_APPROVAL_BODY_BYTES {
+        return Err(crate::authorization::SecurityError::BadRequest);
+    }
+    // The body is optional: `{"reason": "..."}` records why the request was rejected.
+    let reason = if body.is_empty() {
+        None
+    } else {
+        normalize_rejection_reason(
+            serde_json::from_slice::<RejectRegistrationRequest>(&body)
+                .map_err(|_| crate::authorization::SecurityError::BadRequest)?
+                .reason,
+        )?
+    };
     // tenant-scope: checked in RegistrationApprovalService::reject_registration
     // (ctx.require on the caller's site; SQL filters request_id AND site_id).
     RegistrationApprovalService::new(state)
-        .reject_registration(&ctx, &request_id)
+        .reject_registration(&ctx, &request_id, reason.as_deref())
         .await
         .map(Json)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{normalize_rejection_reason, MAX_REJECTION_REASON_CHARS};
+
+    #[test]
+    fn rejection_reason_is_trimmed_and_blank_means_none() {
+        assert_eq!(normalize_rejection_reason(None).unwrap(), None);
+        assert_eq!(
+            normalize_rejection_reason(Some("   ".into())).unwrap(),
+            None
+        );
+        assert_eq!(
+            normalize_rejection_reason(Some("  Unit not found  ".into())).unwrap(),
+            Some("Unit not found".to_string())
+        );
+    }
+
+    #[test]
+    fn rejection_reason_longer_than_the_column_is_a_bad_request() {
+        let at_limit = "a".repeat(MAX_REJECTION_REASON_CHARS);
+        assert!(normalize_rejection_reason(Some(at_limit))
+            .unwrap()
+            .is_some());
+        let too_long = "a".repeat(MAX_REJECTION_REASON_CHARS + 1);
+        assert!(normalize_rejection_reason(Some(too_long)).is_err());
+    }
 }

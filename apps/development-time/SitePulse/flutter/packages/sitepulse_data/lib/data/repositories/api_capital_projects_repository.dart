@@ -37,6 +37,10 @@ class ApiCapitalProjectsRepository implements CapitalProjectsRepository {
       _datasource.unitShares(projectId);
 
   @override
+  Future<List<int>> auditExportCsv(String projectId) =>
+      _datasource.auditExportCsv(projectId);
+
+  @override
   Future<CapitalProjectItem> createProject(CapitalProjectDraft draft) =>
       _datasource.createProject(draft);
 

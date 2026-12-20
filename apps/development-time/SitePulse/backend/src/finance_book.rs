@@ -23,6 +23,7 @@ pub struct FinanceBook {
     pub dunning_actions: Vec<DunningAction>,
     pub virman_requests: Vec<VirmanRequest>,
     pub disputes: Vec<LedgerDispute>,
+    pub issue_reports: Vec<ResidentIssueReport>,
     pub promises: Vec<PaymentPromise>,
     pub payment_methods: Vec<SavedPaymentMethod>,
     pub mandates: Vec<AutopayMandate>,
@@ -100,6 +101,9 @@ pub mod col {
     }
     pub fn disputes(b: &mut FinanceBook) -> &mut Vec<LedgerDispute> {
         &mut b.disputes
+    }
+    pub fn issue_reports(b: &mut FinanceBook) -> &mut Vec<ResidentIssueReport> {
+        &mut b.issue_reports
     }
     pub fn promises(b: &mut FinanceBook) -> &mut Vec<PaymentPromise> {
         &mut b.promises

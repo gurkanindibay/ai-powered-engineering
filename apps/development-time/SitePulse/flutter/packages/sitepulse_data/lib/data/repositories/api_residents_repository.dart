@@ -83,9 +83,18 @@ class ApiResidentsRepository implements ResidentsRepository {
   }
 
   @override
-  Future<bool> rejectRegistration(String requestId) async {
+  Future<bool> rejectRegistration(String requestId, {String? reason}) async {
+    final trimmed = reason?.trim();
     final response = await _client
-        .post(_client.uri('/api/v1/registration/reject/$requestId'))
+        .post(
+          _client.uri('/api/v1/registration/reject/$requestId'),
+          headers: (trimmed == null || trimmed.isEmpty)
+              ? null
+              : const {'Content-Type': 'application/json'},
+          body: (trimmed == null || trimmed.isEmpty)
+              ? null
+              : jsonEncode({'reason': trimmed}),
+        )
         .timeout(const Duration(seconds: 4));
     return response.statusCode == 200;
   }

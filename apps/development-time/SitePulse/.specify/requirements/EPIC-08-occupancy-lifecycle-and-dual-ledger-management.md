@@ -129,8 +129,8 @@ Executable scenarios: [`STORY-08-04-move-in-occupancy-history.feature`](../featu
 
 ---
 
-### STORY-08-05: Title Deed Transfer & Property Ownership Sale Handover (Mülk Satış / Malik Değişikliği)
-- **Description:** When a unit is sold to a new owner, the system must separate past liabilities from future obligations according to the deed transfer date. The previous owner's historical profile is closed, the new owner is registered as legal deed holder, while any existing active lease agreement (Tenant) continues unaffected.
+### STORY-08-05: Title Deed Transfer, Sale Clearance & Four-Eyes Seller-Pays Overrides (Mülk Satış / Malik Değişikliği)
+- **Description:** When a unit is sold to a new owner, the system must separate past liabilities from future obligations according to the deed transfer date. The previous owner's historical profile is closed, the new owner is registered as legal deed holder, while any existing active lease agreement (Tenant) continues unaffected. Before or during transfer, the Site Manager can inspect and export the unit's sale clearance statement (`GET /api/v1/site-admin/units/{unit_id}/sale-clearance`, showing seller open principal/late fees, seller advance, and unaccrued capital installments) and optionally request a four-eyes `seller_pays_overrides` (`V48`) so post-sale capital project installments continue to accrue to the seller only after approval by a different authorized manager (`POST /api/v1/site-admin/units/{unit_id}/seller-pays-overrides`, `GET /api/v1/site-admin/seller-pays-overrides`, `POST /api/v1/site-admin/seller-pays-overrides/{id}/decide`). Pending or rejected overrides leave future installments billed to the buyer on record at accrual.
 - **Acceptance Criteria (Gherkin):**
 Executable scenarios: [`STORY-08-05-title-deed-transfer.feature`](../features/EPIC-08/STORY-08-05-title-deed-transfer.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
 
@@ -190,3 +190,21 @@ Executable scenarios: [`STORY-08-11-unit-workspace.feature`](../features/EPIC-08
 - **Acceptance Criteria (Gherkin):**
 Executable scenarios: [`STORY-08-12-unit-action-cycles.feature`](../features/EPIC-08/STORY-08-12-unit-action-cycles.feature).
 - **Verification:** `cargo nextest run --locked --profile db --test it -E 'test(/db_unit_person_action_cycles_tests::/)' --run-ignored ignored-only --test-threads 1` (gate `rust-db-test`).
+
+---
+
+### STORY-08-13: Unit Responsible Contact Selection
+- **Status:** `COMPLETED`
+- **Spec Ref:** `SPEC-001` (Scenario 5), `docs/architecture/OWNERS_RESIDENTS_UNIFIED_DESIGN.md`, migration `V32__unit_responsible_contact.sql`
+- **Description:** Allow Site Managers to designate a unit's primary communication contact (`units.primary_responsible_contact` JSONB with `primary_responsible_role` in `OWNER`, `TENANT`, `RESIDENT`) via `PUT /api/v1/site-admin/units/{id}/responsible-contact` (`responsible_contact_service.rs`). Selecting the responsible contact never alters ownership, occupancy status, or financial debtor liability (`OPERATIONAL_DUES` / `CAPITAL_DUES`), rejects people outside the unit or cross-site units, and persists across both owner and resident management views (see also `STORY-12-06`).
+- **Acceptance Criteria (Gherkin):**
+Executable scenarios: [`STORY-08-13-unit-responsible-contact.feature`](../features/EPIC-08/STORY-08-13-unit-responsible-contact.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
+
+---
+
+### STORY-08-14: KMK Art. 22 Owner Joint Liability Tracking
+- **Status:** `COMPLETED`
+- **Spec Ref:** `EPIC-09` (`STORY-09-11`), `EPIC-11` (`STORY-11-03`), migration `V47__tenant_joint_liability_owners.sql`
+- **Description:** Maintain statutory joint liability under KMK Art. 22/1 without creating duplicate ledger rows by recording titled owner responsibility intervals (`dues_liability_joint_owners` with `due_id`, `owner_person_id`, `tenant_person_id`, `liable_from`, `liable_through`) for open tenant operational dues (`V47`). Ownership intervals are bounded to the billing period and support owner joint-liability settlements (`EPIC-09` `STORY-09-11`).
+- **Acceptance Criteria (Gherkin):**
+Executable scenarios: [`STORY-08-14-kmk22-joint-liability.feature`](../features/EPIC-08/STORY-08-14-kmk22-joint-liability.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).

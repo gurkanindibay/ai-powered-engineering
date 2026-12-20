@@ -74,3 +74,27 @@ class TenantSiteItem {
     );
   }
 }
+
+/// Platform-wide SaaS metrics from `GET /api/v1/saas/stats` (STORY-03-02).
+class SaasGlobalStats {
+  final int totalSites;
+  final int activeSites;
+  final int totalUnits;
+  final Decimal monthlyCollectionVolume;
+
+  const SaasGlobalStats({
+    required this.totalSites,
+    required this.activeSites,
+    required this.totalUnits,
+    required this.monthlyCollectionVolume,
+  });
+
+  factory SaasGlobalStats.fromJson(Map<String, dynamic> json) {
+    return SaasGlobalStats(
+      totalSites: (json['total_sites'] as num?)?.toInt() ?? 0,
+      activeSites: (json['active_sites'] as num?)?.toInt() ?? 0,
+      totalUnits: (json['total_units'] as num?)?.toInt() ?? 0,
+      monthlyCollectionVolume: readDecimal(json, 'monthly_collection_volume'),
+    );
+  }
+}

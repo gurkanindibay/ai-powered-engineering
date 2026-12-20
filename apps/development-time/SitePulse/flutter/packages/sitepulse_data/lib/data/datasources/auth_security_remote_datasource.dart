@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/models/audit_event.dart';
 import 'package:sitepulse_domain/domain/models/audit_event_filter.dart';
+import 'package:sitepulse_domain/domain/models/audit_export_file.dart';
 
 import '../../logging/app_logger.dart';
 import 'sitepulse_api_client.dart';
@@ -90,8 +91,48 @@ class AuthSecurityRemoteDatasource {
     );
   }
 
+  Future<AuditExportFile?> exportAuditEvents({
+    AuditEventFilter filter = const AuditEventFilter(),
+  }) async {
+    final result = await _client
+        .get(
+          _client.uri('/api/v1/audit/export', {
+            'format': 'csv',
+            ...filter.toQueryParameters(),
+          }),
+        )
+        .timeout(_timeout);
+    if (result.statusCode == 403 && _isStepUpRequired(result.body)) {
+      return null;
+    }
+    if (result.statusCode != 200) {
+      throw ApiException(
+        message: 'Audit export is unavailable or not permitted.',
+        statusCode: result.statusCode,
+      );
+    }
+    final disposition = result.headers['content-disposition'] ?? '';
+    final name = RegExp(r'filename="([^"]+)"')
+        .firstMatch(disposition)
+        ?.group(1);
+    return AuditExportFile(
+      filename: name ?? 'audit-export.csv',
+      mimeType: 'text/csv',
+      content: utf8.decode(result.bodyBytes),
+    );
+  }
+
+  static bool _isStepUpRequired(String body) {
+    try {
+      final data = jsonDecode(body);
+      final error = data is Map ? data['error'] : null;
+      return error is Map && error['code'] == 'STEP_UP_REQUIRED';
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<List<AuditEvent>> fetchAuditEvents({
-    bool export = false,
     int? beforeEventId,
     int limit = 100,
     bool includeAccessEvents = false,
@@ -100,13 +141,13 @@ class AuthSecurityRemoteDatasource {
     final result = await _client
         .get(
           _client.uri(
-            export ? '/api/v1/audit/export' : '/api/v1/audit/events',
+            '/api/v1/audit/events',
             {
               'limit': '$limit',
               ...filter.toQueryParameters(),
-              if (!export && includeAccessEvents)
+              if (includeAccessEvents)
                 'include_access_events': 'true',
-              if (!export && beforeEventId != null) 'before': '$beforeEventId',
+              if (beforeEventId != null) 'before': '$beforeEventId',
             },
           ),
         )

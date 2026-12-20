@@ -2,7 +2,7 @@
 
 > **Epic ID:** EPIC-06  
 > **Module:** `backend-auth`, `backend-rust`, `flutter-ui`, `flutter-domain`  
-> **Status:** COMPLETED (6 / 6 Stories Completed - 100%)  
+> **Status:** COMPLETED (10 / 10 Stories Completed - 100%)  
 > **Target Audience:** All Users (`SAAS_ADMIN`, `SITE_MANAGER`, `HOME_OWNER`, `HOME_RESIDENT`, `AUDITOR`, `ACCOUNTANT`)  
 > **Business Value:** Provides enterprise-grade authentication with dual login options (Password & Google OAuth2) and strict scoped permissions to safeguard tenant data and individual flat privacy.
 
@@ -16,7 +16,7 @@ This epic establishes the identity and security framework for the SitePulse plat
   2. Google OAuth2 / OpenID Connect ("Sign in with Google") with ID token validation, invite-token gating for new accounts, and explicit step-up linking (`POST /api/v1/auth/link-google`) for existing accounts (automatic email linking is refused).
 - **Permission Model (RBAC + Scoped ABAC)**:
   - 6 distinct roles (`SAAS_ADMIN`, `SITE_MANAGER`, `HOME_OWNER`, `HOME_RESIDENT`, `AUDITOR`, `ACCOUNTANT`).
-  - 37 fine-grained action permissions resolved server-side per request (`backend/src/models/permissions.rs`).
+  - 38 fine-grained action permissions resolved server-side per request (`backend/src/models/permissions.rs`).
   - Strict unit-level boundary isolation preventing residents from viewing neighboring flats or managing site finances.
 
 ---
@@ -36,7 +36,7 @@ This epic establishes the identity and security framework for the SitePulse plat
     And they are permitted only to view dues and open tickets for "A Blok D:14"
   ```
 - **Implementation Artifacts:**
-  - `apps/development-time/SitePulse/backend/src/models/permissions.rs` (`Role`, `Permission`)
+  - `apps/development-time/SitePulse/backend/src/models/permissions.rs` (`Role`, `Permission`: 6 roles, 38 permissions)
   - `apps/development-time/SitePulse/backend/src/models/mod.rs`
   - `apps/development-time/SitePulse/backend/src/authorization.rs`
 - **Verification & Tests:**
@@ -91,7 +91,8 @@ Executable scenarios: [`STORY-06-02-email-password-authentication.feature`](../f
   - `apps/development-time/SitePulse/backend/src/handlers/auth.rs`
   - `apps/development-time/SitePulse/flutter/lib/ui/auth/account_link_screen.dart`
 - **Verification & Tests:**
-  - `when_valid_google_id_token_then_authenticates_and_links_account` (`apps/development-time/SitePulse/backend/tests/it/integration_tests.rs`)
+  - `when_valid_google_id_token_then_authenticates_and_links_account` (`apps/development-time/SitePulse/backend/tests/it/integration_tests.rs` — tests invited new Google sign-up via `unit_invite_token` -> `AuthProvider::Google`; the legacy function name predates removal of automatic email linking, and step-up `POST /api/v1/auth/link-google` / `IdentityError::Conflict` email-match refusal do not yet have a dedicated test)
+  - `when_google_token_is_unsigned_then_account_takeover_is_impossible` (`apps/development-time/SitePulse/backend/tests/it/integration_tests.rs`)
 
 
 Executable scenarios: [`STORY-06-03-google-sign-in.feature`](../features/EPIC-06/STORY-06-03-google-sign-in.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
@@ -201,3 +202,96 @@ Executable scenarios: [`STORY-06-05-flutter-login-experience.feature`](../featur
   - e2e `GUI-06-06`, `GUI-03-03`
 
 Executable scenarios: [`STORY-06-06-forced-password-change-gate.feature`](../features/EPIC-06/STORY-06-06-forced-password-change-gate.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
+
+---
+
+### STORY-06-07: Self-Service Account Activation, Password Recovery & Email-Change Confirmation
+- **Status:** `COMPLETED`
+- **Spec Ref:** `SPEC-008`, `docs/engineering-process/password-recovery.md`
+- **Target Role:** All Users (Invited Residents, Owners, Staff)
+- **Description:** Provide single-use SHA-256 token redemption flows (`account_activations` in `V21`, extended with `PASSWORD_RESET` and `recovery_email` in `V92`) for account activation (`/activate`), password reset (`/forgot-password`, `/reset-password`), email-change confirmation (`/confirm-email`), and admin-triggered activation resend (`POST /api/v1/site-admin/home-owners/{id}/resend-activation`). Changing a user's login email invalidates prior sessions and unused recovery links via database trigger (`sp_invalidate_recovery_on_email_change`). In Flutter, `AccountLinkScreen` renders the token-redemption experience for `/activate`, `/reset-password`, and `/confirm-email`.
+- **Acceptance Criteria (Gherkin):**
+  ```gherkin
+  Scenario: User redeems single-use activation or password-reset link in AccountLinkScreen
+    Given an unactivated or password-recovery user with a valid single-use token
+    When the user opens /activate or /reset-password in AccountLinkScreen and sets a new password
+    Then the backend validates the SHA-256 token digest, sets the password, and marks the token used
+    And prior sessions and outstanding recovery links are invalidated
+  ```
+- **Implementation Artifacts:**
+  - `apps/development-time/SitePulse/backend/migrations/V21__person_tenant_scope_and_account_activation.sql`
+  - `apps/development-time/SitePulse/backend/migrations/V92__password_recovery.sql`
+  - `apps/development-time/SitePulse/backend/src/handlers/auth.rs` (`request_password_reset`, `reset_password`, `activate_account`, `confirm_email_change`)
+  - `apps/development-time/SitePulse/backend/src/app.rs` (`/api/v1/auth/forgot-password`, `/reset-password`, `/activate`, `/confirm-email`, `/api/v1/site-admin/home-owners/{id}/resend-activation`)
+  - `apps/development-time/SitePulse/flutter/lib/ui/auth/account_link_screen.dart` (`AccountLinkScreen`)
+  - `apps/development-time/SitePulse/flutter/lib/ui/navigation/app_routes.dart` (`/activate`, `/reset-password`, `/confirm-email`)
+
+Executable scenarios: [`STORY-06-07-account-activation-and-recovery.feature`](../features/EPIC-06/STORY-06-07-account-activation-and-recovery.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
+
+---
+
+### STORY-06-08: Multi-Site & Multi-Profile Switching, Step-Up Auth, Refresh Cookies & Support Grants (`SecurityCenterPage`)
+- **Status:** `COMPLETED`
+- **Spec Ref:** `SPEC-008`, `docs/architecture/ROLE_BASED_AUTH_AND_AUDIT_ARCHITECTURE_REPORT.md`
+- **Target Role:** All Authenticated Users, SaaS Support & Site Admins
+- **Description:** Implement `V19` multi-session security controls and `profile_switching.rs`:
+  1. **Multi-Site & Multi-Profile Switching:** `GET /api/v1/auth/sites`, `POST /api/v1/auth/switch-site`, `GET /api/v1/auth/profiles`, and `POST /api/v1/auth/switch-profile` allow users holding multiple site assignments or unit profiles to switch active context without cross-tenant leakage.
+  2. **Rotating Refresh Cookies & Revocation:** `POST /api/v1/auth/refresh` (`refresh_cookie.rs`) rotates persistent 7-day refresh cookies once (replay revokes the token family) and `POST /api/v1/auth/logout-all` revokes all active sessions.
+  3. **Step-Up Auth & Support Grants:** `POST /api/v1/auth/step-up` grants a 5-minute elevated verification window for sensitive operations; `POST /api/v1/support/grants`, `/approve`, and `/revoke` enforce two-person approval for time-limited support access.
+  4. **Security & Audit Center (`SecurityCenterPage`):** `flutter/lib/ui/components/security_center_page.dart` provides interactive 5-minute step-up password verification, tenant-scoped audit log browsing (`GET /api/v1/audit/events`), and JSON audit export (`GET /api/v1/audit/export`).
+- **Acceptance Criteria (Gherkin):**
+  ```gherkin
+  Scenario: Site Manager verifies password in SecurityCenterPage to inspect and export audit logs
+    Given an authenticated Site Manager opening SecurityCenterPage
+    When the manager completes 5-minute step-up verification via POST /api/v1/auth/step-up
+    Then SecurityCenterPage loads paginated tenant audit events from GET /api/v1/audit/events
+    And allows exporting the scoped audit trail as JSON via GET /api/v1/audit/export
+  ```
+- **Implementation Artifacts:**
+  - `apps/development-time/SitePulse/backend/migrations/V19__authentication_authorization_audit.sql`
+  - `apps/development-time/SitePulse/backend/src/profile_switching.rs`
+  - `apps/development-time/SitePulse/backend/src/refresh_cookie.rs`
+  - `apps/development-time/SitePulse/backend/src/authorization.rs`
+  - `apps/development-time/SitePulse/backend/src/security.rs`
+  - `apps/development-time/SitePulse/flutter/lib/ui/components/security_center_page.dart` (`SecurityCenterPage`)
+
+Executable scenarios: [`STORY-06-08-session-switching-step-up-support.feature`](../features/EPIC-06/STORY-06-08-session-switching-step-up-support.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
+
+---
+
+### STORY-06-09: Developer Quick-Login Handoff Gate (`/quick-login`)
+- **Status:** `COMPLETED`
+- **Target Role:** Developers & QA (Non-Production Builds Only)
+- **Description:** Provide `DevQuickLoginGate` (`flutter/lib/ui/auth/dev_quick_login.dart`, route `/quick-login` in `app_routes.dart`) to accept URL-fragment persona credentials for rapid local development and workbench testing while preventing credentials from reaching server logs or `Referer` headers. The gate checks `DevQuickLoginGate.isProduction` before any test seam and is structurally disabled in production/release builds (`kShowDevTools`).
+- **Acceptance Criteria (Gherkin):**
+  ```gherkin
+  Scenario: Production builds structurally block the developer quick-login handoff
+    Given a production or release Flutter build
+    When navigating to /quick-login
+    Then DevQuickLoginGate.isProduction blocks persona handoff regardless of test overrides
+  ```
+- **Implementation Artifacts:**
+  - `apps/development-time/SitePulse/flutter/lib/ui/auth/dev_quick_login.dart` (`DevQuickLoginGate`)
+  - `apps/development-time/SitePulse/flutter/lib/ui/navigation/app_routes.dart` (`AppRoutes.quickLogin`)
+
+Executable scenarios: [`STORY-06-09-dev-quick-login-gate.feature`](../features/EPIC-06/STORY-06-09-dev-quick-login-gate.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
+
+---
+
+### STORY-06-10: Persisted Dark/Light Theme Preference (`ThemeStore`)
+- **Status:** `COMPLETED`
+- **Target Role:** All Flutter Users
+- **Description:** Isolate user theme state (`ThemeMode.system`, `light`, `dark`) in `ThemeStore` (`flutter/lib/ui/theme/theme_store.dart`), a `ValueNotifier<ThemeMode>` persisted under the `theme_mode` preference key outside `DashboardController` notifications so toggling themes in `ProfileRoleSheet` (`btn_profile_toggle_theme`, `btn_profile_theme_follow_system`) never triggers cross-domain rebuilds.
+- **Acceptance Criteria (Gherkin):**
+  ```gherkin
+  Scenario: User switches theme mode from the profile sheet and preference persists
+    Given an authenticated user opens the profile and role sheet
+    When toggling between light, dark, and system theme via ThemeStore
+    Then ThemeStore updates the active ThemeMode and persists theme_mode without rebuilding unrelated domain controllers
+  ```
+- **Implementation Artifacts:**
+  - `apps/development-time/SitePulse/flutter/lib/ui/theme/theme_store.dart` (`ThemeStore`)
+  - `apps/development-time/SitePulse/flutter/lib/ui/components/profile_role_sheet.dart` (`btn_profile_toggle_theme`, `btn_profile_theme_follow_system`)
+  - `apps/development-time/SitePulse/flutter/lib/ui/dashboard/dashboard_controller.dart`
+
+Executable scenarios: [`STORY-06-10-theme-preference-store.feature`](../features/EPIC-06/STORY-06-10-theme-preference-store.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).

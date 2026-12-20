@@ -22,6 +22,7 @@ Exit codes:
 from __future__ import annotations
 
 import argparse
+import fcntl
 from dataclasses import dataclass
 import json
 import os
@@ -376,6 +377,38 @@ def _resolve_repo_root(args: argparse.Namespace) -> Path:
     return find_main_checkout()
 
 
+def _runtime_checkout(source: Path, state_root: Path) -> Path:
+    """Fetch master and use a clean, immutable worktree for this revision."""
+    root = state_root / "runtime-checkouts"
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    def git(*args: str) -> str:
+        try:
+            result = subprocess.run(["git", "-C", str(source), *args], capture_output=True, text=True,
+                                    check=False, timeout=60, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise StackRuntimeError("Cannot prepare master runtime checkout: git failed or timed out") from exc
+        if result.returncode:
+            raise StackRuntimeError(f"Cannot prepare master runtime checkout: {redact(result.stderr.strip())}")
+        return result.stdout.strip()
+    with (root / ".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        git("fetch", "--no-tags", "--no-write-fetch-head", "origin", "+refs/heads/master:refs/remotes/origin/master")
+        revision = git("rev-parse", "refs/remotes/origin/master^{commit}")
+        checkout = root / revision
+        if not checkout.exists():
+            git("worktree", "add", "--detach", str(checkout), revision)
+        actual = subprocess.run(["git", "-C", str(checkout), "rev-parse", "HEAD"], capture_output=True, text=True, check=False)
+        status = subprocess.run(["git", "-C", str(checkout), "status", "--porcelain", "--untracked-files=all"], capture_output=True, text=True, check=False)
+        if actual.returncode or actual.stdout.strip() != revision or status.returncode or status.stdout.strip():
+            raise StackRuntimeError(f"Runtime checkout is not clean at {revision}: {checkout}")
+        current = root / "current"
+        temporary = root / f".current-{os.getpid()}"
+        temporary.unlink(missing_ok=True)
+        temporary.symlink_to(revision, target_is_directory=True)
+        os.replace(temporary, current)
+        return checkout
+
+
 def _resolve_state_root(args: argparse.Namespace) -> Path:
     explicit = getattr(args, "state_root", None)
     if explicit:
@@ -516,9 +549,12 @@ def _validate_up_args(args: argparse.Namespace) -> None:
 
 def run_up(args: argparse.Namespace, *, specs: CommandSpecs | None = None) -> dict[str, Any]:
     _validate_up_args(args)
+    custom_specs = specs is not None
     specs = specs or CommandSpecs()
     repo_root = _resolve_repo_root(args)
     state_root = _resolve_state_root(args)
+    if not custom_specs:
+        repo_root = _runtime_checkout(repo_root, state_root)
     state_path = state_root / STATE_FILENAME
     logs_dir = state_root / "logs"
     console_log = logs_dir / "harness-console.log"

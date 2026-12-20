@@ -879,4 +879,173 @@ void main() {
       expect(decideCalls, 1);
     },
   );
+
+  test('collection case, payment plan, and installment Turkish status labels', () {
+    expect(CaseItem.labelForStatus('REMINDED'), 'Hatırlatma gönderildi');
+    expect(CaseItem.labelForStatus('NOTICE_SENT'), 'İhtar gönderildi');
+    expect(CaseItem.labelForStatus('MEDIATION'), 'Arabuluculukta');
+    expect(CaseItem.labelForStatus('LAWYER_ASSIGNED'), 'Avukat atandı');
+    expect(CaseItem.labelForStatus('ICRA_FILED'), 'İcra başlatıldı');
+    expect(CaseItem.labelForStatus('COLLECTED'), 'Tahsil edildi');
+    expect(CaseItem.labelForStatus('WRITTEN_OFF'), 'Terkin edildi');
+
+    expect(CaseItem.labelForNextStatus('NOTICE_SENT'), 'İhtar gönderildi olarak işaretle');
+    expect(CaseItem.labelForNextStatus('MEDIATION'), 'Arabuluculuğa geçir');
+    expect(CaseItem.labelForNextStatus('LAWYER_ASSIGNED'), 'Avukat ata');
+    expect(CaseItem.labelForNextStatus('ICRA_FILED'), 'İcra takibi başlat');
+    expect(CaseItem.labelForNextStatus('COLLECTED'), 'Tahsil edildi olarak kapat');
+
+    expect(PlanItem.labelForStatus('ACTIVE'), 'Aktif');
+    expect(PlanItem.labelForStatus('PENDING'), 'Onay bekliyor');
+    expect(PlanItem.labelForStatus('COMPLETED'), 'Tamamlandı');
+    expect(PlanItem.labelForStatus('BROKEN'), 'Bozuldu');
+    expect(PlanItem.labelForStatus('CANCELLED'), 'İptal edildi');
+
+    expect(PlanInstallmentItem.labelForStatus('PAID'), 'Ödendi');
+    expect(PlanInstallmentItem.labelForStatus('PARTIAL'), 'Kısmi ödendi');
+    expect(PlanInstallmentItem.labelForStatus('DUE'), 'Vadesi gelmedi');
+    expect(PlanInstallmentItem.labelForStatus('OVERDUE'), 'Gecikmiş');
+  });
+
+  testWidgets('finance hub collections localizes statuses, clarifies missing evidence, and expands plan details', (tester) async {
+    // covers: SC-11-08-03
+    // covers: SC-11-10-03
+    ApiClient.transport = MockClient((request) async {
+      if (request.url.path == '/api/v1/collections/cases') {
+        return _json([
+          {
+            'id': 11,
+            'unit_label': 'A Blok D:2',
+            'debtor_type': 'OWNER',
+            'status': 'REMINDED',
+            'outstanding': '2400.00',
+            'evidence_ready': false,
+            'kmk25_threshold_reached': false,
+            'limitation_warnings': <dynamic>[],
+          },
+          {
+            'id': 12,
+            'unit_label': 'A Blok D:5',
+            'debtor_type': 'TENANT',
+            'status': 'NOTICE_SENT',
+            'outstanding': '1800.00',
+            'evidence_ready': true,
+            'kmk25_threshold_reached': false,
+            'limitation_warnings': <dynamic>[],
+          },
+        ]);
+      }
+      if (request.url.path == '/api/v1/payment-plans') {
+        return _json([
+          {
+            'id': 4,
+            'unit_label': 'A Blok D:4',
+            'debtor_type': 'OWNER',
+            'status': 'ACTIVE',
+            'total_amount': '1500.00',
+            'paid': '500.00',
+            'required_to_date': '500.00',
+            'opened_on': '2026-12-01',
+            'created_by': 'yonetici1@site.test',
+            'approved_by': 'denetci@site.test',
+            'grace_days': 5,
+            'waive_penalty_on_completion': true,
+            'installments': [
+              {'seq': 1, 'due_date': '2026-12-15', 'amount': '500.00', 'covered': '500.00', 'status': 'PAID'},
+              {'seq': 2, 'due_date': '2027-01-15', 'amount': '500.00', 'covered': '0.00', 'status': 'DUE'},
+              {'seq': 3, 'due_date': '2027-02-15', 'amount': '500.00', 'covered': '0.00', 'status': 'DUE'},
+            ],
+          },
+          {
+            'id': 5,
+            'unit_label': 'B Blok D:1',
+            'status': 'PENDING',
+            'total_amount': '900.00',
+            'paid': '0.00',
+            'installments': <dynamic>[],
+          },
+        ]);
+      }
+      if (request.url.path == '/api/v1/adjustments') {
+        return _json([
+          {
+            'id': 88,
+            'due_id': 'due-88',
+            'kind': 'PENALTY_WAIVER',
+            'amount': '100.00',
+            'reason': 'Kurul kararı',
+            'requested_by': 'yonetici1@site.test',
+            'status': 'PENDING',
+          },
+        ]);
+      }
+      return _json([]);
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light(),
+      home: FinanceHubPage(
+        siteName: 'Begonya Sitesi',
+        repository: ApiPaymentsPhase3Repository(),
+        initialSection: FinanceSection.collections,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    // Raw English enum strings must not appear.
+    expect(find.text('REMINDED'), findsNothing);
+    expect(find.text('NOTICE_SENT'), findsNothing);
+    expect(find.text('ACTIVE'), findsNothing);
+    expect(find.text('PENDING'), findsNothing);
+    expect(find.textContaining('İlerlet:'), findsNothing);
+
+    // Localized Turkish labels are shown.
+    expect(find.text('Hatırlatma gönderildi'), findsOneWidget);
+    expect(find.text('İhtar gönderildi'), findsOneWidget);
+    expect(find.text('İhtar gönderildi olarak işaretle'), findsOneWidget);
+    expect(find.text('Arabuluculuğa geçir'), findsOneWidget);
+    expect(find.text('Aktif'), findsOneWidget);
+    expect(find.text('Onay bekliyor'), findsNWidgets(2));
+
+    // Payment plan starts collapsed, then expands to show installments and four-eyes approval.
+    expect(find.byKey(const Key('plan_details_4')), findsNothing);
+    await tester.ensureVisible(find.byKey(const Key('plan_toggle_4')));
+    await tester.tap(find.byKey(const Key('plan_toggle_4')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('plan_details_4')), findsOneWidget);
+    expect(find.text('İkinci kişi onayı tamamlandı (dört göz)'), findsOneWidget);
+    expect(find.textContaining('Oluşturan: yonetici1@site.test · Onaylayan: denetci@site.test'), findsOneWidget);
+    expect(find.text('Taksit takvimi'), findsOneWidget);
+    expect(find.textContaining('1. Taksit · 15.12.2026'), findsOneWidget);
+    expect(find.textContaining('2. Taksit · 15.01.2027'), findsOneWidget);
+    expect(find.textContaining('3. Taksit · 15.02.2027'), findsOneWidget);
+    expect(find.text('Ödendi'), findsOneWidget);
+    expect(find.text('Vadesi gelmedi'), findsNWidgets(2));
+
+    // Collapse payment plan again.
+    await tester.tap(find.byKey(const Key('plan_toggle_4')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('plan_details_4')), findsNothing);
+
+    // Missing evidence guidance explains what is missing and closes cleanly.
+    expect(
+      find.textContaining('Hukuki dayanak eksik: İcra takibi ve delil dosyası için onaylı işletme projesi, demirbaş/yatırım projesi veya ısınma paylaşım kaydı gerekli'),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(find.byKey(const Key('case_evidence_guide_11')));
+    await tester.tap(find.byKey(const Key('case_evidence_guide_11')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Hukuki Dayanak Rehberi'), findsOneWidget);
+    expect(find.text('1. Aidat ve işletme giderleri'), findsOneWidget);
+    expect(find.text('2. Demirbaş ve yatırım giderleri'), findsOneWidget);
+    expect(find.textContaining('Aidat Yönetimi → Demirbaş & Yatırım'), findsOneWidget);
+    expect(find.text('3. Isınma gideri paylaşımları'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('evidence_guide_close')));
+    await tester.pumpAndSettle();
+    expect(find.text('Hukuki Dayanak Rehberi'), findsNothing);
+    expect(find.text('Takip dosyaları'), findsOneWidget);
+  });
 }

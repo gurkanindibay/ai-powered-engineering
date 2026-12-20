@@ -12,6 +12,7 @@ import 'package:sitepulse_data/data/datasources/auth_security_remote_datasource.
 import 'package:sitepulse_data/data/datasources/sitepulse_api_client.dart';
 import 'package:sitepulse_domain/domain/models/audit_event.dart';
 import 'package:sitepulse_domain/domain/models/audit_event_filter.dart';
+import 'package:sitepulse_domain/domain/models/audit_export_file.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
 import 'package:sitepulse/api_client.dart';
@@ -274,7 +275,7 @@ void main() {
     controller.dispose();
   });
 
-  testWidgets('residents see verification but no tenant audit access', (
+  testWidgets('residents see no tenant audit access', (
     tester,
   ) async {
     const session = UserSession(
@@ -291,7 +292,8 @@ void main() {
     await tester.pumpWidget(
       const MaterialApp(home: SecurityCenterPage(session: session)),
     );
-    expect(find.byKey(const Key('security_verify')), findsOneWidget);
+    expect(find.byKey(const Key('security_verify')), findsNothing);
+    expect(find.byKey(const Key('security_password')), findsNothing);
     expect(find.text('Audit events'), findsNothing);
     expect(find.byKey(const Key('security_export')), findsNothing);
   });
@@ -330,7 +332,7 @@ void main() {
     await tester.tap(find.byKey(const Key('security_show_access_events')));
     await tester.pumpAndSettle();
     expect(repo.calls.last, (true, null));
-    expect(find.text('AUDIT_LOG_READ'), findsOneWidget);
+    expect(find.text('Audit log viewed'), findsOneWidget);
   });
 
   testWidgets('audit filters round-trip and stay active while paging', (
@@ -423,8 +425,7 @@ void main() {
           }),
         ),
       );
-      await datasource.fetchAuditEvents(
-        export: true,
+      await datasource.exportAuditEvents(
         filter: AuditEventFilter(
           from: DateTime.utc(2026, 1, 1),
           to: DateTime.utc(2026, 2, 1),
@@ -445,6 +446,250 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'failed audit load shows retryable error, never the empty text or paging',
+    (tester) async {
+      final repo = _ScriptedRepo()
+        ..pages.add(() => Future.error(Exception('boom')));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SecurityCenterPage(session: _auditSession(), repository: repo),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('security_list_error')), findsOneWidget);
+      expect(find.text('Unable to load audit events.'), findsOneWidget);
+      expect(find.text('No events in your scope.'), findsNothing);
+      expect(find.byKey(const Key('security_more')), findsNothing);
+
+      repo.pages.add(() => Future.value(<AuditEvent>[]));
+      await tester.ensureVisible(find.text('Retry'));
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('security_list_error')), findsNothing);
+      expect(find.text('No events in your scope.'), findsOneWidget);
+      expect(find.byKey(const Key('security_more')), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'loading state hides empty text and older-events button appears only after a full page',
+    (tester) async {
+      final repo = _ScriptedRepo();
+      final first = Completer<List<AuditEvent>>();
+      repo.pages.add(() => first.future);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SecurityCenterPage(session: _auditSession(), repository: repo),
+        ),
+      );
+      await tester.pump();
+      expect(find.byKey(const Key('security_list_loading')), findsOneWidget);
+      expect(find.text('No events in your scope.'), findsNothing);
+      expect(find.byKey(const Key('security_more')), findsNothing);
+
+      first.complete([for (var i = 100; i > 0; i--) _event(i)]);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('security_list_loading')), findsNothing);
+      expect(find.byKey(const Key('security_more')), findsOneWidget);
+    },
+  );
+
+  testWidgets('failed older page keeps loaded events and offers retry', (
+    tester,
+  ) async {
+    final repo = _ScriptedRepo()
+      ..pages.add(
+        () => Future.value([for (var i = 100; i > 0; i--) _event(i)]),
+      );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SecurityCenterPage(session: _auditSession(), repository: repo),
+      ),
+    );
+    await tester.pumpAndSettle();
+    repo.pages.add(() => Future.error(Exception('boom')));
+    await tester.ensureVisible(find.byKey(const Key('security_more')));
+    await tester.tap(find.byKey(const Key('security_more')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('security_list_page_error')), findsOneWidget);
+    expect(find.text('No events in your scope.'), findsNothing);
+    expect(repo.calls.last.$2, 1);
+  });
+
+  testWidgets('list and export busy states are independent', (tester) async {
+    final repo = _ScriptedRepo();
+    final list = Completer<List<AuditEvent>>();
+    repo.pages.add(() => list.future);
+    final exportPage = Completer<AuditExportFile?>();
+    repo.exports.add(() => exportPage.future);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SecurityCenterPage(
+          session: _auditSession(export: true),
+          repository: repo,
+        ),
+      ),
+    );
+    await tester.pump();
+    final export = find.byKey(const Key('security_export'));
+    expect(tester.widget<TextButton>(export).onPressed, isNotNull);
+    expect(find.byKey(const Key('security_list_loading')), findsOneWidget);
+
+    await tester.tap(export);
+    await tester.pump();
+    expect(find.byKey(const Key('security_export_loading')), findsOneWidget);
+    expect(find.byKey(const Key('security_list_loading')), findsOneWidget);
+
+    list.complete([_event(1)]);
+    await tester.pump();
+    expect(find.byKey(const Key('security_list_loading')), findsNothing);
+    expect(find.byKey(const Key('security_export_loading')), findsOneWidget);
+  });
+
+  testWidgets('failed export shows its own error and leaves the list intact', (
+    tester,
+  ) async {
+    final repo = _ScriptedRepo()
+      ..pages.add(() => Future.value([_event(1)]))
+      ..exports.add(() => Future.error(Exception('boom')));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SecurityCenterPage(
+          session: _auditSession(export: true),
+          repository: repo,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('security_export')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('security_export_error')), findsOneWidget);
+    expect(find.text('Payment created'), findsOneWidget);
+    expect(find.byKey(const Key('security_list_error')), findsNothing);
+  });
+
+  testWidgets(
+    'export asks for the password when step-up is required, then saves the file',
+    (tester) async {
+      const file = AuditExportFile(
+        filename: 'audit-export-1.csv',
+        mimeType: 'text/csv',
+        content: 'event_id\r\n1\r\n',
+      );
+      final repo = _ScriptedRepo()
+        ..pages.add(() => Future.value([_event(1)]))
+        ..exports.add(() => Future.value(null))
+        ..exports.add(() => Future.value(file))
+        ..verify = (Completer<bool>()..complete(true));
+      final saved = <AuditExportFile>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SecurityCenterPage(
+            session: _auditSession(export: true),
+            repository: repo,
+            exportSaver: (f) async => saved.add(f),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('security_export')));
+      await tester.pumpAndSettle();
+
+      // The first attempt was refused with STEP_UP_REQUIRED: the prompt is shown.
+      expect(saved, isEmpty);
+      expect(find.byKey(const Key('btn_step_up_verify')), findsOneWidget);
+      await tester.enterText(find.byType(TextField).last, 'pw');
+      await tester.tap(find.byKey(const Key('btn_step_up_verify')));
+      await tester.pumpAndSettle();
+
+      // After verification the same export runs again and the file is delivered.
+      expect(repo.exportCalls, 2);
+      expect(saved, [file]);
+      expect(find.byKey(const Key('security_export_done')), findsOneWidget);
+      expect(find.byKey(const Key('security_export_error')), findsNothing);
+    },
+  );
+
+  testWidgets('export without a recent step-up saves nothing when declined', (
+    tester,
+  ) async {
+    final repo = _ScriptedRepo()
+      ..pages.add(() => Future.value([_event(1)]))
+      ..exports.add(() => Future.value(null))
+      ..verify = (Completer<bool>()..complete(false));
+    final saved = <AuditExportFile>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SecurityCenterPage(
+          session: _auditSession(export: true),
+          repository: repo,
+          exportSaver: (f) async => saved.add(f),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('security_export')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'bad');
+    await tester.tap(find.byKey(const Key('btn_step_up_verify')));
+    await tester.pumpAndSettle();
+    expect(saved, isEmpty);
+    expect(repo.exportCalls, 1);
+  });
+
+  test(
+    'audit export requests CSV with the filter and reads the file name',
+    () async {
+      late Uri requested;
+      final datasource = AuthSecurityRemoteDatasource(
+        client: SitePulseApiClient(
+          baseUrlOverride: 'https://sitepulse.test',
+          transport: MockClient((request) async {
+            requested = request.url;
+            return http.Response(
+              'event_id\r\n1\r\n',
+              200,
+              headers: {
+                'content-disposition':
+                    'attachment; filename="audit-export-x.csv"',
+              },
+            );
+          }),
+        ),
+      );
+      final file = await datasource.exportAuditEvents(
+        filter: const AuditEventFilter(actionCategory: 'PAYMENT'),
+      );
+      expect(requested.path, '/api/v1/audit/export');
+      expect(requested.queryParameters['format'], 'csv');
+      expect(requested.queryParameters['action_category'], 'PAYMENT');
+      expect(file?.filename, 'audit-export-x.csv');
+      expect(file?.content, startsWith('event_id'));
+    },
+  );
+
+  test('audit export returns null only for STEP_UP_REQUIRED', () async {
+    AuthSecurityRemoteDatasource ds(int status, String body) =>
+        AuthSecurityRemoteDatasource(
+          client: SitePulseApiClient(
+            baseUrlOverride: 'https://sitepulse.test',
+            transport: MockClient((_) async => http.Response(body, status)),
+          ),
+        );
+    expect(
+      await ds(
+        403,
+        '{"error":{"code":"STEP_UP_REQUIRED"}}',
+      ).exportAuditEvents(),
+      isNull,
+    );
+    await expectLater(
+      ds(403, '{"error":{"code":"PERMISSION_DENIED"}}').exportAuditEvents(),
+      throwsA(isA<ApiException>()),
+    );
+  });
 }
 
 class _AuditRepo extends Fake implements AuthSecurityRepository {
@@ -454,7 +699,6 @@ class _AuditRepo extends Fake implements AuthSecurityRepository {
   final filters = <AuditEventFilter>[];
   @override
   Future<List<AuditEvent>> fetchAuditEvents({
-    bool export = false,
     int? beforeEventId,
     int limit = 100,
     bool includeAccessEvents = false,
@@ -487,4 +731,68 @@ class _AuditRepo extends Fake implements AuthSecurityRepository {
       })!,
     ];
   }
+}
+
+UserSession _auditSession({bool export = false}) => UserSession(
+  id: '1',
+  fullName: 'Manager',
+  email: 'manager@example.com',
+  phone: '',
+  role: UserRole.siteManager,
+  siteName: 'Site',
+  unitName: 'Unit',
+  authProvider: AuthProvider.local,
+  permissions: [
+    const PermissionScope(
+      code: 'AUDIT_LOG_READ',
+      title: 'Audit',
+      isGranted: true,
+      isolationNote: '',
+    ),
+    if (export)
+      const PermissionScope(
+        code: 'AUDIT_LOG_EXPORT',
+        title: 'Export',
+        isGranted: true,
+        isolationNote: '',
+      ),
+  ],
+);
+
+AuditEvent _event(int id) => AuditEvent.tryParse({
+  'event_id': id,
+  'action': 'PAYMENT_CREATED',
+  'occurred_at': 't',
+  'actor_kind': 'USER',
+  'resource_type': 'x',
+  'outcome': 'SUCCESS',
+})!;
+
+class _ScriptedRepo extends Fake implements AuthSecurityRepository {
+  final pages = <Future<List<AuditEvent>> Function()>[];
+  final calls = <(bool, int?)>[];
+  final exports = <Future<AuditExportFile?> Function()>[];
+  int exportCalls = 0;
+  Completer<bool>? verify;
+  @override
+  Future<AuditExportFile?> exportAuditEvents({
+    AuditEventFilter filter = const AuditEventFilter(),
+  }) {
+    exportCalls++;
+    return exports.removeAt(0)();
+  }
+
+  @override
+  Future<List<AuditEvent>> fetchAuditEvents({
+    int? beforeEventId,
+    int limit = 100,
+    bool includeAccessEvents = false,
+    AuditEventFilter filter = const AuditEventFilter(),
+  }) {
+    calls.add((includeAccessEvents, beforeEventId));
+    return pages.removeAt(0)();
+  }
+
+  @override
+  Future<bool> verifyStepUpPassword(String password) => verify!.future;
 }

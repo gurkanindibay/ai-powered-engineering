@@ -5,6 +5,8 @@ import '../../../../testing/test_id.dart';
 
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:sitepulse/ui/design_system/sp_feedback.dart';
+import 'package:sitepulse/platform_env.dart';
 
 import '../../../dashboard/dashboard_controller.dart';
 
@@ -23,7 +25,18 @@ import '../widgets/capital_projects_widgets.dart';
 class CapitalProjectsView extends StatefulWidget {
   final DashboardController controller;
 
-  const CapitalProjectsView({super.key, required this.controller});
+  /// Saves the exported report; defaults to the platform download. Returns
+  /// false where the platform cannot save files.
+  final bool Function(String filename, List<int> bytes) saveExport;
+
+  const CapitalProjectsView({
+    super.key,
+    required this.controller,
+    this.saveExport = _downloadAuditCsv,
+  });
+
+  static bool _downloadAuditCsv(String filename, List<int> bytes) =>
+      downloadBytes(filename, bytes, 'text/csv');
 
   @override
   State<CapitalProjectsView> createState() => _CapitalProjectsViewState();
@@ -54,6 +67,18 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
         ),
       ),
     );
+  }
+
+  Future<void> _exportAudit(String projectId) async {
+    final bytes = await widget.controller.exportCapitalProjectAudit(projectId);
+    if (!mounted) return;
+    final saved = bytes != null &&
+        widget.saveExport('capital-project-$projectId-audit.csv', bytes);
+    if (saved) {
+      SpToast.success(context, 'Denetim raporu indirildi.');
+    } else {
+      SpToast.error(context, 'Denetim raporu dışa aktarılamadı.');
+    }
   }
 
   void _openDisbursementModal(String projectId) {
@@ -183,6 +208,23 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                         ),
                       ),
                       const SizedBox(width: 8),
+                      if (widget.controller.activeCapitalProject != null) ...[
+                        testId(
+                          'btn_export_capital_audit',
+                          OutlinedButton.icon(
+                            key: const Key('btn_export_capital_audit'),
+                            onPressed: () => _exportAudit(
+                              widget.controller.activeCapitalProject!.id,
+                            ),
+                            icon: const Icon(Icons.download, size: 16),
+                            label: const Text(
+                              'Denetim Raporu (CSV)',
+                              style: TextStyle(fontSize: 13),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
                       testId(
                         'btn_open_capital_project_wizard',
                         ElevatedButton.icon(

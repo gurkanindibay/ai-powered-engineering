@@ -166,6 +166,7 @@ Executable scenarios: [`STORY-10-01-capital-project-creation.feature`](../featur
 - **As a:** Site Manager  
 - **I want to:** Divide a large capital expenditure budget into manageable monthly installments (e.g. 3 eşit taksit) with defined due dates and accrue each installment via `POST /api/v1/capital-projects/{id}/accrue-installment`.  
 - **So that:** Property owners can pay gradually and `CAPITAL_DUES` liabilities are generated per installment (`backend/src/handlers/capital.rs`, manual trigger; neither `scheduler.rs` nor `scheduler/fiscal_year.rs` currently auto-accrues capital installments).
+- **Title Transfer & Seller-Pays Override (`V48`):** By default, each capital installment accrues to the owner on record at the installment's accrual date. When an approved four-eyes `seller_pays_overrides` record exists for a sold unit (`EPIC-08` `STORY-08-05`), subsequent post-sale installments accrue to the seller instead; pending or rejected overrides leave accrual targeting the buyer.
 
 #### Acceptance Criteria (Gherkin):
 Executable scenarios: [`STORY-10-02-installment-scheduling.feature`](../features/EPIC-10/STORY-10-02-installment-scheduling.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).

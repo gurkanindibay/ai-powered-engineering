@@ -1650,6 +1650,7 @@ async fn when_querying_resident_dashboard_then_separates_capital_dues_by_project
         total_units_count: 1,
         installments_count: 1,
         created_at: None,
+        created_by: None,
     };
     state
         .inner
@@ -5587,4 +5588,41 @@ async fn when_platform_scope_requests_overview_then_available_sites_includes_all
         .filter_map(|s| s["id"].as_str())
         .collect();
     assert_eq!(ids, vec!["101", "102", "103"]);
+}
+
+#[tokio::test]
+async fn when_no_sites_exist_then_global_stats_are_all_zero() {
+    let state = AppState::new();
+    {
+        let mut inner = state.inner.write().await;
+        inner.sites.clear();
+        inner.units.clear();
+        inner.dues.clear();
+    }
+    let stats = SaasTenantService::new(state).get_global_stats().await;
+    assert_eq!(stats.total_sites, 0);
+    assert_eq!(stats.active_sites, 0);
+    assert_eq!(stats.total_units, 0);
+    assert_eq!(stats.monthly_collection_volume, Decimal::ZERO);
+}
+
+#[tokio::test]
+async fn when_stats_requested_then_units_and_volume_are_counted_not_estimated() {
+    let state = AppState::new();
+    let (expected_units, expected_volume, expected_sites) = {
+        let inner = state.inner.read().await;
+        (
+            inner.units.len(),
+            inner
+                .dues
+                .iter()
+                .map(|d| d.principal_amount)
+                .sum::<Decimal>(),
+            inner.sites.len(),
+        )
+    };
+    let stats = SaasTenantService::new(state).get_global_stats().await;
+    assert_eq!(stats.total_sites, expected_sites);
+    assert_eq!(stats.total_units, expected_units);
+    assert_eq!(stats.monthly_collection_volume, expected_volume);
 }

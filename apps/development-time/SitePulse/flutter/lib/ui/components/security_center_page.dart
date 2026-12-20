@@ -1,17 +1,19 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/models/audit_event.dart';
+import 'package:sitepulse_domain/domain/models/audit_export_file.dart';
 import 'package:sitepulse_domain/domain/models/audit_event_filter.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
 import 'package:sitepulse/repository_registry.dart';
+import 'package:sitepulse/ui/design_system/sp_error_state.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 import '../../testing/test_id.dart';
 import 'app_fullscreen_page.dart';
+import 'audit_event_tile.dart';
 import 'sp_dialog_pages.dart';
+import 'audit_export_saver.dart';
 import 'step_up_prompt.dart';
 
 /// Date windows offered by the audit filter. The server accepts at most 92 days.
@@ -43,24 +45,40 @@ const List<String> _auditCategories = [
 ];
 const String _anyOption = 'Any';
 
-/// Session verification and tenant-scoped audit access.
+/// Tenant-scoped audit access. Sensitive actions ask for the password on demand (see `step_up_prompt.dart`).
 class SecurityCenterPage extends StatefulWidget {
   final UserSession session;
   final AuthSecurityRepository? repository;
-  const SecurityCenterPage({super.key, required this.session, this.repository});
+
+  /// Overrides how a finished export reaches the user (tests).
+  final AuditExportSaver? exportSaver;
+  const SecurityCenterPage({
+    super.key,
+    required this.session,
+    this.repository,
+    this.exportSaver,
+  });
 
   @override
   State<SecurityCenterPage> createState() => _SecurityCenterPageState();
 }
 
 class _SecurityCenterPageState extends State<SecurityCenterPage> {
-  final _password = TextEditingController();
   List<AuditEvent> _events = const [];
-  String? _message;
-  String? _passwordError;
-  bool _busy = false;
+  // Independent busy flags: listing and exporting never block each other.
+  bool _listLoading = false;
+  bool _exporting = false;
+  // Set only by a failed list load; never shown as the empty state.
+  String? _listError;
+  // Set only by a failed export; keeps the loaded list untouched.
+  String? _exportError;
+  String? _exportNotice;
+  // Becomes true only after a successful full page; false until then.
+  bool _more = false;
   int? _before;
-  bool _more = true;
+  // Defensive: bumped on reset so a stale in-flight page cannot overwrite a newer
+  // list. The controls are disabled while loading, so this should not trigger today.
+  int _listGeneration = 0;
   bool _includeAccessEvents = false;
   // Draft values edited by the controls; `_filter` is what the list is loaded with.
   String _periodLabel = 'Any time';
@@ -83,52 +101,9 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
 
   @override
   void dispose() {
-    _password.dispose();
     _actor.dispose();
     _resourceType.dispose();
     super.dispose();
-  }
-
-  static String _failureMessage(Object error) =>
-      switch (classifyStepUpFailure(error)) {
-        StepUpFailure.sessionExpired =>
-          'Your session has expired. Please sign in again.',
-        StepUpFailure.tooManyAttempts =>
-          'Too many attempts. Wait a minute and try again.',
-        StepUpFailure.unreachable =>
-          'Unable to reach the server. Try again shortly.',
-      };
-
-  Future<void> _verify() async {
-    if (_password.text.isEmpty) {
-      setState(() => _passwordError = 'Enter your password.');
-      return;
-    }
-    setState(() {
-      _busy = true;
-      _passwordError = null;
-      _message = null;
-    });
-    final password = _password.text;
-    _password.clear();
-    try {
-      final verified = await _repo.verifyStepUpPassword(password);
-      if (mounted) {
-        setState(
-          () => _message = verified
-              ? 'Sensitive actions are verified for five minutes.'
-              : 'Verification failed. Check your password and try again.',
-        );
-      }
-    } catch (error) {
-      if (mounted) {
-        setState(() => _message = _failureMessage(error));
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _busy = false);
-      }
-    }
   }
 
   Future<void> _toggleAccessEvents(bool value) {
@@ -136,7 +111,9 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
       _includeAccessEvents = value;
       _events = const [];
       _before = null;
-      _more = true;
+      _more = false;
+      _listError = null;
+      _listGeneration++;
     });
     return _load();
   }
@@ -160,7 +137,9 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
       );
       _events = const [];
       _before = null;
-      _more = true;
+      _more = false;
+      _listError = null;
+      _listGeneration++;
     });
     return _load();
   }
@@ -207,7 +186,7 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
             'security_filter_period',
             OutlinedButton(
               key: const Key('security_filter_period'),
-              onPressed: _busy
+              onPressed: _listLoading
                   ? null
                   : () => _pick(
                       title: 'Period',
@@ -227,7 +206,7 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
             'security_filter_category',
             OutlinedButton(
               key: const Key('security_filter_category'),
-              onPressed: _busy
+              onPressed: _listLoading
                   ? null
                   : () => _pick(
                       title: 'Action category',
@@ -243,7 +222,7 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
             'security_filter_outcome',
             OutlinedButton(
               key: const Key('security_filter_outcome'),
-              onPressed: _busy
+              onPressed: _listLoading
                   ? null
                   : () => _pick(
                       title: 'Outcome',
@@ -281,7 +260,7 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
             'security_filter_apply',
             FilledButton(
               key: const Key('security_filter_apply'),
-              onPressed: _busy ? null : _applyFilters,
+              onPressed: _listLoading ? null : _applyFilters,
               child: const Text('Apply filters'),
             ),
           ),
@@ -290,7 +269,7 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
             'security_filter_clear',
             TextButton(
               key: const Key('security_filter_clear'),
-              onPressed: _busy ? null : _clearFilters,
+              onPressed: _listLoading ? null : _clearFilters,
               child: const Text('Clear filters'),
             ),
           ),
@@ -299,52 +278,151 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
     ],
   );
 
-  Future<void> _load({bool export = false}) async {
-    setState(() => _busy = true);
+  Future<void> _load() async {
+    final generation = _listGeneration;
+    setState(() {
+      _listLoading = true;
+      _listError = null;
+    });
     try {
       final rows = await _repo.fetchAuditEvents(
-        export: export,
         beforeEventId: _before,
         includeAccessEvents: _includeAccessEvents,
         filter: _filter,
       );
+      if (!mounted || generation != _listGeneration) {
+        return;
+      }
+      setState(() {
+        _events = [..._events, ...rows];
+        _before = rows.isEmpty ? _before : rows.last.eventId;
+        _more = rows.length == 100;
+      });
+    } on ApiException {
+      if (mounted && generation == _listGeneration) {
+        setState(
+          () => _listError = 'Audit access is unavailable or not permitted.',
+        );
+      }
+    } catch (_) {
+      if (mounted && generation == _listGeneration) {
+        setState(() => _listError = 'Unable to load audit events.');
+      }
+    } finally {
+      if (mounted && generation == _listGeneration) {
+        setState(() => _listLoading = false);
+      }
+    }
+  }
+
+  Future<void> _export() async {
+    setState(() {
+      _exporting = true;
+      _exportError = null;
+      _exportNotice = null;
+    });
+    try {
+      // The server builds the file for the active filter; when it asks for a
+      // recent password check the same request is retried once after the prompt.
+      final result = await runWithStepUp(
+        context,
+        reason: 'Exporting the audit log needs your password.',
+        repository: _repo,
+        action: () async {
+          final file = await _repo.exportAuditEvents(filter: _filter);
+          return file == null
+              ? {'success': false, 'needs_step_up': true}
+              : {'success': true, 'file': file};
+        },
+      );
+      final file = result?['file'];
       if (!mounted) {
         return;
       }
-      if (export) {
-        await AppFullscreenPage.push<void>(
-          context: context,
-          builder: (_) => AppFullscreenPage(
-            title: 'Audit export',
-            subtitle: 'Up to 100 recent events',
-            child: SelectableText(
-              const JsonEncoder.withIndent('  ')
-                  .convert(rows.map((e) => e.toJson()).toList()),
-            ),
-          ),
+      if (file is! AuditExportFile) {
+        setState(
+          () => _exportError = 'Audit export needs password verification.',
         );
-      } else {
-        setState(() {
-          _events = [..._events, ...rows];
-          _before = rows.isEmpty ? _before : rows.last.eventId;
-          _more = rows.length == 100;
-        });
+        return;
+      }
+      await (widget.exportSaver ?? saveAuditExport)(file);
+      if (mounted) {
+        setState(() => _exportNotice = 'Audit export ready: ${file.filename}');
       }
     } on ApiException {
       if (mounted) {
         setState(
-          () => _message = 'Audit access is unavailable or not permitted.',
+          () => _exportError = 'Audit export is unavailable or not permitted.',
         );
       }
     } catch (_) {
       if (mounted) {
-        setState(() => _message = 'Unable to load audit events.');
+        setState(() => _exportError = 'Unable to export audit events.');
       }
     } finally {
       if (mounted) {
-        setState(() => _busy = false);
+        setState(() => _exporting = false);
       }
     }
+  }
+
+  static Widget _listLoader() => testId(
+    'security_list_loading',
+    const LinearProgressIndicator(key: Key('security_list_loading')),
+  );
+
+  List<Widget> _auditList() {
+    final firstLoad = _events.isEmpty;
+    if (firstLoad && _listLoading) {
+      return [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+          child: _listLoader(),
+        ),
+      ];
+    }
+    if (firstLoad && _listError != null) {
+      return [
+        testId(
+          'security_list_error',
+          SpErrorState(
+            key: const Key('security_list_error'),
+            title: 'Audit events unavailable',
+            message: _listError,
+            retryLabel: 'Retry',
+            onRetry: _load,
+          ),
+        ),
+      ];
+    }
+    if (firstLoad) {
+      return const [Text('No events in your scope.')];
+    }
+    return [
+      for (final event in _events) AuditEventTile(event: event),
+      if (_listError != null)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+          child: testId(
+            'security_list_page_error',
+            Text(_listError!, key: const Key('security_list_page_error')),
+          ),
+        ),
+      if (_listLoading)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+          child: _listLoader(),
+        ),
+      if (_more || _listError != null)
+        testId(
+          'security_more',
+          OutlinedButton(
+            key: const Key('security_more'),
+            onPressed: _listLoading ? null : _load,
+            child: Text(_listError != null ? 'Retry' : 'Load older events'),
+          ),
+        ),
+    ];
   }
 
   @override
@@ -354,43 +432,6 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
-          'Verify sensitive actions',
-          style: TextStyle(fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        testId(
-          'security_password',
-          TextFormField(
-            textInputAction: TextInputAction.done,
-            onFieldSubmitted: (_) {
-              if (!_busy) _verify();
-            },
-            key: const Key('security_password'),
-            controller: _password,
-            obscureText: true,
-            enableSuggestions: false,
-            autocorrect: false,
-            decoration: InputDecoration(
-              labelText: 'Current password',
-              errorText: _passwordError,
-            ),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        testId(
-          'security_verify',
-          FilledButton(
-            key: const Key('security_verify'),
-            onPressed: _busy ? null : _verify,
-            child: const Text('Verify for five minutes'),
-          ),
-        ),
-        if (_message != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-            child: Text(_message!),
-          ),
         if (widget.session.hasPermission('AUDIT_LOG_READ')) ...[
           const SizedBox(height: AppSpacing.xl),
           const Text(
@@ -402,10 +443,32 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
               'security_export',
               TextButton.icon(
                 key: const Key('security_export'),
-                onPressed: _busy ? null : () => _load(export: true),
-                icon: const Icon(Icons.download_outlined),
-                label: const Text('Open recent events for export'),
+                onPressed: _exporting ? null : _export,
+                icon: _exporting
+                    ? SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: testId(
+                          'security_export_loading',
+                          const CircularProgressIndicator(
+                            key: Key('security_export_loading'),
+                            strokeWidth: 2,
+                          ),
+                        ),
+                      )
+                    : const Icon(Icons.download_outlined),
+                label: const Text('Export audit events (CSV)'),
               ),
+            ),
+          if (_exportNotice != null)
+            testId(
+              'security_export_done',
+              Text(_exportNotice!, key: const Key('security_export_done')),
+            ),
+          if (_exportError != null)
+            testId(
+              'security_export_error',
+              Text(_exportError!, key: const Key('security_export_error')),
             ),
           testId(
             'security_show_access_events',
@@ -413,32 +476,13 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
               key: const Key('security_show_access_events'),
               contentPadding: EdgeInsets.zero,
               value: _includeAccessEvents,
-              onChanged: _busy ? null : _toggleAccessEvents,
+              onChanged: _listLoading ? null : _toggleAccessEvents,
               title: const Text('Show audit access events'),
             ),
           ),
           _buildFilters(),
-          for (final event in _events)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(event.action),
-              subtitle: Text(
-                '${event.occurredAtText} · ${event.actorId ?? event.actorKind}\n${event.resourceType} ${event.resourceId ?? ''}',
-              ),
-              trailing: Text(event.rawOutcome ?? ''),
-            ),
-          if (!_busy && _events.isEmpty) const Text('No events in your scope.'),
-          if (_more)
-            testId(
-              'security_more',
-              OutlinedButton(
-                key: const Key('security_more'),
-                onPressed: _busy ? null : _load,
-                child: const Text('Load older events'),
-              ),
-            ),
+          ..._auditList(),
         ],
-        if (_busy) const LinearProgressIndicator(),
       ],
     ),
   );

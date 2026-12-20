@@ -38,7 +38,7 @@ const PROJECT_QUERY: &str = r#"
                 cp.id, cp.site_id, cp.title, cp.category, cp.description, cp.total_budget,
                 cp.allocation_basis, cp.target_start_date, cp.target_completion_date,
                 cp.contractor_name, cp.contractor_tax_no, cp.contractor_iban,
-                cp.contract_amount, cp.status, cp.created_at,
+                cp.contract_amount, cp.status, cp.created_at, cp.created_by,
                 COALESCE((
                     SELECT SUM(paid_amount) FROM dues_liabilities
                     WHERE capital_project_id = cp.id AND status <> 'CANCELLED'
@@ -55,7 +55,7 @@ const PROJECT_QUERY: &str = r#"
 
 const DISBURSEMENT_COLUMNS: &str = "id, project_id, milestone_name, invoice_number, amount, \
     disbursement_date, recipient_name, recipient_iban, payment_reference, disbursement_method, \
-    notes, created_at";
+    notes, created_at, authorized_by";
 
 fn project_from_row(r: &Row) -> CapitalProject {
     let id_num: i64 = r.get("id");
@@ -83,6 +83,9 @@ fn project_from_row(r: &Row) -> CapitalProject {
         total_units_count: 12,
         installments_count: installments,
         created_at: r.get("created_at"),
+        created_by: r
+            .get::<_, Option<i64>>("created_by")
+            .map(|id| id.to_string()),
     }
 }
 
@@ -102,6 +105,9 @@ fn disbursement_from_row(r: &Row) -> CapitalContractorDisbursement {
         disbursement_method: r.get("disbursement_method"),
         notes: r.get("notes"),
         created_at: r.get("created_at"),
+        authorized_by: r
+            .get::<_, Option<i64>>("authorized_by")
+            .map(|id| id.to_string()),
     }
 }
 
@@ -124,6 +130,7 @@ pub async fn load_disbursements(
     Ok(rows.iter().map(disbursement_from_row).collect())
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn insert_project_in_db(
     pool: &Pool,
     site_num: i64,
@@ -132,7 +139,8 @@ pub async fn insert_project_in_db(
     allocation_basis: AllocationBasis,
     target_start_date: NaiveDate,
     now: DateTime<Utc>,
-) -> Result<Option<String>, CapitalProjectDbError> {
+    actor_id: Option<i64>,
+) -> Result<Option<(String, Option<String>)>, CapitalProjectDbError> {
     let Ok(mut conn) = pool.get().await else {
         return Ok(None);
     };
@@ -145,10 +153,11 @@ pub async fn insert_project_in_db(
             INSERT INTO capital_projects (
                 site_id, title, category, description, total_budget, allocation_basis,
                 target_start_date, target_completion_date, contractor_name,
-                contractor_tax_no, contractor_iban, contract_amount, status, created_at
+                contractor_tax_no, contractor_iban, contract_amount, status, created_at, created_by
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'ACTIVE', $13)
-            RETURNING id
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'ACTIVE', $13,
+                    (SELECT id FROM users WHERE id = $14::bigint AND site_id = $1))
+            RETURNING id, created_by
             "#,
             &[
                 &site_num,
@@ -164,17 +173,22 @@ pub async fn insert_project_in_db(
                 &req.contractor_iban,
                 &req.contract_amount,
                 &now,
+                &actor_id,
             ],
         )
         .await;
     match row_res {
         Ok(row) => {
             let id_num: i64 = row.get("id");
+            // The DB value is authoritative: the INSERT nulls an actor outside the site.
+            let created_by = row
+                .get::<_, Option<i64>>("created_by")
+                .map(|id| id.to_string());
             client
                 .commit()
                 .await
                 .map_err(|e| CapitalProjectDbError::Unavailable(e.to_string()))?;
-            Ok(Some(id_num.to_string()))
+            Ok(Some((id_num.to_string(), created_by)))
         }
         Err(e) => {
             warn!(
@@ -337,6 +351,23 @@ where
     crate::db::tx_bind_tenant(&tx, site_num)
         .await
         .map_err(|e| capital_db_error("tenant binding", &e))?;
+    // Serialize concurrent accruals (manual trigger vs. scheduler): the row lock
+    // makes the second caller see `is_accrued` and refuse instead of duplicating.
+    let already_accrued: Option<bool> = tx
+        .query_opt(
+            "SELECT is_accrued FROM capital_project_installments \
+             WHERE project_id = $1 AND installment_number = $2 FOR UPDATE",
+            &[&project_id, &installment_number],
+        )
+        .await
+        .map_err(|e| capital_db_error("installment lock", &e))?
+        .map(|row| row.get("is_accrued"));
+    if already_accrued == Some(true) {
+        return Err(CapitalProjectDbError::Conflict(format!(
+            "{}. taksit daha önce tahakkuk ettirilmiş. Mükerrer tahakkuk engellendi.",
+            installment_number
+        )));
+    }
     let db_units = tx
         .query(
             "SELECT id, land_share FROM units WHERE site_id = $1 AND deleted_at IS NULL ORDER BY id",
@@ -432,7 +463,8 @@ pub async fn record_disbursement_in_db(
     disbursement_date: NaiveDate,
     disbursement_method: DisbursementMethod,
     now: DateTime<Utc>,
-) -> Result<String, CapitalProjectDbError> {
+    actor_id: Option<i64>,
+) -> Result<(String, Option<String>), CapitalProjectDbError> {
     let mut client = pool
         .get()
         .await
@@ -484,16 +516,19 @@ pub async fn record_disbursement_in_db(
             "Hakediş tutarı projede tahsil edilmiş kullanılabilir bakiyeyi aşamaz.".to_string(),
         ));
     }
+    // person-scope: site — the authorizing actor must belong to the project's site
     let row = tx
         .query_one(
             r#"
             INSERT INTO capital_contractor_disbursements (
                 project_id, milestone_name, invoice_number, amount,
                 disbursement_date, recipient_name, recipient_iban,
-                payment_reference, disbursement_method, notes, created_at
+                payment_reference, disbursement_method, notes, created_at, authorized_by
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-            RETURNING id
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
+                    (SELECT id FROM users WHERE id = $12::bigint
+                       AND site_id = (SELECT site_id FROM capital_projects WHERE id = $1)))
+            RETURNING id, authorized_by
             "#,
             &[
                 &locked_project_id,
@@ -507,6 +542,7 @@ pub async fn record_disbursement_in_db(
                 &disbursement_method,
                 &req.notes,
                 &now,
+                &actor_id,
             ],
         )
         .await
@@ -517,10 +553,14 @@ pub async fn record_disbursement_in_db(
             ))
         })?;
     let dis_id = row.get::<_, i64>("id").to_string();
+    // The DB value is authoritative: the INSERT nulls an actor outside the project's site.
+    let authorized_by = row
+        .get::<_, Option<i64>>("authorized_by")
+        .map(|id| id.to_string());
     tx.commit().await.map_err(|e| {
         CapitalProjectDbError::Unavailable(format!("Could not commit capital disbursement: {}", e))
     })?;
-    Ok(dis_id)
+    Ok((dis_id, authorized_by))
 }
 
 pub async fn list_disbursements_in_db(
@@ -541,7 +581,7 @@ pub async fn list_disbursements_in_db(
             r#"
             SELECT id, project_id, milestone_name, invoice_number, amount,
                    disbursement_date, recipient_name, recipient_iban,
-                   payment_reference, disbursement_method, notes, created_at
+                   payment_reference, disbursement_method, notes, created_at, authorized_by
             FROM capital_contractor_disbursements
             WHERE project_id = $1
             ORDER BY disbursement_date DESC, created_at DESC

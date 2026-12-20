@@ -73,6 +73,45 @@ print(json.dumps({"status": "ok", "total_files_scanned": 2, "total_new_events": 
 
 
 class HarnessStackTests(unittest.TestCase):
+    def test_real_stack_start_prepares_runtime_checkout(self) -> None:
+        args = stack.build_parser().parse_args(["up", "--repo", "/source", "--state-root", "/state"])
+        with mock.patch.object(stack, "_runtime_checkout", side_effect=stack.StackRuntimeError("fetch failed")) as prepare:
+            with self.assertRaisesRegex(stack.StackRuntimeError, "fetch failed"):
+                stack.run_up(args)
+        prepare.assert_called_once_with(Path("/source"), Path("/state"))
+
+    def test_runtime_checkout_tracks_origin_master_and_rejects_dirty_snapshot(self) -> None:
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            remote = root / "remote.git"
+            source = root / "source"
+            def git(cwd, *args):
+                return subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True).stdout.strip()
+            subprocess.run(["git", "init", "--bare", str(remote)], check=True, capture_output=True)
+            subprocess.run(["git", "clone", str(remote), str(source)], check=True, capture_output=True)
+            git(source, "config", "user.name", "Test")
+            git(source, "config", "user.email", "test@example.invalid")
+            git(source, "checkout", "-b", "master")
+            (source / "value").write_text("one")
+            git(source, "add", "value")
+            git(source, "commit", "-m", "first")
+            git(source, "push", "origin", "master")
+            first = stack._runtime_checkout(source, root / "state")
+            self.assertEqual((first / "value").read_text(), "one")
+            (source / "value").write_text("two")
+            git(source, "commit", "-am", "second")
+            git(source, "push", "origin", "master")
+            second = stack._runtime_checkout(source, root / "state")
+            self.assertNotEqual(first, second)
+            self.assertEqual((root / "state" / "runtime-checkouts" / "current").resolve(), second)
+            self.assertEqual((first / "value").read_text(), "one")
+            self.assertEqual((second / "value").read_text(), "two")
+            (second / "value").write_text("modified")
+            with self.assertRaises(stack.StackRuntimeError):
+                stack._runtime_checkout(source, root / "state")
+
     def setUp(self) -> None:
         self.tmp = Path(tempfile.mkdtemp(prefix="harness-stack-test-"))
         self.state_root = self.tmp / "state"
