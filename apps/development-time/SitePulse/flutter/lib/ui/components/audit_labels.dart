@@ -137,7 +137,6 @@ const String auditDetailTimeLabel = 'Time';
 const String auditDetailActorLabel = 'Actor';
 const String auditDetailResourceLabel = 'Resource';
 const String auditDetailOutcomeLabel = 'Outcome';
-const String auditDetailActionLabel = 'Action';
 
 /// One field-level change. [hasBefore] is false when the server only sent a
 /// single value, so the sheet shows it as the new value without a "before".
@@ -188,7 +187,12 @@ List<AuditFieldChange> auditFieldChanges(Object? changes) {
     if (value is Map) {
       final b = _firstKey(value, _beforeKeys);
       final a = _firstKey(value, _afterKeys);
-      if (b != null || a != null) {
+      // Only a diff when every key is a before/after key, so a nested object
+      // that merely contains e.g. `current` stays a plain value.
+      final onlyDiffKeys = value.keys.every(
+        (k) => _beforeKeys.contains(k) || _afterKeys.contains(k),
+      );
+      if ((b != null || a != null) && onlyDiffKeys) {
         rows.add(
           AuditFieldChange(
             '$key',

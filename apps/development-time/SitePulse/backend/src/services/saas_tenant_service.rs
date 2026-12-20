@@ -333,8 +333,8 @@ impl SaasTenantService {
             .iter()
             .filter(|s| s.status == SiteStatus::Active)
             .count();
-        let total_units = total_sites * 20;
-        let volume = Decimal::new(8_000_000, 2) * Decimal::from(total_sites);
+        let total_units = inner.units.len();
+        let volume: Decimal = inner.dues.iter().map(|d| d.principal_amount).sum();
 
         SaasGlobalStatsDto {
             total_sites,

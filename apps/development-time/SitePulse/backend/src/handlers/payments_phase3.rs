@@ -661,6 +661,54 @@ pub async fn unit_disputes(
     )
 }
 
+pub async fn create_issue_report(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Path(unit_id): Path<String>,
+    Json(req): Json<CreateIssueReportRequest>,
+) -> Result<(StatusCode, Json<IssueReportReceipt>), ApiError> {
+    created(
+        ResidentRequestService::new(&state)
+            .create_issue_report(&caller(&ctx), &unit_id, req)
+            .await,
+    )
+}
+
+pub async fn unit_issue_reports(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Path(unit_id): Path<String>,
+) -> Json<Vec<ResidentIssueReport>> {
+    Json(
+        ResidentRequestService::new(&state)
+            .issue_reports(&caller(&ctx), Some(&unit_id))
+            .await,
+    )
+}
+
+pub async fn site_issue_reports(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+) -> Json<Vec<ResidentIssueReport>> {
+    Json(
+        ResidentRequestService::new(&state)
+            .issue_reports(&caller(&ctx), None)
+            .await,
+    )
+}
+
+pub async fn unit_announcements(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Path(_unit_id): Path<String>,
+) -> Json<SiteAnnouncementList> {
+    Json(
+        crate::services::announcement_service::AnnouncementService::new(&state)
+            .site_announcements(&ctx.claims.site_id)
+            .await,
+    )
+}
+
 pub async fn site_disputes(
     State(state): State<AppState>,
     ctx: AuthzContext,

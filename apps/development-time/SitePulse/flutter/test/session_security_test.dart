@@ -425,8 +425,7 @@ void main() {
           }),
         ),
       );
-      await datasource.fetchAuditEvents(
-        export: true,
+      await datasource.exportAuditEvents(
         filter: AuditEventFilter(
           from: DateTime.utc(2026, 1, 1),
           to: DateTime.utc(2026, 2, 1),
@@ -700,7 +699,6 @@ class _AuditRepo extends Fake implements AuthSecurityRepository {
   final filters = <AuditEventFilter>[];
   @override
   Future<List<AuditEvent>> fetchAuditEvents({
-    bool export = false,
     int? beforeEventId,
     int limit = 100,
     bool includeAccessEvents = false,
@@ -786,7 +784,6 @@ class _ScriptedRepo extends Fake implements AuthSecurityRepository {
 
   @override
   Future<List<AuditEvent>> fetchAuditEvents({
-    bool export = false,
     int? beforeEventId,
     int limit = 100,
     bool includeAccessEvents = false,

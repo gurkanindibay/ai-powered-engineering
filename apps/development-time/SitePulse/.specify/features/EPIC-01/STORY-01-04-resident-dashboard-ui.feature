@@ -24,3 +24,16 @@ Feature: Material 3 resident dashboard screens
   Scenario: Resident issue form text controls have accessible names
     When the resident opens the request form from the dashboard
     Then the issue description field exposes its visible label to assistive technology
+
+  # Pending: backend persistence is covered by integration tests; GUI e2e step not automated yet.
+  @SC-01-04-05 @pending @core @role_homeowner
+  Scenario: Resident issue report is stored by the backend and answered with its real reference
+    When the resident submits a request with a category and a description
+    Then the backend stores the report for the unit and the confirmation shows the server-issued reference
+
+  # Pending: widget tests cover it; GUI e2e step not automated yet.
+  @SC-01-04-06 @pending @core @role_homeowner
+  Scenario: Announcements badge and list come from real site announcements
+    Given the site has published no announcement
+    When the resident opens the announcements page
+    Then an empty state is shown, the badge is hidden, and no fabricated announcement appears
