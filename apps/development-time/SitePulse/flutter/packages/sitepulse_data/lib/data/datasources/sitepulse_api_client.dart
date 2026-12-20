@@ -305,8 +305,8 @@ class SitePulseApiClient {
       reportPlatformTransportConnectivity(true);
     } catch (e, stack) {
       stopwatch.stop();
-      if (e is TimeoutException ||
-          e is http.ClientException ||
+      // Let the connectivity probe confirm outages after slow requests.
+      if (e is http.ClientException ||
           e.runtimeType.toString().contains('SocketException')) {
         reportPlatformTransportConnectivity(false);
       }

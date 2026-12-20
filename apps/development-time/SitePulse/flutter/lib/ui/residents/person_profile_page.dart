@@ -144,6 +144,7 @@ class _PersonProfilePageState extends State<PersonProfilePage> {
     }
   }
 
+  // Keep these UI restrictions aligned with remove_person_login_tx on the server.
   static const _protectedLoginRoles = {
     'SITE_MANAGER',
     'SAAS_ADMIN',
