@@ -335,6 +335,7 @@ void main() {
     expect(find.text('Audit log viewed'), findsOneWidget);
   });
 
+  // covers: SC-06-08-08
   testWidgets('audit filters round-trip and stay active while paging', (
     tester,
   ) async {

@@ -107,6 +107,7 @@ def outstanding(entry: dict) -> tuple[Decimal, Decimal]:
 @pytest.mark.covers("SC-13-02-12")
 @pytest.mark.edge
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_e2e_clock_survives_backend_restart(request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     manifest = JourneyManifest.create(
@@ -159,6 +160,7 @@ def test_e2e_clock_survives_backend_restart(request, api, actors, stack):
     (5, "2026-11-15", "0.00", "0.00"),
     (5, "2026-11-16", "15.00", "15.00"),
 ])
+@pytest.mark.layer("api")
 def test_grace_boundary_decides_whether_a_late_fee_is_charged(clock_site, grace, paid_on, fee, remaining):
     j = clock_site(grace=grace)
     j.accrue(PERIOD, DUE)
@@ -204,6 +206,7 @@ def status_of(entry: dict) -> str:
     (0, "pay:1502.50:2026-11-11", "PAID", "0.00"),
     (0, "cancel:2026-11-12", "CANCELLED", "0.00"),
 ])
+@pytest.mark.layer("api")
 def test_liability_moves_through_pending_overdue_paid_and_cancelled(clock_site, grace, event, status, total):
     j = clock_site(grace=grace)
     j.accrue(PERIOD, DUE)
@@ -236,6 +239,7 @@ def test_liability_moves_through_pending_overdue_paid_and_cancelled(clock_site, 
 @pytest.mark.covers("SC-13-09-03")
 @pytest.mark.core
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_backdated_payment_recalculates_fees_using_its_value_date(clock_site):
     j = clock_site()
     j.accrue(PERIOD, DUE)
@@ -256,6 +260,7 @@ def test_backdated_payment_recalculates_fees_using_its_value_date(clock_site):
 @pytest.mark.covers("SC-13-05-15")
 @pytest.mark.edge
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_late_fee_never_reopens_a_settled_liability(clock_site):
     j = clock_site()
     j.accrue(PERIOD, DUE)
@@ -271,6 +276,7 @@ def test_late_fee_never_reopens_a_settled_liability(clock_site):
 @pytest.mark.covers("SC-13-05-14")
 @pytest.mark.edge
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_month_boundary_uses_istanbul_time_not_utc(clock_site):
     j = clock_site(start="2026-11-01")
     j.stack.sql(f"UPDATE sites SET accrual_day = 1 WHERE id = {int(j.site_id)};")
@@ -300,6 +306,7 @@ def test_month_boundary_uses_istanbul_time_not_utc(clock_site):
 @pytest.mark.covers("SC-13-03-12")
 @pytest.mark.core
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_owner_moves_in_after_the_tenant_leaves_and_takes_the_dues_back(f6_site):
     j = f6_site()
     j.clock.advance_to("2026-12-01")
@@ -314,6 +321,7 @@ def test_owner_moves_in_after_the_tenant_leaves_and_takes_the_dues_back(f6_site)
 @pytest.mark.covers("SC-13-03-10")
 @pytest.mark.edge
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_one_person_who_owns_one_unit_and_rents_another_is_billed_in_each_role(f6_site):
     j = f6_site()
     j.clock.advance_to("2026-12-01")
@@ -340,6 +348,7 @@ def test_one_person_who_owns_one_unit_and_rents_another_is_billed_in_each_role(f
     ("2026-11-18", "2026-11-18", "650.00", "2026-11-18", "1.08"),
     ("2026-11-05", "2026-11-18", "1300.00", "2026-11-18", "2.17"),
 ])
+@pytest.mark.layer("api")
 def test_share_starting_after_the_period_due_date_is_not_late_before_it_existed(
         clock_site, start, created, share, share_due, fee):
     j = clock_site()
@@ -368,6 +377,7 @@ def test_share_starting_after_the_period_due_date_is_not_late_before_it_existed(
 @pytest.mark.covers("SC-13-03-20")
 @pytest.mark.core
 @pytest.mark.role_manager
+@pytest.mark.layer("api")
 def test_resplit_share_keeps_an_effective_due_date_and_a_late_fee_that_follow_its_creation(f6_site):
     j = f6_site()
     j.clock.set_date("2026-11-19")

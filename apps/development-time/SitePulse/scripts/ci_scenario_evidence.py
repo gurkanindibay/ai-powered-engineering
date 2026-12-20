@@ -16,6 +16,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 import feature_traceability as ft
+import test_layers
 
 CASE_STATUSES = {"passed": "passing", "failed": "failing", "error": "failing",
                  "skipped": "skipped", "cancelled": "skipped", "not-run": "skipped"}
@@ -154,6 +155,7 @@ def build_evidence(scenarios: dict, cases: list[dict], links: dict[str, list[dic
                    run_id: object = None, commit: object = None, attempt: object = None,
                    workflow_run: object = None) -> dict:
     """Match on the cases' full names; every case field in the result is sanitized for publication."""
+    e2e_layers = test_layers.classify_e2e_tests()
     by_test: dict[str, list[tuple[str, int]]] = defaultdict(list)
     by_flutter_stem: dict[str, list[int]] = defaultdict(list)
     by_explicit_scenario: dict[str, list[int]] = defaultdict(list)
@@ -203,6 +205,7 @@ def build_evidence(scenarios: dict, cases: list[dict], links: dict[str, list[dic
             matched.append({
                 "producer": safe_public_label(case.get("producer"), "unknown"),
                 "suite": safe_public_label(case.get("suite"), "unknown"),
+                "layer": test_layers.layer_of_case(case, e2e_layers)[0],
                 "native_id": safe_static_case_name(native_id),
                 "test_name": safe_public_title(native_name, "test case"),
                 "status": "historical" if historical else test_status,

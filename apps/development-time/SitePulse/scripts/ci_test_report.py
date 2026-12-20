@@ -48,6 +48,7 @@ import product_status as ps  # noqa: E402
 import ci_suite_collection as sc  # noqa: E402
 import ci_coverage_report as cov  # noqa: E402
 import ci_scenario_evidence as scenario_evidence  # noqa: E402
+import test_layers as tl  # noqa: E402
 from ci_scenario_evidence import safe_public_label as _safe_public_label  # noqa: E402
 from ci_scenario_evidence import safe_static_case_name as _safe_static_case_name  # noqa: E402
 
@@ -544,6 +545,9 @@ def build(shards: Path, out: Path, task: str | None, history: Path,
         with (out / "test-report.md").open("a", encoding="utf-8") as handle:
             handle.write("\n" + (out / "coverage-report.md").read_text(encoding="utf-8"))
 
+    layer_report = tl.aggregate(collection.get("cases") or [])
+    with (out / "test-report.md").open("a", encoding="utf-8") as handle:
+        handle.write("\n" + tl.render_markdown(layer_report))
     summary = {"run_id": meta["run_id"], "actions_run_id": str(run_id or ""),
                "attempt": str(attempt or ""), "task": meta["task"], "commit": commit_override or meta["commit"],
                "shards": len(execution_files), "executions": count, "junit": clean_junit,
@@ -556,6 +560,7 @@ def build(shards: Path, out: Path, task: str | None, history: Path,
                "scenarios_covered": f"{run['executed']}/{run['automated']}" if run else "0/0",
                "inventory": {"suites": len(inventory.get("suites", [])),
                              "unmapped_cases": len(inventory.get("unmapped_cases", []))}}
+    summary["test_layers"] = layer_report
     if coverage is not None:
         summary["coverage"] = coverage
     snapshot = ps.build_snapshot(catalogue, run_records, summary, ps.catalogue_history(), inventory=inventory)
@@ -603,6 +608,8 @@ def step_summary(summary: dict, markdown: str, coverage_md: str = "") -> str:
     if summary.get("ignored_page_errors"):
         head.extend([f"> WebKit empty page errors recorded as diagnostics: "
                      f"{summary['ignored_page_errors']} test(s) (#474).", ""])
+    if summary.get("test_layers"):
+        head.extend([tl.render_markdown(summary["test_layers"]).rstrip(), ""])
     if coverage_md:
         head.extend([coverage_md.rstrip(), ""])
     head.extend(["<details><summary>Executed tests</summary>", ""])

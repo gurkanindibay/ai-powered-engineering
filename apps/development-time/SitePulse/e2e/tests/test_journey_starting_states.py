@@ -21,6 +21,7 @@ E2E = Path(__file__).resolve().parents[1]
 
 @pytest.mark.covers("SC-13-01-02")
 @pytest.mark.core
+@pytest.mark.layer("api")
 def test_f0_accrue_period_refused_no_units(request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     manifest = JourneyManifest.create(
@@ -54,6 +55,7 @@ def test_f0_accrue_period_refused_no_units(request, api, actors, stack):
 
 @pytest.mark.covers("SC-13-01-03")
 @pytest.mark.edge
+@pytest.mark.layer("api")
 def test_f0_unknown_virtual_iban_payment_stored_unmatched(request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     manifest = JourneyManifest.create(
@@ -103,6 +105,7 @@ def test_f0_unknown_virtual_iban_payment_stored_unmatched(request, api, actors, 
 
 @pytest.mark.covers("SC-13-01-07")
 @pytest.mark.core
+@pytest.mark.layer("api")
 def test_f2_first_accrual_charges_units_tariffs_and_debtors(request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     manifest = JourneyManifest.create(
@@ -157,6 +160,7 @@ def test_f2_first_accrual_charges_units_tariffs_and_debtors(request, api, actors
 
 @pytest.mark.covers("SC-13-01-08")
 @pytest.mark.edge
+@pytest.mark.layer("api")
 def test_f2_units_without_owner_reported_separately(request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     manifest = JourneyManifest.create(
@@ -187,6 +191,7 @@ def test_f2_units_without_owner_reported_separately(request, api, actors, stack)
 
 @pytest.mark.covers("SC-13-01-09")
 @pytest.mark.core
+@pytest.mark.layer("api")
 def test_f3_period_exists_open_zero_liabilities(request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     manifest = JourneyManifest.create(
@@ -263,6 +268,7 @@ def period_liabilities(stack, site_id: str, unit_id: str, period: str) -> str:
 
 @pytest.mark.covers("SC-13-01-10")
 @pytest.mark.edge
+@pytest.mark.layer("api")
 def test_f3_primary_resident_charged_from_start_residing_date(request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     manifest = JourneyManifest.create(
@@ -313,6 +319,7 @@ def test_f3_primary_resident_charged_from_start_residing_date(request, api, acto
 
 @pytest.mark.covers("SC-13-01-15")
 @pytest.mark.edge
+@pytest.mark.layer("api")
 def test_f3_backdated_start_residing_date_creates_the_supplementary_charge(request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     manifest = JourneyManifest.create(
@@ -396,6 +403,7 @@ def test_f3_backdated_start_residing_date_creates_the_supplementary_charge(reque
 @pytest.mark.covers("SC-13-01-13")
 @pytest.mark.edge
 @pytest.mark.parametrize("state", ["F0", "F1", "F2", "F3"])
+@pytest.mark.layer("api")
 def test_starting_states_survive_backend_restart(state, request, api, actors, stack):
     saas = api.login(actors["saas"]["email"], actors["saas"]["password"])
     manifest = JourneyManifest.create(

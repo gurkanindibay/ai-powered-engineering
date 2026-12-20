@@ -438,6 +438,7 @@ def test_household_members_are_archived_on_move_out(two_household_members, api, 
 @pytest.mark.role_manager
 @pytest.mark.gui_id("GUI-08-06")
 @pytest.mark.covers("SC-08-05-02")
+@pytest.mark.layer("api")
 def test_capital_dues_after_transfer_billed_to_new_owner(api, stack, actors):
     a14 = _unit_id(stack, "A Blok", 14)
     manager = api.login(**actors["manager"])
