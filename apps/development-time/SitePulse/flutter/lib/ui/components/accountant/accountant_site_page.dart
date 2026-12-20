@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
@@ -72,7 +73,7 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
     subtitle: 'Ay ve yıl kapanışı',
     maxWidth: 960,
     actions: [
-      FiscalYearPage.entryButton(context, canRecordAssemblyDecision: false),
+      FiscalYearPage.entryButton(context, role: UserRole.accountant, canRecordAssemblyDecision: false),
     ],
     child: _body(),
   );

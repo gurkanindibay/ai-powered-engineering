@@ -41,3 +41,22 @@ Feature: Audit report signature for the year (Y3)
     Given a closed fiscal year with an active auditor
     When callers configure board settings, sign, fetch JSON, and download the audit report PDF
     Then all endpoints succeed with HTTP 200
+
+  @SC-07-24-07 @layer:flutter @linked
+  Scenario: An auditor reviews, signs and downloads the year-end audit report
+    Given a closed fiscal year with a pending audit report
+    When the auditor submits an approval with an audit summary
+    Then the report shows its signed status and can be downloaded as a PDF
+
+  @SC-07-24-08 @layer:flutter @linked
+  Scenario: Fiscal year actions respect the caller role and year state
+    Given a fiscal year with a captured snapshot
+    When an accountant views the audit report or an auditor views a year unavailable for signing
+    Then the app offers no audit signature action
+    And a resident has no site-wide fiscal year document actions
+
+  @SC-07-24-09 @layer:flutter @linked
+  Scenario: A manager saves the fiscal-year month and audit-board voting rule
+    Given the manager opens fiscal year settings
+    When the manager separately saves the new start month and selects unanimity
+    Then the app submits each setting independently and displays the month effective date

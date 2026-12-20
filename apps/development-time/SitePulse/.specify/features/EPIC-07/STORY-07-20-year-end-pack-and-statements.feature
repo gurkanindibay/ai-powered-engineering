@@ -53,3 +53,10 @@ Feature: Year-end pack PDF and final per-unit year statements
     Given a manager is re-elected in January, or two managers serve the whole year together
     When the year is closed
     Then the year-end pack keeps its eight parts
+
+  @SC-07-20-09 @layer:flutter @linked
+  Scenario: A manager views a unit annual statement and downloads both year-end PDFs
+    Given a fiscal year with a captured snapshot
+    When the manager downloads the closing pack and opens a unit annual statement
+    Then the app shows the statement status and balances
+    And the app delivers the closing pack and the unit statement PDF
