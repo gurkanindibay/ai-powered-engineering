@@ -39,9 +39,12 @@ void main() {
     test('falls back to readable text for unknown codes', () {
       expect(
         auditActionLabel('SOMETHING_NEW_HAPPENED'),
-        'Something new happened',
+        'Bilinmeyen işlem: SOMETHING_NEW_HAPPENED',
       );
-      expect(auditActionLabel('units.ARCHIVE'), 'Units archive');
+      expect(
+        auditActionLabel('units.ARCHIVE'),
+        'Bilinmeyen işlem: units.ARCHIVE',
+      );
       expect(auditActionLabel(''), 'Bilinmeyen işlem');
     });
   });

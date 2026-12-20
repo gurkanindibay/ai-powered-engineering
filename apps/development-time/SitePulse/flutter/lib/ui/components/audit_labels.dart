@@ -76,10 +76,10 @@ String auditActionLabel(String action) {
   if (dot > 0 && dot < code.length - 1) {
     final table = _sentence(code.substring(0, dot));
     final op = code.substring(dot + 1).toUpperCase();
-    final verb = auditOperationLabels[op] ?? _sentence(op).toLowerCase();
-    return '$table $verb';
+    final verb = auditOperationLabels[op];
+    if (verb != null) return '$table $verb';
   }
-  return _sentence(code);
+  return 'Bilinmeyen işlem: $code';
 }
 
 /// Readable relative time for recent events, absolute date and time otherwise.
