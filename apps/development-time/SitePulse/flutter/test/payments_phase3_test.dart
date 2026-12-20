@@ -827,7 +827,9 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('adjustment_approve_77')));
+      final approval = find.byKey(const Key('adjustment_approve_77'));
+      await tester.ensureVisible(approval);
+      await tester.tap(approval);
       await tester.pumpAndSettle();
 
       expect(repository.sawStepUpFailure, isTrue);
@@ -871,7 +873,8 @@ void main() {
         return _json({}, 200);
       });
 
-      await tester.tap(find.byKey(const Key('adjustment_approve_77')));
+      await tester.ensureVisible(approval);
+      await tester.tap(approval);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('step_up_password')), findsOneWidget);
       Navigator.of(tester.element(find.byKey(const Key('step_up_password')))).pop(false);

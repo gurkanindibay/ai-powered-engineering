@@ -19,6 +19,8 @@ Accountant site widget coverage checks chronological period ordering across year
 
 The finance test area includes the accountant site and contact access policy, the shared billing-period reopen approval policy, auditor closing-pack access with cross-tenant isolation and period-list retry coverage, and widget coverage for reopened, locked and unknown period states and actions.
 
+Finance Hub widget coverage checks vendor and invoice entry, approval limits, balanced journal posting, budget and reserve reports, dunning policy and PDF requests, retention review and purge, and waiver and write-off requests by role.
+
 Manual payment widget coverage checks the RC-1 refusal and the prefilled retry that retains the entered collection date as the value date.
 
 Management election coverage checks that candidate options exclude synthetic people and duplicate accounts, and decisions remain available when an election is valid for either role.

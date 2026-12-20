@@ -1,0 +1,425 @@
+@Tags(['ui'])
+library;
+
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:sitepulse/ui/payments/finance_hub_page.dart';
+import 'package:sitepulse_data/data/datasources/sitepulse_api_client.dart';
+import 'package:sitepulse_data/data/repositories/api_payments_phase3_repository.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
+
+http.Response _json(Object body) => http.Response(
+  jsonEncode(body),
+  200,
+  headers: {'content-type': 'application/json'},
+);
+
+const _vendor = {
+  'id': 17,
+  'name': 'Aydın Elektrik',
+  'tax_id': '1234567890',
+  'active': true,
+};
+const _step = {'day_offset': 3, 'channel': 'PUSH', 'kind': 'REMINDER'};
+
+Finder _id(String id) => find.byKey(Key(id));
+
+Future<void> _tap(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _field(WidgetTester tester, String label, String text) async {
+  final finder = find.ancestor(
+    of: find.text(label),
+    matching: find.byType(TextFormField),
+  );
+  await tester.ensureVisible(finder);
+  await tester.enterText(finder, text);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _select(
+  WidgetTester tester,
+  String label,
+  String selected, [
+  String current = 'Seç',
+]) async {
+  final decorator = find.ancestor(
+    of: find.text(label),
+    matching: find.byType(InputDecorator),
+  );
+  await _tap(
+    tester,
+    find.descendant(of: decorator, matching: find.text(current)),
+  );
+  await _tap(tester, find.text(selected));
+}
+
+Future<void> _hub(
+  WidgetTester tester,
+  FinanceSection section,
+  Future<http.Response> Function(http.Request) handle, {
+  bool auditor = false,
+  bool accountant = false,
+}) async {
+  tester.view.physicalSize = const Size(900, 1100);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  final client = SitePulseApiClient(
+    baseUrlOverride: 'https://example.test',
+    transport: MockClient((request) async {
+      if (request.method == 'GET' &&
+          [
+            '/api/v1/accounting/expenses',
+            '/api/v1/collections/cases',
+            '/api/v1/payment-plans',
+            '/api/v1/adjustments',
+            '/api/v1/kvkk/access-log',
+          ].contains(request.url.path))
+        return _json([]);
+      return handle(request);
+    }),
+  );
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: FinanceHubView(
+            repository: ApiPaymentsPhase3Repository(client: client),
+            loadDues: (unit) async {
+              expect(unit, '4');
+              return ResidentStatement.fromJson({
+                'unit_id': '4',
+                'debtors': [
+                  {
+                    'name': 'Deniz Yılmaz',
+                    'open_items': [
+                      {
+                        'due_id': '29',
+                        'period': '2026-10',
+                        'days_overdue': 15,
+                        'principal_outstanding': '135.40',
+                        'penalty_outstanding': '5.45',
+                        'total_outstanding': '140.85',
+                      },
+                    ],
+                  },
+                ],
+              });
+            },
+            readOnly: auditor,
+            accountant: accountant,
+            initialSection: section,
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Map<String, dynamic> _body(http.Request request) =>
+    jsonDecode(request.body) as Map<String, dynamic>;
+
+void main() {
+  // covers: SC-11-07-04
+  testWidgets('creates a vendor and an expense and edits the approval limit', (
+    tester,
+  ) async {
+    final vendors = <Map<String, dynamic>>[];
+    final writes = <String, Map<String, dynamic>>{};
+    await _hub(tester, FinanceSection.expenses, (request) async {
+      switch ((request.method, request.url.path)) {
+        case ('GET', '/api/v1/accounting/vendors'):
+          return _json(vendors);
+        case ('POST', '/api/v1/accounting/vendors'):
+          writes['vendor'] = _body(request);
+          vendors.add(_vendor);
+          return _json(_vendor);
+        case ('POST', '/api/v1/accounting/expenses'):
+          writes['expense'] = _body(request);
+          return _json({});
+        case ('GET', '/api/v1/accounting/approval-policy'):
+          return _json({'manager_limit': '1500.25'});
+        case ('PUT', '/api/v1/accounting/approval-policy'):
+          writes['policy'] = _body(request);
+          return _json({});
+        default:
+          fail('Unexpected request ${request.method} ${request.url}');
+      }
+    });
+    await _tap(tester, _id('finance_vendors'));
+    await _tap(tester, _id('finance_new_vendor'));
+    await _field(tester, 'Tedarikçi adı', 'Aydın Elektrik');
+    await _field(tester, 'Vergi numarası', '1234567890');
+    await _tap(tester, _id('finance_form_submit'));
+    expect(find.text('Aydın Elektrik'), findsOneWidget);
+    expect(writes['vendor']?['tax_id'], '1234567890');
+    await _tap(tester, find.byTooltip('Geri Dön'));
+
+    await _tap(tester, _id('finance_new_expense'));
+    await _select(tester, 'Tedarikçi', 'Aydın Elektrik · 1234567890');
+    await _field(tester, 'Fatura numarası', 'INV-01');
+    await _field(tester, 'Fatura tarihi', '2026-10-11');
+    await _select(tester, 'Gider kategorisi', 'Temizlik');
+    await _field(tester, 'Net tutar', '1250,14');
+    await _field(tester, 'KDV', '250,03');
+    await _tap(tester, _id('finance_form_submit'));
+    expect(writes['expense'], containsPair('vendor_id', 17));
+    expect(writes['expense'], containsPair('net_amount', '1250.14'));
+    expect(writes['expense'], containsPair('vat_amount', '250.03'));
+
+    await _tap(tester, _id('finance_expense_policy'));
+    await _field(tester, 'Yönetici limiti', '0');
+    await _tap(tester, _id('finance_form_submit'));
+    expect(writes['policy'], {'manager_limit': '0.00'});
+  });
+
+  // covers: SC-11-07-05
+  testWidgets(
+    'posts balanced journal lines and opens budget and reserve reports',
+    (tester) async {
+      Map<String, dynamic>? posted;
+      await _hub(tester, FinanceSection.ledger, (request) async {
+        switch ((request.method, request.url.path)) {
+          case ('GET', '/api/v1/accounting/trial-balance'):
+            return _json({'rows': [], 'balanced': true});
+          case ('GET', '/api/v1/accounting/journal'):
+            return _json(
+              posted == null
+                  ? []
+                  : [
+                      {
+                        'date': '2026-10-11',
+                        'source': 'MANUAL',
+                        'reference': 'YEV-1',
+                        'description': posted!['description'],
+                        'lines': [],
+                      },
+                    ],
+            );
+          case ('GET', '/api/v1/accounting/chart'):
+            return _json([
+              {'code': '100', 'name': 'Kasa'},
+              {'code': '102', 'name': 'Banka'},
+            ]);
+          case ('POST', '/api/v1/accounting/journal'):
+            posted = _body(request);
+            return _json({});
+          case ('GET', '/api/v1/accounting/budget-vs-actual'):
+            return _json({
+              'fiscal_year': int.parse(request.url.queryParameters['year']!),
+              'total_budgeted': '500.00',
+              'total_actual': '10.00',
+              'rows': [],
+            });
+          case ('GET', '/api/v1/accounting/reserve-fund'):
+            return _json({
+              'fiscal_year': int.parse(request.url.queryParameters['year']!),
+              'target': '600.00',
+              'allocated': '150.00',
+              'used': '25.00',
+              'balance': '125.00',
+            });
+          default:
+            fail('Unexpected request ${request.method} ${request.url}');
+        }
+      });
+      await _tap(tester, _id('finance_journal'));
+      await _tap(tester, _id('finance_new_journal'));
+      await _field(tester, 'Kayıt açıklaması', 'Banka aktarımı');
+      final choices = find.widgetWithText(TextButton, 'Seç');
+      await _tap(tester, choices.first);
+      await _tap(tester, find.text('100 · Kasa'));
+      await _tap(tester, choices);
+      await _tap(tester, find.text('102 · Banka'));
+      await _field(tester, 'Borç tutarı', '1725,18');
+      await _field(tester, 'Alacak tutarı', '1725,10');
+      await _tap(tester, _id('finance_form_submit'));
+      expect(posted, isNull);
+      await _field(tester, 'Alacak tutarı', '1725,18');
+      await _tap(tester, _id('finance_form_submit'));
+      expect(posted!['lines'], [
+        {'account_code': '100', 'debit': '1725.18', 'credit': '0.00'},
+        {'account_code': '102', 'debit': '0.00', 'credit': '1725.18'},
+      ]);
+      expect(find.text('Banka aktarımı'), findsOneWidget);
+      await _tap(tester, find.byTooltip('Geri Dön'));
+      await _tap(tester, _id('finance_budget_report'));
+      await _field(tester, 'Mali yıl', '2025');
+      await _tap(tester, _id('finance_report_load'));
+      expect(find.textContaining('2025 · Toplam bütçe'), findsOneWidget);
+      await _tap(tester, find.byTooltip('Geri Dön'));
+      await _tap(tester, _id('finance_reserve_report'));
+      expect(find.textContaining('Bakiye'), findsOneWidget);
+    },
+  );
+
+  // covers: SC-11-04-04
+  testWidgets('edits dunning intervals, reads the log and downloads a notice', (
+    tester,
+  ) async {
+    Map<String, dynamic>? saved;
+    String? pdfId;
+    await _hub(tester, FinanceSection.collections, (request) async {
+      switch ((request.method, request.url.path)) {
+        case ('GET', '/api/v1/dunning/policy'):
+          return _json({
+            'enabled': true,
+            'steps': [_step],
+          });
+        case ('PUT', '/api/v1/dunning/policy'):
+          saved = _body(request);
+          return _json({});
+        case ('GET', '/api/v1/dunning/actions'):
+          return _json([
+            {
+              'id': 1,
+              'due_id': '29',
+              'executed_on': '2026-10-15',
+              'kind': 'REMINDER',
+              'channel': 'PUSH',
+              'outcome': 'SENT',
+            },
+          ]);
+        case ('GET', '/api/v1/dunning/notice-letter/29'):
+          pdfId = request.url.pathSegments.last;
+          return http.Response('%PDF', 200);
+        default:
+          fail('Unexpected request ${request.method} ${request.url}');
+      }
+    });
+    await _tap(tester, _id('finance_dunning_policy'));
+    await _field(tester, '1. adımın gecikme günü', '4');
+    await _tap(tester, _id('finance_form_submit'));
+    expect(saved?['steps'], [
+      {..._step, 'day_offset': 4},
+    ]);
+
+    await _tap(tester, _id('finance_dunning_history'));
+    expect(find.textContaining('2026-10-15 · SENT'), findsOneWidget);
+    await _tap(tester, find.byTooltip('İhtarname PDF'));
+    expect(pdfId, '29');
+  });
+
+  // covers: SC-11-02-05
+  testWidgets(
+    'reviews and changes retention, then confirms an expired-record purge',
+    (tester) async {
+      var months = 24;
+      var purges = 0;
+      Map<String, dynamic> review() => {
+        'purged': purges == 0 ? 0 : 2,
+        'rows': [
+          {
+            'category': 'ACCESS_LOG',
+            'retention_months': months,
+            'records_past_retention': purges == 0 ? 2 : 0,
+            'purgeable': true,
+          },
+        ],
+      };
+      await _hub(tester, FinanceSection.kvkk, (request) async {
+        switch ((request.method, request.url.path)) {
+          case ('GET', '/api/v1/kvkk/retention'):
+            return _json(review());
+          case ('PUT', '/api/v1/kvkk/retention'):
+            expect(_body(request)['category'], 'ACCESS_LOG');
+            months = _body(request)['retention_months'] as int;
+            return _json({});
+          case ('POST', '/api/v1/kvkk/retention/purge'):
+            purges++;
+            return _json(review());
+          default:
+            fail('Unexpected request ${request.method} ${request.url}');
+        }
+      });
+      await _tap(tester, _id('finance_kvkk_retention'));
+      expect(find.textContaining('24 ay · 2'), findsOneWidget);
+      await _tap(tester, find.byTooltip('Süreyi düzenle'));
+      await _field(tester, 'Saklama süresi (ay)', '30');
+      await _tap(tester, _id('finance_form_submit'));
+      expect(months, 30);
+      await _tap(tester, _id('finance_retention_purge'));
+      expect(purges, 0);
+      await _tap(tester, _id('finance_retention_confirm_purge'));
+      expect(purges, 1);
+      expect(find.text('2 kayıt temizlendi.'), findsOneWidget);
+    },
+  );
+
+  // covers: SC-11-10-04
+  testWidgets(
+    'submits a manager waiver and an accountant write-off for approval',
+    (tester) async {
+      final requests = <Map<String, dynamic>>[];
+      Future<http.Response> route(http.Request request) async {
+        switch ((request.method, request.url.path)) {
+          case ('GET', '/api/v1/collections/workspace'):
+            return _json({
+              'rows': [
+                {'unit_id': '4', 'unit_label': 'A Blok 4'},
+              ],
+            });
+          case ('POST', '/api/v1/adjustments'):
+            requests.add(_body(request));
+            return _json({});
+          default:
+            fail('Unexpected request ${request.method} ${request.url}');
+        }
+      }
+
+      await _hub(tester, FinanceSection.collections, route);
+      await _tap(tester, _id('finance_request_adjustment'));
+      await _tap(tester, find.text('Gecikme tazminatından vazgeçme'));
+      await _tap(tester, find.text('A Blok 4'));
+      await _tap(tester, find.text('2026-10 · Deniz Yılmaz'));
+      await _field(tester, 'Talep tutarı', '4,25');
+      await _field(tester, 'Gerekçe', 'Kurul kararı');
+      await _tap(tester, _id('finance_form_submit'));
+      expect(requests.single, {
+        'due_id': '29',
+        'kind': 'PENALTY_WAIVER',
+        'reason': 'Kurul kararı',
+        'amount': '4.25',
+      });
+
+      await tester.pumpWidget(const SizedBox());
+      await _hub(tester, FinanceSection.collections, route, accountant: true);
+      expect(_id('finance_dunning_policy'), findsNothing);
+      expect(_id('finance_tab_kvkk'), findsNothing);
+      await _tap(tester, _id('finance_request_adjustment'));
+      await _tap(tester, find.text('Anapara silme'));
+      await _field(tester, 'Borç referansı', '29');
+      await _field(tester, 'Gerekçe', 'Yönetim kararı');
+      await _tap(tester, _id('finance_form_submit'));
+      expect(requests.last, {
+        'due_id': '29',
+        'kind': 'PRINCIPAL_WRITE_OFF',
+        'reason': 'Yönetim kararı',
+      });
+    },
+  );
+
+  testWidgets(
+    'auditors can read dunning actions without mutation affordances',
+    (tester) async {
+      await _hub(tester, FinanceSection.collections, (request) async {
+        expect(request.url.path, '/api/v1/dunning/actions');
+        return _json([]);
+      }, auditor: true);
+      expect(_id('finance_dunning_policy'), findsNothing);
+      expect(_id('finance_dunning_notice'), findsNothing);
+      expect(_id('finance_request_adjustment'), findsNothing);
+      await _tap(tester, _id('finance_dunning_history'));
+      expect(find.text('Hatırlatma kaydı yok.'), findsOneWidget);
+    },
+  );
+}
