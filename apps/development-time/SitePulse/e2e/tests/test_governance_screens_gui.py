@@ -196,7 +196,6 @@ def _user_id(stack, email: str) -> str:
 @pytest.mark.role_manager
 @pytest.mark.core
 @pytest.mark.covers("SC-11-12-27")
-@pytest.mark.allow_client_errors(404, url=r"/api/v1/site-admin/home-owners\?site_id=1$")  # #1406: seeded session, the app asks for default site 1 before it attaches the signed-in manager's own site
 def test_manager_sets_term_length_and_assembly_schedule_and_elects_an_auditor(
     request, api, actors, stack, page,
 ):
@@ -237,7 +236,6 @@ def test_manager_sets_term_length_and_assembly_schedule_and_elects_an_auditor(
 @pytest.mark.role_manager
 @pytest.mark.core
 @pytest.mark.covers("SC-11-12-28")
-@pytest.mark.allow_client_errors(404, url=r"/api/v1/site-admin/home-owners\?site_id=1$")  # #1406: seeded session, the app asks for default site 1 before it attaches the signed-in manager's own site
 def test_manager_elects_a_successor_with_a_seven_day_overlap(
     request, api, actors, stack, page,
 ):
@@ -279,7 +277,6 @@ def test_manager_elects_a_successor_with_a_seven_day_overlap(
 @pytest.mark.role_manager
 @pytest.mark.core
 @pytest.mark.covers("SC-11-12-29")
-@pytest.mark.allow_client_errors(404, url=r"/api/v1/site-admin/home-owners\?site_id=1$")  # #1406: seeded session, the app asks for default site 1 before it attaches the signed-in manager's own site
 def test_incoming_manager_completes_the_handover_and_ends_the_overlap(
     request, api, actors, stack, page,
 ):
