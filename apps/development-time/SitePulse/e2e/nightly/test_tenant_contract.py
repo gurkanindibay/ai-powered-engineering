@@ -38,6 +38,7 @@ READ_CASES = (
     ("/api/v1/capital-projects/{id}", "id", "project", False),
     ("/api/v1/capital-projects/{id}/installments", "id", "project", False),
     ("/api/v1/capital-projects/{id}/disbursements", "id", "project", False),
+    ("/api/v1/capital-projects/{id}/audit-export", "id", "project", False),
     ("/api/v1/capital-projects/{id}/unit-shares", "id", "project", False),
 )
 

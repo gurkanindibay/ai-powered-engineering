@@ -83,6 +83,7 @@ const PROTECTED_ROUTES: &[(&str, &str)] = &[
     ("GET", "/api/v1/capital-projects/cproj-1/disbursements"),
     ("POST", "/api/v1/capital-projects/cproj-1/disbursements"),
     ("GET", "/api/v1/capital-projects/cproj-1/unit-shares"),
+    ("GET", "/api/v1/capital-projects/cproj-1/audit-export"),
     ("GET", "/api/v1/site-admin/overview"),
     ("POST", "/api/v1/system/wipe-all-data"),
     ("POST", "/api/v1/system/purge-site/1"),
@@ -352,6 +353,7 @@ async fn capital_projects_are_confined_to_their_site() {
     for (method, path, body) in [
         ("GET", "/api/v1/capital-projects/cproj-1", None),
         ("GET", "/api/v1/capital-projects/cproj-1/installments", None),
+        ("GET", "/api/v1/capital-projects/cproj-1/audit-export", None),
         ("GET", "/api/v1/capital-projects/cproj-1/unit-shares", None),
         (
             "GET",

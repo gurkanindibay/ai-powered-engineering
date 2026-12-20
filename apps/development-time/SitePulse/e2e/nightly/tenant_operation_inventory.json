@@ -834,6 +834,16 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/capital-projects/{id}/audit-export",
+      "applicability": "tenant_reference",
+      "reason": "Route accepts tenant resource path parameter id.",
+      "evidence": "backend/src/app.rs: handlers::export_capital_project_audit (Require(SiteManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/capital-projects/{id}/unit-shares",
       "applicability": "tenant_reference",
       "reason": "Route accepts tenant resource path parameter id.",

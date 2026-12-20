@@ -103,6 +103,46 @@ void main() {
       },
     );
 
+    // covers: SC-10-07-02
+    testWidgets(
+      'CapitalProjectsView exports the project audit report as CSV',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1000, 1200));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        String? savedName;
+        List<int>? savedBytes;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 1000,
+                height: 1200,
+                child: CapitalProjectsView(
+                  controller: controller,
+                  saveExport: (name, bytes) {
+                    savedName = name;
+                    savedBytes = bytes;
+                    return true;
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final button = find.byKey(const Key('btn_export_capital_audit'));
+        expect(button, findsOneWidget);
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+
+        expect(savedName, endsWith('-audit.csv'));
+        expect(String.fromCharCodes(savedBytes!), startsWith('section,reference'));
+        expect(find.text('Denetim raporu indirildi.'), findsOneWidget);
+      },
+    );
+
     testWidgets(
       'CapitalProjectsView switches subtabs to show Kat Malikleri and Hakedişler',
       (tester) async {

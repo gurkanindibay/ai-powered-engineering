@@ -15,6 +15,10 @@ abstract interface class CapitalProjectsRepository {
 
   Future<List<UnitCapitalShareItem>> unitShares(String projectId);
 
+  /// CSV bytes of the tenant-scoped project audit report (schedule,
+  /// disbursements and the actors who created and authorized them).
+  Future<List<int>> auditExportCsv(String projectId);
+
   Future<CapitalProjectItem> createProject(CapitalProjectDraft draft);
 
   Future<Map<String, dynamic>> accrueInstallment(

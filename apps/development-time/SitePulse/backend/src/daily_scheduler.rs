@@ -125,6 +125,14 @@ pub async fn run_daily_collections(state: &AppState) -> (usize, usize, usize, us
     if late_fees > 0 {
         tracing::info!("[Scheduler] Late fees accrued on {} liabilities", late_fees);
     }
+    // STORY-10-02: accrue capital installments whose maturity has arrived.
+    let capital =
+        crate::services::capital_project_service::CapitalProjectService::new(state.clone())
+            .accrue_due_installments()
+            .await;
+    if capital > 0 {
+        tracing::info!("[Scheduler] Capital installments accrued: {}", capital);
+    }
     let dunning = DunningService::new(state).run_all().await;
     let reminders = match BudgetComplianceService::new(state)
         .remind_interim_deadlines()

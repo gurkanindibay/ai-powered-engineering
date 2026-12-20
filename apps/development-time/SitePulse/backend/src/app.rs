@@ -230,6 +230,7 @@ routes! {
     post "/api/v1/capital-projects/{id}/accrue-installment" => handlers::accrue_capital_installment, Require(LedgerManageAll);
     get "/api/v1/capital-projects/{id}/disbursements" => handlers::list_capital_disbursements, Require(SiteManage);
     post "/api/v1/capital-projects/{id}/disbursements" => handlers::record_capital_disbursement, Require(SiteManage);
+    get "/api/v1/capital-projects/{id}/audit-export" => handlers::export_capital_project_audit, Require(SiteManage);
     get "/api/v1/capital-projects/{id}/unit-shares" => handlers::get_unit_capital_shares, Require(UnitRead);
     get "/api/v1/site-admin/overview" => handlers::get_site_overview, Require(SiteManage);
     post "/api/v1/system/reset-demo-data" => handlers::reset_demo_data, Development;

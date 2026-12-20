@@ -15,11 +15,14 @@ pub async fn list_capital_projects(
 pub async fn create_capital_project(
     State(state): State<AppState>,
     scope: crate::tenancy::TenantScope,
+    ctx: crate::authorization::AuthzContext,
     Json(mut payload): Json<CreateCapitalProjectRequest>,
 ) -> Result<(StatusCode, Json<CapitalProject>), crate::error::AppError> {
     scope.pin_opt(&mut payload.site_id)?;
     let service = CapitalProjectService::new(state);
-    let project = service.create_project(payload).await?;
+    let project = service
+        .create_project_as(payload, Some(&ctx.claims.sub))
+        .await?;
     Ok((StatusCode::CREATED, Json(project)))
 }
 
@@ -77,13 +80,14 @@ pub async fn accrue_capital_installment(
 pub async fn record_capital_disbursement(
     State(state): State<AppState>,
     scope: crate::tenancy::TenantScope,
+    ctx: crate::authorization::AuthzContext,
     Path(id): Path<String>,
     Json(payload): Json<RecordDisbursementRequest>,
 ) -> Result<(StatusCode, Json<CapitalContractorDisbursement>), crate::error::AppError> {
     let project = scoped_capital_project(&state, &scope, &id).await?;
     let service = CapitalProjectService::new(state);
     let disbursement = service
-        .record_disbursement(&id, &project.site_id, payload)
+        .record_disbursement_as(&id, &project.site_id, payload, Some(&ctx.claims.sub))
         .await?;
     Ok((StatusCode::CREATED, Json(disbursement)))
 }
@@ -107,4 +111,47 @@ pub async fn get_unit_capital_shares(
     let service = CapitalProjectService::new(state);
     let shares = service.get_unit_capital_shares(&id).await?;
     Ok(Json(shares))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CapitalAuditExportQuery {
+    /// `json` (default) or `csv`.
+    pub format: Option<String>,
+}
+
+/// Tenant-scoped audit report export of one capital project (STORY-10-07).
+pub async fn export_capital_project_audit(
+    State(state): State<AppState>,
+    scope: crate::tenancy::TenantScope,
+    Path(id): Path<String>,
+    Query(q): Query<CapitalAuditExportQuery>,
+) -> Result<axum::response::Response, crate::error::AppError> {
+    use axum::response::IntoResponse;
+    let format = q.format.as_deref().unwrap_or("json").to_ascii_lowercase();
+    if format != "json" && format != "csv" {
+        return Err(crate::error::AppError::validation(
+            "Unsupported export format; use json or csv.",
+        ));
+    }
+    let project = scoped_capital_project(&state, &scope, &id).await?;
+    let report = CapitalProjectService::new(state)
+        .audit_report(project)
+        .await;
+    if format == "csv" {
+        return Ok((
+            [
+                (
+                    axum::http::header::CONTENT_TYPE,
+                    "text/csv; charset=utf-8".to_string(),
+                ),
+                (
+                    axum::http::header::CONTENT_DISPOSITION,
+                    format!("attachment; filename=\"capital-project-{id}-audit.csv\""),
+                ),
+            ],
+            CapitalProjectService::audit_report_csv(&report),
+        )
+            .into_response());
+    }
+    Ok(Json(report).into_response())
 }

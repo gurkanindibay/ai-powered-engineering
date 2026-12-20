@@ -32,6 +32,8 @@ fn map_repo_err(err: repo::CapitalProjectDbError) -> CapitalProjectError {
     }
 }
 
+mod audit;
+
 #[derive(Clone)]
 pub struct CapitalProjectService {
     state: AppState,
@@ -46,6 +48,15 @@ impl CapitalProjectService {
     pub async fn create_project(
         &self,
         req: CreateCapitalProjectRequest,
+    ) -> Result<CapitalProject, CapitalProjectError> {
+        self.create_project_as(req, None).await
+    }
+
+    /// Creates a project recording the authenticated `actor` (user id) as `created_by`.
+    pub async fn create_project_as(
+        &self,
+        req: CreateCapitalProjectRequest,
+        actor: Option<&str>,
     ) -> Result<CapitalProject, CapitalProjectError> {
         if req.title.trim().is_empty() {
             return Err(CapitalProjectError::Invalid(
@@ -83,6 +94,7 @@ impl CapitalProjectService {
                 allocation_basis,
                 target_start_date,
                 now,
+                actor.and_then(crate::db::parse_id_to_i64),
             )
             .await
             .map_err(map_repo_err)?
@@ -196,6 +208,7 @@ impl CapitalProjectService {
             },
             installments_count,
             created_at: Some(now),
+            created_by: actor.map(str::to_string),
         };
 
         // Update in-memory state
@@ -512,6 +525,18 @@ impl CapitalProjectService {
         site_id: &str,
         req: RecordDisbursementRequest,
     ) -> Result<CapitalContractorDisbursement, CapitalProjectError> {
+        self.record_disbursement_as(project_id, site_id, req, None)
+            .await
+    }
+
+    /// Records a disbursement with the authenticated `actor` (user id) as `authorized_by`.
+    pub async fn record_disbursement_as(
+        &self,
+        project_id: &str,
+        site_id: &str,
+        req: RecordDisbursementRequest,
+        actor: Option<&str>,
+    ) -> Result<CapitalContractorDisbursement, CapitalProjectError> {
         if req.amount <= Decimal::ZERO {
             return Err(CapitalProjectError::Invalid(
                 "Hakediş tutarı sıfırdan büyük olmalıdır.".to_string(),
@@ -553,6 +578,7 @@ impl CapitalProjectService {
                 disbursement_date,
                 disbursement_method,
                 now,
+                actor.and_then(crate::db::parse_id_to_i64),
             )
             .await
             .map_err(map_repo_err)?
@@ -584,6 +610,7 @@ impl CapitalProjectService {
             disbursement_method,
             notes: req.notes,
             created_at: Some(now),
+            authorized_by: actor.map(str::to_string),
         };
 
         // Update memory state
