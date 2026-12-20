@@ -184,6 +184,7 @@ def test_edit_site_updates_the_card(saas_ui, stack):
 @pytest.mark.covers("SC-03-06-01")
 @pytest.mark.core
 @pytest.mark.role_saas
+@pytest.mark.allow_client_errors(409, url=r"/api/v1/saas/sites$")  # duplicate manager e-mail is refused on purpose
 @pytest.mark.gui_id("GUI-03-06")
 def test_empty_site_can_be_deleted(api, saas_ready, login_page, page, actors, stack):
     site_id = str(api.create_site(saas_ready, "Silinecek Site", "silinecek@e2e.test")["site_id"])

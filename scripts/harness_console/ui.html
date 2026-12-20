@@ -542,7 +542,9 @@
           (evidenceLink ? '<p><a href="' + esc(evidenceLink) + '" target="_blank" rel="noreferrer">' + esc(evidenceLabel) + '</a></p>' : (evidenceLabel ? '<p>' + evidenceLabel + '</p>' : '')) +
           (r.status === 'verification_pending' && Number.isInteger(pr) && r.round_id ? ' <button type="button" data-round="' + esc(r.round_id) + '" onclick="reconcileReview(' + pr + ', this.dataset.round)">Confirm no review was posted after checking worker</button>' : '') + '</article>';
       }).join('');
-      document.getElementById('review-body').innerHTML =
+      const body = document.getElementById('review-body');
+      const open = new Set([...body.querySelectorAll('details[open]')].map(d => d.id).filter(Boolean));
+      body.innerHTML =
         '<div id="review-service"><p>Listener: <strong>' + esc(listener.state || 'unknown') + '</strong> — ' + esc(listener.explanation || '') +
         ' (idle timeout ' + esc(listener.idle_timeout_seconds ?? 'unknown') + 's, ' + esc(listener.idle_timeout_source || 'unknown') + ')</p>' +
         '<p>Managed service: <strong>' + esc(managed.status || 'stopped') + '</strong> — ' + esc(managed.reason || managed.operation_id || '') + '</p>' +
@@ -553,7 +555,8 @@
         (rows ? '<div class="table-scroll"><table><thead><tr><th>PR</th><th>Head</th><th>CI</th><th>Readiness</th><th>Queue age</th><th>Next</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
           : '<p>' + esc(review.note || 'No PR is waiting for review.') + '</p>') +
         sourceLine(review) + (review.age_seconds != null ? '<small> · rows are ' + esc(age(review.age_seconds)) + ' old</small>' : '') +
-        '<details><summary>Past review attempts (' + (review.history || []).length + ')</summary>' + (history || '<p>No stored review rounds.</p>') + '</details>';
+        '<details id="review-history"><summary>Past review attempts (' + (review.history || []).length + ')</summary>' + (history || '<p>No stored review rounds.</p>') + '</details>';
+      open.forEach(id => { const el = document.getElementById(id); if (el) el.open = true; });
     }
 
     function renderPool(name, info) {

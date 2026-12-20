@@ -200,6 +200,17 @@ def unit_advance_and_capital_due(stack, api, actors, unit: str, advance: Decimal
     manager = api.login(**actors["manager"])
     site_id = int(manager.user["site_id"])
     unit_id = stack.sql(f"SELECT id FROM units WHERE unit_number = {int(unit)} AND site_id = {site_id} AND deleted_at IS NULL LIMIT 1;")
+    unit_count = int(stack.sql(f"SELECT count(*) FROM units WHERE site_id = {site_id} AND deleted_at IS NULL;"))
+    assert unit_count > 0, f"no active units in site {site_id}"
+    project = api.create_capital_project(manager, "Çatı İzolasyonu", due * unit_count, basis="EQUAL_PER_UNIT", installments=1)
+    p_id = str(project.get("id") or project.get("project_id"))
+    api.accrue_installment(manager, p_id, 1)
+    accrued = stack.sql(
+        f"SELECT principal_amount FROM dues_liabilities WHERE unit_id = {int(unit_id)} AND expense_type = 'CAPITAL_DUES' ORDER BY id DESC LIMIT 1;"
+    )
+    assert Decimal(accrued) == due, f"expected accrued capital due {due}, got {accrued}"
+    # The advance is added after the accrual: accruing with an advance already on file settles the
+    # due on its own, which would leave the virman under test with nothing to transfer (#1363).
     stack.sql(
         f"INSERT INTO advance_balances (unit_id, debtor_type, balance) "
         f"VALUES ({int(unit_id)}, 'OWNER', {advance}) "
@@ -210,15 +221,6 @@ def unit_advance_and_capital_due(stack, api, actors, unit: str, advance: Decimal
         f"VALUES ({int(unit_id)}, 'OWNER', 'PAYMENT_SURPLUS', {advance}, 'E2E virman test');"
     )
     stack.restart_backend()
-    unit_count = int(stack.sql(f"SELECT count(*) FROM units WHERE site_id = {site_id} AND deleted_at IS NULL;"))
-    assert unit_count > 0, f"no active units in site {site_id}"
-    project = api.create_capital_project(manager, "Çatı İzolasyonu", due * unit_count, basis="EQUAL_PER_UNIT", installments=1)
-    p_id = str(project.get("id") or project.get("project_id"))
-    api.accrue_installment(manager, p_id, 1)
-    accrued = stack.sql(
-        f"SELECT principal_amount FROM dues_liabilities WHERE unit_id = {int(unit_id)} AND expense_type = 'CAPITAL_DUES' ORDER BY id DESC LIMIT 1;"
-    )
-    assert Decimal(accrued) == due, f"expected accrued capital due {due}, got {accrued}"
 
 
 @when(_parse('the site manager executes a virman transfer of {amount:Money} to the capital project'))
