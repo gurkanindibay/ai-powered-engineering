@@ -347,11 +347,16 @@ class _DebtAgingWidgetState extends State<DebtAgingWidget> {
                           ? null
                           : () => _sendBatchPaymentReminder(context, report),
                       icon: _batchSending
-                          ? const SizedBox(
-                              key: Key('remind_batch_progress'),
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(strokeWidth: 2),
+                          ? testId(
+                              'remind_batch_progress',
+                              const SizedBox(
+                                key: Key('remind_batch_progress'),
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
                             )
                           : const Icon(Icons.send_outlined, size: 14),
                       label: Text(
