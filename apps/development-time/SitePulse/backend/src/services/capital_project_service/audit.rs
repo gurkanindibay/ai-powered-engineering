@@ -3,6 +3,17 @@
 use super::{CapitalProjectError, CapitalProjectService};
 use crate::models::{CapitalProject, CapitalProjectStatus};
 
+/// Quotes one CSV cell, neutralising spreadsheet formula injection first
+/// (leading `=`, `+`, `-`, `@`, tab or carriage return, per OWASP).
+fn csv_cell(value: &str) -> String {
+    let guarded = if value.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        format!("'{value}")
+    } else {
+        value.to_string()
+    };
+    format!("\"{}\"", guarded.replace('"', "\"\""))
+}
+
 impl CapitalProjectService {
     /// Accrues every installment of an active project whose due date has arrived
     /// in the site's local calendar (SPEC EPIC-10 STORY-10-02). Idempotent: an
@@ -64,32 +75,23 @@ impl CapitalProjectService {
 
     /// Renders the audit report as CSV (one row per record, `section` column).
     pub fn audit_report_csv(report: &crate::models::CapitalProjectAuditReport) -> String {
-        fn cell(value: &str) -> String {
-            // Neutralise spreadsheet formula injection, then quote.
-            let guarded = if value.starts_with(['=', '+', '-', '@']) {
-                format!("'{value}")
-            } else {
-                value.to_string()
-            };
-            format!("\"{}\"", guarded.replace('"', "\"\""))
-        }
         let opt = |v: &Option<String>| v.clone().unwrap_or_default();
         let mut out = String::from("section,reference,description,amount,date,actor,status\n");
         let p = &report.project;
         out.push_str(&format!(
-            "project,{},{},{},{},{},{:?}\n",
-            cell(&p.id),
-            cell(&p.title),
+            "project,{},{},{},{},{},{}\n",
+            csv_cell(&p.id),
+            csv_cell(&p.title),
             p.total_budget,
             p.created_at.map(|d| d.to_rfc3339()).unwrap_or_default(),
-            cell(&opt(&p.created_by)),
-            p.status
+            csv_cell(&opt(&p.created_by)),
+            p.status.as_str()
         ));
         for i in &report.installments {
             out.push_str(&format!(
                 "installment,{},{},{},{},,{}\n",
-                cell(&i.installment_number.to_string()),
-                cell(&format!(
+                csv_cell(&i.installment_number.to_string()),
+                csv_cell(&format!(
                     "Installment {}/{}",
                     i.installment_number, i.total_installments
                 )),
@@ -101,13 +103,31 @@ impl CapitalProjectService {
         for d in &report.disbursements {
             out.push_str(&format!(
                 "disbursement,{},{},{},{},{},\n",
-                cell(&d.id),
-                cell(&format!("{} -> {}", d.milestone_name, d.recipient_name)),
+                csv_cell(&d.id),
+                csv_cell(&format!("{} -> {}", d.milestone_name, d.recipient_name)),
                 d.amount,
                 d.disbursement_date,
-                cell(&opt(&d.authorized_by))
+                csv_cell(&opt(&d.authorized_by))
             ));
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::csv_cell;
+
+    #[test]
+    fn csv_cell_neutralises_every_owasp_formula_prefix() {
+        for prefix in ["=", "+", "-", "@", "\t", "\r"] {
+            let cell = csv_cell(&format!("{prefix}SUM(1,2)"));
+            assert_eq!(cell, format!("\"'{prefix}SUM(1,2)\""));
+        }
+    }
+
+    #[test]
+    fn csv_cell_quotes_plain_text_and_escapes_quotes() {
+        assert_eq!(csv_cell("Roof \"A\""), "\"Roof \"\"A\"\"\"");
     }
 }

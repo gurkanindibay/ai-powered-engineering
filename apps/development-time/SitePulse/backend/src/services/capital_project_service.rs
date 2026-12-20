@@ -83,7 +83,7 @@ impl CapitalProjectService {
         let now = crate::e2e_clock::now_utc();
 
         // 1. Database persistence if pool is present
-        let db_id = if let Some(pool) = &self.state.pool {
+        let db_row = if let Some(pool) = &self.state.pool {
             let site_num =
                 crate::db::require_id("entity", &site_id).map_err(CapitalProjectError::Invalid)?;
             repo::insert_project_in_db(
@@ -101,8 +101,10 @@ impl CapitalProjectService {
         } else {
             None
         };
-        if let Some(id) = db_id {
+        let mut created_by = actor.map(str::to_string);
+        if let Some((id, db_created_by)) = db_row {
             project_id_str = id;
+            created_by = db_created_by;
         } else {
             let inner = self.state.inner.read().await;
             let max_id = inner
@@ -208,7 +210,7 @@ impl CapitalProjectService {
             },
             installments_count,
             created_at: Some(now),
-            created_by: actor.map(str::to_string),
+            created_by,
         };
 
         // Update in-memory state
@@ -565,12 +567,13 @@ impl CapitalProjectService {
         let now = crate::e2e_clock::now_utc();
         // Serialize disbursements per project and compare the requested amount
         // with collected principal before writing the contractor ledger row.
+        let mut authorized_by = actor.map(str::to_string);
         let mut dis_id = if let Some(pool) = &self.state.pool {
             let p_id = crate::db::require_id("capital project", project_id)
                 .map_err(CapitalProjectError::Invalid)?;
             let site_num =
                 crate::db::require_id("site", site_id).map_err(CapitalProjectError::Invalid)?;
-            repo::record_disbursement_in_db(
+            let (id, db_authorized_by) = repo::record_disbursement_in_db(
                 pool,
                 site_num,
                 p_id,
@@ -581,7 +584,9 @@ impl CapitalProjectService {
                 actor.and_then(crate::db::parse_id_to_i64),
             )
             .await
-            .map_err(map_repo_err)?
+            .map_err(map_repo_err)?;
+            authorized_by = db_authorized_by;
+            id
         } else {
             String::new()
         };
@@ -610,7 +615,7 @@ impl CapitalProjectService {
             disbursement_method,
             notes: req.notes,
             created_at: Some(now),
-            authorized_by: actor.map(str::to_string),
+            authorized_by,
         };
 
         // Update memory state

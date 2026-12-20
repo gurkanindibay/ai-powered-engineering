@@ -140,7 +140,7 @@ pub async fn insert_project_in_db(
     target_start_date: NaiveDate,
     now: DateTime<Utc>,
     actor_id: Option<i64>,
-) -> Result<Option<String>, CapitalProjectDbError> {
+) -> Result<Option<(String, Option<String>)>, CapitalProjectDbError> {
     let Ok(mut conn) = pool.get().await else {
         return Ok(None);
     };
@@ -157,7 +157,7 @@ pub async fn insert_project_in_db(
             )
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'ACTIVE', $13,
                     (SELECT id FROM users WHERE id = $14::bigint AND site_id = $1))
-            RETURNING id
+            RETURNING id, created_by
             "#,
             &[
                 &site_num,
@@ -180,11 +180,15 @@ pub async fn insert_project_in_db(
     match row_res {
         Ok(row) => {
             let id_num: i64 = row.get("id");
+            // The DB value is authoritative: the INSERT nulls an actor outside the site.
+            let created_by = row
+                .get::<_, Option<i64>>("created_by")
+                .map(|id| id.to_string());
             client
                 .commit()
                 .await
                 .map_err(|e| CapitalProjectDbError::Unavailable(e.to_string()))?;
-            Ok(Some(id_num.to_string()))
+            Ok(Some((id_num.to_string(), created_by)))
         }
         Err(e) => {
             warn!(
@@ -460,7 +464,7 @@ pub async fn record_disbursement_in_db(
     disbursement_method: DisbursementMethod,
     now: DateTime<Utc>,
     actor_id: Option<i64>,
-) -> Result<String, CapitalProjectDbError> {
+) -> Result<(String, Option<String>), CapitalProjectDbError> {
     let mut client = pool
         .get()
         .await
@@ -524,7 +528,7 @@ pub async fn record_disbursement_in_db(
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
                     (SELECT id FROM users WHERE id = $12::bigint
                        AND site_id = (SELECT site_id FROM capital_projects WHERE id = $1)))
-            RETURNING id
+            RETURNING id, authorized_by
             "#,
             &[
                 &locked_project_id,
@@ -549,10 +553,14 @@ pub async fn record_disbursement_in_db(
             ))
         })?;
     let dis_id = row.get::<_, i64>("id").to_string();
+    // The DB value is authoritative: the INSERT nulls an actor outside the project's site.
+    let authorized_by = row
+        .get::<_, Option<i64>>("authorized_by")
+        .map(|id| id.to_string());
     tx.commit().await.map_err(|e| {
         CapitalProjectDbError::Unavailable(format!("Could not commit capital disbursement: {}", e))
     })?;
-    Ok(dis_id)
+    Ok((dis_id, authorized_by))
 }
 
 pub async fn list_disbursements_in_db(
