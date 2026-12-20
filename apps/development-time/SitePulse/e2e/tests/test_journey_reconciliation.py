@@ -65,6 +65,7 @@ STATUSES = {
 }
 
 
+@pytest.mark.layer("math")
 def test_fixture_shape():
     assert len(unit_labels("A")) == 24 and len(unit_labels("B")) == 64
     charges = fixture_charges()
@@ -75,6 +76,7 @@ def test_fixture_shape():
 @pytest.mark.covers("SC-13-25-01")
 @pytest.mark.core
 @pytest.mark.parametrize("day", CHECKPOINTS)
+@pytest.mark.layer("math")
 def test_cash_equals_cumulative_receipts(day):
     cash = cash_checkpoints()[day]
     assert (cash["A"], cash["B"]) == CASH[day]
@@ -82,6 +84,7 @@ def test_cash_equals_cumulative_receipts(day):
 
 @pytest.mark.covers("SC-13-25-02")
 @pytest.mark.core
+@pytest.mark.layer("math")
 def test_eleven_open_rows():
     rows = {(r.site, r.unit, r.debtor, r.period): (r.principal, r.fee, r.joint_owner) for r in reconcile().open_rows()}
     assert rows == OPEN_ROWS
@@ -90,6 +93,7 @@ def test_eleven_open_rows():
 
 @pytest.mark.covers("SC-13-25-03")
 @pytest.mark.core
+@pytest.mark.layer("math")
 def test_homeowner_totals_and_joint_exposure():
     ledger = reconcile()
     assert ledger.primary_debt("Fay") == D("2150.00")
@@ -103,6 +107,7 @@ def test_homeowner_totals_and_joint_exposure():
 
 @pytest.mark.covers("SC-13-25-04")
 @pytest.mark.core
+@pytest.mark.layer("math")
 def test_site_totals_count_joint_receivable_once():
     ledger = reconcile()
     a, b = ledger.site_totals("A"), ledger.site_totals("B")
@@ -118,6 +123,7 @@ def test_site_totals_count_joint_receivable_once():
 
 @pytest.mark.covers("SC-13-25-05")
 @pytest.mark.core
+@pytest.mark.layer("math")
 def test_final_period_statuses():
     ledger = reconcile()
     for (site, unit), expected in STATUSES.items():
