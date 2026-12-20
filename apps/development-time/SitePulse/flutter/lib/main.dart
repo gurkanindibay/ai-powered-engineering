@@ -37,6 +37,10 @@ Future<bool> restoreWebSessionIfPresent(
   if (!(isWebOverride ?? kIsWeb) || controller.isTestMode) {
     return false;
   }
+  // The E2E build restores sessions from its own stored session and runs the
+  // web app and API on different ports, where the refresh cookie is never sent:
+  // the probe could only answer 401 there (#1407).
+  if (kE2E) return false;
   try {
     final securityRepo =
         authSecurityRepository ?? RepositoryRegistry.authSecurity();
