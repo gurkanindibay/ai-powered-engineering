@@ -31,7 +31,7 @@ A task becomes `VERIFIED` only when the global build gates, its own gates, and i
 
 | Epic ID | Epic Title | Spec Stories | Declared Epic Status | Feature Scenarios | `@linked` | `@gherkin` | `@pending` |
 | :--- | :--- | :---: | :--- | :---: | :---: | :---: | :---: |
-| **EPIC-01** | Resident Dues Management & Financial Transparency | 6 | COMPLETED | 15 | 13 | 0 | 2 |
+| **EPIC-01** | Resident Dues Management & Financial Transparency | 6 | IN PROGRESS | 15 | 13 | 0 | 2 |
 | **EPIC-02** | Site Manager Financial Oversight & Community Operations | 5 | IN PROGRESS | 32 | 31 | 0 | 1 |
 | **EPIC-03** | SaaS Multi-Tenancy & Autonomous Site Onboarding | 8 | IN PROGRESS | 18 | 16 | 0 | 2 |
 | **EPIC-04** | Digital Resident Self-Registration & Approval Queue | 7 | COMPLETED | 16 | 16 | 0 | 0 |

@@ -2,7 +2,7 @@
 
 > **Epic ID:** EPIC-12
 > **Module:** postgres-db, backend-rust, flutter-ui
-> **Status:** IN PROGRESS (Implemented end-to-end across `STORY-12-01`–`12-12`; 4 `@pending` scenarios in `STORY-12-04`, `12-11`, `12-12`; `DELETE .../login` lacks Flutter UI)
+> **Status:** IN PROGRESS (Implemented end-to-end across `STORY-12-01`–`12-12`; 1 `@pending` scenario in `STORY-12-12`; `DELETE .../login` lacks Flutter UI)
 > **Source:** [Unified owners and residents design](../../docs/OWNERS_RESIDENTS_UNIFIED_DESIGN.md)
 
 ## Overview
@@ -134,7 +134,7 @@ Executable scenarios: [STORY-12-10-person-action-cycles.feature](../features/EPI
 - **Verification:** `cargo nextest run --locked --profile db --test it -E 'test(/db_unit_person_action_cycles_tests::/)' --run-ignored ignored-only --test-threads 1` (gate `rust-db-test`).
 
 ### STORY-12-11: Bulk block and unit creation UI (`BlockUnitsCreatePage`)
-- **Status:** IN PROGRESS (Implemented in Flutter & backend; `@SC-12-11-01` is `@pending`)
+- **Status:** COMPLETED (Implemented in Flutter & backend; `@SC-12-11-01` is `@linked`)
 - **Description:** Provide a dedicated fullscreen bulk creation form (`BlockUnitsCreatePage` / `showBlockUnitsCreatePage` in `flutter/lib/ui/residents/block_units_create_page.dart`) launched from the Owners & Residents workspace (`owners_residents_module_page.dart`, `owners_residents_units_tab.dart`). Site Managers specify block name, starting unit number, unit count, total floors, optional house type, and optional per-unit monthly dues override (`V51`) via `POST /api/v1/site-admin/blocks`.
 - **Acceptance Criteria:**
   - Validates block name, unit range, floor count, and optional decimal monthly dues override (`SpMoneyFormField`).

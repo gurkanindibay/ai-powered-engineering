@@ -2,7 +2,7 @@
 
 > **Epic ID:** EPIC-06  
 > **Module:** `backend-auth`, `backend-rust`, `flutter-ui`, `flutter-domain`  
-> **Status:** IN PROGRESS (4 / 10 Stories Completed; `STORY-06-02`, `06-04`, `06-07`..`06-10` implemented with 10 `@pending` scenarios)  
+> **Status:** IN PROGRESS (4 / 10 Stories Completed; `STORY-06-02`, `06-04`, `06-07`..`06-10` implemented with 9 `@pending` scenarios)  
 > **Target Audience:** All Users (`SAAS_ADMIN`, `SITE_MANAGER`, `HOME_OWNER`, `HOME_RESIDENT`, `AUDITOR`, `ACCOUNTANT`)  
 > **Business Value:** Provides enterprise-grade authentication with dual login options (Password & Google OAuth2) and strict scoped permissions to safeguard tenant data and individual flat privacy.
 
@@ -206,7 +206,7 @@ Executable scenarios: [`STORY-06-06-forced-password-change-gate.feature`](../fea
 ---
 
 ### STORY-06-07: Self-Service Account Activation, Password Recovery & Email-Change Confirmation
-- **Status:** `IN PROGRESS` (Implemented in backend/Flutter; `@SC-06-07-01` and `@SC-06-07-02` are `@pending`)
+- **Status:** `IN PROGRESS` (Implemented in backend/Flutter; `@SC-06-07-01` is `@linked` and `@SC-06-07-02` is `@pending`)
 - **Spec Ref:** `SPEC-008`, `docs/engineering-process/password-recovery.md`
 - **Target Role:** All Users (Invited Residents, Owners, Staff)
 - **Description:** Provide single-use SHA-256 token redemption flows (`account_activations` in `V21`, extended with `PASSWORD_RESET` and `recovery_email` in `V92`) for account activation (`/activate`), password reset (`/forgot-password`, `/reset-password`), email-change confirmation (`/confirm-email`), and admin-triggered activation resend (`POST /api/v1/site-admin/home-owners/{id}/resend-activation`). Changing a user's login email invalidates prior sessions and unused recovery links via database trigger (`sp_invalidate_recovery_on_email_change`). In Flutter, `AccountLinkScreen` renders the token-redemption experience for `/activate`, `/reset-password`, and `/confirm-email`.

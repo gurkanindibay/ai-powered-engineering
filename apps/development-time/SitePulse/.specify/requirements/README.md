@@ -8,7 +8,7 @@ Each Epic represents a core business domain and contains atomic User Stories wit
 
 | Epic ID | Epic Title | Stories | Declared Status | Notes | Specification File |
 | :--- | :--- | :---: | :--- | :--- | :--- |
-| **EPIC-01** | Resident Dues Management & Financial Transparency | 6 | COMPLETED | 6 / 6 completed; 2 `@pending` scenarios in `STORY-01-04` (`SC-01-04-05`, `06`) | [EPIC-01-resident-dues-financial-management.md](EPIC-01-resident-dues-financial-management.md) |
+| **EPIC-01** | Resident Dues Management & Financial Transparency | 6 | IN PROGRESS | 5 / 6 completed; `STORY-01-04` has 2 `@pending` scenarios (`SC-01-04-05`, `06`) | [EPIC-01-resident-dues-financial-management.md](EPIC-01-resident-dues-financial-management.md) |
 | **EPIC-02** | Site Manager Financial Oversight & Community Operations | 5 | IN PROGRESS | 4 / 5 completed; `STORY-02-04` has `@SC-02-04-07` `@pending` & known UI gaps | [EPIC-02-site-manager-operations.md](EPIC-02-site-manager-operations.md) |
 | **EPIC-03** | SaaS Multi-Tenancy & Autonomous Site Onboarding | 8 | IN PROGRESS | 7 / 8 completed; `STORY-03-08` backend RLS implemented with 2 `@pending` scenarios | [EPIC-03-saas-multi-tenancy-onboarding.md](EPIC-03-saas-multi-tenancy-onboarding.md) |
 | **EPIC-04** | Digital Resident Self-Registration & Approval Queue | 7 | COMPLETED | 7 / 7 completed | [EPIC-04-invitation-approval-workflow.md](EPIC-04-invitation-approval-workflow.md) |
