@@ -1,13 +1,13 @@
 """EPIC-11 / STORY-11-12: a manager records an election with a handover overlap and sees its end date."""
 from __future__ import annotations
 
-import json
 from datetime import date, timedelta
 
 import pytest
 
 from pages import ManagerCockpit
 from support.flutter import by_id, text_of
+from support.journey_gui import sign_in_stepped_up
 
 OVERLAP_DAYS = 7
 
@@ -20,7 +20,7 @@ def _dotted(day: date) -> str:
 @pytest.mark.role_manager
 @pytest.mark.core
 @pytest.mark.area_auth
-def test_election_with_overlap_shows_the_end_date_of_the_handover(login_as, page, api, actors, stack):
+def test_election_with_overlap_shows_the_end_date_of_the_handover(page, api, actors, stack):
     manager = api.login(**actors["manager"])
     today = date.fromisoformat(stack.fixture_today)
     decision = api.call("POST", "/api/v1/assembly/decisions", manager.token, body={
@@ -29,12 +29,10 @@ def test_election_with_overlap_shows_the_end_date_of_the_handover(login_as, page
     successor = stack.sql(f"SELECT id FROM users WHERE email = '{actors['homeowner']['email']}';")
     outgoing = str(manager.user["id"])
 
-    login_as("manager")
+    # Recording an election is step-up gated: sign in with the password already re-entered.
+    sign_in_stepped_up(page, api, actors["manager"]["email"], actors["manager"]["password"])
     ManagerCockpit(page).wait()
     assert by_id(page, "handover_notice").count() == 0, "no handover notice before an election overlap exists"
-    # Recording an election is step-up gated; verify the browser's own session first.
-    token = json.loads(page.evaluate("() => window.localStorage.getItem('sitepulse.e2e_session')"))["access_token"]
-    api.call("POST", "/api/v1/auth/step-up", token, body={"password": actors["manager"]["password"]})
 
     by_id(page, "management_terms_open").click()
     by_id(page, "election_decision").wait_for(timeout=15_000)
