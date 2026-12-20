@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -151,14 +152,23 @@ class _SitePulseAppState extends State<SitePulseApp> with WidgetsBindingObserver
       valueListenable: widget.controller.themeNotifier,
       builder: (context, _, __) {
         if (_restoringSession) {
-          return MaterialApp(
-            title: 'SitePulse',
-            debugShowCheckedModeBanner: false,
-            theme: AppTheme.light(),
-            darkTheme: AppTheme.dark(),
-            themeMode: widget.controller.isDarkMode ? ThemeMode.dark : ThemeMode.light,
-            home: const Scaffold(
-              body: Center(child: CircularProgressIndicator()),
+          // No Navigator while the session is restored: a MaterialApp would report its own
+          // route to the browser and replace the deep link (an emailed activation or
+          // password-reset link) in the address bar before the router could read it.
+          return Theme(
+            data: widget.controller.isDarkMode ? AppTheme.dark() : AppTheme.light(),
+            child: Localizations(
+              locale: kAppLocale,
+              delegates: GlobalMaterialLocalizations.delegates,
+              child: MediaQuery.fromView(
+                view: View.of(context),
+                child: const Directionality(
+                  textDirection: ui.TextDirection.ltr,
+                  child: Material(
+                    child: Center(child: CircularProgressIndicator()),
+                  ),
+                ),
+              ),
             ),
           );
         }
