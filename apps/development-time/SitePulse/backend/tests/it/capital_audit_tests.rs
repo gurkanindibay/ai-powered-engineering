@@ -157,6 +157,11 @@ async fn the_audit_export_is_tenant_scoped_and_offers_json_and_csv() {
     assert!(content_type.starts_with("text/csv"));
     assert!(csv.starts_with("section,reference,description,amount,date,actor,status\n"));
     assert!(csv.contains("\nproject,"));
+    assert!(
+        csv.lines()
+            .any(|l| l.starts_with("project,") && l.ends_with(",ACTIVE")),
+        "status uses the as_str form, not Debug: {csv}"
+    );
     assert!(csv.contains("\ndisbursement,"));
 
     let (status, _, _) = call(&state, "GET", &format!("{path}?format=pdf"), &own, None).await;

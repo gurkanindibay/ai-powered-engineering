@@ -177,3 +177,98 @@ async fn project_and_disbursement_persist_the_authenticated_actor() {
     drop(state);
     db.drop_db().await;
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+// covers: SC-10-01-01
+async fn in_memory_actor_matches_the_database_for_a_non_site_actor() {
+    use sitepulse_backend::models::CreateCapitalProjectRequest;
+    use sitepulse_backend::services::capital_project_service::CapitalProjectService;
+
+    let db = crate::test_db::create("capital_actor_mem").await;
+    let client = db.owner.get().await.expect("test connection");
+    let row = client
+        .query_one(
+            "SELECT u.id AS user_id, u.site_id FROM users u WHERE u.site_id IS NOT NULL \
+             ORDER BY u.id LIMIT 1",
+            &[],
+        )
+        .await
+        .expect("seed user");
+    let (user, site): (i64, i64) = (row.get("user_id"), row.get("site_id"));
+    let outsider = (user + 1_000_000).to_string(); // no such user: the INSERT stores NULL
+    let state = AppState::with_pool(Some(db.pool.clone()));
+    state.reload_from_db().await.expect("reload");
+    let service = CapitalProjectService::new(state.clone());
+    let request: CreateCapitalProjectRequest = serde_json::from_value(serde_json::json!({
+        "site_id": site.to_string(), "title": "Outsider roof", "total_budget": "1000.00",
+        "target_start_date": "2026-01-01"
+    }))
+    .expect("request");
+    let project = service
+        .create_project_as(request, Some(&outsider))
+        .await
+        .expect("project");
+    let stored: Option<i64> = client
+        .query_one(
+            "SELECT created_by FROM capital_projects WHERE id = $1",
+            &[&project.id.parse::<i64>().unwrap()],
+        )
+        .await
+        .expect("stored project")
+        .get(0);
+    assert_eq!(stored, None);
+    assert_eq!(project.created_by, None, "memory must mirror the DB value");
+
+    let unit: i64 = client
+        .query_one(
+            "SELECT id FROM units WHERE site_id = $1 AND deleted_at IS NULL ORDER BY id LIMIT 1",
+            &[&site],
+        )
+        .await
+        .expect("seed unit")
+        .get(0);
+    let project_num: i64 = project.id.parse().unwrap();
+    client
+        .execute(
+            "INSERT INTO dues_liabilities
+                 (unit_id, period, debtor_type, expense_type, principal_amount, due_date,
+                  status, delay_penalty, paid_amount, paid_principal, capital_project_id,
+                  installment_number)
+             VALUES ($1, 'Outsider roof: Taksit 1/1', 'OWNER', 'CAPITAL_DUES', 100,
+                     '2000-01-15', 'PAID', 0, 100, 100, $2, 1)",
+            &[&unit, &project_num],
+        )
+        .await
+        .expect("paid due");
+    let disbursement = service
+        .record_disbursement_as(
+            &project.id,
+            &site.to_string(),
+            serde_json::from_value(serde_json::json!({
+                "milestone_name": "Advance", "amount": "50.00",
+                "recipient_name": "Contractor",
+                "recipient_iban": "TR120006200000000000000099"
+            }))
+            .expect("disbursement request"),
+            Some(&outsider),
+        )
+        .await
+        .expect("disbursement");
+    let authorized: Option<i64> = client
+        .query_one(
+            "SELECT authorized_by FROM capital_contractor_disbursements WHERE id = $1",
+            &[&disbursement.id.parse::<i64>().unwrap()],
+        )
+        .await
+        .expect("stored disbursement")
+        .get(0);
+    assert_eq!(authorized, None);
+    assert_eq!(
+        disbursement.authorized_by, None,
+        "memory must mirror the DB value"
+    );
+    drop(client);
+    drop(state);
+    db.drop_db().await;
+}
