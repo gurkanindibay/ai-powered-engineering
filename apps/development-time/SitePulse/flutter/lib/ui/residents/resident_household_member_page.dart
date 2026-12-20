@@ -183,7 +183,8 @@ void showResidentHouseholdMemberPage(BuildContext hostContext, DashboardControll
                 const SizedBox(height: 14),
                 Text('Yakınlık Derecesi / Rol', style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12)),
                 const SizedBox(height: 6),
-                DropdownButtonFormField<String>(
+                testId('household_relationship_field', DropdownButtonFormField<String>(
+                  key: const Key('household_relationship_field'),
                   value: selectedRelationship,
                   items: householdRelationshipItems(),
                   onChanged: (val) {
@@ -195,7 +196,7 @@ void showResidentHouseholdMemberPage(BuildContext hostContext, DashboardControll
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   ),
-                ),
+                )),
                 const SizedBox(height: 14),
                 testId('household_phone_field', TextFormField(
                   textInputAction: TextInputAction.next,

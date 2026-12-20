@@ -3,8 +3,7 @@ Feature: Self-service account activation, password recovery, and email-change co
   Invited and registered users redeem single-use SHA-256 token links via AccountLinkScreen
   to activate accounts, reset forgotten passwords, or confirm login email changes.
 
-  # Pending: Dedicated Gherkin test linkage for AccountLinkScreen activation, recovery, and email confirmation routes.
-  @SC-06-07-01 @pending
+  @SC-06-07-01 @layer:gui @linked @core
   Scenario: User activates account or resets password through AccountLinkScreen
     Given a user receives a single-use activation or password-reset token
     When the user visits /activate or /reset-password in AccountLinkScreen and submits a valid new password
