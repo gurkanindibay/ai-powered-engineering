@@ -10,6 +10,20 @@ pub async fn save_pending_registration(
     let mut client = pool.get().await?;
     let site_id_num = require_id("entity", &req.site_id).map_err(RepositoryError::InvalidInput)?;
     let tx = super::tenant_guard::begin_tenant_tx(&mut client, site_id_num).await?;
+    insert_pending_registration(&tx, req, site_id_num).await?;
+    tx.commit().await?;
+    info!(
+        "Saved pending registration {} to PostgreSQL",
+        req.request_id
+    );
+    Ok(())
+}
+
+async fn insert_pending_registration(
+    tx: &tokio_postgres::Transaction<'_>,
+    req: &PendingRegistrationResponse,
+    site_id_num: i64,
+) -> Result<(), RepositoryError> {
     tx
         .execute(
             r#"
@@ -36,12 +50,28 @@ pub async fn save_pending_registration(
             ],
         )
         .await?;
-    tx.commit().await?;
-    info!(
-        "Saved pending registration {} ({}) to PostgreSQL",
-        req.request_id, req.email
-    );
     Ok(())
+}
+
+/// Validates and counts an invitation in the same transaction as its submission.
+pub async fn save_invited_registration(
+    pool: &Pool,
+    req: &PendingRegistrationResponse,
+    token_digest: &str,
+) -> Result<bool, RepositoryError> {
+    let site_id = require_id("site", &req.site_id).map_err(RepositoryError::InvalidInput)?;
+    let mut client = pool.get().await?;
+    let tx = super::tenant_guard::begin_tenant_tx(&mut client, site_id).await?;
+    let updated = tx.execute(
+        "UPDATE invitation_tokens SET use_count = use_count + 1, last_used_at = $3 WHERE token = $1 AND token_type = 'SITE' AND site_id = $2 AND revoked_at IS NULL AND expires_at > $3",
+        &[&token_digest, &site_id, &crate::e2e_clock::now_utc()],
+    ).await?;
+    if updated != 1 {
+        return Ok(false);
+    }
+    insert_pending_registration(&tx, req, site_id).await?;
+    tx.commit().await?;
+    Ok(true)
 }
 
 pub async fn update_pending_registration_status(
@@ -98,11 +128,18 @@ pub async fn save_site_invitation_token(
     Ok(())
 }
 
+/// Stored state of a site invitation token looked up by digest.
+#[derive(Debug, Clone, Copy)]
+pub struct SiteInvitationRecord {
+    pub expires_at: chrono::DateTime<chrono::Utc>,
+    pub revoked_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
 pub async fn find_site_invitation_token(
     pool: Option<&Pool>,
     token_digest: &str,
     site_id: &str,
-) -> Result<Option<Option<chrono::DateTime<chrono::Utc>>>, RepositoryError> {
+) -> Result<Option<Option<SiteInvitationRecord>>, RepositoryError> {
     let Some(pool) = pool else {
         return Ok(None);
     };
@@ -111,11 +148,36 @@ pub async fn find_site_invitation_token(
     let client = super::tenant_guard::begin_tenant_read(&mut conn, site_id_num).await?;
     let row = client
         .query_opt(
-            "SELECT expires_at FROM invitation_tokens WHERE token = $1 AND token_type = 'SITE' AND site_id = $2",
+            "SELECT expires_at, revoked_at FROM invitation_tokens WHERE token = $1 AND token_type = 'SITE' AND site_id = $2",
             &[&token_digest, &site_id_num],
         )
         .await?;
-    Ok(Some(row.map(|r| r.get(0))))
+    Ok(Some(row.map(|r| SiteInvitationRecord {
+        expires_at: r.get(0),
+        revoked_at: r.get(1),
+    })))
+}
+
+/// Revokes every active site link of the tenant; returns how many were revoked.
+pub async fn revoke_site_invitation_tokens(
+    pool: Option<&Pool>,
+    site_id: &str,
+) -> Result<u64, RepositoryError> {
+    let Some(pool) = pool else {
+        return Ok(0);
+    };
+    let site_id_num = require_id("site", site_id).map_err(RepositoryError::InvalidInput)?;
+    let mut client = pool.get().await?;
+    let tx = super::tenant_guard::begin_tenant_tx(&mut client, site_id_num).await?;
+    let revoked = tx
+        .execute(
+            "UPDATE invitation_tokens SET revoked_at = $2 WHERE site_id = $1 AND token_type = 'SITE' AND revoked_at IS NULL",
+            &[&site_id_num, &crate::e2e_clock::now_utc()],
+        )
+        .await?;
+    tx.commit().await?;
+    info!("Revoked {} site invitation link(s)", revoked);
+    Ok(revoked)
 }
 
 pub enum RegistrationDbError {
