@@ -15,6 +15,7 @@ class BillingPeriodCloseController extends ChangeNotifier {
     : _repository = repository;
 
   PaymentsPhase3Repository? _repository;
+  PaymentsPhase3Repository get repository => _repo;
   PaymentsPhase3Repository get _repo =>
       _repository ??= RepositoryRegistry.paymentsPhase3();
   BillingPeriodClosePolicy? _policy;

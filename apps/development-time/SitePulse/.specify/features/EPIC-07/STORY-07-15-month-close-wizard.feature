@@ -37,3 +37,15 @@ Feature: Month close wizard
     Given the close request fails
     When the manager confirms
     Then the result step says the month was not closed
+
+  @SC-07-15-07 @layer:flutter @linked @core @role_manager
+  Scenario: UX-4 Each check is worded by its result and without internal codes
+    Given the month passes every close check
+    When the manager opens the passed checks in the wizard
+    Then each one says what is in order, never the failure text or a check code
+
+  @SC-07-15-08 @layer:flutter @linked @core @role_manager
+  Scenario: UX-4 A closed month offers its closing pack as the next step
+    Given the manager has just closed a month
+    When the result step is shown
+    Then the manager can download that month's closing pack

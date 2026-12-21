@@ -112,18 +112,19 @@ Future<void> _openWizard(WidgetTester tester, _Repository repository) async {
 
 void main() {
   // covers: SC-07-23-12
-  testWidgets('SM-4 a simple-mode wizard lists only failing and warning checks', (
-    tester,
-  ) async {
-    await _openWizard(tester, _Repository(taskDue: true));
+  testWidgets(
+    'SM-4 a simple-mode wizard lists only failing and warning checks',
+    (tester) async {
+      await _openWizard(tester, _Repository(taskDue: true));
 
-    expect(find.textContaining('C9 ·'), findsOneWidget);
-    expect(find.textContaining('C6 ·'), findsNothing);
-    expect(find.text('2 kontrol geçti.'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('period_close_passed_p1')));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('C6 ·'), findsNothing);
-  });
+      expect(find.text('Açık itiraz var.'), findsOneWidget);
+      expect(find.text('Bu ayın ödemeleri dağıtıldı.'), findsNothing);
+      expect(find.text('2 kontrol geçti.'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('period_close_passed_p1')));
+      await tester.pumpAndSettle();
+      expect(find.text('Bu ayın ödemeleri dağıtıldı.'), findsNothing);
+    },
+  );
 
   // covers: SC-07-23-13
   testWidgets('SM-4 a standard-mode wizard opens its passed checks', (
@@ -131,11 +132,11 @@ void main() {
   ) async {
     await _openWizard(tester, _Repository(simple: false));
 
-    expect(find.textContaining('C9 ·'), findsOneWidget);
-    expect(find.textContaining('C6 ·'), findsNothing);
+    expect(find.text('Açık itiraz var.'), findsOneWidget);
+    expect(find.text('Bu ayın ödemeleri dağıtıldı.'), findsNothing);
     await tester.tap(find.byKey(const Key('period_close_passed_p1')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('C6 ·'), findsOneWidget);
+    expect(find.text('Bu ayın ödemeleri dağıtıldı.'), findsOneWidget);
   });
 
   // covers: SC-07-23-14

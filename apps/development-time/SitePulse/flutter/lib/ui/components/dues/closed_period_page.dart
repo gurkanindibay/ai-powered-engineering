@@ -1,7 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:sitepulse/platform_env.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
@@ -19,6 +18,7 @@ import '../../features/dues_governance/view_models/accrual_corrections_view_mode
 import '../../features/dues_governance/views/bulk_tariff_correction_page.dart';
 import '../../features/dues_governance/views/request_accrual_correction_page.dart';
 import '../app_fullscreen_page.dart';
+import 'closing_pack_download.dart';
 import 'correction_guidance_sheet.dart';
 
 class ClosedPeriodController extends ChangeNotifier {
@@ -210,7 +210,13 @@ class _ClosedPeriodPageState extends State<ClosedPeriodPage> {
       testId(
         'closing_pack_download_v${current.version}',
         TextButton.icon(
-          onPressed: () => _downloadClosingPack(current.version),
+          onPressed: () => downloadClosingPack(
+            context,
+            repository: widget.repository,
+            periodId: widget.period.id,
+            periodName: widget.period.periodName,
+            version: current.version,
+          ),
           icon: const Icon(Icons.picture_as_pdf_outlined),
           label: Text('Kapanış paketi v${current.version} (PDF)'),
         ),
@@ -218,37 +224,6 @@ class _ClosedPeriodPageState extends State<ClosedPeriodPage> {
       const SizedBox(height: 12),
     ],
   );
-
-  Future<void> _downloadClosingPack(int version) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final filename = 'kapanis-paketi-${widget.period.periodName}-v$version.pdf';
-    try {
-      final bytes = await widget.repository.closingPackPdf(
-        widget.period.id,
-        version,
-      );
-      final saved = downloadBytes(filename, bytes, 'application/pdf');
-      SpToast.showOn(
-        messenger,
-        saved
-            ? '$filename indirildi.'
-            : 'PDF indirme bu platformda desteklenmiyor.',
-        saved ? ToastKind.success : ToastKind.warning,
-      );
-    } catch (error, stackTrace) {
-      AppLogger.warn(
-        'Closing pack download failed',
-        tag: 'DuesPeriods',
-        error: error,
-        stackTrace: stackTrace,
-      );
-      SpToast.showOn(
-        messenger,
-        'Kapanış paketi indirilemedi. Tekrar deneyin.',
-        ToastKind.error,
-      );
-    }
-  }
 
   Future<void> _openCorrectionGuidance(BuildContext context) async {
     final live = controller.collection;

@@ -1,5 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:sitepulse_domain/domain/models/period_snapshot.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/components/dues/billing_period_close_controller.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
@@ -25,6 +26,16 @@ class _PeriodsController extends DashboardController {
       _summary;
 }
 
+PeriodSnapshot _snapshot(int version) => PeriodSnapshot(
+  version: version,
+  closedAt: DateTime(2026, 11, 1),
+  closedBy: 'manager',
+  accrued: Decimal.zero,
+  collected: Decimal.zero,
+  outstanding: Decimal.zero,
+  corrections: Decimal.zero,
+);
+
 class _CloseRepository implements PaymentsPhase3Repository {
   _CloseRepository(this.evaluation, [this.evaluations]);
 
@@ -35,6 +46,19 @@ class _CloseRepository implements PaymentsPhase3Repository {
   String? receivedChangeNote;
   Object? closeThroughError;
   Object? closeError;
+  final List<(String, int)> downloadedPacks = [];
+
+  @override
+  Future<List<PeriodSnapshot>> billingPeriodSnapshots(String periodId) async =>
+      [
+        for (final version in [1, 2]) _snapshot(version),
+      ];
+
+  @override
+  Future<List<int>> closingPackPdf(String periodId, int version) async {
+    downloadedPacks.add((periodId, version));
+    return const [];
+  }
 
   @override
   Future<BillingPeriodClosePolicy> billingPeriodClosePolicy() async =>
@@ -144,7 +168,7 @@ Future<void> _tapKey(WidgetTester tester, String key) async {
 }
 
 bool _enabled(WidgetTester tester, String key) =>
-    tester.widget<ElevatedButton>(find.byKey(Key(key))).onPressed != null;
+    tester.widget<FilledButton>(find.byKey(Key(key))).onPressed != null;
 
 void main() {
   test('close through distinguishes conflicts from other failures', () async {
@@ -165,7 +189,7 @@ void main() {
     controller.dispose();
   });
 
-  // covers: SC-07-12-10
+  // covers: SC-07-12-10, SC-07-15-08
   testWidgets('when the close dialog opens then it shows the period figures '
       'and the carry-forward notice', (tester) async {
     final controller = _controller(
@@ -193,12 +217,18 @@ void main() {
     await _tapKey(tester, 'period_close_confirm_p1');
     expect(repository.closed, ['p1']);
     expect(find.text('Ekim 2026 dönemi kapatıldı.'), findsOneWidget);
+    expect(
+      find.text('Sonraki adım: kapanış paketini indirin.'),
+      findsOneWidget,
+    );
+    await _tapKey(tester, 'period_close_pack_p1');
+    expect(repository.downloadedPacks, [('p1', 2)]);
 
     await _tapKey(tester, 'period_close_done_p1');
     expect(find.byKey(const Key('period_close_result_p1')), findsNothing);
   });
 
-  // covers: SC-07-12-10
+  // covers: SC-07-12-10, SC-07-15-07
   testWidgets('when the summary cannot load then the checks still show and '
       'cancel closes nothing', (tester) async {
     final controller = _controller();
@@ -206,7 +236,11 @@ void main() {
 
     expect(find.text('Dönem özeti şu an yüklenemedi.'), findsOneWidget);
     await _tapKey(tester, 'period_close_passed_p1');
-    expect(find.textContaining('C10 ·'), findsOneWidget);
+    expect(find.text('Deneme mizanı dengede.'), findsOneWidget);
+    expect(find.text('Onay bekleyen gider yok.'), findsOneWidget);
+    expect(find.text('Deneme mizanı dengede değil.'), findsNothing);
+    expect(find.text('Onay bekleyen gider var.'), findsNothing);
+    expect(find.textContaining(RegExp(r'C\d+ ·')), findsNothing);
 
     await tester.tap(find.text('Vazgeç'));
     await tester.pumpAndSettle();
@@ -246,7 +280,10 @@ void main() {
       'Reviewed with resident',
     );
     await _tapKey(tester, 'period_close_next_p1');
-    expect(find.text('C9 · Reviewed with resident'), findsOneWidget);
+    expect(
+      find.text('Açık itiraz var. Gerekçe: Reviewed with resident'),
+      findsOneWidget,
+    );
 
     // Going back keeps what was written.
     await _tapKey(tester, 'period_close_back_p1');
@@ -403,7 +440,7 @@ void main() {
     );
     await _openCloseDialog(tester, controller);
 
-    expect(find.textContaining('C6 ·'), findsOneWidget);
+    expect(find.text('Bu ayın ödemeleri dağıtılmalı.'), findsOneWidget);
     expect(_enabled(tester, 'period_close_next_p1'), isFalse);
   });
 
@@ -422,6 +459,7 @@ void main() {
       findsOneWidget,
     );
     expect(repository.closed, isEmpty);
+    expect(find.byKey(const Key('period_close_pack_p1')), findsNothing);
   });
 
   // covers: SC-07-12-78

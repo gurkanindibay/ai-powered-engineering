@@ -161,7 +161,7 @@ void main() {
     expect(find.text('Kontrolleri gör'), findsOneWidget);
     await tester.tap(find.byKey(const Key('cockpit_close_month')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('C6 ·'), findsOneWidget);
+    expect(find.text('Bu ayın ödemeleri dağıtılmalı.'), findsOneWidget);
   });
 
   // covers: SC-07-21-07
