@@ -50,6 +50,7 @@ Executable scenarios: [`STORY-11-01-allocation-keys-and-transition.feature`](../
 Executable scenarios: [`STORY-11-02-kvkk-privacy-and-retention.feature`](../features/EPIC-11/STORY-11-02-kvkk-privacy-and-retention.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
 
 ### STORY-11-03: KMK 22 tenant claim cap and rent certificate
+- **Status:** `IN PROGRESS` (`@SC-11-03-04` is `@pending`)
 - **As a:** manager  
 - **I want to:** to see how much of an owner's debt I may claim from the tenant, capped at the unpaid rent  
 - **So that:** collection letters respect KMK 22 (F-04)
@@ -92,6 +93,7 @@ Executable scenarios: [`STORY-11-07-finance-desk.feature`](../features/EPIC-11/S
 Executable scenarios: [`STORY-11-08-collection-cases.feature`](../features/EPIC-11/STORY-11-08-collection-cases.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
 
 ### STORY-11-09: Payer hints and daily bank reconciliation
+- **Status:** `IN PROGRESS` (`@SC-11-09-04` is `@pending`)
 - **As a:** manager  
 - **I want to:** payer hints (TCKN, phone, block/unit) and a daily bank reconciliation  
 - **So that:** transfers outside the virtual IBAN are matched (F-10)
@@ -107,6 +109,7 @@ Executable scenarios: [`STORY-11-09-payer-hints-and-reconciliation.feature`](../
 Executable scenarios: [`STORY-11-10-payment-plans-and-waivers.feature`](../features/EPIC-11/STORY-11-10-payment-plans-and-waivers.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
 
 ### STORY-11-11: Heating costs split by meter readings and area
+- **Status:** `IN PROGRESS` (`@SC-11-11-03` is `@pending`)
 - **As a:** manager  
 - **I want to:** heating costs split by meter readings and area  
 - **So that:** central-heating sites bill fairly (F-13)
@@ -114,7 +117,7 @@ Executable scenarios: [`STORY-11-10-payment-plans-and-waivers.feature`](../featu
 Executable scenarios: [`STORY-11-11-heating-cost-split.feature`](../features/EPIC-11/STORY-11-11-heating-cost-split.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
 
 ### STORY-11-12: Meetings, quorum, votes and decisions book
-- **Status:** `IN PROGRESS` (Backend + partial Flutter UI; `@SC-11-12-23` is `@pending`)
+- **Status:** `IN PROGRESS` (Backend + partial Flutter UI; `@SC-11-12-26` is `@pending`)
 - **As a:** manager  
 - **I want to:** meetings, quorum, votes and a numbered decisions book  
 - **So that:** decisions approve budgets with evidence (F-14)
@@ -123,6 +126,7 @@ Executable scenarios: [`STORY-11-11-heating-cost-split.feature`](../features/EPI
 Executable scenarios: [`STORY-11-12-assembly-decisions-book.feature`](../features/EPIC-11/STORY-11-12-assembly-decisions-book.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
 
 ### STORY-11-13: Portfolio summary and fee invoices
+- **Status:** `IN PROGRESS` (`@SC-11-13-03` is `@pending`)
 - **As a:** management company  
 - **I want to:** a portfolio summary and monthly e-Arşiv / e-Fatura fee invoices  
 - **So that:** I run many sites from one console (F-15)

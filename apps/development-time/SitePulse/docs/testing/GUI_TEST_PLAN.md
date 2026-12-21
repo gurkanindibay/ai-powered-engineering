@@ -231,7 +231,7 @@ Each journey is one test that follows a single user from the first sign-in with 
 
 ### Excluded (no GUI surface)
 EPIC-05 (05-01 … 05-06): schema, concurrency, REST, harness and RTM. Covered by `run_tests.py` gates, `schema_integrity_check.py`, `api_system_check.py` and `harness/tests`.
-| — | 13-03 | — | — | — | **Excluded:** The automated scenarios of story 13-03 are backend journeys; its two GUI scenarios (SC-13-03-03, SC-13-03-19) stay `@pending` in the feature file until they are automated. | | |
+| — | 13-03 | — | — | — | **Partial:** Occupancy journeys include browser coverage for `SC-13-03-03` and Flutter coverage for `SC-13-03-19`; both scenarios are `@linked`. | | |
 | — | 13-01 | — | — | — | **Partial:** Starting state reference fixtures F0 to F3 are covered by journey tests and `run_tests.py` gates; their screens are GUI-13-05 … GUI-13-10. | | |
 | — | 13-02, 13-04, 13-07 | — | — | — | **Excluded:** Backend-only journey contract for accruals, payments and teardown, covered by test_journey_accruals_payments.py and test_journey_fixtures.py; the resident/manager confirmed-payment views by `test_journey_payment_confirmation.py` (`SC-13-04-13`, issue #458). | | |
 | — | 13-07 | — | — | — | **Excluded:** Backend-only journey fixture, invariant and teardown contract, covered by journey tests and `run_tests.py` gates. | | |
@@ -239,8 +239,8 @@ EPIC-05 (05-01 … 05-06): schema, concurrency, REST, harness and RTM. Covered b
 | — | 13-14 | — | — | — | **Excluded:** Backend-only liability journey (title, vacancy and move-in changes), covered by `e2e/tests/test_journey_liability_changes.py`. | | |
 | — | 13-25 | — | — | — | **Excluded:** Reconciliation of debt and cash by site is verified at the harness/backend layer (`e2e/tests/test_journey_reconciliation.py`; `SC-13-25-06` and `SC-13-25-07` are `@layer:backend @linked`, no GUI scenario in scope). | | |
 | — | 13-13 | — | — | — | **Excluded:** Multi-site journey onboarding is covered by `e2e/tests/test_journey_onboarding_88_units.py` (issue #247), four-period accruals/payments by `e2e/tests/test_journey_accruals_payments.py` (issue #248), and the manager statement, payer and cash views by GUI-13-04 (`SC-13-13-05`, issue #462). | | |
-| — | 13-10 | — | — | — | **Partial:** Backend isolation automated; GUI isolation scenario (SC-13-10-08) is pending separate GUI issue. | | |
-| — | 13-08 | — | — | — | **Partial:** Manager session states (13-08) are specified in .specify/features/EPIC-13; first sign-in/password change is automated (`SC-13-08-01`), transient-failure and cross-session isolation scenarios remain pending. The lifecycle chain (13-06) is GUI-13-17. | | |
+| — | 13-10 | — | — | — | **Partial:** Backend isolation and browser scenario `SC-13-10-08` are automated; the scenario is `@linked`. | | |
+| — | 13-08 | — | — | — | **Partial:** Manager session scenarios `SC-13-08-01` through `SC-13-08-07` are `@linked`; only `SC-13-08-08` remains `@pending`. The lifecycle chain (13-06) is GUI-13-17. | | |
 | GUI-13-04 | 13-26 | Manager | P0 | zero-site to April final | Onboard two sites, create 88 units through manager commands, run four periods, then inspect both managers' unit statements, unit counts and site cash (`SC-13-26-02`, `SC-13-13-05`). | Site A and Site B journey builders; unit workspace, account statement and payment stream | ✅ |
 | GUI-13-05 | 13-01 | Manager | P1 | F0 | Open dashboard, collection, cash, units and people pages of an empty site → zero dashboard, empty-state message on every page (`SC-13-01-01`) | `cockpit_*`, `segment_tab_*`, `people_search_input` | ✅ |
 | GUI-13-06 | 13-01 | Manager | P1 | F1 | Open units and people pages of a site with units but no people → 7 unassigned units, no owners or residents (`SC-13-01-04`) | `add_resident_btn`, `people_search_input` | ✅ |
