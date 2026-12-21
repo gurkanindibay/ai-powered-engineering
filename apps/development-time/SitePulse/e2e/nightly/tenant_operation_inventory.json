@@ -2138,6 +2138,16 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/api/v1/payments/record-manual/preview",
+      "applicability": "tenant_reference",
+      "reason": "RecordManualPaymentRequest supplies a unit and can supply a site ID.",
+      "evidence": "backend/src/app.rs: handlers::preview_manual_payment (Require(PaymentRecordManual))",
+      "runtime_tests": [
+        "e2e/tests/test_journey_tenant_isolation.py::test_manager_cannot_mutate_another_site_records"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/v1/payments/reassignments",
       "applicability": "implicit_tenant_scope",

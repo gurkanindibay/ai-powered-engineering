@@ -58,11 +58,7 @@ impl PaymentTrackingService {
         Ok(receipt)
     }
 
-    async fn find_receipt(
-        &self,
-        site_id: &str,
-        identifier: &str,
-    ) -> PaymentResult<PaymentReceipt> {
+    async fn find_receipt(&self, site_id: &str, identifier: &str) -> PaymentResult<PaymentReceipt> {
         let inner = self.state.inner.read().await;
 
         let num_id = identifier.parse::<i64>().ok();

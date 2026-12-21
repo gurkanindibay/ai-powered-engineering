@@ -789,6 +789,7 @@ use payment_input::{prepare_manual_payment, PreparedManualPayment};
 mod payment_designation;
 mod payment_lifecycle;
 mod payment_period;
+mod payment_preview;
 mod payment_queries;
 mod payment_reassignment;
 mod payment_recording;

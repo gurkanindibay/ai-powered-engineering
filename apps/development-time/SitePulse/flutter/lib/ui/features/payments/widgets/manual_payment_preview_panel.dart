@@ -11,6 +11,8 @@ import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import '../../../../domain/logging/app_logger.dart';
 import '../../../../testing/test_id.dart';
 
+// period-refusal: shown by payment_tracking_actions.dart
+
 /// Shows the unit's open months and where the entered amount would go, as the
 /// server would allocate it. Reloads when [signature] changes.
 class ManualPaymentPreviewPanel extends StatefulWidget {
