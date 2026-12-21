@@ -25,6 +25,10 @@ class RosterModelResolutionTests(unittest.TestCase):
             with self.subTest(model=model):
                 self.assertEqual(agent_names.require_family(roster, model)["model"], family)
 
+    def test_gemini_helium_resolves_to_its_family(self):
+        roster = agent_names.load_roster()
+        self.assertEqual(agent_names.require_family(roster, "gemini-helium")["model"], "Gemini Helium")
+
 
 class FakeGh:
     """In-memory GitHub for one issue: labels plus the server's labeled-event log."""

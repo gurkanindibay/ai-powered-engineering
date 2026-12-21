@@ -8,7 +8,7 @@ SC-04-07-02 checks that an invalid relationship leaves the invitation usable and
 
 Harness stack tests cover fetching the current master revision for service restarts and rejecting modified runtime checkouts.
 Console dispatcher tests isolate runtime checkout preparation so supervisor behavior is tested without a network or remote repository.
-Agent roster tests verify that GPT-6 model patterns resolve to their intended families without shadowing one another.
+Agent roster tests verify that GPT-6 model patterns resolve to their intended families without shadowing one another, and that `gemini-helium` resolves to the Gemini Helium family.
 
 Phase 3 finance widget tests cover exact tenant rent amounts, bank feed selection, fractional heating readings, assembly local date and time validation and votes scoped to an attendee and agenda item, and fee invoice requests scoped to a company and month. The corresponding browser journeys remain pending.
 
