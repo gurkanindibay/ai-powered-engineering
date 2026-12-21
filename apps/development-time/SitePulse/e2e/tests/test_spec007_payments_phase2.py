@@ -112,9 +112,9 @@ def test_interim_operating_budget_becomes_the_legal_basis_of_accrued_dues(login_
     assert status == "INTERIM"
 
     manager = api.login(**actors["manager"])
-    # The UI creates the budget for the current year; keep the due date within it.
-    due = stack.sql(f"SELECT LEAST(DATE '{stack.fixture_today}' + 10, "
-                    f"(date_trunc('year', DATE '{stack.fixture_today}') + INTERVAL '1 year - 1 day')::date)::text;")
+    # Use the saved budget period even if the browser and fixture clocks cross midnight.
+    due = stack.sql(f"SELECT GREATEST(period_start, LEAST(DATE '{stack.fixture_today}' + 10, period_end))::text "
+                    f"FROM operating_budgets WHERE id = {int(budget_id)};")
     period_key = due[:7]  # a canonical month (STORY-07-08)
     api.accrue_period(manager, period_key, None, due)
     row = stack.sql("SELECT count(*) || '|' || count(*) FILTER (WHERE operating_budget_id = "
