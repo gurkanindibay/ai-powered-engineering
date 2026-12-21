@@ -71,8 +71,8 @@ async fn let_unit() -> AppState {
     state
 }
 
-/// The credit rows the dashboard serves to `user`.
-async fn paid_rows(state: &AppState, user: &str, role: Role) -> Vec<serde_json::Value> {
+/// The dashboard served to `user`.
+async fn dashboard(state: &AppState, user: &str, role: Role) -> serde_json::Value {
     let token =
         sitepulse_backend::auth::issue_token(user, "u@test.example", role, "site-1", Some(UNIT))
             .unwrap();
@@ -95,8 +95,12 @@ async fn paid_rows(state: &AppState, user: &str, role: Role) -> Vec<serde_json::
     let body = axum::body::to_bytes(res.into_body(), usize::MAX)
         .await
         .unwrap();
-    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    json["transactions"]
+    serde_json::from_slice(&body).unwrap()
+}
+
+/// The credit rows the dashboard serves to `user`.
+async fn paid_rows(state: &AppState, user: &str, role: Role) -> Vec<serde_json::Value> {
+    dashboard(state, user, role).await["transactions"]
         .as_array()
         .unwrap()
         .iter()
@@ -423,4 +427,163 @@ async fn when_an_offset_is_newer_than_a_receipt_then_it_is_listed_first() {
 
     let rows = paid_rows(&state, TENANT, Role::HomeResident).await;
     assert_eq!(receipt_numbers(&rows), vec!["-".to_string(), number]);
+}
+
+/// What the dashboard says is owed: due ids, debit row ids, total and advance.
+fn debt_view(view: &serde_json::Value) -> (Vec<String>, Vec<String>, Decimal, Decimal) {
+    let ids = |rows: &serde_json::Value, debit_only: bool| -> Vec<String> {
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| !debit_only || r["is_credit"] == false)
+            .map(|r| r["id"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let money = |key: &str| d(view[key].as_str().unwrap());
+    (
+        ids(&view["dues"], false),
+        ids(&view["transactions"], true),
+        money("total_debt"),
+        money("advance_payment"),
+    )
+}
+
+/// The let unit with a different advance held for the owner and the tenant,
+/// and an overdue owner charge.
+async fn let_unit_with_advances() -> AppState {
+    let state = let_unit().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.advance_balances.insert(
+            UNIT.to_string(),
+            UnitAdvance {
+                owner: d("70.00"),
+                tenant: d("30.00"),
+            },
+        );
+        let owner_due = inner.dues.iter_mut().find(|x| x.id == "own-1448").unwrap();
+        owner_due.status = DebtStatus::Overdue;
+        owner_due.due_date = crate::support::site_today() - chrono::Duration::days(90);
+    }
+    state
+}
+
+// covers: SC-13-10-10
+#[tokio::test]
+async fn when_a_tenant_reads_the_dashboard_then_no_owner_figure_is_shown() {
+    let state = let_unit_with_advances().await;
+
+    let view = dashboard(&state, TENANT, Role::HomeResident).await;
+
+    let (dues, debits, total, advance) = debt_view(&view);
+    assert_eq!(dues, ["ten-1448"]);
+    assert_eq!(debits, ["ten-1448"]);
+    assert_eq!(total, d("1000.00"));
+    assert_eq!(advance, d("30.00"));
+    assert_eq!(view["is_overdue"], false);
+}
+
+// covers: SC-13-10-10
+#[tokio::test]
+async fn when_an_owner_reads_the_dashboard_then_no_tenant_figure_is_shown() {
+    let state = let_unit_with_advances().await;
+
+    let view = dashboard(&state, OWNER, Role::HomeOwner).await;
+
+    let (dues, debits, total, advance) = debt_view(&view);
+    assert_eq!(dues, ["own-1448"]);
+    assert!(
+        debits.iter().all(|id| id.starts_with("own-1448")),
+        "{debits:?}"
+    );
+    assert!(
+        total > d("1000.00"),
+        "own charge with its late fee: {total}"
+    );
+    assert_eq!(advance, d("70.00"));
+    assert_eq!(view["is_overdue"], true);
+}
+
+// covers: SC-13-10-10
+#[tokio::test]
+async fn when_a_household_member_reads_the_dashboard_then_the_tenants_figures_are_shown() {
+    let state = let_unit_with_advances().await;
+
+    let view = dashboard(&state, "usr-household-1463", Role::HomeResident).await;
+
+    let (dues, _, total, advance) = debt_view(&view);
+    assert_eq!(dues, ["ten-1448"]);
+    assert_eq!(total, d("1000.00"));
+    assert_eq!(advance, d("30.00"));
+}
+
+// covers: SC-13-10-10
+#[tokio::test]
+async fn when_staff_read_the_dashboard_then_the_whole_unit_is_shown() {
+    let state = let_unit_with_advances().await;
+
+    let view = dashboard(&state, "usr-site-manager-1", Role::SiteManager).await;
+
+    let (dues, _, total, advance) = debt_view(&view);
+    assert_eq!(dues, ["own-1448", "ten-1448"]);
+    assert!(total > d("2000.00"), "{total}");
+    assert_eq!(advance, d("100.00"));
+}
+
+// covers: SC-13-10-11
+#[tokio::test]
+async fn when_an_owner_is_jointly_liable_then_the_tenant_charge_stays_out_of_their_totals() {
+    let state = let_unit().await;
+    state.inner.write().await.joint_liability_owners.insert(
+        "ten-1448".to_string(),
+        vec![JointLiabilityOwner {
+            person_id: OWNER_PERSON,
+            tenant_person_id: Some(TENANT_PERSON),
+            start_date: crate::support::site_today(),
+            end_date: None,
+        }],
+    );
+
+    let view = dashboard(&state, OWNER, Role::HomeOwner).await;
+
+    let (dues, _, total, _) = debt_view(&view);
+    assert_eq!(dues, ["own-1448"]);
+    assert_eq!(total, d("1000.00"));
+}
+
+// covers: SC-13-10-10
+#[tokio::test]
+async fn when_a_tenant_reads_the_dashboard_then_the_owners_capital_balance_is_hidden() {
+    let state = let_unit().await;
+    {
+        let mut inner = state.inner.write().await;
+        let project: CapitalProject = serde_json::from_value(serde_json::json!({
+            "id": "cproj-1463",
+            "site_id": "site-1",
+            "title": "Roof",
+            "category": CapitalProjectCategory::Elevator,
+            "total_budget": "12000.00",
+            "allocation_basis": AllocationBasis::ByLandShare,
+            "target_start_date": crate::support::site_today(),
+            "status": CapitalProjectStatus::Active,
+            "collected_amount": "0.00",
+            "disbursed_amount": "0.00",
+            "remaining_fund_balance": "0.00",
+            "total_units_count": 1,
+            "installments_count": 1,
+        }))
+        .expect("project");
+        inner.capital_projects = vec![project];
+        let owner_due = inner.dues.iter_mut().find(|x| x.id == "own-1448").unwrap();
+        owner_due.expense_type = ExpenseType::CapitalDues;
+        owner_due.period = "Roof: Taksit 1".to_string();
+    }
+
+    let staff = dashboard(&state, "usr-site-manager-1", Role::SiteManager).await;
+    assert_eq!(staff["capital_dues"].as_array().unwrap().len(), 1);
+
+    // A tenant signed in under the owner role still holds the unit as tenant.
+    let view = dashboard(&state, TENANT, Role::HomeOwner).await;
+
+    assert_eq!(view["capital_dues"].as_array().unwrap().len(), 0);
 }

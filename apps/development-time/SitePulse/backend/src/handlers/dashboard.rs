@@ -1,9 +1,10 @@
 //! Resident dashboard and site manager overview (read-only views).
 
 use super::*;
+use crate::services::dues_ledger::DEBTOR_TENANT;
 use crate::services::dues_periods::{older_debt_by_unit, period_sort_key};
 use crate::services::ledger_application::is_advance_offset;
-use crate::services::resident_statement;
+use crate::services::resident_statement::{self, DebtScope};
 
 fn site_ids_match(left: &str, right: &str) -> bool {
     left == right
@@ -343,11 +344,24 @@ pub async fn get_resident_dashboard(
     let inner = state.inner.read().await;
 
     let today = crate::services::finance_common::site_today(&inner, &unit.site_id);
-    let evaluated_dues: Vec<DuesLiability> = inner
+    // Every figure below is limited to what this caller may see on the unit.
+    let viewer_person_id = inner
+        .users
+        .iter()
+        .find(|user| crate::auth::same_id(&user.id, &ctx.claims.sub))
+        .and_then(|user| user.person_id);
+    let viewer =
+        resident_statement::caller_debtor_role(&inner, &ctx.claims, &unit, viewer_person_id);
+    let scope = DebtScope::for_viewer(&inner, &unit, viewer, viewer_person_id, today);
+    let unit_dues: Vec<&DuesLiability> = inner
         .dues
         .iter()
-        .filter(|d| d.unit_id == unit_id && d.status.is_collectable())
-        .map(|d| calc_service.calculate_delay_penalty(d.clone(), today))
+        .filter(|d| d.unit_id == unit_id && scope.as_ref().is_none_or(|s| s.includes(d)))
+        .collect();
+    let evaluated_dues: Vec<DuesLiability> = unit_dues
+        .iter()
+        .filter(|d| d.status.is_collectable())
+        .map(|d| calc_service.calculate_delay_penalty((*d).clone(), today))
         .collect();
 
     let total_debt: Decimal = evaluated_dues.iter().map(|d| d.total_amount).sum();
@@ -358,10 +372,8 @@ pub async fn get_resident_dashboard(
     let month_state = |period: &str| {
         crate::services::finance_common::period_status_of(&inner, &unit.site_id, period)
     };
-    let dues_dtos: Vec<DuesSummaryDto> = inner
-        .dues
+    let dues_dtos: Vec<DuesSummaryDto> = unit_dues
         .iter()
-        .filter(|d| d.unit_id == unit_id)
         .map(|d| {
             if d.status == DebtStatus::Paid {
                 DuesSummaryDto {
@@ -377,7 +389,7 @@ pub async fn get_resident_dashboard(
                     status: "PAID".to_string(),
                 }
             } else {
-                let evaluated = calc_service.calculate_delay_penalty(d.clone(), today);
+                let evaluated = calc_service.calculate_delay_penalty((*d).clone(), today);
                 DuesSummaryDto {
                     id: evaluated.id.clone(),
                     period: evaluated.period.clone(),
@@ -405,16 +417,11 @@ pub async fn get_resident_dashboard(
         site_name,
         inner.unit_label(&unit.block_id, unit.unit_number)
     );
-    let advance_payment = inner.advance_total(&unit_id);
+    let advance_payment = scope
+        .as_ref()
+        .map_or_else(|| inner.advance_total(&unit_id), DebtScope::advance);
 
     // 1. Collected payments and advance offsets, as far as this caller may see them.
-    let viewer_person_id = inner
-        .users
-        .iter()
-        .find(|user| crate::auth::same_id(&user.id, &ctx.claims.sub))
-        .and_then(|user| user.person_id);
-    let viewer =
-        resident_statement::caller_debtor_role(&inner, &ctx.claims, &unit, viewer_person_id);
     let mut transactions = paid_transactions(&inner, &unit, viewer, viewer_person_id);
 
     // 2. If dues are unpaid/pending, show current dues as debit (negative)
@@ -463,7 +470,10 @@ pub async fn get_resident_dashboard(
         }
     }
 
-    let may_view_capital_dues = ctx.claims.role != Role::HomeResident;
+    // Capital dues are the owner's debt. A resident's balance comes from the
+    // scoped liabilities; only staff read the unit-wide database total.
+    let may_view_capital_dues =
+        ctx.claims.role != Role::HomeResident && viewer != Some(DEBTOR_TENANT);
     let mut capital_dues: Vec<CapitalDuesSummaryDto> = if may_view_capital_dues {
         inner
             .capital_projects
@@ -471,16 +481,14 @@ pub async fn get_resident_dashboard(
             .filter(|project| crate::auth::same_id(&project.site_id, &unit.site_id))
             .filter_map(|project| {
                 let period_prefix = format!("{}: Taksit ", project.title);
-                let outstanding: Decimal = inner
-                    .dues
+                let outstanding: Decimal = unit_dues
                     .iter()
                     .filter(|due| {
-                        crate::auth::same_id(&due.unit_id, &unit_id)
-                            && due.status.is_collectable()
+                        due.status.is_collectable()
                             && due.expense_type == ExpenseType::CapitalDues
                             && due.period.starts_with(&period_prefix)
                     })
-                    .map(crate::services::dues_ledger::outstanding)
+                    .map(|due| crate::services::dues_ledger::outstanding(due))
                     .sum();
                 (outstanding > Decimal::ZERO).then(|| CapitalDuesSummaryDto {
                     project_id: project.id.clone(),
@@ -500,7 +508,7 @@ pub async fn get_resident_dashboard(
     let announcement_count = announcements.count;
     drop(inner);
 
-    if may_view_capital_dues {
+    if may_view_capital_dues && viewer.is_none() {
         if let Some(pool) = &state.pool {
             match crate::services::dashboard_service::fetch_unit_capital_dues(
                 pool,

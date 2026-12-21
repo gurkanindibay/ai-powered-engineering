@@ -5639,6 +5639,7 @@ async fn when_dues_month_is_paid_with_delay_fee_then_dashboard_returns_the_paid_
     {
         let mut inner = state.inner.write().await;
         let due = inner.dues.iter_mut().find(|d| d.unit_id == "d-14").unwrap();
+        due.debtor_type = sitepulse_backend::models::DebtorType::Owner;
         due.delay_penalty = fee;
         due.paid_penalty = fee;
         due.paid_principal = due.principal_amount;

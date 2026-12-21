@@ -267,6 +267,50 @@ pub fn may_view_liability(
     viewer_person_id.is_some_and(|pid| persons.contains(&pid))
 }
 
+/// The liabilities and advance a resident may see on a unit outside the
+/// statement itself, taken from the statement's own debtor sections so both
+/// always agree. A jointly liable tenant charge (KMK 22) is not the owner's
+/// primary debt and is left to the statement, which lists it separately.
+pub struct DebtScope {
+    viewer_person_id: Option<i64>,
+    sections: Vec<StatementDebtor>,
+}
+
+impl DebtScope {
+    /// `None` for site staff, who see the whole unit.
+    pub fn for_viewer(
+        inner: &AppStateInner,
+        unit: &IndependentUnit,
+        viewer: Option<&str>,
+        viewer_person_id: Option<i64>,
+        today: NaiveDate,
+    ) -> Option<Self> {
+        viewer?;
+        Some(Self {
+            viewer_person_id,
+            sections: build_statement_for_person(inner, unit, viewer, viewer_person_id, today)
+                .debtors,
+        })
+    }
+
+    pub fn includes(&self, due: &crate::models::DuesLiability) -> bool {
+        let is_own =
+            due.liable_person_id.is_some() && due.liable_person_id == self.viewer_person_id;
+        is_own
+            || self.sections.iter().any(|section| {
+                section.debtor_type == due.debtor_type.as_str()
+                    && match due.liable_person_id {
+                        Some(person) => section.liable_person_id == Some(person),
+                        None => !section.is_former,
+                    }
+            })
+    }
+
+    pub fn advance(&self) -> Decimal {
+        self.sections.iter().map(|s| s.advance_balance).sum()
+    }
+}
+
 pub fn build_statement(
     inner: &AppStateInner,
     unit: &IndependentUnit,
