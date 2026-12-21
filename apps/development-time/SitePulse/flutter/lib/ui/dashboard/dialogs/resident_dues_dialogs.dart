@@ -1,3 +1,4 @@
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
@@ -26,7 +27,7 @@ void showPaymentDialog(
       dues: dues,
       siteName: controller.activeUnit.siteName,
       unitDesc:
-          '${controller.activeUnit.block} Blok D:${controller.activeUnit.unitNo}',
+          '${unitLabel(controller.activeUnit.block, controller.activeUnit.unitNo)}',
       virtualIban:
           controller.userRole == UserRole.siteManager &&
               controller.siteAdminPath == SiteAdminActivePath.myFlatOwner
@@ -68,7 +69,7 @@ void showDuesDetailDialog(
       builder: (ctx) => AppFullscreenPage(
         title: 'Hesap & Bakiye Özeti',
         subtitle:
-            '${controller.activeUnit.siteName} • ${controller.activeUnit.block} Blok D:${controller.activeUnit.unitNo}',
+            '${controller.activeUnit.siteName} • ${unitLabel(controller.activeUnit.block, controller.activeUnit.unitNo)}',
         icon: Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
@@ -272,6 +273,9 @@ void showDuesDetailDialog(
                   final isPaid =
                       d.status == DebtStatus.paid ||
                       d.totalAmount <= Decimal.zero;
+                  final paidFee = isPaid
+                      ? d.paidPenalty ?? Decimal.zero
+                      : Decimal.zero;
 
                   return Column(
                     children: [
@@ -304,6 +308,14 @@ void showDuesDetailDialog(
                                     fontSize: 12,
                                   ),
                                 ),
+                                if (paidFee > Decimal.zero)
+                                  Text(
+                                    '${formatTry(paidFee)} gecikme dahil',
+                                    style: TextStyle(
+                                      color: AppColors.textSecondary(context),
+                                      fontSize: 12,
+                                    ),
+                                  ),
                               ],
                             ),
                             Flexible(
@@ -312,7 +324,7 @@ void showDuesDetailDialog(
                                 runSpacing: 4,
                                 children: [
                                   Text(
-                                    formatTry(d.principalAmount),
+                                    formatTry(d.principalAmount + paidFee),
                                     style: TextStyle(
                                       color: AppColors.textPrimary(context),
                                       fontSize: 13.5,
@@ -374,7 +386,7 @@ void showDuesDetailDialog(
       context: context,
       builder: (ctx) => AppFullscreenPage(
         title: 'Aidat Borç Detayı',
-        subtitle: '${DuesPeriodLifecycle.monthTitle(dues.period, dues.periodStatus)} • KMK Madde 20 Yasal Gecikme Cetveli',
+        subtitle: '${DuesPeriodLifecycle.monthTitle(dues.period, dues.periodStatus)} • KMK 20 gecikme',
         icon: Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
@@ -390,12 +402,11 @@ void showDuesDetailDialog(
         bottomBar: AppFullscreenPage.buildBottomBar(
           context: ctx,
           children: [
-            ElevatedButton(
+            OutlinedButton(
               onPressed: () => Navigator.pop(ctx),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primaryFill,
-                foregroundColor: Colors.white,
+              style: OutlinedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 14),
+                side: BorderSide(color: AppColors.border(ctx)),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
@@ -403,6 +414,27 @@ void showDuesDetailDialog(
               child: const Text(
                 AppStrings.close,
                 style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+            testId(
+              'btn_dues_detail_pay',
+              ElevatedButton(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  showPaymentDialog(context, controller, dues);
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryFill,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: const Text(
+                  'Öde',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
               ),
             ),
           ],

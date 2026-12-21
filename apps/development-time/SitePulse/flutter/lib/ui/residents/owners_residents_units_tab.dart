@@ -324,7 +324,7 @@ extension _UnitsTab on _OwnersResidentsModulePageState {
               children: [
                 _buildBlockFilterChip('Tüm Bloklar', allBlocksFilter),
                 ...availableBlocks.map(
-                  (block) => _buildBlockFilterChip('$block Blok', block),
+                  (block) => _buildBlockFilterChip(blockLabel(block), block),
                 ),
               ],
             ),

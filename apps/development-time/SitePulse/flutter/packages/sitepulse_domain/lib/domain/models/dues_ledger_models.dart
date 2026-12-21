@@ -6,6 +6,8 @@ class DuesLiability {
   final String period;
   final Decimal principalAmount;
   final Decimal delayPenalty;
+  /// Delay fee already collected on this month; shown for paid months.
+  final Decimal? paidPenalty;
   final Decimal totalAmount;
   final DateTime dueDate;
   final int daysOverdue;
@@ -22,6 +24,7 @@ class DuesLiability {
     required this.period,
     required this.principalAmount,
     required this.delayPenalty,
+    this.paidPenalty,
     required this.totalAmount,
     required this.dueDate,
     this.daysOverdue = 0,
@@ -37,6 +40,7 @@ class DuesLiability {
     String? period,
     Decimal? principalAmount,
     Decimal? delayPenalty,
+    Decimal? paidPenalty,
     Decimal? totalAmount,
     DateTime? dueDate,
     int? daysOverdue,
@@ -52,6 +56,7 @@ class DuesLiability {
       period: period ?? this.period,
       principalAmount: principalAmount ?? this.principalAmount,
       delayPenalty: delayPenalty ?? this.delayPenalty,
+      paidPenalty: paidPenalty ?? this.paidPenalty,
       totalAmount: totalAmount ?? this.totalAmount,
       dueDate: dueDate ?? this.dueDate,
       daysOverdue: daysOverdue ?? this.daysOverdue,
@@ -124,7 +129,7 @@ class ApartmentUnit {
   Decimal get advanceBalance => advancePayment ?? Decimal.zero;
   bool get hasAdvancePayment => (advancePayment ?? Decimal.zero) > Decimal.zero;
   String get displayLabel => block.isNotEmpty && unitNo > 0
-      ? '${block.trim().toLowerCase().endsWith('blok') ? block.trim() : '${block.trim()} Blok'} D:$unitNo'
+      ? unitLabel(block, unitNo)
       : '';
   String get unitNumber => unitNo > 0 ? unitNo.toString() : '';
 

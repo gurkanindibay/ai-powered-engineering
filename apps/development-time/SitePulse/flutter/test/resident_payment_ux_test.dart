@@ -1,0 +1,262 @@
+@Tags(['ui'])
+library;
+
+import 'dart:convert';
+
+import 'package:decimal/decimal.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:sitepulse/api_client.dart';
+import 'package:sitepulse/ui/components/payment_checkout_dialog.dart';
+import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
+import 'package:sitepulse/ui/dashboard/dialogs/resident_dues_dialogs.dart';
+import 'package:sitepulse/ui/payments/resident_statement_page.dart';
+import 'package:sitepulse_data/data/services/resident_dashboard_cache.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'test_fixtures.dart';
+
+Decimal d(String s) => Decimal.parse(s);
+
+DuesLiability _dues({
+  String principal = '1500.00',
+  String penalty = '22.50',
+  String? total,
+  DebtStatus status = DebtStatus.overdue,
+  String? paidPenalty,
+}) => DuesLiability(
+  id: 'due-1',
+  unitId: '14',
+  period: 'Eylül 2026',
+  principalAmount: d(principal),
+  delayPenalty: d(penalty),
+  paidPenalty: paidPenalty == null ? null : d(paidPenalty),
+  totalAmount: total == null ? d(principal) + d(penalty) : d(total),
+  dueDate: DateTime(2026, 9, 15),
+  daysOverdue: 9,
+  status: status,
+);
+
+void _phone(WidgetTester tester) {
+  tester.view.physicalSize = const Size(375, 812);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
+/// The two texts sit on one line with a gap, or on separate lines.
+void _expectSeparated(WidgetTester tester, Finder first, Finder second) {
+  final a = tester.getRect(first);
+  final b = tester.getRect(second);
+  expect(
+    b.left - a.right >= 8 || b.top >= a.bottom,
+    isTrue,
+    reason: 'labels run together: $a / $b',
+  );
+}
+
+Future<void> _pumpCheckout(WidgetTester tester, DuesLiability dues) async {
+  _phone(tester);
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: AppTheme.light(),
+      home: PaymentCheckoutDialog(
+        dues: dues,
+        siteName: 'Begonya Sitesi',
+        unitDesc: unitLabel('A Blok', 1),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<DashboardController> _openDetail(
+  WidgetTester tester,
+  DuesLiability dues,
+) async {
+  _phone(tester);
+  final controller = DashboardController(
+    startAuthenticated: true,
+    isTestMode: true,
+  )..loadTestFixtures();
+  controller.setDuesForTesting([dues]);
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: AppTheme.light(),
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () => showDuesDetailDialog(context, controller, dues),
+          child: const Text('open'),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('open'));
+  await tester.pumpAndSettle();
+  return controller;
+}
+
+void main() {
+  testWidgets('the debt label and the current debt never run together', (
+    tester,
+  ) async {
+    await _pumpCheckout(tester, _dues());
+    _expectSeparated(
+      tester,
+      find.text('Ödemek İstediğiniz Tutar'),
+      find.textContaining('Mevcut Borç:'),
+    );
+  });
+
+  // covers: SC-09-03-05
+  testWidgets('statement lines keep the label apart from the amount', (
+    tester,
+  ) async {
+    _phone(tester);
+    final previous = ApiClient.transport;
+    addTearDown(() => ApiClient.transport = previous);
+    ApiClient.transport = MockClient(
+      (request) async => http.Response.bytes(
+        utf8.encode(
+          jsonEncode({
+            'unit_id': '14',
+            'unit_label': 'A Blok D:14',
+            'as_of': '2026-11-08',
+            'debtors': [
+              {
+                'debtor_type': 'OWNER',
+                'name': 'Ahmet Yılmaz',
+                'principal_outstanding': '0.00',
+                'penalty_outstanding': '0.00',
+                'total_outstanding': '0.00',
+                'advance_balance': '0.00',
+                'open_items': <Object?>[],
+              },
+            ],
+            'receipts': <Object?>[],
+          }),
+        ),
+        200,
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: const ResidentStatementPage(unitId: '14', subtitle: 'A Blok D:14'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final label = tester.getRect(find.text('Anapara'));
+    // The amount of the same line, not the aging buckets above it.
+    final amounts = find.text('₺0,00').evaluate().map(
+      (e) => tester.getRect(find.byElementPredicate((other) => other == e)),
+    );
+    final amount = amounts.firstWhere(
+      (r) => (r.center.dy - label.center.dy).abs() < 2,
+    );
+    expect(amount.left - label.right, greaterThanOrEqualTo(8));
+  });
+
+  test('a block named "A Blok" is not suffixed with "Blok" again', () {
+    expect(unitLabel('A Blok', 1), 'A Blok D:1');
+    expect(unitLabel('A', 1), 'A Blok D:1');
+    expect(blockLabel(' B BLOK '), 'B BLOK');
+  });
+
+  // covers: SC-09-03-07
+  testWidgets('the amount field uses the Turkish format', (tester) async {
+    await _pumpCheckout(tester, _dues());
+    final field = find.byType(TextFormField);
+    String text() => tester.widget<TextFormField>(field).controller!.text;
+
+    expect(text(), '1.522,50');
+
+    await tester.ensureVisible(find.text('+₺500 Avans'));
+    await tester.tap(find.text('+₺500 Avans'));
+    await tester.pump();
+    expect(text(), '2.022,50');
+
+    // A dot-grouped value without kuruş digits is still refused as sub-kuruş.
+    await tester.enterText(field, '1522.505');
+    await tester.pump();
+    expect(find.text('Lütfen geçerli bir ödeme tutarı giriniz.'), findsOneWidget);
+  });
+
+  // covers: SC-09-03-07
+  testWidgets('an advance top-up hides the paid month and is retitled', (
+    tester,
+  ) async {
+    await _pumpCheckout(
+      tester,
+      _dues(total: '0', penalty: '0', status: DebtStatus.paid),
+    );
+    expect(find.text('Avans Yükleme'), findsOneWidget);
+    expect(find.text('Aidat Ödeme Adımı'), findsNothing);
+    expect(find.textContaining('Aidat Ana Parası'), findsNothing);
+    expect(find.text('Ödenecek Toplam Tutar'), findsNothing);
+  });
+
+  testWidgets('the period line on the pay screen wraps instead of truncating', (
+    tester,
+  ) async {
+    await _pumpCheckout(tester, _dues());
+    final line = tester.renderObject<RenderParagraph>(
+      find.textContaining('Aidat Ana Parası'),
+    );
+    expect(line.overflow, isNot(TextOverflow.ellipsis));
+    expect(line.didExceedMaxLines, isFalse);
+  });
+
+  // covers: SC-09-03-05
+  testWidgets('the debt detail has a short subtitle and a pay action', (
+    tester,
+  ) async {
+    await _openDetail(tester, _dues());
+    expect(find.text('Eylül 2026 • KMK 20 gecikme'), findsOneWidget);
+    expect(find.text('Kapat'), findsOneWidget);
+
+    await tester.tap(find.text('Öde'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PaymentCheckoutDialog), findsOneWidget);
+    expect(find.text('Aidat Borç Detayı'), findsNothing);
+  });
+
+  // covers: SC-09-03-06
+  testWidgets('a paid month shows what was paid, delay fee included', (
+    tester,
+  ) async {
+    await _openDetail(
+      tester,
+      _dues(
+        penalty: '0',
+        total: '0',
+        paidPenalty: '22.50',
+        status: DebtStatus.paid,
+      ),
+    );
+    expect(find.text('₺1.522,50'), findsOneWidget);
+    expect(find.text('₺22,50 gecikme dahil'), findsOneWidget);
+  });
+
+  test('the dashboard keeps the delay fee paid on a paid month', () {
+    final snapshot = ResidentDashboardSnapshot.fromJson({
+      'dues': [
+        {
+          'id': '1',
+          'period': 'Eylül 2026',
+          'principal_amount': '1500.00',
+          'delay_penalty': '0',
+          'paid_penalty': '22.50',
+          'total_amount': '0',
+          'due_date': '2026-09-15',
+          'status': 'PAID',
+        },
+      ],
+    }, '14');
+    expect(snapshot.dues.single.paidPenalty, d('22.50'));
+  });
+}

@@ -2,6 +2,7 @@ import 'package:decimal/decimal.dart';
 
 import '../formatting/json_decimal.dart';
 import '../formatting/money_formatter.dart';
+import '../formatting/unit_label.dart';
 
 part 'dues_enums.dart';
 part 'dues_ledger_models.dart';

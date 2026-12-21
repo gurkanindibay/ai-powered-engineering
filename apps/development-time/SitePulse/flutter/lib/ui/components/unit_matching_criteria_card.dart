@@ -1,3 +1,4 @@
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import '../../testing/test_id.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
@@ -435,7 +436,7 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${criteria.block} Blok D:${criteria.unitNumber} • Otomatik Eşleşme Kriterleri',
+                        '${unitLabel(criteria.block, criteria.unitNumber)} • Otomatik Eşleşme Kriterleri',
                         style: TextStyle(
                           color: AppColors.textSecondary(context),
                           fontSize: 12,

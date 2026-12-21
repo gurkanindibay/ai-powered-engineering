@@ -1,3 +1,4 @@
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 import '../payments/finance_hub_page.dart';
@@ -618,7 +619,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           const SizedBox(height: 16),
           VirtualIbanCard(
             iban: widget.controller.activeUnit.virtualIban ?? 'TR64 0020 5000 0986 3791 6000 14',
-            unitDesc: '${widget.controller.activeUnit.block} Blok D:${widget.controller.activeUnit.unitNo}',
+            unitDesc: '${unitLabel(widget.controller.activeUnit.block, widget.controller.activeUnit.unitNo)}',
           ),
           const SizedBox(height: 16),
           UnitMatchingCriteriaCard(controller: widget.controller),
@@ -636,7 +637,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             const SizedBox(height: 16),
             VirtualIbanCard(
               iban: widget.controller.activeUnit.virtualIban ?? 'TR91 0020 5000 0986 3791 6000 01',
-              unitDesc: '${widget.controller.activeUnit.block} Blok D:${widget.controller.activeUnit.unitNo}',
+              unitDesc: '${unitLabel(widget.controller.activeUnit.block, widget.controller.activeUnit.unitNo)}',
             ),
             const SizedBox(height: 16),
             UnitMatchingCriteriaCard(controller: widget.controller),

@@ -1,3 +1,4 @@
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:flutter/material.dart';
 
 import 'package:sitepulse_domain/domain/models/household_relationship.dart';
@@ -159,7 +160,7 @@ void showResidentHouseholdMemberPage(BuildContext hostContext, DashboardControll
                       const Icon(Icons.apartment, color: AppColors.accentCyan, size: 24),
                       const SizedBox(width: 10),
                       Text(
-                        '$effectiveBlock Blok • Daire $effectiveUnitNo',
+                        '${blockLabel(effectiveBlock)} • Daire $effectiveUnitNo',
                         style: TextStyle(color: AppColors.textPrimary(context), fontWeight: FontWeight.bold, fontSize: 14),
                       ),
                     ],
