@@ -3,7 +3,7 @@
 > **Epic ID:** EPIC-10  
 > **Module:** `backend-rust`, `flutter-ui`, `flutter-domain`, `postgres-db`  
 > **Bounded Context:** `Capital Projects & Investment Treasury Context` (Coordinating with `Treasury & Billing Context` and `Property & Occupancy Context`)  
-> **Status:** IN PROGRESS (Backend & Flutter capital workflows implemented end-to-end; `@SC-10-05-04` `@pending`; project audit export & auto-accrual open)  
+> **Status:** IN PROGRESS (Backend & Flutter capital workflows implemented end-to-end; `@SC-10-05-04` is `@pending`; project audit export & auto-accrual open)  
 > **Target Audience:** `SITE_MANAGER`, `PROPERTY_OWNER`, `TENANT`, `SAAS_ADMIN`  
 > **Governing Standards:** 
 > - 634 Sayılı Kat Mülkiyeti Kanunu (KMK Madde 20/a, 20/b, 22, 34, 35)

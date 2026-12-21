@@ -144,7 +144,7 @@ Executable scenarios: [STORY-12-10-person-action-cycles.feature](../features/EPI
 Executable scenarios: [`STORY-12-11-bulk-block-units-create-ui.feature`](../features/EPIC-12/STORY-12-11-bulk-block-units-create-ui.feature).
 
 ### STORY-12-12: House types and dues tariffs manager (`HouseTypesModal`)
-- **Status:** IN PROGRESS (Implemented in Flutter & backend; `@SC-12-12-01` is `@pending`)
+- **Status:** `IN PROGRESS` (Implemented in Flutter & backend; `@SC-12-12-01` is `@pending`)
 - **Description:** Provide a fullscreen CRUD manager (`showManageHouseTypesFullscreen` / `_ManageHouseTypesPage` in `flutter/lib/ui/components/house_types_modal.dart`) launched from the Site Manager dashboard and Owners & Residents workspace, backed by `GET/POST/DELETE /api/v1/site-admin/house-types` (`SiteManage`). House types define reusable unit templates and default monthly dues tariffs used by `BlockUnitsCreatePage`, accrual fallback (`EPIC-09` `STORY-09-08`), and `HOUSE_TYPE` budget allocation keys (`EPIC-11` `STORY-11-01`).
 - **Acceptance Criteria:**
   - Lists configured house types with monthly dues tariffs formatted in `Decimal`.
