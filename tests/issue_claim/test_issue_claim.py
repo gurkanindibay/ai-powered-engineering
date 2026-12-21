@@ -17,6 +17,15 @@ import issue_claim as ic  # noqa: E402
 TITLE = "Show the held advance"
 
 
+class RosterModelResolutionTests(unittest.TestCase):
+    def test_gpt6_family_does_not_shadow_other_model_families(self):
+        roster = agent_names.load_roster()
+        for model, family in (("gpt-6", "GPT-6"), ("gpt-6-luna", "GPT-6 Luna"),
+                              ("gpt-6.2-sol", "GPT-6.2 Sol")):
+            with self.subTest(model=model):
+                self.assertEqual(agent_names.require_family(roster, model)["model"], family)
+
+
 class FakeGh:
     """In-memory GitHub for one issue: labels plus the server's labeled-event log."""
 
