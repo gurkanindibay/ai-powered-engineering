@@ -136,6 +136,7 @@ impl Default for AppSettings {
 #[derive(Clone)]
 pub struct AppState {
     pub security: Arc<tokio::sync::Mutex<crate::security::MemorySecurity>>,
+    pub registration_submit_lock: Arc<tokio::sync::Mutex<()>>,
     pub inner: Arc<RwLock<AppStateInner>>,
     pub pool: Option<deadpool_postgres::Pool>,
     pub clock: Arc<dyn crate::domain::clock::Clock>,
@@ -1006,6 +1007,7 @@ impl AppState {
     pub fn from_parts(inner: AppStateInner, pool: Option<deadpool_postgres::Pool>) -> Self {
         Self {
             security: Arc::default(),
+            registration_submit_lock: Arc::default(),
             inner: Arc::new(RwLock::new(inner)),
             pool,
             // The process clock, so the E2E fixture date reaches the services too.

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sitepulse_data/data/datasources/sitepulse_api_client.dart';
+import 'package:sitepulse_data/data/services/platform_env.dart' show readPreference, writePreference;
 import 'package:sitepulse/main.dart' show restoreWebSessionIfPresent;
 import 'package:sitepulse/register_data_repositories.dart';
 import 'package:sitepulse_data/data/repositories/api_auth_security_repository.dart';
@@ -221,7 +222,91 @@ void main() {
     },
   );
 
+  test('restoreSessionFromCookie skips the probe when no session was ever stored', () async {
+    writePreference(sessionHintPreferenceKey, null);
+    writePreference(sessionHintMigratedKey, '1');
+    var calls = 0;
+    final client = SitePulseApiClient(
+      sessionStore: SessionStore(allowCookieRefresh: true),
+      transport: MockClient((_) async {
+        calls++;
+        return http.Response('{"access_token":"x"}', 200);
+      }),
+    );
+    expect(await client.restoreSessionFromCookie(), isFalse);
+    expect(calls, 0);
+  });
+
+  test('a browser signed in before the hint existed gets one probe, then the hint is rebuilt', () async {
+    writePreference(sessionHintPreferenceKey, null);
+    writePreference(sessionHintMigratedKey, null);
+    var calls = 0;
+    final client = SitePulseApiClient(
+      sessionStore: SessionStore(allowCookieRefresh: true),
+      transport: MockClient((_) async {
+        calls++;
+        return http.Response('{"access_token":"legacy-jwt"}', 200);
+      }),
+    );
+
+    expect(await client.restoreSessionFromCookie(), isTrue);
+    expect(calls, 1);
+    expect(client.accessToken, 'legacy-jwt');
+    expect(readPreference(sessionHintPreferenceKey), '1');
+    expect(readPreference(sessionHintMigratedKey), isNotNull);
+  });
+
+  test('a refused migration probe is not repeated on the next start', () async {
+    writePreference(sessionHintPreferenceKey, null);
+    writePreference(sessionHintMigratedKey, null);
+    var calls = 0;
+    final client = SitePulseApiClient(
+      sessionStore: SessionStore(allowCookieRefresh: true),
+      transport: MockClient((_) async {
+        calls++;
+        return http.Response('{}', 401);
+      }),
+    );
+
+    expect(await client.restoreSessionFromCookie(), isFalse);
+    expect(await client.restoreSessionFromCookie(), isFalse);
+    expect(calls, 1);
+  });
+
+  test('renewing tokens does not rewrite an existing session hint', () async {
+    writePreference(sessionHintPreferenceKey, 'kept');
+    final store = SessionStore(allowCookieRefresh: true);
+    store.setRestoredSession('a');
+    store.setSession({'access_token': 'b'});
+    expect(readPreference(sessionHintPreferenceKey), 'kept');
+  });
+
+  test('restoreSessionFromCookie keeps the hint on a transient 503 and recovers on retry', () async {
+    writePreference(sessionHintPreferenceKey, '1');
+    final statuses = [503, 200];
+    var calls = 0;
+    final store = SessionStore(allowCookieRefresh: true);
+    final client = SitePulseApiClient(
+      sessionStore: store,
+      transport: MockClient((_) async {
+        final status = statuses[calls++];
+        return status == 200
+            ? http.Response('{"access_token":"restored-jwt"}', 200)
+            : http.Response('{}', status);
+      }),
+    );
+
+    expect(await client.restoreSessionFromCookie(), isFalse);
+    expect(readPreference(sessionHintPreferenceKey), '1');
+    expect(client.accessToken, isNull);
+
+    expect(await client.restoreSessionFromCookie(), isTrue);
+    expect(calls, 2);
+    expect(client.accessToken, 'restored-jwt');
+  });
+
   test('restoreSessionFromCookie populates in-memory access token on 200 and clears on 401', () async {
+    writePreference(sessionHintPreferenceKey, '1');
     final store = SessionStore(allowCookieRefresh: true);
     var status = 200;
     final client = SitePulseApiClient(
@@ -247,6 +332,8 @@ void main() {
     );
     expect(await clientUnauthorized.restoreSessionFromCookie(), isFalse);
     expect(clientUnauthorized.accessToken, isNull);
+    // A refused probe drops the hint so the next start does not probe again.
+    expect(readPreference(sessionHintPreferenceKey), isNull);
   });
 
   test('cookie-backed session renews in-memory access token on 401 without stored refresh token', () async {

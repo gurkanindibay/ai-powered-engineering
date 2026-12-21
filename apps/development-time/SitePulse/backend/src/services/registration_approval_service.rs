@@ -143,15 +143,21 @@ impl RegistrationApprovalService {
         .await
         .map_err(|e| RegistrationError::Unavailable(e.to_string()))?;
 
-        let expires_at = match db_lookup {
-            Some(found) => found,
-            None => memory_token_expiry,
+        let (expires_at, revoked_at) = match db_lookup {
+            Some(found) => found.map(|r| (r.expires_at, r.revoked_at)),
+            None => memory_token_expiry.map(|e| (e, None)),
         }
         .ok_or_else(|| {
             RegistrationError::InvalidInvitation(
                 "Invitation token is invalid or has expired.".to_string(),
             )
         })?;
+
+        if revoked_at.is_some() {
+            return Err(RegistrationError::InvalidInvitation(
+                "Invitation token has been revoked.".to_string(),
+            ));
+        }
 
         if expires_at <= crate::e2e_clock::now_utc() {
             self.state
@@ -165,7 +171,8 @@ impl RegistrationApprovalService {
             ));
         }
 
-        let mut inner = self.state.inner.write().await;
+        let _submission_guard = self.state.registration_submit_lock.lock().await;
+        let inner = self.state.inner.read().await;
         let email_norm = crate::domain::email::NormalizedEmail::normalize(&request.email);
 
         if inner
@@ -200,15 +207,25 @@ impl RegistrationApprovalService {
             status: RegistrationStatus::Pending,
             submitted_at: Utc::now(),
         };
-
-        inner.pending_registrations.push(item.clone());
         drop(inner);
 
         if let Some(ref pool) = self.state.pool {
-            crate::db::save_pending_registration(pool, &item)
-                .await
-                .map_err(|e| RegistrationError::Unavailable(e.to_string()))?;
+            let accepted =
+                crate::db::registration_repository::save_invited_registration(pool, &item, &digest)
+                    .await
+                    .map_err(|e| RegistrationError::Unavailable(e.to_string()))?;
+            if !accepted {
+                return Err(RegistrationError::InvalidInvitation(
+                    "Invitation token is invalid or has expired.".to_string(),
+                ));
+            }
         }
+        self.state
+            .inner
+            .write()
+            .await
+            .pending_registrations
+            .push(item.clone());
 
         Ok(item)
     }

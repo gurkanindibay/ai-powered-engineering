@@ -10,6 +10,23 @@ import 'package:sitepulse_data/logging/app_logger.dart';
 import '../services/platform_env.dart';
 import 'http_client_factory.dart';
 
+/// Preference marking that this browser holds (or recently held) a signed-in
+/// session. Without it the startup cookie probe (`POST /api/v1/auth/refresh`)
+/// cannot succeed, so it is skipped and no needless 401 is produced (#1407).
+const sessionHintPreferenceKey = 'session_hint';
+
+/// One-time marker: set once the startup probe has answered definitively. A
+/// browser signed in before the hint existed has a valid refresh cookie but no
+/// hint, so it is allowed one probe while this marker is absent (#1407).
+const sessionHintMigratedKey = 'session_hint_migrated';
+
+/// Writes the hint only when it is missing, not on every token renewal.
+void _rememberSession() {
+  if (readPreference(sessionHintPreferenceKey) == null) {
+    writePreference(sessionHintPreferenceKey, '1');
+  }
+}
+
 /// Holds per-client authentication tokens, epoch counters, and auth event streams.
 class SessionStore {
   final bool allowCookieRefresh;
@@ -42,6 +59,7 @@ class SessionStore {
     _renewal = null;
     _accessToken = access;
     _refreshToken = allowCookieRefresh ? null : refresh as String;
+    _rememberSession();
   }
 
   void setAccessToken(String? token) {
@@ -62,6 +80,7 @@ class SessionStore {
             refreshToken.isNotEmpty)
         ? refreshToken
         : null;
+    _rememberSession();
   }
 
   void clearSession() {
@@ -76,6 +95,7 @@ class SessionStore {
   void expireIfEpochUnchanged(int epoch) {
     if (_sessionEpoch == epoch) {
       clearSession();
+      writePreference(sessionHintPreferenceKey, null);
       _expired.add(null);
     }
   }
@@ -200,6 +220,7 @@ class SitePulseApiClient {
   Future<void> logout() async {
     final reqHeaders = headers(null);
     sessionStore.clearSession();
+    writePreference(sessionHintPreferenceKey, null);
     try {
       await transport
           .post(uri('/api/v1/auth/logout'), headers: reqHeaders)
@@ -211,9 +232,16 @@ class SitePulseApiClient {
 
   /// Attempts to restore an in-memory access token on startup using the
   /// browser's `HttpOnly` refresh cookie (`POST /api/v1/auth/refresh`).
+  ///
+  /// The cookie cannot be read from script, so a locally stored session hint
+  /// stands in for it: a browser that never signed in skips the probe.
   Future<bool> restoreSessionFromCookie({
     Duration timeout = const Duration(seconds: 3),
   }) async {
+    if (readPreference(sessionHintPreferenceKey) == null &&
+        readPreference(sessionHintMigratedKey) != null) {
+      return false;
+    }
     try {
       final response = await transport
           .post(
@@ -223,6 +251,12 @@ class SitePulseApiClient {
           )
           .timeout(timeout);
       if (response.statusCode != 200) {
+        // Only a definitive rejection ends the hint; a transient 5xx keeps it so
+        // the next start can still recover from the valid refresh cookie.
+        if (response.statusCode == 401) {
+          writePreference(sessionHintPreferenceKey, null);
+          writePreference(sessionHintMigratedKey, '1');
+        }
         return false;
       }
       final data = jsonDecode(response.body) as Map<String, dynamic>;
@@ -235,6 +269,7 @@ class SitePulseApiClient {
         access,
         refreshToken: refresh is String && refresh.isNotEmpty ? refresh : null,
       );
+      writePreference(sessionHintMigratedKey, '1');
       return true;
     } catch (_) {
       return false;
