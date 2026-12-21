@@ -9,6 +9,10 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: {interval: weekly}
+    groups:
+      codeql-action:
+        patterns:
+          - "github/codeql-action/*"
   - package-ecosystem: docker
     directory: /apps/development-time/SitePulse/backend
     schedule: {interval: weekly}
