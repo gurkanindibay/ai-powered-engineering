@@ -177,12 +177,20 @@ fn describe_in(inner: &AppStateInner, site_id: &str) -> SiteModeResponse {
         has_accountant: record.accountant_present,
         auto_close_enabled: auto_close,
         can_switch: false,
-        period_task_due: match site {
-            Some(site) if record.mode == SiteMode::Simple && auto_close => {
-                auto_close_has_passed(inner, site)
-            }
-            _ => true,
-        },
+        period_task_due: period_task_due(inner, site_id),
+    }
+}
+
+/// Whether closing the oldest open month is a task for a person yet (FB-1).
+pub(crate) fn period_task_due(inner: &AppStateInner, site_id: &str) -> bool {
+    match inner.sites.iter().find(|site| same_site(&site.id, site_id)) {
+        Some(site)
+            if recorded(inner, site_id).mode == SiteMode::Simple
+                && auto_close_enabled_in(inner, site) =>
+        {
+            auto_close_has_passed(inner, site)
+        }
+        _ => true,
     }
 }
 

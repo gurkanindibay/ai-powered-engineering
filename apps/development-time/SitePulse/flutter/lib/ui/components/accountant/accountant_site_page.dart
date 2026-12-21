@@ -75,7 +75,11 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
     subtitle: 'Ay ve yıl kapanışı',
     maxWidth: 960,
     actions: [
-      FiscalYearPage.entryButton(context, role: UserRole.accountant, canRecordAssemblyDecision: false),
+      FiscalYearPage.entryButton(
+        context,
+        role: UserRole.accountant,
+        canRecordAssemblyDecision: false,
+      ),
       testId(
         'accountant_finance_hub',
         IconButton(

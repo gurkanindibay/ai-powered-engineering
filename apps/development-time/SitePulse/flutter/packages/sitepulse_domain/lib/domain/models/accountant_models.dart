@@ -1,3 +1,7 @@
+import 'package:decimal/decimal.dart';
+
+import '../formatting/json_decimal.dart';
+
 /// Where the oldest open month of an accountant's site stands (UX-7).
 enum AccountantChecklistStatus {
   blocked,
@@ -16,7 +20,7 @@ enum AccountantChecklistStatus {
 
 /// One row of the accountant board: one assigned site.
 class AccountantBoardRow {
-  const AccountantBoardRow({
+  AccountantBoardRow({
     required this.siteId,
     required this.siteName,
     required this.checklistStatus,
@@ -27,28 +31,45 @@ class AccountantBoardRow {
     this.daysOverdue = 0,
     this.waitingForAuditor = false,
     this.yearEndDue,
-  });
+    this.periodId,
+    Decimal? outstanding,
+    this.unitsInDebt = 0,
+    this.monthAccrued,
+    this.monthCollected,
+    this.monthOutstanding,
+    this.monthsAwaitingClose = 0,
+    this.closeDueDate,
+    this.closeAvailable = false,
+  }) : outstanding = outstanding ?? Decimal.zero;
 
-  factory AccountantBoardRow.fromJson(Map<String, dynamic> json) =>
-      AccountantBoardRow(
-        siteId: json['site_id'].toString(),
-        siteName: json['site_name'].toString(),
-        checklistStatus: AccountantChecklistStatus.fromApi(
-          json['checklist_status'],
-        ),
-        periodName: json['period_name'] as String?,
-        blockedChecks: [
-          for (final check in json['blocked_checks'] as List<dynamic>? ?? [])
-            check.toString(),
-        ],
-        warningCount: json['warning_count'] as int? ?? 0,
-        autoCloseDate: DateTime.tryParse(
-          json['auto_close_date']?.toString() ?? '',
-        ),
-        daysOverdue: json['days_overdue'] as int? ?? 0,
-        waitingForAuditor: json['waiting_for_auditor'] == true,
-        yearEndDue: json['year_end_due'] as int?,
-      );
+  factory AccountantBoardRow.fromJson(
+    Map<String, dynamic> json,
+  ) => AccountantBoardRow(
+    siteId: json['site_id'].toString(),
+    siteName: json['site_name'].toString(),
+    checklistStatus: AccountantChecklistStatus.fromApi(
+      json['checklist_status'],
+    ),
+    periodName: json['period_name'] as String?,
+    blockedChecks: [
+      for (final check in json['blocked_checks'] as List<dynamic>? ?? [])
+        check.toString(),
+    ],
+    warningCount: json['warning_count'] as int? ?? 0,
+    autoCloseDate: DateTime.tryParse(json['auto_close_date']?.toString() ?? ''),
+    daysOverdue: json['days_overdue'] as int? ?? 0,
+    waitingForAuditor: json['waiting_for_auditor'] == true,
+    yearEndDue: json['year_end_due'] as int?,
+    periodId: json['period_id']?.toString(),
+    outstanding: readDecimal(json, 'outstanding'),
+    unitsInDebt: json['units_in_debt'] as int? ?? 0,
+    monthAccrued: readDecimalOrNull(json, 'month_accrued'),
+    monthCollected: readDecimalOrNull(json, 'month_collected'),
+    monthOutstanding: readDecimalOrNull(json, 'month_outstanding'),
+    monthsAwaitingClose: json['months_awaiting_close'] as int? ?? 0,
+    closeDueDate: DateTime.tryParse(json['close_due_date']?.toString() ?? ''),
+    closeAvailable: json['close_available'] == true,
+  );
 
   final String siteId;
   final String siteName;
@@ -62,4 +83,17 @@ class AccountantBoardRow {
   final int daysOverdue;
   final bool waitingForAuditor;
   final int? yearEndDue;
+  final String? periodId;
+
+  /// Open debt of the site across all months, late fees included.
+  final Decimal outstanding;
+  final int unitsInDebt;
+
+  /// Figures of the oldest open month; null when the site has none.
+  final Decimal? monthAccrued;
+  final Decimal? monthCollected;
+  final Decimal? monthOutstanding;
+  final int monthsAwaitingClose;
+  final DateTime? closeDueDate;
+  final bool closeAvailable;
 }

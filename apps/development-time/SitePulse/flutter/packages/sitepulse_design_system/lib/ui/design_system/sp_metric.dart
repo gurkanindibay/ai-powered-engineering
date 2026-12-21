@@ -12,11 +12,15 @@ class SpMetricValue extends StatelessWidget {
   final String value;
   final SpTone tone;
 
+  /// Headline figures that must be read at a glance.
+  final bool large;
+
   const SpMetricValue({
     super.key,
     required this.label,
     required this.value,
     this.tone = SpTone.neutral,
+    this.large = false,
   });
 
   @override
@@ -30,7 +34,8 @@ class SpMetricValue extends StatelessWidget {
         const SizedBox(height: 2),
         Text(
           value,
-          style: text.titleSmall?.copyWith(color: tone.foreground(context), fontWeight: FontWeight.bold),
+          style: (large ? text.headlineSmall : text.titleSmall)
+              ?.copyWith(color: tone.foreground(context), fontWeight: FontWeight.bold),
         ),
       ],
     );

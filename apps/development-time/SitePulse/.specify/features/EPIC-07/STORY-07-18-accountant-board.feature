@@ -46,3 +46,29 @@ Feature: Accountant board across sites
     When the dashboard opens with an earlier tab selected
     Then the accountant board is shown
     And resident management and platform administration are not shown
+
+  @SC-07-18-09 @layer:backend @linked @core @role_accountant
+  Scenario: UX-7 The board shows the money of assigned sites only
+    Given an assigned site has paid and unpaid dues
+    And another site the accountant is not assigned to has debt
+    Then the row shows the open debt and flats in debt of the assigned site
+    And the month figures match the close wizard
+    And nothing of the other site is listed
+
+  @SC-07-18-10 @layer:backend @linked @core @role_accountant
+  Scenario: UX-7 The board lists sites by urgency
+    Given two sites are equally overdue
+    Then the site with the larger open debt comes first
+
+  @SC-07-18-11 @layer:flutter @linked @core @role_accountant
+  Scenario: UX-7 The board shows the figures that matter at a glance
+    Given the accountant's sites have open debt, an overdue month and a blocked month
+    Then a summary shows the total open debt, months waiting to close and blocked sites
+    And each site shows its open debt, flats in debt, collection of the month and what is overdue
+    And a wide screen with many sites compares them in one table
+
+  @SC-07-18-12 @layer:flutter @linked @core @role_accountant
+  Scenario: UX-7 The accountant closes a month from the board
+    Given a site has a month that can be closed
+    When the accountant picks "Ayı kapat" on the board
+    Then the month close wizard opens for that month

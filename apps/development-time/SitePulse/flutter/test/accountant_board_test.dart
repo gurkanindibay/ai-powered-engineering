@@ -1,11 +1,14 @@
+import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/components/accountant/accountant_board_view.dart';
 import 'package:sitepulse/ui/components/accountant/accountant_site_page.dart';
+import 'package:sitepulse/ui/components/dues/dues_close_wizard.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_screen.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse/ui/components/saas_admin_view.dart';
+import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/accountant_models.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
@@ -17,8 +20,12 @@ class _FakeAccountantRepository implements AccountantRepository {
   final opened = <String>[];
   List<DuesPeriodItem> sitePeriods = [];
 
+  List<AccountantBoardRow>? rows;
+
   @override
-  Future<List<AccountantBoardRow>> board() async => [
+  Future<List<AccountantBoardRow>> board() async => rows ?? _defaultRows;
+
+  final List<AccountantBoardRow> _defaultRows = [
     AccountantBoardRow.fromJson({
       'site_id': '1',
       'site_name': 'Akasya',
@@ -26,6 +33,13 @@ class _FakeAccountantRepository implements AccountantRepository {
       'period_name': '2026-10',
       'blocked_checks': ['C6'],
       'days_overdue': 10,
+      'close_due_date': '2026-11-10',
+      'outstanding': '1610.20',
+      'units_in_debt': 2,
+      'month_accrued': '3000.30',
+      'month_collected': '1400.10',
+      'month_outstanding': '1600.20',
+      'months_awaiting_close': 1,
       'waiting_for_auditor': false,
     }),
     AccountantBoardRow.fromJson({
@@ -33,6 +47,11 @@ class _FakeAccountantRepository implements AccountantRepository {
       'site_name': 'Begonya',
       'checklist_status': 'READY',
       'period_name': '2026-10',
+      'period_id': 'p-2',
+      'close_available': true,
+      'outstanding': '389.80',
+      'units_in_debt': 1,
+      'months_awaiting_close': 2,
       'waiting_for_auditor': true,
       'year_end_due': 2025,
     }),
@@ -156,7 +175,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('2026-10 · 1 kontrol engelliyor'), findsOneWidget);
-    expect(find.text('10 gün gecikti'), findsOneWidget);
+    expect(
+      find.text('2026-10 kapanışı 10 gün gecikti (son gün 10.11.2026)'),
+      findsOneWidget,
+    );
 
     for (final (filter, shown, hidden) in [
       ('blocked', 'Akasya', 'Begonya'),
@@ -174,5 +196,105 @@ void main() {
     await tester.pumpAndSettle();
     expect(repository.opened, ['2']);
     expect(find.text('Bu sitede henüz dönem yok.'), findsOneWidget);
+  });
+
+  Future<void> pumpBoard(
+    WidgetTester tester,
+    _FakeAccountantRepository repository,
+    Size size,
+  ) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: AccountantBoardView(repository: repository),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  // covers: SC-07-18-11
+  testWidgets('shows totals and each site amounts on a phone', (tester) async {
+    await pumpBoard(tester, _FakeAccountantRepository(), const Size(375, 800));
+
+    expect(find.text(formatTry(Decimal.parse('2000.00'))), findsOneWidget);
+    expect(find.text('3'), findsOneWidget, reason: 'months waiting');
+    expect(find.text(formatTry(Decimal.parse('1610.20'))), findsOneWidget);
+    expect(find.text('2 daire borçlu'), findsOneWidget);
+    expect(
+      find.text(
+        '2026-10 tahsilatı: ${formatTry(Decimal.parse('1400.10'))} / '
+        '${formatTry(Decimal.parse('3000.30'))}',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.byKey(const Key('accountant_close_1')), findsNothing);
+    expect(find.byKey(const Key('accountant_close_2')), findsOneWidget);
+    // The server's urgency order is kept.
+    expect(
+      tester.getTopLeft(find.text('Akasya')).dy,
+      lessThan(tester.getTopLeft(find.text('Begonya')).dy),
+    );
+    expect(find.byKey(const Key('accountant_board_table')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('compares many sites in a table on a wide screen', (
+    tester,
+  ) async {
+    final repository = _FakeAccountantRepository()
+      ..rows = [
+        for (var i = 1; i <= 5; i++)
+          AccountantBoardRow.fromJson({
+            'site_id': '$i',
+            'site_name': 'Site $i',
+            'checklist_status': i == 1 ? 'BLOCKED' : 'READY',
+            'period_name': '2026-10',
+            'blocked_checks': i == 1 ? ['C6'] : <String>[],
+            'days_overdue': i == 2 ? 9 : 0,
+            'close_due_date': '2026-11-10',
+            'close_available': i != 1,
+            'outstanding': '${i * 100}.00',
+            'month_accrued': '1000.00',
+            'month_collected': '250.00',
+          }),
+      ];
+    for (final size in [const Size(960, 800), const Size(1280, 800)]) {
+      await pumpBoard(tester, repository, size);
+      expect(find.byKey(const Key('accountant_board_table')), findsOneWidget);
+      expect(find.text('Açık borç'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsNWidgets(5));
+      expect(tester.takeException(), isNull);
+    }
+    await pumpBoard(tester, repository, const Size(375, 800));
+    expect(find.byKey(const Key('accountant_board_table')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  // covers: SC-07-18-12
+  testWidgets('closes a month from the board with the wizard', (tester) async {
+    final repository = _FakeAccountantRepository()
+      ..sitePeriods = [
+        DuesPeriodItem(
+          id: 'p-2',
+          siteId: '2',
+          periodName: '2026-10',
+          dueDate: DateTime(2026, 10, 28),
+          status: 'ACTIVE',
+        ),
+      ];
+    await pumpBoard(tester, repository, const Size(1200, 800));
+
+    await tester.tap(find.byKey(const Key('accountant_close_2')));
+    await tester.pumpAndSettle();
+
+    expect(repository.opened, ['2']);
+    expect(find.byType(DuesCloseWizardPage), findsOneWidget);
   });
 }
