@@ -12,7 +12,7 @@
 | Measure | Value | Source |
 | :--- | :--- | :--- |
 | Requirements repository | **157** user stories across **15** epics (`EPIC-01`–`EPIC-15`) | `.specify/requirements/README.md` |
-| Feature scenarios (`EPIC-01`–`13`) | **893** scenarios (`843 @linked`, `39 @pending`, `11 @gherkin`), **1,132** test declarations, **854** verified scenarios | `python3 scripts/feature_traceability.py check` |
+| Feature scenarios (`EPIC-01`–`13`) | **894** scenarios (`844 @linked`, `39 @pending`, `11 @gherkin`), **1,134** test declarations, **855** verified scenarios | `python3 scripts/feature_traceability.py check` |
 | Unmigrated new domains | `STORY-14-01`–`14-04` (`EPIC-14`) & `STORY-15-01`–`15-05` (`EPIC-15`) have no `.feature` files yet (`NOT MIGRATED`); `STORY-07-14`–`07-27` remain traced under `.specify/features/EPIC-07/` | `python3 scripts/feature_traceability.py report` |
 | GUI scenario traceability | **157** stories: `79 NOT RUN`, `18 GAP`, `60 EXCLUDED`, `0 MISSING`, `0 FAIL` (no local `e2e/.artifacts/junit.xml` report present) | `python3 scripts/gui_traceability.py` |
 | Task DAG nodes | **44** (`task-01`–`task-44`: **14** `VERIFIED` from prior recorded evidence on `task-30`–`38`/`40`–`44`, **30** `UNVERIFIED` on `task-01`–`29`/`39`) | `.specify/tasks/task-dag.json` & `python3 harness/harness_cli.py status` |
@@ -34,7 +34,7 @@ A task becomes `VERIFIED` only when the global build gates, its own gates, and i
 | **EPIC-01** | Resident Dues Management & Financial Transparency | 6 | IN PROGRESS | 15 | 13 | 0 | 2 |
 | **EPIC-02** | Site Manager Financial Oversight & Community Operations | 5 | IN PROGRESS | 32 | 31 | 0 | 1 |
 | **EPIC-03** | SaaS Multi-Tenancy & Autonomous Site Onboarding | 8 | IN PROGRESS | 18 | 16 | 0 | 2 |
-| **EPIC-04** | Digital Resident Self-Registration & Approval Queue | 7 | COMPLETED | 16 | 16 | 0 | 0 |
+| **EPIC-04** | Digital Resident Self-Registration & Approval Queue | 7 | COMPLETED | 17 | 17 | 0 | 0 |
 | **EPIC-05** | Backend Persistence, REST APIs & Verification Harness | 6 | COMPLETED | 7 | 7 | 0 | 0 |
 | **EPIC-06** | Identity, Authentication & Scoped Permission Model | 10 | IN PROGRESS | 51 | 42 | 0 | 9 |
 | **EPIC-07** | Bank Account Integration, Virtual IBAN, Automated Reconciliation & Periodic Dues Accrual | 13 | IN PROGRESS | 324 *(includes `07-14..27`)* | 319 | 1 | 4 *(in `07-27`)* |
@@ -46,7 +46,7 @@ A task becomes `VERIFIED` only when the global build gates, its own gates, and i
 | **EPIC-13** | Site Admin Journeys | 17 | IN PROGRESS | 161 | 159 | 0 | 2 |
 | **EPIC-14** | Fiscal Year Lifecycle, Period Governance, Audit & Professional Roles | 18 | IN PROGRESS | *(14 under `EPIC-07`; 4 `NOT MIGRATED`)* | — | — | — |
 | **EPIC-15** | Management Terms, Elections, Assembly Schedule, Adopted Budget & Handovers | 5 | IMPLEMENTED | 0 *(`NOT MIGRATED`)* | — | — | — |
-| **Total** | **All Epics (`EPIC-01`–`EPIC-15`)** | **157** | — | **893** | **843** | **11** | **39** |
+| **Total** | **All Epics (`EPIC-01`–`EPIC-15`)** | **157** | — | **894** | **844** | **11** | **39** |
 
 ---
 
@@ -262,7 +262,7 @@ python3 apps/development-time/SitePulse/harness/rtm_validator.py
 
 ### Live Tooling Checks Observed (2026-12-19)
 
-- **`feature_traceability.py check`:** Passed (`OK: 893 scenarios in EPIC-01..EPIC-13 (843 linked, 39 pending, 11 gherkin), 1132 declarations, 854 verified scenarios`).
+- **`feature_traceability.py check`:** Passed (`OK: 894 scenarios in EPIC-01..EPIC-13 (844 linked, 39 pending, 11 gherkin), 1134 declarations, 855 verified scenarios`).
 - **`gui_traceability.py`:** Passed (`157 stories: 79 NOT RUN, 18 GAP, 60 EXCLUDED, 0 MISSING, 0 FAIL` without a local `e2e/.artifacts/junit.xml` run report).
 - **`harness/rtm_validator.py`:** Passed bidirectional link validation (`44` requirements traced across `44` Task DAG nodes; `0 Verified` on `HEAD` until CI records current-commit evidence).
 - **`run_tests.py --area all --plan` Scope:** Covers gates `harness-selftest`, `persistence-lint`, `rust-standards-lint`, `testid-lint`, `ui-style-lint`, `flutter-reuse`, `rust-build`, `rust-clippy`, `money-fixtures`, `flutter-analyze`, `schema-integrity`, `api-system`; 14 Rust integration test binaries + 47 Rust lib unit-test modules; 23 Flutter test files (`auth`, `core`, `finance`, `residents`, `ui`). Full multi-job CI execution runs in `.github/workflows/sitepulse-ci.yml` (`test-report` job & `e2e-test-report` artifacts).
