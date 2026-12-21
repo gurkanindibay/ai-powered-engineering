@@ -223,6 +223,7 @@ class TestFixtures {
       amount: Decimal.parse('1400.00'),
       date: '15.08.2026 10:20',
       isCredit: true,
+      receiptNumber: 'TAH-2026-000001',
     ),
   ];
 

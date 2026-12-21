@@ -8,7 +8,7 @@ use chrono::NaiveDate;
 use rust_decimal::Decimal;
 
 use crate::models::{
-    IndependentUnit, ResidentStatement, Role, StatementCorrection, StatementDebtor,
+    IndependentUnit, PaymentReceipt, ResidentStatement, Role, StatementCorrection, StatementDebtor,
     StatementOpenItem, StatementReceipt, CORRECTION_REISSUE, CORRECTION_SPLIT_REISSUE,
     LEDGER_KIND_COLLECTION, REQUEST_APPROVED,
 };
@@ -153,6 +153,106 @@ pub fn caller_debtor_role(
         Role::HomeResident if unit.tenant_user_id.is_some() => Some(DEBTOR_TENANT),
         _ => Some(DEBTOR_OWNER),
     }
+}
+
+/// The unit's receipts `viewer` may read: every one for site staff, and for a
+/// resident those they paid, those paid on their behalf, and those no person is
+/// named on that fall to them (a relative's bank transfer, for instance).
+pub fn visible_receipts<'a>(
+    inner: &'a AppStateInner,
+    unit: &'a IndependentUnit,
+    viewer: Option<&'a str>,
+    viewer_person_id: Option<i64>,
+) -> impl Iterator<Item = &'a PaymentReceipt> + 'a {
+    inner
+        .payment_receipts
+        .iter()
+        .filter(move |r| crate::auth::same_id(&r.unit_id, &unit.id))
+        .filter(move |r| {
+            let Some(role) = viewer else { return true };
+            let Some(person_id) = viewer_person_id else {
+                return false;
+            };
+            if r.payer_person_id.is_some() || r.on_behalf_of_person_id.is_some() {
+                return r.payer_person_id == Some(person_id)
+                    || r.on_behalf_of_person_id == Some(person_id);
+            }
+            unnamed_receipt_falls_to(inner, unit, r, role, person_id)
+        })
+}
+
+/// A receipt naming no person belongs to whoever owed what it settled. When
+/// nothing names them either (an advance, or unattributed charges), it belongs
+/// to the current holder of the paying role, from the day their tenure began,
+/// so a successor never reads a predecessor's payment.
+fn unnamed_receipt_falls_to(
+    inner: &AppStateInner,
+    unit: &IndependentUnit,
+    receipt: &PaymentReceipt,
+    role: &str,
+    person_id: i64,
+) -> bool {
+    let liable: Vec<i64> = receipt
+        .allocation_breakdown
+        .iter()
+        .filter_map(|line| line.due_id.as_deref())
+        .flat_map(|due_id| due_liable_persons(inner, due_id))
+        .collect();
+    if !liable.is_empty() {
+        return liable.contains(&person_id);
+    }
+    if receipt.payer_role.as_str() != role {
+        return false;
+    }
+    let holder = if role == DEBTOR_TENANT {
+        unit.tenant_user_id.as_deref()
+    } else {
+        unit.owner_user_id.as_deref()
+    };
+    let holder_person = holder.and_then(|id| {
+        inner
+            .users
+            .iter()
+            .find(|u| u.id == id)
+            .and_then(|u| u.person_id)
+            .or_else(|| id.strip_prefix("person-").and_then(|p| p.parse().ok()))
+    });
+    if holder_person != Some(person_id) {
+        return false;
+    }
+    let issued_on =
+        crate::services::finance_common::site_today_at(inner, &unit.site_id, receipt.issued_at);
+    !inner
+        .unit_occupancies
+        .get(&unit.id)
+        .into_iter()
+        .flatten()
+        .any(|o| {
+            o.is_active
+                && o.person_id == person_id
+                && o.role.as_str() == role
+                && NaiveDate::parse_from_str(&o.start_date, "%Y-%m-%d")
+                    .is_ok_and(|start| start > issued_on)
+        })
+}
+
+/// Whether a resident may read an advance offset on `due_id`: the liability is
+/// theirs, or it names nobody and was accrued under their role.
+pub fn may_view_liability(
+    inner: &AppStateInner,
+    due_id: &str,
+    viewer: Option<&str>,
+    viewer_person_id: Option<i64>,
+) -> bool {
+    let Some(role) = viewer else { return true };
+    let persons = due_liable_persons(inner, due_id);
+    if persons.is_empty() {
+        return inner
+            .dues
+            .iter()
+            .any(|d| crate::auth::same_id(&d.id, due_id) && d.debtor_type.as_str() == role);
+    }
+    viewer_person_id.is_some_and(|pid| persons.contains(&pid))
 }
 
 pub fn build_statement(
@@ -553,30 +653,22 @@ pub fn build_statement_for_access(
         }
     }
 
-    let mut receipts: Vec<StatementReceipt> = inner
-        .payment_receipts
-        .iter()
-        .filter(|r| crate::auth::same_id(&r.unit_id, &unit.id))
-        .filter(|r| match viewer {
-            None => true,
-            Some(_) => viewer_person_id.is_some_and(|person_id| {
-                r.payer_person_id == Some(person_id) || r.on_behalf_of_person_id == Some(person_id)
-            }),
-        })
-        .map(|r| StatementReceipt {
-            receipt_number: r.receipt_number.clone(),
-            receipt_type: r.receipt_type.clone(),
-            issued_at: r.issued_at,
-            payer_role: r.payer_role.as_str().to_string(),
-            payment_channel: r.payment_channel.as_str().to_string(),
-            total_amount: r.total_amount,
-            reversed: r.receipt_type == LEDGER_KIND_COLLECTION
-                && inner
-                    .payment_receipts
-                    .iter()
-                    .any(|x| x.reverses_receipt_id == Some(r.id)),
-        })
-        .collect();
+    let mut receipts: Vec<StatementReceipt> =
+        visible_receipts(inner, unit, viewer, viewer_person_id)
+            .map(|r| StatementReceipt {
+                receipt_number: r.receipt_number.clone(),
+                receipt_type: r.receipt_type.clone(),
+                issued_at: r.issued_at,
+                payer_role: r.payer_role.as_str().to_string(),
+                payment_channel: r.payment_channel.as_str().to_string(),
+                total_amount: r.total_amount,
+                reversed: r.receipt_type == LEDGER_KIND_COLLECTION
+                    && inner
+                        .payment_receipts
+                        .iter()
+                        .any(|x| x.reverses_receipt_id == Some(r.id)),
+            })
+            .collect();
     receipts.sort_by_key(|r| std::cmp::Reverse(r.issued_at));
     receipts.truncate(50);
 
