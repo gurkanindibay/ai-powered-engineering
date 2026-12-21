@@ -2,7 +2,7 @@
 
 > **Epic ID:** EPIC-12
 > **Module:** postgres-db, backend-rust, flutter-ui
-> **Status:** SPECIFIED
+> **Status:** IN PROGRESS (Implemented end-to-end across `STORY-12-01`–`12-12`; 1 `@pending` scenario in `STORY-12-12`; `DELETE .../login` lacks Flutter UI)
 > **Source:** [Unified owners and residents design](../../docs/OWNERS_RESIDENTS_UNIFIED_DESIGN.md)
 
 ## Overview
@@ -134,7 +134,7 @@ Executable scenarios: [STORY-12-10-person-action-cycles.feature](../features/EPI
 - **Verification:** `cargo nextest run --locked --profile db --test it -E 'test(/db_unit_person_action_cycles_tests::/)' --run-ignored ignored-only --test-threads 1` (gate `rust-db-test`).
 
 ### STORY-12-11: Bulk block and unit creation UI (`BlockUnitsCreatePage`)
-- **Status:** DONE
+- **Status:** COMPLETED (Implemented in Flutter & backend; `@SC-12-11-01` is `@linked`)
 - **Description:** Provide a dedicated fullscreen bulk creation form (`BlockUnitsCreatePage` / `showBlockUnitsCreatePage` in `flutter/lib/ui/residents/block_units_create_page.dart`) launched from the Owners & Residents workspace (`owners_residents_module_page.dart`, `owners_residents_units_tab.dart`). Site Managers specify block name, starting unit number, unit count, total floors, optional house type, and optional per-unit monthly dues override (`V51`) via `POST /api/v1/site-admin/blocks`.
 - **Acceptance Criteria:**
   - Validates block name, unit range, floor count, and optional decimal monthly dues override (`SpMoneyFormField`).
@@ -144,7 +144,7 @@ Executable scenarios: [STORY-12-10-person-action-cycles.feature](../features/EPI
 Executable scenarios: [`STORY-12-11-bulk-block-units-create-ui.feature`](../features/EPIC-12/STORY-12-11-bulk-block-units-create-ui.feature).
 
 ### STORY-12-12: House types and dues tariffs manager (`HouseTypesModal`)
-- **Status:** DONE
+- **Status:** IN PROGRESS (Implemented in Flutter & backend; `@SC-12-12-01` is `@pending`)
 - **Description:** Provide a fullscreen CRUD manager (`showManageHouseTypesFullscreen` / `_ManageHouseTypesPage` in `flutter/lib/ui/components/house_types_modal.dart`) launched from the Site Manager dashboard and Owners & Residents workspace, backed by `GET/POST/DELETE /api/v1/site-admin/house-types` (`SiteManage`). House types define reusable unit templates and default monthly dues tariffs used by `BlockUnitsCreatePage`, accrual fallback (`EPIC-09` `STORY-09-08`), and `HOUSE_TYPE` budget allocation keys (`EPIC-11` `STORY-11-01`).
 - **Acceptance Criteria:**
   - Lists configured house types with monthly dues tariffs formatted in `Decimal`.

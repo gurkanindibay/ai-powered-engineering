@@ -2,7 +2,7 @@
 
 > **Epic ID:** EPIC-07  
 > **Module:** `backend-rust`, `flutter-ui`, `flutter-domain`, `mvp_ux_prototype`  
-> **Status:** IN PROGRESS (12 / 13 Stories Completed or Implemented; `STORY-07-09` `PLANNED`; `STORY-07-10`/`07-11` backend-only without Flutter UI; `STORY-07-14..27` extracted to `EPIC-14`)  
+> **Status:** IN PROGRESS (13 / 13 Stories Implemented in Backend; `STORY-07-09`, `07-10`, `07-11` backend-only without Flutter UI; `STORY-07-14..27` extracted to `EPIC-14`)  
 > **Target Audience:** `SITE_MANAGER`, `HOME_RESIDENT`, `SAAS_ADMIN`, `AUDITOR`, `ACCOUNTANT`  
 > **Governance:** Turkish Condominium Law (634 Sayılı KMK Madde 35-f), TCMB Açık Bankacılık & 6493 Sayılı Kanun  
 > **Business Value:** Automates dues collection and ledger reconciliation directly with Turkish banks (*Kuveyt Türk Sandbox, Garanti BBVA, İş Bankası, Yapı Kredi, Akbank*) and licensed FinTech payment facilitators. Eliminates manual bank statement tracking, removes human matching errors via flat-specific Virtual IBANs (Sanal IBAN), provides a zero-permission Excel/MT940 parser for individual developers, manages advance balances (avans bakiye), and autonomously runs periodic monthly dues accrual with strict duplicate prevention.
@@ -137,7 +137,7 @@ This epic solves the operational bottleneck of manually matching bank transfers 
 An accrual and collection gap review (2026-11-17) compared SitePulse with the controls a dues
 billing system needs. Collection is largely complete. Accrual lacks a canonical period, atomic
 batches, proration, catch-up, corrections, period close, and one late-fee figure across reports.
-The stories below specify those controls. Their scenarios are `@pending` until implemented.
+The stories below specify those controls; their backend rules and linked scenarios are implemented (`STORY-07-09`, `07-10`, and `07-11` remain backend-only without Flutter UI).
 
 Decisions still open for the product owner or counsel are marked **(decide)**.
 
@@ -176,11 +176,9 @@ Decisions still open for the product owner or counsel are marked **(decide)**.
 ---
 
 ### STORY-07-09: Occupancy-Aware Accrual & Proration
-- **Status:** `PLANNED`
+- **Status:** `IMPLEMENTED` (Backend API, scheduler & supplementary charges via `V44`; no Flutter UI yet; counsel verification of management-plan opt-in remains open)
 - **Target Role:** System & Site Manager
-- **Gap today:** The debtor (tenant or owner) is decided once, when the liability is created. A unit
-  created, moved into or moved out of mid-month is charged the full month to one debtor. Nothing is
-  prorated.
+- **Flutter UI Gap:** `/api/v1/site-admin/proration-policy` (`GET`/`PUT`) is implemented in backend (`backend/src/handlers/site_admin.rs`, `backend/migrations/V44__occupancy_aware_dues_proration.sql`), `scheduler.rs`, `handlers/dues.rs`, and `services/supplementary_charge_service.rs`, with 10 `@linked` backend scenarios; no Flutter UI screen yet.
 - **Requirements:**
   1. Operational dues for a period are split between the occupants of that period by the days each
      one was responsible: the tenant while a lease is active, the owner while the unit is vacant or

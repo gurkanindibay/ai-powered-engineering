@@ -2,7 +2,7 @@
 
 > **Epic ID:** EPIC-06  
 > **Module:** `backend-auth`, `backend-rust`, `flutter-ui`, `flutter-domain`  
-> **Status:** COMPLETED (10 / 10 Stories Completed - 100%)  
+> **Status:** IN PROGRESS (4 / 10 Stories Completed; `STORY-06-02`, `06-04`, `06-07`..`06-10` implemented with 9 `@pending` scenarios)  
 > **Target Audience:** All Users (`SAAS_ADMIN`, `SITE_MANAGER`, `HOME_OWNER`, `HOME_RESIDENT`, `AUDITOR`, `ACCOUNTANT`)  
 > **Business Value:** Provides enterprise-grade authentication with dual login options (Password & Google OAuth2) and strict scoped permissions to safeguard tenant data and individual flat privacy.
 
@@ -48,7 +48,7 @@ Executable scenarios: [`STORY-06-01-role-permission-matrix.feature`](../features
 ---
 
 ### STORY-06-02: Email & Password Registration & Secure Authentication
-- **Status:** `COMPLETED`
+- **Status:** `IN PROGRESS` (Core auth implemented; `@SC-06-02-07` and `@SC-06-02-08` are `@pending`)
 - **Target Role:** All Roles
 - **Description:** Provide invite-gated email/password user registration (`unit_invite_token` required) and authentication with Argon2 password hashing, validation rules (`MIN_PASSWORD_LENGTH = 10`, rejects `COMMON_PASSWORDS` blocklist and passwords matching email/name; no uppercase/digit complexity rule), and mandatory password change enforcement for site-provisioned accounts.
 - **Acceptance Criteria (Gherkin):**
@@ -100,7 +100,7 @@ Executable scenarios: [`STORY-06-03-google-sign-in.feature`](../features/EPIC-06
 ---
 
 ### STORY-06-04: JWT Token Minting & Server-Resolved Authorization
-- **Status:** `COMPLETED`
+- **Status:** `IN PROGRESS` (Core JWT claims implemented; `@SC-06-04-07` and `@SC-06-04-08` are `@pending`)
 - **Target Role:** Mobile & Web Clients
 - **Description:** Mint standard JWT access tokens containing `snake_case` identity and session claims (`sid`, `ver`, `iss`, `aud`, `jti`, `sub`, `email`, `role`, `site_id`, `unit_id`, `iat`, `exp`) while omitting `permissions` from the JWT (permissions are resolved server-side per request from `role` and exposed on profile/login responses).
 - **Acceptance Criteria (Gherkin):**
@@ -206,7 +206,7 @@ Executable scenarios: [`STORY-06-06-forced-password-change-gate.feature`](../fea
 ---
 
 ### STORY-06-07: Self-Service Account Activation, Password Recovery & Email-Change Confirmation
-- **Status:** `COMPLETED`
+- **Status:** `IN PROGRESS` (Implemented in backend/Flutter; `@SC-06-07-01` is `@linked` and `@SC-06-07-02` is `@pending`)
 - **Spec Ref:** `SPEC-008`, `docs/engineering-process/password-recovery.md`
 - **Target Role:** All Users (Invited Residents, Owners, Staff)
 - **Description:** Provide single-use SHA-256 token redemption flows (`account_activations` in `V21`, extended with `PASSWORD_RESET` and `recovery_email` in `V92`) for account activation (`/activate`), password reset (`/forgot-password`, `/reset-password`), email-change confirmation (`/confirm-email`), and admin-triggered activation resend (`POST /api/v1/site-admin/home-owners/{id}/resend-activation`). Changing a user's login email invalidates prior sessions and unused recovery links via database trigger (`sp_invalidate_recovery_on_email_change`). In Flutter, `AccountLinkScreen` renders the token-redemption experience for `/activate`, `/reset-password`, and `/confirm-email`.
@@ -231,7 +231,7 @@ Executable scenarios: [`STORY-06-07-account-activation-and-recovery.feature`](..
 ---
 
 ### STORY-06-08: Multi-Site & Multi-Profile Switching, Step-Up Auth, Refresh Cookies & Support Grants (`SecurityCenterPage`)
-- **Status:** `COMPLETED`
+- **Status:** `IN PROGRESS` (Implemented in backend/Flutter; `@SC-06-08-01` and `@SC-06-08-02` are `@pending`)
 - **Spec Ref:** `SPEC-008`, `docs/architecture/ROLE_BASED_AUTH_AND_AUDIT_ARCHITECTURE_REPORT.md`
 - **Target Role:** All Authenticated Users, SaaS Support & Site Admins
 - **Description:** Implement `V19` multi-session security controls and `profile_switching.rs`:
@@ -260,7 +260,7 @@ Executable scenarios: [`STORY-06-08-session-switching-step-up-support.feature`](
 ---
 
 ### STORY-06-09: Developer Quick-Login Handoff Gate (`/quick-login`)
-- **Status:** `COMPLETED`
+- **Status:** `IN PROGRESS` (Implemented in Flutter; `@SC-06-09-01` is `@pending`)
 - **Target Role:** Developers & QA (Non-Production Builds Only)
 - **Description:** Provide `DevQuickLoginGate` (`flutter/lib/ui/auth/dev_quick_login.dart`, route `/quick-login` in `app_routes.dart`) to accept URL-fragment persona credentials for rapid local development and workbench testing while preventing credentials from reaching server logs or `Referer` headers. The gate checks `DevQuickLoginGate.isProduction` before any test seam and is structurally disabled in production/release builds (`kShowDevTools`).
 - **Acceptance Criteria (Gherkin):**
@@ -279,7 +279,7 @@ Executable scenarios: [`STORY-06-09-dev-quick-login-gate.feature`](../features/E
 ---
 
 ### STORY-06-10: Persisted Dark/Light Theme Preference (`ThemeStore`)
-- **Status:** `COMPLETED`
+- **Status:** `IN PROGRESS` (Implemented in Flutter; `@SC-06-10-01` is `@pending`)
 - **Target Role:** All Flutter Users
 - **Description:** Isolate user theme state (`ThemeMode.system`, `light`, `dark`) in `ThemeStore` (`flutter/lib/ui/theme/theme_store.dart`), a `ValueNotifier<ThemeMode>` persisted under the `theme_mode` preference key outside `DashboardController` notifications so toggling themes in `ProfileRoleSheet` (`btn_profile_toggle_theme`, `btn_profile_theme_follow_system`) never triggers cross-domain rebuilds.
 - **Acceptance Criteria (Gherkin):**

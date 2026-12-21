@@ -2,7 +2,7 @@
 
 > **Epic ID:** EPIC-14
 > **Module:** `backend-rust`, `flutter-ui`, `flutter-domain`
-> **Status:** IMPLEMENTED (`STORY-07-14`..`07-26` & `STORY-14-01`..`14-04` implemented; `STORY-07-27` planned)
+> **Status:** IN PROGRESS (`STORY-07-14`..`07-26` & `STORY-14-01`..`14-04` implemented; `STORY-07-27` `PLANNED` with 4 `@pending` scenarios)
 > **Target Audience:** `SITE_MANAGER`, `ACCOUNTANT`, `AUDITOR`, `HOME_OWNER`, `HOME_RESIDENT`, `SAAS_ADMIN`
 > **Governance:** Turkish Condominium Law (634 Sayılı KMK), KVKK (6698 Sayılı Kanun), Period & Year-End Close Rules (`T1`–`T7`, `Y1`–`Y6`, `CL-*`, `RL-*`, `SM-*`, `RO-*`, `RC-*`, `NT-*`, `TM-*`)
 > **Business Value:** Separates fiscal-year lifecycle management, period close/reopen governance, immutable closing & year-end packs, independent audit reporting, external accountant/auditor access control, and site-mode simplification from bank integration (`EPIC-07`).

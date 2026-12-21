@@ -4,7 +4,7 @@
 > **Module:** `backend-rust`, `flutter-ui`, `flutter-domain`, `postgres-db`
 > **Specification:** [SPEC-009](../specs/009-payments-phase3/spec.md), migration `V20__payments_phase3.sql`
 > **Source:** [docs/payments/PAYMENTS_PRODUCT_OWNER_EVALUATION.md](../../docs/payments/PAYMENTS_PRODUCT_OWNER_EVALUATION.md) §3–§4 (F-01 … F-17)
-> **Status:** IMPLEMENTED in backend (sandbox providers; items marked *verify* need counsel before production; Flutter supports leases, heat-share, bank feeds, assembly voting, and company portfolios. Other stories have partial UI.)
+> **Status:** IN PROGRESS (backend implemented with sandbox providers; items marked *verify* need counsel before production; Flutter supports leases, heat-share, bank feeds, assembly voting, and company portfolios; other stories have partial UI; 7 `@pending` scenarios in `STORY-11-03`, `11-09`, `11-11`, `11-12`, `11-13`, `11-16`, `11-17`)
 > **Target Audience:** `SITE_MANAGER`, `AUDITOR`, `ACCOUNTANT`, `HOME_OWNER`, `HOME_RESIDENT`, `SAAS_ADMIN`, management-company members, lawyers (token)
 > **Invariants:** `rust_decimal` / `Decimal` money and `NUMERIC(15,2)` columns; every split through `domain::apportion`; four-eyes on every waiver, write-off, payment plan and invoice approval; debt notices only on personal channels (KVKK 2026/348); no card data in SitePulse (6493).
 
@@ -50,6 +50,7 @@ Executable scenarios: [`STORY-11-01-allocation-keys-and-transition.feature`](../
 Executable scenarios: [`STORY-11-02-kvkk-privacy-and-retention.feature`](../features/EPIC-11/STORY-11-02-kvkk-privacy-and-retention.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
 
 ### STORY-11-03: KMK 22 tenant claim cap and rent certificate
+- **Status:** `IN PROGRESS` (`@SC-11-03-04` is `@pending`)
 - **As a:** manager  
 - **I want to:** to see how much of an owner's debt I may claim from the tenant, capped at the unpaid rent  
 - **So that:** collection letters respect KMK 22 (F-04)
@@ -92,6 +93,7 @@ Executable scenarios: [`STORY-11-07-finance-desk.feature`](../features/EPIC-11/S
 Executable scenarios: [`STORY-11-08-collection-cases.feature`](../features/EPIC-11/STORY-11-08-collection-cases.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
 
 ### STORY-11-09: Payer hints and daily bank reconciliation
+- **Status:** `IN PROGRESS` (`@SC-11-09-04` is `@pending`)
 - **As a:** manager  
 - **I want to:** payer hints (TCKN, phone, block/unit) and a daily bank reconciliation  
 - **So that:** transfers outside the virtual IBAN are matched (F-10)
@@ -107,6 +109,7 @@ Executable scenarios: [`STORY-11-09-payer-hints-and-reconciliation.feature`](../
 Executable scenarios: [`STORY-11-10-payment-plans-and-waivers.feature`](../features/EPIC-11/STORY-11-10-payment-plans-and-waivers.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
 
 ### STORY-11-11: Heating costs split by meter readings and area
+- **Status:** `IN PROGRESS` (`@SC-11-11-03` is `@pending`)
 - **As a:** manager  
 - **I want to:** heating costs split by meter readings and area  
 - **So that:** central-heating sites bill fairly (F-13)
@@ -114,6 +117,7 @@ Executable scenarios: [`STORY-11-10-payment-plans-and-waivers.feature`](../featu
 Executable scenarios: [`STORY-11-11-heating-cost-split.feature`](../features/EPIC-11/STORY-11-11-heating-cost-split.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
 
 ### STORY-11-12: Meetings, quorum, votes and decisions book
+- **Status:** `IN PROGRESS` (Backend + partial Flutter UI; `@SC-11-12-26` is `@pending`)
 - **As a:** manager  
 - **I want to:** meetings, quorum, votes and a numbered decisions book  
 - **So that:** decisions approve budgets with evidence (F-14)
@@ -122,6 +126,7 @@ Executable scenarios: [`STORY-11-11-heating-cost-split.feature`](../features/EPI
 Executable scenarios: [`STORY-11-12-assembly-decisions-book.feature`](../features/EPIC-11/STORY-11-12-assembly-decisions-book.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
 
 ### STORY-11-13: Portfolio summary and fee invoices
+- **Status:** `IN PROGRESS` (`@SC-11-13-03` is `@pending`)
 - **As a:** management company  
 - **I want to:** a portfolio summary and monthly e-Arşiv / e-Fatura fee invoices  
 - **So that:** I run many sites from one console (F-15)
@@ -143,6 +148,7 @@ Executable scenarios: [`STORY-11-14-collection-analytics.feature`](../features/E
 Executable scenarios: [`STORY-11-15-collections-workspace.feature`](../features/EPIC-11/STORY-11-15-collections-workspace.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
 
 ### STORY-11-16: Time-limited accountant contact access for collection cases
+- **Status:** `IN PROGRESS` (Implemented in backend; `@SC-11-16-01` is `@pending`)
 - **As a:** manager  
 - **I want to:** grant and revoke time-limited, per-case contact data access for an assigned `ACCOUNTANT` (`POST /api/v1/collections/cases/{id}/accountant-contact-access`, `DELETE /api/v1/collections/cases/{id}/accountant-contact-access/{grant_id}`)  
 - **So that:** accountants can assist with specific collection cases with audited, bounded PII exposure without gaining blanket contact access (`handlers/accountant.rs`).
@@ -150,6 +156,7 @@ Executable scenarios: [`STORY-11-15-collections-workspace.feature`](../features/
 Executable scenarios: [`STORY-11-16-accountant-contact-access.feature`](../features/EPIC-11/STORY-11-16-accountant-contact-access.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
 
 ### STORY-11-17: Resident unit matching criteria self-service card (`UnitMatchingCriteriaCard`)
+- **Status:** `IN PROGRESS` (Implemented in backend & Flutter; `@SC-11-17-01` is `@pending`)
 - **As a:** home owner or site manager  
 - **I want to:** view and maintain the unit's virtual IBAN, registered sender IBANs, accepted payer names, and transfer description templates in `UnitMatchingCriteriaCard` (`flutter/lib/ui/components/unit_matching_criteria_card.dart`, backed by `GET /api/v1/residents/{unit_id}/matching-criteria`, `POST/DELETE .../ibans`, `PUT .../payer-names`)  
 - **So that:** bank transfers are matched automatically with minimal reconciliation queue fallbacks (`HOME_RESIDENT` remains read-only).

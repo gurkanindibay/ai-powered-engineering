@@ -3,7 +3,7 @@
 > **Epic ID:** EPIC-09  
 > **Module:** `backend-rust`, `flutter-ui`, `flutter-domain`, `postgres-db`  
 > **Bounded Context:** `Treasury & Billing Context` (Integrated with `Property & Occupancy Registry Context`)  
-> **Status:** SPECIFIED / IN PROGRESS (12 / 12 Stories Specified)  
+> **Status:** IN PROGRESS (6 / 12 Stories Completed; `STORY-09-03` and `09-08`..`09-12` implemented in backend/DB with 8 `@pending` scenarios)  
 > **Target Audience:** `SITE_MANAGER`, `HOME_OWNER`, `HOME_RESIDENT`, `AUDITOR`, `ACCOUNTANT`, `SAAS_ADMIN` (debtor types: `OWNER`, `TENANT`)  
 > **Governing Standards:** Kat Mülkiyeti Kanunu (634 Sayılı KMK Madde 20 & 22), Türk Borçlar Kanunu (TBK Madde 83 & 314), GAAP Dual-Ledger Accounting, TCMB FAST / Açık Bankacılık Standartları  
 > **Invariants:** Strict decimal precision (`NUMERIC(15, 2)` / `rust_decimal::Decimal`), English-only code identifiers, zero floating-point arithmetic, immutable collection ledger.
@@ -179,6 +179,7 @@ stateDiagram-v2
 ## 3. User Stories & Acceptance Criteria
 
 ### STORY-09-01: Unified Payment Inflow Stream & Multi-Channel Transaction Ledger
+- **Status:** `COMPLETED`
 - **Epic Ref:** `EPIC-09` | **Task Ref:** `task-15`
 - **Description:** Provide a centralized payment tracking stream aggregating payments from all channels:
   1. Flat-Specific Virtual IBAN (FAST webhooks)
@@ -201,6 +202,7 @@ Executable scenarios: [`STORY-09-01-unified-payment-stream.feature`](../features
 ---
 
 ### STORY-09-02: Dual-Ledger FIFO Payment Allocation & KMK Interest Settlement Engine
+- **Status:** `COMPLETED`
 - **Epic Ref:** `EPIC-09` | **Task Ref:** `task-16`
 - **Description:** When a payment is delivered (or confirmed manually), the allocation engine (`backend/src/services/payment_tracking_service/payment_recording.rs`) settles outstanding obligations for the settling debtor according to Kat Mülkiyeti Kanunu (KMK Article 20) and Turkish Code of Obligations (**TBK 101 → TBK 102 → TBK 100**):
   1. **TBK 101 (Designated Liabilities First):** Any liabilities explicitly designated by the payer are settled first, each using the **TBK 100** waterfall (accrued KMK 20 delay penalty first, then principal).
@@ -222,6 +224,7 @@ Executable scenarios: [`STORY-09-02-fifo-allocation-engine.feature`](../features
 ---
 
 ### STORY-09-03: Real-Time Debt Aging, Delinquency Tracking & Sub-Ledger (Cari Hesap) Ekstresi
+- **Status:** `IN PROGRESS` (Core aging & statement implemented; `@SC-09-03-03` is `@pending`)
 - **Epic Ref:** `EPIC-09` | **Task Ref:** `task-18`
 - **Description:** Provide an itemized, printable Sub-Ledger (*Cari Hesap Ekstresi*) separate for the Tenant and the Property Owner, alongside an interactive Debt Aging report (*Borç Yaşlandırma Raporu*) segmented into:
   - Vadesi Gelmemiş (Current / Not due)
@@ -243,6 +246,7 @@ Executable scenarios: [`STORY-09-03-debt-aging-and-sub-ledger.feature`](../featu
 ---
 
 ### STORY-09-04: Official Digital Payment Receipt Generation (`#TAH-2026-XXXX`) & Voucher Export
+- **Status:** `COMPLETED`
 - **Epic Ref:** `EPIC-09` | **Task Ref:** `task-17`
 - **Description:** Every settled payment transaction automatically generates a legally compliant, sequentially numbered Digital Payment Receipt (*Tahsilat Makbuzu* / *Dekont* with unique sequence `#TAH-YYYY-XXXXXX`). The receipt includes:
   - Site Title & Potential Tax Number (*Site Vergi Kimlik No*)
@@ -266,6 +270,7 @@ Executable scenarios: [`STORY-09-04-payment-receipts.feature`](../features/EPIC-
 ---
 
 ### STORY-09-05: Occupancy Lifecycle Financial Settlement & Move-Out Frozen Balance Handover
+- **Status:** `COMPLETED`
 - **Epic Ref:** `EPIC-09` | **Task Ref:** `task-19`
 - **Description:** When a resident moves out (triggered in `OwnersResidentsModulePage` or via Move-Out flow), the Treasury module executes an automated financial settlement:
   1. Computes final closing balance of tenant up to move-out date.
@@ -289,6 +294,7 @@ Executable scenarios: [`STORY-09-05-move-out-settlement.feature`](../features/EP
 ---
 
 ### STORY-09-06: Tenant Paying Capital Dues On Behalf of Landlord & Automated Rent Offset (Kiracının Malik Adına Demirbaş Ödemesi)
+- **Status:** `COMPLETED`
 - **Epic Ref:** `EPIC-09` | **Task Ref:** `task-16`, `task-17`
 - **Description:** Under Turkish lease agreements and KMK Art. 22, landlords frequently request tenants to pay capital/fixture assessments (*Demirbaş*) on their behalf and deduct the amount from their rent. The system must support this workflow through three coordinated paths:
   1. **NLP Keyword Intent Extraction:** When a tenant's transfer contains keywords like `"DEMİRBAŞ"`, `"ASANSÖR"`, `"ÇATI"`, `"MANTOLAMA"`, or `"MALİK ADINA"`, route the funds to settle the owner's `CAPITAL_DUES` liability rather than operational dues.
@@ -311,6 +317,7 @@ Executable scenarios: [`STORY-09-06-tenant-pays-capital-on-behalf.feature`](../f
 ---
 
 ### STORY-09-07: Change of Ownership (Property Sale) & Title Deed Financial Handover (Tapu Devri ve Mülk Satış Kapanışı)
+- **Status:** `COMPLETED`
 - **Epic Ref:** `EPIC-09` | **Task Ref:** `task-19`
 - **Description:** When an apartment is sold to a new owner, the system must separate past liabilities from future assessments according to the legal deed transfer date:
   1. **Historical Ledger Freezing:** All capital dues and uncollected debts accrued prior to the transfer date remain attributed to the Previous Owner (`Old Owner`).
@@ -334,6 +341,7 @@ Executable scenarios: [`STORY-09-07-change-of-ownership.feature`](../features/EP
 ---
 
 ### STORY-09-08: Per-Unit Monthly Tariff Override & Bulk Tariff Correction
+- **Status:** `IN PROGRESS` (Implemented in backend/DB via `V51`; `@SC-09-08-01` and `@SC-09-08-02` are `@pending`)
 - **Epic Ref:** `EPIC-09` | **Migrations:** `V51__unit_monthly_tariff_override.sql`
 - **Description:** Support explicit per-unit monthly dues overrides (`units.monthly_tariff_override`, `NUMERIC(15, 2) > 0`) with deterministic accrual precedence (`operating-budget share > unit override > house-type tariff`), and provide a four-eyes bulk tariff correction workflow (`POST /api/v1/billing-periods/{id}/bulk-tariff-correction` via `bulk_tariff_correction_service.rs`) to adjust mis-accrued open liabilities across a billing period. Paid liabilities cannot be edited in place and direct staff to payment reversal or supplementary charges.
 - **Acceptance Criteria (Gherkin):**
@@ -349,6 +357,7 @@ Executable scenarios: [`STORY-09-08-tariff-override-and-bulk-correction.feature`
 ---
 
 ### STORY-09-09: Payment Reversals, Reassignments, Edit Validation & Value Date
+- **Status:** `IN PROGRESS` (Implemented in backend/DB via `V16`–`V18`, `V71`; `@SC-09-09-01` and `@SC-09-09-02` are `@pending`)
 - **Epic Ref:** `EPIC-09` | **Migrations:** `V16__payment_ledger_integrity.sql`, `V17__payment_ledger_hardening.sql`, `V18__payments_phase2.sql`, `V71__payment_value_date.sql`
 - **Description:** Preserve an immutable collection ledger by disallowing destructive in-place payment edits and providing audited remediation workflows in `handlers/payments.rs`:
   1. **Payment Reversal (`POST /api/v1/payments/reverse`):** Requires step-up (`PaymentReverse`), reverses settlement allocations, and stamps an offsetting reversal record.
@@ -373,6 +382,7 @@ Executable scenarios: [`STORY-09-09-payment-reversals-and-reassignments.feature`
 ---
 
 ### STORY-09-10: Reconciliation Queue Manual Assign & Reject
+- **Status:** `IN PROGRESS` (Implemented in backend/DB via `V49`, `V88`; `@SC-09-10-01` is `@pending`)
 - **Epic Ref:** `EPIC-09` | **Cross-Ref:** `EPIC-11` (`STORY-11-09`) | **Migrations:** `V49__reconciliation_match_assignments.sql`, `V88__bank_reconciliation_run_account.sql`
 - **Description:** Enable Site Managers to manually triage unmatched bank statement lines in the reconciliation queue (`handlers/reconciliation/match_actions.rs`):
   1. **Assign (`POST /api/v1/bank/statements/reconciliation-queue/{match_id}/assign`):** Stores `assigned_unit_id` and `assigned_debtor_role` (`OWNER` or `TENANT`) separately from machine-matched `matched_unit_id` (`V49`), enforced by `TenantScope` so unbound or cross-site items cannot be assigned.
@@ -391,6 +401,7 @@ Executable scenarios: [`STORY-09-10-reconciliation-queue-assign-reject.feature`]
 ---
 
 ### STORY-09-11: KMK Art. 22 Owner Joint-Liability Payment Settlement
+- **Status:** `IN PROGRESS` (Implemented in backend/DB via `V47`; `@SC-09-11-01` is `@pending`)
 - **Epic Ref:** `EPIC-09` | **Cross-Ref:** `EPIC-08` (`STORY-08-14`), `EPIC-11` (`STORY-11-03`) | **Migrations:** `V47__tenant_joint_liability_owners.sql`
 - **Description:** Allow an authenticated `HOME_OWNER` to settle open tenant operational dues for which the owner is jointly liable under KMK Art. 22/1 (`dues_liability_joint_owners`) by flagging `pays_tenant_liability = true` on `payment_intents` (`card_payment_service.rs`). The payment routes to the `TENANT` operational ledger while recording `settles_tenant_joint_liability` and `OWNER` as the payer on the receipt without mixing owner and tenant ledgers.
 - **Acceptance Criteria (Gherkin):**
@@ -406,6 +417,7 @@ Executable scenarios: [`STORY-09-11-kmk22-joint-liability-payment.feature`](../f
 ---
 
 ### STORY-09-12: Supplementary Charges, Effective Due Dates & Backdated Penalty Re-evaluation
+- **Status:** `IN PROGRESS` (Implemented in backend/DB via `V41`, `V45`, `V46`; `@SC-09-12-01` is `@pending`)
 - **Epic Ref:** `EPIC-09` | **Migrations:** `V41__penalty_reevaluation_adjustments.sql`, `V45__effective_due_date.sql`, `V46__supplementary_charges.sql`
 - **Description:** Support accurate billing and late-fee accounting when charges are posted mid-period or payments are backdated:
   1. **Supplementary Charges (`V46`):** When a backdated move-in or missed billing occurs for a closed period, `supplementary_charge_service.rs` posts a supplementary liability in the currently open period carrying `source_period` (`uq_unit_period_expense` and `uq_unit_period_key_expense` distinguish `COALESCE(source_period, '')`).

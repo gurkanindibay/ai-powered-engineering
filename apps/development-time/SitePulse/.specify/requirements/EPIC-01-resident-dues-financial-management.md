@@ -2,7 +2,7 @@
 
 > **Epic ID:** EPIC-01  
 > **Module:** Resident Domain & UI (`flutter-domain`, `flutter-ui`, `backend-rust`)  
-> **Status:** COMPLETED (6 / 6 Stories Completed - 100.0%)  
+> **Status:** IN PROGRESS (5 / 6 Stories Completed; `STORY-01-04` has 2 `@pending` scenarios: `SC-01-04-05`, `SC-01-04-06`)  
 > **Target Audience:** Site Residents (Kat Maliki / Kiracı)  
 > **Governing Law:** Kat Mülkiyeti Kanunu (KMK - 634 Sayılı Kanun, Article 20)  
 
@@ -90,7 +90,7 @@ Executable scenarios: [`STORY-01-03-reactive-dashboard-state.feature`](../featur
 ---
 
 ### STORY-01-04: Material 3 Resident Dashboard UI Screens
-- **Status:** `COMPLETED`
+- **Status:** `IN PROGRESS` (implemented UI; `@SC-01-04-05` and `@SC-01-04-06` are `@pending`)
 - **Task Ref:** `task-04`
 - **Description:** Build cross-platform Flutter Material 3 screens including Hero Balance Card with overdue badge, quick action grid (`Aidat Öde`, `Dekontlar`, `Arıza Bildir`, `Yönetim`), and announcement banner.
 - **Acceptance Criteria (Gherkin):**
