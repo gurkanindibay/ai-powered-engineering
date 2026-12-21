@@ -1,6 +1,9 @@
 part of 'payment_tracking_page.dart';
 
 class PaymentTrackingReceiptActions {
+  static String _roleLabel(DebtorType role) =>
+      role == DebtorType.tenant ? 'Kiracı' : 'Kat Maliki';
+
   static Future<void> openReceiptViewer(
     BuildContext context, {
     required DashboardController controller,
@@ -190,12 +193,12 @@ class PaymentTrackingReceiptActions {
                     PaymentTrackingReceiptActions._buildReceiptRowStatic(
                       ctx,
                       'Daire:',
-                      receipt.unitId,
+                      receipt.unitLabel ?? '-',
                     ),
                     PaymentTrackingReceiptActions._buildReceiptRowStatic(
                       ctx,
                       'Ödeyen:',
-                      '${receipt.payerName} (${receipt.payerRole == "TENANT" ? "Kiracı" : "Kat Maliki"})',
+                      '${receipt.payerName} (${_roleLabel(receipt.payerRelation)})',
                     ),
                     if (receipt.onBehalfOfName != null)
                       testId(
@@ -203,7 +206,7 @@ class PaymentTrackingReceiptActions {
                         PaymentTrackingReceiptActions._buildReceiptRowStatic(
                           ctx,
                           'Adına Ödenen:',
-                          '${receipt.onBehalfOfName} (Kat Maliki)',
+                          '${receipt.onBehalfOfName} (${_roleLabel(receipt.onBehalfOfType ?? DebtorType.owner)})',
                         ),
                       ),
                     PaymentTrackingReceiptActions._buildReceiptRowStatic(
@@ -213,9 +216,18 @@ class PaymentTrackingReceiptActions {
                     ),
                     PaymentTrackingReceiptActions._buildReceiptRowStatic(
                       ctx,
-                      'Tarih & Saat:',
-                      receipt.issuedAt.toLocal().toString().split('.').first,
+                      'Tahsilat Tarihi:',
+                      formatEffectiveDate(receipt.issuedAt.toLocal()),
                     ),
+                    if (receipt.valueDate case final valueDate?)
+                      testId(
+                        'receipt_value_date',
+                        PaymentTrackingReceiptActions._buildReceiptRowStatic(
+                          ctx,
+                          'Valör Tarihi:',
+                          formatEffectiveDate(valueDate),
+                        ),
+                      ),
                     const SizedBox(height: 16),
                     const Divider(),
                     const SizedBox(height: 12),

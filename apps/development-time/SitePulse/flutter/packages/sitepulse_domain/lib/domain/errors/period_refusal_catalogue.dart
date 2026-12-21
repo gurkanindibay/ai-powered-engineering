@@ -99,8 +99,8 @@ class PeriodRefusalCatalogue {
       PeriodRefusalCode.rc1 => PeriodRefusalMessage(
           code: code,
           messageTr: period != null && valueDate != null
-              ? '$period kapalı. Ödeme bugünün tarihiyle, valör tarihi $valueDate olarak kaydedilecek; borcu yine kapatır.'
-              : 'Bu dönem kapalı. Ödeme bugünün tarihiyle ve valör tarihi korunarak kaydedilecek; borcu yine kapatır.',
+              ? '$period kapalı. Ödeme bugünün tarihiyle, valör tarihi $valueDate olarak kaydedilecek. Kapanacak borçlar dağılım önizlemesinde gösterilir.'
+              : 'Bu dönem kapalı. Ödeme bugünün tarihiyle ve valör tarihi korunarak kaydedilecek.',
           alternativeLabelTr: 'Bugünün tarihiyle kaydet',
         ),
       PeriodRefusalCode.rc2 => PeriodRefusalMessage(

@@ -17,6 +17,7 @@ pub const RECEIPT_COLUMNS: &str = "id, site_id, unit_id, receipt_number, sequenc
 pub fn receipt_from_row(r: &tokio_postgres::Row) -> PaymentReceipt {
     let breakdown: Option<String> = r.get(15);
     PaymentReceipt {
+        unit_label: None,
         id: r.get(0),
         site_id: r.get::<_, i64>(1).to_string(),
         unit_id: r.get::<_, i64>(2).to_string(),

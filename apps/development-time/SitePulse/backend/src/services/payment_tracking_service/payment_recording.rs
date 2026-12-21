@@ -1,4 +1,5 @@
 use super::*;
+use crate::models::{ManualPaymentPreview, ManualPaymentPreviewItem};
 
 impl PaymentTrackingService {
     /// The single ingestion path for every payment channel (SPEC-005 R1).
@@ -20,6 +21,27 @@ impl PaymentTrackingService {
     pub async fn record_and_allocate_payment(
         &self,
         req: RecordManualPaymentRequest,
+    ) -> PaymentResult<PaymentReceipt> {
+        self.record_or_preview(req, None).await
+    }
+
+    /// Runs the recording path for `req` up to the allocation and reports where
+    /// the money would go. Nothing is written.
+    pub async fn preview_manual_payment(
+        &self,
+        mut req: RecordManualPaymentRequest,
+    ) -> PaymentResult<ManualPaymentPreview> {
+        req.idempotency_key = None;
+        let mut preview = None;
+        self.record_or_preview(req, Some(&mut preview)).await?;
+        preview.ok_or_else(|| PaymentError::Invalid("No preview for this payment".to_string()))
+    }
+
+    /// With `preview` set, fills it and returns an unsaved receipt before any write.
+    async fn record_or_preview(
+        &self,
+        req: RecordManualPaymentRequest,
+        preview: Option<&mut Option<ManualPaymentPreview>>,
     ) -> PaymentResult<PaymentReceipt> {
         let now = self.state.clock.now();
         let PreparedManualPayment {
@@ -434,6 +456,12 @@ impl PaymentTrackingService {
             let reevaluations =
                 finish_penalty_reevaluation(&calc, &mut dues, rewinds, &lines, today);
 
+            if let Some(preview) = preview {
+                *preview = Some(allocation_preview(&dues, &lines, surplus));
+                // Dropping the transaction rolls it back.
+                return Ok(build_receipt(&ctx, &dues, &lines, surplus, 0));
+            }
+
             let sequence =
                 crate::db::tx_next_receipt_sequence(&tx, site_num, LEDGER_KIND_COLLECTION)
                     .await
@@ -632,6 +660,10 @@ impl PaymentTrackingService {
             let (lines, surplus, designated_any) = allocate(&mut dues)?;
             let reevaluations =
                 finish_penalty_reevaluation(&calc, &mut dues, rewinds, &lines, today);
+            if let Some(preview) = preview {
+                *preview = Some(allocation_preview(&dues, &lines, surplus));
+                return Ok(build_receipt(&ctx, &dues, &lines, surplus, 0));
+            }
             let mut receipt = build_receipt(&ctx, &dues, &lines, surplus, next_seq);
             receipt.id = next_receipt_id;
             issuer.apply(&mut receipt);
@@ -792,4 +824,42 @@ impl PaymentTrackingService {
         }
         Ok(receipt)
     }
+}
+
+/// Every open liability of the unit, oldest first, with what `lines` would put on it.
+fn allocation_preview(
+    dues: &[DuesLiability],
+    lines: &[dues_ledger::AllocationLine],
+    advance: Decimal,
+) -> ManualPaymentPreview {
+    let mut order: Vec<usize> = (0..dues.len()).collect();
+    order.sort_by(|&a, &b| {
+        (dues[a].due_date, &dues[a].period).cmp(&(dues[b].due_date, &dues[b].period))
+    });
+    let items = order
+        .into_iter()
+        .map(|index| {
+            let due = &dues[index];
+            let (applied_principal, applied_penalty) = lines
+                .iter()
+                .filter(|line| line.due_index == index)
+                .fold((Decimal::ZERO, Decimal::ZERO), |(p, z), line| {
+                    (p + line.settlement.principal, z + line.settlement.penalty)
+                });
+            ManualPaymentPreviewItem {
+                due_id: due.id.clone(),
+                period: due.period.clone(),
+                expense_type: due.expense_type,
+                debtor_type: due.debtor_type,
+                applied_principal,
+                applied_penalty,
+                remaining: dues_ledger::outstanding(due),
+            }
+        })
+        .filter(|item| {
+            item.remaining > Decimal::ZERO
+                || item.applied_principal + item.applied_penalty > Decimal::ZERO
+        })
+        .collect();
+    ManualPaymentPreview { items, advance }
 }

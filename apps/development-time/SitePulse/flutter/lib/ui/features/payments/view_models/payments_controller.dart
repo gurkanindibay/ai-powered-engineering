@@ -441,6 +441,36 @@ class PaymentsController extends ChangeNotifier {
     return _debtAgingReport!;
   }
 
+  /// Where the same manual payment would go. Errors (RC-1 included) propagate.
+  Future<ManualPaymentPreviewDto?> previewManualPayment({
+    required String unitId,
+    required Decimal amount,
+    required String payerName,
+    required String payerRole,
+    required String paymentChannel,
+    DateTime? paymentDate,
+    DateTime? valueDate,
+    String? targetPeriod,
+    List<String> targetDueIds = const [],
+    bool settlesOwnerCapitalDues = false,
+    String? siteId,
+  }) async {
+    if (isTestMode) return null;
+    return _repository.previewManualPayment(
+      siteId: siteId ?? siteIdProvider() ?? '',
+      unitId: unitId,
+      amount: amount,
+      payerName: payerName,
+      payerRole: payerRole,
+      paymentChannel: paymentChannel,
+      paymentDate: paymentDate,
+      valueDate: valueDate,
+      targetPeriod: targetPeriod,
+      targetDueIds: targetDueIds,
+      settlesOwnerCapitalDues: settlesOwnerCapitalDues,
+    );
+  }
+
   Future<PaymentReceiptDto?> recordManualPayment({
     required String unitId,
     required Decimal amount,

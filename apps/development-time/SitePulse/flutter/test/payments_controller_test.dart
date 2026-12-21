@@ -5,6 +5,22 @@ import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
 import 'package:sitepulse/ui/features/payments/view_models/payments_controller.dart';
 
 class _FakePaymentsRepository implements PaymentsRepository {
+  @override
+  Future<ManualPaymentPreviewDto?> previewManualPayment({
+    required String siteId,
+    required String unitId,
+    required Decimal amount,
+    required String payerName,
+    required String payerRole,
+    required String paymentChannel,
+    String? description,
+    DateTime? paymentDate,
+    DateTime? valueDate,
+    String? targetPeriod,
+    List<String> targetDueIds = const [],
+    required bool settlesOwnerCapitalDues,
+  }) async => null;
+
   Map<String, String>? requestedQuery;
 
   @override

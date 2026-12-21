@@ -42,8 +42,23 @@ impl PaymentTrackingService {
         Ok(written)
     }
 
-    /// Retrieve digital receipt by ID or receipt number
+    /// Retrieve digital receipt by ID or receipt number, with its unit label.
     pub async fn get_receipt(
+        &self,
+        site_id: &str,
+        identifier: &str,
+    ) -> PaymentResult<PaymentReceipt> {
+        let mut receipt = self.find_receipt(site_id, identifier).await?;
+        let inner = self.state.inner.read().await;
+        receipt.unit_label = inner
+            .units
+            .iter()
+            .find(|u| crate::auth::same_id(&u.id, &receipt.unit_id))
+            .map(|u| inner.unit_label(&u.block_id, u.unit_number));
+        Ok(receipt)
+    }
+
+    async fn find_receipt(
         &self,
         site_id: &str,
         identifier: &str,

@@ -134,32 +134,100 @@ class ApiPaymentsRepository implements PaymentsRepository {
   }) async {
     final response = await _client.postIdempotent(
       _client.uri('/api/v1/payments/record-manual'),
-      body: jsonEncode({
-        'site_id': siteId,
-        'unit_id': unitId,
-        'amount': amount.toStringAsFixed(2),
-        'payer_name': payerName,
-        'payer_role': payerRole,
-        'payment_channel': paymentChannel,
-        'description': description,
-        if (paymentDate != null)
-          'payment_date': paymentDate.toUtc().toIso8601String(),
-        if (valueDate != null)
-          'value_date':
-              '${valueDate.year.toString().padLeft(4, '0')}-${valueDate.month.toString().padLeft(2, '0')}-${valueDate.day.toString().padLeft(2, '0')}',
-        'settles_owner_capital_dues': settlesOwnerCapitalDues,
-        if (targetPeriod != null)
-          'designation': {
-            'periods': [targetPeriod],
-            'due_ids': targetDueIds,
-            'exact': true,
-          },
-      }),
+      body: _manualPaymentBody(
+        siteId: siteId,
+        unitId: unitId,
+        amount: amount,
+        payerName: payerName,
+        payerRole: payerRole,
+        paymentChannel: paymentChannel,
+        description: description,
+        paymentDate: paymentDate,
+        valueDate: valueDate,
+        targetPeriod: targetPeriod,
+        targetDueIds: targetDueIds,
+        settlesOwnerCapitalDues: settlesOwnerCapitalDues,
+      ),
     );
     _throwApiError(response);
     if (response.statusCode != 200 && response.statusCode != 201) return null;
     return PaymentReceiptDto.fromJson(_client.decodeMap(response));
   }
+
+  @override
+  Future<ManualPaymentPreviewDto?> previewManualPayment({
+    required String siteId,
+    required String unitId,
+    required Decimal amount,
+    required String payerName,
+    required String payerRole,
+    required String paymentChannel,
+    String? description,
+    DateTime? paymentDate,
+    DateTime? valueDate,
+    String? targetPeriod,
+    List<String> targetDueIds = const [],
+    required bool settlesOwnerCapitalDues,
+  }) async {
+    final response = await _client
+        .post(
+          _client.uri('/api/v1/payments/record-manual/preview'),
+          headers: const {'Content-Type': 'application/json'},
+          body: _manualPaymentBody(
+            siteId: siteId,
+            unitId: unitId,
+            amount: amount,
+            payerName: payerName,
+            payerRole: payerRole,
+            paymentChannel: paymentChannel,
+            description: description,
+            paymentDate: paymentDate,
+            valueDate: valueDate,
+            targetPeriod: targetPeriod,
+            targetDueIds: targetDueIds,
+            settlesOwnerCapitalDues: settlesOwnerCapitalDues,
+          ),
+        )
+        .timeout(const Duration(seconds: 8));
+    _throwApiError(response);
+    if (response.statusCode != 200) return null;
+    return ManualPaymentPreviewDto.fromJson(_client.decodeMap(response));
+  }
+
+  String _manualPaymentBody({
+    required String siteId,
+    required String unitId,
+    required Decimal amount,
+    required String payerName,
+    required String payerRole,
+    required String paymentChannel,
+    String? description,
+    DateTime? paymentDate,
+    DateTime? valueDate,
+    String? targetPeriod,
+    List<String> targetDueIds = const [],
+    required bool settlesOwnerCapitalDues,
+  }) => jsonEncode({
+    'site_id': siteId,
+    'unit_id': unitId,
+    'amount': amount.toStringAsFixed(2),
+    'payer_name': payerName,
+    'payer_role': payerRole,
+    'payment_channel': paymentChannel,
+    'description': description,
+    if (paymentDate != null)
+      'payment_date': paymentDate.toUtc().toIso8601String(),
+    if (valueDate != null)
+      'value_date':
+          '${valueDate.year.toString().padLeft(4, '0')}-${valueDate.month.toString().padLeft(2, '0')}-${valueDate.day.toString().padLeft(2, '0')}',
+    'settles_owner_capital_dues': settlesOwnerCapitalDues,
+    if (targetPeriod != null)
+      'designation': {
+        'periods': [targetPeriod],
+        'due_ids': targetDueIds,
+        'exact': true,
+      },
+  });
 
   @override
   Future<Map<String, dynamic>?> executeInterLedgerTransfer({

@@ -214,6 +214,7 @@ routes! {
     get "/api/v1/payments/stream" => handlers::get_payment_stream, Require(LedgerManageAll);
     get "/api/v1/payments/debt-aging" => handlers::get_debt_aging_report, Require(LedgerManageAll);
     post "/api/v1/payments/record-manual" => handlers::record_manual_payment, Require(PaymentRecordManual);
+    post "/api/v1/payments/record-manual/preview" => handlers::preview_manual_payment, Require(PaymentRecordManual);
     post "/api/v1/payments/inter-ledger-transfer" => handlers::inter_ledger_transfer, Require(LedgerManageAll);
     post "/api/v1/payments/reverse" => handlers::reverse_payment, Require(PaymentReverse);
     post "/api/v1/payments/reassignments" => handlers::request_payment_reassignment, Require(PaymentReverse);
