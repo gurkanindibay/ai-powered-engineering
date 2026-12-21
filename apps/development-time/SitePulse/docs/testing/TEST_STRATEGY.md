@@ -217,6 +217,7 @@ Targeted PR lanes trade early cross-epic coverage for speed: a regression outsid
 | Merge to master | Push to master | Everything in PR plus the full E2E suite and Python harness/scripts coverage (`coverage.py`); records evidence and updates traceability | Reverts on red | As today |
 | Nightly | 03:30 UTC | Full mutation catalogue; E2E `edge`; mobile viewport; calendar matrix; volume and tenancy fuzz; flake report | Opens issues | Under 45 min |
 | Release candidate | Tag | Full suite on a clean environment, cross-browser smoke, accessibility smoke | Yes | n/a |
+| Agentic PO journeys (proposed) | On demand, PR label `po-review`, weekly, release-candidate tag | A Claude agent walks goal-based user journeys per persona and scores execution and experience ([AGENTIC_PO_JOURNEY_TESTING_PLAN.md](AGENTIC_PO_JOURNEY_TESTING_PLAN.md)) | No; RC report needs sign-off | Weekly full catalogue within the token budget |
 
 | # | Area | Today | Change | Expected effect |
 | --- | --- | --- | --- | --- |
@@ -265,6 +266,21 @@ Four rules decide when a slice may reach real sites: people who have not been tr
 | UT-4 | A closed-month move-out and responsibility transfer | Slice 6 (no issue opened yet) |
 
 A failed task becomes an issue against the rule or screen that caused it, and the slice waits for it. A pass is a release gate only: it never marks a scenario verified, so the usability scenarios stay `@pending` until a named CI test proves the rule.
+
+### Agentic product-owner journeys (proposed)
+
+A Claude agent plays a product owner and walks SitePulse in a real browser, one goal-based journey per persona, from a named `pm_scenarios` preset on `localhost`. It answers the question between the scripted E2E suite and human sessions: **how well does each feature work, and how good is it to use?** The plan, rubric, triggers and rollout live in [AGENTIC_PO_JOURNEY_TESTING_PLAN.md](AGENTIC_PO_JOURNEY_TESTING_PLAN.md).
+
+| Concern | Rule |
+| --- | --- |
+| Starting state | A journey charter (`e2e/agentic/journeys/*.yaml`) names persona, preset, goal, expected totals from the cheat sheet, click budget and linked `@SC` IDs |
+| Execution score | Mostly facts: goal completed, on-screen numbers equal expected `Decimal` totals, `pm_ledger_health.py` invariants hold, no console or unexpected network errors |
+| Experience score | Rubric per UX standard (UX-01–UX-12); every score below 4 cites a step screenshot, or it is dropped; facts and judgments are labelled separately |
+| Decision view | Feature quality matrix: ship-ready, works but painful, looks fine but broken, rework, with a trend across runs |
+| Triggers | On demand (interactive in the Claude Browser pane, or headless), PR label `po-review` on affected journeys, weekly on master, release-candidate sign-off; never every push |
+| What it cannot prove | That a rule holds. Like the PM lane, an agent pass never marks a scenario verified (principle 1); only execution facts may later become blocking (plan phase 4) |
+| Closing the loop | A confirmed defect becomes an issue, a Gherkin scenario and a deterministic test in the cheapest layer; a UX finding becomes an issue tagged with its `UX-xx` rule |
+| Relation to human lanes | It runs before PM walkthroughs and UT sessions to remove obvious blockers; human results calibrate its rubric |
 
 ## Quality signals and gates
 
@@ -323,6 +339,7 @@ There is one place to look: the [SitePulse Pages dashboard](https://gurkanindiba
 | Quality signals | new | Verified-scenario share, changed-lines coverage, mutation score, test-quality findings, flake rate | Add one panel each, with a 30-run trend |
 | Timing | `run_tests.py --json` per gate, shard JUnit | Duration per gate, shard and test | Upload per-gate `duration_s` as an artifact (time analysis §5) and feed shard balancing |
 | Mutation | nightly shard JSON | Kills, survivors, per layer | Publish even when survivors fail the run |
+| Product quality (proposed) | `po_journey_run.py` (agentic PO journeys) | Per-journey screenshot report, execution and experience scores, feature quality matrix | Build the runner and a Pages page that publishes scores and cited text, not raw screenshots |
 
 **Per-layer metrics.** A single pass rate mixes browser tests with Rust, Flutter widget and API/SQL tests, so `ci_test_report.py` also publishes per-layer counts (`test_layers` in `summary.json` and `product-status.json`, a "Tests by layer" table in `test-report.md`, the job summary and the Pages dashboard): Playwright UI, Flutter Widget, E2E API/SQL (with an api/math/cargo breakdown) and Rust Backend; harness self-tests, API system checks and money fixtures count as Other. Every `e2e/tests` test that never opens a browser carries `@pytest.mark.layer("api"|"math"|"cargo")` (API/SQL only, pure Python, cargo wrapper); browser tests are inferred from the Playwright `page` fixture, directly or through a fixture. `scripts/test_layers.py --check` rejects a label that contradicts the test body or two same-named tests in one module, and each scenario evidence case carries its `layer`. The same check runs as gate `test-layers-lint` in the `lint` group. It finds 107 api tests where the source evaluation estimated 117 API/SQL: that estimate used file-level heuristics, this count is per test with browser use traced through fixtures.
 
