@@ -12,7 +12,7 @@ updates:
     groups:
       codeql-action:
         patterns:
-          - "github/codeql-action/*"
+          - "github/codeql-action*"
   - package-ecosystem: docker
     directory: /apps/development-time/SitePulse/backend
     schedule: {interval: weekly}
