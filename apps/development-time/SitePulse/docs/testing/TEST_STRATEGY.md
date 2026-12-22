@@ -1,6 +1,6 @@
 # SitePulse Test Strategy and Report (single source)
 
-**Status:** Active, single source of truth for SitePulse testing · **Last assessed:** 2026-12-20 at `8364ead3f3` · **Owner:** SitePulse maintainers
+**Status:** Active, single source of truth for SitePulse testing · **Last assessed:** 2026-12-20 at `8364ead3f3` · **Coverage update:** 2026-12-23 at `1f9b361f06` · **Owner:** SitePulse maintainers
 
 Registration approval coverage checks that a missing owner returns a typed conflict and that the manager sees Turkish guidance while the application stays in the queue.
 

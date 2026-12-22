@@ -254,6 +254,7 @@ void main() {
     'a refused tenant approval shows guidance and keeps the request',
     (tester) async {
       var approvalAttempts = 0;
+      final response = Completer<http.Response>();
       final repository = ApiResidentsRepository(
         client: SitePulseApiClient(
           baseUrlOverride: 'https://sitepulse.test',
@@ -261,16 +262,7 @@ void main() {
             expect(request.method, 'POST');
             expect(request.url.path, '/api/v1/registration/approve/request-1');
             approvalAttempts++;
-            return http.Response(
-              jsonEncode({
-                'error': {
-                  'code': 'REGISTRATION_OWNER_REQUIRED',
-                  'message':
-                      'Register an owner before approving the application',
-                },
-              }),
-              409,
-            );
+            return response.future;
           }),
         ),
         personDirectory: _NoDirectory(),
@@ -307,7 +299,29 @@ void main() {
       final approve = find.text('Onayla & Şifre Üret');
       await tester.ensureVisible(approve);
       await tester.tap(approve);
+      await tester.pump();
+      final button = tester.widget<ElevatedButton>(find.widgetWithText(
+        ElevatedButton, 'Onayla & Şifre Üret',
+      ));
+      expect(button.onPressed, isNull);
+      await tester.tap(approve, warnIfMissed: false);
+      expect(approvalAttempts, 1);
+      response.complete(http.Response(
+        jsonEncode({
+          'error': {
+            'code': 'REGISTRATION_OWNER_REQUIRED',
+            'message': 'Register an owner before approving the application',
+          },
+        }),
+        409,
+      ));
       await tester.pumpAndSettle();
+      expect(
+        tester.widget<ElevatedButton>(find.widgetWithText(
+          ElevatedButton, 'Onayla & Şifre Üret',
+        )).onPressed,
+        isNotNull,
+      );
 
       expect(approvalAttempts, 1);
       expect(
