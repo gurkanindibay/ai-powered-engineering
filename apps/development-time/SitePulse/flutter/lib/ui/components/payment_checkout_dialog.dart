@@ -54,6 +54,9 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
   late CheckoutPaymentMethod _selectedMethod;
   late final TextEditingController _amountCtrl;
   Decimal _enteredAmount = Decimal.zero;
+  /// [widget.dues] is the debt as it was when the page opened, so once the card
+  /// payment is captured only the receipt is shown.
+  bool _captured = false;
 
   @override
   void initState() {
@@ -92,7 +95,9 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
     final hasDebt = widget.dues.totalAmount > Decimal.zero;
 
     return AppFullscreenPage(
-      title: hasDebt ? 'Aidat Ödeme Adımı' : 'Avans Yükleme',
+      title: _captured
+          ? 'Ödeme Alındı'
+          : hasDebt ? 'Aidat Ödeme Adımı' : 'Avans Yükleme',
       subtitle: '${widget.siteName} • ${widget.unitDesc}',
       leading: IconButton(
         icon: Icon(
@@ -108,7 +113,7 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
         children: [
 
               // Debt Breakdown Card
-              if (hasDebt) ...[
+              if (hasDebt && !_captured) ...[
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
@@ -191,6 +196,7 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
                 const SizedBox(height: 16),
               ],
 
+              if (!_captured) ...[
               // Free text amount entry section
               _buildAmountSection(),
 
@@ -231,6 +237,8 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
               ),
 
               const SizedBox(height: 16),
+
+              ],
 
               // Content based on selected method
               if (_selectedMethod == CheckoutPaymentMethod.card)
@@ -576,10 +584,15 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
 
   Widget _buildCardPaymentView() {
     return CardPaymentPanel(
+      // Keeps the panel's state when the sections above it are removed.
+      key: const ValueKey('card_payment_panel'), // testid-lint: ignore
       unitId: widget.unitId,
       amount: _enteredAmount,
       settlesDebt: widget.dues.totalAmount > Decimal.zero,
-      onCaptured: widget.onCardPaymentCaptured,
+      onCaptured: (intent) {
+        setState(() => _captured = true);
+        widget.onCardPaymentCaptured?.call(intent);
+      },
     );
   }
 
