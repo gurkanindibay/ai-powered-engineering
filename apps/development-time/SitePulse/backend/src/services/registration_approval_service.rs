@@ -491,6 +491,7 @@ fn map_registration_db_error(
     match err {
         RegistrationDbError::NotFound => SecurityError::NotFound,
         RegistrationDbError::Conflict | RegistrationDbError::InvalidUnit => SecurityError::Conflict,
+        RegistrationDbError::OwnerRequired => SecurityError::RegistrationOwnerRequired,
         RegistrationDbError::Unavailable => SecurityError::Unavailable,
     }
 }

@@ -395,9 +395,10 @@ class ResidentsController extends ChangeNotifier {
         AppLogger.warn(
           'Registration approval failed',
           tag: 'ResidentsController',
+          traceId: error is AppException ? error.traceId : null,
           error: error,
         );
-        return null;
+        rethrow;
       }
     }
     pendingRegistrations = pendingRegistrations

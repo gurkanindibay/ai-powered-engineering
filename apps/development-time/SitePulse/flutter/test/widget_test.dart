@@ -723,18 +723,16 @@ void main() {
     expect(find.text('Mehmet Kaya'), findsNothing);
   });
 
-  testWidgets('When tenant (homeResident) logs in, they also have manual add resident and invite permissions', (WidgetTester tester) async {
+  testWidgets('When tenant (homeResident) logs in, the household buttons are shown and a resident can be added locally', (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1080, 1920);
     tester.view.devicePixelRatio = 1.0;
 
     final controller = _createTestController(startAuthenticated: false);
     controller.loginAs(role: UserRole.homeResident);
 
-    // Verify tenant permissions include household management and invite
-    final canInvite = controller.userSession.permissions.any((p) => p.code == 'UNIT_INVITE_CO_RESIDENT' && p.isGranted);
-    final canManageHousehold = controller.userSession.permissions.any((p) => p.code == 'UNIT_MANAGE_HOUSEHOLD' && p.isGranted);
-    expect(canInvite, isTrue);
-    expect(canManageHousehold, isTrue);
+    // The server lets only the owner invite or manage the household.
+    expect(controller.userSession.hasPermission('UNIT_INVITE_CO_RESIDENT'), isFalse);
+    expect(controller.userSession.hasPermission('UNIT_MANAGE_HOUSEHOLD'), isFalse);
 
     await tester.pumpWidget(SitePulseApp(controller: controller));
     await tester.pumpAndSettle();

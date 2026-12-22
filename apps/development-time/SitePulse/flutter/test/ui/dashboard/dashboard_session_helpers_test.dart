@@ -46,6 +46,7 @@ FlatPaymentStatus _flat(
   String billed = '0',
   String collected = '0',
   String advance = '0',
+  String olderDebt = '0',
   required bool paid,
 }) =>
     FlatPaymentStatus(
@@ -57,6 +58,7 @@ FlatPaymentStatus _flat(
       billedAmount: Decimal.parse(billed),
       collectedAmount: Decimal.parse(collected),
       advanceBalance: Decimal.parse(advance),
+      olderDebt: Decimal.parse(olderDebt),
       daysOverdue: paid ? 0 : 3,
       isPaid: paid,
     );
@@ -109,7 +111,43 @@ void main() {
       expect(s.totalAdvanceBalance, Decimal.parse('5.06'));
       expect(s.paidUnitsCount, 1);
       expect(s.overdueUnitsCount, 1);
+      expect(s.totalDebtUnitsCount, 1);
+      expect(s.olderDebtTotal, Decimal.zero);
+      expect(s.totalOpenReceivable, Decimal.parse('600.10'));
+      expect(s.hasOlderDebt, isFalse);
       expect(s.totalUnitsCount, 4);
+    });
+
+    test('includes older debt from earlier periods in open receivable and debtor count', () {
+      final s = summarizeFlats([
+        // Paid this month, owes from September.
+        _flat(
+          '1',
+          due: '0',
+          billed: '1500.00',
+          collected: '1500.00',
+          olderDebt: '1675.00',
+          paid: true,
+        ),
+        // Owes both this month and earlier.
+        _flat(
+          '2',
+          due: '1567.50',
+          billed: '1500.00',
+          olderDebt: '4875.00',
+          paid: false,
+        ),
+        // Fully paid.
+        _flat('3', due: '0', billed: '1500.00', collected: '1500.00', paid: true),
+      ]);
+      expect(s.totalOverdueWithInterest, Decimal.parse('1567.50'));
+      expect(s.olderDebtTotal, Decimal.parse('6550.00'));
+      expect(s.totalOpenReceivable, Decimal.parse('8117.50'));
+      expect(s.hasOlderDebt, isTrue);
+      expect(s.overdueUnitsCount, 1);
+      expect(s.totalDebtUnitsCount, 2);
+      expect(s.paidUnitsCount, 2);
+      expect(s.totalUnitsCount, 3);
     });
   });
 

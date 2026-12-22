@@ -3,7 +3,6 @@ part of 'owners_residents_module_page.dart';
 /// Which of the two workspace modes is showing.
 enum UnitWorkspaceMode { actions, information }
 
-
 /// Opens the unit workspace for one unit inside the tab.
 extension _UnitWorkspace on _OwnersResidentsModulePageState {
   Future<void> _openUnitWorkspace(
@@ -16,7 +15,9 @@ extension _UnitWorkspace on _OwnersResidentsModulePageState {
 
   /// Person card -> unit: opens the workspace of [unitId] from the card's unit rows.
   Future<void> _openUnitById(String unitId) async {
-    final matches = widget.controller.homeOwners.where((h) => h.unitId == unitId);
+    final matches = widget.controller.homeOwners.where(
+      (h) => h.unitId == unitId,
+    );
     if (matches.isEmpty) {
       if (mounted) SpToast.info(context, 'Daire bu listede bulunamadı.');
       return;
@@ -66,7 +67,9 @@ extension _UnitWorkspace on _OwnersResidentsModulePageState {
       context: context,
       title: '${person.fullName} için daire seçin',
       options: units,
-      labelOf: (h) => h.unitNo > 0 ? '${h.block} • Daire ${h.unitNo}' : '${h.block} • Daire Atanmadı',
+      labelOf: (h) => h.unitNo > 0
+          ? '${h.block} • Daire ${h.unitNo}'
+          : '${h.block} • Daire Atanmadı',
       idOf: (h) => 'person_role_unit_${h.unitId}',
     );
     if (picked == null || !mounted) return;
@@ -74,7 +77,10 @@ extension _UnitWorkspace on _OwnersResidentsModulePageState {
     if (tabRoute != null && mounted) {
       Navigator.of(context).popUntil((r) => r == tabRoute);
     }
-    SpToast.info(context, '${person.fullName}: daire işlemlerinden ${_roleHint(role)} seçin.');
+    SpToast.info(
+      context,
+      '${person.fullName}: daire işlemlerinden ${_roleHint(role)} seçin.',
+    );
     await _openUnitWorkspace(
       picked,
       returnFocusNode: _getActionFocusNode(picked.unitId),
@@ -82,12 +88,13 @@ extension _UnitWorkspace on _OwnersResidentsModulePageState {
   }
 
   String _roleHint(String role) => switch (role) {
-        'TENANT' => '"Kiracı yerleştir"i',
-        'OWNER' => '"Mülkiyet devri"ni',
-        _ => '"Hane üyesi ekle"yi',
-      };
+    'TENANT' => '"Kiracı yerleştir"i',
+    'OWNER' => '"Mülkiyet devri"ni',
+    _ => '"Hane üyesi ekle"yi',
+  };
 
-  List<_WorkspaceAction> _workspaceActionsFor(HomeOwnerItem ho) => _workspaceActions(
+  List<_WorkspaceAction> _workspaceActionsFor(HomeOwnerItem ho) =>
+      _workspaceActions(
         ho,
         registerOwner: (unit) => _openAddResident(context, initialUnit: unit),
         selectContact: _showSelectPrimaryResponsibleDialog,
@@ -95,18 +102,19 @@ extension _UnitWorkspace on _OwnersResidentsModulePageState {
         editResidents: (unit) => _openEditHomeOwner(unit, initialTab: 0),
         editOwner: (unit) => _openEditHomeOwner(unit, initialTab: 1),
         moveIn: (unit, command) => _openMoveIn(unit, command: command),
-        ownerMoveIn: (unit, command) => _openOwnerMoveIn(unit, command: command),
+        ownerMoveIn: (unit, command) =>
+            _openOwnerMoveIn(unit, command: command),
         moveOut: _openMoveOut,
         transfer: _openTransferOwnership,
         history: _openUnitHistory,
         iban: _openIbanDetails,
         statement: (unit) => AppFullscreenPage.push<void>(
-              context: context,
-              builder: (_) => ResidentStatementPage(
-                unitId: unit.unitId,
-                subtitle: unitLabel(unit.block, unit.unitNo),
-              ),
-            ),
+          context: context,
+          builder: (_) => ResidentStatementPage(
+            unitId: unit.unitId,
+            subtitle: unitLabel(unit.block, unit.unitNo),
+          ),
+        ),
         delete: _openDeleteUnit,
       );
 }
@@ -141,6 +149,8 @@ class _UnitWorkspacePage extends StatefulWidget {
 class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
   late UnitWorkspaceMode _mode = widget.initialMode;
 
+  void _update(VoidCallback change) => setState(change);
+
   @override
   void didUpdateWidget(covariant _UnitWorkspacePage oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -155,9 +165,14 @@ class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
     return AnimatedBuilder(
       animation: widget.controller,
       builder: (context, _) {
-        final matches = widget.controller.homeOwners.where((h) => h.unitId == widget.unitId);
+        final matches = widget.controller.homeOwners.where(
+          (h) => h.unitId == widget.unitId,
+        );
         if (matches.isEmpty) {
-          final missing = testId('workspace_unit_missing', const Text('Daire bulunamadı.', key: Key('workspace_unit_missing')));
+          final missing = testId(
+            'workspace_unit_missing',
+            const Text('Daire bulunamadı.', key: Key('workspace_unit_missing')),
+          );
           if (!widget.embedded) {
             return AppFullscreenPage(
               title: 'Daire',
@@ -166,10 +181,17 @@ class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
               child: missing,
             );
           }
-          return _embeddedFrame(context, title: 'Daire', subtitle: null, child: missing);
+          return _embeddedFrame(
+            context,
+            title: 'Daire',
+            subtitle: null,
+            child: missing,
+          );
         }
         final ho = matches.first;
-        final title = ho.unitNo > 0 ? '${ho.block} • Daire ${ho.unitNo}' : '${ho.block} • Daire Atanmadı';
+        final title = ho.unitNo > 0
+            ? '${ho.block} • Daire ${ho.unitNo}'
+            : '${ho.block} • Daire Atanmadı';
         final subtitle = 'Kat ${ho.floor} • Arsa Payı: ${ho.landShare}';
         final body = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -178,7 +200,10 @@ class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
             const SizedBox(height: 12),
             _modeSwitch(context, ho.unitId),
             const SizedBox(height: 12),
-            if (_mode == UnitWorkspaceMode.actions) _actionList(context, ho) else _information(context, ho),
+            if (_mode == UnitWorkspaceMode.actions)
+              _actionList(context, ho)
+            else
+              _information(context, ho),
             if (!widget.embedded) const SizedBox(height: 24),
           ],
         );
@@ -187,7 +212,10 @@ class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
           return AppFullscreenPage(
             title: title,
             subtitle: subtitle,
-            icon: const Icon(Icons.door_front_door_outlined, color: AppColors.accentCyan),
+            icon: const Icon(
+              Icons.door_front_door_outlined,
+              color: AppColors.accentCyan,
+            ),
             maxWidth: 720,
             bottomBar: _returnBar(context),
             child: body,
@@ -225,7 +253,10 @@ class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(Icons.door_front_door_outlined, color: AppColors.accentCyan),
+              const Icon(
+                Icons.door_front_door_outlined,
+                color: AppColors.accentCyan,
+              ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Column(
@@ -237,9 +268,8 @@ class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
                         header: true,
                         child: Text(
                           title,
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.bold),
                         ),
                       ),
                     ),
@@ -247,9 +277,8 @@ class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
                       const SizedBox(height: 2),
                       Text(
                         subtitle,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: AppColors.textSecondary(context),
-                            ),
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: AppColors.textSecondary(context)),
                       ),
                     ],
                   ],
@@ -278,265 +307,21 @@ class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
   }
 
   Widget _returnBar(BuildContext context) => AppFullscreenPage.buildBottomBar(
-        context: context,
-        children: [
-          testId(
-            'workspace_return_btn',
-            OutlinedButton(
-              key: const Key('workspace_return_btn'),
-              onPressed: widget.onClose ?? () => Navigator.of(context).maybePop(),
-              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
-              child: const Text('Listeye Dön'),
-            ),
-          ),
-        ],
-      );
-
-  int _cardTab = 0;
-
-  Widget _identity(BuildContext context, HomeOwnerItem ho) {
-    final occupant = ho.isTenantOccupied ? (ho.tenantFullName ?? '') : (ho.isOwnerOccupied ? ho.ownerFullName : '');
-    Widget line(String label, String value, {String slot = '', int? personId}) => Padding(
-          padding: const EdgeInsets.only(bottom: 2),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: 96,
-                child: Text(label, style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12)),
-              ),
-              Expanded(
-                child: _personLink(context, value.isEmpty ? '—' : value, value.isEmpty ? null : personId,
-                    TextStyle(color: AppColors.textPrimary(context), fontSize: 13, fontWeight: FontWeight.bold), slot),
-              ),
-            ],
-          ),
-        );
-    return testId('workspace_identity', Container(
-      key: const Key('workspace_identity'),
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.surface(context),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border(context)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          line('Sakin', occupant, slot: 'occupant', personId: ho.isTenantOccupied ? ho.tenantPersonId : ho.ownerPersonId),
-          line('Kat Maliki', ho.ownerFullName, slot: 'owner', personId: ho.ownerPersonId),
-          line('Muhatap', ho.activeResponsibleResidentName),
-          const SizedBox(height: 8),
-          _dualTabSwitcher(context, ho),
-        ],
-      ),
-    ));
-  }
-
-  /// A person's name; a link to the person card when the server gave a card id.
-  Widget _personLink(BuildContext context, String name, int? personId, TextStyle style, String slot) {
-    if (personId == null) return Text(name, style: style);
-    return testId(
-      'workspace_person_${slot}_$personId',
-      InkWell(
-        key: Key('workspace_person_${slot}_$personId'),
-        onTap: () => widget.onOpenPerson(personId),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Text(
-            name,
-            style: style.copyWith(decoration: TextDecoration.underline, color: AppColors.accentCyan),
-          ),
+    context: context,
+    children: [
+      testId(
+        'workspace_return_btn',
+        OutlinedButton(
+          key: const Key('workspace_return_btn'),
+          onPressed: widget.onClose ?? () => Navigator.of(context).maybePop(),
+          style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+          child: const Text('Listeye Dön'),
         ),
       ),
-      label: '$name kişi kartını aç',
-    );
-  }
+    ],
+  );
 
-  Widget _dualTabSwitcher(BuildContext context, HomeOwnerItem ho) {
-    final editResidentsAction = widget.actionsFor(ho).where((a) => a.id == 'edit_residents');
-    final editOwnerAction = widget.actionsFor(ho).where((a) => a.id == 'edit_owner');
-
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.background(context),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.border(context).withValues(alpha: 0.6)),
-      ),
-      padding: const EdgeInsets.all(3),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: selectableSemantics(
-                  selected: _cardTab == 0,
-                  child: testId(
-                    'module_tab_residents_${ho.unitId}',
-                    InkWell(
-                      key: Key('module_tab_residents_${ho.unitId}'),
-                      onTap: () => setState(() => _cardTab = 0),
-                      borderRadius: BorderRadius.circular(8),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
-                        decoration: BoxDecoration(
-                          color: _cardTab == 0 ? AppColors.card(context) : Colors.transparent,
-                          borderRadius: BorderRadius.circular(8),
-                          border: _cardTab == 0 ? Border.all(color: AppColors.accentGreen.withValues(alpha: 0.5)) : null,
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.people_alt_outlined, size: 14, color: _cardTab == 0 ? AppColors.accentGreen : AppColors.textSecondary(context)),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                ho.isTenantOccupied
-                                    ? 'Sakinler (${ho.tenantFullName ?? 'Kiracı'})'
-                                    : (ho.isVacant ? 'Sakinler (Boş)' : 'Sakinler (${ho.ownerFullName})'),
-                                style: TextStyle(
-                                  color: _cardTab == 0 ? AppColors.successText(context) : AppColors.textSecondary(context),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 4),
-              Expanded(
-                child: selectableSemantics(
-                  selected: _cardTab == 1,
-                  child: testId(
-                    'module_tab_owner_${ho.unitId}',
-                    InkWell(
-                      key: Key('module_tab_owner_${ho.unitId}'),
-                      onTap: () => setState(() => _cardTab = 1),
-                      borderRadius: BorderRadius.circular(8),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
-                        decoration: BoxDecoration(
-                          color: _cardTab == 1 ? AppColors.card(context) : Colors.transparent,
-                          borderRadius: BorderRadius.circular(8),
-                          border: _cardTab == 1 ? Border.all(color: AppColors.accentCyan.withValues(alpha: 0.5)) : null,
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(SpIcons.accessKey, size: 14, color: _cardTab == 1 ? AppColors.accentCyan : AppColors.textSecondary(context)),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                'Kat Maliki (${ho.ownerFullName.isNotEmpty ? ho.ownerFullName : 'Ev Sahibi'})',
-                                style: TextStyle(
-                                  color: _cardTab == 1 ? AppColors.primaryText(context) : AppColors.textSecondary(context),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (_cardTab == 0) ...[
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        ho.isTenantOccupied
-                            ? 'Birincil Kiracı'
-                            : (ho.isVacant ? 'Boş Daire' : 'Malik Mukim'),
-                        style: TextStyle(color: AppColors.textPrimary(context), fontSize: 12, fontWeight: FontWeight.bold),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        ho.isTenantOccupied
-                            ? (ho.tenantFullName ?? 'Kiracı')
-                            : ho.ownerFullName,
-                        style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
-                      ),
-                    ],
-                  ),
-                ),
-                if (editResidentsAction.isNotEmpty)
-                  testId(
-                    'module_edit_residents_${ho.unitId}',
-                    OutlinedButton.icon(
-                      key: Key('module_edit_residents_${ho.unitId}'),
-                      onPressed: editResidentsAction.first.onTap,
-                      icon: const Icon(SpIcons.edit, size: 11),
-                      label: const Text('Düzenle', style: TextStyle(fontSize: 12)),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.accentGreen,
-                        side: const BorderSide(color: AppColors.accentGreen),
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                        minimumSize: const Size(0, 24),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ] else ...[
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Kat Maliki (Mülk Sahibi)',
-                        style: TextStyle(color: AppColors.textPrimary(context), fontSize: 12, fontWeight: FontWeight.bold),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        ho.ownerFullName.isNotEmpty ? ho.ownerFullName : 'Bilinmeyen Malik',
-                        style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
-                      ),
-                    ],
-                  ),
-                ),
-                if (editOwnerAction.isNotEmpty)
-                  testId(
-                    'module_edit_owner_${ho.unitId}',
-                    OutlinedButton.icon(
-                      key: Key('module_edit_owner_${ho.unitId}'),
-                      onPressed: editOwnerAction.first.onTap,
-                      icon: const Icon(SpIcons.edit, size: 11),
-                      label: const Text('Düzenle', style: TextStyle(fontSize: 12)),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.accentCyan,
-                        side: const BorderSide(color: AppColors.accentCyan),
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                        minimumSize: const Size(0, 24),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
+  int _cardTab = 0;
 
   Widget _modeSwitch(BuildContext context, String unitId) {
     Widget tab(UnitWorkspaceMode mode, String id, String label) {
@@ -554,16 +339,24 @@ class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
                 constraints: const BoxConstraints(minHeight: 48),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: selected ? AppColors.card(context) : Colors.transparent,
+                  color: selected
+                      ? AppColors.card(context)
+                      : Colors.transparent,
                   borderRadius: BorderRadius.circular(10),
-                  border: selected ? Border.all(color: AppColors.accentCyan.withValues(alpha: 0.5)) : null,
+                  border: selected
+                      ? Border.all(
+                          color: AppColors.accentCyan.withValues(alpha: 0.5),
+                        )
+                      : null,
                 ),
                 child: Text(
                   label,
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.bold,
-                    color: selected ? AppColors.primaryText(context) : AppColors.textSecondary(context),
+                    color: selected
+                        ? AppColors.primaryText(context)
+                        : AppColors.textSecondary(context),
                   ),
                 ),
               ),
@@ -578,12 +371,22 @@ class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
       decoration: BoxDecoration(
         color: AppColors.background(context),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border(context).withValues(alpha: 0.6)),
+        border: Border.all(
+          color: AppColors.border(context).withValues(alpha: 0.6),
+        ),
       ),
       child: Row(
         children: [
-          tab(UnitWorkspaceMode.actions, 'workspace_mode_actions_$unitId', 'İşlemler'),
-          tab(UnitWorkspaceMode.information, 'workspace_mode_info_$unitId', 'Daire Bilgileri'),
+          tab(
+            UnitWorkspaceMode.actions,
+            'workspace_mode_actions_$unitId',
+            'İşlemler',
+          ),
+          tab(
+            UnitWorkspaceMode.information,
+            'workspace_mode_info_$unitId',
+            'Daire Bilgileri',
+          ),
         ],
       ),
     );
@@ -595,22 +398,30 @@ class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
     for (final a in actions) {
       if (!groups.contains(a.group)) groups.add(a.group);
     }
-    return testId('workspace_actions', Column(
-      key: const Key('workspace_actions'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final group in groups) ...[
-          Padding(
-            padding: const EdgeInsets.only(top: 8, bottom: 6),
-            child: Text(
-              group,
-              style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12, fontWeight: FontWeight.bold),
+    return testId(
+      'workspace_actions',
+      Column(
+        key: const Key('workspace_actions'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final group in groups) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 8, bottom: 6),
+              child: Text(
+                group,
+                style: TextStyle(
+                  color: AppColors.textSecondary(context),
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
-          ),
-          for (final a in actions.where((x) => x.group == group)) _actionRow(context, ho, a),
+            for (final a in actions.where((x) => x.group == group))
+              _actionRow(context, ho, a),
+          ],
         ],
-      ],
-    ));
+      ),
+    );
   }
 
   static String? _legacyKeyFor(String actionId, String unitId) {
@@ -648,7 +459,11 @@ class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
     }
   }
 
-  Widget _actionRow(BuildContext context, HomeOwnerItem ho, _WorkspaceAction a) {
+  Widget _actionRow(
+    BuildContext context,
+    HomeOwnerItem ho,
+    _WorkspaceAction a,
+  ) {
     final id = 'workspace_action_${a.id}_${ho.unitId}';
     final legacyKey = _legacyKeyFor(a.id, ho.unitId);
     final rowWidget = Padding(
@@ -678,14 +493,27 @@ class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
                     children: [
                       Text(
                         a.label,
-                        style: TextStyle(color: AppColors.textPrimary(context), fontSize: 14, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          color: AppColors.textPrimary(context),
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                       const SizedBox(height: 2),
-                      Text(a.hint, style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12)),
+                      Text(
+                        a.hint,
+                        style: TextStyle(
+                          color: AppColors.textSecondary(context),
+                          fontSize: 12,
+                        ),
+                      ),
                     ],
                   ),
                 ),
-                Icon(Icons.chevron_right, color: AppColors.textSecondary(context)),
+                Icon(
+                  Icons.chevron_right,
+                  color: AppColors.textSecondary(context),
+                ),
               ],
             ),
           ),
@@ -694,72 +522,8 @@ class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
     );
 
     if (legacyKey != null) {
-      return KeyedSubtree(
-        key: Key(legacyKey),
-        child: rowWidget,
-      );
+      return KeyedSubtree(key: Key(legacyKey), child: rowWidget);
     }
     return rowWidget;
-  }
-
-  Widget _information(BuildContext context, HomeOwnerItem ho) {
-    Widget section(String title, List<Widget> children) => Container(
-          width: double.infinity,
-          margin: const EdgeInsets.only(bottom: 10),
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: AppColors.surface(context),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppColors.border(context)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: TextStyle(color: AppColors.textPrimary(context), fontSize: 13, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 6),
-              ...children,
-            ],
-          ),
-        );
-    Widget row(String label, String value, {String slot = '', int? personId}) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 2),
-          child: Row(
-            children: [
-              Expanded(child: Text(label, style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12))),
-              _personLink(context, value, personId,
-                  TextStyle(color: AppColors.textPrimary(context), fontSize: 12, fontWeight: FontWeight.bold), slot),
-            ],
-          ),
-        );
-    Widget empty(String text) =>
-        Text(text, style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12));
-    final tenant = ho.tenantFullName ?? '';
-    return testId('workspace_information', Column(
-      key: const Key('workspace_information'),
-      children: [
-        section('Genel Bakış', [
-          row('Aylık Aidat', formatTry(ho.monthlyDues)),
-          if (ho.houseType != null && ho.houseType!.isNotEmpty) row('Daire Tipi', ho.houseType!),
-        ]),
-        // Operating and capital ledgers stay separate.
-        section('Cari Hesaplar', [
-          row('İşletme Aidat Bakiyesi', formatTry(ho.operationalDuesBalance)),
-          row('Demirbaş Bakiyesi', formatTry(ho.capitalDuesBalance)),
-          row('Avans Bakiyesi', formatTry(ho.advanceBalance)),
-        ]),
-        section('Sakinler', [
-          if (tenant.isNotEmpty) row('Kiracı', tenant, slot: 'info_tenant', personId: ho.tenantPersonId),
-          if (ho.isOwnerOccupied) row('Kat Maliki İkameti', ho.ownerFullName, slot: 'info_owner_occupant', personId: ho.ownerPersonId),
-          for (final m in ho.householdResidents) row('Hane Üyesi', m.fullName, slot: 'info_member', personId: m.personId),
-          if (tenant.isEmpty && !ho.isOwnerOccupied && ho.householdResidents.isEmpty) empty('Kayıtlı sakin yok.'),
-        ]),
-        section('Kat Malikleri', [
-          if (ho.ownerFullName.trim().isNotEmpty) row('Kat Maliki', ho.ownerFullName, slot: 'info_owner', personId: ho.ownerPersonId) else empty('Kayıtlı kat maliki yok.'),
-        ]),
-      ],
-    ));
   }
 }

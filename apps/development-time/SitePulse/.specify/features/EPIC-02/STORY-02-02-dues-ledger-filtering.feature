@@ -42,3 +42,10 @@ Feature: Flat-by-flat dues ledger and filtering
     Given a flat nobody is registered in
     When the manager views the dues ledger
     Then the row shows "Kayıtlı sakin yok" instead of a generated name
+
+  @SC-02-02-07 @layer:flutter @linked @core @role_manager
+  Scenario: Older-period debt is surfaced in the summary banner and overdue filter
+    Given a flat that paid the selected month but still owes debt from an earlier period
+    When the Site Manager views the home or dues summary and switches between the overdue and paid filters
+    Then the open receivable banner shows the all-periods total and debtor count
+    And the flat appears under "Geciken" and is excluded from "Ödeyen"

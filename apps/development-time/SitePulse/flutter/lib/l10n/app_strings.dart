@@ -75,6 +75,11 @@ class AppStrings {
   // Shared metric and resident-summary labels (used by several screens).
   static const totalUnits = 'Toplam Daire';
   static const remainingDebt = 'Kalan Borç';
+  static const openReceivableAllPeriodsLabel =
+      'Toplam Açık Alacak (Tüm Dönemler)';
+  static const debtorUnitsLabel = 'Borçlu Daire';
+  static String openReceivableIncludesOlderDebt(String formattedAmount) =>
+      'Önceki dönemlerden $formattedAmount devreden borç dahil';
   static const tenantOccupied = 'Kiracılı';
   static const ownerOccupied = 'Malik Mukim';
   static const vacantUnit = 'Boş Daire';
@@ -236,6 +241,21 @@ class AppStrings {
       null,
       fallback: error.toString().replaceFirst(RegExp(r'^Exception:\s*'), ''),
     );
+  }
+
+  static String registrationApprovalErrorMessage(Object error) {
+    if (error is ApiException) {
+      if (error.code == 'REGISTRATION_OWNER_REQUIRED') {
+        return 'Bu dairede kayıtlı malik bulunmuyor. Başvurudaki blok ve daire '
+            'numarasını kontrol edin. Bilgiler doğruysa önce maliki kaydedin.';
+      }
+      if (error.isConflict) {
+        return 'Başvuru onaylanamadı. Başvurudaki daireyi ve dairenin '
+            'güncel malik ve kiracı kayıtlarını kontrol edin.';
+      }
+      return userErrorMessage(error);
+    }
+    return 'Başvuru onaylanamadı. Lütfen tekrar deneyin.';
   }
 
   /// Localizes known English database and service messages before they reach the UI.

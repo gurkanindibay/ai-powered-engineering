@@ -106,13 +106,8 @@ class ApiResidentsRepository implements ResidentsRepository {
     final response = await _client
         .post(_client.uri('/api/v1/registration/approve/$requestId'))
         .timeout(const Duration(seconds: 4));
-    if (response.statusCode != 200) {
-      return const RegistrationApprovalResult(approved: false);
-    }
-    final data = jsonDecode(response.body);
-    final temporaryPassword = data is Map<String, dynamic>
-        ? data['temporary_password']?.toString()
-        : null;
+    final data = _client.decodeMap(response);
+    final temporaryPassword = data['temporary_password']?.toString();
     return RegistrationApprovalResult(
       approved: true,
       temporaryPassword: temporaryPassword,
@@ -213,7 +208,7 @@ class ApiResidentsRepository implements ResidentsRepository {
     required String siteId,
     required String block,
     required int unitNo,
-    required String houseType,
+    String? houseType,
     required bool isResident,
     required String role,
     PersonRef? owner,
@@ -254,7 +249,7 @@ class ApiResidentsRepository implements ResidentsRepository {
             if (tenant == null) 'tenant_phone': tenantPhone,
             if (landShare != null) 'land_share': '$landShare',
             if (monthlyDues != null) 'monthly_dues': monthlyDues.toString(),
-            'house_type': houseType,
+            if (houseType != null) 'house_type': houseType,
             'is_resident': isResident,
             'role': role,
           }),
