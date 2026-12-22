@@ -113,6 +113,8 @@ class MergeEligibilityTests(unittest.TestCase):
         pr = {**self.pr, "author": {"login": "app/dependabot"}}
         review = {**self.reviews[0], "body": "Minor notes:\n- Follow up"}
         comment = {"user": {"login": "maintainer"}, "body": "Minor notes follow-up: this session"}
+        permission = "write"
+        lookups = []
 
         def runner(args):
             if args[:2] == ["pr", "view"]:
@@ -120,10 +122,14 @@ class MergeEligibilityTests(unittest.TestCase):
             if len(args) > 2 and "/pulls/" in args[2]:
                 return json.dumps(review)
             if "/collaborators/" in args[1]:
-                return json.dumps({"permission": "write"})
-            return json.dumps(comment)
+                lookups.append(args[1])
+                return json.dumps({"permission": permission})
+            return "\n".join(json.dumps(comment) for _ in range(2))
 
         self.assertEqual(coordinator.process_pr(7, runner, apply=False)["status"], "would_merge")
+        self.assertEqual(len(lookups), 1)
+        for permission in ("read", "none"):
+            self.assertEqual(coordinator.process_pr(7, runner, apply=False)["status"], "skipped")
 
     def test_process_pr_skips_actionable_notes_without_follow_up(self):
         import json
