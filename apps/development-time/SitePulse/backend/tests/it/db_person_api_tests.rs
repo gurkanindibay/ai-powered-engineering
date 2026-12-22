@@ -1401,9 +1401,12 @@ async fn assigning_a_resident_keeps_the_flats_house_type_and_dues() {
     assert_eq!(t.scalar_text(&state).await, "3+1|3+1|none");
 
     // Each later assignment starts from the flat standing vacant again.
-    let vacate = "UPDATE unit_ownerships SET is_active = FALSE, end_date = CURRENT_DATE
+    // The start date is the site's local day, which can be ahead of the database's UTC one.
+    let vacate = "UPDATE unit_ownerships SET is_active = FALSE,
+                      end_date = GREATEST(CURRENT_DATE, start_date)
                       WHERE unit_id IN (SELECT id FROM units WHERE unit_number = 950);
-                  UPDATE unit_occupancies SET is_active = FALSE, end_date = CURRENT_DATE
+                  UPDATE unit_occupancies SET is_active = FALSE,
+                      end_date = GREATEST(CURRENT_DATE, start_date)
                       WHERE unit_id IN (SELECT id FROM units WHERE unit_number = 950);
                   UPDATE units SET owner_person_id = NULL, tenant_person_id = NULL,
                       occupancy_status = 'VACANT' WHERE unit_number = 950";
