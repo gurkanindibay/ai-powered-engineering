@@ -434,7 +434,7 @@ pub(crate) fn build_audit_report(
                     resolved
                         .comment
                         .clone()
-                        .unwrap_or_else(|| "Resolved".to_string())
+                        .unwrap_or_else(|| "Çözüldü".to_string())
                 }),
             });
         }

@@ -425,23 +425,13 @@ fn format_audit_finding(finding: &crate::models::YearAuditFindingSnapshot) -> St
         .as_deref()
         .map(|p| format!(" ({p})"))
         .unwrap_or_default();
-    let message = finding.message.trim();
 
-    if finding.check_id == "YC5" && message == "Auditor review is missing for this interval" {
-        return format!(
-            "{}{period} [{severity}]{reason}",
-            accepted_warning_label("YC5")
-        );
-    }
     if is_year_check_id(&finding.check_id) {
         let label = accepted_warning_label(&finding.check_id);
-        return if message.is_empty() || message == finding.check_id {
-            format!("{label}{period} [{severity}]{reason}")
-        } else {
-            format!("{label}{period} [{severity}]: {message}{reason}")
-        };
+        return format!("{label}{period} [{severity}]{reason}");
     }
 
+    let message = finding.message.trim();
     let label = if finding.check_id == "T3" {
         "Dönem inceleme bulgusu"
     } else {
@@ -666,8 +656,15 @@ mod tests {
                     check_id: "YC5".to_string(),
                     period_key: Some("2026-06".to_string()),
                     severity: "WARNING".to_string(),
-                    message: "Auditor review is missing for this interval".to_string(),
+                    message: "Some future English wording".to_string(),
                     reason: None,
+                },
+                YearAuditFindingSnapshot {
+                    check_id: "YC4".to_string(),
+                    period_key: None,
+                    severity: "WARNING".to_string(),
+                    message: "Reserve mismatch from producer".to_string(),
+                    reason: Some("Mutabakat bekleniyor.".to_string()),
                 },
                 YearAuditFindingSnapshot {
                     check_id: "T3".to_string(),
@@ -698,6 +695,7 @@ mod tests {
                 "Kurul üyesi board1@site.test [Onay]",
                 "Gelecek yılın işletme projesi hazır olmalı. [Uyarı] · Gerekçe: Bütçe toplantı sonrası onaylanacak.",
                 "Her inceleme döneminin denetçi incelemesi tamamlanmalı. (2026-06) [Uyarı]",
+                "Yedek akçe ve proje bakiyeleri defterle tutmalı. [Uyarı] · Gerekçe: Mutabakat bekleniyor.",
                 "Dönem inceleme bulgusu (2026-03) [Çözüldü]: Fatura eksikti · Gerekçe: Fatura eklendi",
                 "Denetim bulgusu (2026-09) [Engelleyici]: Kasa farkı var",
             ]
