@@ -2,11 +2,11 @@
 //! its checklist, its deadlines, and what waits on the auditor or the year end.
 
 use std::cmp::Reverse;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use chrono::{Datelike, NaiveDate};
 use rust_decimal::Decimal;
-use sitepulse_domain::domain::{FiscalYearState, PeriodReviewStatus};
+use sitepulse_domain::domain::{parse_id_to_i64, FiscalYearState, PeriodReviewStatus};
 
 use crate::authorization::same_site;
 use crate::domain::billing_period::BillingPeriod;
@@ -64,11 +64,17 @@ impl<'a> AccountantBoardService<'a> {
     }
 
     async fn row(&self, site_id: &str) -> FinanceResult<AccountantBoardRow> {
-        let (mut row, open_month) = {
+        let (mut row, open_month, close_is_a_task) = {
             let inner = self.state.inner.read().await;
             let (mut row, open_month) = site_row(&inner, site_id, self.state.now());
             add_figures(&inner, &mut row)?;
-            (row, open_month)
+            // Offered exactly when the site screen offers it: an active month
+            // whose close is a person's task. Read with the figures.
+            let close_is_a_task = inner.dues_periods.iter().any(|period| {
+                row.period_id.as_deref() == Some(period.id.as_str())
+                    && period.status == DuesPeriodStatus::Active
+            }) && site_mode_service::period_task_due(&inner, site_id);
+            (row, open_month, close_is_a_task)
         };
         let (Some(period_id), Some((month, today))) = (row.period_id.clone(), open_month) else {
             return Ok(row);
@@ -97,15 +103,8 @@ impl<'a> AccountantBoardService<'a> {
         } else {
             AccountantChecklistStatus::Blocked
         };
-        // Offered exactly when the site screen offers it: an active month whose
-        // close is a person's task.
         row.close_available =
-            row.checklist_status == AccountantChecklistStatus::Ready && {
-                let inner = self.state.inner.read().await;
-                inner.dues_periods.iter().any(|period| {
-                    period.id == period_id && period.status == DuesPeriodStatus::Active
-                }) && site_mode_service::period_task_due(&inner, site_id)
-            };
+            row.checklist_status == AccountantChecklistStatus::Ready && close_is_a_task;
         Ok(row)
     }
 }
@@ -119,22 +118,24 @@ fn urgency(row: &AccountantBoardRow) -> (bool, Reverse<i64>, Reverse<Decimal>, &
     )
 }
 
+/// A unit id as `same_id` compares it: by number, else by its text.
+fn id_key(id: &str) -> (Option<i64>, &str) {
+    let number = parse_id_to_i64(id);
+    (number, if number.is_some() { "" } else { id })
+}
+
 /// Adds the site's open debt and the figures of the month to close next.
 fn add_figures(inner: &AppStateInner, row: &mut AccountantBoardRow) -> FinanceResult<()> {
-    let units: Vec<&str> = inner
+    let units: HashSet<(Option<i64>, &str)> = inner
         .units
         .iter()
         .filter(|unit| same_site(&unit.site_id, &row.site_id))
-        .map(|unit| unit.id.as_str())
+        .map(|unit| id_key(&unit.id))
         .collect();
     let mut owing = BTreeSet::new();
     for due in &inner.dues {
         let open = dues_ledger::outstanding(due);
-        if open > Decimal::ZERO
-            && units
-                .iter()
-                .any(|unit| crate::auth::same_id(unit, &due.unit_id))
-        {
+        if open > Decimal::ZERO && units.contains(&id_key(&due.unit_id)) {
             row.outstanding += open;
             owing.insert(due.unit_id.as_str());
         }

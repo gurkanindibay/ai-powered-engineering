@@ -224,6 +224,7 @@ void main() {
 
     expect(find.text(formatTry(Decimal.parse('2000.00'))), findsOneWidget);
     expect(find.text('3'), findsOneWidget, reason: 'months waiting');
+    expect(find.text('Tüm siteler'), findsOneWidget);
     expect(find.text(formatTry(Decimal.parse('1610.20'))), findsOneWidget);
     expect(find.text('2 daire borçlu'), findsOneWidget);
     expect(
