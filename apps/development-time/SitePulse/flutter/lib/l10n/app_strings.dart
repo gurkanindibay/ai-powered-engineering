@@ -75,6 +75,11 @@ class AppStrings {
   // Shared metric and resident-summary labels (used by several screens).
   static const totalUnits = 'Toplam Daire';
   static const remainingDebt = 'Kalan Borç';
+  static const openReceivableAllPeriodsLabel =
+      'Toplam Açık Alacak (Tüm Dönemler)';
+  static const debtorUnitsLabel = 'Borçlu Daire';
+  static String openReceivableIncludesOlderDebt(String formattedAmount) =>
+      'Önceki dönemlerden $formattedAmount devreden borç dahil';
   static const tenantOccupied = 'Kiracılı';
   static const ownerOccupied = 'Malik Mukim';
   static const vacantUnit = 'Boş Daire';
