@@ -971,7 +971,8 @@ def check_budget_accrual(ctx: Context) -> Tuple[bool, str]:
     """SPEC-007 R5: approved budget -> accrual from unit shares, legal basis recorded, survives a restart."""
     db, b = ctx.backend.db_name, ctx.backend.base
     site = ctx.psql.run(db, f"SELECT site_id FROM units WHERE id = {ctx.unit_id};")
-    year = int(ctx.psql.run(db, "SELECT extract(year FROM CURRENT_DATE)::int;"))
+    due = ctx.psql.run(db, "SELECT (CURRENT_DATE + 10)::text;")
+    year = int(due[:4])
     status, body = http("POST", f"{b}/api/v1/operating-budgets", token=ctx.manager, body={
         "fiscal_year": year, "lines": [{"category": "CLEANING", "annual_amount": "120000.00", "allocation_key": "LAND_SHARE"},
                                        {"category": "MANAGEMENT_FEE", "annual_amount": "6000.00", "allocation_key": "EQUAL"}]})
@@ -986,7 +987,6 @@ def check_budget_accrual(ctx: Context) -> Tuple[bool, str]:
     g_status, g_body = http("GET", f"{b}/api/v1/operating-budgets/{budget['id']}", token=ctx.manager)
     reloaded = json.loads(g_body) if g_status == 200 else {}
     share = next((s for s in reloaded.get("unit_shares", []) if s["unit_id"] == ctx.unit_id), None)
-    due = ctx.psql.run(db, "SELECT (CURRENT_DATE + 10)::text;")
     # A period is the canonical month key (STORY-07-08), here the month of the due date.
     period = due[:7]
     acc_status, acc_body = http("POST", f"{b}/api/v1/dues/accrue-period", token=ctx.manager, body={
