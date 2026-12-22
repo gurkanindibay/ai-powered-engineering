@@ -328,11 +328,14 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.text('2026-12 · C9 · İtiraz inceleniyor'),
+      find.text('2026-12 · Açık itiraz var. Gerekçe: İtiraz inceleniyor'),
       findsOneWidget,
     );
     expect(
-      find.text('YC6 · Taslak ocakta hazırlanacak'),
+      find.text(
+        'Gelecek yılın işletme projesi hazır olmalı. '
+        'Gerekçe: Taslak ocakta hazırlanacak',
+      ),
       findsOneWidget,
     );
 
@@ -398,7 +401,10 @@ void main() {
     final blockedIcon = tester.widget<Icon>(find.byIcon(Icons.block));
     expect(blockedIcon.color, errorColor);
 
-    final blockedText = tester.widget<Text>(find.textContaining('YC1 ·'));
+    final blockedText = tester.widget<Text>(
+      find.textContaining('ayları kapalı olmalı'),
+    );
+    expect(find.textContaining(RegExp(r'Y?C\d+ ·')), findsNothing);
     expect(blockedText.style?.color, errorColor);
     expect(blockedText.style?.fontWeight, FontWeight.w600);
 
@@ -419,10 +425,12 @@ void main() {
 
     final warningColor = SpTone.warning.foreground(context);
     final warningIcon = tester.widget<Icon>(
-      find.byIcon(Icons.warning_amber_rounded),
+      find.byIcon(Icons.warning_amber_rounded).first,
     );
     expect(warningIcon.color, warningColor);
-    final warningText = tester.widget<Text>(find.textContaining('YC6 ·'));
+    final warningText = tester.widget<Text>(
+      find.textContaining('projesi hazır olmalı'),
+    );
     expect(warningText.style?.color, warningColor);
   });
 
@@ -504,10 +512,7 @@ void main() {
     expect(dangerBadge.tone, SpTone.danger);
 
     final debtAmount = tester.widget<Text>(
-      find.descendant(
-        of: debtorARow,
-        matching: find.textContaining('60,00'),
-      ),
+      find.descendant(of: debtorARow, matching: find.textContaining('60,00')),
     );
     expect(debtAmount.textAlign, TextAlign.end);
 

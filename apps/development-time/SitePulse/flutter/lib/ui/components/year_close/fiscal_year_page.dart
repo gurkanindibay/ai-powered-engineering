@@ -502,7 +502,6 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
           Text('Kontroller', style: Theme.of(context).textTheme.titleMedium),
           for (final check in _checks!.checks)
             Text(
-              '${check.checkId} · '
               '${check.isBlocked
                   ? 'Engel'
                   : check.needsReason

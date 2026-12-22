@@ -12,6 +12,7 @@ import '../../../testing/test_id.dart';
 import '../sp_dialog_pages.dart';
 import 'billing_period_close_controller.dart';
 import 'closing_pack_download.dart';
+import 'month_check_labels.dart';
 import 'closure_wizard_widgets.dart';
 
 /// What the wizard shows once the close request has returned.
@@ -279,43 +280,6 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
             .any((check) => check.isBlocked && !_isDeferred(period, check)),
   );
 
-  /// Passed and failed wording of each month close check, so a passed check
-  /// never reads as a failure.
-  static (String passed, String failed) _checkWording(String id) =>
-      switch (id) {
-        'C1' => ('Ay sona erdi.', 'Ayın son günü geçmeden dönem kapatılamaz.'),
-        'C2' => (
-          'Önceki dönemlerin tamamı kapalı.',
-          'Önceki dönemlerin tamamı kapalı olmalı.',
-        ),
-        'C3' => (
-          'Aktif dairelerin bu ayki tahakkukları tamam.',
-          'Aktif dairelerin bu ayki tahakkukları tamamlanmalı.',
-        ),
-        'C4' => (
-          'Önceki dönemlerde bekleyen yeniden açma isteği yok.',
-          'Önceki dönemlerde bekleyen yeniden açma isteği olmamalı.',
-        ),
-        'C5' => (
-          'Banka hareketleri eşleştirildi veya beklemeye alındı.',
-          'Banka hareketleri eşleştirilmeli veya beklemeye alınmalı.',
-        ),
-        'C6' => (
-          'Bu ayın ödemeleri dağıtıldı.',
-          'Bu ayın ödemeleri dağıtılmalı.',
-        ),
-        'C7' => (
-          'Bekleyen düzeltme veya feragat işlemi yok.',
-          'Bekleyen düzeltme veya feragat işlemi var.',
-        ),
-        'C8' => ('Onay bekleyen gider yok.', 'Onay bekleyen gider var.'),
-        'C9' => ('Açık itiraz yok.', 'Açık itiraz var.'),
-        'C10' => ('Deneme mizanı dengede.', 'Deneme mizanı dengede değil.'),
-        _ => ('Kontrol geçti.', 'Kontrol geçemedi.'),
-      };
-
-  static String _checkMessage(String id) => _checkWording(id).$2;
-
   void _next() {
     if (_step == _WizardStep.warnings &&
         !(_formKey.currentState?.validate() ?? false)) {
@@ -484,10 +448,10 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
         Expanded(
           child: Text(
             deferred
-                ? '${_checkMessage(check.checkId)} (önceki ay kapatılınca yeniden kontrol edilir)'
+                ? '${monthCheckWording(check.checkId).$2} (önceki ay kapatılınca yeniden kontrol edilir)'
                 : passed
-                ? _checkWording(check.checkId).$1
-                : _checkMessage(check.checkId),
+                ? monthCheckWording(check.checkId).$1
+                : monthCheckWording(check.checkId).$2,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
               color: passed ? AppColors.textSecondary(context) : color,
               fontWeight: check.isBlocked && !passed
@@ -587,7 +551,7 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
         for (final (period, check) in _warnings) ...[
           const SizedBox(height: AppSpacing.sm),
           Text(
-            '${period.periodName} · ${_checkMessage(check.checkId)}',
+            '${period.periodName} · ${monthCheckWording(check.checkId).$2}',
             style: Theme.of(context).textTheme.bodyMedium
                 ?.copyWith(fontWeight: FontWeight.w500),
           ),
@@ -628,7 +592,7 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
           const SizedBox(height: AppSpacing.sm),
           for (final warning in accepted)
             Text(
-              '${_checkMessage(warning.checkId)} Gerekçe: ${warning.reason}',
+              '${monthCheckWording(warning.checkId).$2} Gerekçe: ${warning.reason}',
             ),
         ],
         if (_needsChangeNote) ...[

@@ -1,6 +1,5 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
-import 'package:sitepulse_domain/domain/models/period_snapshot.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/components/dues/billing_period_close_controller.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
@@ -26,16 +25,6 @@ class _PeriodsController extends DashboardController {
       _summary;
 }
 
-PeriodSnapshot _snapshot(int version) => PeriodSnapshot(
-  version: version,
-  closedAt: DateTime(2026, 11, 1),
-  closedBy: 'manager',
-  accrued: Decimal.zero,
-  collected: Decimal.zero,
-  outstanding: Decimal.zero,
-  corrections: Decimal.zero,
-);
-
 class _CloseRepository implements PaymentsPhase3Repository {
   _CloseRepository(this.evaluation, [this.evaluations]);
 
@@ -46,16 +35,10 @@ class _CloseRepository implements PaymentsPhase3Repository {
   String? receivedChangeNote;
   Object? closeThroughError;
   Object? closeError;
-  final List<(String, int)> downloadedPacks = [];
+  final List<(String, int?)> downloadedPacks = [];
 
   @override
-  Future<List<PeriodSnapshot>> billingPeriodSnapshots(String periodId) async =>
-      [
-        for (final version in [1, 2]) _snapshot(version),
-      ];
-
-  @override
-  Future<List<int>> closingPackPdf(String periodId, int version) async {
+  Future<List<int>> closingPackPdf(String periodId, int? version) async {
     downloadedPacks.add((periodId, version));
     return const [];
   }
@@ -222,7 +205,7 @@ void main() {
       findsOneWidget,
     );
     await _tapKey(tester, 'period_close_pack_p1');
-    expect(repository.downloadedPacks, [('p1', 2)]);
+    expect(repository.downloadedPacks, [('p1', null)]);
 
     await _tapKey(tester, 'period_close_done_p1');
     expect(find.byKey(const Key('period_close_result_p1')), findsNothing);

@@ -48,10 +48,10 @@ class _Repository implements PaymentsPhase3Repository {
         collectedPercent: Decimal.zero,
       );
 
-  final List<int> downloadedVersions = [];
+  final List<int?> downloadedVersions = [];
 
   @override
-  Future<List<int>> closingPackPdf(String periodId, int version) async {
+  Future<List<int>> closingPackPdf(String periodId, int? version) async {
     downloadedVersions.add(version);
     return const [37, 80, 68, 70];
   }
