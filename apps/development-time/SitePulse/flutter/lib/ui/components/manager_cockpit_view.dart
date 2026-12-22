@@ -17,6 +17,7 @@ import 'dues/close_month_card.dart';
 import 'management/management_terms_card.dart';
 import 'year_close/simple_mode_year_card.dart';
 import 'dues/dues_close_wizard.dart';
+import 'dues/open_receivable_banner.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import '../../l10n/app_strings.dart';
@@ -313,50 +314,7 @@ class ManagerCockpitView extends StatelessWidget {
                   if (summary.totalAdvanceBalance > Decimal.zero)
                     SpMetricValue(label: 'Toplam Avans', value: formatTry(summary.totalAdvanceBalance), tone: SpTone.info),
                 ]),
-              if (summary.hasOlderDebt) ...[
-                const SizedBox(height: 12),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: SpTone.danger.tint(context),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: SpTone.danger.accent(context).withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: Wrap(
-                    spacing: 16,
-                    runSpacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      testId(
-                        'cockpit_total_open_receivable',
-                        SpMetricValue(
-                          label: 'Toplam Açık Alacak (Tüm Dönemler)',
-                          value: formatTry(summary.totalOpenReceivable),
-                          tone: SpTone.danger,
-                        ),
-                      ),
-                      testId(
-                        'cockpit_total_debt_units',
-                        SpMetricValue(
-                          label: 'Borçlu Daire',
-                          value: '${summary.totalDebtUnitsCount}',
-                          tone: SpTone.danger,
-                        ),
-                      ),
-                      Text(
-                        'Önceki dönemlerden ${formatTry(summary.olderDebtTotal)} devreden borç dahil',
-                        style: TextStyle(
-                          color: AppColors.textSecondary(context),
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+              OpenReceivableBanner(summary: summary, testIdPrefix: 'cockpit'),
               if (onNavigateToDuesTab != null) ...[
                 const SizedBox(height: 14),
                 testId('btn_open_unified_dues_center', InkWell(
