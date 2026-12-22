@@ -31,7 +31,8 @@ List<_WorkspaceAction> _workspaceActions(
   required void Function(HomeOwnerItem ho) editResidents,
   required void Function(HomeOwnerItem ho) editOwner,
   required void Function(HomeOwnerItem ho, OccupancyCommand command) moveIn,
-  required void Function(HomeOwnerItem ho, OccupancyCommand command) ownerMoveIn,
+  required void Function(HomeOwnerItem ho, OccupancyCommand command)
+  ownerMoveIn,
   required void Function(HomeOwnerItem ho) moveOut,
   required void Function(HomeOwnerItem ho) transfer,
   required void Function(HomeOwnerItem ho) history,
@@ -55,54 +56,173 @@ List<_WorkspaceAction> _workspaceActions(
     IconData icon,
     Color color,
     VoidCallback onTap,
-  ) =>
-      _WorkspaceAction(id: id, group: group, label: label, hint: hint, icon: icon, color: color, onTap: onTap);
+  ) => _WorkspaceAction(
+    id: id,
+    group: group,
+    label: label,
+    hint: hint,
+    icon: icon,
+    color: color,
+    onTap: onTap,
+  );
 
   return [
     if (!hasOwner && !hasOccupant)
-      row('register_owner', people, 'Kat Maliki Tanımla', 'Daire için kat maliki ve ikamet durumunu belirle',
-          SpIcons.personAdd, AppColors.accentCyan, () => registerOwner(ho)),
+      row(
+        'register_owner',
+        people,
+        'Kat Maliki Tanımla',
+        'Daire için kat maliki ve ikamet durumunu belirle',
+        SpIcons.personAdd,
+        AppColors.accentCyan,
+        () => registerOwner(ho),
+      ),
     if (hasOwner || hasOccupant)
-      row('select_contact', people, 'Sorumluyu Seç', 'Birincil muhatabı belirle', Icons.star_outline,
-          AppColors.accentCyan, () => selectContact(ho)),
+      row(
+        'select_contact',
+        people,
+        'Sorumluyu Seç',
+        'Birincil muhatabı belirle',
+        Icons.star_outline,
+        AppColors.accentCyan,
+        () => selectContact(ho),
+      ),
     if (hasOccupant)
-      row('add_member', people, 'Hane Üyesi Ekle', 'Birlikte yaşayan kişiyi kaydet', Icons.family_restroom,
-          AppColors.accentPurple, () => addMember(ho)),
+      row(
+        'add_member',
+        people,
+        'Hane Üyesi Ekle',
+        'Birlikte yaşayan kişiyi kaydet',
+        Icons.family_restroom,
+        AppColors.accentPurple,
+        () => addMember(ho),
+      ),
     if (hasOccupant)
-      row('edit_residents', people, 'Sakinleri Düzenle', 'Sakin bilgilerini güncelle', Icons.people_alt_outlined,
-          AppColors.accentGreen, () => editResidents(ho)),
+      row(
+        'edit_residents',
+        people,
+        'Sakinleri Düzenle',
+        'Sakin bilgilerini güncelle',
+        Icons.people_alt_outlined,
+        AppColors.accentGreen,
+        () => editResidents(ho),
+      ),
     if (hasOwner)
-      row('edit_owner', people, 'Kat Maliki Bilgileri', 'Kat maliki bilgilerini güncelle', SpIcons.accessKey,
-          AppColors.accentCyan, () => editOwner(ho)),
+      row(
+        'edit_owner',
+        people,
+        'Kat Maliki Bilgileri',
+        'Kat maliki bilgilerini güncelle',
+        SpIcons.accessKey,
+        AppColors.accentCyan,
+        () => editOwner(ho),
+      ),
     if (ho.allows(OccupancyCommand.tenantMoveIn))
-      row('tenant_move_in', residence, OccupancyCommand.tenantMoveIn.label, 'Kiracıyı daireye yerleştir',
-          SpIcons.accessKey, AppColors.accentGreen, () => moveIn(ho, OccupancyCommand.tenantMoveIn)),
+      row(
+        'tenant_move_in',
+        residence,
+        OccupancyCommand.tenantMoveIn.label,
+        'Kiracıyı daireye yerleştir',
+        SpIcons.accessKey,
+        AppColors.accentGreen,
+        () => moveIn(ho, OccupancyCommand.tenantMoveIn),
+      ),
     if (ho.allows(OccupancyCommand.replaceTenant))
-      row('replace_tenant', residence, OccupancyCommand.replaceTenant.label, 'Yeni kiracıyla devam et',
-          Icons.swap_horiz, AppColors.accentGreen, () => moveIn(ho, OccupancyCommand.replaceTenant)),
+      row(
+        'replace_tenant',
+        residence,
+        OccupancyCommand.replaceTenant.label,
+        'Yeni kiracıyla devam et',
+        Icons.swap_horiz,
+        AppColors.accentGreen,
+        () => moveIn(ho, OccupancyCommand.replaceTenant),
+      ),
     if (ho.allows(OccupancyCommand.ownerRentsOut))
-      row('owner_rents_out', residence, OccupancyCommand.ownerRentsOut.label, 'Daireyi bir kiracıya ver',
-          SpIcons.accessKey, AppColors.accentGreen, () => moveIn(ho, OccupancyCommand.ownerRentsOut)),
+      row(
+        'owner_rents_out',
+        residence,
+        OccupancyCommand.ownerRentsOut.label,
+        'Daireyi bir kiracıya ver',
+        SpIcons.accessKey,
+        AppColors.accentGreen,
+        () => moveIn(ho, OccupancyCommand.ownerRentsOut),
+      ),
     if (ho.allows(OccupancyCommand.ownerMoveIn))
-      row('owner_move_in', residence, OccupancyCommand.ownerMoveIn.label, 'Kat maliki daireye taşınsın',
-          Icons.home_outlined, AppColors.accentCyan, () => ownerMoveIn(ho, OccupancyCommand.ownerMoveIn)),
+      row(
+        'owner_move_in',
+        residence,
+        OccupancyCommand.ownerMoveIn.label,
+        'Kat maliki daireye taşınsın',
+        Icons.home_outlined,
+        AppColors.accentCyan,
+        () => ownerMoveIn(ho, OccupancyCommand.ownerMoveIn),
+      ),
     if (ho.allows(OccupancyCommand.ownerTakesBack))
-      row('owner_takes_back', residence, OccupancyCommand.ownerTakesBack.label, 'Kiracı çıkar, kat maliki taşınır',
-          Icons.home_outlined, AppColors.accentCyan, () => ownerMoveIn(ho, OccupancyCommand.ownerTakesBack)),
+      row(
+        'owner_takes_back',
+        residence,
+        OccupancyCommand.ownerTakesBack.label,
+        'Kiracı çıkar, kat maliki taşınır',
+        Icons.home_outlined,
+        AppColors.accentCyan,
+        () => ownerMoveIn(ho, OccupancyCommand.ownerTakesBack),
+      ),
     if (ho.allows(OccupancyCommand.moveOut))
-      row('move_out', residence, OccupancyCommand.moveOut.label, 'Mevcut sakini daireden çıkar',
-          Icons.logout, AppColors.accentOrange, () => moveOut(ho)),
+      row(
+        'move_out',
+        residence,
+        OccupancyCommand.moveOut.label,
+        'Mevcut sakini daireden çıkar',
+        Icons.logout,
+        AppColors.accentOrange,
+        () => moveOut(ho),
+      ),
     if (ho.allows(OccupancyCommand.titleTransfer))
-      row('transfer_ownership', ownership, OccupancyCommand.titleTransfer.label, 'Mülkiyeti yeni kişiye devret',
-          Icons.swap_calls, AppColors.accentPurple, () => transfer(ho)),
-    row('history', unit, 'Daire Tarihçesi', 'Geçmiş ikamet ve mülkiyet kayıtları', Icons.history,
-        AppColors.accentCyan, () => history(ho)),
-    row('iban', unit, 'Sanal IBAN', 'Aidat ödemeleri için hesap bilgisi', Icons.account_balance,
-        AppColors.accentPurple, () => iban(ho)),
-    row('statement', unit, 'Hesap Ekstresi', 'Borç yaşlandırma, gecikme ve makbuzlar', Icons.receipt_long,
-        AppColors.accentCyan, () => statement(ho)),
-    row('delete', other, AppStrings.delete, 'Daireyi sil', SpIcons.delete, AppColors.accentRed,
-        () => delete(ho)),
+      row(
+        'transfer_ownership',
+        ownership,
+        OccupancyCommand.titleTransfer.label,
+        'Mülkiyeti yeni kişiye devret',
+        Icons.swap_calls,
+        AppColors.accentPurple,
+        () => transfer(ho),
+      ),
+    row(
+      'history',
+      unit,
+      'Daire Tarihçesi',
+      'Geçmiş ikamet ve mülkiyet kayıtları',
+      Icons.history,
+      AppColors.accentCyan,
+      () => history(ho),
+    ),
+    row(
+      'iban',
+      unit,
+      'Sanal IBAN',
+      'Aidat ödemeleri için hesap bilgisi',
+      Icons.account_balance,
+      AppColors.accentPurple,
+      () => iban(ho),
+    ),
+    row(
+      'statement',
+      unit,
+      'Hesap Ekstresi',
+      'Borç yaşlandırma, gecikme ve makbuzlar',
+      Icons.receipt_long,
+      AppColors.accentCyan,
+      () => statement(ho),
+    ),
+    row(
+      'delete',
+      other,
+      AppStrings.delete,
+      'Daireyi sil',
+      SpIcons.delete,
+      AppColors.accentRed,
+      () => delete(ho),
+    ),
   ];
 }
 
@@ -115,113 +235,110 @@ extension _UnitsTab on _OwnersResidentsModulePageState {
     required List<String> availableBlocks,
   }) {
     final wide = MediaQuery.sizeOf(context).width >= 1200;
-    final hasSelected =
-        _selectedUnitId != null && _selectedUnitId!.isNotEmpty;
+    final hasSelected = _selectedUnitId != null && _selectedUnitId!.isNotEmpty;
 
     final emptyStateWidget = homeOwners.isEmpty
         ? (widget.controller.blocks.isEmpty
-            ? testId(
-                'units_empty_state',
-                SpGuidanceCard(
-                  key: const Key('units_empty_state'),
-                  icon: Icons.apartment,
-                  title: 'Henüz blok veya daire bulunmuyor',
-                  message:
-                      'Önce site bloklarını ve dairelerini oluşturun, ardından sakin atayın.',
-                  prominent: true,
-                  action: Wrap(
-                    spacing: AppSpacing.sm,
-                    runSpacing: AppSpacing.sm,
-                    alignment: WrapAlignment.center,
-                    children: [
-                      testId(
-                        'btn_add_block',
-                        FilledButton.icon(
-                          key: const Key('btn_add_block'),
-                          onPressed: () => showBlockUnitsCreatePage(
-                            context,
-                            widget.controller,
+              ? testId(
+                  'units_empty_state',
+                  SpGuidanceCard(
+                    key: const Key('units_empty_state'),
+                    icon: Icons.apartment,
+                    title: 'Henüz blok veya daire bulunmuyor',
+                    message: 'Önce site bloklarını ve dairelerini oluşturun, ardından sakin atayın.',
+                    prominent: true,
+                    action: Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.sm,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        testId(
+                          'btn_add_block',
+                          FilledButton.icon(
+                            key: const Key('btn_add_block'),
+                            onPressed: () => showBlockUnitsCreatePage(
+                              context,
+                              widget.controller,
+                            ),
+                            icon: const Icon(Icons.apartment, size: 16),
+                            label: const Text('Blok & Daire Ekle'),
                           ),
-                          icon: const Icon(Icons.apartment, size: 16),
-                          label: const Text('Blok & Daire Ekle'),
                         ),
-                      ),
-                      testId(
-                        'empty_state_add_resident_btn',
-                        OutlinedButton.icon(
-                          key: const Key('empty_state_add_resident_btn'),
-                          onPressed: () {
-                            if (widget.onAddResident != null) {
-                              widget.onAddResident!();
-                            } else {
-                              _openAddResident(context);
-                            }
-                          },
-                          icon: const Icon(SpIcons.personAdd, size: 16),
-                          label: const Text('Daireye Sakin Ata'),
-                        ),
-                      ),
-                      testId(
-                        'empty_state_retry_directory_btn',
-                        TextButton.icon(
-                          key: const Key('empty_state_retry_directory_btn'),
-                          onPressed: () => widget.controller.fetchHomeOwners(
-                            siteId: widget.controller.currentManagedSite?.id,
+                        testId(
+                          'empty_state_add_resident_btn',
+                          OutlinedButton.icon(
+                            key: const Key('empty_state_add_resident_btn'),
+                            onPressed: () {
+                              if (widget.onAddResident != null) {
+                                widget.onAddResident!();
+                              } else {
+                                _openAddResident(context);
+                              }
+                            },
+                            icon: const Icon(SpIcons.personAdd, size: 16),
+                            label: const Text('Daireye Sakin Ata'),
                           ),
-                          icon: const Icon(Icons.refresh_rounded),
-                          label: const Text(AppStrings.reloadDirectory),
                         ),
-                      ),
-                    ],
+                        testId(
+                          'empty_state_retry_directory_btn',
+                          TextButton.icon(
+                            key: const Key('empty_state_retry_directory_btn'),
+                            onPressed: () => widget.controller.fetchHomeOwners(
+                              siteId: widget.controller.currentManagedSite?.id,
+                            ),
+                            icon: const Icon(Icons.refresh_rounded),
+                            label: const Text(AppStrings.reloadDirectory),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                label: 'Henüz blok veya daire bulunmuyor',
-              )
-            : testId(
-                'units_empty_state',
-                SpGuidanceCard(
-                  key: const Key('units_empty_state'),
-                  icon: Icons.home_work_outlined,
-                  title: 'Henüz daireye atanmış sakin bulunmuyor',
-                  message:
-                      'Site dizinini başlatmak için ilk daireye sakin veya malik atayın.',
-                  prominent: true,
-                  action: Wrap(
-                    spacing: AppSpacing.sm,
-                    runSpacing: AppSpacing.sm,
-                    alignment: WrapAlignment.center,
-                    children: [
-                      testId(
-                        'empty_state_add_resident_btn',
-                        FilledButton.icon(
-                          key: const Key('empty_state_add_resident_btn'),
-                          onPressed: () {
-                            if (widget.onAddResident != null) {
-                              widget.onAddResident!();
-                            } else {
-                              _openAddResident(context);
-                            }
-                          },
-                          icon: const Icon(SpIcons.personAdd, size: 16),
-                          label: const Text('Daireye Sakin Ata'),
-                        ),
-                      ),
-                      testId(
-                        'empty_state_retry_directory_btn',
-                        TextButton.icon(
-                          key: const Key('empty_state_retry_directory_btn'),
-                          onPressed: () => widget.controller.fetchHomeOwners(
-                            siteId: widget.controller.currentManagedSite?.id,
+                  label: 'Henüz blok veya daire bulunmuyor',
+                )
+              : testId(
+                  'units_empty_state',
+                  SpGuidanceCard(
+                    key: const Key('units_empty_state'),
+                    icon: Icons.home_work_outlined,
+                    title: 'Henüz daireye atanmış sakin bulunmuyor',
+                    message: 'Site dizinini başlatmak için ilk daireye sakin veya malik atayın.',
+                    prominent: true,
+                    action: Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.sm,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        testId(
+                          'empty_state_add_resident_btn',
+                          FilledButton.icon(
+                            key: const Key('empty_state_add_resident_btn'),
+                            onPressed: () {
+                              if (widget.onAddResident != null) {
+                                widget.onAddResident!();
+                              } else {
+                                _openAddResident(context);
+                              }
+                            },
+                            icon: const Icon(SpIcons.personAdd, size: 16),
+                            label: const Text('Daireye Sakin Ata'),
                           ),
-                          icon: const Icon(Icons.refresh_rounded),
-                          label: const Text(AppStrings.reloadDirectory),
                         ),
-                      ),
-                    ],
+                        testId(
+                          'empty_state_retry_directory_btn',
+                          TextButton.icon(
+                            key: const Key('empty_state_retry_directory_btn'),
+                            onPressed: () => widget.controller.fetchHomeOwners(
+                              siteId: widget.controller.currentManagedSite?.id,
+                            ),
+                            icon: const Icon(Icons.refresh_rounded),
+                            label: const Text(AppStrings.reloadDirectory),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                label: 'Henüz daireye atanmış sakin bulunmuyor',
-              ))
+                  label: 'Henüz daireye atanmış sakin bulunmuyor',
+                ))
         : null;
 
     if (emptyStateWidget != null && !hasSelected) {
@@ -375,106 +492,112 @@ extension _UnitsTab on _OwnersResidentsModulePageState {
       ),
       emptyState: homeOwners.isEmpty
           ? (widget.controller.blocks.isEmpty
-              ? testId(
-                  'units_empty_state',
-                  SpGuidanceCard(
-                    key: const Key('units_empty_state'),
-                    icon: Icons.apartment,
-                    title: 'Henüz blok veya daire bulunmuyor',
-                    message:
-                        'Önce site bloklarını ve dairelerini oluşturun, ardından sakin atayın.',
-                    prominent: true,
-                    action: Wrap(
-                      spacing: AppSpacing.sm,
-                      runSpacing: AppSpacing.sm,
-                      alignment: WrapAlignment.center,
-                      children: [
-                        testId(
-                          'btn_add_block',
-                          FilledButton.icon(
-                            key: const Key('btn_add_block'),
-                            onPressed: () => showBlockUnitsCreatePage(
-                              context,
-                              widget.controller,
+                ? testId(
+                    'units_empty_state',
+                    SpGuidanceCard(
+                      key: const Key('units_empty_state'),
+                      icon: Icons.apartment,
+                      title: 'Henüz blok veya daire bulunmuyor',
+                      message: 'Önce site bloklarını ve dairelerini oluşturun, ardından sakin atayın.',
+                      prominent: true,
+                      action: Wrap(
+                        spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.sm,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          testId(
+                            'btn_add_block',
+                            FilledButton.icon(
+                              key: const Key('btn_add_block'),
+                              onPressed: () => showBlockUnitsCreatePage(
+                                context,
+                                widget.controller,
+                              ),
+                              icon: const Icon(Icons.apartment, size: 16),
+                              label: const Text('Blok & Daire Ekle'),
                             ),
-                            icon: const Icon(Icons.apartment, size: 16),
-                            label: const Text('Blok & Daire Ekle'),
                           ),
-                        ),
-                        testId(
-                          'empty_state_add_resident_btn',
-                          OutlinedButton.icon(
-                            key: const Key('empty_state_add_resident_btn'),
-                            onPressed: () {
-                              if (widget.onAddResident != null) {
-                                widget.onAddResident!();
-                              } else {
-                                _openAddResident(context);
-                              }
-                            },
-                            icon: const Icon(SpIcons.personAdd, size: 16),
-                            label: const Text('Daireye Sakin Ata'),
-                          ),
-                        ),
-                        testId(
-                          'empty_state_retry_directory_btn',
-                          TextButton.icon(
-                            key: const Key('empty_state_retry_directory_btn'),
-                            onPressed: () => widget.controller.fetchHomeOwners(
-                              siteId: widget.controller.currentManagedSite?.id,
+                          testId(
+                            'empty_state_add_resident_btn',
+                            OutlinedButton.icon(
+                              key: const Key('empty_state_add_resident_btn'),
+                              onPressed: () {
+                                if (widget.onAddResident != null) {
+                                  widget.onAddResident!();
+                                } else {
+                                  _openAddResident(context);
+                                }
+                              },
+                              icon: const Icon(SpIcons.personAdd, size: 16),
+                              label: const Text('Daireye Sakin Ata'),
                             ),
-                            icon: const Icon(Icons.refresh_rounded),
-                            label: const Text(AppStrings.reloadDirectory),
                           ),
-                        ),
-                      ],
+                          testId(
+                            'empty_state_retry_directory_btn',
+                            TextButton.icon(
+                              key: const Key('empty_state_retry_directory_btn'),
+                              onPressed: () =>
+                                  widget.controller.fetchHomeOwners(
+                                    siteId: widget
+                                        .controller
+                                        .currentManagedSite
+                                        ?.id,
+                                  ),
+                              icon: const Icon(Icons.refresh_rounded),
+                              label: const Text(AppStrings.reloadDirectory),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                )
-              : testId(
-                  'units_empty_state',
-                  SpGuidanceCard(
-                    key: const Key('units_empty_state'),
-                    icon: Icons.home_work_outlined,
-                    title: 'Henüz daireye atanmış sakin bulunmuyor',
-                    message:
-                        'Site dizinini başlatmak için ilk daireye sakin veya malik atayın.',
-                    prominent: true,
-                    action: Wrap(
-                      spacing: AppSpacing.sm,
-                      runSpacing: AppSpacing.sm,
-                      alignment: WrapAlignment.center,
-                      children: [
-                        testId(
-                          'empty_state_add_resident_btn',
-                          FilledButton.icon(
-                            key: const Key('empty_state_add_resident_btn'),
-                            onPressed: () {
-                              if (widget.onAddResident != null) {
-                                widget.onAddResident!();
-                              } else {
-                                _openAddResident(context);
-                              }
-                            },
-                            icon: const Icon(SpIcons.personAdd, size: 16),
-                            label: const Text('Daireye Sakin Ata'),
-                          ),
-                        ),
-                        testId(
-                          'empty_state_retry_directory_btn',
-                          TextButton.icon(
-                            key: const Key('empty_state_retry_directory_btn'),
-                            onPressed: () => widget.controller.fetchHomeOwners(
-                              siteId: widget.controller.currentManagedSite?.id,
+                  )
+                : testId(
+                    'units_empty_state',
+                    SpGuidanceCard(
+                      key: const Key('units_empty_state'),
+                      icon: Icons.home_work_outlined,
+                      title: 'Henüz daireye atanmış sakin bulunmuyor',
+                      message: 'Site dizinini başlatmak için ilk daireye sakin veya malik atayın.',
+                      prominent: true,
+                      action: Wrap(
+                        spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.sm,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          testId(
+                            'empty_state_add_resident_btn',
+                            FilledButton.icon(
+                              key: const Key('empty_state_add_resident_btn'),
+                              onPressed: () {
+                                if (widget.onAddResident != null) {
+                                  widget.onAddResident!();
+                                } else {
+                                  _openAddResident(context);
+                                }
+                              },
+                              icon: const Icon(SpIcons.personAdd, size: 16),
+                              label: const Text('Daireye Sakin Ata'),
                             ),
-                            icon: const Icon(Icons.refresh_rounded),
-                            label: const Text(AppStrings.reloadDirectory),
                           ),
-                        ),
-                      ],
+                          testId(
+                            'empty_state_retry_directory_btn',
+                            TextButton.icon(
+                              key: const Key('empty_state_retry_directory_btn'),
+                              onPressed: () =>
+                                  widget.controller.fetchHomeOwners(
+                                    siteId: widget
+                                        .controller
+                                        .currentManagedSite
+                                        ?.id,
+                                  ),
+                              icon: const Icon(Icons.refresh_rounded),
+                              label: const Text(AppStrings.reloadDirectory),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ))
+                  ))
           : testId(
               'units_filtered_empty_state',
               SpGuidanceCard(

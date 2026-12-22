@@ -1,31 +1,44 @@
 import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
+
 import 'responsible_contact_selection.dart';
 import '../../testing/test_id.dart';
+
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+
 import '../../l10n/app_strings.dart';
+
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase2_repository.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse_domain/domain/models/unit_state.dart';
 import 'package:sitepulse_domain/domain/models/person_ref.dart';
+
 import '../components/app_fullscreen_page.dart';
 import '../components/step_up_prompt.dart';
 import 'block_units_create_page.dart';
+
 import 'package:sitepulse_domain/domain/models/household_relationship.dart';
+
 import 'household_relationship_items.dart';
+
 import 'package:sitepulse_domain/domain/validation/person_validators.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
+
 import '../components/house_types_modal.dart';
 import '../dashboard/dashboard_controller.dart';
+
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+
 import '../design_system/sp_error_state.dart';
+
 import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_skeleton.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
+
 import '../components/sp_dialog_pages.dart';
 import '../components/sp_effective_date_field.dart';
 import '../payments/resident_statement_page.dart';
@@ -35,13 +48,16 @@ import 'unit_directory_row.dart';
 import 'people_directory_page.dart';
 import 'person_profile_page.dart';
 import 'sp_person_field.dart';
+
 import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
 import 'package:sitepulse/ui/design_system/sp_filter_chip.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_semantics.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
+
 import 'advance_exit_settlement_fields.dart';
 import 'sale_clearance_panel.dart';
+
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 
@@ -51,6 +67,7 @@ part 'owners_residents_registration.dart';
 part 'owners_residents_edit.dart';
 part 'owners_residents_occupancy.dart';
 part 'owners_residents_units_tab.dart';
+
 /// Unified embedded workspace for **Sakinler & Malikler** with two sub-tabs:
 /// **Daireler** (unit directory + inline unit workspace) and **Kişiler**
 /// (embedded people directory + person-first creation).
@@ -100,14 +117,18 @@ class OwnersResidentsModulePage extends StatefulWidget {
        _paymentsRepository = paymentsRepository;
 
   @override
-  State<OwnersResidentsModulePage> createState() => _OwnersResidentsModulePageState();
+  State<OwnersResidentsModulePage> createState() =>
+      _OwnersResidentsModulePageState();
 }
 
 class _OwnersResidentsModulePageState extends State<OwnersResidentsModulePage>
     with RestorationMixin, SingleTickerProviderStateMixin {
-  final RestorableTextEditingController _searchController = RestorableTextEditingController();
+  final RestorableTextEditingController _searchController =
+      RestorableTextEditingController();
   final RestorableString _blockFilterState = RestorableString(allBlocksFilter);
-  final RestorableString _occupancyFilterState = RestorableString(OccupancyFilter.all);
+  final RestorableString _occupancyFilterState = RestorableString(
+    OccupancyFilter.all,
+  );
   final RestorableString _sortModeState = RestorableString('unit');
   final RestorableInt _activeSubTabState = RestorableInt(0);
   late final TabController _subTabController;
@@ -118,7 +139,9 @@ class _OwnersResidentsModulePageState extends State<OwnersResidentsModulePage>
   String? _highlightedUnitId;
   int? _highlightedPersonId;
   FocusNode? _pendingReturnFocusNode;
-  final FocusNode _workspaceHeadingFocusNode = FocusNode(debugLabel: 'workspace_heading');
+  final FocusNode _workspaceHeadingFocusNode = FocusNode(
+    debugLabel: 'workspace_heading',
+  );
 
   TextEditingController get _effectiveSearchController =>
       widget.filters?.searchController ?? _searchController.value;
@@ -131,11 +154,15 @@ class _OwnersResidentsModulePageState extends State<OwnersResidentsModulePage>
   final Map<String, FocusNode> _actionFocusNodes = {};
   final Map<String, FocusNode> _detailFocusNodes = {};
 
-  FocusNode _getActionFocusNode(String id) =>
-      _actionFocusNodes.putIfAbsent(id, () => FocusNode(debugLabel: 'unit_action_$id'));
+  FocusNode _getActionFocusNode(String id) => _actionFocusNodes.putIfAbsent(
+    id,
+    () => FocusNode(debugLabel: 'unit_action_$id'),
+  );
 
-  FocusNode _getDetailFocusNode(String id) =>
-      _detailFocusNodes.putIfAbsent(id, () => FocusNode(debugLabel: 'unit_detail_$id'));
+  FocusNode _getDetailFocusNode(String id) => _detailFocusNodes.putIfAbsent(
+    id,
+    () => FocusNode(debugLabel: 'unit_detail_$id'),
+  );
 
   @override
   void initState() {
@@ -240,7 +267,8 @@ class _OwnersResidentsModulePageState extends State<OwnersResidentsModulePage>
     registerForRestoration(_activeSubTabState, 'activeSubTab');
     if (initialRestore) {
       _blockFilterState.value = widget.initialBlockFilter ?? allBlocksFilter;
-      _occupancyFilterState.value = widget.initialOccupancyFilter ?? OccupancyFilter.all;
+      _occupancyFilterState.value =
+          widget.initialOccupancyFilter ?? OccupancyFilter.all;
       if (widget.initialSubTab != null) {
         _activeSubTabState.value = widget.initialSubTab!;
       }
@@ -340,7 +368,8 @@ class _OwnersResidentsModulePageState extends State<OwnersResidentsModulePage>
         );
 
         final stats = ResidentOccupancyStats.from(homeOwners);
-        final totalCount = widget.controller.collectionSummary.totalUnitsCount > 0
+        final totalCount =
+            widget.controller.collectionSummary.totalUnitsCount > 0
             ? widget.controller.collectionSummary.totalUnitsCount
             : homeOwners.length;
 
@@ -401,7 +430,10 @@ class _OwnersResidentsModulePageState extends State<OwnersResidentsModulePage>
                     key: const Key('residents_more_menu'),
                     tooltip: 'Diğer işlemler',
                     icon: const Icon(Icons.more_vert),
-                    constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
+                    ),
                     onSelected: (value) {
                       if (value == 'add_block') {
                         showBlockUnitsCreatePage(context, widget.controller);
@@ -553,7 +585,6 @@ class _OwnersResidentsModulePageState extends State<OwnersResidentsModulePage>
       },
     );
   }
-
 
   Future<void> _openUnitActions(HomeOwnerItem unit) async {
     final focusNode = _getActionFocusNode(unit.unitId);

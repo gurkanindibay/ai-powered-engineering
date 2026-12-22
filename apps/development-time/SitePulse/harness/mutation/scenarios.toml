@@ -842,8 +842,8 @@ area = "statement-sections"
 operator = "omit-former-section"
 risk = "high"
 file = "flutter/lib/ui/payments/resident_statement_page.dart"
-original = "cards.add(_DebtorCard("
-mutant = "if (!debtor.isFormer) cards.add(_DebtorCard("
+original = "cards.add(\n        _DebtorCard("
+mutant = "if (!debtor.isFormer) cards.add(\n        _DebtorCard("
 intent = "A former resident's outstanding statement section is omitted."
 suites = ["flutter-payments-phase3", "flutter-all"]
 
