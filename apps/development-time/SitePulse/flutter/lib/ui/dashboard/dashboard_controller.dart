@@ -479,9 +479,11 @@ class DashboardController extends ChangeNotifier {
   List<FlatPaymentStatus> _flatsList = [];
   List<FlatPaymentStatus> get flatsList {
     if (_flatFilter == 'OVERDUE') {
-      return _flatsList.where((f) => !f.isPaid && f.daysOverdue > 0).toList();
+      return _flatsList
+          .where((f) => (!f.isPaid && f.daysOverdue > 0) || f.hasOlderDebt)
+          .toList();
     } else if (_flatFilter == 'PAID') {
-      return _flatsList.where((f) => f.isPaid).toList();
+      return _flatsList.where((f) => f.isPaid && !f.hasOlderDebt).toList();
     }
     return _flatsList;
   }
@@ -585,9 +587,11 @@ class DashboardController extends ChangeNotifier {
   List<FlatPaymentStatus> get currentMonthFlats {
     final list = _monthlyFlats[_selectedDuesMonth] ?? _flatsList;
     if (_flatFilter == 'OVERDUE') {
-      return list.where((f) => !f.isPaid && f.daysOverdue > 0).toList();
+      return list
+          .where((f) => (!f.isPaid && f.daysOverdue > 0) || f.hasOlderDebt)
+          .toList();
     } else if (_flatFilter == 'PAID') {
-      return list.where((f) => f.isPaid).toList();
+      return list.where((f) => f.isPaid && !f.hasOlderDebt).toList();
     }
     return list;
   }
@@ -1612,7 +1616,17 @@ class DashboardController extends ChangeNotifier {
         _flatsList = overview.flats!;
         _monthlyFlats[_selectedDuesMonth] = List.from(_flatsList);
       }
-      if (overview.summary != null) _collectionSummary = overview.summary!;
+      if (overview.summary != null) {
+        final derived = overview.flats != null
+            ? summarizeFlats(overview.flats!)
+            : null;
+        _collectionSummary = derived == null
+            ? overview.summary!
+            : overview.summary!.copyWith(
+                olderDebtTotal: derived.olderDebtTotal,
+                totalDebtUnitsCount: derived.totalDebtUnitsCount,
+              );
+      }
       if (includeAncillaryData && overview.siteId.isNotEmpty) {
         final ancillaryFetches = [
           () => fetchBankAccount(overview.siteId, requestGeneration),

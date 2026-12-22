@@ -29,6 +29,7 @@ import 'dues/dues_period_management_page.dart';
 import 'dues/dues_period_matrix.dart';
 import 'dues/dues_statement_import.dart';
 import 'dues/dues_unmatched_section.dart';
+import 'dues/open_receivable_banner.dart';
 
 class DuesManagementView extends StatefulWidget {
   final DashboardController controller;
@@ -615,6 +616,11 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                     tone: SpTone.warning,
                   ),
                 ],
+              ),
+              OpenReceivableBanner(
+                summary: summary,
+                testIdPrefix: 'dues',
+                unitsSuffix: ' Daire',
               ),
             ],
           ),
