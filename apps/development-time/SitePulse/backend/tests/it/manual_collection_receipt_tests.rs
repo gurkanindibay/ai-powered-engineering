@@ -132,6 +132,31 @@ async fn when_a_receipt_is_read_then_it_carries_the_block_and_door_label() {
 
 // covers: SC-09-04-10
 #[tokio::test]
+async fn when_a_payment_dated_in_a_closed_month_is_previewed_then_rc1_is_returned() {
+    let state = fixture().await;
+    let closed_day = NaiveDate::from_ymd_opt(2026, 9, 25).unwrap();
+    state.inner.write().await.dues_periods.push(DuesPeriod {
+        id: "period-closed-sep".into(),
+        site_id: SITE.into(),
+        period_name: "Eylül 2026".into(),
+        due_date: closed_day,
+        status: DuesPeriodStatus::Closed,
+        review_status: Default::default(),
+        created_at: None,
+    });
+    let mut req = request(OWNER);
+    req.payment_date = Some(closed_day.and_hms_opt(9, 0, 0).unwrap().and_utc());
+
+    let refused = PaymentTrackingService::new(state)
+        .preview_manual_payment(req)
+        .await
+        .expect_err("a closed month is refused in preview too");
+
+    assert!(refused.to_string().contains("RC-1 (CL-1)"), "{refused}");
+}
+
+// covers: SC-09-04-10
+#[tokio::test]
 async fn when_a_manual_payment_is_previewed_then_it_shows_every_open_month_and_writes_nothing() {
     let state = fixture().await;
     let service = PaymentTrackingService::new(state.clone());

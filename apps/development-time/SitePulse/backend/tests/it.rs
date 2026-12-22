@@ -222,6 +222,9 @@ mod support;
 #[path = "it/db_management_term_tests.rs"]
 mod db_management_term_tests;
 
+#[path = "it/db_manual_payment_preview_tests.rs"]
+mod db_manual_payment_preview_tests;
+
 #[path = "it/management_term_tests.rs"]
 mod management_term_tests;
 

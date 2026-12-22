@@ -559,7 +559,8 @@ fn reversal_response(
 const RENT_OFFSET_NOTE: &str = "634 sayılı KMK Madde 22 uyarınca kiracı, kat malikinin ortak gider ve avans borcundan kira bedeli ile sınırlı olarak malikle birlikte sorumludur; ana gayrimenkulün demirbaş/yatırım giderleri kat malikine aittir (KMK Madde 20). Kiracının kat maliki adına ödediği bu tutar kira bedelinden mahsup edilebilir (TBK md. 314; verify).";
 
 /// The debtor's name when the named payer is the unit's other party (an owner
-/// paying the tenant's liability, or the reverse).
+/// paying the tenant's liability, or the reverse). Matched by name only: a payer
+/// who is neither party gets `None`, so no debtor is named.
 fn third_party_debtor<'a>(
     payer_name: &str,
     debtor_role: DebtorType,

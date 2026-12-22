@@ -24,7 +24,9 @@ impl PaymentTrackingService {
         &self,
         req: RecordManualPaymentRequest,
     ) -> PaymentResult<PaymentReceipt> {
-        self.record_or_preview(req, None).await
+        let mut receipt = self.record_or_preview(req, None).await?;
+        self.fill_unit_label(&mut receipt).await;
+        Ok(receipt)
     }
 
     /// Runs the recording path for `req` up to the allocation and reports where
