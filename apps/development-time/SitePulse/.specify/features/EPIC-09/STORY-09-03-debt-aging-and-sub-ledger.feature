@@ -34,20 +34,20 @@ Feature: Debt aging, delinquency tracking and sub-ledger statement
     And the four aging boxes size to their content in a compact row above the per-unit list
     And the summary footer reconciles principal, late fees, and total open receivable
 
-  @SC-09-03-05 @layer:flutter @role_owner @linked
+  @SC-09-03-05 @layer:flutter @role_homeowner @linked
   Scenario: Debt detail offers payment and the statement keeps labels apart from amounts
     Given a resident on a phone owes a month with a delay fee
     When the resident opens the debt detail
     Then a pay action opens the checkout for that month
     And statement labels and amounts are visibly separated
 
-  @SC-09-03-06 @layer:flutter @role_owner @linked
+  @SC-09-03-06 @layer:flutter @role_homeowner @linked
   Scenario: A paid month shows the delay fee that was paid with it
     Given a resident paid a month together with its delay fee
     When the resident opens the balance summary
     Then the month shows the principal plus the paid delay fee
 
-  @SC-09-03-07 @layer:flutter @role_owner @linked
+  @SC-09-03-07 @layer:flutter @role_homeowner @linked
   Scenario: Checkout shows Turkish amounts and treats a payment without debt as an advance top-up
     Given a resident on a phone has no outstanding debt
     When the resident opens the checkout
