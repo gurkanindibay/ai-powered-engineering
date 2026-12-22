@@ -26,6 +26,7 @@ Feature: Person import from Excel
     Given a vacant flat created in bulk
     When the imported row gives a floor, a land share or a monthly due
     Then the flat takes the given values and keeps its house type
+    And a flat the import creates takes floor 0 as the ground floor
 
   @SC-12-09-05 @layer:backend @linked @core @role_manager
   Scenario: An occupied flat is still rejected

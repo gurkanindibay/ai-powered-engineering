@@ -278,11 +278,35 @@ async fn values_given_in_the_file_replace_those_of_a_vacant_flat() {
     assert_eq!(second.monthly_tariff_override, None);
 }
 
+// covers: SC-12-09-04
+#[tokio::test]
+async fn a_new_flat_takes_an_explicit_floor_zero_and_derives_an_omitted_one() {
+    let state = bulk_site().await;
+    let report = import(
+        &state,
+        "B,11,0,Deniz Arslan,deniz.bulk@example.com,0532 700 20 01,,,evet,,,\n\
+         B,10,,Ece Kara,ece.bulk@example.com,0532 700 20 02,,,evet,,,\n",
+        false,
+    )
+    .await;
+    assert_eq!(report.created, 2, "{:?}", report.rows);
+    let floor_of = |unit_no: i32| {
+        let state = &state;
+        async move {
+            let inner = state.inner.read().await;
+            let found = inner.units.iter().find(|u| u.unit_number == unit_no);
+            found.map(|u| u.floor)
+        }
+    };
+    assert_eq!(floor_of(11).await, Some(0));
+    assert_eq!(floor_of(10).await, Some(3));
+}
+
 // covers: SC-12-09-06
 #[tokio::test]
 async fn a_flat_number_missing_from_an_existing_block_is_warned_before_commit() {
     let state = bulk_site().await;
-    // Block A has no flat 1 of its own to borrow from block B, and D is a new block.
+    // Block B exists without a flat 99, so that row is warned; block D is new, so it is not.
     let rows = "B,99,,Deniz Arslan,deniz.bulk@example.com,0532 700 20 01,,,evet,,,\n\
         D,1,,Ece Kara,ece.bulk@example.com,0532 700 20 02,,,evet,,,\n";
     let dry = import(&state, rows, true).await;

@@ -10,6 +10,9 @@
 //! its house type, tariff, floor and land share unless the row gives a floor, a land
 //! share or a monthly due; a due equal to the house type's tariff removes the flat's
 //! override.
+//!
+//! A flat the import creates takes a given floor as it is, `0` (ground floor) included;
+//! only an empty cell derives the floor from the flat number.
 
 use std::collections::HashMap;
 
