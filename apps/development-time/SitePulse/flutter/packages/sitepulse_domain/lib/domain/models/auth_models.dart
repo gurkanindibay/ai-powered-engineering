@@ -60,16 +60,14 @@ enum AuthProvider {
 
 class PermissionScope {
   final String code;
-  final String title;
   final bool isGranted;
-  final String isolationNote;
 
-  const PermissionScope({
-    required this.code,
-    required this.title,
-    required this.isGranted,
-    required this.isolationNote,
-  });
+  const PermissionScope({required this.code, this.isGranted = true});
+
+  /// The server sends only the codes the user holds.
+  static List<PermissionScope> granted(Iterable<Object?> codes) => [
+    for (final code in codes) PermissionScope(code: code as String),
+  ];
 }
 
 class UserSession {

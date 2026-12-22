@@ -80,7 +80,9 @@ def test_google_sign_in_option_completes_with_the_fake_provider(login_page, page
     Shell(page).open_profile()
     expect(page.get_by_text("Ahmet Yılmaz", exact=False).first).to_be_visible()
     expect(page.get_by_text("ahmet.yilmaz@begonya.com", exact=False).first).to_be_visible()
-    expect(page.get_by_text("Server-authorized scope", exact=False).first).to_be_visible()
+    by_id(page, "btn_my_permissions").click()
+    expect(by_id(page, "permission_group_payments")).to_be_visible()
+    expect(page.get_by_text("Aidatı çevrimiçi ödeme", exact=False).first).to_be_visible()
 
 
 @pytest.mark.smoke

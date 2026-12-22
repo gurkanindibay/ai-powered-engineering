@@ -497,14 +497,9 @@ extension DashboardControllerAuth on DashboardController {
   ) async {
     final role = UserRole.fromApi(user['role']?.toString() ?? '');
     final rawName = user['full_name']?.toString().trim() ?? '';
-    final permissions = (user['permissions'] as List<dynamic>? ?? const [])
-        .map((p) => PermissionScope(
-              code: p as String,
-              title: p,
-              isGranted: true,
-              isolationNote: 'Server-authorized scope',
-            ))
-        .toList(growable: false);
+    final permissions = PermissionScope.granted(
+      user['permissions'] as List<dynamic>? ?? const [],
+    );
     // A temporary password unlocks nothing but the password change
     // screen: business data is loaded only once it is changed.
     final mustChangePassword = user['must_change_password'] == true;
