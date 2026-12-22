@@ -14,12 +14,10 @@ Future<void> downloadClosingPack(
   int? version,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
+  final suffix = version == null ? '' : '-v$version';
+  final filename = 'kapanis-paketi-$periodName$suffix.pdf';
   try {
-    final resolved =
-        version ??
-        (await repository.billingPeriodSnapshots(periodId)).last.version;
-    final filename = 'kapanis-paketi-$periodName-v$resolved.pdf';
-    final bytes = await repository.closingPackPdf(periodId, resolved);
+    final bytes = await repository.closingPackPdf(periodId, version);
     final saved = downloadBytes(filename, bytes, 'application/pdf');
     SpToast.showOn(
       messenger,

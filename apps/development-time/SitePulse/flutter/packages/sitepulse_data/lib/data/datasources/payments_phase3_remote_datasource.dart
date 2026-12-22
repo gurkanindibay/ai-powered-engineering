@@ -292,7 +292,7 @@ class PaymentsPhase3RemoteDatasource {
           .map(PeriodSnapshot.fromJson)
           .toList();
 
-  Future<List<int>> closingPackPdf(String periodId, int version) => _bytes(
+  Future<List<int>> closingPackPdf(String periodId, int? version) => _bytes(
     '/api/v1/dues/periods/$periodId/closing-pack',
     {'version': '$version'},
   );

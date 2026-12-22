@@ -14,6 +14,7 @@ import '../../../testing/test_id.dart';
 import '../app_fullscreen_page.dart';
 import '../dues/closure_wizard_widgets.dart';
 import 'year_close_controller.dart';
+import '../dues/month_check_labels.dart';
 import 'year_close_labels.dart';
 
 const int _overdueDangerDays = 30;
@@ -91,8 +92,9 @@ class _YearCloseWizardState extends State<YearCloseWizard> {
       for (final open in _controller.openMonths)
         for (final check in open.checks)
           if (check.needsReason)
-            '${open.month.periodKey} · ${check.checkId} · '
-                '${_reason(_monthKey(open, check)).text.trim()}',
+            '${open.month.periodKey} · '
+                '${monthCheckWording(check.checkId).$2} '
+                'Gerekçe: ${_reason(_monthKey(open, check)).text.trim()}',
     ];
     final note = _controller.reopenedMonths.isEmpty
         ? null
@@ -172,9 +174,8 @@ class _YearCloseWizardState extends State<YearCloseWizard> {
     padding: const EdgeInsets.only(bottom: AppSpacing.sm),
     child: Text(
       text,
-      style: Theme.of(
-        context,
-      ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+      style: Theme.of(context).textTheme.titleMedium
+          ?.copyWith(fontWeight: FontWeight.w600),
     ),
   );
 
@@ -203,7 +204,7 @@ class _YearCloseWizardState extends State<YearCloseWizard> {
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(
-              '${check.checkId} · $label',
+              label,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: check.isBlocked || check.needsReason
                     ? color
@@ -326,13 +327,15 @@ class _YearCloseWizardState extends State<YearCloseWizard> {
       ),
       for (final check in open.checks)
         if (check.isBlocked && !(index > 0 && check.checkId == 'C2'))
-          _checkRow(check.message, check),
+          _checkRow(monthCheckWording(check.checkId).$2, check),
       for (final check in open.checks)
-        if (check.needsReason)
+        if (check.needsReason) ...[
+          _checkRow(monthCheckWording(check.checkId).$2, check),
           _reasonField(
             _monthKey(open, check),
-            '${open.month.periodKey} · ${check.checkId} için kabul nedeni',
+            '${open.month.periodKey} · Kabul nedeni',
           ),
+        ],
     ];
   }
 
@@ -538,14 +541,13 @@ class _YearCloseWizardState extends State<YearCloseWizard> {
       child: Text(
         'Her uyarı için kabul nedenini yazın. Nedenler yıl sonu kapanış '
         'paketine eklenir.',
-        style: Theme.of(
-          context,
-        ).textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary(context)),
+        style: Theme.of(context).textTheme.bodyMedium
+            ?.copyWith(color: AppColors.textSecondary(context)),
       ),
     ),
     for (final check in _controller.yearWarnings) ...[
       _checkRow(yearCheckText(check), check),
-      _reasonField(check.checkId, '${check.checkId} için kabul nedeni'),
+      _reasonField(check.checkId, 'Kabul nedeni'),
     ],
     _next(
       'year_close_to_confirm',
@@ -557,7 +559,8 @@ class _YearCloseWizardState extends State<YearCloseWizard> {
   List<Widget> _confirm(BuildContext context) {
     final yearReasons = [
       for (final check in _controller.yearWarnings)
-        '${check.checkId} · ${_reason(check.checkId).text.trim()}',
+        '${yearCheckWording(check.checkId).$2} '
+            'Gerekçe: ${_reason(check.checkId).text.trim()}',
     ];
     final hasNotes =
         _submittedMonthReasons.isNotEmpty ||
@@ -580,9 +583,8 @@ class _YearCloseWizardState extends State<YearCloseWizard> {
                   padding: const EdgeInsets.only(bottom: AppSpacing.xs),
                   child: Text(
                     line,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: AppColors.textSecondary(context),
-                    ),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: AppColors.textSecondary(context)),
                   ),
                 ),
               if (_submittedChangeNote case final note? when note.isNotEmpty)
@@ -590,9 +592,8 @@ class _YearCloseWizardState extends State<YearCloseWizard> {
                   padding: const EdgeInsets.only(bottom: AppSpacing.xs),
                   child: Text(
                     'Ne değişti · $note',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: AppColors.textSecondary(context),
-                    ),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: AppColors.textSecondary(context)),
                   ),
                 ),
               for (final line in yearReasons)
@@ -600,9 +601,8 @@ class _YearCloseWizardState extends State<YearCloseWizard> {
                   padding: const EdgeInsets.only(bottom: AppSpacing.xs),
                   child: Text(
                     line,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: AppColors.textSecondary(context),
-                    ),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: AppColors.textSecondary(context)),
                   ),
                 ),
             ],
@@ -626,17 +626,15 @@ class _YearCloseWizardState extends State<YearCloseWizard> {
               'year_close_result',
               Text(
                 '${widget.year} hesapları denetime hazır.',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                style: Theme.of(context).textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w600),
               ),
             ),
             const SizedBox(height: AppSpacing.xs),
             Text(
               'Denetçiye ve yöneticiye bildirim gönderildi.',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: AppColors.textSecondary(context),
-              ),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: AppColors.textSecondary(context)),
             ),
           ],
         ),

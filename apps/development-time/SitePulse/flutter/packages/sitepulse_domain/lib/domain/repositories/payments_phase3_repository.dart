@@ -63,7 +63,7 @@ abstract interface class PaymentsPhase3Repository {
   Future<DuesPeriodCollection> billingPeriodCollection(String periodId);
 
   /// The closing pack PDF for one closing record of the month.
-  Future<List<int>> closingPackPdf(String periodId, int version);
+  Future<List<int>> closingPackPdf(String periodId, int? version);
 
   /// [changeNote] is the "what changed" note a reopened month must carry.
   Future<void> closeBillingPeriod(
