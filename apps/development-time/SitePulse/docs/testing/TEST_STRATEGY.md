@@ -6,7 +6,7 @@ Budget-based dues accrual tests, including the API system check, keep the budget
 
 Public invitation tests cover expired site link cleanup on issuance, the INVALID_INVITATION error code, inline field errors and duplicate co-resident email conflicts (HTTP 409).
 
-Manual sharing of the temporary password from the manager's registration approval confirmation is tracked as a pending EPIC-04 browser scenario.
+An EPIC-04 Flutter widget test verifies the approval confirmation's manual-sharing notice and that the copy action writes the displayed temporary password to the clipboard.
 
 SC-04-07-02 checks that an invalid relationship leaves the invitation usable and that PostgreSQL stores the applicant’s selected household relationship.
 
