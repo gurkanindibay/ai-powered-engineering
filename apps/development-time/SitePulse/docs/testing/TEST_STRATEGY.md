@@ -271,6 +271,8 @@ Four rules decide when a slice may reach real sites: people who have not been tr
 
 A failed task becomes an issue against the rule or screen that caused it, and the slice waits for it. A pass is a release gate only: it never marks a scenario verified, so the usability scenarios stay `@pending` until a named CI test proves the rule.
 
+The nightly dues checkout click-budget test seeds an overdue charge before login so it measures the dues-payment flow.
+
 ### Agentic product-owner journeys (proposed)
 
 A Claude agent plays a product owner and walks SitePulse in a real browser, one goal-based journey per persona, from a named `pm_scenarios` preset on `localhost`. It answers the question between the scripted E2E suite and human sessions: **how well does each feature work, and how good is it to use?** The plan, rubric, triggers and rollout live in [AGENTIC_PO_JOURNEY_TESTING_PLAN.md](AGENTIC_PO_JOURNEY_TESTING_PLAN.md).
