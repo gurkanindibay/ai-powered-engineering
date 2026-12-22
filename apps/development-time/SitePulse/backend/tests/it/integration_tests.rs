@@ -478,9 +478,9 @@ async fn when_submitting_self_registration_then_creates_pending_request() {
         .expect("site invite link generated");
 
     let req = SubmitSelfRegistrationRequest {
-        block: "C Blok".to_string(),
-        unit_no: 8,
-        floor: 2,
+        block: "A".to_string(),
+        unit_no: 14,
+        floor: 4,
         full_name: "Murat Güven".to_string(),
         email: "murat.guven@gmail.com".to_string(),
         phone: "+90 533 777 8899".to_string(),
@@ -611,6 +611,7 @@ async fn when_approving_pending_registration_then_provisions_user_and_returns_cr
         .await
         .expect("Approval failed");
     assert_eq!(res.status, RegistrationStatus::Approved);
+    assert_eq!(res.unit_id, "d-14");
     assert!(res.temporary_password.starts_with("SP-RESIDENT-"));
     assert_eq!(res.email, "kerem.yilmaz@gmail.com");
 }

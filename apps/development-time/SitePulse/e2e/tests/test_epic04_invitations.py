@@ -10,7 +10,7 @@ from support.flutter import by_id, fill, text_of, wait_for_app
 
 
 @pytest.fixture
-def two_registrations(api):
+def two_registrations(api, registration_flats):
     """Two self-registrations waiting for the manager (STORY-04-03 public form, via the API)."""
     return [
         api.submit_registration("begonya-sitesi", "Kerem Yılmaz", "kerem.yilmaz@e2e.test", "B Blok", 18, floor=5),
@@ -54,7 +54,7 @@ def test_approving_a_registration_creates_an_active_account(login_as, page, two_
 @pytest.mark.core
 @pytest.mark.covers("SC-04-03-01")
 @pytest.mark.layer("api")
-def test_home_owner_submits_online_registration(api):
+def test_home_owner_submits_online_registration(api, registration_flats):
     req = api.submit_registration("begonya-sitesi", "Kerem Yılmaz", "kerem.submit@e2e.test", "B Blok", 18)
     assert req.get("status") == "PENDING"
     assert req.get("request_id") is not None
@@ -64,7 +64,7 @@ def test_home_owner_submits_online_registration(api):
 @pytest.mark.covers("SC-04-03-02")
 @pytest.mark.covers("SC-04-03-03")
 @pytest.mark.allow_client_errors(400, url=r"/api/v1/registration/submit/begonya-sitesi$")  # second half submits an invalid token on purpose
-def test_signed_out_visitor_opens_generated_invite_link_and_submits(page, api, actors, stack):
+def test_signed_out_visitor_opens_generated_invite_link_and_submits(page, api, actors, stack, registration_flats):
     manager = api.login(**actors["manager"])
     stack.sql(
         "INSERT INTO invitation_tokens(token, token_type, site_id, invite_url, expires_at) "

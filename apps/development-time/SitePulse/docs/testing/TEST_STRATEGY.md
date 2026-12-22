@@ -138,6 +138,8 @@ Ownership follows the harness roles. The developer role writes domain, service a
 
 **Monthly dues collection (cross-layer example):** The Flutter test checks the exact IDs and period sent from the row and verifies the refreshed paid status. Backend tests check those IDs against stored receipt allocations, reject stale or mismatched selections, and verify that a bank transfer naming a month leaves the other month's balance intact.
 
+EPIC-04 PostgreSQL coverage verifies that unknown flats leave the invitation usage count unchanged and that approval resolves legacy block aliases without creating inventory (SC-04-03-07 and SC-04-05-03). The browser invitation tests provision vacant flats before submitting applications.
+
 ## Strategy for complex business cases
 
 SitePulse's hard cases are combinations: who is liable (owner, tenant, joint) × expense type (operational, capital) × occupancy state × date (mid-month handover, month end, closed period) × tenant. Hand-written examples can't cover that space. Test the rules exhaustively below the UI, then prove a few deep journeys end to end.

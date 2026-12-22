@@ -17,3 +17,12 @@ Feature: One-tap approval and resident credential provisioning
     When the resident logs in with the issued password
     Then a password change is forced
     And the dashboard for B Blok D:18 is shown
+
+  @SC-04-05-03 @layer:backend @linked @edge
+  Scenario: Approving a registration uses the existing flat
+    Given "A Blok" contains flat 14 and there is no block named "Z"
+    And older applications refer to "A" flat 14 and "Z" flat 99
+    When the manager approves the application for "A" flat 14
+    Then the applicant is linked to the existing flat
+    And the manager cannot approve the application for "Z" flat 99
+    And approval creates no blocks or flats
