@@ -359,3 +359,27 @@ async fn when_an_unnamed_advance_predates_the_holder_then_the_successor_does_not
         .await
         .is_empty());
 }
+
+// covers: SC-09-04-10
+#[tokio::test]
+async fn when_a_jointly_liable_charge_is_paid_unnamed_then_the_joint_owner_cannot_read_it() {
+    let mut state = let_unit().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues.retain(|due| due.id == "ten-1448");
+        inner.joint_liability_owners.insert(
+            "ten-1448".to_string(),
+            vec![JointLiabilityOwner {
+                person_id: OWNER_PERSON,
+                tenant_person_id: Some(TENANT_PERSON),
+                start_date: crate::support::site_today(),
+                end_date: None,
+            }],
+        );
+    }
+    let number = transfer_from(&mut state, "Mehmet Demir").await;
+
+    let tenant_rows = paid_rows(&state, TENANT, Role::HomeResident).await;
+    assert_eq!(receipt_numbers(&tenant_rows), vec![number]);
+    assert!(paid_rows(&state, OWNER, Role::HomeOwner).await.is_empty());
+}

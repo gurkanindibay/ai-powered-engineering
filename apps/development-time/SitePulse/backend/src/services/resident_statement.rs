@@ -181,6 +181,18 @@ pub fn visible_receipts<'a>(
         })
 }
 
+/// The persons whose own debt `due_id` is. An owner jointly liable for a
+/// tenant charge (KMK 22) is not one: the tenant's payment of it stays private.
+fn due_debtors(inner: &AppStateInner, due_id: &str) -> Vec<i64> {
+    let tenant_charge = inner.dues.iter().find(|due| {
+        crate::auth::same_id(&due.id, due_id) && due.debtor_type.as_str() == DEBTOR_TENANT
+    });
+    match tenant_charge {
+        Some(due) => due.liable_person_id.into_iter().collect(),
+        None => due_liable_persons(inner, due_id),
+    }
+}
+
 /// A receipt naming no person belongs to whoever owed what it settled. When
 /// nothing names them either (an advance, or unattributed charges), it belongs
 /// to the current holder of the paying role, from the day their tenure began,
@@ -196,7 +208,7 @@ fn unnamed_receipt_falls_to(
         .allocation_breakdown
         .iter()
         .filter_map(|line| line.due_id.as_deref())
-        .flat_map(|due_id| due_liable_persons(inner, due_id))
+        .flat_map(|due_id| due_debtors(inner, due_id))
         .collect();
     if !liable.is_empty() {
         return liable.contains(&person_id);
