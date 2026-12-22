@@ -688,5 +688,77 @@ class TestPmWorkbenchWebUiWiring(unittest.TestCase):
         self.assertEqual(resolved, main_env)
 
 
+class TestPmWorkbenchNotificationSender(unittest.TestCase):
+    """A sandbox backend must not send through real accounts configured in backend/.env."""
+
+    ENV_FILE = (
+        "SITEPULSE_NOTIFICATION_SENDER=GMAIL\n"
+        "SITEPULSE_GMAIL_ADDRESS=sender@example.test\n"
+        "SITEPULSE_GMAIL_APP_PASSWORD=not-a-real-password\n"
+    )
+
+    def setUp(self) -> None:
+        self.temp_dir = tempfile.TemporaryDirectory()
+        root = Path(self.temp_dir.name)
+        self.pid_file = root / "test.pid"
+        self.env_file = root / ".env"
+        self.env_file.write_text(self.ENV_FILE, encoding="utf-8")
+
+    def tearDown(self) -> None:
+        self.temp_dir.cleanup()
+
+    def _spawned_env(self, base_env: dict[str, str], **kwargs: bool) -> dict[str, str]:
+        backend = MagicMock()
+        backend.pid = 4321
+        backend.poll.return_value = None
+        with patch("pm_workbench._resolve_backend_env_file", return_value=self.env_file), \
+             patch("pm_workbench.shutil.which", return_value="/mock/cargo"), \
+             patch("pm_workbench.check_url_health", return_value=True), \
+             patch("pm_workbench.subprocess.Popen", return_value=backend) as popen, \
+             patch("sys.stdout", io.StringIO()):
+            code = wb.run_up(
+                skip_db=True,
+                skip_flutter=True,
+                skip_ui=True,
+                pid_file=self.pid_file,
+                as_json=True,
+                base_env=base_env,
+                **kwargs,
+            )
+        self.assertEqual(code, 0)
+        return popen.call_args.kwargs["env"]
+
+    def test_env_file_gmail_settings_are_not_passed_by_default(self) -> None:
+        env = self._spawned_env({})
+
+        self.assertEqual(env["SITEPULSE_NOTIFICATION_SENDER"], "LOG")
+        self.assertNotIn("SITEPULSE_GMAIL_ADDRESS", env)
+        self.assertNotIn("SITEPULSE_GMAIL_APP_PASSWORD", env)
+
+    def test_shell_gmail_settings_are_not_passed_by_default(self) -> None:
+        env = self._spawned_env({
+            "SITEPULSE_NOTIFICATION_SENDER": "GMAIL",
+            "SITEPULSE_GMAIL_ADDRESS": "shell@example.test",
+            "SITEPULSE_GMAIL_APP_PASSWORD": "not-a-real-password",
+        })
+
+        self.assertEqual(env["SITEPULSE_NOTIFICATION_SENDER"], "LOG")
+        self.assertNotIn("SITEPULSE_GMAIL_ADDRESS", env)
+        self.assertNotIn("SITEPULSE_GMAIL_APP_PASSWORD", env)
+
+    def test_opt_in_passes_the_configured_sender(self) -> None:
+        env = self._spawned_env({}, allow_real_notifications=True)
+
+        self.assertEqual(env["SITEPULSE_NOTIFICATION_SENDER"], "GMAIL")
+        self.assertEqual(env["SITEPULSE_GMAIL_ADDRESS"], "sender@example.test")
+        self.assertIn("SITEPULSE_GMAIL_APP_PASSWORD", env)
+
+    def test_opt_in_flag_is_off_by_default_and_reaches_run_up(self) -> None:
+        self.assertFalse(wb.build_parser().parse_args(["up"]).allow_real_notifications)
+        with patch("pm_workbench.run_up", return_value=0) as run_up:
+            wb.main(["up", "--allow-real-notifications"], env={})
+        self.assertTrue(run_up.call_args.kwargs["allow_real_notifications"])
+
+
 if __name__ == "__main__":
     unittest.main()
