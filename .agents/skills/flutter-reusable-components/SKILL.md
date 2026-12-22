@@ -60,7 +60,8 @@ section navigation, summaries and filters. The page layout contract and screen a
 use `AppFullscreenPage` with its AppBar title, top-aligned body and sticky bottom actions.
 
 ### Metrics: `SpMetricValue`, `SpIconMetric` (`ui/design_system/sp_metric.dart`)
-- `SpMetricValue(label:, value:, tone:)`: a label above a bold value (summary rows).
+- `SpMetricValue(label:, value:, tone:, large:)`: a label above a bold value (summary rows);
+  `large` for headline figures.
 - `SpIconMetric(label:, value:, icon:, tone:, dense:)`: an icon, a value and a centred label.
 - `value` is pre-formatted text. Money **must** come from `formatTry` / `MoneyFormatter`, never a
   string literal such as `'₺240.000'`.

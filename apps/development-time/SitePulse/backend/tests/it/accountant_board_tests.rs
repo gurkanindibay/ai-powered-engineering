@@ -5,11 +5,13 @@ use std::sync::Arc;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use chrono::{DateTime, NaiveDate, TimeZone, Utc};
+use rust_decimal::Decimal;
 use sitepulse_backend::app::build_router;
 use sitepulse_backend::domain::clock::Clock;
 use sitepulse_backend::models::*;
 use sitepulse_backend::security;
 use sitepulse_backend::services::accountant_board_service::AccountantBoardService;
+use sitepulse_backend::services::billing_period_service::BillingPeriodService;
 use sitepulse_backend::services::finance_common::FinanceError;
 use sitepulse_backend::state::AppState;
 use sitepulse_domain::domain::{FiscalYearState, PeriodReviewStatus};
@@ -274,4 +276,112 @@ async fn the_board_route_answers_the_accountant_and_refuses_the_manager() {
         let response = build_router(state.clone()).oneshot(request).await.unwrap();
         assert_eq!(response.status(), expected);
     }
+}
+
+fn unit(site_id: &str, number: i32) -> IndependentUnit {
+    IndependentUnit {
+        id: format!("unit-{site_id}-{number}"),
+        site_id: site_id.to_string(),
+        block_id: format!("blk-{site_id}"),
+        unit_number: number,
+        floor: 1,
+        land_share: 10,
+        owner_user_id: None,
+        tenant_user_id: None,
+        virtual_iban: None,
+        house_type: None,
+        monthly_tariff_override: None,
+        created_on: None,
+    }
+}
+
+fn due(unit: &IndependentUnit, month: u32, principal: i64, paid: i64) -> DuesLiability {
+    DuesLiability {
+        id: format!("due-{}-{month}", unit.id),
+        unit_id: unit.id.clone(),
+        period: format!("2026-{month:02}"),
+        principal_amount: Decimal::new(principal, 2),
+        delay_penalty: Decimal::ZERO,
+        total_amount: Decimal::new(principal - paid, 2),
+        due_date: date(2026, month, 15),
+        status: DebtStatus::Pending,
+        paid_principal: Decimal::new(paid, 2),
+        paid_penalty: Decimal::ZERO,
+        debtor_type: DebtorType::Owner,
+        expense_type: ExpenseType::OperationalDues,
+        penalty_accrued_through: None,
+        grace_days: 0,
+        effective_due_date: None,
+        liable_person_id: None,
+    }
+}
+
+async fn add_dues(state: &AppState, site_id: &str, dues: &[(i32, u32, i64, i64)]) {
+    let mut inner = state.inner.write().await;
+    for (number, month, principal, paid) in dues {
+        let flat = unit(site_id, *number);
+        if !inner.units.iter().any(|existing| existing.id == flat.id) {
+            inner.units.push(flat.clone());
+        }
+        inner.dues.push(due(&flat, *month, *principal, *paid));
+    }
+}
+
+// covers: SC-07-18-09
+#[tokio::test]
+async fn the_board_shows_the_money_of_assigned_sites_only() {
+    let (state, accountant) = board_state().await;
+    state
+        .inner
+        .write()
+        .await
+        .dues_periods
+        .push(period("71", 2026, 10, DuesPeriodStatus::Active));
+    // September is closed history; October is the month to close.
+    add_dues(
+        &state,
+        "71",
+        &[
+            (1, 9, 10_000, 9_000),
+            (1, 10, 100_010, 0),
+            (2, 10, 100_010, 100_010),
+            (3, 10, 100_010, 40_000),
+        ],
+    )
+    .await;
+    add_dues(&state, "73", &[(1, 10, 999_900, 0)]).await;
+
+    let board = rows(&state, &accountant).await;
+
+    assert!(board.iter().all(|row| row.site_id != "73"));
+    let akasya = row(&board, "71");
+    assert_eq!(akasya.outstanding, Decimal::new(161_020, 2));
+    assert_eq!(akasya.units_in_debt, 2);
+    assert_eq!(akasya.month_accrued, Some(Decimal::new(300_030, 2)));
+    assert_eq!(akasya.month_collected, Some(Decimal::new(140_010, 2)));
+    assert_eq!(akasya.month_outstanding, Some(Decimal::new(160_020, 2)));
+    assert_eq!(akasya.months_awaiting_close, 1);
+    assert_eq!(akasya.close_due_date, Some(date(2026, 11, 10)));
+    let summary = BillingPeriodService::new(&state)
+        .summary("71", "period-71-2026-10")
+        .await
+        .unwrap();
+    assert_eq!(akasya.month_outstanding, Some(summary.outstanding));
+    let begonya = row(&board, "72");
+    assert_eq!(begonya.outstanding, Decimal::ZERO);
+    assert_eq!(begonya.month_accrued, None);
+    assert!(!begonya.close_available);
+}
+
+// covers: SC-07-18-10
+#[tokio::test]
+async fn equally_overdue_sites_are_ordered_by_open_debt() {
+    let (state, accountant) = board_state().await;
+    add_dues(&state, "71", &[(1, 9, 10_000, 0)]).await;
+    add_dues(&state, "72", &[(1, 9, 20_000, 0)]).await;
+
+    let board = rows(&state, &accountant).await;
+
+    let names: Vec<&str> = board.iter().map(|row| row.site_name.as_str()).collect();
+    assert_eq!(names, vec!["Begonya", "Akasya"]);
 }

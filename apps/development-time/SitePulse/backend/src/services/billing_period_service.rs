@@ -476,7 +476,7 @@ impl<'a> BillingPeriodService<'a> {
     }
 }
 
-fn summary_for(
+pub(crate) fn summary_for(
     inner: &AppStateInner,
     site_id: &str,
     period_id: &str,

@@ -1,7 +1,11 @@
 //! One row per site assigned to an accountant (UX-7): the month to close next,
 //! its checklist, its deadlines, and what waits on the auditor or the year end.
 
+use std::cmp::Reverse;
+use std::collections::BTreeSet;
+
 use chrono::{Datelike, NaiveDate};
+use rust_decimal::Decimal;
 use sitepulse_domain::domain::{FiscalYearState, PeriodReviewStatus};
 
 use crate::authorization::same_site;
@@ -10,8 +14,10 @@ use crate::models::{
     AccountantBoardRow, AccountantChecklistStatus, CloseCheckStatus, DuesPeriodStatus, Role, User,
 };
 use crate::services::accountant_service::assigned_sites_for_user;
-use crate::services::billing_period_service::BillingPeriodService;
+use crate::services::billing_period_service::{summary_for, BillingPeriodService};
+use crate::services::dues_ledger;
 use crate::services::finance_common::{FinanceError, FinanceResult};
+use crate::services::site_mode_service;
 use crate::state::{AppState, AppStateInner};
 
 pub struct AccountantBoardService<'a> {
@@ -23,7 +29,8 @@ impl<'a> AccountantBoardService<'a> {
         Self { state }
     }
 
-    /// Rows for the accountant's assigned sites, the most overdue first.
+    /// Rows for the accountant's assigned sites in order of urgency: blocked,
+    /// then the most overdue, then the largest open debt.
     ///
     /// # Errors
     /// Refuses every other role; reports unreadable assignments or checks.
@@ -52,18 +59,16 @@ impl<'a> AccountantBoardService<'a> {
         for site_id in sites {
             rows.push(self.row(&site_id).await?);
         }
-        rows.sort_by(|a, b| {
-            b.days_overdue
-                .cmp(&a.days_overdue)
-                .then_with(|| a.site_name.cmp(&b.site_name))
-        });
+        rows.sort_by(|a, b| urgency(a).cmp(&urgency(b)));
         Ok(rows)
     }
 
     async fn row(&self, site_id: &str) -> FinanceResult<AccountantBoardRow> {
         let (mut row, open_month) = {
             let inner = self.state.inner.read().await;
-            site_row(&inner, site_id, self.state.now())
+            let (mut row, open_month) = site_row(&inner, site_id, self.state.now());
+            add_figures(&inner, &mut row)?;
+            (row, open_month)
         };
         let (Some(period_id), Some((month, today))) = (row.period_id.clone(), open_month) else {
             return Ok(row);
@@ -92,8 +97,56 @@ impl<'a> AccountantBoardService<'a> {
         } else {
             AccountantChecklistStatus::Blocked
         };
+        // Offered exactly when the site screen offers it: an active month whose
+        // close is a person's task.
+        row.close_available =
+            row.checklist_status == AccountantChecklistStatus::Ready && {
+                let inner = self.state.inner.read().await;
+                inner.dues_periods.iter().any(|period| {
+                    period.id == period_id && period.status == DuesPeriodStatus::Active
+                }) && site_mode_service::period_task_due(&inner, site_id)
+            };
         Ok(row)
     }
+}
+
+fn urgency(row: &AccountantBoardRow) -> (bool, Reverse<i64>, Reverse<Decimal>, &str) {
+    (
+        row.checklist_status != AccountantChecklistStatus::Blocked,
+        Reverse(row.days_overdue),
+        Reverse(row.outstanding),
+        &row.site_name,
+    )
+}
+
+/// Adds the site's open debt and the figures of the month to close next.
+fn add_figures(inner: &AppStateInner, row: &mut AccountantBoardRow) -> FinanceResult<()> {
+    let units: Vec<&str> = inner
+        .units
+        .iter()
+        .filter(|unit| same_site(&unit.site_id, &row.site_id))
+        .map(|unit| unit.id.as_str())
+        .collect();
+    let mut owing = BTreeSet::new();
+    for due in &inner.dues {
+        let open = dues_ledger::outstanding(due);
+        if open > Decimal::ZERO
+            && units
+                .iter()
+                .any(|unit| crate::auth::same_id(unit, &due.unit_id))
+        {
+            row.outstanding += open;
+            owing.insert(due.unit_id.as_str());
+        }
+    }
+    row.units_in_debt = u32::try_from(owing.len()).unwrap_or(u32::MAX);
+    if let Some(period_id) = row.period_id.as_deref() {
+        let month = summary_for(inner, &row.site_id, period_id)?;
+        row.month_accrued = Some(month.accrued);
+        row.month_collected = Some(month.collected);
+        row.month_outstanding = Some(month.outstanding);
+    }
+    Ok(())
 }
 
 /// Everything of a row that needs no close evaluation, with the open month and
@@ -161,6 +214,13 @@ fn site_row(
         .map(|year| year.year)
         .min();
 
+    let months_awaiting_close = periods
+        .clone()
+        .filter(|period| period.status.is_open())
+        .filter_map(|period| BillingPeriod::parse(&period.period_name).ok())
+        .filter(|month| month.last_day() < today)
+        .count();
+
     let row = AccountantBoardRow {
         site_id: site_id.to_string(),
         site_name: site.map_or_else(|| site_id.to_string(), |site| site.name.clone()),
@@ -174,6 +234,14 @@ fn site_row(
         waiting_for_auditor: has_auditor(inner, site_id)
             && (closed_awaiting_review || year_awaiting_signature),
         year_end_due,
+        outstanding: Decimal::ZERO,
+        units_in_debt: 0,
+        month_accrued: None,
+        month_collected: None,
+        month_outstanding: None,
+        months_awaiting_close: u32::try_from(months_awaiting_close).unwrap_or(u32::MAX),
+        close_due_date: deadline,
+        close_available: false,
     };
     (row, open.map(|(month, _)| (month, today)))
 }

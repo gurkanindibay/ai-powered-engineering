@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
-import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
-import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/accountant_models.dart';
 import 'package:sitepulse_domain/domain/repositories/accountant_repository.dart';
@@ -12,7 +10,12 @@ import '../../../repository_registry.dart';
 import '../../../testing/test_id.dart';
 import '../../design_system/sp_feedback.dart';
 import '../app_fullscreen_page.dart';
+import '../dues/billing_period_close_controller.dart';
+import '../dues/dues_close_wizard.dart';
+import 'accountant_board_widgets.dart';
 import 'accountant_site_page.dart';
+
+export 'accountant_board_widgets.dart' show accountantChecklistLabel;
 
 /// The board's filters (UX-7); [all] shows every assigned site.
 enum AccountantBoardFilter {
@@ -37,22 +40,6 @@ enum AccountantBoardFilter {
   };
 }
 
-String accountantChecklistLabel(AccountantBoardRow row) =>
-    switch (row.checklistStatus) {
-      AccountantChecklistStatus.blocked =>
-        '${row.periodName} · ${row.blockedChecks.length} kontrol engelliyor',
-      AccountantChecklistStatus.ready =>
-        row.warningCount == 0
-            ? '${row.periodName} · kapatılabilir'
-            : '${row.periodName} · kapatılabilir, ${row.warningCount} uyarı',
-      AccountantChecklistStatus.inProgress => '${row.periodName} · ay sürüyor',
-      AccountantChecklistStatus.upToDate => 'Açık ay yok',
-    };
-
-String _day(DateTime date) =>
-    '${date.day.toString().padLeft(2, '0')}.'
-    '${date.month.toString().padLeft(2, '0')}.${date.year}';
-
 /// The accountant's home: one row per assigned site with filters (UX-7).
 class AccountantBoardView extends StatefulWidget {
   const AccountantBoardView({
@@ -69,6 +56,8 @@ class AccountantBoardView extends StatefulWidget {
 }
 
 class _AccountantBoardViewState extends State<AccountantBoardView> {
+  static const _compareFrom = 4;
+
   late final AccountantRepository _repository =
       widget.repository ?? RepositoryRegistry.accountant();
   List<AccountantBoardRow> _rows = const [];
@@ -146,6 +135,47 @@ class _AccountantBoardViewState extends State<AccountantBoardView> {
     ],
   );
 
+  Future<void> _close(AccountantBoardRow row) async {
+    if (_opening) return;
+    setState(() => _opening = true);
+    final controller = BillingPeriodCloseController(
+      repository: widget.periodRepository,
+    );
+    try {
+      await _repository.openSite(row.siteId);
+      final periods = await _repository.periods(row.siteId);
+      final period = periods.where((item) => item.id == row.periodId);
+      if (!mounted) return;
+      if (period.isEmpty) {
+        SpToast.error(context, 'Dönem bulunamadı.');
+      } else {
+        await launchCloseWizard(
+          context,
+          host: CloseWizardHost(
+            loadSummary: _repository.periodSummary,
+            loadPeriods: () async {},
+            loadOverview: () async {},
+          ),
+          closeController: controller,
+          period: period.first,
+        );
+      }
+      if (mounted) await _load();
+    } catch (error, stackTrace) {
+      AppLogger.warn(
+        'Accountant month close could not be started',
+        tag: 'AccountantBoard',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      if (!mounted) return;
+      SpToast.error(context, 'Kapatma ekranı açılamadı.');
+    } finally {
+      controller.dispose();
+      if (mounted) setState(() => _opening = false);
+    }
+  }
+
   List<Widget> _body() {
     if (_loading) return const [Center(child: CircularProgressIndicator())];
     if (_failed) {
@@ -156,6 +186,8 @@ class _AccountantBoardViewState extends State<AccountantBoardView> {
     }
     final visible = _rows.where(_filter.matches).toList();
     return [
+      AccountantBoardSummary(rows: _rows),
+      const SizedBox(height: AppSpacing.lg),
       Wrap(
         spacing: AppSpacing.sm,
         runSpacing: AppSpacing.sm,
@@ -176,61 +208,14 @@ class _AccountantBoardViewState extends State<AccountantBoardView> {
       ),
       const SizedBox(height: AppSpacing.md),
       if (visible.isEmpty) const Text('Bu filtrede site yok.'),
-      for (final row in visible) _card(row),
+      if (visible.isNotEmpty)
+        AccountantBoardSites(
+          rows: visible,
+          // Many sites are compared in a table where the width allows it.
+          compare: _rows.length >= _compareFrom,
+          onOpen: _opening ? null : _open,
+          onClose: _opening ? null : _close,
+        ),
     ];
   }
-
-  Widget _card(AccountantBoardRow row) => Card(
-    margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-    child: Padding(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(row.siteName, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: AppSpacing.sm),
-          testId(
-            'accountant_status_${row.siteId}',
-            Text(accountantChecklistLabel(row)),
-            label: accountantChecklistLabel(row),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.sm,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              if (row.daysOverdue > 0)
-                SpStatusBadge(
-                  label: '${row.daysOverdue} gün gecikti',
-                  tone: SpTone.warning,
-                ),
-              if (row.autoCloseDate != null)
-                SpStatusBadge(
-                  label: 'Otomatik kapanış ${_day(row.autoCloseDate!)}',
-                ),
-              if (row.waitingForAuditor)
-                const SpStatusBadge(
-                  label: 'Denetçi bekliyor',
-                  tone: SpTone.neutral,
-                ),
-              if (row.yearEndDue != null)
-                SpStatusBadge(
-                  label: '${row.yearEndDue} yıl sonu bekliyor',
-                  tone: SpTone.warning,
-                ),
-              testId(
-                'accountant_open_${row.siteId}',
-                TextButton(
-                  key: Key('accountant_open_${row.siteId}'),
-                  onPressed: _opening ? null : () => _open(row),
-                  child: const Text('Siteyi aç'),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    ),
-  );
 }

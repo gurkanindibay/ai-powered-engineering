@@ -1,6 +1,7 @@
 //! Accountant board across assigned sites (UX-7).
 
 use chrono::NaiveDate;
+use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
 /// Where the oldest open month of a site stands.
@@ -34,4 +35,18 @@ pub struct AccountantBoardRow {
     pub waiting_for_auditor: bool,
     /// Oldest fiscal year that has ended and is not closed yet.
     pub year_end_due: Option<i32>,
+    /// The site's open debt across all months, late fees included.
+    pub outstanding: Decimal,
+    /// Flats that still owe something.
+    pub units_in_debt: u32,
+    /// Figures of the oldest open month, the same as the close wizard shows.
+    pub month_accrued: Option<Decimal>,
+    pub month_collected: Option<Decimal>,
+    pub month_outstanding: Option<Decimal>,
+    /// Open months that have already ended.
+    pub months_awaiting_close: u32,
+    /// The day the oldest open month should have been closed by.
+    pub close_due_date: Option<NaiveDate>,
+    /// The month can be closed and the site screen offers it as a task.
+    pub close_available: bool,
 }
