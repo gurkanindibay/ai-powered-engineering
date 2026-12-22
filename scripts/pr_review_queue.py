@@ -41,6 +41,7 @@ from typing import Any, Callable
 
 BOT_LOGIN = "local-reviewer-agent[bot]"
 SKIP_REVIEW_LABEL = "review:skip"
+DEPENDABOT_LOGINS = frozenset({"app/dependabot", "dependabot[bot]", "dependabot"})
 FINAL_STATES = {"APPROVED", "CHANGES_REQUESTED"}
 PENDING_STATUSES = {"QUEUED", "IN_PROGRESS", "PENDING", "WAITING", "REQUESTED"}
 PENDING_STATES = {"PENDING", "EXPECTED"}
@@ -125,6 +126,8 @@ def classify(pr: dict[str, Any], last_review: dict[str, Any] | None, skip_author
         return {**entry, "bucket": "skipped", "reason": "review_skipped_by_label"}
     if pr.get("isDraft"):
         return {**entry, "bucket": "skipped", "reason": "draft"}
+    if entry["author"].casefold() in DEPENDABOT_LOGINS:
+        return {**entry, "bucket": "skipped", "reason": "dependabot"}
     if entry["author"] in skip_authors:
         return {**entry, "bucket": "skipped", "reason": "own_pr"}
     approval_at = (last_review or {}).get("approval_at")
@@ -210,8 +213,10 @@ def build_queue(gh: Gh, bot_login: str = BOT_LOGIN, skip_authors: set[str] | Non
     prs = json.loads(gh(["pr", "list", "--state", "open", "--limit", str(limit), "--json", fields]) or "[]")
     queue: dict[str, list[dict[str, Any]]] = {"ready": [], "waiting_ci": [], "skipped": []}
     for pr in prs:
-        # Drafts are skipped without a review lookup.
-        review = None if pr.get("isDraft") else last_bot_review(gh, pr["number"], bot_login)
+        # Drafts and Dependabot PRs are skipped without a review lookup.
+        author = ((pr.get("author") or {}).get("login") or "").casefold()
+        skip_lookup = bool(pr.get("isDraft")) or author in DEPENDABOT_LOGINS
+        review = None if skip_lookup else last_bot_review(gh, pr["number"], bot_login)
         # The timeline is read only when an earlier review makes the submission time matter.
         submitted = None
         has_approval = (pr.get("reviewDecision") == "APPROVED"

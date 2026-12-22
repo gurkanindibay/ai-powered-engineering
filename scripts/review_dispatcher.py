@@ -1300,6 +1300,7 @@ def process_review_events(
             reason = str(candidate.get("reason") or "not eligible")
             detail = {
                 "draft": "Draft PRs cannot be dispatched",
+                "dependabot": "Dependabot PRs are skipped from automated review",
                 "already_reviewed": "This review round has already been handled",
                 "approved": "The PR is already approved and has not been resubmitted",
                 "not_submitted": "The author has not submitted this round for review",
