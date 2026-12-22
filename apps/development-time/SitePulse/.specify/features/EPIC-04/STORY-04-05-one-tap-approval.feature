@@ -17,3 +17,11 @@ Feature: One-tap approval and resident credential provisioning
     When the resident logs in with the issued password
     Then a password change is forced
     And the dashboard for B Blok D:18 is shown
+
+  # Pending: The browser journey does not verify the delivery notice or clipboard contents.
+  @SC-04-05-03 @layer:gui @pending @role_manager
+  Scenario: Manager can copy the temporary password after approval
+    Given a pending registration application
+    When the site manager approves the application
+    Then the confirmation states that the temporary password was not sent by SMS or email
+    And the manager can copy the displayed temporary password for manual sharing
