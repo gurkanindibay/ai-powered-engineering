@@ -1,4 +1,6 @@
+use super::memory_flats::find_unit_position;
 use super::*;
+use crate::db::site_admin_unit_repository::ImportedFlatValues;
 use crate::services::unit_store::UnitStore;
 
 impl SiteAdminService {
@@ -6,6 +8,25 @@ impl SiteAdminService {
         &self,
         site_id: &str,
         request: RegisterHomeOwnerRequest,
+    ) -> SiteAdminResult<HomeOwnerResponse> {
+        self.register(site_id, request, None).await
+    }
+
+    /// Registers one row of an imported file; see [`ImportedFlatValues`].
+    pub(crate) async fn register_imported_home_owner(
+        &self,
+        site_id: &str,
+        request: RegisterHomeOwnerRequest,
+        values: ImportedFlatValues,
+    ) -> SiteAdminResult<HomeOwnerResponse> {
+        self.register(site_id, request, Some(values)).await
+    }
+
+    async fn register(
+        &self,
+        site_id: &str,
+        request: RegisterHomeOwnerRequest,
+        imported: Option<ImportedFlatValues>,
     ) -> SiteAdminResult<HomeOwnerResponse> {
         if site_id.trim().is_empty() {
             return Err(SiteAdminError::Invalid(
@@ -65,11 +86,12 @@ impl SiteAdminService {
         let effective_clean_block = block_code(&request.block);
         let formatted_block_name = format!("{} Blok", effective_clean_block);
 
-        let effective_floor = if request.floor > 0 {
+        let imported_floor = imported.and_then(|values| values.floor);
+        let mut effective_floor = imported_floor.unwrap_or(if request.floor > 0 {
             request.floor
         } else {
             ((request.unit_no - 1) / 4) + 1
-        };
+        });
 
         // An omitted house type means "keep the flat's type"; only a new flat gets the default.
         let requested_house_type = request
@@ -105,6 +127,7 @@ impl SiteAdminService {
                 .filter(|d| *d > rust_decimal::Decimal::ZERO)
                 .filter(|d| tariff_of(name) != Some(*d))
         };
+        let mut flat_existed = false;
         let mut unit_house_type: Option<String> = None;
         let mut unit_tariff_override: Option<Decimal> = None;
         let mut warnings: Vec<String> = Vec::new();
@@ -168,6 +191,7 @@ impl SiteAdminService {
                 is_resident_only,
                 has_explicit_tenant,
                 registration_today,
+                imported,
                 make_token_material,
             )
             .await?;
@@ -178,6 +202,8 @@ impl SiteAdminService {
             unit_house_type = outcome.unit_house_type;
             unit_tariff_override = outcome.unit_tariff_override;
             effective_land_share = outcome.effective_land_share;
+            effective_floor = outcome.floor;
+            flat_existed = outcome.flat_existed;
             explicit_tenant_pid = outcome.explicit_tenant_pid;
             for rec in outcome.pending_activations {
                 pending_activations.push((
@@ -250,6 +276,18 @@ impl SiteAdminService {
 
         let existing_unit_pos =
             find_unit_position(&inner, site_id, &effective_clean_block, request.unit_no);
+        if let Some(unit) = existing_unit_pos
+            .filter(|_| !persisted)
+            .map(|pos| &inner.units[pos])
+        {
+            effective_floor = imported_floor.unwrap_or(if request.floor > 0 {
+                request.floor
+            } else {
+                unit.floor
+            });
+            effective_land_share = requested_land_share.unwrap_or(unit.land_share);
+            flat_existed = true;
+        }
         if !persisted {
             match existing_unit_pos.map(|pos| &inner.units[pos]) {
                 Some(unit) if is_resident_only => {
@@ -260,8 +298,10 @@ impl SiteAdminService {
                     unit_house_type = requested_house_type
                         .map(str::to_string)
                         .or_else(|| unit.house_type.clone());
+                    let replace = imported.is_some()
+                        && request.monthly_dues.is_some_and(|d| d > Decimal::ZERO);
                     unit_tariff_override = tariff_override(unit_house_type.as_deref())
-                        .or(unit.monthly_tariff_override);
+                        .or(unit.monthly_tariff_override.filter(|_| !replace));
                 }
                 None => {
                     let name = requested_house_type.unwrap_or(DEFAULT_NEW_UNIT_HOUSE_TYPE);
@@ -423,7 +463,9 @@ impl SiteAdminService {
                 } else {
                     existing_tenant_id
                 },
-                virtual_iban: Some(viban),
+                virtual_iban: existing_unit_pos
+                    .and_then(|pos| inner.units[pos].virtual_iban.clone())
+                    .or(Some(viban)),
                 house_type: unit_house_type.clone(),
                 monthly_tariff_override: unit_tariff_override,
                 created_on,
@@ -443,7 +485,9 @@ impl SiteAdminService {
             } else {
                 format!("d-{}", request.unit_no)
             };
-            if !inner.units.iter().any(|u| u.id == legacy_unit_id) {
+            // An imported row for an existing flat must not list that flat twice.
+            let attached = imported.is_some() && existing_unit_pos.is_some();
+            if !attached && !inner.units.iter().any(|u| u.id == legacy_unit_id) {
                 let mut leg = unit.clone();
                 leg.id = legacy_unit_id.clone();
                 inner.units.push(leg);
@@ -602,7 +646,8 @@ impl SiteAdminService {
             tenant_activation,
             pending_email_changes: Vec::new(),
             warnings: {
-                if requested_land_share.is_none() {
+                // An existing flat keeps its own share, so nothing was defaulted.
+                if requested_land_share.is_none() && !flat_existed {
                     warnings.push(WARNING_LAND_SHARE_DEFAULTED.to_string());
                 }
                 warnings
@@ -629,42 +674,6 @@ impl SiteAdminService {
 
 /// Type given to a flat that this registration creates without one.
 const DEFAULT_NEW_UNIT_HOUSE_TYPE: &str = "2+1";
-
-/// The cached flat being registered: the one in the named block, else the first one with
-/// that number whose block the cache cannot resolve.
-fn find_unit_position(
-    inner: &crate::state::AppStateInner,
-    site_id: &str,
-    block: &str,
-    unit_no: i32,
-) -> Option<usize> {
-    let same_number = |u: &IndependentUnit| {
-        (u.site_id == site_id || crate::auth::same_id(&u.site_id, site_id))
-            && u.unit_number == unit_no
-    };
-    // A numeric id with no cached block record names no block.
-    let cached_block = |u: &IndependentUnit| {
-        inner
-            .blocks
-            .iter()
-            .find(|b| b.id == u.block_id)
-            .map(|b| b.block_name.as_str())
-            .or_else(|| {
-                Some(u.block_id.as_str()).filter(|id| id.chars().any(|c| !c.is_ascii_digit()))
-            })
-            .map(block_code)
-    };
-    inner
-        .units
-        .iter()
-        .position(|u| same_number(u) && cached_block(u).as_deref() == Some(block))
-        .or_else(|| {
-            inner
-                .units
-                .iter()
-                .position(|u| same_number(u) && cached_block(u).is_none())
-        })
-}
 
 /// Validates the owner phone on unit registration: existing person cards may have no
 /// phone on file, while non-empty phones and new/legacy owner registrations must be valid.
