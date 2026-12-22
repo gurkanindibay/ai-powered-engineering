@@ -2,6 +2,8 @@
 
 **Status:** Active, single source of truth for SitePulse testing · **Last assessed:** 2026-12-20 at `8364ead3f3` · **Owner:** SitePulse maintainers
 
+Budget-based dues accrual tests, including the API system check, keep the budget and due date in the same year across calendar year boundaries.
+
 Public invitation tests cover expired site link cleanup on issuance, the INVALID_INVITATION error code, inline field errors and duplicate co-resident email conflicts (HTTP 409).
 
 SC-04-07-02 checks that an invalid relationship leaves the invitation usable and that PostgreSQL stores the applicant’s selected household relationship.

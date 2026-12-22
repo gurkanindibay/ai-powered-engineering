@@ -156,6 +156,10 @@ class Classify(unittest.TestCase):
         self.assertEqual(self.bucket(pr(1, draft=True)), ("skipped", "draft"))
         self.assertEqual(self.bucket(pr(1, author="me"), skip=["me"]), ("skipped", "own_pr"))
 
+    def test_dependabot_pr_skipped(self):
+        for author in ("app/dependabot", "dependabot[bot]", "dependabot", "App/Dependabot"):
+            self.assertEqual(self.bucket(pr(1, author=author)), ("skipped", "dependabot"), author)
+
     def test_review_skip_label_skips_pr(self):
         item = {**pr(1), "labels": [{"name": q.SKIP_REVIEW_LABEL}]}
         self.assertEqual(self.bucket(item), ("skipped", "review_skipped_by_label"))
@@ -168,14 +172,16 @@ class BuildQueue(unittest.TestCase):
                 review("APPROVED", "bbb", "2026-01-02T00:00:00Z")],
             3: [review("COMMENT", "ccc")],
         }
-        gh = FakeGh([pr(1), pr(2, "bbb"), pr(3, "ccc"), pr(4, draft=True), pr(5, rollup=RUNNING)], reviews)
+        gh = FakeGh([pr(1), pr(2, "bbb"), pr(3, "ccc"), pr(4, draft=True), pr(5, rollup=RUNNING),
+                     pr(6, author="app/dependabot")], reviews)
         queue = q.build_queue(gh, any_change=True)
         self.assertEqual([e["number"] for e in queue["ready"]], [1, 3])
         self.assertEqual([e["number"] for e in queue["waiting_ci"]], [5])
         self.assertEqual({e["number"]: e["reason"] for e in queue["skipped"]},
-                         {2: "approved", 4: "draft"})
+                         {2: "approved", 4: "draft", 6: "dependabot"})
         looked_up = [c[1] for c in gh.calls if c[0] == "api"]
         self.assertFalse(any("/pulls/4/" in c for c in looked_up))
+        self.assertFalse(any("/pulls/6/" in c for c in looked_up))
         list_call = next(c for c in gh.calls if c[:2] == ["pr", "list"])
         self.assertIn("labels", list_call[list_call.index("--json") + 1].split(","))
 

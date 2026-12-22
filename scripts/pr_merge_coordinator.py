@@ -18,6 +18,7 @@ from typing import Any, Callable
 
 Runner = Callable[[list[str]], str]
 DEFAULT_APPROVER_LOGINS = {"local-reviewer-agent[bot]"}
+DEPENDABOT_LOGINS = {"dependabot[bot]", "app/dependabot"}
 FOLLOW_UP_COMMENT = re.compile(r"(?im)^[ \t]*Minor notes follow-up:[ \t]*this session[ \t]*$")
 MINOR_NOTES_HEADING = re.compile(
     r"(?i)^\s*(?:#{1,6}\s*)?(?:\*\*)?Minor notes(?:\s*\([^)]*\))?:?(?:\*\*)?:?\s*$"
@@ -106,10 +107,12 @@ def has_actionable_minor_notes(reviews: list[dict[str, Any]], head: str) -> bool
     return False
 
 
-def minor_notes_acknowledged(comments: list[dict[str, Any]], author: str) -> bool:
+def minor_notes_acknowledged(comments: list[dict[str, Any]], author: str, maintainers: set[str] | None = None) -> bool:
     """Require the PR author to commit to fixing the notes in the same session."""
     return any(
-        str((comment.get("user") or {}).get("login") or "").lower() == author.lower()
+        (str((comment.get("user") or {}).get("login") or "").lower() == author.lower()
+         or (author.lower() in DEPENDABOT_LOGINS and
+             str((comment.get("user") or {}).get("login") or "").lower() in (maintainers or set())))
         and FOLLOW_UP_COMMENT.search(str(comment.get("body") or ""))
         for comment in comments
     )
@@ -154,8 +157,17 @@ def process_pr(number: int, run: Runner, *, apply: bool) -> dict[str, Any]:
 
         author = str((pr.get("author") or {}).get("login") or "")
 
-        if not author or not minor_notes_acknowledged(comments, author):
-            return {"number": number, "status": "skipped", "reason": "approved minor notes need an author comment `Minor notes follow-up: this session`"}
+        maintainers: set[str] = set()
+        if author.lower() in DEPENDABOT_LOGINS:
+            logins = {str((comment.get("user") or {}).get("login") or "").lower()
+                      for comment in comments if FOLLOW_UP_COMMENT.search(str(comment.get("body") or ""))}
+            for login in logins:
+                if login and not login.endswith("[bot]"):
+                    permission = json.loads(run(["api", f"repos/{{owner}}/{{repo}}/collaborators/{login}/permission"]))
+                    if permission.get("permission") in {"admin", "maintain", "write"}:
+                        maintainers.add(login)
+        if not author or not minor_notes_acknowledged(comments, author, maintainers):
+            return {"number": number, "status": "skipped", "reason": "approved minor notes need an author comment (or a write-access maintainer for Dependabot) `Minor notes follow-up: this session`"}
     if not apply:
         return {"number": number, "status": "would_merge", "head": pr["headRefOid"]}
     if os.environ.get("PR_MERGE_COORDINATOR_CONFIRM") != "I_UNDERSTAND_MERGE":
