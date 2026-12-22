@@ -1,0 +1,411 @@
+part of 'owners_residents_module_page.dart';
+
+/// Changing who owns a unit, and removing a unit.
+extension _OwnershipActions on _OwnersResidentsModulePageState {
+  void _openTransferOwnership(HomeOwnerItem ho) {
+    PersonRef? newOwner;
+    final notesCtrl = TextEditingController();
+    final advanceAmountCtrl = TextEditingController();
+    bool isSubmitting = false;
+    bool newOwnerMovesIn = false;
+    bool sellerPaysRemaining = false;
+    final sellerPaysReasonCtrl = TextEditingController();
+    var settlementChoice = AdvanceExitSettlementChoice.keep;
+    const sourceDebtor = 'OWNER';
+    final settlementRequestKey =
+        '${ho.unitId}-${DateTime.now().microsecondsSinceEpoch}';
+    Decimal? settlementAmount;
+    var transferCompleted = false;
+    var transferMessage = '';
+
+    AppFullscreenPage.push<Object?>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDlgState) {
+          return AppFullscreenPage(
+            title: 'Mülk Tapu Devri & Satış İşlemi',
+            subtitle: '${blockLabel(ho.block)} Daire ${ho.unitNo}',
+            bottomBar: AppFullscreenPage.buildBottomBar(
+              context: ctx,
+              children: [
+                OutlinedButton(
+                  onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
+                  child: const Text(AppStrings.cancel),
+                ),
+                testId(
+                  'module_confirm_transfer_ownership_btn',
+                  ElevatedButton(
+                    key: const Key('module_confirm_transfer_ownership_btn'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.successFill,
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: isSubmitting
+                        ? null
+                        : () async {
+                            if (newOwner == null) {
+                              SpToast.error(
+                                ctx,
+                                'Yeni kat malikini seçin veya oluşturun.',
+                              );
+                              return;
+                            }
+                            if (sellerPaysRemaining &&
+                                sellerPaysReasonCtrl.text.trim().length < 5) {
+                              SpToast.error(
+                                ctx,
+                                'Satıcı öder talebi için en az 5 karakterlik gerekçe girin.',
+                              );
+                              return;
+                            }
+                            if (settlementChoice !=
+                                    AdvanceExitSettlementChoice.keep &&
+                                (settlementAmount == null ||
+                                    settlementAmount! <= Decimal.zero)) {
+                              SpToast.error(
+                                ctx,
+                                'İade veya aktarım için geçerli bir tutar girin.',
+                              );
+                              return;
+                            }
+                            setDlgState(() => isSubmitting = true);
+                            try {
+                              final messenger = ScaffoldMessenger.of(
+                                this.context,
+                              );
+                              if (!transferCompleted) {
+                                final selected = newOwner!;
+                                final details = selected.personId == null
+                                    ? null
+                                    : await widget.personRepository.getById(
+                                        selected.personId!,
+                                      );
+                                if (details == null) {
+                                  if (ctx.mounted)
+                                    SpToast.error(
+                                      ctx,
+                                      'Kişi kartı yüklenemedi.',
+                                    );
+                                  return;
+                                }
+                                if (!ctx.mounted) return;
+                                // Ownership transfer is a sensitive action: the server asks for a
+                                // recent password check, then the same request is retried once.
+                                final res = await runWithStepUp(
+                                  ctx,
+                                  reason: 'Mülk malikini değiştiriyorsunuz. Devam etmek için kendi şifrenizi doğrulayın.',
+                                  action: () =>
+                                      widget.controller.transferUnitOwnership(
+                                        unitId: ho.unitId,
+                                        newOwnerName: details.fullName,
+                                        newOwnerPhone: details.phone,
+                                        newOwnerEmail: details.email,
+                                        newOwner: selected,
+                                        notes: notesCtrl.text.trim(),
+                                        newOwnerMovesIn:
+                                            ho.isOwnerOccupied &&
+                                            newOwnerMovesIn,
+                                        sellerPaysOverrideReason:
+                                            sellerPaysRemaining
+                                            ? sellerPaysReasonCtrl.text.trim()
+                                            : null,
+                                      ),
+                                );
+                                if (res == null) return;
+                                if (res['success'] == false) {
+                                  if (ctx.mounted) {
+                                    SpToast.error(
+                                      ctx,
+                                      res['needs_step_up'] == true
+                                          ? 'Şifre doğrulaması gerekli. Devir yapılmadı.'
+                                          : 'Hata: ${AppStrings.localizeBackendMessage(res['message'].toString())}',
+                                    );
+                                  }
+                                  return;
+                                }
+                                transferCompleted = true;
+                                transferMessage =
+                                    res['message']?.toString() ??
+                                    'Mülk tapu devri başarıyla tamamlandı.';
+                                if (res['seller_pays_override'] != null) {
+                                  transferMessage += ' Satıcı öder talebi ikinci yetkili onayına gönderildi.';
+                                }
+                                final correctionRequests =
+                                    (res['correction_requests'] as List?) ??
+                                    const [];
+                                if (correctionRequests.isNotEmpty) {
+                                  final hasTransfer = correctionRequests.any(
+                                    (c) =>
+                                        c is Map &&
+                                        c['kind'] == 'RESPONSIBILITY_TRANSFER',
+                                  );
+                                  transferMessage += hasTransfer
+                                      ? ' ${PeriodRefusalCatalogue.forCode(PeriodRefusalCode.rc5).messageTr}'
+                                      : ' Satış ayının aidat bölüşümü ikinci yetkili onayına gönderildi.';
+                                }
+                                final warnings =
+                                    (res['warnings'] as List?)
+                                        ?.map((w) => w.toString())
+                                        .toList() ??
+                                    const <String>[];
+                                if (warnings.isNotEmpty) {
+                                  transferMessage += ' ${warnings.join(' ')}';
+                                }
+                              }
+                              if (settlementChoice !=
+                                  AdvanceExitSettlementChoice.keep) {
+                                final requestError = await widget.controller
+                                    .requestAdvanceExitSettlement(
+                                      unitId: ho.unitId,
+                                      kind:
+                                          settlementChoice ==
+                                              AdvanceExitSettlementChoice.payout
+                                          ? 'PAYOUT'
+                                          : 'TRANSFER',
+                                      sourceDebtor: sourceDebtor,
+                                      requestKey: settlementRequestKey,
+                                      amount: settlementAmount!,
+                                      beneficiaryName: ho.ownerFullName,
+                                      beneficiaryPersonId: ho.ownerPersonId,
+                                      targetDebtor:
+                                          settlementChoice ==
+                                              AdvanceExitSettlementChoice
+                                                  .transfer
+                                          ? (sourceDebtor == 'OWNER'
+                                                ? 'TENANT'
+                                                : 'OWNER')
+                                          : null,
+                                      note: notesCtrl.text.trim(),
+                                    );
+                                if (requestError != null) {
+                                  if (ctx.mounted) {
+                                    SpToast.warning(
+                                      ctx,
+                                      'Devir tamamlandı. Avans talebini yeniden deneyin: $requestError',
+                                    );
+                                  }
+                                  return;
+                                }
+                                transferMessage += ' Avans talebi ikinci yetkili onayına gönderildi.';
+                              }
+                              if (!ctx.mounted) return;
+                              Navigator.pop(ctx);
+                              SpToast.showOn(
+                                messenger,
+                                transferMessage,
+                                ToastKind.success,
+                              );
+                            } catch (e) {
+                              if (ctx.mounted) {
+                                SpToast.error(ctx, 'Hata: $e');
+                              }
+                            } finally {
+                              if (ctx.mounted) {
+                                setDlgState(() => isSubmitting = false);
+                              }
+                            }
+                          },
+                    child: isSubmitting
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2,
+                            ),
+                          )
+                        : const Text('Tapu Devrini Onayla'),
+                  ),
+                ),
+              ],
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.teal.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: Colors.teal.withValues(alpha: 0.3),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(
+                              SpIcons.info,
+                              color: AppColors.accentGreen,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'KMK Uyarınca Mülk Devir Esasları',
+                                style: TextStyle(
+                                  color: AppColors.textPrimary(ctx),
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          '• Mevcut Kat Maliki: ${ho.ownerFullName.isNotEmpty ? ho.ownerFullName : "Bilinmiyor"}\n'
+                          '• Eski malik hesabındaki avans, burada seçilen iade veya aktarım talebi için ikinci yetkili onayı bekler.\n'
+                          '• Yeni kat maliki tapu tescil tarihi itibarıyla tahakkuk edecek aidat ve demirbaşlardan sorumlu olur.\n'
+                          '${ho.isTenantOccupied ? "• Dairedeki aktif kiracının (${ho.tenantFullName ?? 'Kiracı'}) sözleşmesi ve sorumluluğu aynen devam eder." : "• Daire mülk sahibi kullanımında görünmektedir."}',
+                          style: TextStyle(
+                            color: AppColors.textSecondary(ctx),
+                            fontSize: 12,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  // STORY-08-05: what stays with the seller and what goes to the buyer.
+                  SaleClearancePanel(unitId: ho.unitId),
+                  const SizedBox(height: 20),
+                  Text(
+                    'Yeni Kat Maliki Bilgileri',
+                    style: TextStyle(
+                      color: AppColors.textPrimary(ctx),
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SpPersonField(
+                    repository: widget.personRepository,
+                    roleContext: 'owner',
+                    unitId: ho.unitId,
+                    value: newOwner,
+                    onChanged: (value) => setDlgState(() => newOwner = value),
+                    id: 'module_transfer_new_owner_name_input',
+                  ),
+                  const SizedBox(height: 12),
+                  AdvanceExitSettlementFields(
+                    advanceBalance: ho.advanceBalance,
+                    choice: settlementChoice,
+                    onChoiceChanged: (choice) =>
+                        setDlgState(() => settlementChoice = choice),
+                    sourceDebtor: sourceDebtor,
+                    amountController: advanceAmountCtrl,
+                    onAmountChanged: (amount) =>
+                        setDlgState(() => settlementAmount = amount),
+                  ),
+                  const SizedBox(height: 12),
+                  // STORY-08-05: by default each later installment goes to the owner at accrual.
+                  testId(
+                    'module_transfer_seller_pays',
+                    CheckboxListTile(
+                      key: const Key('module_transfer_seller_pays'),
+                      value: sellerPaysRemaining,
+                      onChanged: (v) =>
+                          setDlgState(() => sellerPaysRemaining = v ?? false),
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text(
+                        'Kalan demirbaş taksitlerini satıcı öder',
+                      ),
+                      subtitle: const Text(
+                        'İkinci bir yetkili onaylayana kadar varsayılan kural geçerli kalır.',
+                      ),
+                    ),
+                  ),
+                  if (sellerPaysRemaining)
+                    testId(
+                      'module_transfer_seller_pays_reason',
+                      TextFormField(
+                        textInputAction: TextInputAction.next,
+                        key: const Key('module_transfer_seller_pays_reason'),
+                        controller: sellerPaysReasonCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Satıcı öder gerekçesi (satış sözleşmesi)',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 12),
+                  testId(
+                    'module_transfer_notes_input',
+                    TextFormField(
+                      textInputAction: TextInputAction.newline,
+                      key: const Key('module_transfer_notes_input'),
+                      controller: notesCtrl,
+                      maxLines: 3,
+                      decoration: const InputDecoration(
+                        labelText: 'Tapu Devir Notları / Noter Satış Bilgisi',
+                        prefixIcon: Icon(Icons.note_alt_outlined, size: 18),
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  // STORY-08-09: what happens to the occupancy at transfer.
+                  if (ho.isOwnerOccupied)
+                    testId(
+                      'module_transfer_new_owner_moves_in',
+                      CheckboxListTile(
+                        key: const Key('module_transfer_new_owner_moves_in'),
+                        value: newOwnerMovesIn,
+                        onChanged: (v) =>
+                            setDlgState(() => newOwnerMovesIn = v ?? false),
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Yeni kat maliki daireye taşınıyor'),
+                        subtitle: const Text(
+                          'İşaretlenmezse eski malik ayrılır ve daire boş kalır.',
+                        ),
+                      ),
+                    )
+                  else
+                    Text(
+                      ho.isTenantOccupied
+                          ? 'Kiracılık devam eder; kira sözleşmesi tapu devrinden etkilenmez.'
+                          : 'Daire boş kalır; yeni kat maliki daha sonra "Kat Maliki Taşınsın" ile taşınabilir.',
+                      style: TextStyle(
+                        color: AppColors.textSecondary(ctx),
+                        fontSize: 12,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _openDeleteUnit(HomeOwnerItem ho) async {
+    final confirmed = await AppFullscreenPage.pushConfirmation(
+      context: context,
+      title: 'Kat Malikini Sil',
+      message:
+          '${ho.ownerFullName} isimli kat malikini silmek istediğinize emin misiniz?',
+      confirmLabel: 'Evet, Sil',
+    );
+    if (confirmed == true) {
+      final success = await widget.controller.deleteHomeOwner(
+        unitId: ho.unitId,
+      );
+      if (mounted) {
+        SpToast.show(
+          context,
+          success
+              ? 'Kat maliki başarıyla silindi.'
+              : (widget.controller.lastDeleteHomeOwnerError ??
+                    'Kat maliki silinirken bir hata oluştu.'),
+          success ? ToastKind.success : ToastKind.error,
+        );
+      }
+    }
+  }
+}
