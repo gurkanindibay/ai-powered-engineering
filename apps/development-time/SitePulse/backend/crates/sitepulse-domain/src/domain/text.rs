@@ -24,6 +24,22 @@ pub fn fold_turkish(text: &str) -> String {
         .collect()
 }
 
+/// The code a block is registered under: "a blok", "A-Blok" and "A" are all `A`;
+/// an empty name is `A`.
+pub fn block_code(name: &str) -> String {
+    let code = name
+        .to_uppercase()
+        .replace("BLOK", "")
+        .replace(['-', '_', ' '], "")
+        .trim()
+        .to_string();
+    if code.is_empty() {
+        "A".to_string()
+    } else {
+        code
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::fold_turkish;

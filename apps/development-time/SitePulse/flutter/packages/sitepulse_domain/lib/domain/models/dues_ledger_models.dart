@@ -219,8 +219,10 @@ class ComplexCollectionSummary {
   final Decimal totalCollected;
   final Decimal totalOverdueWithInterest;
   final Decimal totalAdvanceBalance;
+  final Decimal olderDebtTotal;
   final int paidUnitsCount;
   final int overdueUnitsCount;
+  final int totalDebtUnitsCount;
   final int totalUnitsCount;
 
   ComplexCollectionSummary({
@@ -228,13 +230,16 @@ class ComplexCollectionSummary {
     Decimal? totalCollected,
     Decimal? totalOverdueWithInterest,
     Decimal? totalAdvanceBalance,
+    Decimal? olderDebtTotal,
     this.paidUnitsCount = 0,
     this.overdueUnitsCount = 0,
+    this.totalDebtUnitsCount = 0,
     this.totalUnitsCount = 0,
   }) : totalExpected = totalExpected ?? Decimal.zero,
        totalCollected = totalCollected ?? Decimal.zero,
        totalOverdueWithInterest = totalOverdueWithInterest ?? Decimal.zero,
-       totalAdvanceBalance = totalAdvanceBalance ?? Decimal.zero;
+       totalAdvanceBalance = totalAdvanceBalance ?? Decimal.zero,
+       olderDebtTotal = olderDebtTotal ?? Decimal.zero;
 
   factory ComplexCollectionSummary.zero({int totalUnitsCount = 0}) =>
       ComplexCollectionSummary(
@@ -242,8 +247,10 @@ class ComplexCollectionSummary {
         totalCollected: Decimal.zero,
         totalOverdueWithInterest: Decimal.zero,
         totalAdvanceBalance: Decimal.zero,
+        olderDebtTotal: Decimal.zero,
         paidUnitsCount: 0,
         overdueUnitsCount: 0,
+        totalDebtUnitsCount: 0,
         totalUnitsCount: totalUnitsCount,
       );
 
@@ -255,14 +262,18 @@ class ComplexCollectionSummary {
 
   int get collectionPercentage => collectionRatePercent;
   Decimal get totalOverdueAmount => totalOverdueWithInterest;
+  Decimal get totalOpenReceivable => totalOverdueWithInterest + olderDebtTotal;
+  bool get hasOlderDebt => olderDebtTotal > Decimal.zero;
 
   ComplexCollectionSummary copyWith({
     Decimal? totalExpected,
     Decimal? totalCollected,
     Decimal? totalOverdueWithInterest,
     Decimal? totalAdvanceBalance,
+    Decimal? olderDebtTotal,
     int? paidUnitsCount,
     int? overdueUnitsCount,
+    int? totalDebtUnitsCount,
     int? totalUnitsCount,
   }) {
     return ComplexCollectionSummary(
@@ -271,8 +282,10 @@ class ComplexCollectionSummary {
       totalOverdueWithInterest:
           totalOverdueWithInterest ?? this.totalOverdueWithInterest,
       totalAdvanceBalance: totalAdvanceBalance ?? this.totalAdvanceBalance,
+      olderDebtTotal: olderDebtTotal ?? this.olderDebtTotal,
       paidUnitsCount: paidUnitsCount ?? this.paidUnitsCount,
       overdueUnitsCount: overdueUnitsCount ?? this.overdueUnitsCount,
+      totalDebtUnitsCount: totalDebtUnitsCount ?? this.totalDebtUnitsCount,
       totalUnitsCount: totalUnitsCount ?? this.totalUnitsCount,
     );
   }

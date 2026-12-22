@@ -191,19 +191,9 @@ UserSession _session({bool export = false}) => UserSession(
   unitName: 'Unit',
   authProvider: AuthProvider.local,
   permissions: [
-    const PermissionScope(
-      code: 'AUDIT_LOG_READ',
-      title: 'Audit',
-      isGranted: true,
-      isolationNote: '',
-    ),
+    const PermissionScope(code: 'AUDIT_LOG_READ'),
     if (export)
-      const PermissionScope(
-        code: 'AUDIT_LOG_EXPORT',
-        title: 'Export',
-        isGranted: true,
-        isolationNote: '',
-      ),
+      const PermissionScope(code: 'AUDIT_LOG_EXPORT'),
   ],
 );
 

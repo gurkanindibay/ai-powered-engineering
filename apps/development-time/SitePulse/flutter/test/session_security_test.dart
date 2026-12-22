@@ -310,12 +310,7 @@ void main() {
       unitName: 'Unit',
       authProvider: AuthProvider.local,
       permissions: [
-        PermissionScope(
-          code: 'AUDIT_LOG_READ',
-          title: 'Audit',
-          isGranted: true,
-          isolationNote: '',
-        ),
+        PermissionScope(code: 'AUDIT_LOG_READ'),
       ],
     );
     final repo = _AuditRepo();
@@ -348,12 +343,7 @@ void main() {
       unitName: 'Unit',
       authProvider: AuthProvider.local,
       permissions: [
-        PermissionScope(
-          code: 'AUDIT_LOG_READ',
-          title: 'Audit',
-          isGranted: true,
-          isolationNote: '',
-        ),
+        PermissionScope(code: 'AUDIT_LOG_READ'),
       ],
     );
     final repo = _AuditRepo(pageRows: 100);
@@ -744,19 +734,9 @@ UserSession _auditSession({bool export = false}) => UserSession(
   unitName: 'Unit',
   authProvider: AuthProvider.local,
   permissions: [
-    const PermissionScope(
-      code: 'AUDIT_LOG_READ',
-      title: 'Audit',
-      isGranted: true,
-      isolationNote: '',
-    ),
+    const PermissionScope(code: 'AUDIT_LOG_READ'),
     if (export)
-      const PermissionScope(
-        code: 'AUDIT_LOG_EXPORT',
-        title: 'Export',
-        isGranted: true,
-        isolationNote: '',
-      ),
+      const PermissionScope(code: 'AUDIT_LOG_EXPORT'),
   ],
 );
 
