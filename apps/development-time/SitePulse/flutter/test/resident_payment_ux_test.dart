@@ -101,6 +101,45 @@ Future<DashboardController> _openDetail(
 }
 
 void main() {
+  // covers: SC-09-04-14
+  testWidgets('a captured card payment removes the old debt figures', (
+    tester,
+  ) async {
+    final previousTransport = ApiClient.transport;
+    addTearDown(() {
+      ApiClient.transport = previousTransport;
+      ApiClient.clearSession();
+    });
+    ApiClient.transport = MockClient(
+      (request) async => http.Response(
+        jsonEncode({
+          'id': 'intent-1',
+          'amount': '1522.50',
+          'status': request.method == 'POST' ? 'CREATED' : 'CAPTURED',
+          'provider': 'SANDBOX',
+          'receipt_number': request.method == 'POST' ? null : 'TAH-2026-000001',
+        }),
+        request.method == 'POST' ? 201 : 200,
+        headers: {'content-type': 'application/json'},
+      ),
+    );
+    await _pumpCheckout(tester, _dues());
+    expect(find.textContaining('Mevcut Borç'), findsOneWidget);
+
+    await tester.ensureVisible(find.textContaining('3D Secure ile'));
+    await tester.tap(find.textContaining('3D Secure ile'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('TAH-2026-000001'), findsOneWidget);
+    expect(find.text('Ödeme Alındı'), findsOneWidget);
+    expect(find.textContaining('Mevcut Borç'), findsNothing);
+    expect(find.text('Ödenecek Toplam Tutar'), findsNothing);
+    expect(find.byType(TextFormField), findsNothing);
+    expect(find.text('Ödeme Yöntemini Seçin'), findsNothing);
+  });
+
   testWidgets('the debt label and the current debt never run together', (
     tester,
   ) async {

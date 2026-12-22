@@ -91,3 +91,10 @@ Feature: Official digital payment receipt and voucher export
     Then each sees only the receipts for their own payments
     And a transfer sent by a relative is shown to the debtor whose charge it settled
     And an advance received before the current holder's tenure is not shown to them
+
+  @SC-09-04-14 @layer:flutter @core @role_homeowner @linked
+  Scenario: A captured card payment no longer shows the debt as owed
+    Given a resident is paying an open dues item by card
+    When the provider reports the payment captured
+    Then the receipt number is shown
+    And the debt breakdown, the amount entry and the payment methods are no longer shown
