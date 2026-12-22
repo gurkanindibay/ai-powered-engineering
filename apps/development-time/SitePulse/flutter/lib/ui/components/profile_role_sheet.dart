@@ -8,6 +8,8 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../dashboard/dashboard_controller.dart';
 import 'app_fullscreen_page.dart';
 import 'change_password_form.dart';
+import 'permissions/permission_catalog.dart';
+import 'permissions/permissions_page.dart';
 import 'professionals/professionals_page.dart';
 import 'professionals/profile_switcher.dart';
 import 'security_center_page.dart';
@@ -202,6 +204,38 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
             ),
           ],
 
+          const SizedBox(height: AppSpacing.lg),
+          _sectionTitle(context, 'Hesap'),
+          _accountRow(
+            context,
+            id: 'btn_change_password_sheet',
+            icon: Icons.password,
+            title: 'Şifre Değiştir',
+            onTap: () => _showChangePasswordDialog(context),
+          ),
+          _accountRow(
+            context,
+            id: 'btn_my_permissions',
+            icon: Icons.verified_user_outlined,
+            title: 'Yetkilerim',
+            subtitle: permissionSummaryFor(session.role),
+            onTap: () => AppFullscreenPage.push<void>(
+              context: context,
+              builder: (_) => PermissionsPage(session: session),
+            ),
+          ),
+          if (session.hasPermission('AUDIT_LOG_READ'))
+            _accountRow(
+              context,
+              id: 'btn_security_center',
+              icon: Icons.security_outlined,
+              title: 'Denetim kayıtları',
+              onTap: () => AppFullscreenPage.push<void>(
+                context: context,
+                builder: (_) => SecurityCenterPage(session: session),
+              ),
+            ),
+
           const SizedBox(height: 18),
           Divider(color: AppColors.border(context)),
           const SizedBox(height: 12),
@@ -332,94 +366,7 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
             ),
           ],
 
-          const SizedBox(height: 20),
-          Divider(color: AppColors.border(context)),
-          const SizedBox(height: 12),
-
-          // Tenant Isolation & Permission Scopes
-          Text(
-            'Aktif Yetki & İzolasyon Kapsamı',
-            style: TextStyle(
-              color: AppColors.textSecondary(context),
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 10),
-          ...session.permissions.map((perm) {
-            return Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: AppColors.background(context),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: perm.isGranted
-                      ? AppColors.accentGreen.withValues(alpha: 0.3)
-                      : AppColors.border(context),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    perm.isGranted ? Icons.check_circle : Icons.block,
-                    color: perm.isGranted
-                        ? AppColors.accentGreen
-                        : AppColors.accentRed,
-                    size: 16,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          perm.title,
-                          style: TextStyle(
-                            color: perm.isGranted
-                                ? AppColors.textPrimary(context)
-                                : AppColors.textSecondary(context),
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        Text(
-                          perm.isolationNote,
-                          style: TextStyle(
-                            color: AppColors.textSecondary(context),
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }),
-          const SizedBox(height: 16),
-          _accentOutlinedButton(
-            context,
-            testIdValue: 'btn_change_password_sheet',
-            icon: Icons.password,
-            label: 'Şifre Değiştir',
-            onPressed: () => _showChangePasswordDialog(context),
-          ),
-          const SizedBox(height: AppSpacing.xl),
-          if (widget.controller.userSession.hasPermission('AUDIT_LOG_READ'))
-            _accentOutlinedButton(
-              context,
-              testIdValue: 'btn_security_center',
-              icon: Icons.security_outlined,
-              label: 'Denetim kayıtları',
-              onPressed: () => AppFullscreenPage.push<void>(
-                context: context,
-                builder: (_) => SecurityCenterPage(
-                  session: widget.controller.userSession,
-                ),
-              ),
-            ),
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: AppSpacing.lg),
           _sectionTitle(context, 'Görünüm'),
           const SizedBox(height: AppSpacing.sm),
           ValueListenableBuilder<ThemeMode>(
@@ -555,39 +502,32 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
     );
   }
 
-  /// Full-width, cyan-accented outlined action used by the profile sheet.
-  Widget _accentOutlinedButton(
+  /// One row of the "Hesap" section; opens its own full-screen page.
+  Widget _accountRow(
     BuildContext context, {
-    required String testIdValue,
+    required String id,
     required IconData icon,
-    required String label,
-    required VoidCallback onPressed,
+    required String title,
+    String? subtitle,
+    required VoidCallback onTap,
   }) {
-    return SizedBox(
-      width: double.infinity,
-      child: testId(
-        testIdValue,
-        OutlinedButton.icon(
-          key: Key(testIdValue),
-          onPressed: onPressed,
-          icon: Icon(icon, color: AppColors.accentCyan, size: 18),
-          label: Text(
-            label,
-            style: TextStyle(
-              color: AppColors.primaryText(context),
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          style: OutlinedButton.styleFrom(
-            side: BorderSide(
-              color: AppColors.accentCyan.withValues(alpha: 0.4),
-            ),
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
+    final text = Theme.of(context).textTheme;
+    final secondary = AppColors.textSecondary(context);
+    return testId(
+      id,
+      ListTile(
+        key: Key(id),
+        contentPadding: EdgeInsets.zero,
+        leading: Icon(icon, color: secondary),
+        title: Text(
+          title,
+          style: text.bodyLarge?.copyWith(color: AppColors.textPrimary(context)),
         ),
+        subtitle: subtitle == null
+            ? null
+            : Text(subtitle, style: text.bodySmall?.copyWith(color: secondary)),
+        trailing: Icon(Icons.chevron_right, color: secondary),
+        onTap: onTap,
       ),
     );
   }
