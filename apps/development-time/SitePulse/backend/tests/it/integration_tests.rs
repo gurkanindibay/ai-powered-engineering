@@ -5662,3 +5662,96 @@ async fn when_dues_month_is_paid_with_delay_fee_then_dashboard_returns_the_paid_
     assert_eq!(paid.paid_penalty, fee);
     assert_eq!(paid.delay_penalty, Decimal::ZERO);
 }
+
+#[tokio::test]
+// covers: SC-12-06-07
+async fn assigning_a_resident_keeps_the_flats_house_type_and_dues_in_memory() {
+    let state = AppState::new();
+    let amount = |value: &str| Decimal::from_str_exact(value).unwrap();
+    {
+        let mut inner = state.inner.write().await;
+        inner.house_types.clear();
+        for (id, name, dues) in [("t2", "2+1", "1250.75"), ("t3", "3+1", "1500.50")] {
+            inner.house_types.push(HouseTypeTariff {
+                id: id.to_string(),
+                site_id: "site-1".to_string(),
+                type_name: name.to_string(),
+                dues_amount: amount(dues),
+                description: None,
+            });
+        }
+        // Two flats share the number 77 in different blocks.
+        for (id, block, house_type, land_share) in
+            [("u-a77", "blok-A", "2+1", 1), ("u-b77", "blok-B", "3+1", 1)]
+        {
+            inner.units.push(IndependentUnit {
+                id: id.to_string(),
+                site_id: "site-1".to_string(),
+                block_id: block.to_string(),
+                unit_number: 77,
+                floor: 20,
+                land_share,
+                owner_user_id: None,
+                tenant_user_id: None,
+                virtual_iban: None,
+                house_type: Some(house_type.to_string()),
+                monthly_tariff_override: None,
+                created_on: None,
+            });
+        }
+    }
+    let service = SiteAdminService::new(state.clone());
+    let request = |email: &str, house_type: Option<&str>| RegisterHomeOwnerRequest {
+        owner: None,
+        tenant: None,
+        members: Vec::new(),
+        block: "B".to_string(),
+        unit_no: 77,
+        floor: 20,
+        owner_full_name: "Deniz Arslan".to_string(),
+        email: email.to_string(),
+        phone: "+90 532 111 00 11".to_string(),
+        tenant_full_name: None,
+        tenant_email: None,
+        tenant_phone: None,
+        land_share: None,
+        monthly_dues: None,
+        house_type: house_type.map(str::to_string),
+        is_resident: true,
+        role: None,
+    };
+
+    let kept = service
+        .register_home_owner("site-1", request("kept@assign.test", None))
+        .await
+        .expect("assignment");
+    assert_eq!(kept.unit_id, "u-b77");
+    assert_eq!(kept.house_type.as_deref(), Some("3+1"));
+    assert_eq!(kept.monthly_dues, amount("1500.50"));
+    assert!(!kept.warnings.iter().any(|w| w.contains("aidat")));
+
+    state
+        .inner
+        .write()
+        .await
+        .units
+        .iter_mut()
+        .filter(|u| u.id == "u-b77")
+        .for_each(|u| u.monthly_tariff_override = Some(amount("1999.99")));
+    let overridden = service
+        .register_home_owner("site-1", request("override@assign.test", None))
+        .await
+        .expect("assignment");
+    assert_eq!(overridden.monthly_dues, amount("1999.99"));
+
+    let inner = state.inner.read().await;
+    let unit = |id: &str| inner.units.iter().find(|u| u.id == id).unwrap();
+    assert_eq!(unit("u-b77").house_type.as_deref(), Some("3+1"));
+    assert_eq!(
+        unit("u-b77").monthly_tariff_override,
+        Some(amount("1999.99"))
+    );
+    assert_eq!(unit("u-b77").block_id, "blok-B");
+    assert_eq!(unit("u-a77").house_type.as_deref(), Some("2+1"));
+    assert!(unit("u-a77").owner_user_id.is_none());
+}

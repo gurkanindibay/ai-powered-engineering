@@ -103,7 +103,7 @@ class _FakeResidentsRepository implements ResidentsRepository {
     required String siteId,
     required String block,
     required int unitNo,
-    required String houseType,
+    String? houseType,
     required bool isResident,
     required String role,
     PersonRef? owner,
