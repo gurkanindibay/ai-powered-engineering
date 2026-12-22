@@ -427,8 +427,6 @@ class DashboardController extends ChangeNotifier {
 
   List<DuesLiability> _duesList = [];
   List<DuesLiability> _managerDuesList = [];
-  Decimal _jointlyLiableTotal = Decimal.zero;
-  Decimal get jointlyLiableTotal => _jointlyLiableTotal;
   List<CapitalDuesSummary> _capitalDues = [];
   List<CapitalDuesSummary> get capitalDues => List.unmodifiable(_capitalDues);
   List<CapitalProjectItem> get residentCapitalProjects =>
@@ -1496,7 +1494,6 @@ class DashboardController extends ChangeNotifier {
 
   void _applySnapshot(ResidentDashboardSnapshot s, {bool updateUnit = true}) {
     _capitalDues = s.capitalDues;
-    _jointlyLiableTotal = s.jointlyLiableTotal ?? Decimal.zero;
     if (isHomeResident && !_isOffline) {
       unawaited(fetchResidentCapitalProjects(_activeUnit.siteId));
     }

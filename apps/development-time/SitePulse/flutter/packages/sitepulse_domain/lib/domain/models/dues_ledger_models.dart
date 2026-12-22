@@ -101,6 +101,9 @@ class ApartmentUnit {
   final String? virtualIban;
   final Decimal? advancePayment;
 
+  /// Tenant charges the resident is jointly liable for (KMK 22).
+  final Decimal? jointlyLiableTotal;
+
   static const empty = ApartmentUnit(
     id: '',
     siteId: '',
@@ -125,6 +128,7 @@ class ApartmentUnit {
     required this.tenantName,
     this.virtualIban,
     this.advancePayment,
+    this.jointlyLiableTotal,
   });
 
   Decimal get advanceBalance => advancePayment ?? Decimal.zero;
@@ -145,6 +149,7 @@ class ApartmentUnit {
     String? tenantName,
     String? virtualIban,
     Decimal? advancePayment,
+    Decimal? jointlyLiableTotal,
   }) {
     return ApartmentUnit(
       id: id ?? this.id,
@@ -158,6 +163,7 @@ class ApartmentUnit {
       tenantName: tenantName ?? this.tenantName,
       virtualIban: virtualIban ?? this.virtualIban,
       advancePayment: advancePayment ?? this.advancePayment,
+      jointlyLiableTotal: jointlyLiableTotal ?? this.jointlyLiableTotal,
     );
   }
 }

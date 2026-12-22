@@ -212,6 +212,8 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
     String unitId,
     String subtitle,
   ) {
+    final jointlyLiable =
+        widget.controller.activeUnit.jointlyLiableTotal ?? Decimal.zero;
     return testId(
       'resident_statement_entry',
       MergeSemantics(
@@ -261,12 +263,11 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
                             fontSize: SpFontSize.caption,
                           ),
                         ),
-                        if (widget.controller.jointlyLiableTotal >
-                            Decimal.zero) ...[
+                        if (jointlyLiable > Decimal.zero) ...[
                           const SizedBox(height: 4),
                           Text(
                             'Kiracı borcundan müteselsil sorumluluk (KMK 22): '
-                            '${formatTry(widget.controller.jointlyLiableTotal)}',
+                            '${formatTry(jointlyLiable)}',
                             style: TextStyle(
                               color: AppColors.textPrimary(context),
                               fontSize: SpFontSize.caption,
