@@ -613,6 +613,10 @@ pub struct ResidentDashboardDto {
     pub virtual_iban: Option<String>,
     #[serde(default)]
     pub advance_payment: Decimal,
+    /// Tenant charges this resident is jointly liable for (KMK 22), kept out of
+    /// `total_debt`; zero for site staff.
+    #[serde(default)]
+    pub jointly_liable_total: Decimal,
     #[serde(default)]
     pub transactions: Vec<AccountTransactionDto>,
     #[serde(default)]

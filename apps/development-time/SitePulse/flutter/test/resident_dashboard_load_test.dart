@@ -8,11 +8,13 @@ import 'dart:convert';
 import 'dart:async';
 
 import 'package:decimal/decimal.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
+import 'package:sitepulse/ui/dashboard/views/resident_home_view.dart';
 import 'package:sitepulse_data/data/services/resident_dashboard_cache.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
@@ -95,6 +97,41 @@ void main() {
       await tester.pump(const Duration(seconds: 30));
     },
   );
+
+  // covers: SC-13-10-11
+  testWidgets('the statement entry names the jointly liable amount', (
+    tester,
+  ) async {
+    ApiClient.transport = MockClient((request) async {
+      return request.url.path.endsWith('/dashboard')
+          ? http.Response.bytes(
+              utf8.encode(
+                jsonEncode({..._dashboard, 'jointly_liable_total': '750.00'}),
+              ),
+              200,
+            )
+          : http.Response('[]', 200);
+    });
+    final controller = DashboardController(isTestMode: true);
+    controller.setActiveUnitForTesting(ApartmentUnit.empty.copyWith(id: '1'));
+    await controller.fetchResidentDashboard('1');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ResidentHomeView(controller: controller, isOwner: true),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.textContaining('müteselsil sorumluluk'), findsOneWidget);
+    expect(find.textContaining('750,00'), findsOneWidget);
+    controller.dispose();
+    await tester.pump(const Duration(seconds: 30));
+  });
 
   testWidgets('a server error does not count as an answer', (tester) async {
     ApiClient.transport = MockClient((request) async {

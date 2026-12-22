@@ -220,6 +220,9 @@ class ResidentDashboardSnapshot {
   final List<CapitalDuesSummary> capitalDues;
   final String? virtualIban;
   final Decimal advancePayment;
+
+  /// Tenant charges the resident is jointly liable for (KMK 22).
+  final Decimal? jointlyLiableTotal;
   final String? announcementTitle;
   final String? announcementContent;
   final int announcementCount;
@@ -231,6 +234,7 @@ class ResidentDashboardSnapshot {
     required this.capitalDues,
     required this.virtualIban,
     required this.advancePayment,
+    this.jointlyLiableTotal,
     required this.announcementTitle,
     required this.announcementContent,
     this.announcementCount = 0,
@@ -307,6 +311,9 @@ class ResidentDashboardSnapshot {
       capitalDues: capitalDues,
       virtualIban: data['virtual_iban'] as String?,
       advancePayment: readDecimal(data, 'advance_payment'),
+      jointlyLiableTotal: data['jointly_liable_total'] == null
+          ? null
+          : readDecimal(data, 'jointly_liable_total'),
       announcementTitle: data['announcement_title'] as String?,
       announcementContent: data['announcement_content'] as String?,
       announcementCount: (data['announcement_count'] as num?)?.toInt() ?? 0,

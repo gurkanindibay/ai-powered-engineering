@@ -421,6 +421,10 @@ pub async fn get_resident_dashboard(
         .as_ref()
         .map_or_else(|| inner.advance_total(&unit_id), DebtScope::advance);
 
+    let jointly_liable_total = scope
+        .as_ref()
+        .map_or(Decimal::ZERO, DebtScope::jointly_liable_total);
+
     // 1. Collected payments and advance offsets, as far as this caller may see them.
     let mut transactions = paid_transactions(&inner, &unit, viewer, viewer_person_id);
 
@@ -542,6 +546,7 @@ pub async fn get_resident_dashboard(
         announcement_count,
         virtual_iban: unit.virtual_iban,
         advance_payment,
+        jointly_liable_total,
         transactions,
         capital_dues,
     };

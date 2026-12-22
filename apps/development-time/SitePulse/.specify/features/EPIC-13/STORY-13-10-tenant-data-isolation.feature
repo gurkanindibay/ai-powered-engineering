@@ -125,3 +125,4 @@ Feature: Tenant data isolation across sites and resident accounts
     When the owner opens the resident dashboard
     Then the total debt and dues contain only the owner's own liabilities
     And the jointly liable charge stays listed separately on the owner's statement
+    And the dashboard's account statement entry names the jointly liable amount
