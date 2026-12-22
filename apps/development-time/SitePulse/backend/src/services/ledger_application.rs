@@ -16,6 +16,16 @@ use crate::models::{
     BankTransactionItem, DebtStatus, DuesLiability, ReconciliationMatch, ReconciliationStatus,
 };
 
+const OFFSET_TXN_PREFIX: &str = "TXN-ADV-OFFSET-";
+const PARTIAL_OFFSET_TXN_PREFIX: &str = "TXN-ADV-PARTIAL-";
+
+/// Whether a match records an advance offset, which collects no money and
+/// therefore has no receipt.
+pub fn is_advance_offset(m: &ReconciliationMatch) -> bool {
+    let id = m.transaction.transaction_id.as_str();
+    id.starts_with(OFFSET_TXN_PREFIX) || id.starts_with(PARTIAL_OFFSET_TXN_PREFIX)
+}
+
 /// Adds the resident-facing record of one offset ("Avans Mahsubu") to the
 /// in-memory reconciliation view, once per liability and kind (full/partial).
 pub fn record_offset_match(
@@ -27,9 +37,9 @@ pub fn record_offset_match(
 ) {
     let full = due.status == DebtStatus::Paid;
     let offset_txn_id = if full {
-        format!("TXN-ADV-OFFSET-{}", due.id)
+        format!("{OFFSET_TXN_PREFIX}{}", due.id)
     } else {
-        format!("TXN-ADV-PARTIAL-{}", due.id)
+        format!("{PARTIAL_OFFSET_TXN_PREFIX}{}", due.id)
     };
     if inner
         .reconciliation_queue
