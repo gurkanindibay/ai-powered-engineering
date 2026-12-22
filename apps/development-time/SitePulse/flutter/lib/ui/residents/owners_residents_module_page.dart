@@ -47,9 +47,11 @@ import 'unit_directory_row.dart';
 
 part 'owners_residents_unit_card.dart';
 part 'owners_residents_unit_workspace.dart';
+part 'owners_residents_unit_details.dart';
 part 'owners_residents_registration.dart';
 part 'owners_residents_edit.dart';
 part 'owners_residents_occupancy.dart';
+part 'owners_residents_ownership.dart';
 part 'owners_residents_units_tab.dart';
 
 /// Unified embedded workspace for **Sakinler & Malikler** with two sub-tabs:
