@@ -284,6 +284,20 @@ def test_manager_cannot_mutate_another_site_records(request, api, actors, stack)
         assert status_pay in (400, 403, 404)
         assert stack.sql(f"SELECT COUNT(*) FROM payment_receipts WHERE site_id = {site_b.site_id};") == "0"
 
+        # The allocation preview must not show another site's open debts.
+        status_preview, _, _ = http_call(
+            api, "POST", "/api/v1/payments/record-manual/preview", site_a.manager.token,
+            body={
+                "site_id": site_a.site_id,
+                "unit_id": str(site_b.unit_ids[0]),
+                "amount": "250.00",
+                "payer_name": "Ayşe Kaya",
+                "payer_role": "OWNER",
+                "payment_channel": "MANUAL_CASH",
+            }
+        )
+        assert status_preview in (400, 403, 404)
+
         rcpt_b = api.record_manual_payment(site_b.manager, site_b.unit_ids[0], Decimal("250.00"), "Ayşe Kaya", payer_role="OWNER")
         assert rcpt_b.get("receipt_number")
         assert stack.sql(f"SELECT COUNT(*) FROM payment_receipts WHERE site_id = {site_b.site_id};") == "1"

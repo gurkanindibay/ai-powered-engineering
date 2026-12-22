@@ -15,6 +15,8 @@ mod professional_account_tests;
 
 #[path = "it/accrual_corrections_tests.rs"]
 mod accrual_corrections_tests;
+#[path = "it/manual_collection_receipt_tests.rs"]
+mod manual_collection_receipt_tests;
 
 #[path = "it/accrual_schedule_tests.rs"]
 mod accrual_schedule_tests;

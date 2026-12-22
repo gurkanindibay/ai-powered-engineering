@@ -391,7 +391,9 @@ fn request_body_for_route(path: &str) -> Option<serde_json::Value> {
         "BankStatementParseRequest"
     } else if path == "/api/v1/bank/statements/reconciliation-queue/{match_id}/assign" {
         "AssignReconciliationMatchRequest"
-    } else if path == "/api/v1/payments/record" || path == "/api/v1/payments/record-manual" {
+    } else if path == "/api/v1/payments/record"
+        || path.starts_with("/api/v1/payments/record-manual")
+    {
         "RecordPaymentRequest"
     } else if path == "/api/v1/dues/periods/:period_id/review"
         || path == "/api/v1/dues/periods/{period_id}/review"

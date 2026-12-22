@@ -71,9 +71,10 @@ fn expense_tr(expense: &str) -> &str {
     }
 }
 
-fn istanbul(ts: DateTime<Utc>) -> String {
+/// The site's local calendar date; receipts carry no meaningful time of day.
+fn istanbul_date(ts: DateTime<Utc>) -> String {
     ts.with_timezone(&chrono_tz::Europe::Istanbul)
-        .format("%d.%m.%Y %H:%M")
+        .format("%d.%m.%Y")
         .to_string()
 }
 
@@ -190,14 +191,17 @@ pub fn render_receipt_pdf(
     pen.rule();
 
     pen.row("Makbuz No", &receipt.receipt_number);
-    pen.row("Düzenlenme", &istanbul(receipt.issued_at));
+    pen.row("Düzenlenme", &istanbul_date(receipt.issued_at));
+    if let Some(value_date) = receipt.value_date {
+        pen.row("Valör tarihi", &value_date.format("%d.%m.%Y").to_string());
+    }
     pen.row("Bağımsız bölüm", unit_label);
     pen.row(
         "Ödeyen",
         &format!(
             "{} ({})",
             receipt.payer_name,
-            role_tr(receipt.payer_role.as_str())
+            role_tr(receipt.payer_relation().as_str())
         ),
     );
     if let Some(ref on_behalf) = receipt.on_behalf_of_name {

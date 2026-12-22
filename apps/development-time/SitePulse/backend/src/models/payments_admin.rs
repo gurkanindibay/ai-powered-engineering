@@ -94,6 +94,10 @@ pub struct PaymentReceipt {
     pub id: i64,
     pub site_id: String,
     pub unit_id: String,
+    /// Block and door label of `unit_id`, for display. Filled when a receipt is
+    /// issued or read; not stored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit_label: Option<String>,
     /// Internal identity keys used for resident authorization; never serialized in receipt responses.
     #[serde(skip)]
     pub payer_person_id: Option<i64>,

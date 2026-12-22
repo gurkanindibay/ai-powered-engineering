@@ -451,6 +451,7 @@ fn build_reversal_receipt(
         id: 0,
         site_id: original.site_id.clone(),
         unit_id: original.unit_id.clone(),
+        unit_label: original.unit_label.clone(),
         payer_person_id: original.payer_person_id,
         on_behalf_of_person_id: original.on_behalf_of_person_id,
         verification_hash: PaymentTrackingService::compute_verification_hash(
@@ -557,6 +558,24 @@ fn reversal_response(
 /// the wording with counsel before it is printed in production.
 const RENT_OFFSET_NOTE: &str = "634 sayılı KMK Madde 22 uyarınca kiracı, kat malikinin ortak gider ve avans borcundan kira bedeli ile sınırlı olarak malikle birlikte sorumludur; ana gayrimenkulün demirbaş/yatırım giderleri kat malikine aittir (KMK Madde 20). Kiracının kat maliki adına ödediği bu tutar kira bedelinden mahsup edilebilir (TBK md. 314; verify).";
 
+/// The debtor's name when the named payer is the unit's other party (an owner
+/// paying the tenant's liability, or the reverse).
+fn third_party_debtor<'a>(
+    payer_name: &str,
+    debtor_role: DebtorType,
+    owner_name: Option<&'a str>,
+    tenant_name: Option<&'a str>,
+) -> Option<&'a str> {
+    let payer = crate::domain::fold_turkish(payer_name.trim());
+    let is_payer = |name: &str| crate::domain::fold_turkish(name.trim()) == payer;
+    let (debtor, other) = match debtor_role {
+        DebtorType::Tenant => (tenant_name, owner_name),
+        DebtorType::Owner => (owner_name, tenant_name),
+    };
+    let debtor = debtor?;
+    (other.is_some_and(is_payer) && !is_payer(debtor)).then_some(debtor)
+}
+
 fn build_receipt(
     ctx: &ReceiptContext,
     dues: &[DuesLiability],
@@ -586,10 +605,22 @@ fn build_receipt(
         .any(|b| b.expense_type == ExpenseType::CapitalDues);
     let is_rent_offset_eligible = ctx.on_behalf_of_owner && paid_capital;
     let pays_jointly_liable_tenant = ctx.on_behalf_of_tenant && !lines.is_empty();
+    let third_party_debtor = (!lines.is_empty() && !is_rent_offset_eligible)
+        .then(|| {
+            third_party_debtor(
+                &ctx.payer_name,
+                ctx.payer_role,
+                ctx.owner_name.as_deref(),
+                ctx.tenant_name.as_deref(),
+            )
+        })
+        .flatten()
+        .filter(|_| !pays_jointly_liable_tenant);
     let mut receipt = PaymentReceipt {
         id: 0,
         site_id: ctx.site_id.clone(),
         unit_id: ctx.unit_id.clone(),
+        unit_label: Some(ctx.unit_label.clone()),
         payer_person_id: ctx.payer_person_id,
         on_behalf_of_person_id: if pays_jointly_liable_tenant || is_rent_offset_eligible {
             ctx.on_behalf_of_person_id
@@ -606,14 +637,14 @@ fn build_receipt(
         } else if is_rent_offset_eligible {
             ctx.owner_name.clone()
         } else {
-            None
+            third_party_debtor.map(str::to_string)
         },
         on_behalf_of_role: if pays_jointly_liable_tenant {
             Some(DebtorType::Tenant)
         } else if is_rent_offset_eligible {
             Some(DebtorType::Owner)
         } else {
-            None
+            third_party_debtor.map(|_| ctx.payer_role)
         },
         total_amount: ctx.amount,
         payment_channel: ctx.payment_channel,
@@ -758,6 +789,7 @@ use payment_input::{prepare_manual_payment, PreparedManualPayment};
 mod payment_designation;
 mod payment_lifecycle;
 mod payment_period;
+mod payment_preview;
 mod payment_queries;
 mod payment_reassignment;
 mod payment_recording;

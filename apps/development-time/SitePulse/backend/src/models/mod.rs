@@ -619,6 +619,8 @@ mod bank_reconciliation;
 pub use bank_reconciliation::*;
 mod payments_admin;
 pub use payments_admin::*;
+mod payment_preview;
+pub use payment_preview::*;
 mod site_flat;
 pub use site_flat::*;
 mod professional;

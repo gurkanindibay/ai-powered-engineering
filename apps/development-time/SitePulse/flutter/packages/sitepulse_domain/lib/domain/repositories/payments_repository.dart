@@ -45,6 +45,22 @@ abstract interface class PaymentsRepository {
     required bool settlesOwnerCapitalDues,
   });
 
+  /// Allocation of the same request, without recording anything.
+  Future<ManualPaymentPreviewDto?> previewManualPayment({
+    required String siteId,
+    required String unitId,
+    required Decimal amount,
+    required String payerName,
+    required String payerRole,
+    required String paymentChannel,
+    String? description,
+    DateTime? paymentDate,
+    DateTime? valueDate,
+    String? targetPeriod,
+    List<String> targetDueIds = const [],
+    required bool settlesOwnerCapitalDues,
+  });
+
   Future<Map<String, dynamic>?> executeInterLedgerTransfer({
     required String siteId,
     required String unitId,

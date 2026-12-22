@@ -67,6 +67,21 @@ class PaymentTrackingActions {
 
     selectDebtor();
 
+    String payerName() =>
+        nameCtrl.text.trim().isEmpty ? 'Daire Sakini' : nameCtrl.text.trim();
+
+    /// The `payment_date` sent to the server; null books on today.
+    DateTime? bookedOn() {
+      final now = DateTime.now();
+      final isToday =
+          paymentDate.year == now.year &&
+          paymentDate.month == now.month &&
+          paymentDate.day == now.day;
+      return offerAlternative || isToday
+          ? null
+          : DateTime(paymentDate.year, paymentDate.month, paymentDate.day, 12);
+    }
+
     final route = MaterialPageRoute<void>(
       fullscreenDialog: true,
       builder: (ctx) => StatefulBuilder(
@@ -103,18 +118,11 @@ class PaymentTrackingActions {
                           setDialogState(() => saving = true);
                           PaymentReceiptDto? receipt;
                           try {
-                            final now = DateTime.now();
-                            final isToday =
-                                paymentDate.year == now.year &&
-                                paymentDate.month == now.month &&
-                                paymentDate.day == now.day;
                             receipt = await controller.paymentsController
                                 .recordManualPayment(
                                   unitId: unitId,
                                   amount: amt,
-                                  payerName: nameCtrl.text.trim().isEmpty
-                                      ? 'Daire Sakini'
-                                      : nameCtrl.text.trim(),
+                                  payerName: payerName(),
                                   payerRole: role!,
                                   siteId: siteId,
                                   targetPeriod: targetPeriod,
@@ -123,14 +131,7 @@ class PaymentTrackingActions {
                                           ?.collectableDueIds[role] ??
                                       const [],
                                   paymentChannel: channel,
-                                  paymentDate: offerAlternative || isToday
-                                      ? null
-                                      : DateTime(
-                                          paymentDate.year,
-                                          paymentDate.month,
-                                          paymentDate.day,
-                                          12,
-                                        ),
+                                  paymentDate: bookedOn(),
                                   valueDate: offerAlternative
                                       ? paymentDate
                                       : null,
@@ -257,7 +258,12 @@ class PaymentTrackingActions {
                     ),
                     if (offerAlternative)
                       Text(
-                        '${PeriodRefusalCode.rc1.code}: ${PeriodRefusalCatalogue.forCode(PeriodRefusalCode.rc1, period: '${paymentDate.year}-${paymentDate.month.toString().padLeft(2, '0')}', valueDate: formatEffectiveDate(paymentDate)).messageTr}',
+                        PeriodRefusalCatalogue.forCode(
+                          PeriodRefusalCode.rc1,
+                          period:
+                              '${paymentDate.year}-${paymentDate.month.toString().padLeft(2, '0')}',
+                          valueDate: formatEffectiveDate(paymentDate),
+                        ).messageTr,
                       ),
                     const SizedBox(height: 16),
                     testId(
@@ -385,6 +391,47 @@ class PaymentTrackingActions {
                         hintText: 'Örn: Asansör ve Demirbaş Harcaması Payı',
                         border: OutlineInputBorder(),
                       ),
+                    ),
+                    ManualPaymentPreviewPanel(
+                      changes: Listenable.merge([amountCtrl, nameCtrl]),
+                      signature: () => [
+                        unitId,
+                        role,
+                        amountCtrl.text,
+                        payerName(),
+                        channel,
+                        paymentDate,
+                        offerAlternative,
+                        settlesOwnerCapitalDues,
+                      ].join('|'),
+                      load: () {
+                        final amount = MoneyInput.parse(amountCtrl.text).amount;
+                        if (role == null ||
+                            amount == null ||
+                            validateMoneyInput(amountCtrl.text) != null) {
+                          return Future.value();
+                        }
+                        return controller.paymentsController
+                            .previewManualPayment(
+                              unitId: unitId,
+                              amount: amount,
+                              payerName: payerName(),
+                              payerRole: role!,
+                              siteId: siteId,
+                              targetPeriod: targetPeriod,
+                              targetDueIds:
+                                  flatsById[unitId]?.collectableDueIds[role] ??
+                                  const [],
+                              paymentChannel: channel,
+                              paymentDate: bookedOn(),
+                              valueDate: offerAlternative ? paymentDate : null,
+                              settlesOwnerCapitalDues: settlesOwnerCapitalDues,
+                            );
+                      },
+                      onClosedMonth: () {
+                        if (!ctx.mounted || offerAlternative) return;
+                        setDialogState(() => offerAlternative = true);
+                      },
                     ),
                     if (!targeted && role == 'TENANT')
                       CheckboxListTile(

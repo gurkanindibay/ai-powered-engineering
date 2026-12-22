@@ -392,6 +392,9 @@ class PaymentReceiptDto {
   final int id;
   final String siteId;
   final String unitId;
+
+  /// Block and door label of [unitId].
+  final String? unitLabel;
   final String receiptNumber;
   final int sequenceNumber;
   final String payerName;
@@ -409,12 +412,16 @@ class PaymentReceiptDto {
   final String? legalStatutoryNote;
   final String verificationHash;
   final DateTime issuedAt;
+
+  /// Bank value date, when it differs from the booking date.
+  final DateTime? valueDate;
   final String? issuerTaxId;
 
   const PaymentReceiptDto({
     required this.id,
     required this.siteId,
     required this.unitId,
+    this.unitLabel,
     required this.receiptNumber,
     required this.sequenceNumber,
     required this.payerName,
@@ -432,12 +439,24 @@ class PaymentReceiptDto {
     this.legalStatutoryNote,
     required this.verificationHash,
     required this.issuedAt,
+    this.valueDate,
     this.issuerTaxId,
   });
 
   DebtorType get payerType => DebtorType.fromCode(payerRole);
   DebtorType? get onBehalfOfType =>
       onBehalfOfRole != null ? DebtorType.fromCode(onBehalfOfRole) : null;
+
+  /// The role the payer actually has on the unit. [payerRole] names the debtor
+  /// whose liabilities were settled; when the receipt was paid on behalf of that
+  /// same role, the payer is the unit's other party.
+  DebtorType get payerRelation {
+    if (onBehalfOfRole != payerRole) return payerType;
+    return payerType == DebtorType.tenant
+        ? DebtorType.owner
+        : DebtorType.tenant;
+  }
+
   PaymentChannel get channel => PaymentChannel.fromCode(paymentChannel);
 
   factory PaymentReceiptDto.fromJson(Map<String, dynamic> json) {
@@ -456,6 +475,7 @@ class PaymentReceiptDto {
       id: (json['id'] as num?)?.toInt() ?? 0,
       siteId: json['site_id']?.toString() ?? '',
       unitId: json['unit_id']?.toString() ?? '',
+      unitLabel: json['unit_label']?.toString(),
       receiptNumber: json['receipt_number']?.toString() ?? '',
       sequenceNumber: (json['sequence_number'] as num?)?.toInt() ?? 0,
       payerName: json['payer_name']?.toString() ?? '',
@@ -476,8 +496,57 @@ class PaymentReceiptDto {
           ? DateTime.tryParse(json['issued_at'].toString()) ?? DateTime.now()
           : DateTime.now(),
       issuerTaxId: json['issuer_tax_id']?.toString(),
+      valueDate: DateTime.tryParse(json['value_date']?.toString() ?? ''),
     );
   }
+}
+
+/// One open liability of the unit in a manual-payment preview.
+class ManualPaymentPreviewItemDto {
+  final String dueId;
+  final String period;
+  final String debtorType;
+  final Decimal appliedPrincipal;
+  final Decimal appliedPenalty;
+  final Decimal remaining;
+
+  const ManualPaymentPreviewItemDto({
+    required this.dueId,
+    required this.period,
+    required this.debtorType,
+    required this.appliedPrincipal,
+    required this.appliedPenalty,
+    required this.remaining,
+  });
+
+  Decimal get applied => appliedPrincipal + appliedPenalty;
+
+  factory ManualPaymentPreviewItemDto.fromJson(Map<String, dynamic> json) =>
+      ManualPaymentPreviewItemDto(
+        dueId: json['due_id']?.toString() ?? '',
+        period: json['period']?.toString() ?? '',
+        debtorType: json['debtor_type']?.toString() ?? '',
+        appliedPrincipal: readDecimal(json, 'applied_principal'),
+        appliedPenalty: readDecimal(json, 'applied_penalty'),
+        remaining: readDecimal(json, 'remaining'),
+      );
+}
+
+/// Where a manual payment would go if it were recorded now.
+class ManualPaymentPreviewDto {
+  final List<ManualPaymentPreviewItemDto> items;
+  final Decimal advance;
+
+  const ManualPaymentPreviewDto({required this.items, required this.advance});
+
+  factory ManualPaymentPreviewDto.fromJson(Map<String, dynamic> json) =>
+      ManualPaymentPreviewDto(
+        items: [
+          for (final item in (json['items'] as List? ?? const []))
+            ManualPaymentPreviewItemDto.fromJson(item as Map<String, dynamic>),
+        ],
+        advance: readDecimal(json, 'advance'),
+      );
 }
 
 class PaymentEntryDto {

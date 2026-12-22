@@ -48,3 +48,25 @@ Feature: Official digital payment receipt and voucher export
     When a payment of 1400.00 dated 5 days after the due date is recorded
     Then the late fee becomes 11.67
     And the 58.33 paid above it is credited to the payer's advance
+
+  @SC-09-04-08 @layer:flutter @core @role_manager @linked
+  Scenario: Receipt names the flat, the payer, the debtor and the value date
+    Given the flat owner pays the tenant's liability for a closed month
+    When the site manager opens the receipt
+    Then the flat is shown by block and door number
+    And the payer is shown as owner and the tenant is shown separately as the debtor
+    And the collection date and the bank value date are shown without a time of day
+
+  @SC-09-04-09 @layer:flutter @core @role_manager @linked
+  Scenario: Manual collection previews the allocation before it is recorded
+    Given a flat with open dues in September and November
+    When the site manager enters a collection from the November row
+    Then every open month is listed with the amount it will receive and what remains
+    And nothing is recorded until the manager confirms
+
+  @SC-09-04-10 @layer:api @core @role_manager @linked
+  Scenario: A payment by the other party of the flat records payer and debtor apart
+    Given a flat whose tenant owes September and November
+    When the owner is named as payer of the tenant's debt
+    Then the tenant's liabilities are settled and the receipt is on behalf of the tenant
+    And the preview of the same request matches the recorded allocation

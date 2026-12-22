@@ -1,25 +1,13 @@
+use super::payment_preview::allocation_preview;
 use super::*;
+use crate::models::ManualPaymentPreview;
 
 impl PaymentTrackingService {
-    /// The single ingestion path for every payment channel (SPEC-005 R1).
-    ///
-    /// Allocation: the payer's designated liabilities first (TBK 101), each with
-    /// the TBK 100 waterfall (penalty, then principal); then the payer's other
-    /// open liabilities oldest first (TBK 102); the surplus goes to the advance
-    /// ledger of the settling debtor. Penalties are brought up to the payment
-    /// date first (KMK 20 segmented accrual).
-    ///
-    /// With PostgreSQL the whole payment is one transaction: the unit and its open
-    /// liabilities are locked (`FOR UPDATE`), the receipt number comes from the
-    /// per-site counter row, and receipt, entry, allocations, liability updates,
-    /// advance credit and idempotency key commit together. A back-dated payment
-    /// also re-checks and share-locks its month's period row, so a closed month
-    /// refuses it. In-memory state is updated only after the commit, from the
-    /// committed values. Any failure is returned to the caller and nothing is
-    /// applied. A retry with the same idempotency key returns the first receipt.
-    pub async fn record_and_allocate_payment(
+    /// With `preview` set, fills it and returns an unsaved receipt before any write.
+    pub(super) async fn record_or_preview(
         &self,
         req: RecordManualPaymentRequest,
+        preview: Option<&mut Option<ManualPaymentPreview>>,
     ) -> PaymentResult<PaymentReceipt> {
         let now = self.state.clock.now();
         let PreparedManualPayment {
@@ -434,6 +422,12 @@ impl PaymentTrackingService {
             let reevaluations =
                 finish_penalty_reevaluation(&calc, &mut dues, rewinds, &lines, today);
 
+            if let Some(preview) = preview {
+                *preview = Some(allocation_preview(&dues, &lines, surplus));
+                // Dropping the transaction rolls it back.
+                return Ok(build_receipt(&ctx, &dues, &lines, surplus, 0));
+            }
+
             let sequence =
                 crate::db::tx_next_receipt_sequence(&tx, site_num, LEDGER_KIND_COLLECTION)
                     .await
@@ -632,6 +626,10 @@ impl PaymentTrackingService {
             let (lines, surplus, designated_any) = allocate(&mut dues)?;
             let reevaluations =
                 finish_penalty_reevaluation(&calc, &mut dues, rewinds, &lines, today);
+            if let Some(preview) = preview {
+                *preview = Some(allocation_preview(&dues, &lines, surplus));
+                return Ok(build_receipt(&ctx, &dues, &lines, surplus, 0));
+            }
             let mut receipt = build_receipt(&ctx, &dues, &lines, surplus, next_seq);
             receipt.id = next_receipt_id;
             issuer.apply(&mut receipt);

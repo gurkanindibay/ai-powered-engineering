@@ -675,6 +675,35 @@ pub async fn record_manual_payment(
     headers: axum::http::HeaderMap,
     Json(mut payload): Json<crate::models::RecordManualPaymentRequest>,
 ) -> Result<(StatusCode, Json<crate::models::PaymentReceipt>), (StatusCode, String)> {
+    prepare_manual_request(&scope, &headers, &mut payload)?;
+    let service = crate::services::PaymentTrackingService::new(state);
+    service
+        .record_and_allocate_payment(payload)
+        .await
+        .map(|r| (StatusCode::CREATED, Json(r)))
+        .map_err(payment_error_status)
+}
+
+/// Where the same request would put the money; records nothing.
+pub async fn preview_manual_payment(
+    State(state): State<AppState>,
+    scope: crate::tenancy::TenantScope,
+    headers: axum::http::HeaderMap,
+    Json(mut payload): Json<crate::models::RecordManualPaymentRequest>,
+) -> Result<Json<crate::models::ManualPaymentPreview>, (StatusCode, String)> {
+    prepare_manual_request(&scope, &headers, &mut payload)?;
+    crate::services::PaymentTrackingService::new(state)
+        .preview_manual_payment(payload)
+        .await
+        .map(Json)
+        .map_err(payment_error_status)
+}
+
+fn prepare_manual_request(
+    scope: &crate::tenancy::TenantScope,
+    headers: &axum::http::HeaderMap,
+    payload: &mut crate::models::RecordManualPaymentRequest,
+) -> Result<(), (StatusCode, String)> {
     if let Err(denied) = scope.pin_opt(&mut payload.site_id) {
         let status = if denied.status == StatusCode::FORBIDDEN {
             StatusCode::NOT_FOUND
@@ -694,12 +723,7 @@ pub async fn record_manual_payment(
             | crate::models::PaymentChannel::Fast
             | crate::models::PaymentChannel::VirtualIban
     );
-    let service = crate::services::PaymentTrackingService::new(state);
-    service
-        .record_and_allocate_payment(payload)
-        .await
-        .map(|r| (StatusCode::CREATED, Json(r)))
-        .map_err(payment_error_status)
+    Ok(())
 }
 
 pub async fn inter_ledger_transfer(

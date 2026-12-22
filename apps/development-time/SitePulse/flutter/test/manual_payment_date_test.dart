@@ -95,7 +95,11 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Tahsilatı Kaydet & Makbuz Üret'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('RC-1:'), findsOneWidget);
+    expect(
+      find.textContaining('kapalı. Ödeme bugünün tarihiyle'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('RC-1'), findsNothing);
     expect(requests, hasLength(1));
     expect(
       DateTime.parse(requests.first['payment_date'] as String).toLocal().day,
@@ -108,5 +112,147 @@ void main() {
     expect(requests.last.containsKey('payment_date'), isFalse);
     expect(requests.last['value_date'], formatEffectiveDate(date));
     expect(find.text('Dijital Tahsilat Makbuzu'), findsOneWidget);
+  });
+
+  // covers: SC-09-04-09
+  testWidgets('manual collection shows where the amount will go', (
+    tester,
+  ) async {
+    final previous = ApiClient.transport;
+    var recorded = false;
+    ApiClient.transport = MockClient((request) async {
+      if (request.url.path == '/api/v1/payments/record-manual') recorded = true;
+      if (request.url.path == '/api/v1/payments/record-manual/preview') {
+        return http.Response(
+          jsonEncode({
+            'items': [
+              {
+                'due_id': 'due-1',
+                'period': '2026-09',
+                'expense_type': 'OPERATIONAL_DUES',
+                'debtor_type': 'OWNER',
+                'applied_principal': '0.00',
+                'applied_penalty': '0.00',
+                'remaining': '100.00',
+              },
+              {
+                'due_id': 'due-2',
+                'period': '2026-11',
+                'expense_type': 'OPERATIONAL_DUES',
+                'debtor_type': 'OWNER',
+                'applied_principal': '100.00',
+                'applied_penalty': '0.00',
+                'remaining': '0.00',
+              },
+            ],
+            'advance': '0.00',
+          }),
+          200,
+        );
+      }
+      return http.Response('{}', 200);
+    });
+    final controller = DashboardController(isTestMode: false);
+    addTearDown(() {
+      controller.dispose();
+      ApiClient.transport = previous;
+    });
+    tester.view.physicalSize = const Size(1280, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () => PaymentTrackingActions.openRecordManualPayment(
+                context,
+                controller: controller,
+                initialUnitId: '2',
+                targetPeriod: '2026-11',
+                periodFlats: [
+                  FlatPaymentStatus(
+                    id: '2',
+                    block: 'A',
+                    unitNo: 2,
+                    residentName: 'Resident',
+                    amountDue: Decimal.parse('100'),
+                    daysOverdue: 0,
+                    isPaid: false,
+                    collectableDueIds: const {
+                      'OWNER': ['due-2'],
+                    },
+                  ),
+                ],
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+
+    expect(find.text('2026-09 · Kat Maliki'), findsOneWidget);
+    expect(find.text('Pay yok'), findsOneWidget);
+    expect(find.textContaining('Ödenecek:'), findsOneWidget);
+    expect(recorded, isFalse);
+  });
+
+  // covers: SC-09-04-08
+  testWidgets('receipt names the flat, the payer, the debtor and dates', (
+    tester,
+  ) async {
+    final controller = DashboardController(isTestMode: true);
+    addTearDown(controller.dispose);
+    tester.view.physicalSize = const Size(1280, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    final receipt = PaymentReceiptDto.fromJson(const {
+      'id': 1,
+      'unit_id': '19',
+      'unit_label': 'A Blok D:14',
+      'receipt_number': 'TAH-2026-000001',
+      'payer_name': 'Can Öztürk',
+      'payer_role': 'TENANT',
+      'on_behalf_of_name': 'Deniz Arslan',
+      'on_behalf_of_role': 'TENANT',
+      'total_amount': '100.00',
+      'allocated_principal': '100.00',
+      'allocated_penalty': '0.00',
+      'allocated_advance': '0.00',
+      'issued_at': '2026-12-22T00:00:00Z',
+      'value_date': '2026-09-25',
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => ElevatedButton(
+            onPressed: () => PaymentTrackingReceiptActions.openReceiptViewer(
+              context,
+              controller: controller,
+              identifier: receipt.receiptNumber,
+              confirmedReceipt: receipt,
+            ),
+            child: const Text('Open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('A Blok D:14'), findsOneWidget);
+    expect(find.text('19'), findsNothing);
+    expect(find.text('Can Öztürk (Kat Maliki)'), findsOneWidget);
+    expect(find.text('Deniz Arslan (Kiracı)'), findsOneWidget);
+    expect(
+      find.text(formatEffectiveDate(DateTime(2026, 9, 25))),
+      findsOneWidget,
+    );
+    expect(find.textContaining(':00:00'), findsNothing);
   });
 }

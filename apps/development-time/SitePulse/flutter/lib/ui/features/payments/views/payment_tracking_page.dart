@@ -40,6 +40,8 @@ import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_semantics.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
+import '../widgets/manual_payment_preview_panel.dart';
+
 part 'payment_tracking_page_content.dart';
 part 'payment_tracking_actions.dart';
 part 'payment_tracking_receipt_actions.dart';
