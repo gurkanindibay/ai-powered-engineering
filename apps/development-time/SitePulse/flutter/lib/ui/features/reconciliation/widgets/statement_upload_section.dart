@@ -115,6 +115,9 @@ class _StatementUploadSectionState extends State<StatementUploadSection> {
                       }
                       return;
                     }
+                    await widget.controller.reconciliationController.persistQueue(
+                      widget.controller.reconciliationQueue,
+                    );
                     widget.update(() {
                       widget.textController.text =
                           '${picked.name} yüklendi (${widget.controller.reconciliationQueue.length} hareket ayrıştırıldı)';
@@ -189,7 +192,7 @@ class _StatementUploadSectionState extends State<StatementUploadSection> {
         SizedBox(
           width: double.infinity,
           child: OutlinedButton.icon(
-            onPressed: () {
+            onPressed: () async {
               final text = widget.textController.text.trim();
               if (text.isEmpty) return;
               final success = widget.controller.parseBankStatement(text);
@@ -203,6 +206,9 @@ class _StatementUploadSectionState extends State<StatementUploadSection> {
                 }
                 return;
               }
+              await widget.controller.reconciliationController.persistQueue(
+                widget.controller.reconciliationQueue,
+              );
               widget.update(() {
                 widget.onSelectAllPending();
               });

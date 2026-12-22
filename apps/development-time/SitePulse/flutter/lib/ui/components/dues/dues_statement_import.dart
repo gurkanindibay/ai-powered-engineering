@@ -57,6 +57,9 @@ Future<void> handleStatementFileUpload(
       }
       return;
     }
+    await controller.reconciliationController.persistQueue(
+      controller.reconciliationQueue,
+    );
     if (context.mounted) {
       _showImportSummaryModal(
         context,

@@ -657,3 +657,98 @@ pub async fn reject_reconciliation_match(
     item.notes = Some(reason_note);
     Ok(Json(item.clone()))
 }
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct StageReconciliationQueueRequest {
+    pub site_id: String,
+    pub matches: Vec<ReconciliationMatch>,
+}
+
+/// Persists unapproved statement rows parsed by the client (including binary
+/// Excel files) so they survive reloads before approval or rejection.
+pub async fn stage_reconciliation_queue(
+    State(state): State<AppState>,
+    scope: crate::tenancy::TenantScope,
+    Json(mut payload): Json<StageReconciliationQueueRequest>,
+) -> Result<(StatusCode, Json<Vec<ReconciliationMatch>>), (StatusCode, String)> {
+    scope.pin(&mut payload.site_id)?;
+    if payload.matches.is_empty() {
+        return Ok((StatusCode::OK, Json(Vec::new())));
+    }
+
+    let bank_service = SiteBankAccountService::new(state.clone());
+    let active_account = bank_service
+        .get_active_account(&payload.site_id)
+        .await
+        .map_err(|error| {
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                crate::error::sanitized("Bank account could not be read", &error),
+            )
+        })?;
+    let site_bank_id = active_account
+        .as_ref()
+        .and_then(|a| crate::domain::parse_id_to_i64(&a.id));
+
+    let staged: Vec<ReconciliationMatch> = {
+        let mut inner = state.inner.write().await;
+        let mut existing_match_ids: std::collections::HashSet<String> = inner
+            .reconciliation_queue
+            .iter()
+            .filter(|m| crate::auth::same_id(&m.site_id, &payload.site_id))
+            .map(|m| m.match_id.clone())
+            .collect();
+        let mut existing_txn_ids: std::collections::HashSet<String> = inner
+            .reconciliation_queue
+            .iter()
+            .filter(|m| crate::auth::same_id(&m.site_id, &payload.site_id))
+            .map(|m| m.transaction.transaction_id.trim().to_string())
+            .filter(|t| !t.is_empty())
+            .collect();
+
+        let mut added = Vec::new();
+        for mut m in payload.matches {
+            let match_id = m.match_id.trim().to_string();
+            let txn_id = m.transaction.transaction_id.trim().to_string();
+            if match_id.is_empty()
+                || existing_match_ids.contains(&match_id)
+                || (!txn_id.is_empty() && existing_txn_ids.contains(&txn_id))
+            {
+                continue;
+            }
+            m.match_id = match_id.clone();
+            m.site_id = payload.site_id.clone();
+            // Staging never allows spoofing an already-approved or rejected payment.
+            let staged_status = match m.status {
+                ReconciliationStatus::Unmatched => ReconciliationStatus::Unmatched,
+                ReconciliationStatus::AlreadyProcessed => ReconciliationStatus::AlreadyProcessed,
+                _ => ReconciliationStatus::PendingApproval,
+            };
+            m.status = staged_status;
+            m.status_code = staged_status.as_str().to_string();
+
+            existing_match_ids.insert(match_id);
+            if !txn_id.is_empty() {
+                existing_txn_ids.insert(txn_id);
+            }
+            inner.reconciliation_queue.push(m.clone());
+            added.push(m);
+        }
+        added
+    };
+
+    let store = crate::services::reconciliation_store::reconciliation_store(&state);
+    for m in &staged {
+        store
+            .save_staged_match(m, &payload.site_id, site_bank_id)
+            .await
+            .map_err(|e| {
+                (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    crate::error::sanitized("Database write failed", &e),
+                )
+            })?;
+    }
+
+    Ok((StatusCode::OK, Json(staged)))
+}
