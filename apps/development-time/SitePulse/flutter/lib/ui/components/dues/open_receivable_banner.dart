@@ -5,6 +5,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
+import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 
 /// Shows the site's all-periods open receivable and debtor count whenever
@@ -47,7 +48,7 @@ class OpenReceivableBanner extends StatelessWidget {
             testId(
               '${testIdPrefix}_total_open_receivable',
               SpMetricValue(
-                label: 'Toplam Açık Alacak (Tüm Dönemler)',
+                label: AppStrings.openReceivableAllPeriodsLabel,
                 value: formatTry(summary.totalOpenReceivable),
                 tone: SpTone.danger,
               ),
@@ -55,13 +56,15 @@ class OpenReceivableBanner extends StatelessWidget {
             testId(
               '${testIdPrefix}_total_debt_units',
               SpMetricValue(
-                label: 'Borçlu Daire',
+                label: AppStrings.debtorUnitsLabel,
                 value: '${summary.totalDebtUnitsCount}$unitsSuffix',
                 tone: SpTone.danger,
               ),
             ),
             Text(
-              'Önceki dönemlerden ${formatTry(summary.olderDebtTotal)} devreden borç dahil',
+              AppStrings.openReceivableIncludesOlderDebt(
+                formatTry(summary.olderDebtTotal),
+              ),
               style: TextStyle(
                 color: AppColors.textSecondary(context),
                 fontSize: 12,
