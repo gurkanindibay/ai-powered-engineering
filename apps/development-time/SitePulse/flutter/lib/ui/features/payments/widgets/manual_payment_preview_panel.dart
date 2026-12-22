@@ -83,6 +83,10 @@ class _ManualPaymentPreviewPanelState extends State<ManualPaymentPreviewPanel> {
         if (mounted && signature == _requested) widget.onClosedMonth();
         return;
       }
+      AppLogger.warn(
+        'manual payment preview refused: ${e.statusCode}',
+        tag: 'Payments',
+      );
       error = 'Dağılım önizlemesi alınamadı.';
     } catch (e) {
       AppLogger.warn('manual payment preview failed', tag: 'Payments');

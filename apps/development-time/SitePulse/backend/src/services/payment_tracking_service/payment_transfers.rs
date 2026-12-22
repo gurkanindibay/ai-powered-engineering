@@ -343,6 +343,16 @@ impl PaymentTrackingService {
         req: ReversePaymentRequest,
         ctx: &crate::authorization::AuthzContext,
     ) -> PaymentResult<ReversePaymentResponse> {
+        let mut response = self.reverse_in_ledger(req, ctx).await?;
+        self.fill_unit_label(&mut response.reversal_receipt).await;
+        Ok(response)
+    }
+
+    async fn reverse_in_ledger(
+        &self,
+        req: ReversePaymentRequest,
+        ctx: &crate::authorization::AuthzContext,
+    ) -> PaymentResult<ReversePaymentResponse> {
         let site_id = req
             .site_id
             .clone()

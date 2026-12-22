@@ -49,13 +49,19 @@ impl PaymentTrackingService {
         identifier: &str,
     ) -> PaymentResult<PaymentReceipt> {
         let mut receipt = self.find_receipt(site_id, identifier).await?;
+        self.fill_unit_label(&mut receipt).await;
+        Ok(receipt)
+    }
+
+    /// Stored receipts carry no block and door label; every receipt returned to
+    /// a client gets it here.
+    pub(super) async fn fill_unit_label(&self, receipt: &mut PaymentReceipt) {
         let inner = self.state.inner.read().await;
         receipt.unit_label = inner
             .units
             .iter()
             .find(|u| crate::auth::same_id(&u.id, &receipt.unit_id))
             .map(|u| inner.unit_label(&u.block_id, u.unit_number));
-        Ok(receipt)
     }
 
     async fn find_receipt(&self, site_id: &str, identifier: &str) -> PaymentResult<PaymentReceipt> {
