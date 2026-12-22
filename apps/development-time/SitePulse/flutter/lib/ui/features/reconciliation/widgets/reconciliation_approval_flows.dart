@@ -1,3 +1,4 @@
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 
@@ -63,7 +64,7 @@ Future<void> openManualAssignment(
 
     final flatDesc = selectedFlat.block.contains('Blok')
         ? '${selectedFlat.block} D:${selectedFlat.unitNo}'
-        : '${selectedFlat.block} Blok D:${selectedFlat.unitNo}';
+        : '${unitLabel(selectedFlat.block, selectedFlat.unitNo)}';
     final msgNote = (sendMsg && msgText != null && msgText.trim().isNotEmpty)
         ? ' Ev sahibine (${selectedFlat.residentLabel}) bilgilendirme mesajı iletildi.'
         : '';

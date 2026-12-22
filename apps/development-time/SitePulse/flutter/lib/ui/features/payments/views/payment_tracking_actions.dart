@@ -589,7 +589,7 @@ class PaymentTrackingActions {
                             child: testId(
                               'virman_unit_item_${u.unitId}',
                               Text(
-                                '${u.block} Blok D:${u.unitNo} (Mevcut Avans: ${formatTry(u.advanceBalance)})',
+                                '${unitLabel(u.block, u.unitNo)} (Mevcut Avans: ${formatTry(u.advanceBalance)})',
                                 key: Key('virman_unit_item_${u.unitId}'),
                                 overflow: TextOverflow.ellipsis,
                               ),

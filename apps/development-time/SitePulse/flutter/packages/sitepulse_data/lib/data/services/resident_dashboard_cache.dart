@@ -288,6 +288,9 @@ class ResidentDashboardSnapshot {
         delayPenalty: isPaid
             ? Decimal.zero
             : readDecimal(item, 'delay_penalty'),
+        paidPenalty: item['paid_penalty'] == null
+            ? null
+            : readDecimal(item, 'paid_penalty'),
         totalAmount: isPaid ? Decimal.zero : readDecimal(item, 'total_amount'),
         dueDate: dueDate,
         daysOverdue: daysOverdue,

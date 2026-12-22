@@ -30,7 +30,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, setMoveOutState) => AppFullscreenPage(
         title: 'Sakin Ayrılışı (Move-Out / Tahliye)',
-        subtitle: '${ho.block} Blok Daire ${ho.unitNo}',
+        subtitle: '${blockLabel(ho.block)} Daire ${ho.unitNo}',
         bottomBar: AppFullscreenPage.buildBottomBar(
           context: ctx,
           children: [
@@ -199,7 +199,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
         builder: (context, setDlgState) {
           return AppFullscreenPage(
             title: title,
-            subtitle: '${ho.block} Blok Daire ${ho.unitNo}',
+            subtitle: '${blockLabel(ho.block)} Daire ${ho.unitNo}',
             bottomBar: AppFullscreenPage.buildBottomBar(
               context: ctx,
               children: [
@@ -287,7 +287,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
               final canConfirm = !loading && !isSaving && (owners.length == 1 || ownerId != null);
               return AppFullscreenPage(
                 title: takesBack ? 'Kat Maliki Daireyi Geri Alsın' : 'Kat Maliki Taşınsın',
-                subtitle: '${ho.block} Blok Daire ${ho.unitNo}',
+                subtitle: '${blockLabel(ho.block)} Daire ${ho.unitNo}',
                 bottomBar: AppFullscreenPage.buildBottomBar(
                   context: ctx,
                   children: [
@@ -385,7 +385,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
 
           return AppFullscreenPage(
             title: 'Daire Sakin & İkamet Tarihçesi',
-            subtitle: '${ho.block} Blok Daire ${ho.unitNo}',
+            subtitle: '${blockLabel(ho.block)} Daire ${ho.unitNo}',
             bottomBar: AppFullscreenPage.buildBottomBar(
               context: ctx,
               children: [
@@ -439,7 +439,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
       context: context,
       builder: (ctx) => AppFullscreenPage(
         title: 'Sanal IBAN & Banka Eşleşme',
-        subtitle: '${ho.block} Blok Daire ${ho.unitNo}',
+        subtitle: '${blockLabel(ho.block)} Daire ${ho.unitNo}',
         bottomBar: AppFullscreenPage.buildBottomBar(
           context: ctx,
           children: [
@@ -500,7 +500,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
         builder: (context, setDlgState) {
           return AppFullscreenPage(
             title: 'Mülk Tapu Devri & Satış İşlemi',
-            subtitle: '${ho.block} Blok Daire ${ho.unitNo}',
+            subtitle: '${blockLabel(ho.block)} Daire ${ho.unitNo}',
             bottomBar: AppFullscreenPage.buildBottomBar(
               context: ctx,
               children: [

@@ -635,6 +635,9 @@ pub struct DuesSummaryDto {
     pub period_status: Option<super::DuesPeriodStatus>,
     pub principal_amount: Decimal,
     pub delay_penalty: Decimal,
+    /// Delay fee already collected on this month.
+    #[serde(default)]
+    pub paid_penalty: Decimal,
     pub total_amount: Decimal,
     pub due_date: String,
     /// Uses the same calculation date as the returned delay penalty.

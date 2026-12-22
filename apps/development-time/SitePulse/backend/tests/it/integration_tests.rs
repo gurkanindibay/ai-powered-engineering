@@ -2064,6 +2064,7 @@ async fn when_new_dues_period_accrued_and_resident_has_advance_payment_then_auto
         .find(|d| d.period == accrued_label)
         .unwrap();
     assert_eq!(oct_due.status, "PAID");
+    assert_eq!(oct_due.paid_penalty, Decimal::ZERO);
 
     // 4. Verify transaction history records the automatic advance offset!
     let offset_tx = dash
@@ -5627,4 +5628,36 @@ async fn when_stats_requested_then_units_and_volume_are_counted_not_estimated() 
     assert_eq!(stats.total_sites, expected_sites);
     assert_eq!(stats.total_units, expected_units);
     assert_eq!(stats.monthly_collection_volume, expected_volume);
+}
+
+// covers: SC-09-03-06
+#[tokio::test]
+async fn when_dues_month_is_paid_with_delay_fee_then_dashboard_returns_the_paid_fee() {
+    let state = AppState::new();
+    fixture_dues_not_yet_due(&state).await;
+    let fee = Decimal::from_str_exact("22.50").unwrap();
+    {
+        let mut inner = state.inner.write().await;
+        let due = inner.dues.iter_mut().find(|d| d.unit_id == "d-14").unwrap();
+        due.delay_penalty = fee;
+        due.paid_penalty = fee;
+        due.paid_principal = due.principal_amount;
+        due.total_amount = Decimal::ZERO;
+        due.status = sitepulse_backend::models::DebtStatus::Paid;
+    }
+
+    let response = sitepulse_backend::handlers::get_resident_dashboard(
+        axum::extract::Path("d-14".to_string()),
+        axum::extract::State(state),
+        resident_dashboard_authz(Role::HomeOwner),
+    )
+    .await;
+    let body = axum::body::to_bytes(response.into_response().into_body(), 1024 * 64)
+        .await
+        .unwrap();
+    let dash: ResidentDashboardDto = serde_json::from_slice(&body).unwrap();
+
+    let paid = dash.dues.iter().find(|d| d.status == "PAID").unwrap();
+    assert_eq!(paid.paid_penalty, fee);
+    assert_eq!(paid.delay_penalty, Decimal::ZERO);
 }

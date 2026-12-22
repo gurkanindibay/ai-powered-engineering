@@ -1,3 +1,4 @@
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:flutter/material.dart';
 
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
@@ -22,7 +23,7 @@ void showReceiptsDialog(BuildContext context, DashboardController controller) {
     builder: (ctx) => AppFullscreenPage(
       title: 'Ödeme Makbuzları & Dekontlar',
       subtitle:
-          '${controller.activeUnit.siteName} • ${controller.activeUnit.block} Blok D:${controller.activeUnit.unitNo}',
+          '${controller.activeUnit.siteName} • ${unitLabel(controller.activeUnit.block, controller.activeUnit.unitNo)}',
       icon: Container(
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
@@ -203,7 +204,7 @@ void showSingleReceiptDetailDialog(
       transactionDate: tx.date,
       transactionSubtitle: tx.subtitle,
       siteAndUnitLabel:
-          '${controller.activeUnit.siteName.isNotEmpty ? controller.activeUnit.siteName : controller.siteName} • ${controller.activeUnit.block} Blok D:${controller.activeUnit.unitNo}',
+          '${controller.activeUnit.siteName.isNotEmpty ? controller.activeUnit.siteName : controller.siteName} • ${unitLabel(controller.activeUnit.block, controller.activeUnit.unitNo)}',
     ),
   );
 }

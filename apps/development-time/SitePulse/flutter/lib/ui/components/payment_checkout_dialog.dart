@@ -63,14 +63,17 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
         ? widget.dues.totalAmount
         : Decimal.parse('500.00');
     _enteredAmount = initialVal;
-    _amountCtrl = TextEditingController(text: initialVal.toStringAsFixed(2));
+    _amountCtrl = TextEditingController(text: MoneyFormatter.formatPlain(initialVal));
     _amountCtrl.addListener(_onAmountChanged);
   }
 
   void _onAmountChanged() {
     // Invalid or partial text counts as zero, which keeps the pay button
     // disabled; it is never submitted as an amount.
-    final parsed = MoneyInput.parse(_amountCtrl.text).amount ?? Decimal.zero;
+    final input = MoneyInput.parse(_amountCtrl.text);
+    final parsed = input.hasSubKurusDigits
+        ? Decimal.zero
+        : input.amount ?? Decimal.zero;
     if (parsed != _enteredAmount) {
       setState(() {
         _enteredAmount = parsed;
@@ -88,9 +91,11 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
   @override
   Widget build(BuildContext context) {
     final isOverdue = widget.dues.delayPenalty > Decimal.zero;
+    // With no debt this is an advance top-up: there is no month to break down.
+    final hasDebt = widget.dues.totalAmount > Decimal.zero;
 
     return AppFullscreenPage(
-      title: 'Aidat Ödeme Adımı',
+      title: hasDebt ? 'Aidat Ödeme Adımı' : 'Avans Yükleme',
       subtitle: '${widget.siteName} • ${widget.unitDesc}',
       leading: IconButton(
         icon: Icon(
@@ -106,87 +111,88 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
         children: [
 
               // Debt Breakdown Card
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: AppColors.card(context),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppColors.border(context)),
-                ),
-                child: Column(
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '${DuesPeriodLifecycle.monthTitle(widget.dues.period, widget.dues.periodStatus)} Aidat Ana Parası',
-                            style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Flexible(child: Text(
-                          formatTry(widget.dues.principalAmount),
-                          style: TextStyle(color: AppColors.textPrimary(context), fontSize: 12, fontWeight: FontWeight.w600),
-                        )),
-                      ],
-                    ),
-                    if (isOverdue) ...[
-                      const SizedBox(height: 6),
+              if (hasDebt) ...[
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.card(context),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppColors.border(context)),
+                  ),
+                  child: Column(
+                    children: [
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Expanded(
-                            child: Wrap(
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              runSpacing: 2,
-                              children: [
-                                Text('KMK %5 Kanuni Gecikme', style: TextStyle(color: AppColors.dangerText(context), fontSize: 12)),
-                                const SizedBox(width: 4),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.accentRed.withValues(alpha: 0.15),
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                  child: Text(
-                                    '${widget.dues.daysOverdue} gün',
-                                    style: TextStyle(color: AppColors.dangerText(context), fontSize: 12, fontWeight: FontWeight.bold),
-                                  ),
-                                ),
-                              ],
-),
+                            child: Text(
+                              '${DuesPeriodLifecycle.monthTitle(widget.dues.period, widget.dues.periodStatus)} Aidat Ana Parası',
+                              style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
+                            ),
                           ),
-                          const SizedBox(width: 6),
+                          const SizedBox(width: 8),
                           Flexible(child: Text(
-                            '+${formatTry(widget.dues.delayPenalty)}',
-                            style: TextStyle(color: AppColors.dangerText(context), fontSize: 12, fontWeight: FontWeight.bold),
+                            formatTry(widget.dues.principalAmount),
+                            style: TextStyle(color: AppColors.textPrimary(context), fontSize: 12, fontWeight: FontWeight.w600),
+                          )),
+                        ],
+                      ),
+                      if (isOverdue) ...[
+                        const SizedBox(height: 6),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                runSpacing: 2,
+                                children: [
+                                  Text('KMK %5 Kanuni Gecikme', style: TextStyle(color: AppColors.dangerText(context), fontSize: 12)),
+                                  const SizedBox(width: 4),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.accentRed.withValues(alpha: 0.15),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: Text(
+                                      '${widget.dues.daysOverdue} gün',
+                                      style: TextStyle(color: AppColors.dangerText(context), fontSize: 12, fontWeight: FontWeight.bold),
+                                    ),
+                                  ),
+                                ],
+  ),
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(child: Text(
+                              '+${formatTry(widget.dues.delayPenalty)}',
+                              style: TextStyle(color: AppColors.dangerText(context), fontSize: 12, fontWeight: FontWeight.bold),
+                            )),
+                          ],
+                        ),
+                      ],
+                      Divider(color: AppColors.border(context), height: 16),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Ödenecek Toplam Tutar',
+                              style: TextStyle(color: AppColors.textPrimary(context), fontWeight: FontWeight.bold, fontSize: 13),
+                            ),
+                          ),
+                          Flexible(child: Text(
+                            formatTry(widget.dues.totalAmount),
+                            style: TextStyle(color: AppColors.primaryText(context), fontWeight: FontWeight.bold, fontSize: 17),
                           )),
                         ],
                       ),
                     ],
-                    Divider(color: AppColors.border(context), height: 16),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Ödenecek Toplam Tutar',
-                            style: TextStyle(color: AppColors.textPrimary(context), fontWeight: FontWeight.bold, fontSize: 13),
-                          ),
-                        ),
-                        Flexible(child: Text(
-                          formatTry(widget.dues.totalAmount),
-                          style: TextStyle(color: AppColors.primaryText(context), fontWeight: FontWeight.bold, fontSize: 17),
-                        )),
-                      ],
-                    ),
-                  ],
+                  ),
                 ),
-              ),
 
-              const SizedBox(height: 16),
+                const SizedBox(height: 16),
+              ],
 
               // Free text amount entry section
               _buildAmountSection(),
@@ -252,9 +258,13 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
+          // Full width, so spaceBetween has room to separate the two labels.
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
             alignment: WrapAlignment.spaceBetween,
             runAlignment: WrapAlignment.spaceBetween,
+            spacing: AppSpacing.sm,
             runSpacing: AppSpacing.xs,
             children: [
               Text(
@@ -274,14 +284,14 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
                   ),
                 ),
             ],
-          ),
+          )),
           const SizedBox(height: 10),
           TextFormField(
             textInputAction: TextInputAction.done,
             controller: _amountCtrl,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: [
-              FilteringTextInputFormatter.allow(RegExp(r'^\d*[\.,]?\d{0,2}')),
+              FilteringTextInputFormatter.allow(RegExp(r'^[\d.]*,?\d{0,2}')),
             ],
             style: TextStyle(
               color: AppColors.textPrimary(context),
@@ -363,7 +373,7 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
     final isSelected = _enteredAmount == amount;
     return selectableSemantics(selected: isSelected, child: InkWell(
       onTap: () {
-        _amountCtrl.text = amount.toStringAsFixed(2);
+        _amountCtrl.text = MoneyFormatter.formatPlain(amount);
       },
       borderRadius: BorderRadius.circular(8),
       child: Container(

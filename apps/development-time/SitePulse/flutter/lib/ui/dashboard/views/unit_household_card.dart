@@ -1,3 +1,4 @@
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
@@ -54,7 +55,7 @@ class UnitHouseholdCard extends StatelessWidget {
                   const SizedBox(width: 8),
                   Flexible(
                     child: Text(
-                      'Hane Sakinleri (${controller.activeUnit.block} Blok D:${controller.activeUnit.unitNo})',
+                      'Hane Sakinleri (${unitLabel(controller.activeUnit.block, controller.activeUnit.unitNo)})',
                       style: TextStyle(
                         color: AppColors.textPrimary(context),
                         fontSize: 14,
