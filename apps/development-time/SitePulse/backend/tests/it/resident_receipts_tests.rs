@@ -1,0 +1,385 @@
+//! Issue #1448: the resident "Dekontlar" list shows every collected payment of
+//! the unit once, with its receipt number, whatever channel collected it.
+
+use rust_decimal::Decimal;
+use sitepulse_backend::models::*;
+use sitepulse_backend::services::*;
+use sitepulse_backend::state::AppState;
+
+const UNIT: &str = "d-14";
+const OWNER: &str = "usr-home-owner-1";
+const OWNER_PERSON: i64 = 9101;
+const TENANT: &str = "usr-tenant-1448";
+const TENANT_PERSON: i64 = 9102;
+
+fn d(s: &str) -> Decimal {
+    Decimal::from_str_exact(s).unwrap()
+}
+
+/// d-14 let to a tenant, owing one owner and one tenant charge, with an empty ledger.
+async fn let_unit() -> AppState {
+    let state = AppState::new_with_test_fixtures();
+    {
+        let mut inner = state.inner.write().await;
+        inner.advance_balances.clear();
+        inner.payment_receipts.clear();
+        inner.payment_entries.clear();
+        inner.homeowner_payments.clear();
+        inner.reconciliation_queue.clear();
+        let mut tenant = inner.users.iter().find(|u| u.id == OWNER).unwrap().clone();
+        tenant.id = TENANT.to_string();
+        tenant.email = "tenant1448@test.example".to_string();
+        tenant.full_name = "Zeynep Kaya".to_string();
+        tenant.person_id = Some(TENANT_PERSON);
+        inner.users.push(tenant);
+        inner
+            .users
+            .iter_mut()
+            .find(|u| u.id == OWNER)
+            .unwrap()
+            .person_id = Some(OWNER_PERSON);
+        inner
+            .units
+            .iter_mut()
+            .find(|u| u.id == UNIT)
+            .unwrap()
+            .tenant_user_id = Some(TENANT.to_string());
+        let today = crate::support::site_today();
+        let due = |id: &str, debtor_type: DebtorType, person: i64| DuesLiability {
+            id: id.to_string(),
+            unit_id: UNIT.to_string(),
+            period: "Eylül 2026".to_string(),
+            principal_amount: d("1000.00"),
+            delay_penalty: Decimal::ZERO,
+            total_amount: d("1000.00"),
+            due_date: today,
+            status: DebtStatus::Pending,
+            paid_principal: Decimal::ZERO,
+            paid_penalty: Decimal::ZERO,
+            debtor_type,
+            expense_type: ExpenseType::OperationalDues,
+            penalty_accrued_through: None,
+            grace_days: 0,
+            effective_due_date: None,
+            liable_person_id: Some(person),
+        };
+        inner.dues = vec![
+            due("own-1448", DebtorType::Owner, OWNER_PERSON),
+            due("ten-1448", DebtorType::Tenant, TENANT_PERSON),
+        ];
+    }
+    state
+}
+
+/// The credit rows the dashboard serves to `user`.
+async fn paid_rows(state: &AppState, user: &str, role: Role) -> Vec<serde_json::Value> {
+    let token =
+        sitepulse_backend::auth::issue_token(user, "u@test.example", role, "site-1", Some(UNIT))
+            .unwrap();
+    let mut claims = sitepulse_backend::auth::verify_token(&token).unwrap();
+    claims.role = role;
+    let res = axum::response::IntoResponse::into_response(
+        sitepulse_backend::handlers::get_resident_dashboard(
+            axum::extract::Path(UNIT.to_string()),
+            axum::extract::State(state.clone()),
+            sitepulse_backend::authorization::AuthzContext {
+                claims,
+                permissions: Permission::permissions_for_role(role),
+                request_id: "resident-receipts-test".to_string(),
+                stepped_up: false,
+            },
+        )
+        .await,
+    );
+    assert_eq!(res.status(), axum::http::StatusCode::OK);
+    let body = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    json["transactions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|t| t["is_credit"] == true)
+        .cloned()
+        .collect()
+}
+
+fn receipt_numbers(rows: &[serde_json::Value]) -> Vec<String> {
+    rows.iter()
+        .map(|r| r["receipt_number"].as_str().unwrap_or("-").to_string())
+        .collect()
+}
+
+async fn pay_at_the_desk(state: &AppState, role: DebtorType, channel: PaymentChannel) -> String {
+    PaymentTrackingService::new(state.clone())
+        .record_and_allocate_payment(RecordManualPaymentRequest {
+            site_id: Some("site-1".to_string()),
+            unit_id: UNIT.to_string(),
+            amount: d("1000.00"),
+            payer_name: "Zeynep Kaya".to_string(),
+            payer_role: role,
+            payer_person_id: Some(match role {
+                DebtorType::Owner => OWNER_PERSON,
+                _ => TENANT_PERSON,
+            }),
+            payment_channel: channel,
+            ..Default::default()
+        })
+        .await
+        .unwrap()
+        .receipt_number
+}
+
+// covers: SC-09-04-11
+#[tokio::test]
+async fn when_a_card_payment_is_captured_then_dekontlar_lists_its_receipt_once() {
+    let state = let_unit().await;
+    let service = CardPaymentService::new(state.clone());
+    let intent = service
+        .create_intent(
+            UNIT,
+            CreatePaymentIntentRequest {
+                amount: d("1000.00"),
+                ..Default::default()
+            },
+            Some("TENANT"),
+            TENANT,
+        )
+        .await
+        .unwrap();
+    let number = service
+        .apply_provider_event(ProviderWebhookEvent {
+            provider: intent.provider.clone(),
+            provider_ref: intent.provider_ref.clone(),
+            status: "CAPTURED".to_string(),
+            amount: intent.amount,
+            fee_amount: None,
+            three_ds_status: Some("Y".to_string()),
+            failure_reason: None,
+        })
+        .await
+        .unwrap()
+        .receipt_number
+        .unwrap();
+
+    let rows = paid_rows(&state, TENANT, Role::HomeResident).await;
+    assert_eq!(receipt_numbers(&rows), vec![number]);
+    assert_eq!(rows[0]["title"], "Kart ile Aidat Ödemesi");
+}
+
+// covers: SC-09-04-11
+#[tokio::test]
+async fn when_cash_or_transfer_is_recorded_then_dekontlar_lists_each_receipt_once() {
+    let state = let_unit().await;
+    let cash = pay_at_the_desk(&state, DebtorType::Tenant, PaymentChannel::ManualCash).await;
+    let transfer = pay_at_the_desk(&state, DebtorType::Tenant, PaymentChannel::BankTransfer).await;
+
+    let mut listed = receipt_numbers(&paid_rows(&state, TENANT, Role::HomeResident).await);
+    listed.sort();
+    assert_eq!(listed, vec![cash, transfer]);
+}
+
+// covers: SC-09-04-11
+#[tokio::test]
+async fn when_cash_is_recorded_through_the_site_payment_endpoint_then_its_row_has_the_receipt() {
+    let state = let_unit().await;
+    let scope = sitepulse_backend::tenancy::TenantScope::site("site-1");
+    let (_, axum::Json(res)) = sitepulse_backend::handlers::record_homeowner_payment(
+        axum::extract::State(state.clone()),
+        scope,
+        axum::Json(RecordHomeownerPaymentRequest {
+            unit_id: UNIT.to_string(),
+            amount: d("1000.00"),
+            payment_method: PaymentChannel::ManualCash,
+            reference_code: None,
+            note: None,
+            homeowner_name: Some("Zeynep Kaya".to_string()),
+        }),
+    )
+    .await
+    .unwrap();
+
+    let rows = paid_rows(&state, OWNER, Role::SiteManager).await;
+    assert_eq!(receipt_numbers(&rows), vec![res.payment_id]);
+}
+
+// covers: SC-09-04-12
+#[tokio::test]
+async fn when_a_payment_is_reversed_then_dekontlar_no_longer_shows_it_as_paid() {
+    let state = let_unit().await;
+    let number = pay_at_the_desk(&state, DebtorType::Tenant, PaymentChannel::ManualCash).await;
+    let token = sitepulse_backend::auth::issue_token(
+        "usr-admin-1448",
+        "a@test.example",
+        Role::SiteManager,
+        "site-1",
+        None,
+    )
+    .unwrap();
+    let mut claims = sitepulse_backend::auth::verify_token(&token).unwrap();
+    claims.role = Role::SiteManager;
+    claims.site_id = "site-1".to_string();
+    PaymentTrackingService::new(state.clone())
+        .reverse_payment(
+            ReversePaymentRequest {
+                site_id: Some("site-1".to_string()),
+                receipt: number,
+                reason: "Recorded on the wrong unit".to_string(),
+            },
+            &sitepulse_backend::authorization::AuthzContext {
+                claims,
+                permissions: Permission::permissions_for_role(Role::SiteManager),
+                request_id: "resident-receipts-test".to_string(),
+                stepped_up: true,
+            },
+        )
+        .await
+        .unwrap();
+
+    assert!(paid_rows(&state, TENANT, Role::HomeResident)
+        .await
+        .is_empty());
+}
+
+// covers: SC-09-04-13
+#[tokio::test]
+async fn when_owner_and_tenant_both_pay_then_each_sees_only_their_own_receipt() {
+    let state = let_unit().await;
+    let owners = pay_at_the_desk(&state, DebtorType::Owner, PaymentChannel::ManualCash).await;
+    let tenants = pay_at_the_desk(&state, DebtorType::Tenant, PaymentChannel::ManualCash).await;
+
+    let owner_rows = paid_rows(&state, OWNER, Role::HomeOwner).await;
+    let tenant_rows = paid_rows(&state, TENANT, Role::HomeResident).await;
+    assert_eq!(receipt_numbers(&owner_rows), vec![owners]);
+    assert_eq!(receipt_numbers(&tenant_rows), vec![tenants]);
+}
+
+/// Delivers a signed bank webhook of ₺1,000 to the unit's virtual IBAN.
+async fn transfer_from(state: &mut AppState, sender: &str) -> String {
+    let secret = format!("receipts-webhook-{}", uuid::Uuid::new_v4());
+    state.settings.bank_webhook_secret = Some(secret.clone());
+    let virtual_iban = state
+        .inner
+        .read()
+        .await
+        .units
+        .iter()
+        .find(|u| u.id == UNIT)
+        .and_then(|u| u.virtual_iban.clone())
+        .unwrap();
+    let body = serde_json::to_vec(&BankIncomingWebhookRequest {
+        transaction_id: "TXN-1448".to_string(),
+        virtual_iban,
+        amount: d("1000.00"),
+        currency: Some("TRY".to_string()),
+        sender_name: Some(sender.to_string()),
+        sender_iban: None,
+        description: Some("Eylül 2026 aidatı".to_string()),
+        value_date: None,
+        signature: None,
+    })
+    .unwrap();
+    let mut headers = axum::http::HeaderMap::new();
+    headers.insert(
+        sitepulse_backend::handlers::BANK_WEBHOOK_SIGNATURE_HEADER,
+        sitepulse_backend::auth::sign_webhook_body(&secret, &body)
+            .parse()
+            .unwrap(),
+    );
+    let (_, axum::Json(res)) = sitepulse_backend::handlers::handle_bank_incoming_webhook(
+        axum::extract::State(state.clone()),
+        headers,
+        axum::body::Bytes::from(body),
+    )
+    .await
+    .unwrap();
+
+    res.receipt_id
+}
+
+// covers: SC-09-04-11
+#[tokio::test]
+async fn when_a_bank_transfer_arrives_by_webhook_then_its_receipt_is_listed_exactly_once() {
+    let mut state = let_unit().await;
+    let number = transfer_from(&mut state, "Zeynep Kaya").await;
+
+    let rows = paid_rows(&state, TENANT, Role::HomeResident).await;
+    assert_eq!(receipt_numbers(&rows), vec![number]);
+    assert_eq!(rows[0]["title"], "FAST ile Aidat Ödemesi");
+}
+
+// covers: SC-09-04-13
+#[tokio::test]
+async fn when_a_relative_transfers_the_money_then_only_the_debtor_sees_the_receipt() {
+    let mut state = let_unit().await;
+    state
+        .inner
+        .write()
+        .await
+        .dues
+        .retain(|due| due.id == "ten-1448");
+    let number = transfer_from(&mut state, "Mehmet Demir").await;
+
+    let tenant_rows = paid_rows(&state, TENANT, Role::HomeResident).await;
+    assert_eq!(receipt_numbers(&tenant_rows), vec![number]);
+    assert!(paid_rows(&state, OWNER, Role::HomeOwner).await.is_empty());
+}
+
+// covers: SC-09-04-13
+#[tokio::test]
+async fn when_an_unnamed_advance_predates_the_holder_then_the_successor_does_not_see_it() {
+    let mut state = let_unit().await;
+    state.inner.write().await.dues.clear();
+    transfer_from(&mut state, "Mehmet Demir").await;
+    {
+        let mut inner = state.inner.write().await;
+        let next_week = crate::support::site_today() + chrono::Days::new(7);
+        inner.unit_occupancies.insert(
+            UNIT.to_string(),
+            vec![OccupancyHistoryItem {
+                id: 1,
+                unit_id: 14,
+                person_id: TENANT_PERSON,
+                person_name: "Zeynep Kaya".to_string(),
+                person_phone: None,
+                person_email: None,
+                role: DebtorType::Tenant,
+                start_date: next_week.to_string(),
+                end_date: None,
+                is_active: true,
+                created_at: chrono::DateTime::UNIX_EPOCH,
+                exit_balance: Decimal::ZERO,
+                notes: None,
+            }],
+        );
+    }
+
+    assert!(paid_rows(&state, TENANT, Role::HomeResident)
+        .await
+        .is_empty());
+}
+
+// covers: SC-09-04-10
+#[tokio::test]
+async fn when_a_jointly_liable_charge_is_paid_unnamed_then_the_joint_owner_cannot_read_it() {
+    let mut state = let_unit().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues.retain(|due| due.id == "ten-1448");
+        inner.joint_liability_owners.insert(
+            "ten-1448".to_string(),
+            vec![JointLiabilityOwner {
+                person_id: OWNER_PERSON,
+                tenant_person_id: Some(TENANT_PERSON),
+                start_date: crate::support::site_today(),
+                end_date: None,
+            }],
+        );
+    }
+    let number = transfer_from(&mut state, "Mehmet Demir").await;
+
+    let tenant_rows = paid_rows(&state, TENANT, Role::HomeResident).await;
+    assert_eq!(receipt_numbers(&tenant_rows), vec![number]);
+    assert!(paid_rows(&state, OWNER, Role::HomeOwner).await.is_empty());
+}

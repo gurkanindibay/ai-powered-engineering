@@ -216,11 +216,15 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
           button: true,
           child: InkWell(
             borderRadius: BorderRadius.circular(16),
-            onTap: () => AppFullscreenPage.push<Object?>(
-              context: context,
-              builder: (ctx) =>
-                  ResidentStatementPage(unitId: unitId, subtitle: subtitle),
-            ),
+            onTap: () async {
+              await AppFullscreenPage.push<Object?>(
+                context: context,
+                builder: (ctx) =>
+                    ResidentStatementPage(unitId: unitId, subtitle: subtitle),
+              );
+              // A card payment may have been made there: reload the receipts.
+              await widget.controller.fetchResidentDashboard(unitId);
+            },
             child: Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(

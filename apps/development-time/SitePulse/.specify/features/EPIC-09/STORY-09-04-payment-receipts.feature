@@ -70,3 +70,24 @@ Feature: Official digital payment receipt and voucher export
     When the owner is named as payer of the tenant's debt
     Then the tenant's liabilities are settled and the receipt is on behalf of the tenant
     And the preview of the same request matches the recorded allocation
+
+  @SC-09-04-11 @layer:api @core @role_homeowner @linked
+  Scenario: Every collected payment is listed once among the resident's receipts
+    Given a unit whose dues were collected by card, by cash and by bank transfer
+    When the resident opens "Dekontlar"
+    Then each collection is listed once with its receipt number
+    And an advance offset, which collects no money, is not listed as a receipt
+
+  @SC-09-04-12 @layer:api @core @role_homeowner @linked
+  Scenario: A reversed payment is not listed as paid
+    Given a collected payment whose receipt has been reversed
+    When the resident opens "Dekontlar"
+    Then that payment is not listed
+
+  @SC-09-04-13 @layer:api @core @role_homeowner @linked
+  Scenario: Owner and tenant each see only their own receipts
+    Given a let unit where both the owner and the tenant have paid
+    When each of them opens "Dekontlar"
+    Then each sees only the receipts for their own payments
+    And a transfer sent by a relative is shown to the debtor whose charge it settled
+    And an advance received before the current holder's tenure is not shown to them

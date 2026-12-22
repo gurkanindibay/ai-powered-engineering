@@ -12,8 +12,9 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../dashboard_controller.dart';
 
 void showReceiptsDialog(BuildContext context, DashboardController controller) {
+  // An advance offset is a paid row too, but collects no money and has no receipt.
   final creditTransactions = controller.accountTransactions
-      .where((t) => t.isCredit)
+      .where((t) => t.isCredit && t.receiptNumber != null)
       .toList();
 
   AppFullscreenPage.push<Object?>(

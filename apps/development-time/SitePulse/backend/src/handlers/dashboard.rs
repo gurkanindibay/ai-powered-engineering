@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::services::dues_periods::{older_debt_by_unit, period_sort_key};
+use crate::services::resident_statement;
 
 fn site_ids_match(left: &str, right: &str) -> bool {
     left == right
@@ -157,6 +158,148 @@ pub(crate) fn format_resident_transaction_display(m: &ReconciliationMatch) -> (S
     }
 }
 
+/// An advance offset collects no money and therefore has no receipt; see
+/// `ledger_application::record_offset_match` for the ids.
+fn is_advance_offset(m: &ReconciliationMatch) -> bool {
+    let id = m.transaction.transaction_id.as_str();
+    id.starts_with("TXN-ADV-OFFSET-") || id.starts_with("TXN-ADV-PARTIAL-")
+}
+
+/// The paid rows of a unit, newest first: one per collection receipt that has
+/// not been reversed, whatever channel collected it, followed by the advance
+/// offsets (no receipt number).
+fn paid_transactions(
+    inner: &crate::state::AppStateInner,
+    unit: &IndependentUnit,
+    viewer: Option<&str>,
+    viewer_person_id: Option<i64>,
+) -> Vec<AccountTransactionDto> {
+    let approved: Vec<&ReconciliationMatch> = inner
+        .reconciliation_queue
+        .iter()
+        .filter(|m| {
+            m.matched_unit_id.as_deref() == Some(unit.id.as_str())
+                && m.status == ReconciliationStatus::Approved
+        })
+        .collect();
+
+    let mut receipts: Vec<&PaymentReceipt> =
+        resident_statement::visible_receipts(inner, unit, viewer, viewer_person_id)
+            .filter(|r| {
+                r.receipt_type == LEDGER_KIND_COLLECTION
+                    && !inner
+                        .payment_receipts
+                        .iter()
+                        .any(|x| x.reverses_receipt_id == Some(r.id))
+            })
+            .collect();
+    receipts.sort_by_key(|r| std::cmp::Reverse((r.issued_at, r.sequence_number)));
+
+    let mut rows: Vec<AccountTransactionDto> = receipts
+        .into_iter()
+        .map(|receipt| {
+            // The bank match behind this receipt, when there is one, words the row.
+            let channel_reference = receipt.channel_reference.as_deref();
+            let matched = approved.iter().find(|m| {
+                let txn = &m.transaction;
+                !is_advance_offset(m)
+                    && (txn.reference_no.as_deref() == Some(receipt.receipt_number.as_str())
+                        || channel_reference.is_some_and(|r| {
+                            r == txn.transaction_id || Some(r) == txn.reference_no.as_deref()
+                        }))
+            });
+            let (title, subtitle) = match matched {
+                Some(m) => format_resident_transaction_display(m),
+                None => receipt_display(receipt),
+            };
+            let date = matched.map(|m| m.transaction.date).unwrap_or_else(|| {
+                crate::services::finance_common::site_today_at(
+                    inner,
+                    &unit.site_id,
+                    receipt.issued_at,
+                )
+            });
+            AccountTransactionDto {
+                id: matched
+                    .map(|m| m.transaction.transaction_id.clone())
+                    .unwrap_or_else(|| receipt.receipt_number.clone()),
+                title,
+                subtitle,
+                amount: receipt.total_amount,
+                date: date.format("%d.%m.%Y").to_string(),
+                is_credit: true,
+                receipt_number: Some(receipt.receipt_number.clone()),
+            }
+        })
+        .collect();
+
+    rows.extend(
+        approved
+            .iter()
+            .rev()
+            .filter(|m| {
+                is_advance_offset(m)
+                    && m.matched_due_id.as_deref().is_some_and(|due_id| {
+                        resident_statement::may_view_liability(
+                            inner,
+                            due_id,
+                            viewer,
+                            viewer_person_id,
+                        )
+                    })
+            })
+            .map(|m| {
+                let (title, subtitle) = format_resident_transaction_display(m);
+                AccountTransactionDto {
+                    id: m.transaction.transaction_id.clone(),
+                    title,
+                    subtitle,
+                    amount: m.transaction.amount,
+                    date: m.transaction.date.format("%d.%m.%Y").to_string(),
+                    is_credit: true,
+                    receipt_number: None,
+                }
+            }),
+    );
+    rows
+}
+
+/// Title and subtitle of a receipt that no bank statement line stands behind.
+fn receipt_display(receipt: &PaymentReceipt) -> (String, String) {
+    let method = match receipt.payment_channel {
+        PaymentChannel::CreditCard | PaymentChannel::OnlinePayment => "Kart",
+        PaymentChannel::Cash | PaymentChannel::ManualCash => "Nakit",
+        PaymentChannel::Fast => "FAST",
+        PaymentChannel::InterLedger => "Virman",
+        PaymentChannel::BankTransfer
+        | PaymentChannel::BankStatement
+        | PaymentChannel::VirtualIban => "Havale",
+        PaymentChannel::Other => "Diğer Yöntem",
+    };
+    let mut periods: Vec<&str> = Vec::new();
+    for item in &receipt.allocation_breakdown {
+        if !item.period.is_empty() && !periods.contains(&item.period.as_str()) {
+            periods.push(&item.period);
+        }
+    }
+    let settles_debt = receipt.allocated_principal + receipt.allocated_penalty > Decimal::ZERO;
+    if !settles_debt {
+        return (
+            format!("{method} ile Avans Yükleme"),
+            "Tutar avans bakiyenize aktarıldı".to_string(),
+        );
+    }
+    let mut subtitle = if periods.is_empty() {
+        "Aidat borcuna mahsup edildi".to_string()
+    } else {
+        format!("{} borcuna mahsup edildi", periods.join(", "))
+    };
+    if receipt.allocated_advance > Decimal::ZERO {
+        subtitle.push_str(" • Artan tutar avans bakiyenize aktarıldı");
+    }
+    (format!("{method} ile Aidat Ödemesi"), subtitle)
+}
+
 // 1. Resident Dashboard Handler
 pub async fn get_resident_dashboard(
     Path(unit_id): Path<String>,
@@ -264,40 +407,15 @@ pub async fn get_resident_dashboard(
     );
     let advance_payment = inner.advance_total(&unit_id);
 
-    let mut transactions: Vec<AccountTransactionDto> = Vec::new();
-
-    // 1. Approved bank transactions from reconciliation queue for this unit
-    for m in inner.reconciliation_queue.iter().rev() {
-        if m.matched_unit_id.as_deref() == Some(&unit_id)
-            && m.status == ReconciliationStatus::Approved
-        {
-            let (title, subtitle) = format_resident_transaction_display(m);
-            // The receipt the ledger issued for this bank transaction, not the bank's id.
-            let receipt_number = inner
-                .payment_entries
-                .iter()
-                .filter(|e| {
-                    crate::auth::same_id(&e.unit_id, &unit_id)
-                        && e.entry_type == LEDGER_KIND_COLLECTION
-                })
-                .find(|e| {
-                    e.external_reference.as_deref().is_some_and(|r| {
-                        r == m.transaction.transaction_id
-                            || Some(r) == m.transaction.reference_no.as_deref()
-                    })
-                })
-                .and_then(|e| e.receipt_number.clone());
-            transactions.push(AccountTransactionDto {
-                id: m.transaction.transaction_id.clone(),
-                title,
-                subtitle,
-                amount: m.transaction.amount,
-                date: m.transaction.date.format("%d.%m.%Y").to_string(),
-                is_credit: true,
-                receipt_number,
-            });
-        }
-    }
+    // 1. Collected payments and advance offsets, as far as this caller may see them.
+    let viewer_person_id = inner
+        .users
+        .iter()
+        .find(|user| crate::auth::same_id(&user.id, &ctx.claims.sub))
+        .and_then(|user| user.person_id);
+    let viewer =
+        resident_statement::caller_debtor_role(&inner, &ctx.claims, &unit, viewer_person_id);
+    let mut transactions = paid_transactions(&inner, &unit, viewer, viewer_person_id);
 
     // 2. If dues are unpaid/pending, show current dues as debit (negative)
     for due in &evaluated_dues {

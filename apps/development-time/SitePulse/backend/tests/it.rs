@@ -180,6 +180,9 @@ mod occupancy_state_machine_tests;
 #[path = "it/openapi_tests.rs"]
 mod openapi_tests;
 
+#[path = "it/resident_receipts_tests.rs"]
+mod resident_receipts_tests;
+
 #[path = "it/payment_compliance_tests.rs"]
 mod payment_compliance_tests;
 
