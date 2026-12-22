@@ -324,14 +324,9 @@ class DashboardController extends ChangeNotifier {
       if (!mustChangePassword) {
         await _loadRoleData(role: role, email: email, siteId: siteId, unitId: unitId);
       }
-      final permissions = (user['permissions'] as List<dynamic>? ?? const [])
-          .map((permission) => PermissionScope(
-                code: permission as String,
-                title: permission,
-                isGranted: true,
-                isolationNote: 'Server-authorized scope',
-              ))
-          .toList(growable: false);
+      final permissions = PermissionScope.granted(
+        user['permissions'] as List<dynamic>? ?? const [],
+      );
       _userSession = _createSession(
         role,
         AuthProvider.google,
@@ -1185,16 +1180,9 @@ class DashboardController extends ChangeNotifier {
       final fullName = rawName.isNotEmpty ? rawName : email;
       final phone = userData['phone']?.toString() ?? '';
       final mustChangePassword = userData['must_change_password'] == true;
-      final permissions = (userData['permissions'] as List<dynamic>? ?? const [])
-          .map(
-            (p) => PermissionScope(
-              code: p as String,
-              title: p,
-              isGranted: true,
-              isolationNote: 'Server-authorized scope',
-            ),
-          )
-          .toList(growable: false);
+      final permissions = PermissionScope.granted(
+        userData['permissions'] as List<dynamic>? ?? const [],
+      );
       ApiClient.setSession(data);
       _userSession = _createSession(
         role,
