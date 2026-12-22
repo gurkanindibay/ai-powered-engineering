@@ -362,21 +362,17 @@ fn part6_audit_report(snapshot: &FiscalYearSnapshot) -> DocSection {
                 paragraphs.push(format!("Kurul üyesi {} [{}]{}", sig.email, vote, note));
             }
             for f in &audit.findings {
-                let reason = f
-                    .reason
-                    .as_deref()
-                    .map(|r| format!(" · Gerekçe: {r}"))
-                    .unwrap_or_default();
-                paragraphs.push(format!(
-                    "{} [{}]: {}{}",
-                    f.check_id, f.severity, f.message, reason
-                ));
+                paragraphs.push(format_audit_finding(f));
             }
         }
         None => {
             paragraphs.push("Bağımsız denetim yok (no independent review).".to_string());
             for w in &snapshot.accepted_warnings {
-                paragraphs.push(format!("{} [WARNING] · Gerekçe: {}", w.check_id, w.reason));
+                paragraphs.push(format!(
+                    "{} [Uyarı] · Gerekçe: {}",
+                    accepted_warning_label(&w.check_id),
+                    w.reason
+                ));
             }
         }
     }
@@ -385,6 +381,76 @@ fn part6_audit_report(snapshot: &FiscalYearSnapshot) -> DocSection {
         rows: Vec::new(),
         paragraphs,
         table: None,
+    }
+}
+
+/// Turkish label for a year-close check id printed in part 6, never the raw code.
+fn accepted_warning_label(check_id: &str) -> &'static str {
+    match check_id {
+        "YC1" => "Yılın bütün ayları kapalı olmalı.",
+        "YC2" => "Bekleyen yeniden açma isteği olmamalı.",
+        "YC3" => "Yıl sonu banka bakiyeleri ekstre ile tutmalı.",
+        "YC4" => "Yedek akçe ve proje bakiyeleri defterle tutmalı.",
+        "YC5" => "Her inceleme döneminin denetçi incelemesi tamamlanmalı.",
+        "YC6" => "Gelecek yılın işletme projesi hazır olmalı.",
+        _ => "Kontrol uyarısı.",
+    }
+}
+
+fn is_year_check_id(check_id: &str) -> bool {
+    matches!(check_id, "YC1" | "YC2" | "YC3" | "YC4" | "YC5" | "YC6")
+}
+
+/// Turkish word for a finding severity printed in part 6, never the raw code.
+fn finding_severity_label(severity: &str) -> &'static str {
+    match severity.to_ascii_uppercase().as_str() {
+        "WARNING" => "Uyarı",
+        "FINDING" => "Bulgu",
+        "RESOLVED" => "Çözüldü",
+        "BLOCKING" => "Engelleyici",
+        "INFO" => "Bilgi",
+        _ => "Bulgu",
+    }
+}
+
+fn format_audit_finding(finding: &crate::models::YearAuditFindingSnapshot) -> String {
+    let severity = finding_severity_label(&finding.severity);
+    let reason = finding
+        .reason
+        .as_deref()
+        .map(|r| format!(" · Gerekçe: {r}"))
+        .unwrap_or_default();
+    let period = finding
+        .period_key
+        .as_deref()
+        .map(|p| format!(" ({p})"))
+        .unwrap_or_default();
+    let message = finding.message.trim();
+
+    if finding.check_id == "YC5" && message == "Auditor review is missing for this interval" {
+        return format!(
+            "{}{period} [{severity}]{reason}",
+            accepted_warning_label("YC5")
+        );
+    }
+    if is_year_check_id(&finding.check_id) {
+        let label = accepted_warning_label(&finding.check_id);
+        return if message.is_empty() || message == finding.check_id {
+            format!("{label}{period} [{severity}]{reason}")
+        } else {
+            format!("{label}{period} [{severity}]: {message}{reason}")
+        };
+    }
+
+    let label = if finding.check_id == "T3" {
+        "Dönem inceleme bulgusu"
+    } else {
+        "Denetim bulgusu"
+    };
+    if message.is_empty() {
+        format!("{label}{period} [{severity}]{reason}")
+    } else {
+        format!("{label}{period} [{severity}]: {message}{reason}")
     }
 }
 
@@ -515,6 +581,43 @@ fn part9_manager_figures(snapshot: &FiscalYearSnapshot) -> DocSection {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::{
+        AcceptedYearWarning, AuditBoardMemberSignature, AuditBoardVote, YearAuditFindingSnapshot,
+        YearAuditReportSnapshot,
+    };
+    use chrono::{DateTime, NaiveDate};
+    use rust_decimal::Decimal;
+
+    fn sample_snapshot() -> FiscalYearSnapshot {
+        FiscalYearSnapshot {
+            site_id: "1".to_string(),
+            fiscal_year_id: "fy-2026".to_string(),
+            fiscal_year: 2026,
+            snapshot_version: 1,
+            start_date: NaiveDate::from_ymd_opt(2026, 1, 1).expect("valid date"),
+            end_date: NaiveDate::from_ymd_opt(2026, 12, 31).expect("valid date"),
+            total_income: Decimal::ZERO,
+            total_expense: Decimal::ZERO,
+            income: Vec::new(),
+            expense: Vec::new(),
+            units: Vec::new(),
+            unassigned_receivables: Decimal::ZERO,
+            debtors: Vec::new(),
+            reserve_balance: Decimal::ZERO,
+            projects: Vec::new(),
+            months: Vec::new(),
+            accepted_warnings: Vec::new(),
+            closed_by: "manager@site.test".to_string(),
+            closed_at: DateTime::UNIX_EPOCH,
+            snapshot_status: FiscalYearSnapshotStatus::Draft,
+            finalized_by: None,
+            finalized_at: None,
+            adjustments_and_reopens: Vec::new(),
+            audit_report: None,
+            next_year_budget: None,
+            manager_figures: Vec::new(),
+        }
+    }
 
     #[test]
     fn review_status_labels_are_turkish_and_never_raw_codes() {
@@ -534,5 +637,100 @@ mod tests {
         unique.dedup();
         assert_eq!(unique.len(), labels.len(), "every status has its own label");
         assert_eq!(labels[1], "İncelendi");
+    }
+
+    #[test]
+    fn part6_with_independent_review_prints_turkish_labels_and_no_codes() {
+        let mut snapshot = sample_snapshot();
+        snapshot.audit_report = Some(YearAuditReportSnapshot {
+            no_independent_review: false,
+            auditor_name: Some("auditor@site.test".to_string()),
+            signed_at: Some(DateTime::UNIX_EPOCH),
+            summary: Some("Denetim raporu onaylandı.".to_string()),
+            signatures: vec![AuditBoardMemberSignature {
+                user_id: "u1".to_string(),
+                email: "board1@site.test".to_string(),
+                vote: AuditBoardVote::Approve,
+                dissent_note: None,
+                signed_at: DateTime::UNIX_EPOCH,
+            }],
+            findings: vec![
+                YearAuditFindingSnapshot {
+                    check_id: "YC6".to_string(),
+                    period_key: None,
+                    severity: "WARNING".to_string(),
+                    message: "YC6".to_string(),
+                    reason: Some("Bütçe toplantı sonrası onaylanacak.".to_string()),
+                },
+                YearAuditFindingSnapshot {
+                    check_id: "YC5".to_string(),
+                    period_key: Some("2026-06".to_string()),
+                    severity: "WARNING".to_string(),
+                    message: "Auditor review is missing for this interval".to_string(),
+                    reason: None,
+                },
+                YearAuditFindingSnapshot {
+                    check_id: "T3".to_string(),
+                    period_key: Some("2026-03".to_string()),
+                    severity: "RESOLVED".to_string(),
+                    message: "Fatura eksikti".to_string(),
+                    reason: Some("Fatura eklendi".to_string()),
+                },
+                YearAuditFindingSnapshot {
+                    check_id: "finding-uuid-42".to_string(),
+                    period_key: Some("2026-09".to_string()),
+                    severity: "BLOCKING".to_string(),
+                    message: "Kasa farkı var".to_string(),
+                    reason: None,
+                },
+            ],
+        });
+
+        let section = part6_audit_report(&snapshot);
+        assert_eq!(
+            section.heading.as_deref(),
+            Some("6. Denetim raporu ve bulgular")
+        );
+        assert_eq!(
+            section.paragraphs,
+            vec![
+                "Denetim raporu onaylandı.",
+                "Kurul üyesi board1@site.test [Onay]",
+                "Gelecek yılın işletme projesi hazır olmalı. [Uyarı] · Gerekçe: Bütçe toplantı sonrası onaylanacak.",
+                "Her inceleme döneminin denetçi incelemesi tamamlanmalı. (2026-06) [Uyarı]",
+                "Dönem inceleme bulgusu (2026-03) [Çözüldü]: Fatura eksikti · Gerekçe: Fatura eklendi",
+                "Denetim bulgusu (2026-09) [Engelleyici]: Kasa farkı var",
+            ]
+        );
+    }
+
+    #[test]
+    fn part6_without_independent_review_prints_turkish_warning_labels_and_no_codes() {
+        let mut snapshot = sample_snapshot();
+        snapshot.audit_report = None;
+        snapshot.accepted_warnings = vec![
+            AcceptedYearWarning {
+                check_id: "YC5".to_string(),
+                reason: "Denetçi görevlendirilmedi.".to_string(),
+            },
+            AcceptedYearWarning {
+                check_id: "YC6".to_string(),
+                reason: "Genel kurul tarihini bekliyoruz.".to_string(),
+            },
+        ];
+
+        let section = part6_audit_report(&snapshot);
+        assert_eq!(
+            section.heading.as_deref(),
+            Some("6. Denetim raporu ve bulgular")
+        );
+        assert_eq!(
+            section.paragraphs,
+            vec![
+                "Bağımsız denetim yok (no independent review).",
+                "Her inceleme döneminin denetçi incelemesi tamamlanmalı. [Uyarı] · Gerekçe: Denetçi görevlendirilmedi.",
+                "Gelecek yılın işletme projesi hazır olmalı. [Uyarı] · Gerekçe: Genel kurul tarihini bekliyoruz.",
+            ]
+        );
     }
 }
