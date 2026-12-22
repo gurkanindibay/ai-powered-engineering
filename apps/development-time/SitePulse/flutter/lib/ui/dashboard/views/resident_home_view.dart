@@ -212,8 +212,7 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
     String unitId,
     String subtitle,
   ) {
-    final jointlyLiable =
-        widget.controller.activeUnit.jointlyLiableTotal ?? Decimal.zero;
+    final jointlyLiable = widget.controller.activeUnit.jointlyLiableTotal;
     return testId(
       'resident_statement_entry',
       MergeSemantics(
