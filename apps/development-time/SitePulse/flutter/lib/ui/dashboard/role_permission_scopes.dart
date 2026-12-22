@@ -129,18 +129,6 @@ List<PermissionScope> permissionScopesFor(UserRole role) {
           isolationNote: 'Sadece yetkili bağımsız bölüm',
         ),
         PermissionScope(
-          code: 'UNIT_INVITE_CO_RESIDENT',
-          title: 'Hane Sakini Davet Linki Üretme',
-          isGranted: true,
-          isolationNote: 'Sadece yetkili bağımsız bölüm',
-        ),
-        PermissionScope(
-          code: 'UNIT_MANAGE_HOUSEHOLD',
-          title: 'Hane Sakinlerini Listeleme/Ekleme',
-          isGranted: true,
-          isolationNote: 'Sadece yetkili bağımsız bölüm',
-        ),
-        PermissionScope(
           code: 'LEDGER_MANAGE_ALL',
           title: 'Site Finansını Yönetme',
           isGranted: false,

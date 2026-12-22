@@ -8,6 +8,8 @@ Public invitation tests cover expired site link cleanup on issuance, the INVALID
 
 SC-04-07-02 checks that an invalid relationship leaves the invitation usable and that PostgreSQL stores the applicant’s selected household relationship.
 
+SC-04-07-03 checks that a home resident is offered no household action the server refuses; widget tests cover the same card for the home owner and for a site manager in their own flat.
+
 Harness stack tests cover fetching the current master revision for service restarts and rejecting modified runtime checkouts.
 Console dispatcher tests isolate runtime checkout preparation so supervisor behavior is tested without a network or remote repository.
 Agent roster tests verify that GPT-6 model patterns resolve to their intended families without shadowing one another, and that `gemini-helium` resolves to the Gemini Helium family.
