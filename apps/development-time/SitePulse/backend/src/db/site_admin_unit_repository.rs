@@ -49,6 +49,9 @@ pub struct RegisterUnitDbOutcome {
     pub person_numeric_id: i64,
     pub block_numeric_id: i64,
     pub unit_numeric_id: i64,
+    /// The flat's type and override after the registration.
+    pub unit_house_type: Option<String>,
+    pub unit_tariff_override: Option<Decimal>,
     pub effective_land_share: i32,
     pub explicit_tenant_pid: Option<i64>,
     pub pending_activations: Vec<IssuedActivationRecord>,
@@ -63,8 +66,10 @@ pub async fn register_home_owner_in_db<F>(
     formatted_block_name: &str,
     effective_clean_block: &str,
     effective_floor: i32,
-    effective_house_type: Option<&str>,
-    custom_tariff_override: Option<Decimal>,
+    requested_house_type: Option<&str>,
+    new_unit_house_type: &str,
+    // The override the request asks for, given the type the flat ends up with.
+    tariff_override: impl Fn(Option<&str>) -> Option<Decimal> + Send,
     viban: &str,
     requested_land_share: Option<i32>,
     is_tenant: bool,
@@ -328,12 +333,32 @@ where
 
     let existing_unit_opt = client
         .query_opt(
-            "SELECT id, owner_person_id, tenant_person_id, occupancy_status FROM units WHERE block_id = $1 AND unit_number = $2",
+            "SELECT id, owner_person_id, tenant_person_id, occupancy_status, house_type, monthly_tariff_override FROM units WHERE block_id = $1 AND unit_number = $2",
             &[&block_numeric_id, &request.unit_no],
         )
         .await
         .map_err(|e| SiteAdminDbError::Internal(format!("DB query error: {}", e)))?;
 
+    // The reference column follows the type text; a type the site has not defined has none.
+    let written_house_type = match (requested_house_type, &existing_unit_opt) {
+        (Some(name), _) => Some(name),
+        (None, None) => Some(new_unit_house_type),
+        (None, Some(_)) => None,
+    };
+    let house_type_id: Option<i64> = match written_house_type {
+        Some(name) => client
+            .query_opt(
+                "SELECT id FROM house_types WHERE site_id = $1 AND LOWER(type_name) = LOWER($2) ORDER BY (type_name = $2) DESC, id LIMIT 1",
+                &[&site_numeric_id, &name],
+            )
+            .await
+            .map_err(|e| SiteAdminDbError::Internal(format!("DB query error: {}", e)))?
+            .map(|row| row.get(0)),
+        None => None,
+    };
+
+    let unit_house_type: Option<String>;
+    let unit_tariff_override: Option<Decimal>;
     let unit_numeric_id: i64 = if let Some(existing_unit) = existing_unit_opt {
         let uid: i64 = existing_unit.get("id");
         if is_resident_only {
@@ -347,6 +372,8 @@ where
                 email_norm,
             )
             .await?;
+            unit_house_type = existing_unit.get("house_type");
+            unit_tariff_override = existing_unit.get("monthly_tariff_override");
         } else {
             register_occupancy(
                 &client,
@@ -359,35 +386,44 @@ where
                 explicit_tenant_person_id,
             )
             .await?;
-            client
-                .execute(
-                    "UPDATE units SET house_type = COALESCE($1, house_type), virtual_iban = COALESCE(virtual_iban, $2), monthly_tariff_override = COALESCE($3, monthly_tariff_override) WHERE id = $4",
-                    &[&effective_house_type, &viban, &custom_tariff_override, &uid],
+            // An omitted house type keeps the flat's type, reference and override.
+            let current: Option<String> = existing_unit.get("house_type");
+            let override_amount = tariff_override(requested_house_type.or(current.as_deref()));
+            let type_requested = requested_house_type.is_some();
+            let row = client
+                .query_one(
+                    "UPDATE units SET house_type = COALESCE($1, house_type), virtual_iban = COALESCE(virtual_iban, $2), monthly_tariff_override = COALESCE($3, monthly_tariff_override), house_type_id = CASE WHEN $5 THEN $6 ELSE house_type_id END WHERE id = $4 RETURNING house_type, monthly_tariff_override",
+                    &[&requested_house_type, &viban, &override_amount, &uid, &type_requested, &house_type_id],
                 )
                 .await
                 .map_err(|e| SiteAdminDbError::Internal(e.to_string()))?;
+            unit_house_type = row.get(0);
+            unit_tariff_override = row.get(1);
         }
         uid
     } else {
         let owner_pid: Option<i64> = None;
         let tenant_pid: Option<i64> = None;
         let occ_status = "VACANT";
+        let new_type = requested_house_type.unwrap_or(new_unit_house_type);
+        let new_override = tariff_override(Some(new_type));
         let unit_row = client
             .query_one(
                 r#"
-                INSERT INTO units (block_id, site_id, unit_number, floor, land_share, owner_person_id, tenant_person_id, virtual_iban, house_type, occupancy_status, monthly_tariff_override)
-                VALUES ($1, $2, $3, $4, $10, $5, $6, $7, $8, $9, $11)
+                INSERT INTO units (block_id, site_id, unit_number, floor, land_share, owner_person_id, tenant_person_id, virtual_iban, house_type, occupancy_status, monthly_tariff_override, house_type_id)
+                VALUES ($1, $2, $3, $4, $10, $5, $6, $7, $8, $9, $11, $12)
                 ON CONFLICT (block_id, unit_number) DO UPDATE SET
                     deleted_at = NULL,
                     floor = EXCLUDED.floor,
                     owner_person_id = EXCLUDED.owner_person_id,
                     tenant_person_id = EXCLUDED.tenant_person_id,
                     house_type = EXCLUDED.house_type,
+                    house_type_id = EXCLUDED.house_type_id,
                     occupancy_status = EXCLUDED.occupancy_status,
                     monthly_tariff_override = COALESCE(EXCLUDED.monthly_tariff_override, units.monthly_tariff_override)
                 -- only an archived (soft-deleted) flat is revived; an active one still conflicts
                 WHERE units.deleted_at IS NOT NULL
-                RETURNING id
+                RETURNING id, house_type, monthly_tariff_override
                 "#,
                 &[
                     &block_numeric_id,
@@ -397,15 +433,18 @@ where
                     &owner_pid,
                     &tenant_pid,
                     &viban,
-                    &effective_house_type,
+                    &new_type,
                     &occ_status,
                     &effective_land_share,
-                    &custom_tariff_override,
+                    &new_override,
+                    &house_type_id,
                 ],
             )
             .await
             .map_err(|e| SiteAdminDbError::Internal(format!("Failed to insert unit: {}", e)))?;
         let uid: i64 = unit_row.get(0);
+        unit_house_type = unit_row.get(1);
+        unit_tariff_override = unit_row.get(2);
         if is_resident_only {
             insert_resident_member_for_unit(
                 &client,
@@ -486,6 +525,8 @@ where
         person_numeric_id,
         block_numeric_id,
         unit_numeric_id,
+        unit_house_type,
+        unit_tariff_override,
         effective_land_share,
         explicit_tenant_pid,
         pending_activations,

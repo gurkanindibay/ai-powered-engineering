@@ -35,12 +35,9 @@ extension DashboardControllerResidents on DashboardController {
     int? landShare,
   }) async {
     _lastHomeOwnerError = null;
-    final effectiveHouseType = houseType ?? '2+1';
-    final matchedTariff = _houseTypes.cast<HouseTypeTariff?>().firstWhere(
-      (h) => h?.typeName.toLowerCase() == effectiveHouseType.toLowerCase(),
-      orElse: () => null,
-    );
-    final dues = duesAmount ?? matchedTariff?.duesAmount ?? Decimal.parse('1400.00');
+    final terms = registrationTerms(_homeOwners, _houseTypes, block, unitNo, houseType);
+    final effectiveHouseType = terms.houseType;
+    final dues = duesAmount ?? terms.dues;
     final cleanBlock = block.replaceAll('Blok', '').trim();
     final effectiveSiteId = _currentManagedSite?.id ?? (_activeUnit.siteId.isNotEmpty ? _activeUnit.siteId : '1');
     if (!isTestMode) {
@@ -53,7 +50,7 @@ extension DashboardControllerResidents on DashboardController {
           siteId: effectiveSiteId,
           block: block,
           unitNo: unitNo,
-          houseType: effectiveHouseType,
+          houseType: houseType,
           isResident: isResident,
           role: role,
           owner: ownerRef,
@@ -83,7 +80,7 @@ extension DashboardControllerResidents on DashboardController {
           warnings: created.warnings,
           isResident: isResident,
           duesAmount: created.monthlyDues,
-          houseType: effectiveHouseType,
+          houseType: created.houseType ?? effectiveHouseType,
         );
         _lastHomeOwnerError = null;
       } on ApiException catch (error) {

@@ -47,15 +47,10 @@ Future<String?> showAddResidentRegistrationPage(
     final matched = availableBlocks.where((b) => normalizeBlock(b) == target);
     selectedBlock = matched.isNotEmpty ? matched.first : initialUnit.block;
   }
-  final houseTypes = controller.houseTypes;
-  String? selectedHouseType = houseTypes.isNotEmpty
-      ? houseTypes.first.typeName
-      : null;
-  if (initialUnit?.houseType != null &&
-      initialUnit!.houseType!.trim().isNotEmpty &&
-      houseTypes.any((t) => t.typeName == initialUnit.houseType)) {
-    selectedHouseType = initialUnit.houseType;
-  }
+  // The type the manager picked by hand, and the flat it was picked for
+  // (null for a flat that does not exist yet).
+  String? pickedHouseType;
+  String? pickedForUnitId;
 
   final initialOwnerRef = initialOwner != null
       ? PersonRef.existing(initialOwner.personId)
@@ -81,7 +76,18 @@ Future<String?> showAddResidentRegistrationPage(
       'OWNER_OCCUPIED'; // 'OWNER_OCCUPIED', 'TENANT_OCCUPIED', 'VACANT'
   String? formError;
 
+  /// The registered flat the block and number point at, if there is one.
+  HomeOwnerItem? findUnit() {
+    final unitNo = int.tryParse(unitCtrl.text.trim());
+    final block = normalizeBlock(selectedBlock);
+    final match = controller.homeOwners.where(
+      (h) => h.unitNo == unitNo && normalizeBlock(h.block) == block,
+    );
+    return match.isNotEmpty ? match.first : initialUnit;
+  }
+
   bool isDirty() =>
+      pickedHouseType != null ||
       ownerRef != initialOwnerRef ||
       tenantRef != null ||
       pendingResidents.isNotEmpty ||
@@ -101,15 +107,30 @@ Future<String?> showAddResidentRegistrationPage(
           selectedBlock = currentBlocks.first;
         }
         final currentHouseTypes = controller.houseTypes;
-        if (selectedHouseType == null && currentHouseTypes.isNotEmpty) {
-          selectedHouseType = currentHouseTypes.first.typeName;
-        }
-        final currentTariff = currentHouseTypes
-            .cast<HouseTypeTariff?>()
-            .firstWhere(
-              (t) => t?.typeName == selectedHouseType,
+        HouseTypeTariff? tariffFor(String? typeName) =>
+            currentHouseTypes.cast<HouseTypeTariff?>().firstWhere(
+              (t) => t?.typeName.toLowerCase() == typeName?.toLowerCase(),
               orElse: () => null,
             );
+        final existingUnit = findUnit();
+        final storedType = existingUnit?.houseType?.trim();
+        final ownType = storedType == null || storedType.isEmpty
+            ? null
+            : tariffFor(storedType)?.typeName ?? storedType;
+        final picked = pickedForUnitId == existingUnit?.unitId
+            ? pickedHouseType
+            : null;
+        // An existing flat shows its own type; only a new one is preselected.
+        final shownHouseType =
+            picked ??
+            (existingUnit != null
+                ? ownType
+                : currentHouseTypes.firstOrNull?.typeName);
+        final typeChanged =
+            existingUnit != null && picked != null && picked != ownType;
+        final shownDues = existingUnit != null && !typeChanged
+            ? existingUnit.monthlyDues
+            : tariffFor(shownHouseType)?.duesAmount;
 
         return PopScope(
           canPop: false,
@@ -122,8 +143,7 @@ Future<String?> showAddResidentRegistrationPage(
             final discard = await AppFullscreenPage.pushConfirmation(
               context: ctx,
               title: 'Kaydedilmemiş değişiklikler',
-              message:
-                  'Girdiğiniz bilgiler henüz kaydedilmedi. Çıkmak istediğinize emin misiniz?',
+              message: 'Girdiğiniz bilgiler henüz kaydedilmedi. Çıkmak istediğinize emin misiniz?',
               confirmLabel: 'Değişiklikleri sil',
               cancelLabel: 'Formda kal',
               confirmId: 'discard_changes_confirm_btn',
@@ -135,8 +155,7 @@ Future<String?> showAddResidentRegistrationPage(
             title: initialUnit != null
                 ? 'Kat Maliki & Sakin Tanımla'
                 : 'Yeni Daire / Sakin Tanımla',
-            subtitle:
-                'Daire Bilgisi, Kat Maliki (Mülk Sahibi), Kullanım Durumu ve Hane Sakinlerini Belirleyin',
+            subtitle: 'Daire Bilgisi, Kat Maliki (Mülk Sahibi), Kullanım Durumu ve Hane Sakinlerini Belirleyin',
             icon: Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
@@ -200,10 +219,12 @@ Future<String?> showAddResidentRegistrationPage(
                           .firstWhere((h) {
                             if (h == null) return false;
                             return h.unitNo == unitNo &&
-                                normalizeBlock(h.block) == normalizeBlock(cleanBlock);
+                                normalizeBlock(h.block) ==
+                                    normalizeBlock(cleanBlock);
                           }, orElse: () => null);
 
-                      final hasExistingPerson = existingHo != null &&
+                      final hasExistingPerson =
+                          existingHo != null &&
                           (existingHo.ownerFullName.trim().isNotEmpty ||
                               existingHo.isTenantOccupied ||
                               existingHo.isOwnerOccupied);
@@ -228,6 +249,25 @@ Future<String?> showAddResidentRegistrationPage(
                       }
 
                       if (!ctx.mounted) return;
+
+                      if (typeChanged) {
+                        final newTariff = tariffFor(picked);
+                        final confirmed = await AppFullscreenPage.pushConfirmation(
+                          context: ctx,
+                          title: 'Konut Tipi Değişikliği',
+                          message:
+                              '$selectedBlock Daire $unitNo şu anda ${ownType == null ? 'konut tipsiz' : '"$ownType" tipinde'} (aylık ${formatTry(existingUnit.monthlyDues)}).\n\n'
+                              'Konut tipi "$picked"${newTariff == null ? '' : ' (tarife ${formatTry(newTariff.duesAmount)}/ay)'} olarak değiştirilecek. Daireye özel bir aidat tanımlıysa o tutar geçerli kalır.',
+                          confirmLabel: 'Evet, Tipi Değiştir',
+                          cancelLabel: AppStrings.cancel,
+                          confirmColor: AppColors.accentCyan,
+                          icon: Icons.home_work_outlined,
+                          iconColor: AppColors.accentCyan,
+                          confirmId: 'change_house_type_confirm_btn',
+                          cancelId: 'change_house_type_cancel_btn',
+                        );
+                        if (confirmed != true) return;
+                      }
 
                       if (!ctx.mounted) return;
 
@@ -265,7 +305,11 @@ Future<String?> showAddResidentRegistrationPage(
                             ? tenantPerson?.email
                             : null,
                         members: members,
-                        houseType: selectedHouseType,
+                        // Omitted for an existing flat unless it was changed, so the
+                        // server keeps the flat's type, tariff and override.
+                        houseType: existingUnit == null
+                            ? shownHouseType
+                            : (typeChanged ? picked : null),
                         duesAmount: null,
                         isResident: isResident,
                         role: isTenantOccupied ? 'TENANT' : 'OWNER',
@@ -273,8 +317,7 @@ Future<String?> showAddResidentRegistrationPage(
                       );
 
                       // The dialog stays open until the server has answered; a refusal is shown here.
-                      final registrationError =
-                          controller.lastHomeOwnerError;
+                      final registrationError = controller.lastHomeOwnerError;
                       if (registrationError != null) {
                         if (ctx.mounted)
                           setDlgState(() => formError = registrationError);
@@ -286,8 +329,11 @@ Future<String?> showAddResidentRegistrationPage(
                                 normalizeBlock(selectedBlock) &&
                             h.unitNo == unitNo,
                       );
-                      final resultUnitId = initialUnit?.unitId ??
-                          (savedMatch.isNotEmpty ? savedMatch.first.unitId : '');
+                      final resultUnitId =
+                          initialUnit?.unitId ??
+                          (savedMatch.isNotEmpty
+                              ? savedMatch.first.unitId
+                              : '');
                       if (ctx.mounted) Navigator.pop(ctx, resultUnitId);
 
                       if (context.mounted) {
@@ -297,7 +343,9 @@ Future<String?> showAddResidentRegistrationPage(
                             : '';
                         SpToast.success(
                           context,
-                          'Yeni daire ($selectedBlock Daire $unitNo)$coResidentMsg başarıyla eklendi.',
+                          existingUnit == null
+                              ? 'Yeni daire ($selectedBlock Daire $unitNo)$coResidentMsg başarıyla eklendi.'
+                              : '$selectedBlock Daire $unitNo için sakin kaydı$coResidentMsg başarıyla tamamlandı.',
                         );
                       }
                     },
@@ -382,10 +430,10 @@ Future<String?> showAddResidentRegistrationPage(
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                            if (currentTariff != null) ...[
+                            if (shownDues != null) ...[
                               const SizedBox(width: 6),
                               Text(
-                                '${formatTry(currentTariff.duesAmount)}/ay',
+                                '${formatTry(shownDues)}/ay',
                                 style: TextStyle(
                                   color: AppColors.successText(context),
                                   fontWeight: FontWeight.bold,
@@ -428,7 +476,9 @@ Future<String?> showAddResidentRegistrationPage(
                                       ? null
                                       : (val) {
                                           if (val != null)
-                                            setDlgState(() => selectedBlock = val);
+                                            setDlgState(
+                                              () => selectedBlock = val,
+                                            );
                                         },
                                 ),
                               ),
@@ -443,6 +493,7 @@ Future<String?> showAddResidentRegistrationPage(
                                   key: const Key('module_new_resident_unit'),
                                   controller: unitCtrl,
                                   enabled: initialUnit == null,
+                                  onChanged: (_) => setDlgState(() {}),
                                   keyboardType: TextInputType.number,
                                   decoration: const InputDecoration(
                                     labelText: 'Daire No *',
@@ -465,11 +516,12 @@ Future<String?> showAddResidentRegistrationPage(
                             'module_new_resident_house_type',
                             DropdownButtonFormField<String>(
                               key: const Key('module_new_resident_house_type'),
-                              value: selectedHouseType,
+                              value: shownHouseType,
                               isDense: true,
                               dropdownColor: AppColors.card(context),
                               decoration: const InputDecoration(
                                 labelText: 'Konut Tipi & Tarife',
+                                hintText: 'Konut tipi atanmamış',
                                 filled: true,
                                 border: OutlineInputBorder(),
                                 contentPadding: EdgeInsets.symmetric(
@@ -477,17 +529,29 @@ Future<String?> showAddResidentRegistrationPage(
                                   vertical: 8,
                                 ),
                               ),
-                              items: currentHouseTypes.map((ht) {
-                                return DropdownMenuItem<String>(
-                                  value: ht.typeName,
-                                  child: Text(
-                                    '${ht.typeName} (${formatTry(ht.duesAmount)}/ay)',
+                              items: [
+                                // The flat's type may no longer be defined.
+                                if (ownType != null &&
+                                    tariffFor(ownType) == null)
+                                  DropdownMenuItem<String>(
+                                    value: ownType,
+                                    child: Text(ownType),
                                   ),
-                                );
-                              }).toList(),
+                                for (final ht in currentHouseTypes)
+                                  DropdownMenuItem<String>(
+                                    value: ht.typeName,
+                                    child: Text(
+                                      '${ht.typeName} (${formatTry(ht.duesAmount)}/ay)',
+                                    ),
+                                  ),
+                              ],
                               onChanged: (val) {
-                                if (val != null)
-                                  setDlgState(() => selectedHouseType = val);
+                                if (val != null) {
+                                  setDlgState(() {
+                                    pickedHouseType = val;
+                                    pickedForUnitId = existingUnit?.unitId;
+                                  });
+                                }
                               },
                             ),
                           ),
@@ -508,14 +572,7 @@ Future<String?> showAddResidentRegistrationPage(
                                     controller,
                                   );
                                   if (!context.mounted) return;
-                                  setDlgState(() {
-                                    final updatedTypes =
-                                        controller.houseTypes;
-                                    if (updatedTypes.isNotEmpty) {
-                                      selectedHouseType =
-                                          updatedTypes.first.typeName;
-                                    }
-                                  });
+                                  setDlgState(() {});
                                 },
                                 icon: const Icon(Icons.add),
                                 label: const Text('Konut Tipleri & Tarifeler'),
@@ -974,7 +1031,9 @@ Future<String?> showAddResidentRegistrationPage(
                                 color: AppColors.surface(context),
                                 borderRadius: BorderRadius.circular(10),
                                 border: Border.all(
-                                  color: AppColors.accentCyan.withValues(alpha: 0.35),
+                                  color: AppColors.accentCyan.withValues(
+                                    alpha: 0.35,
+                                  ),
                                 ),
                               ),
                               child: Column(

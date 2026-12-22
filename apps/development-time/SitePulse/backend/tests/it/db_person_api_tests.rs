@@ -77,6 +77,11 @@ impl TestDb {
         client.query_one(sql, &[]).await.expect(sql).get(0)
     }
 
+    async fn exec_batch(&self, sql: &str) {
+        let client = self.owner.get().await.expect("connection");
+        client.batch_execute(sql).await.expect(sql);
+    }
+
     async fn exec(&self, sql: &str) {
         let client = self.owner.get().await.expect("connection");
         client.batch_execute(sql).await.expect(sql);
@@ -1336,4 +1341,128 @@ async fn concurrent_recovery_resend_and_redemption_do_not_deadlock() {
     assert_eq!(db.scalar_i64("SELECT count(*) FROM account_activations WHERE purpose = 'PASSWORD_RESET' AND used_at IS NULL").await, 1);
     drop(locker);
     db.drop_db().await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+// covers: SC-12-06-07, SC-12-06-08
+async fn assigning_a_resident_keeps_the_flats_house_type_and_dues() {
+    let t = TestDb::create("assign_keeps_type").await;
+    let a = t.site_id("begonya-sitesi").await;
+    t.exec(&format!(
+        "INSERT INTO house_types (site_id, type_name, dues_amount)
+         VALUES ({a}, '2+1', 1250.75), ({a}, '3+1', 1500.50)
+         ON CONFLICT (site_id, type_name) DO UPDATE SET dues_amount = EXCLUDED.dues_amount"
+    ))
+    .await;
+    let app = build_router(t.state().await);
+    let token = manager_token(&app, a).await;
+    let url = format!("/api/v1/site-admin/home-owners?site_id={a}");
+    // Distinct names, so no card is refused as a possible duplicate.
+    let names = [
+        "Aylin Demir",
+        "Burak Yildiz",
+        "Ceyda Ozturk",
+        "Deniz Kaplan",
+        "Emre Sahin",
+    ];
+    let assign = |n: u32, extra: serde_json::Value| {
+        let mut body = serde_json::json!({
+            "block": "Z", "unit_no": 950, "floor": 3, "is_resident": true,
+            "owner": {"kind": "new", "card": {
+                "full_name": names[n as usize - 1],
+                "phone": format!("0532770000{n}"),
+                "email": format!("owner{n}@assign.test")}}
+        });
+        if let (Some(body), Some(extra)) = (body.as_object_mut(), extra.as_object()) {
+            body.extend(extra.clone());
+        }
+        body
+    };
+    let flat = "FROM units u JOIN blocks b ON b.id = u.block_id
+                WHERE u.unit_number = 950 AND b.block_name LIKE 'Z%'";
+    let state = format!(
+        "SELECT concat_ws('|', u.house_type,
+                (SELECT type_name FROM house_types WHERE id = u.house_type_id),
+                COALESCE(u.monthly_tariff_override::text, 'none')) {flat}"
+    );
+
+    // A new 3+1 flat: the type text and its reference are written together.
+    let (status, unit) = call(
+        &app,
+        "POST",
+        &url,
+        &token,
+        Some(assign(1, serde_json::json!({"house_type": "3+1"}))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{unit}");
+    assert_eq!(t.scalar_text(&state).await, "3+1|3+1|none");
+
+    // Each later assignment starts from the flat standing vacant again.
+    let vacate = "UPDATE unit_ownerships SET is_active = FALSE, end_date = CURRENT_DATE
+                      WHERE unit_id IN (SELECT id FROM units WHERE unit_number = 950);
+                  UPDATE unit_occupancies SET is_active = FALSE, end_date = CURRENT_DATE
+                      WHERE unit_id IN (SELECT id FROM units WHERE unit_number = 950);
+                  UPDATE units SET owner_person_id = NULL, tenant_person_id = NULL,
+                      occupancy_status = 'VACANT' WHERE unit_number = 950";
+
+    t.exec_batch(vacate).await;
+    // Neither type nor dues sent: the existing flat keeps both.
+    let (status, kept) = call(
+        &app,
+        "POST",
+        &url,
+        &token,
+        Some(assign(2, serde_json::json!({}))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{kept}");
+    assert_eq!(t.scalar_text(&state).await, "3+1|3+1|none");
+    assert_eq!(kept["house_type"], "3+1");
+    assert_eq!(kept["monthly_dues"], "1500.50");
+
+    t.exec_batch(vacate).await;
+    // The flat's current tariff sent without a type is not frozen as an override.
+    let (status, same) = call(
+        &app,
+        "POST",
+        &url,
+        &token,
+        Some(assign(3, serde_json::json!({"monthly_dues": "1500.50"}))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{same}");
+    assert_eq!(t.scalar_text(&state).await, "3+1|3+1|none");
+
+    t.exec_batch(vacate).await;
+    // A flat's own override survives an assignment that says nothing about dues.
+    t.exec("UPDATE units SET monthly_tariff_override = 1999.99 WHERE unit_number = 950")
+        .await;
+    let (status, overridden) = call(
+        &app,
+        "POST",
+        &url,
+        &token,
+        Some(assign(4, serde_json::json!({}))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{overridden}");
+    assert_eq!(t.scalar_text(&state).await, "3+1|3+1|1999.99");
+    assert_eq!(overridden["monthly_dues"], "1999.99");
+
+    t.exec_batch(vacate).await;
+    // An explicit change moves the text and the reference together.
+    let (status, changed) = call(
+        &app,
+        "POST",
+        &url,
+        &token,
+        Some(assign(5, serde_json::json!({"house_type": "2+1"}))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{changed}");
+    assert_eq!(t.scalar_text(&state).await, "2+1|2+1|1999.99");
+
+    t.drop_db().await;
 }
