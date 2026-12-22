@@ -301,7 +301,9 @@ async fn when_a_budget_is_in_force_then_dues_are_accrued_from_unit_shares_with_t
 ) {
     let state = site_with_two_units().await;
     let service = OperatingBudgetService::new(state.clone());
-    let year = today().year();
+    let due = today() + Days::new(10);
+    // Accrual selects the budget by the due date, which may fall in the next year.
+    let year = due.year();
     let budget = service
         .create_draft(
             SITE,
@@ -321,7 +323,6 @@ async fn when_a_budget_is_in_force_then_dues_are_accrued_from_unit_shares_with_t
         .await
         .unwrap();
 
-    let due = today() + Days::new(10);
     let resp = accrue(&state, "Test Dönemi", "0", due).await.unwrap();
     assert_eq!(resp.newly_accrued_units_count, 2);
     assert_eq!(resp.total_amount_accrued, d("3200.00"));
