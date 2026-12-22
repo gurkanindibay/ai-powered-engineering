@@ -64,9 +64,10 @@ class PermissionScope {
 
   const PermissionScope({required this.code, this.isGranted = true});
 
-  /// The server sends only the codes the user holds.
+  /// The server sends only the codes the user holds. An entry that is not a
+  /// string grants nothing, so it is skipped instead of failing the sign-in.
   static List<PermissionScope> granted(Iterable<Object?> codes) => [
-    for (final code in codes) PermissionScope(code: code as String),
+    for (final code in codes.whereType<String>()) PermissionScope(code: code),
   ];
 }
 
