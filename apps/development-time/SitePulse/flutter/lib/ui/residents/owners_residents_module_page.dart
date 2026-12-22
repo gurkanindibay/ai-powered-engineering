@@ -1,65 +1,49 @@
-import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
-
-import 'responsible_contact_selection.dart';
-import '../../testing/test_id.dart';
-
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:sitepulse/repository_registry.dart';
+import 'package:sitepulse/ui/design_system/sp_feedback.dart';
+import 'package:sitepulse/ui/design_system/sp_filter_chip.dart';
+import 'package:sitepulse_data/logging/app_logger.dart';
+import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_semantics.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_skeleton.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/household_relationship.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
+import 'package:sitepulse_domain/domain/models/person_ref.dart';
+import 'package:sitepulse_domain/domain/models/unit_state.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_phase2_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
+import 'package:sitepulse_domain/domain/validation/person_validators.dart';
 
 import '../../l10n/app_strings.dart';
-
-import 'package:sitepulse_domain/domain/models/dues_models.dart';
-import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
-import 'package:sitepulse_domain/domain/repositories/payments_phase2_repository.dart';
-import 'package:sitepulse/repository_registry.dart';
-import 'package:sitepulse_domain/domain/models/unit_state.dart';
-import 'package:sitepulse_domain/domain/models/person_ref.dart';
-
+import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
-import '../components/step_up_prompt.dart';
-import 'block_units_create_page.dart';
-
-import 'package:sitepulse_domain/domain/models/household_relationship.dart';
-
-import 'household_relationship_items.dart';
-
-import 'package:sitepulse_domain/domain/validation/person_validators.dart';
-import 'package:sitepulse_data/logging/app_logger.dart';
-
 import '../components/house_types_modal.dart';
-import '../dashboard/dashboard_controller.dart';
-
-import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
-
-import '../design_system/sp_error_state.dart';
-
-import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
-import 'package:sitepulse_design_system/ui/design_system/sp_skeleton.dart';
-
-import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
-import 'package:sitepulse/ui/design_system/sp_feedback.dart';
-
 import '../components/sp_dialog_pages.dart';
 import '../components/sp_effective_date_field.dart';
+import '../components/step_up_prompt.dart';
+import '../dashboard/dashboard_controller.dart';
+import '../design_system/sp_error_state.dart';
 import '../payments/resident_statement_page.dart';
-import 'resident_directory.dart';
-import 'sp_directory_scaffold.dart';
-import 'unit_directory_row.dart';
+import 'advance_exit_settlement_fields.dart';
+import 'block_units_create_page.dart';
+import 'household_relationship_items.dart';
 import 'people_directory_page.dart';
 import 'person_profile_page.dart';
-import 'sp_person_field.dart';
-
-import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
-import 'package:sitepulse/ui/design_system/sp_filter_chip.dart';
-import 'package:sitepulse_design_system/ui/design_system/sp_semantics.dart';
-import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
-import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
-
-import 'advance_exit_settlement_fields.dart';
+import 'resident_directory.dart';
+import 'responsible_contact_selection.dart';
 import 'sale_clearance_panel.dart';
-
-import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
-import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
+import 'sp_directory_scaffold.dart';
+import 'sp_person_field.dart';
+import 'unit_directory_row.dart';
 
 part 'owners_residents_unit_card.dart';
 part 'owners_residents_unit_workspace.dart';
