@@ -11,16 +11,23 @@ ComplexCollectionSummary summarizeFlats(List<FlatPaymentStatus> list) {
   var collected = Decimal.zero;
   var remaining = Decimal.zero;
   var advance = Decimal.zero;
+  var olderDebtTotal = Decimal.zero;
   var paid = 0;
   var overdue = 0;
+  var totalDebtUnits = 0;
   for (final flat in list) {
     billed += flat.billedAmount;
     collected += flat.collectedAmount;
     advance += flat.advanceBalance;
+    olderDebtTotal += flat.olderDebt;
+    final owesThisPeriod = !flat.isPaid && flat.billedAmount > Decimal.zero;
     if (flat.isPaid && flat.billedAmount > Decimal.zero) paid++;
-    if (!flat.isPaid && flat.billedAmount > Decimal.zero) {
+    if (owesThisPeriod) {
       overdue++;
       remaining += flat.amountDue;
+    }
+    if (owesThisPeriod || flat.hasOlderDebt) {
+      totalDebtUnits++;
     }
   }
   return ComplexCollectionSummary(
@@ -28,8 +35,10 @@ ComplexCollectionSummary summarizeFlats(List<FlatPaymentStatus> list) {
     totalCollected: collected,
     totalOverdueWithInterest: remaining,
     totalAdvanceBalance: advance,
+    olderDebtTotal: olderDebtTotal,
     paidUnitsCount: paid,
     overdueUnitsCount: overdue,
+    totalDebtUnitsCount: totalDebtUnits,
     totalUnitsCount: list.length,
   );
 }

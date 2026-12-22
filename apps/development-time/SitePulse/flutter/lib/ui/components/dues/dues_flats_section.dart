@@ -56,7 +56,9 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
   Widget build(BuildContext context) {
     final flats = [...widget.flats]
       ..sort((a, b) {
-        final paidOrder = (a.isPaid ? 1 : 0).compareTo(b.isPaid ? 1 : 0);
+        final aOwes = !a.isPaid || a.hasOlderDebt;
+        final bOwes = !b.isPaid || b.hasOlderDebt;
+        final paidOrder = (aOwes ? 0 : 1).compareTo(bOwes ? 0 : 1);
         if (paidOrder != 0) return paidOrder;
         final overdueOrder = b.daysOverdue.compareTo(a.daysOverdue);
         if (overdueOrder != 0) return overdueOrder;

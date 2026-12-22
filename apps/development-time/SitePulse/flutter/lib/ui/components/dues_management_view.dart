@@ -616,6 +616,55 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                   ),
                 ],
               ),
+              if (summary.hasOlderDebt) ...[
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: SpTone.danger.tint(context),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: SpTone.danger
+                          .accent(context)
+                          .withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: Wrap(
+                    spacing: AppSpacing.xl,
+                    runSpacing: AppSpacing.sm,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      testId(
+                        'dues_total_open_receivable',
+                        SpMetricValue(
+                          label: 'Toplam Açık Alacak (Tüm Dönemler)',
+                          value: formatTry(summary.totalOpenReceivable),
+                          tone: SpTone.danger,
+                        ),
+                      ),
+                      testId(
+                        'dues_total_debt_units',
+                        SpMetricValue(
+                          label: 'Borçlu Daire',
+                          value: '${summary.totalDebtUnitsCount} Daire',
+                          tone: SpTone.danger,
+                        ),
+                      ),
+                      Text(
+                        'Önceki dönemlerden ${formatTry(summary.olderDebtTotal)} devreden borç dahil',
+                        style: TextStyle(
+                          color: AppColors.textSecondary(context),
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ],
           ),
         ),
