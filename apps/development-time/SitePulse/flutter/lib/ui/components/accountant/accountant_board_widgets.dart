@@ -68,6 +68,7 @@ class AccountantBoardSummary extends StatelessWidget {
         child: Wrap(
           spacing: AppSpacing.xl,
           runSpacing: AppSpacing.md,
+          crossAxisAlignment: WrapCrossAlignment.end,
           children: [
             figure(
               'outstanding',
@@ -87,6 +88,7 @@ class AccountantBoardSummary extends StatelessWidget {
               '$blocked',
               blocked > 0 ? SpTone.danger : SpTone.neutral,
             ),
+            Text('Tüm siteler', style: Theme.of(context).textTheme.bodySmall),
           ],
         ),
       ),
