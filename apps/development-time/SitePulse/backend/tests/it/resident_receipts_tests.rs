@@ -549,6 +549,12 @@ async fn when_an_owner_is_jointly_liable_then_the_tenant_charge_stays_out_of_the
     let (dues, _, total, _) = debt_view(&view);
     assert_eq!(dues, ["own-1448"]);
     assert_eq!(total, d("1000.00"));
+    assert_eq!(view["jointly_liable_total"], "1000.00");
+    let tenant = dashboard(&state, TENANT, Role::HomeResident).await;
+    assert_eq!(
+        d(tenant["jointly_liable_total"].as_str().unwrap()),
+        Decimal::ZERO
+    );
 }
 
 // covers: SC-13-10-10

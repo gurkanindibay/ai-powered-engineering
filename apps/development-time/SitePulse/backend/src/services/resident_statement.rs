@@ -288,8 +288,14 @@ impl DebtScope {
         viewer?;
         Some(Self {
             viewer_person_id,
-            sections: build_statement_for_person(inner, unit, viewer, viewer_person_id, today)
-                .debtors,
+            sections: debtor_sections(
+                inner,
+                unit,
+                viewer,
+                viewer_person_id,
+                crate::authorization::StatementAccess::Current,
+                today,
+            ),
         })
     }
 
@@ -304,6 +310,12 @@ impl DebtScope {
                         None => !section.is_former,
                     }
             })
+    }
+
+    /// Open tenant charges the viewer is jointly liable for (KMK 22); never
+    /// part of their own debt total.
+    pub fn jointly_liable_total(&self) -> Decimal {
+        self.sections.iter().map(|s| s.jointly_liable_total).sum()
     }
 
     pub fn advance(&self) -> Decimal {
@@ -410,22 +422,16 @@ pub fn build_statement_for_person(
     )
 }
 
-/// Builds the statement under the guard's access decision.
-///
-/// [`crate::authorization::StatementAccess::Current`] covers a current owner,
-/// tenant or household member, so a caller with no attributed section may fall
-/// back to the current holder's section of their household role. A
-/// [`crate::authorization::StatementAccess::Historical`] grant is limited to the
-/// caller's own sections: if the charge the grant was based on no longer
-/// produces an open item, the statement is empty rather than somebody else's.
-pub fn build_statement_for_access(
+/// The debtor sections of a statement, without its receipts and corrections,
+/// for readers that only need to know who owes what.
+fn debtor_sections(
     inner: &AppStateInner,
     unit: &IndependentUnit,
     viewer: Option<&str>,
     viewer_person_id: Option<i64>,
     access: crate::authorization::StatementAccess,
     today: NaiveDate,
-) -> ResidentStatement {
+) -> Vec<StatementDebtor> {
     let calc = crate::services::DuesCalculationService::new();
     let name_of = |uid: &Option<String>| {
         uid.as_ref()
@@ -708,6 +714,27 @@ pub fn build_statement_for_access(
             _ => debtors.clear(),
         }
     }
+
+    debtors
+}
+
+/// Builds the statement under the guard's access decision.
+///
+/// [`crate::authorization::StatementAccess::Current`] covers a current owner,
+/// tenant or household member, so a caller with no attributed section may fall
+/// back to the current holder's section of their household role. A
+/// [`crate::authorization::StatementAccess::Historical`] grant is limited to the
+/// caller's own sections: if the charge the grant was based on no longer
+/// produces an open item, the statement is empty rather than somebody else's.
+pub fn build_statement_for_access(
+    inner: &AppStateInner,
+    unit: &IndependentUnit,
+    viewer: Option<&str>,
+    viewer_person_id: Option<i64>,
+    access: crate::authorization::StatementAccess,
+    today: NaiveDate,
+) -> ResidentStatement {
+    let debtors = debtor_sections(inner, unit, viewer, viewer_person_id, access, today);
 
     let mut receipts: Vec<StatementReceipt> =
         visible_receipts(inner, unit, viewer, viewer_person_id)

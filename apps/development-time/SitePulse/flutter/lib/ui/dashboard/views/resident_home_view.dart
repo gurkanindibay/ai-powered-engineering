@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
@@ -12,6 +13,7 @@ import '../../features/capital_projects/views/resident_capital_project_pages.dar
 import '../../components/unit_matching_criteria_card.dart';
 import '../../design_system/sp_feedback.dart';
 
+import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
@@ -210,6 +212,8 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
     String unitId,
     String subtitle,
   ) {
+    final jointlyLiable =
+        widget.controller.activeUnit.jointlyLiableTotal ?? Decimal.zero;
     return testId(
       'resident_statement_entry',
       MergeSemantics(
@@ -259,6 +263,18 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
                             fontSize: SpFontSize.caption,
                           ),
                         ),
+                        if (jointlyLiable > Decimal.zero) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            'Kiracı borcundan müteselsil sorumluluk (KMK 22): '
+                            '${formatTry(jointlyLiable)}',
+                            style: TextStyle(
+                              color: AppColors.textPrimary(context),
+                              fontSize: SpFontSize.caption,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
