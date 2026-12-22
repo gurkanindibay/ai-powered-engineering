@@ -383,3 +383,44 @@ async fn when_a_jointly_liable_charge_is_paid_unnamed_then_the_joint_owner_canno
     assert_eq!(receipt_numbers(&tenant_rows), vec![number]);
     assert!(paid_rows(&state, OWNER, Role::HomeOwner).await.is_empty());
 }
+
+/// Books an advance offset of ₺100 against `due_id` in the in-memory read model.
+async fn offset_advance_against(state: &AppState, due_id: &str) {
+    let mut inner = state.inner.write().await;
+    let mut due = inner.dues.iter().find(|d| d.id == due_id).unwrap().clone();
+    due.status = DebtStatus::Paid;
+    ledger_application::record_offset_match(&mut inner, "site-1", UNIT, &due, d("100.00"));
+}
+
+// covers: SC-09-04-13
+#[tokio::test]
+async fn when_an_advance_settles_a_jointly_liable_charge_then_the_joint_owner_sees_no_row() {
+    let state = let_unit().await;
+    state.inner.write().await.joint_liability_owners.insert(
+        "ten-1448".to_string(),
+        vec![JointLiabilityOwner {
+            person_id: OWNER_PERSON,
+            tenant_person_id: Some(TENANT_PERSON),
+            start_date: crate::support::site_today(),
+            end_date: None,
+        }],
+    );
+    offset_advance_against(&state, "ten-1448").await;
+
+    assert_eq!(paid_rows(&state, TENANT, Role::HomeResident).await.len(), 1);
+    assert!(paid_rows(&state, OWNER, Role::HomeOwner).await.is_empty());
+}
+
+// covers: SC-09-04-11
+#[tokio::test]
+async fn when_an_offset_is_newer_than_a_receipt_then_it_is_listed_first() {
+    let state = let_unit().await;
+    let number = pay_at_the_desk(&state, DebtorType::Tenant, PaymentChannel::ManualCash).await;
+    for receipt in &mut state.inner.write().await.payment_receipts {
+        receipt.issued_at = chrono::DateTime::UNIX_EPOCH;
+    }
+    offset_advance_against(&state, "ten-1448").await;
+
+    let rows = paid_rows(&state, TENANT, Role::HomeResident).await;
+    assert_eq!(receipt_numbers(&rows), vec!["-".to_string(), number]);
+}

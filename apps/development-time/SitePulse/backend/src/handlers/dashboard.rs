@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::services::dues_periods::{older_debt_by_unit, period_sort_key};
+use crate::services::ledger_application::is_advance_offset;
 use crate::services::resident_statement;
 
 fn site_ids_match(left: &str, right: &str) -> bool {
@@ -158,16 +159,9 @@ pub(crate) fn format_resident_transaction_display(m: &ReconciliationMatch) -> (S
     }
 }
 
-/// An advance offset collects no money and therefore has no receipt; see
-/// `ledger_application::record_offset_match` for the ids.
-fn is_advance_offset(m: &ReconciliationMatch) -> bool {
-    let id = m.transaction.transaction_id.as_str();
-    id.starts_with("TXN-ADV-OFFSET-") || id.starts_with("TXN-ADV-PARTIAL-")
-}
-
 /// The paid rows of a unit, newest first: one per collection receipt that has
-/// not been reversed, whatever channel collected it, followed by the advance
-/// offsets (no receipt number).
+/// not been reversed, whatever channel collected it, and one per advance offset
+/// (no receipt number).
 fn paid_transactions(
     inner: &crate::state::AppStateInner,
     unit: &IndependentUnit,
@@ -195,7 +189,7 @@ fn paid_transactions(
             .collect();
     receipts.sort_by_key(|r| std::cmp::Reverse((r.issued_at, r.sequence_number)));
 
-    let mut rows: Vec<AccountTransactionDto> = receipts
+    let mut rows: Vec<(chrono::NaiveDate, AccountTransactionDto)> = receipts
         .into_iter()
         .map(|receipt| {
             // The bank match behind this receipt, when there is one, words the row.
@@ -219,7 +213,7 @@ fn paid_transactions(
                     receipt.issued_at,
                 )
             });
-            AccountTransactionDto {
+            let row = AccountTransactionDto {
                 id: matched
                     .map(|m| m.transaction.transaction_id.clone())
                     .unwrap_or_else(|| receipt.receipt_number.clone()),
@@ -229,7 +223,8 @@ fn paid_transactions(
                 date: date.format("%d.%m.%Y").to_string(),
                 is_credit: true,
                 receipt_number: Some(receipt.receipt_number.clone()),
-            }
+            };
+            (date, row)
         })
         .collect();
 
@@ -250,7 +245,7 @@ fn paid_transactions(
             })
             .map(|m| {
                 let (title, subtitle) = format_resident_transaction_display(m);
-                AccountTransactionDto {
+                let row = AccountTransactionDto {
                     id: m.transaction.transaction_id.clone(),
                     title,
                     subtitle,
@@ -258,10 +253,13 @@ fn paid_transactions(
                     date: m.transaction.date.format("%d.%m.%Y").to_string(),
                     is_credit: true,
                     receipt_number: None,
-                }
+                };
+                (m.transaction.date, row)
             }),
     );
-    rows
+    // Stable, so rows of one day keep the order above.
+    rows.sort_by_key(|(date, _)| std::cmp::Reverse(*date));
+    rows.into_iter().map(|(_, row)| row).collect()
 }
 
 /// Title and subtitle of a receipt that no bank statement line stands behind.

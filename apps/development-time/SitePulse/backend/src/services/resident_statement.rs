@@ -257,7 +257,7 @@ pub fn may_view_liability(
     viewer_person_id: Option<i64>,
 ) -> bool {
     let Some(role) = viewer else { return true };
-    let persons = due_liable_persons(inner, due_id);
+    let persons = due_debtors(inner, due_id);
     if persons.is_empty() {
         return inner
             .dues
