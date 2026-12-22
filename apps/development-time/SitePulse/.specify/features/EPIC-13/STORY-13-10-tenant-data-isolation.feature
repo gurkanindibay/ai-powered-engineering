@@ -109,3 +109,19 @@ Feature: Tenant data isolation across sites and resident accounts
     Then missing forced tenant row security or a superuser or BYPASSRLS runtime role is reported as not ready
     And production refuses to serve with that database configuration
     And the readiness response exposes only the coarse tenant RLS readiness status
+
+  @SC-13-10-10 @layer:backend @core @role_resident @linked
+  Scenario: The resident dashboard shows each debtor only their own figures
+    Given a let unit where the owner and the tenant each have their own liability and advance
+    When the owner and the tenant each open the resident dashboard
+    Then each sees only their own dues, debit rows, total debt, overdue state and advance
+    And the tenant sees no capital balance of the owner
+    And a household member sees the figures of the current holder of their role
+    And site staff see the whole unit
+
+  @SC-13-10-11 @layer:backend @core @role_resident @linked
+  Scenario: A jointly liable tenant charge is not part of the owner's dashboard totals
+    Given the owner of a let unit is jointly liable for a tenant charge under KMK Art. 22
+    When the owner opens the resident dashboard
+    Then the total debt and dues contain only the owner's own liabilities
+    And the jointly liable charge stays listed separately on the owner's statement
