@@ -1590,7 +1590,7 @@ async fn when_getting_resident_dashboard_then_returns_real_time_calculated_dues(
             status: DebtStatus::Pending,
             paid_principal: Decimal::ZERO,
             paid_penalty: Decimal::ZERO,
-            debtor_type: DebtorType::Tenant,
+            debtor_type: DebtorType::Owner,
             expense_type: ExpenseType::OperationalDues,
             penalty_accrued_through: None,
             grace_days: 0,
@@ -1933,7 +1933,8 @@ async fn when_excess_or_multiple_payments_delivered_then_credited_as_advance_pay
     let res = sitepulse_backend::handlers::get_resident_dashboard(
         axum::extract::Path("d-14".to_string()),
         axum::extract::State(state),
-        resident_dashboard_authz(Role::HomeOwner),
+        // The sender is the unit's tenant, whose receipts the owner may not read.
+        resident_dashboard_authz(Role::SiteManager),
     )
     .await;
 
