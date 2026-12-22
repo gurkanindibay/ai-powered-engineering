@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
-
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/household_relationship.dart';
@@ -10,10 +11,6 @@ import '../../../testing/test_id.dart';
 import '../../components/sp_dialog_pages.dart';
 import '../../design_system/sp_feedback.dart';
 import '../../residents/resident_household_member_page.dart';
-
-import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
-import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
-
 import '../dashboard_controller.dart';
 
 /// Household members of the active unit, with add, invite and remove actions.
