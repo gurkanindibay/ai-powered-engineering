@@ -1,4 +1,3 @@
-import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:flutter/material.dart';
 
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
@@ -9,6 +8,7 @@ import 'resident_receipt_detail_page.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/sp_semantics.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 
 import '../dashboard_controller.dart';
 

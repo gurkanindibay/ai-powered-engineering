@@ -6,6 +6,7 @@ class DuesLiability {
   final String period;
   final Decimal principalAmount;
   final Decimal delayPenalty;
+
   /// Delay fee already collected on this month; shown for paid months.
   final Decimal? paidPenalty;
   final Decimal totalAmount;
@@ -128,9 +129,8 @@ class ApartmentUnit {
 
   Decimal get advanceBalance => advancePayment ?? Decimal.zero;
   bool get hasAdvancePayment => (advancePayment ?? Decimal.zero) > Decimal.zero;
-  String get displayLabel => block.isNotEmpty && unitNo > 0
-      ? unitLabel(block, unitNo)
-      : '';
+  String get displayLabel =>
+      block.isNotEmpty && unitNo > 0 ? unitLabel(block, unitNo) : '';
   String get unitNumber => unitNo > 0 ? unitNo.toString() : '';
 
   ApartmentUnit copyWith({
@@ -327,8 +327,7 @@ class FlatPaymentStatus {
     return '$letter$unitNo';
   }
 
-  String get flatDesc =>
-      block.contains('Blok') ? '$block D:$unitNo' : '$block Blok D:$unitNo';
+  String get flatDesc => unitLabel(block, unitNo);
 
   FlatPaymentStatus copyWith({
     String? id,

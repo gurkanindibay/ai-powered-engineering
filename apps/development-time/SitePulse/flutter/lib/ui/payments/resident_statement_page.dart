@@ -296,16 +296,17 @@ class _DebtorCard extends StatelessWidget {
       child: SizedBox(
         width: double.infinity,
         child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        runAlignment: WrapAlignment.spaceBetween,
-        spacing: AppSpacing.sm,
-        runSpacing: AppSpacing.xs,
-        children: [
-          Text(label, style: TextStyle(color: AppColors.textSecondary(context), fontSize: SpFontSize.body)),
-          Text(formatTry(amount),
-              style: TextStyle(color: AppColors.textPrimary(context), fontSize: SpFontSize.body, fontWeight: bold ? FontWeight.w700 : FontWeight.w500)),
-        ],
-      )),
+          alignment: WrapAlignment.spaceBetween,
+          runAlignment: WrapAlignment.spaceBetween,
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.xs,
+          children: [
+            Text(label, style: TextStyle(color: AppColors.textSecondary(context), fontSize: SpFontSize.body)),
+            Text(formatTry(amount),
+                style: TextStyle(color: AppColors.textPrimary(context), fontSize: SpFontSize.body, fontWeight: bold ? FontWeight.w700 : FontWeight.w500)),
+          ],
+        ),
+      ),
     );
     return id == null ? row : testId(id, row, label: '$label ${formatTry(amount)}');
   }

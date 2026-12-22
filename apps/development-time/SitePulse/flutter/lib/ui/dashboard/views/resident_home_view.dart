@@ -1,4 +1,3 @@
-import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -21,6 +20,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
 import '../../payments/resident_statement_page.dart';
 
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 
 import '../dashboard_controller.dart';
 import '../dialogs/community_dialogs.dart';
@@ -98,7 +98,7 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
       HeroBalanceCard(
         dues: dues,
         siteName: unit.siteName,
-        unitName: '${unitLabel(unit.block, unit.unitNo)}',
+        unitName: unitLabel(unit.block, unit.unitNo),
         isOffline: controller.isOffline,
         advancePayment: unit.advancePayment,
         virtualIban: unit.virtualIban,
