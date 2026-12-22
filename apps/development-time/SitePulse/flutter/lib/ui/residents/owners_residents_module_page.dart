@@ -1,4 +1,3 @@
-import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 import 'responsible_contact_selection.dart';
 import '../../testing/test_id.dart';
@@ -44,6 +43,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'advance_exit_settlement_fields.dart';
 import 'sale_clearance_panel.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 
 part 'owners_residents_unit_card.dart';
 part 'owners_residents_unit_workspace.dart';

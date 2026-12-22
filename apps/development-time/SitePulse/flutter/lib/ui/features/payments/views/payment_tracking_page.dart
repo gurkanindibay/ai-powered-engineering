@@ -1,4 +1,3 @@
-import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import '../../../../testing/test_id.dart';
 
 import 'package:flutter/material.dart';
@@ -40,6 +39,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_semantics.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 
 import '../widgets/manual_payment_preview_panel.dart';
 

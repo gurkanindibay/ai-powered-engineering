@@ -1,4 +1,3 @@
-import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
@@ -12,6 +11,7 @@ import '../../components/payment_checkout_dialog.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import '../../design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import '../dashboard_controller.dart';
 import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
 
@@ -27,7 +27,7 @@ void showPaymentDialog(
       dues: dues,
       siteName: controller.activeUnit.siteName,
       unitDesc:
-          '${unitLabel(controller.activeUnit.block, controller.activeUnit.unitNo)}',
+          unitLabel(controller.activeUnit.block, controller.activeUnit.unitNo),
       virtualIban:
           controller.userRole == UserRole.siteManager &&
               controller.siteAdminPath == SiteAdminActivePath.myFlatOwner

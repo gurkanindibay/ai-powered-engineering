@@ -74,11 +74,8 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
     final parsed = input.hasSubKurusDigits
         ? Decimal.zero
         : input.amount ?? Decimal.zero;
-    if (parsed != _enteredAmount) {
-      setState(() {
-        _enteredAmount = parsed;
-      });
-    }
+    // Rebuild on every edit: the field's error and clear button follow the text.
+    setState(() => _enteredAmount = parsed);
   }
 
   @override
@@ -161,7 +158,7 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
                                     ),
                                   ),
                                 ],
-  ),
+                              ),
                             ),
                             const SizedBox(width: 6),
                             Flexible(child: Text(
@@ -262,29 +259,30 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
           SizedBox(
             width: double.infinity,
             child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            runAlignment: WrapAlignment.spaceBetween,
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.xs,
-            children: [
-              Text(
-                'Ödemek İstediğiniz Tutar',
-                style: TextStyle(
-                  color: AppColors.textPrimary(context),
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              if (debt > Decimal.zero)
+              alignment: WrapAlignment.spaceBetween,
+              runAlignment: WrapAlignment.spaceBetween,
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
+              children: [
                 Text(
-                  'Mevcut Borç: ${formatTry(debt)}',
+                  'Ödemek İstediğiniz Tutar',
                   style: TextStyle(
-                    color: AppColors.textSecondary(context),
+                    color: AppColors.textPrimary(context),
                     fontSize: 12,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
-            ],
-          )),
+                if (debt > Decimal.zero)
+                  Text(
+                    'Mevcut Borç: ${formatTry(debt)}',
+                    style: TextStyle(
+                      color: AppColors.textSecondary(context),
+                      fontSize: 12,
+                    ),
+                  ),
+              ],
+            ),
+          ),
           const SizedBox(height: 10),
           TextFormField(
             textInputAction: TextInputAction.done,
@@ -300,6 +298,9 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
             ),
             decoration: InputDecoration(
               labelText: 'Tutar Giriniz (₺)',
+              errorText: MoneyInput.parse(_amountCtrl.text).hasSubKurusDigits
+                  ? MoneyInputMessages.scale
+                  : null,
               labelStyle: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
               prefixText: '₺ ',
               prefixStyle: TextStyle(

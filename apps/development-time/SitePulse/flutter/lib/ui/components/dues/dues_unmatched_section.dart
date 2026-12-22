@@ -1,4 +1,3 @@
-import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
@@ -12,6 +11,7 @@ import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import '../../design_system/sp_feedback.dart';
 
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 
 import '../manual_unit_assignment_page.dart';
 
@@ -247,9 +247,7 @@ class DuesUnmatchedSection extends StatelessWidget {
       );
 
       if (context.mounted) {
-        final flatDesc = selectedFlat.block.contains('Blok')
-            ? '${selectedFlat.block} D:${selectedFlat.unitNo}'
-            : '${unitLabel(selectedFlat.block, selectedFlat.unitNo)}';
+        final flatDesc = unitLabel(selectedFlat.block, selectedFlat.unitNo);
         final msgNote =
             (sendMsg && msgText != null && msgText.trim().isNotEmpty)
             ? ' Ev sahibine (${selectedFlat.residentLabel}) bilgilendirme mesajı iletildi.'

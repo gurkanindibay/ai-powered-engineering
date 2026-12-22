@@ -1,4 +1,3 @@
-import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:flutter/material.dart';
 
 import 'package:sitepulse_domain/domain/models/household_relationship.dart';
@@ -11,6 +10,7 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/validation/person_validators.dart';
 import 'household_relationship_items.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 
 /// Resident self-service: a home owner or resident adds a person who lives in their own unit.
 ///

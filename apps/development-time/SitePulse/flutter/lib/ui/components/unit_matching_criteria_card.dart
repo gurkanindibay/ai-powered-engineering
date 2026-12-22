@@ -1,4 +1,3 @@
-import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import '../../testing/test_id.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
@@ -12,6 +11,7 @@ import 'sp_dialog_pages.dart';
 import 'package:sitepulse/ui/design_system/sp_clipboard.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_semantics.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 /// Card component allowing homeowners to see their automated payment
 /// matching criteria (Virtual IBAN, registered sender IBANs, payer names, and description format)
 /// and modify them at will.

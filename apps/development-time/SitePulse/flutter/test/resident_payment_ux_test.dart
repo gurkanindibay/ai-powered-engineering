@@ -18,6 +18,7 @@ import 'package:sitepulse_data/data/services/resident_dashboard_cache.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+
 import 'test_fixtures.dart';
 
 Decimal d(String s) => Decimal.parse(s);
@@ -145,16 +146,22 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light(),
-        home: const ResidentStatementPage(unitId: '14', subtitle: 'A Blok D:14'),
+        home: const ResidentStatementPage(
+          unitId: '14',
+          subtitle: 'A Blok D:14',
+        ),
       ),
     );
     await tester.pumpAndSettle();
 
     final label = tester.getRect(find.text('Anapara'));
     // The amount of the same line, not the aging buckets above it.
-    final amounts = find.text('₺0,00').evaluate().map(
-      (e) => tester.getRect(find.byElementPredicate((other) => other == e)),
-    );
+    final amounts = find
+        .text('₺0,00')
+        .evaluate()
+        .map(
+          (e) => tester.getRect(find.byElementPredicate((other) => other == e)),
+        );
     final amount = amounts.firstWhere(
       (r) => (r.center.dy - label.center.dy).abs() < 2,
     );
@@ -164,6 +171,7 @@ void main() {
   test('a block named "A Blok" is not suffixed with "Blok" again', () {
     expect(unitLabel('A Blok', 1), 'A Blok D:1');
     expect(unitLabel('A', 1), 'A Blok D:1');
+    expect(unitLabel('Blok A', 1), 'Blok A D:1');
     expect(blockLabel(' B BLOK '), 'B BLOK');
   });
 
@@ -183,7 +191,14 @@ void main() {
     // A dot-grouped value without kuruş digits is still refused as sub-kuruş.
     await tester.enterText(field, '1522.505');
     await tester.pump();
-    expect(find.text('Lütfen geçerli bir ödeme tutarı giriniz.'), findsOneWidget);
+    expect(
+      find.text('Tutar en fazla 2 kuruş hanesi içerebilir'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Lütfen geçerli bir ödeme tutarı giriniz.'),
+      findsOneWidget,
+    );
   });
 
   // covers: SC-09-03-07

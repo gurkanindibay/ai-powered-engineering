@@ -104,7 +104,7 @@ extension _UnitWorkspace on _OwnersResidentsModulePageState {
               context: context,
               builder: (_) => ResidentStatementPage(
                 unitId: unit.unitId,
-                subtitle: '${unitLabel(unit.block, unit.unitNo)}',
+                subtitle: unitLabel(unit.block, unit.unitNo),
               ),
             ),
         delete: _openDeleteUnit,
