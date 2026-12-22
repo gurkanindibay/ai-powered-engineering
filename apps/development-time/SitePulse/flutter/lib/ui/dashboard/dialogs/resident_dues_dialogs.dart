@@ -4,15 +4,21 @@ import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+
 import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 import '../../components/app_fullscreen_page.dart';
 import '../../components/payment_checkout_dialog.dart';
+
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
+
 import '../../design_system/sp_feedback.dart';
+
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
+
 import '../dashboard_controller.dart';
+
 import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
 
 void showPaymentDialog(
@@ -26,8 +32,10 @@ void showPaymentDialog(
     builder: (ctx) => PaymentCheckoutDialog(
       dues: dues,
       siteName: controller.activeUnit.siteName,
-      unitDesc:
-          unitLabel(controller.activeUnit.block, controller.activeUnit.unitNo),
+      unitDesc: unitLabel(
+        controller.activeUnit.block,
+        controller.activeUnit.unitNo,
+      ),
       virtualIban:
           controller.userRole == UserRole.siteManager &&
               controller.siteAdminPath == SiteAdminActivePath.myFlatOwner
@@ -291,7 +299,10 @@ void showDuesDetailDialog(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  DuesPeriodLifecycle.monthTitle(d.period, d.periodStatus),
+                                  DuesPeriodLifecycle.monthTitle(
+                                    d.period,
+                                    d.periodStatus,
+                                  ),
                                   style: TextStyle(
                                     color: AppColors.textPrimary(context),
                                     fontSize: 13,
@@ -386,7 +397,8 @@ void showDuesDetailDialog(
       context: context,
       builder: (ctx) => AppFullscreenPage(
         title: 'Aidat Borç Detayı',
-        subtitle: '${DuesPeriodLifecycle.monthTitle(dues.period, dues.periodStatus)} • KMK 20 gecikme',
+        subtitle:
+            '${DuesPeriodLifecycle.monthTitle(dues.period, dues.periodStatus)} • KMK 20 gecikme',
         icon: Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(

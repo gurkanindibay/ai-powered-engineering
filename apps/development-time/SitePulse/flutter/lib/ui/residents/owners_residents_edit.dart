@@ -165,7 +165,9 @@ extension _OwnerEdits on _OwnersResidentsModulePageState {
                           color: AppColors.card(ctx),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: AppColors.accentPurple.withValues(alpha: 0.35),
+                            color: AppColors.accentPurple.withValues(
+                              alpha: 0.35,
+                            ),
                           ),
                         ),
                         child: Column(
@@ -387,7 +389,10 @@ extension _OwnerEdits on _OwnersResidentsModulePageState {
                       }
                       if (success && ctx.mounted) {
                         Navigator.pop(ctx);
-                        SpToast.success(this.context, 'Hane sakini başarıyla eklendi.');
+                        SpToast.success(
+                          this.context,
+                          'Hane sakini başarıyla eklendi.',
+                        );
                       }
                     },
                     child: const Text('Ekle'),
@@ -541,7 +546,10 @@ extension _OwnerEdits on _OwnersResidentsModulePageState {
                 );
                 if (success && ctx.mounted) {
                   Navigator.pop(ctx);
-                  SpToast.success(this.context, 'Hane sakini bilgileri güncellendi.');
+                  SpToast.success(
+                    this.context,
+                    'Hane sakini bilgileri güncellendi.',
+                  );
                 }
               },
               child: const Text(AppStrings.save),
