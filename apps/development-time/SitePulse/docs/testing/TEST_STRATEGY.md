@@ -4,7 +4,7 @@
 
 Budget-based dues accrual tests, including the API system check, keep the budget and due date in the same year across calendar year boundaries.
 
-Public invitation tests cover expired site link cleanup on issuance, the INVALID_INVITATION error code, inline field errors and duplicate co-resident email conflicts (HTTP 409).
+Public invitation tests cover expired site link cleanup on issuance, the INVALID_INVITATION error code, inline field errors and duplicate co-resident email conflicts (HTTP 409). Invitation URL checks cover the configured web base and Flutter hash routes for both invite types. The signed-out registration journey opens the generated site link directly.
 
 SC-04-07-02 checks that an invalid relationship leaves the invitation usable and that PostgreSQL stores the applicant’s selected household relationship.
 

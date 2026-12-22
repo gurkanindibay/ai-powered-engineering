@@ -455,7 +455,10 @@ async fn when_duplicate_email_for_home_owner_then_throws_exception() {
 
 #[tokio::test]
 async fn when_generating_invite_link_then_returns_valid_url_and_token() {
-    let state = AppState::new();
+    let state = AppState::new().with_settings(sitepulse_backend::state::AppSettings {
+        public_app_url: "https://app.example.test/sitepulse".to_string(),
+        ..Default::default()
+    });
     let service = RegistrationApprovalService::new(state);
 
     let res = service
@@ -463,9 +466,13 @@ async fn when_generating_invite_link_then_returns_valid_url_and_token() {
         .await
         .expect("site invite link generated");
     assert!(res.token.starts_with("SP-INV-"));
-    assert!(res
-        .join_url
-        .contains("https://sitepulse.app/join/begonya-sitesi?token="));
+    assert_eq!(
+        res.join_url,
+        format!(
+            "https://app.example.test/sitepulse/#/join/begonya-sitesi?token={}",
+            res.token
+        )
+    );
 }
 
 #[tokio::test]
@@ -617,7 +624,10 @@ async fn when_approving_pending_registration_then_provisions_user_and_returns_cr
 
 #[tokio::test]
 async fn when_generating_unit_invite_link_then_returns_unit_scoped_url_and_token() {
-    let state = AppState::new();
+    let state = AppState::new().with_settings(sitepulse_backend::state::AppSettings {
+        public_app_url: "https://app.example.test/sitepulse".to_string(),
+        ..Default::default()
+    });
     let service = HomeResidentInvitationService::new(state);
 
     let res = service
@@ -625,7 +635,13 @@ async fn when_generating_unit_invite_link_then_returns_unit_scoped_url_and_token
         .await
         .expect("invitation persisted");
     assert!(res.token.starts_with("SP-HANE-"));
-    assert!(res.invite_url.contains("units/d-14?token="));
+    assert_eq!(
+        res.invite_url,
+        format!(
+            "https://app.example.test/sitepulse/#/join/begonya-sitesi/units/d-14?token={}",
+            res.token
+        )
+    );
     assert_eq!(res.building, "A Blok");
     assert_eq!(res.unit_number, "14");
     assert!(res.security_notice.contains("A Blok D:14 yetkisi tanımlar"));

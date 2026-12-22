@@ -284,7 +284,8 @@ class E2EStack:
                 "SITEPULSE_NOTIFICATION_SENDER": "WEBHOOK",
                 "SITEPULSE_NOTIFICATION_WEBHOOK_URL": f"http://127.0.0.1:{E2E_SMS_PORT}/sms",
                 "SITEPULSE_NOTIFICATION_WEBHOOK_TOKEN": SMS_GATEWAY_TOKEN,
-                "SITEPULSE_PUBLIC_APP_URL": web_base(),
+                "SITEPULSE_PUBLIC_APP_URL": "",
+                "SITEPULSE_PUBLIC_BASE_URL": web_base(),
                 "SITEPULSE_ALLOW_MOCK_GOOGLE_TOKENS": "true",
             })
         self.web = WebServer()

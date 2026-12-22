@@ -8,6 +8,7 @@ from pages import ResidentHome, Shell
 from support.api import ApiError
 from support.flutter import by_id, text_of
 from support.money import api_amount
+from support.stack import web_base
 from support.journey import Account, push_route, wait_route
 
 
@@ -42,7 +43,7 @@ def test_home_owner_journey(journey, first_sign_in, sign_in_again, page, api, ac
         by_id(page, "resident_action_invite").click()
         by_id(page, "invite_link_text").wait_for(timeout=10_000)
         link = text_of(by_id(page, "invite_link_text"))
-        assert re.fullmatch(r"https://\S+/join/\S+/units/\S+\?token=\S+", link), link
+        assert re.fullmatch(rf"{re.escape(web_base())}/#/join/[^/?]+/units/[^/?]+\?token=SP-HANE-[A-Za-z0-9]+", link)
         page.keyboard.press("Escape")
 
     with j.step("site manager and SaaS pages stay closed to the owner"):
