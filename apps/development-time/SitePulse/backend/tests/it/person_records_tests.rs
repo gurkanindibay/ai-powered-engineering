@@ -318,6 +318,45 @@ async fn a_flat_number_missing_from_an_existing_block_is_warned_before_commit() 
     assert!(dry.rows[1].warnings.is_empty(), "{:?}", dry.rows[1]);
 }
 
+/// Registers flat B 1 by hand, on a floor other than the one it already has.
+async fn register_existing_flat_by_hand(state: &AppState) -> HomeOwnerResponse {
+    let request = serde_json::from_value(serde_json::json!({
+        "block": "B",
+        "unit_no": 1,
+        "floor": 2,
+        "owner_full_name": "Deniz Arslan",
+        "email": "deniz.manual@example.com",
+        "phone": "0532 700 20 01",
+        "is_resident": true,
+    }))
+    .unwrap();
+    SiteAdminService::new(state.clone())
+        .register_home_owner(SITE, request)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_manual_registration_keeps_the_floor_of_an_existing_flat() {
+    let state = bulk_site().await;
+    let response = register_existing_flat_by_hand(&state).await;
+    assert_eq!(response.floor, 5);
+    let inner = state.inner.read().await;
+    let stored = inner.units.iter().find(|u| u.id == response.unit_id);
+    assert_eq!(stored.map(|u| u.floor), Some(5));
+}
+
+#[tokio::test]
+async fn a_manual_registration_reports_the_stored_land_share_without_a_warning() {
+    let state = bulk_site().await;
+    let response = register_existing_flat_by_hand(&state).await;
+    assert_eq!(response.land_share, "7/24");
+    assert!(!response
+        .warnings
+        .iter()
+        .any(|warning| warning == "LAND_SHARE_DEFAULTED"));
+}
+
 #[tokio::test]
 async fn duplicates_are_found_by_phone_email_and_name() {
     let state = AppState::new_with_test_fixtures();

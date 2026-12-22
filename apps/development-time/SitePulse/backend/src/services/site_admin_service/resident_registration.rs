@@ -280,11 +280,8 @@ impl SiteAdminService {
             .filter(|_| !persisted)
             .map(|pos| &inner.units[pos])
         {
-            effective_floor = imported_floor.unwrap_or(if request.floor > 0 {
-                request.floor
-            } else {
-                unit.floor
-            });
+            // As in PostgreSQL, only an imported row changes the floor of an existing flat.
+            effective_floor = imported_floor.unwrap_or(unit.floor);
             effective_land_share = requested_land_share.unwrap_or(unit.land_share);
             flat_existed = true;
         }
