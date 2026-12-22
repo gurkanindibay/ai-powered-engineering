@@ -197,47 +197,46 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
               ],
 
               if (!_captured) ...[
-              // Free text amount entry section
-              _buildAmountSection(),
+                // Free text amount entry section
+                _buildAmountSection(),
 
-              const SizedBox(height: 18),
+                const SizedBox(height: 18),
 
-              // Payment Method Title
-              Text(
-                'Ödeme Yöntemini Seçin',
-                style: TextStyle(
-                  color: AppColors.textPrimary(context),
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
+                // Payment Method Title
+                Text(
+                  'Ödeme Yöntemini Seçin',
+                  style: TextStyle(
+                    color: AppColors.textPrimary(context),
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
+                const SizedBox(height: 8),
 
-              // Segmented Method Selector
-              Row(
-                children: [
-                  Expanded(
-                    child: testId('checkout_option_card', _buildMethodSelectorOption(
-                      method: CheckoutPaymentMethod.card,
-                      icon: Icons.credit_card,
-                      title: 'Kredi Kartı',
-                      subtitle: '3D Secure',
-                    )),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: testId('checkout_option_virtual_iban', _buildMethodSelectorOption(
-                      method: CheckoutPaymentMethod.virtualIban,
-                      icon: Icons.account_balance,
-                      title: 'Sanal IBAN',
-                      subtitle: 'FAST / Havale',
-                    )),
-                  ),
-                ],
-              ),
+                // Segmented Method Selector
+                Row(
+                  children: [
+                    Expanded(
+                      child: testId('checkout_option_card', _buildMethodSelectorOption(
+                        method: CheckoutPaymentMethod.card,
+                        icon: Icons.credit_card,
+                        title: 'Kredi Kartı',
+                        subtitle: '3D Secure',
+                      )),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: testId('checkout_option_virtual_iban', _buildMethodSelectorOption(
+                        method: CheckoutPaymentMethod.virtualIban,
+                        icon: Icons.account_balance,
+                        title: 'Sanal IBAN',
+                        subtitle: 'FAST / Havale',
+                      )),
+                    ),
+                  ],
+                ),
 
-              const SizedBox(height: 16),
-
+                const SizedBox(height: 16),
               ],
 
               // Content based on selected method
@@ -584,7 +583,8 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
 
   Widget _buildCardPaymentView() {
     return CardPaymentPanel(
-      // Keeps the panel's state when the sections above it are removed.
+      // A state-preservation key, not a test id: it keeps the panel's state
+      // when the sections above it are removed.
       key: const ValueKey('card_payment_panel'), // testid-lint: ignore
       unitId: widget.unitId,
       amount: _enteredAmount,
