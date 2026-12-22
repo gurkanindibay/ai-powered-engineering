@@ -99,6 +99,32 @@ class MergeEligibilityTests(unittest.TestCase):
         self.assertFalse(ack([{"user": {"login": "author"}, "body": "Minor notes follow-up: #10"}], "author"))
         self.assertTrue(ack([{"user": {"login": "author"}, "body": line}], "author"))
 
+    def test_dependabot_acknowledgement_requires_verified_maintainer(self):
+        line = "Minor notes follow-up: this session"
+        comment = {"user": {"login": "Maintainer"}, "body": line}
+        ack = coordinator.minor_notes_acknowledged
+        self.assertFalse(ack([comment], "dependabot[bot]"))
+        self.assertTrue(ack([comment], "dependabot[bot]", {"maintainer"}))
+        self.assertFalse(ack([comment], "human-author", {"maintainer"}))
+
+    def test_dependabot_process_checks_commenter_repository_permission(self):
+        import json
+
+        pr = {**self.pr, "author": {"login": "app/dependabot"}}
+        review = {**self.reviews[0], "body": "Minor notes:\n- Follow up"}
+        comment = {"user": {"login": "maintainer"}, "body": "Minor notes follow-up: this session"}
+
+        def runner(args):
+            if args[:2] == ["pr", "view"]:
+                return json.dumps(pr)
+            if len(args) > 2 and "/pulls/" in args[2]:
+                return json.dumps(review)
+            if "/collaborators/" in args[1]:
+                return json.dumps({"permission": "write"})
+            return json.dumps(comment)
+
+        self.assertEqual(coordinator.process_pr(7, runner, apply=False)["status"], "would_merge")
+
     def test_process_pr_skips_actionable_notes_without_follow_up(self):
         import json
 

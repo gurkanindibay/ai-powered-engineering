@@ -11,6 +11,8 @@ Operationalizes AGENTS.md rule 15 (extends rules 11–12). A task is **not** com
 
 `harness_stack.py up` starts the **PR Merge Coordinator** in dry-run mode (auto-restarted by `harness_coordinator.py serve`; Cockpit stop respected until next `up`). It only merges claimed PRs with: a current-head approval from an allowed approver (default `local-reviewer-agent[bot]`, override `PR_MERGE_COORDINATOR_APPROVER_LOGINS`), ≥1 reported check with all checks green, GitHub reporting mergeable, and—when the approval lists actionable minor notes—an author comment `Minor notes follow-up: this session`. Apply mode requires `--apply`, `PR_MERGE_COORDINATOR_CONFIRM=I_UNDERSTAND_MERGE`, and `PR_MERGE_COORDINATOR_ALLOW_PR_NUMBERS=<pr>` (CLI: `harness_coordinator.py pr-merge once|serve [--pr <pr>] [--apply]`). Even when active, the author still handles review fixes and post-merge cleanup.
 
+For Dependabot-authored PRs, a repository collaborator with write, maintain, or admin permission may make that acknowledgement and assumes responsibility for the follow-up. The coordinator verifies permission against GitHub; other bot and human authors still require their own acknowledgement.
+
 ## Event-driven watch loop
 
 Keep claim labels intact while waiting. Prefer a host-native event watch; never use `gh pr checks --watch`, model timers, or poll loops.

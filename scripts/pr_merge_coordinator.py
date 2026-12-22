@@ -106,10 +106,12 @@ def has_actionable_minor_notes(reviews: list[dict[str, Any]], head: str) -> bool
     return False
 
 
-def minor_notes_acknowledged(comments: list[dict[str, Any]], author: str) -> bool:
+def minor_notes_acknowledged(comments: list[dict[str, Any]], author: str, maintainers: set[str] | None = None) -> bool:
     """Require the PR author to commit to fixing the notes in the same session."""
     return any(
-        str((comment.get("user") or {}).get("login") or "").lower() == author.lower()
+        (str((comment.get("user") or {}).get("login") or "").lower() == author.lower()
+         or (author.lower() in {"dependabot[bot]", "app/dependabot"} and
+             str((comment.get("user") or {}).get("login") or "").lower() in (maintainers or set())))
         and FOLLOW_UP_COMMENT.search(str(comment.get("body") or ""))
         for comment in comments
     )
@@ -154,7 +156,15 @@ def process_pr(number: int, run: Runner, *, apply: bool) -> dict[str, Any]:
 
         author = str((pr.get("author") or {}).get("login") or "")
 
-        if not author or not minor_notes_acknowledged(comments, author):
+        maintainers: set[str] = set()
+        if author.lower() in {"dependabot[bot]", "app/dependabot"}:
+            for comment in comments:
+                login = str((comment.get("user") or {}).get("login") or "")
+                if login and not login.endswith("[bot]") and FOLLOW_UP_COMMENT.search(str(comment.get("body") or "")):
+                    permission = json.loads(run(["api", f"repos/{{owner}}/{{repo}}/collaborators/{login}/permission"]))
+                    if permission.get("permission") in {"admin", "maintain", "write"}:
+                        maintainers.add(login.lower())
+        if not author or not minor_notes_acknowledged(comments, author, maintainers):
             return {"number": number, "status": "skipped", "reason": "approved minor notes need an author comment `Minor notes follow-up: this session`"}
     if not apply:
         return {"number": number, "status": "would_merge", "head": pr["headRefOid"]}
