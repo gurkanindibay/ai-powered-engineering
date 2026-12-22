@@ -5,12 +5,14 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
+use rust_decimal::Decimal;
 use sitepulse_backend::app::build_router;
 use sitepulse_backend::models::*;
-use sitepulse_backend::services::person_import_service::PersonImportService;
+use sitepulse_backend::services::person_import_service::{ImportReport, PersonImportService};
 use sitepulse_backend::services::person_record_service::{
     DuplicateQuery, DuplicateReason, PersonRecordService,
 };
+use sitepulse_backend::services::SiteAdminService;
 use sitepulse_backend::state::AppState;
 use tower::ServiceExt;
 
@@ -133,6 +135,187 @@ async fn one_bad_row_does_not_block_valid_rows_from_the_commit() {
     let users = &snapshot.users;
     assert!(users.len() > before);
     assert!(!users.iter().any(|user| user.email == "not-an-email"));
+}
+
+/// Two blocks of flats created in bulk, typed 3+1, on a site with no other resident.
+async fn bulk_site() -> AppState {
+    let state = AppState::new_with_test_fixtures();
+    let admin = SiteAdminService::new(state.clone());
+    admin
+        .create_or_update_house_type(
+            SITE,
+            CreateHouseTypeRequest {
+                type_name: "3+1".to_string(),
+                dues_amount: Decimal::new(150050, 2),
+                description: None,
+            },
+        )
+        .await
+        .unwrap();
+    for block in ["B Blok", "C-Blok"] {
+        admin
+            .create_units(
+                SITE,
+                CreateUnitsRequest {
+                    block_name: block.to_string(),
+                    unit_number: None,
+                    start_unit: Some(1),
+                    end_unit: Some(2),
+                    unit_numbers: None,
+                    floor: Some(5),
+                    land_share: Some(7),
+                    house_type: Some("3+1".to_string()),
+                },
+            )
+            .await
+            .unwrap();
+    }
+    state
+}
+
+/// The one cached flat with this number in the named block.
+async fn flat(state: &AppState, block: &str, unit_no: i32) -> IndependentUnit {
+    let inner = state.inner.read().await;
+    let block_id = &inner
+        .blocks
+        .iter()
+        .find(|b| b.block_name == block)
+        .unwrap()
+        .id;
+    let mut found = inner
+        .units
+        .iter()
+        .filter(|u| &u.block_id == block_id && u.unit_number == unit_no);
+    let unit = found.next().unwrap().clone();
+    assert!(found.next().is_none(), "{block} {unit_no} is listed twice");
+    unit
+}
+
+async fn import(state: &AppState, rows: &str, dry_run: bool) -> ImportReport {
+    PersonImportService::new(state.clone())
+        .import(&manager(), SITE, &format!("{HEADER}\n{rows}"), dry_run)
+        .await
+        .unwrap()
+}
+
+const BULK_ROWS: &str = "B,1,,Deniz Arslan,deniz.bulk@example.com,0532 700 20 01,,,evet,,,\n\
+    c blok,2,,Ece Kara,ece.bulk@example.com,0532 700 20 02,,,hayır,Can Kiracı,can.bulk@example.com,0532 700 20 03\n";
+
+// covers: SC-12-09-03, SC-12-09-05
+#[tokio::test]
+async fn importing_into_vacant_flats_attaches_people_and_keeps_the_flat() {
+    let state = bulk_site().await;
+    let before = state.inner.read().await.units.len();
+    let kept = flat(&state, "B Blok", 1).await;
+
+    let dry = import(&state, BULK_ROWS, true).await;
+    assert_eq!((dry.total, dry.invalid), (2, 0), "{:?}", dry.rows);
+    assert!(
+        dry.rows.iter().all(|r| r.warnings.is_empty()),
+        "{:?}",
+        dry.rows
+    );
+
+    let report = import(&state, BULK_ROWS, false).await;
+    assert_eq!(report.created, 2, "{:?}", report.rows);
+    assert!(
+        report.rows.iter().all(|r| r.warnings.is_empty()),
+        "{:?}",
+        report.rows
+    );
+    assert_eq!(
+        state.inner.read().await.units.len(),
+        before,
+        "no flat added"
+    );
+
+    let owned = flat(&state, "B Blok", 1).await;
+    assert_eq!(owned.id, kept.id);
+    assert!(owned.owner_user_id.is_some() && owned.tenant_user_id.is_none());
+    assert_eq!(owned.house_type.as_deref(), Some("3+1"));
+    assert_eq!(owned.monthly_tariff_override, None);
+    assert_eq!((owned.floor, owned.land_share), (5, 7));
+    assert_eq!(owned.virtual_iban, kept.virtual_iban);
+    let let_out = flat(&state, "C-Blok", 2).await;
+    assert!(let_out.owner_user_id.is_some() && let_out.tenant_user_id.is_some());
+
+    let again = import(&state, BULK_ROWS, false).await;
+    assert_eq!((again.invalid, again.created), (2, 0));
+    assert!(again
+        .rows
+        .iter()
+        .all(|r| r.errors == ["Bu satır daha önce içe aktarılmış."]));
+
+    // Another person on a flat that is now occupied is still refused.
+    let other = import(
+        &state,
+        "B,1,,Mert Demir,mert.bulk@example.com,0532 700 20 04,,,evet,,,\n",
+        false,
+    )
+    .await;
+    assert_eq!(other.rows[0].errors, ["Bu daire zaten kayıtlı."]);
+}
+
+// covers: SC-12-09-04
+#[tokio::test]
+async fn values_given_in_the_file_replace_those_of_a_vacant_flat() {
+    let state = bulk_site().await;
+    let report = import(
+        &state,
+        "B,1,2,Deniz Arslan,deniz.bulk@example.com,0532 700 20 01,9,\"1.999,99\",evet,,,\n\
+         B,2,0,Ece Kara,ece.bulk@example.com,0532 700 20 02,,\"1.500,50\",evet,,,\n",
+        false,
+    )
+    .await;
+    assert_eq!(report.created, 2, "{:?}", report.rows);
+    let first = flat(&state, "B Blok", 1).await;
+    assert_eq!((first.floor, first.land_share), (2, 9));
+    assert_eq!(first.monthly_tariff_override, Some(Decimal::new(199999, 2)));
+    assert_eq!(first.house_type.as_deref(), Some("3+1"));
+    // The house-type tariff itself is not frozen on the flat; an explicit floor 0 applies.
+    let second = flat(&state, "B Blok", 2).await;
+    assert_eq!((second.floor, second.land_share), (0, 7));
+    assert_eq!(second.monthly_tariff_override, None);
+}
+
+// covers: SC-12-09-04
+#[tokio::test]
+async fn a_new_flat_takes_an_explicit_floor_zero_and_derives_an_omitted_one() {
+    let state = bulk_site().await;
+    let report = import(
+        &state,
+        "B,11,0,Deniz Arslan,deniz.bulk@example.com,0532 700 20 01,,,evet,,,\n\
+         B,10,,Ece Kara,ece.bulk@example.com,0532 700 20 02,,,evet,,,\n",
+        false,
+    )
+    .await;
+    assert_eq!(report.created, 2, "{:?}", report.rows);
+    let floor_of = |unit_no: i32| {
+        let state = &state;
+        async move {
+            let inner = state.inner.read().await;
+            let found = inner.units.iter().find(|u| u.unit_number == unit_no);
+            found.map(|u| u.floor)
+        }
+    };
+    assert_eq!(floor_of(11).await, Some(0));
+    assert_eq!(floor_of(10).await, Some(3));
+}
+
+// covers: SC-12-09-06
+#[tokio::test]
+async fn a_flat_number_missing_from_an_existing_block_is_warned_before_commit() {
+    let state = bulk_site().await;
+    // Block B exists without a flat 99, so that row is warned; block D is new, so it is not.
+    let rows = "B,99,,Deniz Arslan,deniz.bulk@example.com,0532 700 20 01,,,evet,,,\n\
+        D,1,,Ece Kara,ece.bulk@example.com,0532 700 20 02,,,evet,,,\n";
+    let dry = import(&state, rows, true).await;
+    assert_eq!(dry.invalid, 0, "{:?}", dry.rows);
+    assert_eq!(
+        dry.rows[0].warnings,
+        ["B Blok: 99 numaralı daire yok; içe aktarılırsa yeni bir daire eklenir."]
+    );
+    assert!(dry.rows[1].warnings.is_empty(), "{:?}", dry.rows[1]);
 }
 
 #[tokio::test]

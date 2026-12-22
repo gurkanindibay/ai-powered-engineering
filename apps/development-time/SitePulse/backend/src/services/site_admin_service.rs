@@ -57,6 +57,8 @@ pub enum SiteAdminError {
     Internal(String),
 }
 
+pub use crate::domain::text::block_code;
+
 pub type SiteAdminResult<T> = Result<T, SiteAdminError>;
 
 /// F3: a land share is a positive whole number of shares; `n/d` from older clients reads as `n`.
@@ -241,22 +243,6 @@ pub fn validate_email(email: &str) -> SiteAdminResult<()> {
 
 pub fn validate_phone(phone: &str) -> SiteAdminResult<()> {
     crate::domain::validate_tr_phone(phone).map_err(SiteAdminError::Invalid)
-}
-
-/// The code a block is registered under: "a blok", "A-Blok" and "A" are all `A`;
-/// an empty name is `A`.
-pub fn block_code(name: &str) -> String {
-    let code = name
-        .to_uppercase()
-        .replace("BLOK", "")
-        .replace(['-', '_', ' '], "")
-        .trim()
-        .to_string();
-    if code.is_empty() {
-        "A".to_string()
-    } else {
-        code
-    }
 }
 
 impl SiteAdminService {
@@ -565,6 +551,7 @@ mod tests {
     }
 }
 
+mod memory_flats;
 mod occupancy_admin;
 mod resident_directory;
 mod resident_registration;
