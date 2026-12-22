@@ -238,6 +238,21 @@ class AppStrings {
     );
   }
 
+  static String registrationApprovalErrorMessage(Object error) {
+    if (error is ApiException) {
+      if (error.code == 'REGISTRATION_OWNER_REQUIRED') {
+        return 'Bu dairede kayıtlı malik bulunmuyor. Başvurudaki blok ve daire '
+            'numarasını kontrol edin. Bilgiler doğruysa önce maliki kaydedin.';
+      }
+      if (error.isConflict) {
+        return 'Başvuru onaylanamadı. Başvurudaki daireyi ve dairenin '
+            'güncel malik ve kiracı kayıtlarını kontrol edin.';
+      }
+      return userErrorMessage(error);
+    }
+    return 'Başvuru onaylanamadı. Lütfen tekrar deneyin.';
+  }
+
   /// Localizes known English database and service messages before they reach the UI.
   static String localizeBackendMessage(String message) {
     // Period refusals (RC-1..RC-10) always resolve through the catalogue (FB-3).
