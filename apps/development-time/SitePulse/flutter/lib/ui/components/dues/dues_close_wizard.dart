@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
@@ -9,6 +11,7 @@ import 'package:sitepulse_domain/domain/models/period_snapshot.dart';
 import '../../../testing/test_id.dart';
 import '../sp_dialog_pages.dart';
 import 'billing_period_close_controller.dart';
+import 'closing_pack_download.dart';
 import 'closure_wizard_widgets.dart';
 
 /// What the wizard shows once the close request has returned.
@@ -146,6 +149,14 @@ Future<bool> launchCloseWizard(
       summaries: summaries,
       evaluations: evaluations,
       onClose: submit,
+      onDownloadPack: (context, item) => unawaited(
+        downloadClosingPack(
+          context,
+          repository: closeController.repository,
+          periodId: item.id,
+          periodName: item.periodName,
+        ),
+      ),
       simpleMode: simpleMode,
     ),
   );
@@ -172,6 +183,7 @@ class DuesCloseWizardPage extends StatefulWidget {
     required this.summaries,
     required this.evaluations,
     required this.onClose,
+    this.onDownloadPack,
     this.simpleMode = false,
   });
 
@@ -185,6 +197,10 @@ class DuesCloseWizardPage extends StatefulWidget {
   final Map<String, DuesPeriodSummary?> summaries;
   final Map<String, CloseEvaluation?> evaluations;
   final CloseSubmit onClose;
+
+  /// Downloads the closing pack of a month this wizard closed.
+  final void Function(BuildContext context, DuesPeriodItem period)?
+  onDownloadPack;
 
   @override
   State<DuesCloseWizardPage> createState() => _DuesCloseWizardPageState();
@@ -263,19 +279,42 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
             .any((check) => check.isBlocked && !_isDeferred(period, check)),
   );
 
-  static String _checkMessage(String id) => switch (id) {
-    'C1' => 'Ayın son günü geçmeden dönem kapatılamaz.',
-    'C2' => 'Önceki dönemlerin tamamı kapalı olmalı.',
-    'C3' => 'Aktif dairelerin bu ayki tahakkukları tamamlanmalı.',
-    'C4' => 'Önceki dönemlerde bekleyen yeniden açma isteği olmamalı.',
-    'C5' => 'Banka hareketleri eşleştirilmeli veya beklemeye alınmalı.',
-    'C6' => 'Bu ayın ödemeleri dağıtılmalı.',
-    'C7' => 'Bekleyen düzeltme veya feragat işlemi var.',
-    'C8' => 'Onay bekleyen gider var.',
-    'C9' => 'Açık itiraz var.',
-    'C10' => 'Deneme mizanı dengede değil.',
-    _ => id,
-  };
+  /// Passed and failed wording of each month close check, so a passed check
+  /// never reads as a failure.
+  static (String passed, String failed) _checkWording(String id) =>
+      switch (id) {
+        'C1' => ('Ay sona erdi.', 'Ayın son günü geçmeden dönem kapatılamaz.'),
+        'C2' => (
+          'Önceki dönemlerin tamamı kapalı.',
+          'Önceki dönemlerin tamamı kapalı olmalı.',
+        ),
+        'C3' => (
+          'Aktif dairelerin bu ayki tahakkukları tamam.',
+          'Aktif dairelerin bu ayki tahakkukları tamamlanmalı.',
+        ),
+        'C4' => (
+          'Önceki dönemlerde bekleyen yeniden açma isteği yok.',
+          'Önceki dönemlerde bekleyen yeniden açma isteği olmamalı.',
+        ),
+        'C5' => (
+          'Banka hareketleri eşleştirildi veya beklemeye alındı.',
+          'Banka hareketleri eşleştirilmeli veya beklemeye alınmalı.',
+        ),
+        'C6' => (
+          'Bu ayın ödemeleri dağıtıldı.',
+          'Bu ayın ödemeleri dağıtılmalı.',
+        ),
+        'C7' => (
+          'Bekleyen düzeltme veya feragat işlemi yok.',
+          'Bekleyen düzeltme veya feragat işlemi var.',
+        ),
+        'C8' => ('Onay bekleyen gider yok.', 'Onay bekleyen gider var.'),
+        'C9' => ('Açık itiraz yok.', 'Açık itiraz var.'),
+        'C10' => ('Deneme mizanı dengede.', 'Deneme mizanı dengede değil.'),
+        _ => ('Kontrol geçti.', 'Kontrol geçemedi.'),
+      };
+
+  static String _checkMessage(String id) => _checkWording(id).$2;
 
   void _next() {
     if (_step == _WizardStep.warnings &&
@@ -355,9 +394,8 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
     if (figures == null) {
       return Text(
         'Dönem özeti şu an yüklenemedi.',
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          color: AppColors.textSecondary(context),
-        ),
+        style: Theme.of(context).textTheme.bodyMedium
+            ?.copyWith(color: AppColors.textSecondary(context)),
       );
     }
     return testId(
@@ -423,12 +461,17 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
     final scheme = Theme.of(context).colorScheme;
     final deferred = _isDeferred(period, check);
     final passed = _isPassed(period, check);
-    final color = passed
+    // A deferred check has not passed yet, so it gets no tick.
+    final color = deferred
+        ? AppColors.textSecondary(context)
+        : passed
         ? SpTone.success.foreground(context)
         : check.isBlocked
         ? scheme.error
         : SpTone.warning.foreground(context);
-    final icon = passed
+    final icon = deferred
+        ? Icons.schedule
+        : passed
         ? Icons.check_circle_outline
         : check.isBlocked
         ? Icons.block
@@ -440,7 +483,11 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
         const SizedBox(width: AppSpacing.sm),
         Expanded(
           child: Text(
-            '${check.checkId} · ${_checkMessage(check.checkId)}${deferred ? ' (önceki ay kapatılınca yeniden kontrol edilir)' : ''}',
+            deferred
+                ? '${_checkMessage(check.checkId)} (önceki ay kapatılınca yeniden kontrol edilir)'
+                : passed
+                ? _checkWording(check.checkId).$1
+                : _checkMessage(check.checkId),
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
               color: passed ? AppColors.textSecondary(context) : color,
               fontWeight: check.isBlocked && !passed
@@ -473,9 +520,8 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
   }
 
   Widget _review(BuildContext context) {
-    final titles = Theme.of(
-      context,
-    ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600);
+    final titles = Theme.of(context).textTheme.titleSmall
+        ?.copyWith(fontWeight: FontWeight.w600);
     return _column([
       Text('${widget.period.periodName} dönemi kapatılsın mı?'),
       if (widget.periodsToClose.length > 1) ...[
@@ -509,9 +555,8 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
           Text(
             'Yeniden açılan: ${_reopenedMonths.join(', ')}. Revize kapanış '
             'paketine eklenecek "ne değişti" notunu yazın.',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: AppColors.textSecondary(context),
-            ),
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: AppColors.textSecondary(context)),
           ),
           const SizedBox(height: AppSpacing.xs),
           testId(
@@ -536,17 +581,15 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
           Text(
             'Her uyarı için kabul nedenini yazın. Nedenler kapanış paketine '
             'eklenir.',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: AppColors.textSecondary(context),
-            ),
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: AppColors.textSecondary(context)),
           ),
         for (final (period, check) in _warnings) ...[
           const SizedBox(height: AppSpacing.sm),
           Text(
             '${period.periodName} · ${_checkMessage(check.checkId)}',
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(fontWeight: FontWeight.w500),
           ),
           const SizedBox(height: AppSpacing.xs),
           testId(
@@ -557,7 +600,7 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
               minLines: 1,
               maxLines: 3,
               decoration: InputDecoration(
-                labelText: '${check.checkId} için kabul nedeni',
+                labelText: 'Kabul nedeni',
                 border: const OutlineInputBorder(),
               ),
               validator: (value) =>
@@ -578,14 +621,15 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
         Text(
           'Kapatılacak: '
           '${widget.periodsToClose.map((p) => p.periodName).join(', ')}',
-          style: Theme.of(
-            context,
-          ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+          style: Theme.of(context).textTheme.titleSmall
+              ?.copyWith(fontWeight: FontWeight.w600),
         ),
         if (accepted.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.sm),
           for (final warning in accepted)
-            Text('${warning.checkId} · ${warning.reason}'),
+            Text(
+              '${_checkMessage(warning.checkId)} Gerekçe: ${warning.reason}',
+            ),
         ],
         if (_needsChangeNote) ...[
           const SizedBox(height: AppSpacing.sm),
@@ -598,9 +642,8 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
             'Ödenmemiş aidatlar sonraki döneme devredilir. Geç ödemeler '
             'kabul edilir ve açık ayda kaydedilir. Kapanış yalnızca bu '
             'dönemin raporunu sabitler.',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: AppColors.textSecondary(context),
-            ),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: AppColors.textSecondary(context)),
           ),
         ),
       ]),
@@ -610,7 +653,7 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
   Widget _outcome(BuildContext context) {
     final result = _result!;
     final tone = result.succeeded ? SpTone.success : SpTone.danger;
-    return testId(
+    final banner = testId(
       'period_close_result_$_id',
       ClosureOutcomeBanner(
         key: Key('period_close_result_$_id'),
@@ -620,6 +663,22 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
       ),
       label: result.message,
     );
+    final download = widget.onDownloadPack;
+    if (!result.succeeded || download == null) return banner;
+    return _column([
+      banner,
+      const SizedBox(height: AppSpacing.md),
+      const Text('Sonraki adım: kapanış paketini indirin.'),
+      for (final period in widget.periodsToClose) ...[
+        const SizedBox(height: AppSpacing.sm),
+        _button(
+          'period_close_pack_${period.id}',
+          '${period.periodName} kapanış paketi (PDF)',
+          () => download(context, period),
+          primary: false,
+        ),
+      ],
+    ]);
   }
 
   Widget _button(
@@ -630,7 +689,7 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
   }) => testId(
     id,
     primary
-        ? ElevatedButton(key: Key(id), onPressed: onPressed, child: Text(label))
+        ? FilledButton(key: Key(id), onPressed: onPressed, child: Text(label))
         : TextButton(key: Key(id), onPressed: onPressed, child: Text(label)),
     label: label,
     button: true,

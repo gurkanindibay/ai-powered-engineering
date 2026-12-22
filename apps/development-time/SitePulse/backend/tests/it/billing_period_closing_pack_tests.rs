@@ -84,8 +84,11 @@ async fn closing_a_month_yields_a_pack_with_the_accepted_warning_reason() {
     assert_eq!(pack.document.title, "2026-10 AY KAPANIŞ PAKETİ");
     assert!(pack.document.issuer_lines[1].contains("manager-close@begonya.com"));
     let warnings = section(&pack.document, "Kabul edilen uyarılar");
-    assert!(warnings.paragraphs[0].starts_with("C9"));
-    assert!(warnings.paragraphs[0].ends_with("Gerekçe: Reviewed with the resident"));
+    // Plain wording: the pack prints no internal check codes.
+    assert_eq!(
+        warnings.paragraphs,
+        ["Açık itiraz var. Gerekçe: Reviewed with the resident"]
+    );
     let summary = section(&pack.document, "Kapanış özeti");
     assert!(summary
         .rows

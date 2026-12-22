@@ -378,8 +378,7 @@ fn warnings_section(snapshot: &DuesPeriodSnapshot) -> DocSection {
         .iter()
         .map(|warning| {
             format!(
-                "{} – {} Gerekçe: {}",
-                warning.check_id,
+                "{} Gerekçe: {}",
                 warning_label(&warning.check_id),
                 warning.reason
             )
