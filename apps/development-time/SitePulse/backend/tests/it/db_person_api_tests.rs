@@ -1365,6 +1365,7 @@ async fn assigning_a_resident_keeps_the_flats_house_type_and_dues() {
         "Ceyda Ozturk",
         "Deniz Kaplan",
         "Emre Sahin",
+        "Fatma Arslan",
     ];
     let assign = |n: u32, extra: serde_json::Value| {
         let mut body = serde_json::json!({
@@ -1400,9 +1401,12 @@ async fn assigning_a_resident_keeps_the_flats_house_type_and_dues() {
     assert_eq!(t.scalar_text(&state).await, "3+1|3+1|none");
 
     // Each later assignment starts from the flat standing vacant again.
-    let vacate = "UPDATE unit_ownerships SET is_active = FALSE, end_date = CURRENT_DATE
+    // The start date is the site's local day, which can be ahead of the database's UTC one.
+    let vacate = "UPDATE unit_ownerships SET is_active = FALSE,
+                      end_date = GREATEST(CURRENT_DATE, start_date)
                       WHERE unit_id IN (SELECT id FROM units WHERE unit_number = 950);
-                  UPDATE unit_occupancies SET is_active = FALSE, end_date = CURRENT_DATE
+                  UPDATE unit_occupancies SET is_active = FALSE,
+                      end_date = GREATEST(CURRENT_DATE, start_date)
                       WHERE unit_id IN (SELECT id FROM units WHERE unit_number = 950);
                   UPDATE units SET owner_person_id = NULL, tenant_person_id = NULL,
                       occupancy_status = 'VACANT' WHERE unit_number = 950";
@@ -1463,6 +1467,21 @@ async fn assigning_a_resident_keeps_the_flats_house_type_and_dues() {
     .await;
     assert_eq!(status, StatusCode::CREATED, "{changed}");
     assert_eq!(t.scalar_text(&state).await, "2+1|2+1|1999.99");
+
+    t.exec_batch(vacate).await;
+    // A type the site has not defined is kept as text; the flat then has no reference.
+    let (status, undefined) = call(
+        &app,
+        "POST",
+        &url,
+        &token,
+        Some(assign(6, serde_json::json!({"house_type": "Loft"}))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{undefined}");
+    let reference =
+        format!("SELECT concat_ws('|', u.house_type, (u.house_type_id IS NULL)::text) {flat}");
+    assert_eq!(t.scalar_text(&reference).await, "Loft|true");
 
     t.drop_db().await;
 }
