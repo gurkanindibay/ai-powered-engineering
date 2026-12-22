@@ -1365,6 +1365,7 @@ async fn assigning_a_resident_keeps_the_flats_house_type_and_dues() {
         "Ceyda Ozturk",
         "Deniz Kaplan",
         "Emre Sahin",
+        "Fatma Arslan",
     ];
     let assign = |n: u32, extra: serde_json::Value| {
         let mut body = serde_json::json!({
@@ -1463,6 +1464,21 @@ async fn assigning_a_resident_keeps_the_flats_house_type_and_dues() {
     .await;
     assert_eq!(status, StatusCode::CREATED, "{changed}");
     assert_eq!(t.scalar_text(&state).await, "2+1|2+1|1999.99");
+
+    t.exec_batch(vacate).await;
+    // A type the site has not defined is kept as text; the flat then has no reference.
+    let (status, undefined) = call(
+        &app,
+        "POST",
+        &url,
+        &token,
+        Some(assign(6, serde_json::json!({"house_type": "Loft"}))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{undefined}");
+    let reference =
+        format!("SELECT concat_ws('|', u.house_type, (u.house_type_id IS NULL)::text) {flat}");
+    assert_eq!(t.scalar_text(&reference).await, "Loft|true");
 
     t.drop_db().await;
 }

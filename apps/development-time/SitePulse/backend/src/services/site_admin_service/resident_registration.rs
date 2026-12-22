@@ -127,7 +127,7 @@ impl SiteAdminService {
         let mut user_numeric_id = 0i64;
         #[allow(unused_assignments)]
         let mut person_numeric_id = 0i64;
-        let mut block_numeric_id = 1i64;
+        let mut block_numeric_id = 0i64;
         let mut unit_numeric_id = 0i64;
         let req_role = request.role.as_deref().unwrap_or("OWNER").to_uppercase();
         let is_tenant = req_role == "TENANT";
@@ -270,10 +270,17 @@ impl SiteAdminService {
                 }
             }
         }
+        // Another block's flat with this number already owns the number-only ids and keys.
+        let number_taken = existing_unit_pos.is_none()
+            && inner.units.iter().any(|u| {
+                u.unit_number == request.unit_no && crate::auth::same_id(&u.site_id, site_id)
+            });
         let unit_id = if let Some(pos) = existing_unit_pos {
             inner.units[pos].id.clone()
         } else if unit_numeric_id > 0 {
             unit_numeric_id.to_string()
+        } else if number_taken {
+            format!("unit-{}-{}", effective_clean_block, request.unit_no)
         } else {
             format!("unit-{}", request.unit_no)
         };
@@ -281,7 +288,8 @@ impl SiteAdminService {
         let block_id_str = if block_numeric_id > 0 {
             block_numeric_id.to_string()
         } else {
-            format!("blok-{}", effective_clean_block)
+            // Without a database the block is named by its code, as in the fixtures.
+            effective_clean_block.clone()
         };
 
         if is_resident_only {
@@ -309,7 +317,7 @@ impl SiteAdminService {
                     .push(member_dto.clone());
             }
             let legacy_id = format!("d-{}", request.unit_no);
-            if legacy_id != unit_id {
+            if legacy_id != unit_id && !number_taken {
                 inner
                     .unit_members
                     .entry(legacy_id)
@@ -317,7 +325,7 @@ impl SiteAdminService {
                     .push(member_dto.clone());
             }
             let unit_prefix_id = format!("unit-{}", request.unit_no);
-            if unit_prefix_id != unit_id {
+            if unit_prefix_id != unit_id && !number_taken {
                 inner
                     .unit_members
                     .entry(unit_prefix_id)
@@ -429,7 +437,12 @@ impl SiteAdminService {
             }
 
             // Add legacy alias for unit
-            let legacy_unit_id = format!("d-{}", request.unit_no);
+            // A number-only alias would point at the other block's flat.
+            let legacy_unit_id = if number_taken {
+                unit.id.clone()
+            } else {
+                format!("d-{}", request.unit_no)
+            };
             if !inner.units.iter().any(|u| u.id == legacy_unit_id) {
                 let mut leg = unit.clone();
                 leg.id = legacy_unit_id.clone();
@@ -437,28 +450,18 @@ impl SiteAdminService {
             }
 
             // Register unit payer names
-            inner
-                .unit_payer_names
-                .entry(unit.id.clone())
-                .or_default()
-                .push(request.owner_full_name.clone());
-            inner
-                .unit_payer_names
-                .entry(legacy_unit_id.clone())
-                .or_default()
-                .push(request.owner_full_name.clone());
-
-            if let Some(ref t_name) = request.tenant_full_name {
-                inner
-                    .unit_payer_names
-                    .entry(unit.id.clone())
-                    .or_default()
-                    .push(t_name.clone());
-                inner
-                    .unit_payer_names
-                    .entry(legacy_unit_id)
-                    .or_default()
-                    .push(t_name.clone());
+            let mut payer_keys = vec![unit.id.clone(), legacy_unit_id];
+            payer_keys.dedup();
+            let payer_names =
+                std::iter::once(&request.owner_full_name).chain(request.tenant_full_name.as_ref());
+            for name in payer_names {
+                for key in &payer_keys {
+                    inner
+                        .unit_payer_names
+                        .entry(key.clone())
+                        .or_default()
+                        .push(name.clone());
+                }
             }
         }
 
@@ -517,15 +520,17 @@ impl SiteAdminService {
                 });
             }
             let cloned = history_list.clone();
-            inner
-                .unit_occupancies
-                .insert(request.unit_no.to_string(), cloned.clone());
-            inner
-                .unit_occupancies
-                .insert(format!("unit-{}", request.unit_no), cloned.clone());
-            inner
-                .unit_occupancies
-                .insert(format!("d-{}", request.unit_no), cloned);
+            if !number_taken {
+                inner
+                    .unit_occupancies
+                    .insert(request.unit_no.to_string(), cloned.clone());
+                inner
+                    .unit_occupancies
+                    .insert(format!("unit-{}", request.unit_no), cloned.clone());
+                inner
+                    .unit_occupancies
+                    .insert(format!("d-{}", request.unit_no), cloned);
+            }
         }
 
         let household = if is_resident_only {
@@ -625,8 +630,8 @@ impl SiteAdminService {
 /// Type given to a flat that this registration creates without one.
 const DEFAULT_NEW_UNIT_HOUSE_TYPE: &str = "2+1";
 
-/// The cached flat being registered: the one in the named block, else (for caches that do
-/// not record the block) the first one with that number.
+/// The cached flat being registered: the one in the named block, else the first one with
+/// that number whose block the cache cannot resolve.
 fn find_unit_position(
     inner: &crate::state::AppStateInner,
     site_id: &str,
@@ -637,19 +642,28 @@ fn find_unit_position(
         (u.site_id == site_id || crate::auth::same_id(&u.site_id, site_id))
             && u.unit_number == unit_no
     };
-    let in_block = |u: &IndependentUnit| {
-        let name = inner
+    // A numeric id with no cached block record names no block.
+    let cached_block = |u: &IndependentUnit| {
+        inner
             .blocks
             .iter()
             .find(|b| b.id == u.block_id)
-            .map_or(u.block_id.as_str(), |b| b.block_name.as_str());
-        block_code(name) == block
+            .map(|b| b.block_name.as_str())
+            .or_else(|| {
+                Some(u.block_id.as_str()).filter(|id| id.chars().any(|c| !c.is_ascii_digit()))
+            })
+            .map(block_code)
     };
     inner
         .units
         .iter()
-        .position(|u| same_number(u) && in_block(u))
-        .or_else(|| inner.units.iter().position(same_number))
+        .position(|u| same_number(u) && cached_block(u).as_deref() == Some(block))
+        .or_else(|| {
+            inner
+                .units
+                .iter()
+                .position(|u| same_number(u) && cached_block(u).is_none())
+        })
 }
 
 /// Validates the owner phone on unit registration: existing person cards may have no
@@ -690,6 +704,24 @@ mod tests {
             is_resident: false,
             role: None,
         }
+    }
+
+    #[test]
+    fn number_only_match_is_limited_to_flats_with_an_unresolvable_block() {
+        let mut inner = crate::state::AppState::new()
+            .inner
+            .try_read()
+            .expect("unshared state")
+            .clone();
+        let mut unit = inner.units[0].clone();
+        unit.unit_number = 5;
+        unit.block_id = "A".to_string();
+        inner.units = vec![unit.clone()];
+        assert_eq!(find_unit_position(&inner, &unit.site_id, "B", 5), None);
+        assert_eq!(find_unit_position(&inner, &unit.site_id, "A", 5), Some(0));
+
+        inner.units[0].block_id = "987654".to_string();
+        assert_eq!(find_unit_position(&inner, &unit.site_id, "B", 5), Some(0));
     }
 
     #[test]

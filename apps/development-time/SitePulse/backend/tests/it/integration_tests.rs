@@ -5755,3 +5755,52 @@ async fn assigning_a_resident_keeps_the_flats_house_type_and_dues_in_memory() {
     assert_eq!(unit("u-a77").house_type.as_deref(), Some("2+1"));
     assert!(unit("u-a77").owner_user_id.is_none());
 }
+
+#[tokio::test]
+async fn when_flat_number_exists_only_in_another_block_then_that_flat_is_left_alone() {
+    let state = AppState::new();
+    let service = SiteAdminService::new(state.clone());
+    let before = state.inner.read().await;
+    let a14 = before
+        .units
+        .iter()
+        .find(|u| u.id == "d-14")
+        .cloned()
+        .unwrap();
+    drop(before);
+
+    let request = RegisterHomeOwnerRequest {
+        owner: None,
+        tenant: None,
+        members: Vec::new(),
+        block: "B".to_string(),
+        unit_no: 14,
+        floor: 4,
+        owner_full_name: "Burcu Aydin".to_string(),
+        email: "burcu.aydin@example.com".to_string(),
+        phone: "+90 532 700 1414".to_string(),
+        tenant_full_name: None,
+        tenant_email: None,
+        tenant_phone: None,
+        land_share: None,
+        monthly_dues: None,
+        house_type: None,
+        is_resident: true,
+        role: None,
+    };
+    let created = service
+        .register_home_owner("site-1", request)
+        .await
+        .expect("Registration failed");
+
+    let inner = state.inner.read().await;
+    let a14_after = inner.units.iter().find(|u| u.id == "d-14").unwrap();
+    assert_eq!(a14_after.owner_user_id, a14.owner_user_id);
+    assert_eq!(a14_after.house_type, a14.house_type);
+    assert_ne!(created.unit_id, a14.id);
+    let same_id = inner.units.iter().filter(|u| u.id == created.unit_id);
+    assert_eq!(
+        same_id.map(|u| u.block_id.as_str()).collect::<Vec<_>>(),
+        ["B"]
+    );
+}
