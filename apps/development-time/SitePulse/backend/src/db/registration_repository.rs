@@ -53,25 +53,35 @@ async fn insert_pending_registration(
     Ok(())
 }
 
-/// Validates and counts an invitation in the same transaction as its submission.
+/// Validates the flat and counts the invitation in the submission transaction.
 pub async fn save_invited_registration(
     pool: &Pool,
     req: &PendingRegistrationResponse,
     token_digest: &str,
-) -> Result<bool, RepositoryError> {
-    let site_id = require_id("site", &req.site_id).map_err(RepositoryError::InvalidInput)?;
-    let mut client = pool.get().await?;
-    let tx = super::tenant_guard::begin_tenant_tx(&mut client, site_id).await?;
+) -> Result<(), RegistrationDbError> {
+    let site_id = require_id("site", &req.site_id).map_err(|_| RegistrationDbError::Unavailable)?;
+    let mut client = pool
+        .get()
+        .await
+        .map_err(|_| RegistrationDbError::Unavailable)?;
+    let tx = super::tenant_guard::begin_tenant_tx(&mut client, site_id)
+        .await
+        .map_err(|_| RegistrationDbError::Unavailable)?;
     let updated = tx.execute(
         "UPDATE invitation_tokens SET use_count = use_count + 1, last_used_at = $3 WHERE token = $1 AND token_type = 'SITE' AND site_id = $2 AND revoked_at IS NULL AND expires_at > $3",
         &[&token_digest, &site_id, &crate::e2e_clock::now_utc()],
-    ).await?;
+    ).await.map_err(|_| RegistrationDbError::Unavailable)?;
     if updated != 1 {
-        return Ok(false);
+        return Err(RegistrationDbError::NotFound);
     }
-    insert_pending_registration(&tx, req, site_id).await?;
-    tx.commit().await?;
-    Ok(true)
+    resolve_registration_unit(&tx, site_id, &req.block, req.unit_no).await?;
+    insert_pending_registration(&tx, req, site_id)
+        .await
+        .map_err(|_| RegistrationDbError::Unavailable)?;
+    tx.commit()
+        .await
+        .map_err(|_| RegistrationDbError::Unavailable)?;
+    Ok(())
 }
 
 pub async fn update_pending_registration_status(
@@ -181,6 +191,7 @@ pub async fn revoke_site_invitation_tokens(
 }
 
 pub enum RegistrationDbError {
+    InvalidUnit,
     NotFound,
     Conflict,
     OwnerRequired,
@@ -223,6 +234,32 @@ pub async fn fetch_pending_registrations_in_db(
     )
 }
 
+async fn resolve_registration_unit(
+    tx: &tokio_postgres::Transaction<'_>,
+    site: i64,
+    block: &str,
+    number: i32,
+) -> Result<i64, RegistrationDbError> {
+    use crate::domain::text::registration_block_code;
+    let code = registration_block_code(block);
+    let rows = tx
+        .query(
+            "SELECT u.id, b.block_name FROM units u JOIN blocks b ON b.id = u.block_id AND b.site_id = u.site_id
+             WHERE u.site_id = $1 AND u.unit_number = $2 AND u.deleted_at IS NULL
+             ORDER BY u.id FOR UPDATE OF u FOR SHARE OF b",
+            &[&site, &number],
+        )
+        .await
+        .map_err(|_| RegistrationDbError::Unavailable)?;
+    let mut matching = rows
+        .iter()
+        .filter(|row| registration_block_code(row.get::<_, &str>(1)) == code);
+    match (matching.next(), matching.next()) {
+        (Some(row), None) => Ok(row.get(0)),
+        _ => Err(RegistrationDbError::InvalidUnit),
+    }
+}
+
 pub struct ApprovedRegistrationDbOutcome {
     pub unit_id: i64,
     pub email: String,
@@ -252,22 +289,21 @@ pub async fn approve_registration_in_db(
         .map_err(|_| RegistrationDbError::Unavailable)?;
     let row = tx
         .query_opt(
-            "SELECT block,unit_no,floor,full_name,email,phone,is_resident,status FROM pending_registrations WHERE request_id=$1 AND site_id=$2 FOR UPDATE",
+            "SELECT block,unit_no,full_name,email,phone,is_resident,status FROM pending_registrations WHERE request_id=$1 AND site_id=$2 FOR UPDATE",
             &[&request_id, &site],
         )
         .await
         .map_err(|_| RegistrationDbError::Unavailable)?
         .ok_or(RegistrationDbError::NotFound)?;
-    if row.get::<_, String>(7) != "PENDING" {
+    if row.get::<_, String>(6) != "PENDING" {
         return Err(RegistrationDbError::Conflict);
     }
     let block: String = row.get(0);
     let number: i32 = row.get(1);
-    let floor: i32 = row.get(2);
-    let name: String = row.get(3);
-    let email: String = row.get(4);
-    let phone: String = row.get(5);
-    let resident: bool = row.get(6);
+    let name: String = row.get(2);
+    let email: String = row.get(3);
+    let phone: String = row.get(4);
+    let resident: bool = row.get(5);
     let active = tx
         .query_opt(
             "SELECT 1 FROM sites WHERE id=$1 AND status IN ('ACTIVE','TRIAL') AND deleted_at IS NULL FOR SHARE",
@@ -279,24 +315,7 @@ pub async fn approve_registration_in_db(
     if !active {
         return Err(RegistrationDbError::NotFound);
     }
-    let block_row = tx
-        .query_opt(
-            "SELECT id FROM blocks WHERE site_id=$1 AND block_name=$2",
-            &[&site, &block],
-        )
-        .await
-        .map_err(|_| RegistrationDbError::Unavailable)?;
-    let block_id: i64 = if let Some(row) = block_row {
-        row.get(0)
-    } else {
-        tx.query_one(
-            "INSERT INTO blocks(site_id,block_name,total_floors) VALUES ($1,$2,10) RETURNING id",
-            &[&site, &block],
-        )
-        .await
-        .map_err(|_| RegistrationDbError::Unavailable)?
-        .get(0)
-    };
+    let unit_id = resolve_registration_unit(&tx, site, &block, number).await?;
     let role = if resident {
         crate::models::Role::HomeResident
     } else {
@@ -346,24 +365,6 @@ pub async fn approve_registration_in_db(
         .await
         .map_err(|_| RegistrationDbError::Conflict)?
         .get(0);
-    let existing = tx
-        .query_opt(
-            "SELECT id FROM units WHERE block_id=$1 AND unit_number=$2 AND site_id=$3 FOR UPDATE",
-            &[&block_id, &number, &site],
-        )
-        .await
-        .map_err(|_| RegistrationDbError::Unavailable)?;
-    let unit_id: i64 = if let Some(row) = existing {
-        row.get(0)
-    } else {
-        tx.query_one(
-            "INSERT INTO units(block_id,site_id,unit_number,floor,land_share) VALUES ($1,$2,$3,$4,1) RETURNING id",
-            &[&block_id, &site, &number, &floor],
-        )
-        .await
-        .map_err(|_| RegistrationDbError::Unavailable)?
-        .get(0)
-    };
     tx.execute(
         // person-scope: site — role row for the approved person's site
         "INSERT INTO user_site_roles(user_id,site_id,role) VALUES ($1,$2,$3)",

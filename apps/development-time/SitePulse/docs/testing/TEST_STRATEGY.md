@@ -142,6 +142,8 @@ Ownership follows the harness roles. The developer role writes domain, service a
 
 **Monthly dues collection (cross-layer example):** The Flutter test checks the exact IDs and period sent from the row and verifies the refreshed paid status. Backend tests check those IDs against stored receipt allocations, reject stale or mismatched selections, and verify that a bank transfer naming a month leaves the other month's balance intact.
 
+EPIC-04 PostgreSQL coverage verifies that unknown flats leave the invitation usage count unchanged and that approval resolves legacy block aliases without creating inventory (SC-04-03-07 and SC-04-05-03). The browser invitation tests provision vacant flats before submitting applications.
+
 ## Strategy for complex business cases
 
 SitePulse's hard cases are combinations: who is liable (owner, tenant, joint) × expense type (operational, capital) × occupancy state × date (mid-month handover, month end, closed period) × tenant. Hand-written examples can't cover that space. Test the rules exhaustively below the UI, then prove a few deep journeys end to end.
@@ -272,6 +274,8 @@ Four rules decide when a slice may reach real sites: people who have not been tr
 | UT-4 | A closed-month move-out and responsibility transfer | Slice 6 (no issue opened yet) |
 
 A failed task becomes an issue against the rule or screen that caused it, and the slice waits for it. A pass is a release gate only: it never marks a scenario verified, so the usability scenarios stay `@pending` until a named CI test proves the rule.
+
+The nightly dues checkout click-budget test seeds an overdue charge before login so it measures the dues-payment flow.
 
 ### Agentic product-owner journeys (proposed)
 
