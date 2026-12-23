@@ -715,6 +715,16 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/v1/bank/statements/debt-quote",
+      "applicability": "tenant_reference",
+      "reason": "The query accepts site_id and pins it to the caller's tenant scope.",
+      "evidence": "backend/src/app.rs: handlers::get_reconciliation_debt_quote (Require(ReconciliationConfirm))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/v1/bank/statements/parse",
       "applicability": "tenant_reference",
