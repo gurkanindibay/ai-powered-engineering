@@ -324,14 +324,9 @@ class DashboardController extends ChangeNotifier {
       if (!mustChangePassword) {
         await _loadRoleData(role: role, email: email, siteId: siteId, unitId: unitId);
       }
-      final permissions = (user['permissions'] as List<dynamic>? ?? const [])
-          .map((permission) => PermissionScope(
-                code: permission as String,
-                title: permission,
-                isGranted: true,
-                isolationNote: 'Server-authorized scope',
-              ))
-          .toList(growable: false);
+      final permissions = PermissionScope.granted(
+        user['permissions'] as List<dynamic>? ?? const [],
+      );
       _userSession = _createSession(
         role,
         AuthProvider.google,
@@ -482,14 +477,7 @@ class DashboardController extends ChangeNotifier {
   ComplexCollectionSummary get collectionSummary => _collectionSummary;
 
   List<FlatPaymentStatus> _flatsList = [];
-  List<FlatPaymentStatus> get flatsList {
-    if (_flatFilter == 'OVERDUE') {
-      return _flatsList.where((f) => !f.isPaid && f.daysOverdue > 0).toList();
-    } else if (_flatFilter == 'PAID') {
-      return _flatsList.where((f) => f.isPaid).toList();
-    }
-    return _flatsList;
-  }
+  List<FlatPaymentStatus> get flatsList => filterFlats(_flatsList, _flatFilter);
 
   String _flatFilter = 'ALL';
   String get flatFilter => _flatFilter;
@@ -587,18 +575,15 @@ class DashboardController extends ChangeNotifier {
     _collectionSummary = summarizeFlats(_monthlyFlats[month] ?? _flatsList);
   }
 
-  List<FlatPaymentStatus> get currentMonthFlats {
-    final list = _monthlyFlats[_selectedDuesMonth] ?? _flatsList;
-    if (_flatFilter == 'OVERDUE') {
-      return list.where((f) => !f.isPaid && f.daysOverdue > 0).toList();
-    } else if (_flatFilter == 'PAID') {
-      return list.where((f) => f.isPaid).toList();
-    }
-    return list;
-  }
+  /// Every unit of the selected month, whatever the status filter is.
+  List<FlatPaymentStatus> get monthFlats =>
+      _monthlyFlats[_selectedDuesMonth] ?? _flatsList;
+
+  List<FlatPaymentStatus> get currentMonthFlats =>
+      filterFlats(monthFlats, _flatFilter);
 
   ComplexCollectionSummary get currentMonthSummary =>
-      summarizeFlats(_monthlyFlats[_selectedDuesMonth] ?? _flatsList);
+      summarizeFlats(monthFlats);
 
   List<ReconciliationQueueItem> get unmatchedBankTransactions =>
       _reconciliationQueue.where((item) => item.status == 'ESLESTIRILEMEDI').toList();
@@ -1185,16 +1170,9 @@ class DashboardController extends ChangeNotifier {
       final fullName = rawName.isNotEmpty ? rawName : email;
       final phone = userData['phone']?.toString() ?? '';
       final mustChangePassword = userData['must_change_password'] == true;
-      final permissions = (userData['permissions'] as List<dynamic>? ?? const [])
-          .map(
-            (p) => PermissionScope(
-              code: p as String,
-              title: p,
-              isGranted: true,
-              isolationNote: 'Server-authorized scope',
-            ),
-          )
-          .toList(growable: false);
+      final permissions = PermissionScope.granted(
+        userData['permissions'] as List<dynamic>? ?? const [],
+      );
       ApiClient.setSession(data);
       _userSession = _createSession(
         role,
@@ -1554,23 +1532,15 @@ class DashboardController extends ChangeNotifier {
             }
           }
           if (!isTestMode) {
-            final localUnmatched = _reconciliationQueue
-                .where((item) => item.status == 'ESLESTIRILEMEDI')
-                .toList();
-            _reconciliationQueue = liveItems;
-            for (final item in localUnmatched) {
-              final exists = _reconciliationQueue.any((liveItem) =>
-                  liveItem.matchId == item.matchId ||
-                  liveItem.transaction.transactionId == item.transaction.transactionId);
-              if (!exists) _reconciliationQueue.add(item);
-            }
+            _reconciliationQueue = ReconciliationController.mergeQueue(
+              liveItems: liveItems,
+              localItems: _reconciliationQueue,
+            );
             notifyListeners();
           } else {
             bool added = false;
             for (final liveItem in liveItems) {
-              final exists = _reconciliationQueue.any((q) =>
-                  q.matchId == liveItem.matchId ||
-                  q.transaction.transactionId == liveItem.transaction.transactionId);
+              final exists = _reconciliationQueue.any((q) => q.matchId == liveItem.matchId);
               if (!exists) {
                 _reconciliationQueue.insert(0, liveItem);
                 added = true;
@@ -1624,7 +1594,17 @@ class DashboardController extends ChangeNotifier {
         _flatsList = overview.flats!;
         _monthlyFlats[_selectedDuesMonth] = List.from(_flatsList);
       }
-      if (overview.summary != null) _collectionSummary = overview.summary!;
+      if (overview.summary != null) {
+        final derived = overview.flats != null
+            ? summarizeFlats(overview.flats!)
+            : null;
+        _collectionSummary = derived == null
+            ? overview.summary!
+            : overview.summary!.copyWith(
+                olderDebtTotal: derived.olderDebtTotal,
+                totalDebtUnitsCount: derived.totalDebtUnitsCount,
+              );
+      }
       if (includeAncillaryData && overview.siteId.isNotEmpty) {
         final ancillaryFetches = [
           () => fetchBankAccount(overview.siteId, requestGeneration),

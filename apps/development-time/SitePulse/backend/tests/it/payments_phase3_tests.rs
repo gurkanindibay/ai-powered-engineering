@@ -2931,7 +2931,7 @@ async fn when_a_mixed_debtor_reminder_is_sent_then_only_that_debts_total_is_sent
     tenant_current.debtor_type = DebtorType::Tenant;
     push_due(&state, tenant_current).await;
     let service = CollectionsWorkspaceService::new(&state);
-    let note = service
+    let first = service
         .send_reminder(
             &manager(),
             SendReminderRequest {
@@ -2941,6 +2941,9 @@ async fn when_a_mixed_debtor_reminder_is_sent_then_only_that_debts_total_is_sent
         )
         .await
         .unwrap();
+    assert!(!first.already_sent, "the first request sends the reminder");
+    let note = first.notification;
+    assert_eq!(note.status, "SENT");
     assert_eq!(note.category, "DEBT_REMINDER");
     assert_eq!(note.unit_id.as_deref(), Some("d-15"));
     assert_eq!(note.recipient_ref, "usr-tenant-15");
@@ -2955,8 +2958,12 @@ async fn when_a_mixed_debtor_reminder_is_sent_then_only_that_debts_total_is_sent
         )
         .await
         .unwrap();
+    assert!(
+        repeated.already_sent,
+        "a same-day retry says nothing new went out"
+    );
     assert_eq!(
-        repeated.id, note.id,
+        repeated.notification.id, note.id,
         "same-day retries return the existing reminder"
     );
     assert_eq!(

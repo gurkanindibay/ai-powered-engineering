@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
-
+import 'package:sitepulse_design_system/ui/design_system/sp_tonal_button.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+
 import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 import '../../components/app_fullscreen_page.dart';
-import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
-import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
+import '../../design_system/sp_clipboard.dart';
 import '../../residents/activation_status.dart';
-import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../dashboard_controller.dart';
 
 void showApprovalSuccessDialog(BuildContext context, ApprovalSuccessInfo info) {
@@ -95,12 +97,25 @@ void showApprovalSuccessDialog(BuildContext context, ApprovalSuccessInfo info) {
           ),
           const SizedBox(height: 14),
           Text(
-            'Şifre ve giriş linki ${info.email} adresine SMS ve e-posta olarak iletildi.',
+            AppStrings.registrationPasswordSharingNotice,
             style: TextStyle(
               color: AppColors.textSecondary(context),
               fontSize: 12,
               height: 1.4,
             ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          SpTonalButton(
+            id: 'btn_copy_approval_password',
+            label: AppStrings.registrationCopyPassword,
+            icon: Icons.copy,
+            onPressed: () async {
+              await spCopyToClipboard(
+                ctx,
+                info.temporaryPassword,
+                successMessage: AppStrings.registrationPasswordCopied,
+              );
+            },
           ),
         ],
       ),

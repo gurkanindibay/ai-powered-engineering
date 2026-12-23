@@ -64,4 +64,31 @@ class ApiReconciliationRepository implements ReconciliationRepository {
     if (data['id'] == null) return null;
     return SiteBankAccount.fromJson(data);
   }
+
+  @override
+  Future<List<ReconciliationQueueItem>> stageQueue({
+    required String siteId,
+    required List<ReconciliationQueueItem> items,
+  }) async {
+    if (items.isEmpty) return const [];
+    final response = await _client.post(
+      _client.uri('/api/v1/bank/statements/reconciliation-queue'),
+      headers: const {'Content-Type': 'application/json'},
+      body: json.encode({
+        'site_id': siteId,
+        'matches': items.map((item) => item.toJson(siteId)).toList(),
+      }),
+    );
+    if (response.statusCode != 200 && response.statusCode != 201) {
+      throw StateError(
+        'Reconciliation queue stage request failed (${response.statusCode}).',
+      );
+    }
+    final payload = json.decode(utf8.decode(response.bodyBytes));
+    if (payload is! List) return const [];
+    return payload
+        .whereType<Map<String, dynamic>>()
+        .map(ReconciliationQueueItem.fromJson)
+        .toList(growable: false);
+  }
 }

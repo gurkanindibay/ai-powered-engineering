@@ -8,11 +8,16 @@ class DebtAgingWidget extends StatefulWidget {
   /// collections workspace uses.
   final PaymentsPhase3Repository? repository;
 
+  /// Called after reminders went out (or had already gone out today), so views
+  /// showing the last reminder date can reload.
+  final VoidCallback? onRemindersSent;
+
   const DebtAgingWidget({
     super.key,
     required this.controller,
     this.isEmbedded = false,
     this.repository,
+    this.onRemindersSent,
   });
 
   @override
@@ -417,10 +422,10 @@ class _DebtAgingWidgetState extends State<DebtAgingWidget> {
   ) async {
     final confirmed = await showSpConfirmDialog(
       context,
-      title: 'Ödeme Hatırlatması',
+      title: AppStrings.singleReminderTitle,
       message:
-          '${bracket.unitLabel} sakinleri (${bracket.residentName}) için toplam ${formatTry(bracket.totalOutstanding)} tutarındaki açık borç hatırlatması gönderilsin mi?',
-      confirmLabel: 'Hatırlat',
+          '${bracket.unitLabel} sakinleri (${bracket.residentName}) için toplam ${formatTry(bracket.totalOutstanding)} tutarındaki açık borç hatırlatması ${AppStrings.reminderChannelEmail} ile gönderilsin mi?',
+      confirmLabel: AppStrings.reminderActionLabel,
       confirmKey: 'btn_confirm_remind',
     );
     if (!confirmed || !context.mounted) return;
@@ -430,14 +435,25 @@ class _DebtAgingWidgetState extends State<DebtAgingWidget> {
         bracket.unitId,
         debtorType: bracket.debtorType,
       );
-      SpToast.showOn(
-        messenger,
-        status == 'SENT'
-            ? '${bracket.unitLabel} için ödeme hatırlatması gönderildi.'
-            : '${bracket.unitLabel} için hatırlatma gönderilemedi ($status). '
-                  'Sakinin iletişim izni olmayabilir.',
-        status == 'SENT' ? ToastKind.success : ToastKind.warning,
-      );
+      final (message, kind) = switch (status) {
+        'SENT' => (
+          '${bracket.unitLabel} için ödeme hatırlatması gönderildi.',
+          ToastKind.success,
+        ),
+        'ALREADY_SENT' => (
+          '${bracket.unitLabel}: ${AppStrings.reminderAlreadySentToday}',
+          ToastKind.info,
+        ),
+        _ => (
+          '${bracket.unitLabel} için hatırlatma gönderilemedi ($status). '
+              'Sakinin iletişim izni olmayabilir.',
+          ToastKind.warning,
+        ),
+      };
+      SpToast.showOn(messenger, message, kind);
+      if (mounted && (status == 'SENT' || status == 'ALREADY_SENT')) {
+        widget.onRemindersSent?.call();
+      }
     } catch (error) {
       SpToast.showOn(
         messenger,
@@ -451,18 +467,15 @@ class _DebtAgingWidgetState extends State<DebtAgingWidget> {
     BuildContext context,
     DebtAgingReportDto report,
   ) async {
-    final confirmed = await showSpConfirmDialog(
+    final confirmed = await showBatchReminderConfirmDialog(
       context,
-      title: 'Toplu Ödeme Hatırlatması',
-      message:
-          'Vadesi geçmiş ${report.brackets.length} daire için ödeme hatırlatması gönderilsin mi?',
-      confirmLabel: 'Tümüne Gönder',
-      confirmKey: 'btn_confirm_remind_batch',
+      brackets: report.brackets,
     );
     if (!confirmed || !context.mounted || _batchSending) return;
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _batchSending = true);
     var sent = 0;
+    var alreadySent = 0;
     var notSent = 0;
     var failed = 0;
     Object? firstError;
@@ -475,6 +488,8 @@ class _DebtAgingWidgetState extends State<DebtAgingWidget> {
           );
           if (status == 'SENT') {
             sent++;
+          } else if (status == 'ALREADY_SENT') {
+            alreadySent++;
           } else {
             notSent++;
           }
@@ -486,6 +501,7 @@ class _DebtAgingWidgetState extends State<DebtAgingWidget> {
     } finally {
       if (mounted) setState(() => _batchSending = false);
     }
+    if (mounted && sent + alreadySent > 0) widget.onRemindersSent?.call();
     if (failed == report.brackets.length && firstError != null) {
       SpToast.showOn(
         messenger,
@@ -495,12 +511,21 @@ class _DebtAgingWidgetState extends State<DebtAgingWidget> {
       return;
     }
     final problems = notSent + failed;
+    final summary = [
+      '$sent hatırlatma gönderildi',
+      if (alreadySent > 0) '$alreadySent daireye bugün zaten gönderilmişti',
+      if (problems > 0) '$problems daire için gönderilemedi',
+    ].join(', ');
     SpToast.showOn(
       messenger,
-      problems == 0
+      problems == 0 && alreadySent == 0
           ? 'Tüm borçlu daireler için ödeme hatırlatmaları gönderildi ($sent).'
-          : '$sent hatırlatma gönderildi, $problems daire için gönderilemedi.',
-      problems == 0 ? ToastKind.success : ToastKind.warning,
+          : '$summary.',
+      problems > 0
+          ? ToastKind.warning
+          : alreadySent > 0
+          ? ToastKind.info
+          : ToastKind.success,
     );
   }
 

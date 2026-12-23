@@ -585,6 +585,16 @@ impl NotificationService {
     /// Sends (or blocks) one message and returns its log row. A message with
     /// the same `dedupe_key` is returned as it was, without sending again.
     pub async fn deliver(&self, message: Message, to: &Recipient) -> FinanceResult<Notification> {
+        self.deliver_once(message, to).await.map(|(row, _)| row)
+    }
+
+    /// Like [`Self::deliver`], and also says whether the returned row is new
+    /// (`false`: the `dedupe_key` was already logged, so nothing was attempted).
+    pub async fn deliver_once(
+        &self,
+        message: Message,
+        to: &Recipient,
+    ) -> FinanceResult<(Notification, bool)> {
         if message.dedupe_key.trim().is_empty() {
             return Err(invalid("A notification needs a dedupe key"));
         }
@@ -603,7 +613,7 @@ impl NotificationService {
             })
             .await;
         if let Some(n) = existing {
-            return Ok(n);
+            return Ok((n, false));
         }
         let opted_out = self
             .store
@@ -669,7 +679,7 @@ impl NotificationService {
                 }
             },
         }
-        Ok(self.store.insert(row, col::notifications).await?)
+        Ok((self.store.insert(row, col::notifications).await?, true))
     }
 
     /// E-mails every site manager (not personal data about a debtor).

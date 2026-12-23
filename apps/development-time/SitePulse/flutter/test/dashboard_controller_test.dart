@@ -81,7 +81,8 @@ void main() {
       final session = controller.userSession;
       expect(session.role, UserRole.saasAdmin);
       expect(session.permissions.any((p) => p.code == 'TENANT_MANAGE' && p.isGranted), isTrue);
-      expect(session.permissions.any((p) => p.code == 'SITE_MANAGE' && p.isGranted), isTrue);
+      // Site management belongs to the site manager, not to the platform admin.
+      expect(session.hasPermission('SITE_MANAGE'), isFalse);
     });
 
     // covers: SC-06-05-02

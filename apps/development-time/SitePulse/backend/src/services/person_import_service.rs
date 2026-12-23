@@ -1,10 +1,18 @@
 //! Bulk registration of owners (and tenants) from a CSV file (person module F8).
 //!
 //! A dry run parses and checks every row (fields, duplicates inside the file, units
-//! and emails already taken, likely duplicate people) and changes nothing. A commit
-//! runs the same checks and registers every valid row; invalid rows stay in the
+//! occupied and emails already taken, likely duplicate people) and changes nothing. A
+//! commit runs the same checks and registers every valid row; invalid rows stay in the
 //! report with their errors. Each accepted row is registered like a single
 //! registration, activation link included.
+//!
+//! A row for an existing vacant flat attaches its people to that flat. The flat keeps
+//! its house type, tariff, floor and land share unless the row gives a floor, a land
+//! share or a monthly due; a due equal to the house type's tariff removes the flat's
+//! override.
+//!
+//! A flat the import creates takes a given floor as it is, `0` (ground floor) included;
+//! only an empty cell derives the floor from the flat number.
 
 use std::collections::HashMap;
 
@@ -12,7 +20,8 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
 use crate::authorization::AuthzContext;
-use crate::db::person_import_repository::ImportUnit;
+use crate::db::person_import_repository::{ImportSiteFacts, ImportUnit};
+use crate::db::site_admin_unit_repository::ImportedFlatValues;
 use crate::db::Storage;
 use crate::domain::email::NormalizedEmail;
 use crate::domain::text::fold_turkish;
@@ -210,6 +219,8 @@ fn parse_flag(raw: &str) -> Option<bool> {
 pub struct CheckedRow {
     pub row: ImportRow,
     pub request: Option<RegisterHomeOwnerRequest>,
+    /// The floor, when the file gives one.
+    pub floor: Option<i32>,
 }
 
 /// Field checks and duplicates inside the file; no storage needed.
@@ -257,12 +268,8 @@ pub fn check_rows(
             errors.push("Daire numarası pozitif bir tam sayı olmalı.".into());
         }
         let floor_raw = get("floor");
-        let floor = if floor_raw.is_empty() {
-            Some(0)
-        } else {
-            floor_raw.parse::<i32>().ok()
-        };
-        if floor.is_none() {
+        let floor = floor_raw.parse::<i32>().ok();
+        if !floor_raw.is_empty() && floor.is_none() {
             errors.push("Kat bir tam sayı olmalı.".into());
         }
         let email = get("owner_email");
@@ -327,28 +334,26 @@ pub fn check_rows(
                 errors.push(format!("{address} dosyada {first}. satırda da var."));
             }
         }
-        let request = match (errors.is_empty(), unit_no, floor, is_resident) {
-            (true, Some(unit_no), Some(floor), Some(is_resident)) => {
-                Some(RegisterHomeOwnerRequest {
-                    owner: None,
-                    tenant: None,
-                    members: Vec::new(),
-                    block: block.clone(),
-                    unit_no,
-                    floor,
-                    owner_full_name: owner.clone(),
-                    email,
-                    phone,
-                    tenant_full_name: has_tenant.then(|| tenant_name.clone()),
-                    tenant_email: has_tenant.then(|| tenant_email.clone()),
-                    tenant_phone: has_tenant.then(|| tenant_phone.clone()),
-                    land_share: Some(land_share).filter(|v| !v.is_empty()),
-                    monthly_dues,
-                    house_type: None,
-                    is_resident,
-                    role: None,
-                })
-            }
+        let request = match (errors.is_empty(), unit_no, is_resident) {
+            (true, Some(unit_no), Some(is_resident)) => Some(RegisterHomeOwnerRequest {
+                owner: None,
+                tenant: None,
+                members: Vec::new(),
+                block: block.clone(),
+                unit_no,
+                floor: floor.unwrap_or(0),
+                owner_full_name: owner.clone(),
+                email,
+                phone,
+                tenant_full_name: has_tenant.then(|| tenant_name.clone()),
+                tenant_email: has_tenant.then(|| tenant_email.clone()),
+                tenant_phone: has_tenant.then(|| tenant_phone.clone()),
+                land_share: Some(land_share).filter(|v| !v.is_empty()),
+                monthly_dues,
+                house_type: None,
+                is_resident,
+                role: None,
+            }),
             _ => None,
         };
         checked.push(CheckedRow {
@@ -361,6 +366,7 @@ pub fn check_rows(
                 ..ImportRow::default()
             },
             request,
+            floor,
         });
     }
     Ok(checked)
@@ -392,13 +398,6 @@ pub struct PersonImportService {
     store: Storage,
 }
 
-/// What the site already holds that an import row can collide with.
-struct SiteFacts {
-    units: Vec<ImportUnit>,
-    login_emails: Vec<String>,
-    people: Vec<(String, PersonKeys)>,
-}
-
 impl PersonImportService {
     pub fn new(state: AppState) -> Self {
         let store = Storage::from_pool(state.db_pool());
@@ -409,21 +408,13 @@ impl PersonImportService {
         &self,
         site_id: &str,
         emails: &[String],
-    ) -> Result<SiteFacts, PersonImportError> {
+    ) -> Result<ImportSiteFacts, PersonImportError> {
         match &self.store {
             Storage::Postgres(pool) => {
                 let site = crate::db::require_id("site", site_id).map_err(storage)?;
-                let (raw_units, login_emails, people) =
-                    crate::db::person_import_repository::fetch_import_site_facts(
-                        pool, site, emails,
-                    )
+                crate::db::person_import_repository::fetch_import_site_facts(pool, site, emails)
                     .await
-                    .map_err(storage)?;
-                Ok(SiteFacts {
-                    units: raw_units,
-                    login_emails,
-                    people,
-                })
+                    .map_err(storage)
             }
             Storage::Memory => {
                 let inner = self.state.inner.read().await;
@@ -431,19 +422,27 @@ impl PersonImportService {
                     let id = id.as_deref()?;
                     inner.users.iter().find(|u| crate::auth::same_id(&u.id, id))
                 };
-                // Memory mode keys units by number alone, as its registration does,
-                // so the block is left empty and matches any block.
+                let in_site = |id: &str| crate::auth::same_id(id, site_id);
                 let units = inner
                     .units
                     .iter()
-                    .filter(|u| crate::auth::same_id(&u.site_id, site_id))
+                    .filter(|u| in_site(&u.site_id))
                     .map(|u| ImportUnit {
-                        block: String::new(),
+                        block: inner.block_label(&u.block_id),
+                        vacant: u.owner_user_id.is_none() && u.tenant_user_id.is_none(),
                         unit_no: u.unit_number,
                         owner_name: user(&u.owner_user_id).map(|o| o.full_name.clone()),
                         owner_email: user(&u.owner_user_id).map(|o| o.email.clone()),
                         tenant_email: user(&u.tenant_user_id).map(|t| t.email.clone()),
                     })
+                    .collect::<Vec<_>>();
+                // Some cached flats have no block record; their block still exists.
+                let blocks = inner
+                    .blocks
+                    .iter()
+                    .filter(|b| in_site(&b.site_id))
+                    .map(|b| b.block_name.clone())
+                    .chain(units.iter().map(|u| u.block.clone()))
                     .collect();
                 let login_emails = inner
                     .users
@@ -461,7 +460,8 @@ impl PersonImportService {
                         )
                     })
                     .collect();
-                Ok(SiteFacts {
+                Ok(ImportSiteFacts {
+                    blocks,
                     units,
                     login_emails,
                     people,
@@ -497,12 +497,23 @@ impl PersonImportService {
         let facts = self.site_facts(site_id, &emails).await?;
         for c in &mut checked {
             let Some(req) = &c.request else { continue };
-            let unit = facts.units.iter().find(|u| {
-                u.unit_no == req.unit_no
-                    && (u.block.is_empty() || block_code(&u.block) == block_code(&req.block))
-            });
-            if unit.is_some() {
+            let code = block_code(&req.block);
+            let flats: Vec<&ImportUnit> = facts
+                .units
+                .iter()
+                .filter(|u| u.unit_no == req.unit_no && block_code(&u.block) == code)
+                .collect();
+            let occupied = flats.iter().any(|u| !u.vacant);
+            if occupied {
                 c.row.errors.push("Bu daire zaten kayıtlı.".into());
+            }
+            if flats.is_empty() {
+                if let Some(block) = facts.blocks.iter().find(|b| block_code(b) == code) {
+                    c.row.warnings.push(format!(
+                        "{block}: {} numaralı daire yok; içe aktarılırsa yeni bir daire eklenir.",
+                        req.unit_no
+                    ));
+                }
             }
             for address in [Some(&req.email), req.tenant_email.as_ref()]
                 .into_iter()
@@ -527,7 +538,7 @@ impl PersonImportService {
                     "Sitede benzer bir kişi var: {name}. Aynı kişiyse tekrar eklemeyin."
                 ));
             }
-            if unit.is_some_and(|u| holds_row(u, req)) {
+            if flats.iter().any(|u| holds_row(u, req)) {
                 c.row.details = std::mem::take(&mut c.row.errors);
                 c.row.details.append(&mut c.row.warnings);
                 c.row.errors.push(ALREADY_IMPORTED.into());
@@ -545,7 +556,11 @@ impl PersonImportService {
                 let Some(req) = c.request.take() else {
                     continue;
                 };
-                match service.register_home_owner(site_id, req).await {
+                let values = ImportedFlatValues { floor: c.floor };
+                match service
+                    .register_imported_home_owner(site_id, req, values)
+                    .await
+                {
                     Ok(response) => {
                         created += 1;
                         c.row.unit_id = Some(response.unit_id);

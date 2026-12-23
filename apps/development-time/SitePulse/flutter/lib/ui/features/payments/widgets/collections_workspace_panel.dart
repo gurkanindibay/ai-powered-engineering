@@ -43,11 +43,15 @@ class CollectionsWorkspacePanel extends StatefulWidget {
   final PaymentsPhase3Repository? repository;
   final VoidCallback? onLegalCaseSelected;
 
+  /// Bump to reload the list after a change made outside this panel.
+  final int revision;
+
   const CollectionsWorkspacePanel({
     super.key,
     this.initialPeriod,
     this.repository,
     this.onLegalCaseSelected,
+    this.revision = 0,
   });
 
   @override
@@ -83,6 +87,8 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialPeriod != widget.initialPeriod) {
       _period = widget.initialPeriod;
+      _load();
+    } else if (oldWidget.revision != widget.revision) {
       _load();
     }
   }
@@ -161,13 +167,18 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
         debtorType: row.debtorType,
       );
       if (!mounted) return;
-      SpToast.showOn(
-        messenger,
-        status == 'SENT'
-            ? 'Hatırlatma gönderildi.'
-            : 'Hatırlatma gönderilemedi ($status). Sakinin iletişim izni olmayabilir.',
-        status == 'SENT' ? ToastKind.success : ToastKind.warning,
-      );
+      final (message, kind) = switch (status) {
+        'SENT' => ('Hatırlatma gönderildi.', ToastKind.success),
+        'ALREADY_SENT' => (
+          AppStrings.reminderAlreadySentToday,
+          ToastKind.info,
+        ),
+        _ => (
+          'Hatırlatma gönderilemedi ($status). Sakinin iletişim izni olmayabilir.',
+          ToastKind.warning,
+        ),
+      };
+      SpToast.showOn(messenger, message, kind);
       await _load();
     } catch (error) {
       if (!mounted) return;

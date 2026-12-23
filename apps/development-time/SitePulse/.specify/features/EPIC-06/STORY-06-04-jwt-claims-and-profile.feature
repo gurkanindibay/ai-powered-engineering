@@ -17,6 +17,14 @@ Feature: JWT claims, profile inspection and session handling
     When inspecting authentication claims
     Then response returns role "HOME_OWNER", unitId "d-14", and permission set including "UNIT_INVITE_CO_RESIDENT"
 
+  @SC-06-04-09 @layer:flutter @linked @core @role_manager
+  Scenario: User reads their permissions as grouped plain-language tasks
+    Given a site manager is signed in
+    When they open "Yetkilerim" from the profile
+    Then their permissions are grouped by task with Turkish labels and no permission codes
+    And actions that need the password again are marked "Ek doğrulama"
+    And the place the permissions apply to is stated once
+
   @SC-06-04-02 @GUI-06-07 @linked @layer:gui @core @role_homeowner
   Scenario: Home owner changes the password from the profile and signs in again
     Given the home owner is signed in

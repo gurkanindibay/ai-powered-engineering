@@ -1,6 +1,8 @@
 use chrono::Utc;
 use rand::{distr::Alphanumeric, RngExt};
 
+use crate::db::registration_repository::RegistrationDbError;
+use crate::domain::text::registration_block_code;
 use crate::models::{
     ApprovalResultResponse, AuthProvider, PendingRegistrationResponse, RegistrationStatus, Role,
     SiteInvitationLinkResponse, SiteInviteTokenRecord, SubmitSelfRegistrationRequest, User,
@@ -18,6 +20,29 @@ pub enum RegistrationError {
     Conflict(String),
     #[error("{0}")]
     Unavailable(String),
+}
+
+const INVALID_UNIT_MESSAGE: &str =
+    "Enter a block and flat number that identify one existing flat at this site.";
+const DUPLICATE_PENDING_MESSAGE: &str =
+    "A pending registration for this email and flat already exists.";
+
+fn resolve_memory_unit(
+    inner: &crate::state::AppStateInner,
+    site: &str,
+    block: &str,
+    number: i32,
+) -> Option<usize> {
+    let code = registration_block_code(block);
+    let mut matching = inner.units.iter().enumerate().filter(|(_, unit)| {
+        crate::authorization::same_site(&unit.site_id, site)
+            && unit.unit_number == number
+            && registration_block_code(&inner.block_label(&unit.block_id)) == code
+    });
+    match (matching.next(), matching.next()) {
+        (Some((index, _)), None) => Some(index),
+        _ => None,
+    }
 }
 
 pub struct RegistrationApprovalService {
@@ -186,6 +211,19 @@ impl RegistrationApprovalService {
             )));
         }
 
+        let block_code = registration_block_code(&request.block);
+        if inner.pending_registrations.iter().any(|r| {
+            r.status == RegistrationStatus::Pending
+                && crate::authorization::same_site(&r.site_id, &site_id)
+                && r.unit_no == request.unit_no
+                && registration_block_code(&r.block) == block_code
+                && crate::domain::email::same_email(&r.email, &email_norm)
+        }) {
+            return Err(RegistrationError::Conflict(
+                DUPLICATE_PENDING_MESSAGE.to_owned(),
+            ));
+        }
+
         let max_req = inner
             .pending_registrations
             .iter()
@@ -207,18 +245,30 @@ impl RegistrationApprovalService {
             status: RegistrationStatus::Pending,
             submitted_at: Utc::now(),
         };
+        if self.state.db_pool().is_none()
+            && resolve_memory_unit(&inner, &item.site_id, &item.block, item.unit_no).is_none()
+        {
+            return Err(RegistrationError::Invalid(INVALID_UNIT_MESSAGE.to_owned()));
+        }
         drop(inner);
 
-        if let Some(ref pool) = self.state.pool {
-            let accepted =
-                crate::db::registration_repository::save_invited_registration(pool, &item, &digest)
-                    .await
-                    .map_err(|e| RegistrationError::Unavailable(e.to_string()))?;
-            if !accepted {
-                return Err(RegistrationError::InvalidInvitation(
-                    "Invitation token is invalid or has expired.".to_string(),
-                ));
-            }
+        if let Some(pool) = self.state.db_pool() {
+            crate::db::registration_repository::save_invited_registration(pool, &item, &digest)
+                .await
+                .map_err(|error| match error {
+                    RegistrationDbError::InvalidUnit => {
+                        RegistrationError::Invalid(INVALID_UNIT_MESSAGE.to_owned())
+                    }
+                    RegistrationDbError::Conflict => {
+                        RegistrationError::Conflict(DUPLICATE_PENDING_MESSAGE.to_owned())
+                    }
+                    RegistrationDbError::NotFound => RegistrationError::InvalidInvitation(
+                        "Invitation token is invalid or has expired.".to_owned(),
+                    ),
+                    _ => RegistrationError::Unavailable(
+                        "Registration could not be saved.".to_owned(),
+                    ),
+                })?;
         }
         self.state
             .inner
@@ -348,24 +398,9 @@ impl RegistrationApprovalService {
             Role::HomeOwner
         };
         let id = uuid::Uuid::new_v4().to_string();
-        let unit_id = inner
-            .units
-            .iter()
-            .find(|u| {
-                crate::authorization::same_site(&u.site_id, &req.site_id)
-                    && u.unit_number == req.unit_no
-            })
-            .map(|u| u.id.clone())
-            .unwrap_or_else(|| {
-                (inner
-                    .units
-                    .iter()
-                    .filter_map(|u| crate::db::parse_id_to_i64(&u.id))
-                    .max()
-                    .unwrap_or(0)
-                    + 1)
-                .to_string()
-            });
+        let unit_index = resolve_memory_unit(&inner, &req.site_id, &req.block, req.unit_no)
+            .ok_or(SecurityError::Conflict)?;
+        let unit_id = inner.units[unit_index].id.clone();
         inner.users.push(User {
             id: id.clone(),
             site_id: req.site_id.clone(),
@@ -381,32 +416,11 @@ impl RegistrationApprovalService {
             created_at: Utc::now(),
             person_id: None,
         });
-        if let Some(u) = inner.units.iter_mut().find(|u| u.id == unit_id) {
-            if req.is_resident {
-                u.tenant_user_id = Some(id);
-            } else {
-                u.owner_user_id = Some(id);
-            }
+        let unit = &mut inner.units[unit_index];
+        if req.is_resident {
+            unit.tenant_user_id = Some(id);
         } else {
-            let created_on = crate::services::finance_common::site_today(&inner, &req.site_id);
-            inner.units.push(crate::models::IndependentUnit {
-                id: unit_id.clone(),
-                site_id: req.site_id.clone(),
-                block_id: req.block.clone(),
-                unit_number: req.unit_no,
-                floor: req.floor,
-                land_share: 1,
-                owner_user_id: if req.is_resident {
-                    None
-                } else {
-                    Some(id.clone())
-                },
-                tenant_user_id: if req.is_resident { Some(id) } else { None },
-                virtual_iban: None,
-                house_type: None,
-                monthly_tariff_override: None,
-                created_on: Some(created_on),
-            });
+            unit.owner_user_id = Some(id);
         }
         inner.pending_registrations[index].status = RegistrationStatus::Approved;
         Ok(ApprovalResultResponse {
@@ -492,10 +506,10 @@ fn map_registration_db_error(
     err: crate::db::registration_repository::RegistrationDbError,
 ) -> crate::authorization::SecurityError {
     use crate::authorization::SecurityError;
-    use crate::db::registration_repository::RegistrationDbError;
     match err {
         RegistrationDbError::NotFound => SecurityError::NotFound,
-        RegistrationDbError::Conflict => SecurityError::Conflict,
+        RegistrationDbError::Conflict | RegistrationDbError::InvalidUnit => SecurityError::Conflict,
+        RegistrationDbError::OwnerRequired => SecurityError::RegistrationOwnerRequired,
         RegistrationDbError::Unavailable => SecurityError::Unavailable,
     }
 }

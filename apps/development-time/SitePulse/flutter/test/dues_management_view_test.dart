@@ -88,8 +88,8 @@ void main() {
       expect(find.text('Eylül 2026'), findsWidgets);
       expect(find.text('Excel / Ekstre Yükle'), findsOneWidget);
       expect(find.text('Eylül 2026 Tahsilat Performansı'), findsOneWidget);
-      expect(find.text('Ödeyen Kişi'), findsOneWidget);
-      expect(find.text('Ödemeyen / Geciken'), findsOneWidget);
+      expect(find.text('Bu Dönemi Ödeyen'), findsOneWidget);
+      expect(find.text('Bu Dönemi Ödemeyen'), findsOneWidget);
 
       // Verify dual section segment control
       expect(find.text('Daire Aidat Durumları'), findsOneWidget);

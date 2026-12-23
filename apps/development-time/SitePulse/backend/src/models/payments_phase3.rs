@@ -1925,6 +1925,15 @@ pub struct SendReminderRequest {
     pub debtor_type: String,
 }
 
+/// Outcome of a manual reminder: the logged notification, plus whether it was sent
+/// by an earlier request on the same site day (nothing new went out).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ReminderResult {
+    #[serde(flatten)]
+    pub notification: Notification,
+    pub already_sent: bool,
+}
+
 /// One period's open amount for a debtor row of the collections workspace.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct WorkspacePeriodAmount {

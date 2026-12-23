@@ -1365,6 +1365,7 @@ async fn assigning_a_resident_keeps_the_flats_house_type_and_dues() {
         "Ceyda Ozturk",
         "Deniz Kaplan",
         "Emre Sahin",
+        "Fatma Arslan",
     ];
     let assign = |n: u32, extra: serde_json::Value| {
         let mut body = serde_json::json!({
@@ -1400,9 +1401,12 @@ async fn assigning_a_resident_keeps_the_flats_house_type_and_dues() {
     assert_eq!(t.scalar_text(&state).await, "3+1|3+1|none");
 
     // Each later assignment starts from the flat standing vacant again.
-    let vacate = "UPDATE unit_ownerships SET is_active = FALSE, end_date = CURRENT_DATE
+    // The start date is the site's local day, which can be ahead of the database's UTC one.
+    let vacate = "UPDATE unit_ownerships SET is_active = FALSE,
+                      end_date = GREATEST(CURRENT_DATE, start_date)
                       WHERE unit_id IN (SELECT id FROM units WHERE unit_number = 950);
-                  UPDATE unit_occupancies SET is_active = FALSE, end_date = CURRENT_DATE
+                  UPDATE unit_occupancies SET is_active = FALSE,
+                      end_date = GREATEST(CURRENT_DATE, start_date)
                       WHERE unit_id IN (SELECT id FROM units WHERE unit_number = 950);
                   UPDATE units SET owner_person_id = NULL, tenant_person_id = NULL,
                       occupancy_status = 'VACANT' WHERE unit_number = 950";
@@ -1463,6 +1467,104 @@ async fn assigning_a_resident_keeps_the_flats_house_type_and_dues() {
     .await;
     assert_eq!(status, StatusCode::CREATED, "{changed}");
     assert_eq!(t.scalar_text(&state).await, "2+1|2+1|1999.99");
+
+    t.exec_batch(vacate).await;
+    // A type the site has not defined is kept as text; the flat then has no reference.
+    let (status, undefined) = call(
+        &app,
+        "POST",
+        &url,
+        &token,
+        Some(assign(6, serde_json::json!({"house_type": "Loft"}))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{undefined}");
+    let reference =
+        format!("SELECT concat_ws('|', u.house_type, (u.house_type_id IS NULL)::text) {flat}");
+    assert_eq!(t.scalar_text(&reference).await, "Loft|true");
+
+    t.drop_db().await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+// covers: SC-12-09-03, SC-12-09-04, SC-12-09-05
+async fn importing_into_vacant_bulk_flats_attaches_people_and_keeps_the_flat() {
+    let t = TestDb::create("import_vacant").await;
+    let a = t.site_id("begonya-sitesi").await;
+    t.exec(&format!(
+        "INSERT INTO house_types (site_id, type_name, dues_amount) VALUES ({a}, '3+1', 1500.50)
+         ON CONFLICT (site_id, type_name) DO UPDATE SET dues_amount = EXCLUDED.dues_amount"
+    ))
+    .await;
+    let app = build_router(t.state().await);
+    let token = manager_token(&app, a).await;
+    let (status, made) = call(
+        &app,
+        "POST",
+        &format!("/api/v1/site-admin/units?site_id={a}"),
+        &token,
+        Some(
+            serde_json::json!({"block_name": "Q-Blok", "start_unit": 1, "end_unit": 3,
+                                "floor": 5, "land_share": 7, "house_type": "3+1"}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+
+    let flats = "FROM units u JOIN blocks b ON b.id = u.block_id WHERE b.block_name LIKE 'Q%'";
+    let state_of = |no: u32| {
+        format!(
+            "SELECT concat_ws('|', u.floor, u.land_share, u.house_type,
+                    (SELECT type_name FROM house_types WHERE id = u.house_type_id),
+                    COALESCE(u.monthly_tariff_override::text, 'none'),
+                    (u.owner_person_id IS NOT NULL)::text, (u.tenant_person_id IS NOT NULL)::text)
+             {flats} AND u.unit_number = {no}"
+        )
+    };
+    // Flat 2 stands vacant with its own override.
+    t.exec(
+        "UPDATE units SET monthly_tariff_override = 900.00 WHERE unit_number = 2
+              AND block_id IN (SELECT id FROM blocks WHERE block_name = 'Q-Blok')",
+    )
+    .await;
+
+    let url = format!("/api/v1/site-admin/persons/import?site_id={a}");
+    let csv = "block,unit_no,floor,owner_full_name,owner_email,owner_phone,land_share,monthly_dues,is_resident,tenant_full_name,tenant_email,tenant_phone\n\
+        Q,1,,Aylin Demir,aylin@import.test,05327700001,,,evet,,,\n\
+        q blok,2,2,Burak Yildiz,burak@import.test,05327700002,9,\"1.500,50\",hayır,Ceyda Ozturk,ceyda@import.test,05327700003\n\
+        Q,99,,Deniz Kaplan,deniz@import.test,05327700004,,,evet,,,\n";
+    let import = |dry_run: bool| serde_json::json!({"csv": csv, "dry_run": dry_run});
+
+    let (status, dry) = call(&app, "POST", &url, &token, Some(import(true))).await;
+    assert_eq!(status, StatusCode::OK, "{dry}");
+    assert_eq!(dry["invalid"], 0, "{dry}");
+    assert_eq!(
+        dry["rows"][2]["warnings"][0],
+        "Q-Blok: 99 numaralı daire yok; içe aktarılırsa yeni bir daire eklenir."
+    );
+
+    let (status, done) = call(&app, "POST", &url, &token, Some(import(false))).await;
+    assert_eq!(status, StatusCode::OK, "{done}");
+    assert_eq!(done["created"], 3, "{done}");
+    assert_eq!(done["rows"][0]["warnings"], serde_json::json!([]));
+    // Three bulk flats and the one the file asked for; no second block.
+    assert_eq!(t.scalar_i64(&format!("SELECT COUNT(*) {flats}")).await, 4);
+    assert_eq!(
+        t.scalar_text(&state_of(1)).await,
+        "5|7|3+1|3+1|none|true|false"
+    );
+    assert_eq!(
+        t.scalar_text(&state_of(2)).await,
+        "2|9|3+1|3+1|none|true|true"
+    );
+
+    let (_, again) = call(&app, "POST", &url, &token, Some(import(false))).await;
+    assert_eq!(again["created"], 0, "{again}");
+    assert_eq!(
+        again["rows"][0]["errors"][0],
+        "Bu satır daha önce içe aktarılmış."
+    );
 
     t.drop_db().await;
 }

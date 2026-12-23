@@ -6,6 +6,7 @@ use rust_decimal::Decimal;
 
 use crate::domain::email::NormalizedEmail;
 use crate::domain::household_relationship::{HouseholdRelationship, UNKNOWN_RELATIONSHIP};
+use crate::domain::text::block_code;
 use crate::domain::unit_state::{self, Command, Ownership};
 use crate::models::RegisterHomeOwnerRequest;
 
@@ -44,11 +45,22 @@ pub struct IssuedActivationRecord {
     pub expires_at: DateTime<Utc>,
 }
 
+/// Marks a registration that comes from an imported file row. Such a row only takes a
+/// vacant flat, and the floor and monthly due it gives replace the flat's own.
+#[derive(Debug, Clone, Copy)]
+pub struct ImportedFlatValues {
+    /// The floor, when the file gives one.
+    pub floor: Option<i32>,
+}
+
 pub struct RegisterUnitDbOutcome {
     pub user_numeric_id: i64,
     pub person_numeric_id: i64,
     pub block_numeric_id: i64,
     pub unit_numeric_id: i64,
+    pub floor: i32,
+    /// The flat was there before this registration.
+    pub flat_existed: bool,
     /// The flat's type and override after the registration.
     pub unit_house_type: Option<String>,
     pub unit_tariff_override: Option<Decimal>,
@@ -76,6 +88,7 @@ pub async fn register_home_owner_in_db<F>(
     is_resident_only: bool,
     has_explicit_tenant: bool,
     registration_today: NaiveDate,
+    imported: Option<ImportedFlatValues>,
     mut make_token: F,
 ) -> Result<RegisterUnitDbOutcome, SiteAdminDbError>
 where
@@ -120,16 +133,22 @@ where
         (None, _) => None,
     };
 
-    let existing_block = client
-        .query_opt(
-            "SELECT id FROM blocks WHERE site_id = $1 AND (block_name ILIKE $2 OR block_name ILIKE $3)",
-            &[&site_numeric_id, &formatted_block_name, &effective_clean_block],
+    // Blocks match as users read them ("B", "B Blok", "b-blok"); among several, the one
+    // that holds the flat wins.
+    let existing_block: Option<i64> = client
+        .query(
+            "SELECT b.id, b.block_name FROM blocks b WHERE b.site_id = $1 \
+             ORDER BY EXISTS (SELECT 1 FROM units u WHERE u.block_id = b.id AND u.unit_number = $2 AND u.deleted_at IS NULL) DESC, b.id",
+            &[&site_numeric_id, &request.unit_no],
         )
         .await
-        .map_err(|e| SiteAdminDbError::Internal(format!("DB query error: {}", e)))?;
+        .map_err(|e| SiteAdminDbError::Internal(format!("DB query error: {}", e)))?
+        .iter()
+        .find(|row| block_code(row.get(1)) == effective_clean_block)
+        .map(|row| row.get(0));
 
-    let block_numeric_id: i64 = if let Some(row) = existing_block {
-        row.get(0)
+    let block_numeric_id: i64 = if let Some(id) = existing_block {
+        id
     } else {
         let row = client
             .query_one(
@@ -333,7 +352,7 @@ where
 
     let existing_unit_opt = client
         .query_opt(
-            "SELECT id, owner_person_id, tenant_person_id, occupancy_status, house_type, monthly_tariff_override FROM units WHERE block_id = $1 AND unit_number = $2",
+            "SELECT id, owner_person_id, tenant_person_id, house_type, monthly_tariff_override, floor, land_share, deleted_at FROM units WHERE block_id = $1 AND unit_number = $2 FOR UPDATE",
             &[&block_numeric_id, &request.unit_no],
         )
         .await
@@ -356,6 +375,27 @@ where
             .map(|row| row.get(0)),
         None => None,
     };
+
+    // An existing flat keeps its floor and share unless the registration changes them.
+    let mut floor = effective_floor;
+    let mut flat_existed = false;
+    if let Some(unit) = existing_unit_opt
+        .as_ref()
+        .filter(|unit| unit.get::<_, Option<DateTime<Utc>>>("deleted_at").is_none())
+    {
+        flat_existed = true;
+        floor = unit.get("floor");
+        effective_land_share = requested_land_share.unwrap_or_else(|| unit.get("land_share"));
+        // Checked again under the row lock: an import never replaces anyone.
+        if imported.is_some()
+            && (unit.get::<_, Option<i64>>("owner_person_id").is_some()
+                || unit.get::<_, Option<i64>>("tenant_person_id").is_some())
+        {
+            return Err(SiteAdminDbError::Conflict(
+                "Bu daire zaten kayıtlı.".to_string(),
+            ));
+        }
+    }
 
     let unit_house_type: Option<String>;
     let unit_tariff_override: Option<Decimal>;
@@ -390,15 +430,20 @@ where
             let current: Option<String> = existing_unit.get("house_type");
             let override_amount = tariff_override(requested_house_type.or(current.as_deref()));
             let type_requested = requested_house_type.is_some();
+            // A due given by an imported row replaces the override, even with none.
+            let replace_override =
+                imported.is_some() && request.monthly_dues.is_some_and(|d| d > Decimal::ZERO);
+            let imported_floor = imported.and_then(|values| values.floor);
             let row = client
                 .query_one(
-                    "UPDATE units SET house_type = COALESCE($1, house_type), virtual_iban = COALESCE(virtual_iban, $2), monthly_tariff_override = COALESCE($3, monthly_tariff_override), house_type_id = CASE WHEN $5 THEN $6 ELSE house_type_id END WHERE id = $4 RETURNING house_type, monthly_tariff_override",
-                    &[&requested_house_type, &viban, &override_amount, &uid, &type_requested, &house_type_id],
+                    "UPDATE units SET house_type = COALESCE($1, house_type), virtual_iban = COALESCE(virtual_iban, $2), monthly_tariff_override = CASE WHEN $7 THEN $3 ELSE COALESCE($3, monthly_tariff_override) END, house_type_id = CASE WHEN $5 THEN $6 ELSE house_type_id END, floor = COALESCE($8, floor) WHERE id = $4 RETURNING house_type, monthly_tariff_override, floor",
+                    &[&requested_house_type, &viban, &override_amount, &uid, &type_requested, &house_type_id, &replace_override, &imported_floor],
                 )
                 .await
                 .map_err(|e| SiteAdminDbError::Internal(e.to_string()))?;
             unit_house_type = row.get(0);
             unit_tariff_override = row.get(1);
+            floor = row.get(2);
         }
         uid
     } else {
@@ -525,6 +570,8 @@ where
         person_numeric_id,
         block_numeric_id,
         unit_numeric_id,
+        floor,
+        flat_existed,
         unit_house_type,
         unit_tariff_override,
         effective_land_share,
