@@ -20,6 +20,7 @@ class _Repository extends Fake implements PaymentsPhase3Repository {
   SiteModeStatus get _status => SiteModeStatus(
     isSimple: simple,
     periodTaskDue: taskDue || !simple,
+    autoCloseEnabled: simple,
     canSwitch: true,
   );
 
@@ -223,6 +224,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(changes, 1);
+    expect(
+      find.textContaining('"Önceki ayı otomatik kapat" kapatıldı'),
+      findsOneWidget,
+    );
     expect(repository.simple, isFalse);
     expect(find.byKey(const Key('cockpit_year_card')), findsNothing);
     expect(find.byKey(const Key('cockpit_year_strip')), findsOneWidget);

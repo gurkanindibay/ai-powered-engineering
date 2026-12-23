@@ -511,6 +511,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       body: SafeArea(
         child: wide && destinations.length > 1
             ? Row(
+                // Without this a short tab is centered vertically.
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   NavigationRail(
                     selectedIndex: safeIndex,
