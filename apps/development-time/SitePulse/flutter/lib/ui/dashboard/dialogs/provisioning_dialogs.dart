@@ -97,8 +97,7 @@ void showApprovalSuccessDialog(BuildContext context, ApprovalSuccessInfo info) {
           ),
           const SizedBox(height: 14),
           Text(
-            'Geçici şifre SMS veya e-posta ile gönderilmedi. '
-            'Şifreyi kopyalayıp başvuru sahibiyle paylaşın.',
+            AppStrings.registrationPasswordSharingNotice,
             style: TextStyle(
               color: AppColors.textSecondary(context),
               fontSize: 12,
@@ -108,13 +107,13 @@ void showApprovalSuccessDialog(BuildContext context, ApprovalSuccessInfo info) {
           const SizedBox(height: AppSpacing.sm),
           SpTonalButton(
             id: 'btn_copy_approval_password',
-            label: 'Şifreyi Kopyala',
+            label: AppStrings.registrationCopyPassword,
             icon: Icons.copy,
             onPressed: () async {
               await spCopyToClipboard(
                 ctx,
                 info.temporaryPassword,
-                successMessage: 'Geçici şifre kopyalandı.',
+                successMessage: AppStrings.registrationPasswordCopied,
               );
             },
           ),
