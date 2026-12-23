@@ -115,19 +115,27 @@ class _StatementUploadSectionState extends State<StatementUploadSection> {
                       }
                       return;
                     }
-                    await widget.controller.reconciliationController.persistQueue(
-                      widget.controller.reconciliationQueue,
-                    );
+                    final persisted = await widget
+                        .controller
+                        .reconciliationController
+                        .persistQueue(widget.controller.reconciliationQueue);
                     widget.update(() {
                       widget.textController.text =
                           '${picked.name} yüklendi (${widget.controller.reconciliationQueue.length} hareket ayrıştırıldı)';
                       widget.onSelectAllPending();
                     });
                     if (context.mounted) {
-                      SpToast.success(
-                        context,
-                        '${picked.name} başarıyla yüklendi ve dairelerle eşleştirildi!',
-                      );
+                      if (persisted) {
+                        SpToast.success(
+                          context,
+                          '${picked.name} başarıyla yüklendi ve dairelerle eşleştirildi!',
+                        );
+                      } else {
+                        SpToast.warning(
+                          context,
+                          'Ekstre satırları sunucuya kaydedilemedi; sayfa yenilenirse kaybolabilir.',
+                        );
+                      }
                     }
                   }
                 },
@@ -206,9 +214,16 @@ class _StatementUploadSectionState extends State<StatementUploadSection> {
                 }
                 return;
               }
-              await widget.controller.reconciliationController.persistQueue(
-                widget.controller.reconciliationQueue,
-              );
+              final persisted = await widget
+                  .controller
+                  .reconciliationController
+                  .persistQueue(widget.controller.reconciliationQueue);
+              if (!persisted && context.mounted) {
+                SpToast.warning(
+                  context,
+                  'Ekstre satırları sunucuya kaydedilemedi; sayfa yenilenirse kaybolabilir.',
+                );
+              }
               widget.update(() {
                 widget.onSelectAllPending();
               });

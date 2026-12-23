@@ -57,9 +57,21 @@ Future<void> handleStatementFileUpload(
       }
       return;
     }
-    await controller.reconciliationController.persistQueue(
+    final persisted = await controller.reconciliationController.persistQueue(
       controller.reconciliationQueue,
     );
+    if (!persisted && context.mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          spSnackBar(
+            kind: ToastKind.warning,
+            content: const Text(
+              'Ekstre satırları sunucuya kaydedilemedi; sayfa yenilenirse kaybolabilir.',
+            ),
+          ),
+        );
+    }
     if (context.mounted) {
       _showImportSummaryModal(
         context,
