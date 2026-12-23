@@ -307,6 +307,7 @@ class FlatPaymentStatus {
   final bool isPaid;
   final String? paidDateStr;
   final String? houseType;
+  final String? virtualIban;
   final List<String> registeredPayerNames;
   final Map<String, List<String>> collectableDueIds;
 
@@ -324,6 +325,7 @@ class FlatPaymentStatus {
     required this.isPaid,
     this.paidDateStr,
     this.houseType,
+    this.virtualIban,
     this.registeredPayerNames = const [],
     this.collectableDueIds = const {},
   }) : billedAmount = billedAmount ?? Decimal.zero,
@@ -364,6 +366,7 @@ class FlatPaymentStatus {
     bool? isPaid,
     String? paidDateStr,
     String? houseType,
+    String? virtualIban,
     List<String>? registeredPayerNames,
   }) {
     return FlatPaymentStatus(
@@ -380,6 +383,7 @@ class FlatPaymentStatus {
       isPaid: isPaid ?? this.isPaid,
       paidDateStr: paidDateStr ?? this.paidDateStr,
       houseType: houseType ?? this.houseType,
+      virtualIban: virtualIban ?? this.virtualIban,
       registeredPayerNames: registeredPayerNames ?? this.registeredPayerNames,
       collectableDueIds: collectableDueIds,
     );
