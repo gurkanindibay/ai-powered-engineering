@@ -15,13 +15,17 @@ import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 class _QueueRepository implements ResidentsRepository {
   final List<String?> requestedSites = [];
   List<RegistrationRequestItem> queue = const [];
+  Completer<void>? gate;
 
   @override
   Future<List<RegistrationRequestItem>> pendingRegistrations(
     String? siteId,
   ) async {
     requestedSites.add(siteId);
-    return queue;
+    final held = gate;
+    final answer = queue;
+    if (held != null) await held.future;
+    return answer;
   }
 
   @override
@@ -154,20 +158,23 @@ void main() {
     expect(find.text('Katherine Johnson'), findsOneWidget);
   });
 
-  test(
-    'a reload during a site switch is left to the overview request',
-    () async {
-      final overview = Completer<http.Response>();
-      ApiClient.transport = MockClient((request) => overview.future);
+  test('a reload never replaces the queue an overview is loading', () async {
+    final residents = controller.residentsController;
+    final older = repository.gate = Completer<void>();
 
-      final switching = controller.changeManagedSite('site-2');
-      await controller.reloadPendingRegistrations();
+    // Reload of the old site, then the overview starts loading the new one.
+    final stale = residents.reloadPendingRegistrations('site-1');
+    repository.gate = null;
+    repository.queue = [_application];
+    final overview = residents.fetchPendingRegistrations(siteId: 'site-2');
+    // While that load is in flight, a further reload is not sent.
+    await residents.reloadPendingRegistrations('site-1');
+    expect(repository.requestedSites, ['site-1', 'site-2']);
+    await overview;
 
-      expect(repository.requestedSites, isEmpty);
-      overview.complete(http.Response('{}', 404));
-      await switching;
-      await controller.reloadPendingRegistrations();
-      expect(repository.requestedSites, ['site-1']);
-    },
-  );
+    // The old site's answer arrives last and is dropped.
+    older.complete();
+    await stale;
+    expect(residents.pendingRegistrations, [_application]);
+  });
 }

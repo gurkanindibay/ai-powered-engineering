@@ -112,7 +112,10 @@ extension _DashboardTabs on _DashboardScreenState {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               ReloadOnReturn(
-                onReload: widget.controller.reloadPendingRegistrations,
+                onReload: () => widget.controller.residentsController
+                    .reloadPendingRegistrations(
+                      widget.controller.currentManagedSite?.id,
+                    ),
                 child: ManagerCockpitView(
                   controller: widget.controller,
                   onAddResidentTap: _openAddResident,
