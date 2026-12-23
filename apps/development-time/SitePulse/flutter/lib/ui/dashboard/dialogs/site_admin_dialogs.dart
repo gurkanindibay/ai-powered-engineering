@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 import '../../components/app_fullscreen_page.dart';
@@ -586,8 +587,9 @@ class _DeleteSitePageState extends State<_DeleteSitePage> {
 void confirmResetAdminPassword(
   BuildContext context,
   DashboardController controller,
-  TenantSiteItem site,
-) {
+  TenantSiteItem site, {
+  AuthSecurityRepository? stepUpRepository,
+}) {
   AppFullscreenPage.pushConfirmation(
     context: context,
     title: 'Geçici Şifre Yenile',
@@ -600,12 +602,19 @@ void confirmResetAdminPassword(
     iconColor: AppColors.accentCyan,
   ).then((confirmed) async {
     if (confirmed != true || !context.mounted) return;
-    final reset = await controller.resetSiteManagerPassword(site.id);
-    if (reset || !controller.siteAdminResetNeedsStepUp || !context.mounted) return;
-    final verified = await showStepUpPrompt(
+    Future<bool> verify() => showStepUpPrompt(
       context,
       reason: 'Yönetici şifresini yenilemek için şifrenizi doğrulayın.',
+      repository: stepUpRepository,
     );
-    if (verified) await controller.resetSiteManagerPassword(site.id);
+    // The server always demands step-up here: ask first instead of collecting a 403.
+    // Offline test mode has no server to verify against.
+    if (!controller.isTestMode || stepUpRepository != null) {
+      if (!await verify() || !context.mounted) return;
+    }
+    final reset = await controller.resetSiteManagerPassword(site.id);
+    if (reset || !controller.siteAdminResetNeedsStepUp || !context.mounted) return;
+    // The verification can expire between the prompt and the request.
+    if (await verify()) await controller.resetSiteManagerPassword(site.id);
   });
 }

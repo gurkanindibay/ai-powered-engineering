@@ -10,6 +10,7 @@ import 'package:sitepulse/ui/dashboard/dialogs/add_site_dialog.dart';
 import 'package:sitepulse/ui/dashboard/dialogs/provisioning_dialogs.dart';
 import 'package:sitepulse/ui/dashboard/dialogs/site_admin_dialogs.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
 
 void main() {
   for (final width in [400.0, 1280.0]) {
@@ -199,4 +200,47 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.saasSites, isEmpty);
   });
+
+  testWidgets('password reset asks for the step-up password before any request', (tester) async {
+    final controller = DashboardController(isTestMode: true);
+    addTearDown(controller.dispose);
+    final site = TenantSiteItem(
+      id: '9',
+      name: 'Site',
+      city: 'İzmir',
+      address: '',
+      status: 'ACTIVE',
+      planType: 'STANDARD',
+      totalUnits: 0,
+      monthlyCollectionVolume: Decimal.zero,
+      adminName: 'Deniz',
+      adminEmail: 'd@example.com',
+      adminPhone: '',
+    );
+    controller.setSaasSitesForTesting([site]);
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () => confirmResetAdminPassword(context, controller, site, stepUpRepository: _FakeSecurity()),
+          child: const Text('open'),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Şifreyi Yenile'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('step_up_password')), findsOneWidget);
+    expect(controller.provisionedCredentials, isNull);
+    await tester.enterText(find.byKey(const Key('step_up_password')), 'correct');
+    await tester.tap(find.byKey(const Key('btn_step_up_verify')));
+    await tester.pumpAndSettle();
+    expect(controller.provisionedCredentials, isNotNull);
+  });
+}
+
+class _FakeSecurity extends Fake implements AuthSecurityRepository {
+  @override
+  Future<bool> verifyStepUpPassword(String password) async => password == 'correct';
 }
