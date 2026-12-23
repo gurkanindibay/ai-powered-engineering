@@ -223,7 +223,7 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
                           ],
                         ),
                         subtitle: Text(
-                          describeImportAllocation(item),
+                          'Tahmini: ${describeImportAllocation(item)}',
                           style: TextStyle(
                             fontSize: 12,
                             color: AppColors.textSecondary(context),
@@ -276,19 +276,20 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
                         : () async {
                             final ids =
                                 selectedMatched.map((m) => m.matchId).toList();
-                            final navContext = Navigator.of(context).context;
+                            final messenger = ScaffoldMessenger.of(context);
                             Navigator.pop(context);
                             final ok = await widget.onConfirm(ids);
-                            if (!navContext.mounted) return;
                             if (ok) {
-                              SpToast.success(
-                                navContext,
+                              SpToast.showOn(
+                                messenger,
                                 '${ids.length} dairenin aidat tahsilatı onaylandı!',
+                                ToastKind.success,
                               );
                             } else {
-                              SpToast.error(
-                                navContext,
+                              SpToast.showOn(
+                                messenger,
                                 'Aidat tahsilatı onaylanamadı. Lütfen tekrar deneyin.',
+                                ToastKind.error,
                               );
                             }
                           },
