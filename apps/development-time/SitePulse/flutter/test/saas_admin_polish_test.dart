@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:decimal/decimal.dart';
+import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/ui/components/app_fullscreen_page.dart';
 import 'package:sitepulse/ui/components/saas_admin_view.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/dashboard/dialogs/add_site_dialog.dart';
+import 'package:sitepulse/ui/dashboard/dialogs/provisioning_dialogs.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
 void main() {
@@ -103,5 +106,46 @@ void main() {
     expect(find.text('Site adı zorunludur.'), findsOneWidget);
     expect(find.text('Yönetici ad soyad zorunludur.'), findsOneWidget);
     expect(find.text('Geçerli bir e-posta adresi giriniz.'), findsOneWidget);
+  });
+
+  testWidgets('temporary manager password can be hidden and copied', (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map<Object?, Object?>)['text'] as String?;
+      }
+      return null;
+    });
+    final controller = DashboardController(isTestMode: true);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () => showSiteProvisionedDialog(
+            context,
+            controller,
+            const ProvisionedSiteCredentials(
+              siteId: '1',
+              siteName: 'Site',
+              planType: 'STANDARD',
+              adminName: 'Yönetici',
+              adminEmail: 'm@example.com',
+              temporaryPassword: 'SP-123-PASS',
+            ),
+          ),
+          child: const Text('open'),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Bu şifre yalnızca bir kez gösterilir'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('btn_toggle_site_password')));
+    await tester.pump();
+    expect(find.text('SP-123-PASS'), findsNothing);
+    await tester.tap(find.text(AppStrings.registrationCopyPassword));
+    await tester.pumpAndSettle(const Duration(seconds: 5));
+    expect(copied, 'SP-123-PASS');
   });
 }
