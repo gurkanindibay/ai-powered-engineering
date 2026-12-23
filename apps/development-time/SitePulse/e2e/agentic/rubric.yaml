@@ -1,0 +1,30 @@
+{
+  "findability": {
+    "standards": ["UX-06"],
+    "anchors": ["No entry found", "Entry found after several wrong turns", "Entry found through exploration", "Entry found after one detour", "Entry evident on the first relevant screen"]
+  },
+  "efficiency": {
+    "standards": ["UX-07"],
+    "anchors": ["Cannot complete within either budget", "Approaches both budgets and leaves the goal incomplete", "Completes near either budget", "Completes within both budgets with one avoidable step", "Completes comfortably within both budgets with no avoidable steps"]
+  },
+  "form_and_error_prevention": {
+    "standards": ["UX-05", "UX-11"],
+    "anchors": ["A costly mistake is easy and cannot be corrected", "Important validation appears only after a failed submit", "Validation works with a vague recovery path", "Clear validation and appropriate confirmation", "Clear inline validation and a complete, recoverable preview"]
+  },
+  "money_readability": {
+    "standards": ["UX-08"],
+    "anchors": ["The key figure is absent or wrong", "The key figure is visible with an ambiguous unit or sign", "Finding the key figure requires scanning or another action", "The key figure is clear at a glance", "The key figure is clear at a glance and reconciles with its supporting figures"]
+  },
+  "feedback_and_states": {
+    "standards": ["UX-09"],
+    "anchors": ["The observed result has no feedback", "The observed result has misleading feedback", "The feedback is correct but leaves the outcome ambiguous", "The feedback is clear and timely", "The feedback makes the outcome and next action immediately clear"]
+  },
+  "copy_and_language": {
+    "standards": ["UX-10"],
+    "anchors": ["Labels prevent completion", "Multiple labels use unclear or mixed language", "Some labels require interpretation", "Copy is consistent with one minor ambiguity", "Copy is concise, localized and uses familiar terms"]
+  },
+  "accessibility_and_layout": {
+    "standards": ["UX-01", "UX-02", "UX-03", "UX-04", "UX-12"],
+    "anchors": ["Critical controls are unreachable", "Major clipping or missing labels", "Usable with minor clipping or weak targets", "Controls are labeled and readable with one minor issue", "Controls are labeled, easy to activate and fit the viewport"]
+  }
+}

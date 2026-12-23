@@ -1,0 +1,14 @@
+{
+  "id": "J-MGR-01",
+  "title": "Confirm a newly onboarded site's financial starting state",
+  "persona": "manager_simple_site",
+  "preset": "F0",
+  "goal": "Find the manager overview and confirm whether the new site has any overdue debt. Find the same figure in the finance area if the app displays it there.",
+  "success": [
+    {"screen": "Yönetim Paneli", "text": "Borç — Güncel", "total": "total_overdue"}
+  ],
+  "budgets": {"clicks": 8, "minutes": 8, "tokens": 120000},
+  "covers": ["SC-06-05-03"],
+  "ux_focus": ["UX-06", "UX-07", "UX-08", "UX-09"],
+  "viewports": ["desktop"]
+}
