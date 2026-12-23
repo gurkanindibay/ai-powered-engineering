@@ -88,6 +88,61 @@ fn penalty_entry(d: &DuesLiability, date: NaiveDate, amount: Decimal) -> Entry {
     }
 }
 
+/// Which unit each derived entry belongs to, looked up by its reference.
+struct EntryUnits<'a> {
+    dues: HashMap<&'a str, &'a str>,
+    receipts: HashMap<&'a str, &'a str>,
+    adjustments: HashMap<String, &'a str>,
+    corrections: HashMap<String, &'a str>,
+}
+
+impl<'a> EntryUnits<'a> {
+    fn new(inner: &'a AppStateInner, site_id: &str) -> Self {
+        let dues: HashMap<&str, &str> = site_dues(inner, site_id)
+            .map(|d| (d.id.as_str(), d.unit_id.as_str()))
+            .collect();
+        let receipts: HashMap<&str, &str> = inner
+            .payment_receipts
+            .iter()
+            .filter(|r| crate::auth::same_id(&r.site_id, site_id))
+            .map(|r| (r.receipt_number.as_str(), r.unit_id.as_str()))
+            .collect();
+        let adjustments: HashMap<String, &str> = inner
+            .finance
+            .adjustments
+            .iter()
+            .filter_map(|a| {
+                let unit = dues.get(a.due_id.as_str())?;
+                Some((format!("ADJ-{}", a.id), *unit))
+            })
+            .collect();
+        let corrections: HashMap<String, &str> = inner
+            .finance
+            .corrections
+            .iter()
+            .map(|c| (format!("KOR-{}", c.id), c.unit_id.as_str()))
+            .collect();
+        Self {
+            dues,
+            receipts,
+            adjustments,
+            corrections,
+        }
+    }
+
+    fn of(&self, entry: &Entry) -> Option<&'a str> {
+        let reference = entry.reference.as_str();
+        match entry.source {
+            "ACCRUAL" | "PENALTY" => self.dues.get(reference),
+            "RECEIPT" | "REVERSAL" => self.receipts.get(reference),
+            "WAIVER" | "WRITE_OFF" | "PENALTY_REVERSAL" => self.adjustments.get(reference),
+            "CANCELLATION" | "CREDIT_NOTE" => self.corrections.get(reference),
+            _ => None,
+        }
+        .copied()
+    }
+}
+
 /// One posted line of the site's books, with the unit whose receivable it moves.
 pub(crate) struct BookLine {
     pub date: NaiveDate,
@@ -101,42 +156,11 @@ pub(crate) struct BookLine {
 
 /// The site's books line by line, as the account report reads them.
 pub(crate) fn book_lines(inner: &AppStateInner, site_id: &str) -> Vec<BookLine> {
-    let due_units: HashMap<&str, &str> = site_dues(inner, site_id)
-        .map(|d| (d.id.as_str(), d.unit_id.as_str()))
-        .collect();
-    let receipt_units: HashMap<&str, &str> = inner
-        .payment_receipts
-        .iter()
-        .filter(|r| crate::auth::same_id(&r.site_id, site_id))
-        .map(|r| (r.receipt_number.as_str(), r.unit_id.as_str()))
-        .collect();
-    let adjustment_units: HashMap<String, &str> = inner
-        .finance
-        .adjustments
-        .iter()
-        .filter_map(|a| {
-            let unit = due_units.get(a.due_id.as_str())?;
-            Some((format!("ADJ-{}", a.id), *unit))
-        })
-        .collect();
-    let correction_units: HashMap<String, &str> = inner
-        .finance
-        .corrections
-        .iter()
-        .map(|c| (format!("KOR-{}", c.id), c.unit_id.as_str()))
-        .collect();
+    let units = EntryUnits::new(inner, site_id);
     derive_entries(inner, site_id)
         .into_iter()
         .flat_map(|entry| {
-            let reference = entry.reference.as_str();
-            let unit = match entry.source {
-                "ACCRUAL" | "PENALTY" => due_units.get(reference),
-                "RECEIPT" | "REVERSAL" => receipt_units.get(reference),
-                "WAIVER" | "WRITE_OFF" | "PENALTY_REVERSAL" => adjustment_units.get(reference),
-                "CANCELLATION" | "CREDIT_NOTE" => correction_units.get(reference),
-                _ => None,
-            }
-            .map(|unit| unit.to_string());
+            let unit = units.of(&entry).map(str::to_string);
             let (date, source) = (entry.date, entry.source);
             entry.lines.into_iter().map(move |line| BookLine {
                 date,
@@ -1158,6 +1182,8 @@ impl AccountingService {
             source: "MANUAL".to_string(),
             reference: format!("YEV-{}", entry.id),
             description: entry.description,
+            unit_id: None,
+            unit_label: None,
             lines: lines
                 .iter()
                 .map(|l| line_view(&l.account_code, l.debit, l.credit))
@@ -1173,10 +1199,13 @@ impl AccountingService {
     ) -> Vec<JournalEntryView> {
         self.store
             .read(|inner| {
+                let units = EntryUnits::new(inner, site_id);
                 derive_entries(inner, site_id)
                     .into_iter()
                     .filter(|e| in_range(e.date, from, to))
                     .map(|e| JournalEntryView {
+                        unit_id: units.of(&e).map(str::to_string),
+                        unit_label: units.of(&e).map(|unit| label_of(inner, unit)),
                         date: e.date,
                         source: e.source.to_string(),
                         reference: e.reference,

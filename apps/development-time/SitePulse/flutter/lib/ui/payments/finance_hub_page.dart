@@ -327,18 +327,28 @@ class _FinanceHubViewState extends State<FinanceHubView> {
         const SizedBox(height: AppSpacing.md),
         LedgerWorkflowActions(repository: _repo, canManage: _manage, refreshLedger: _refresh),
         const SizedBox(height: AppSpacing.md),
+        _trialBalanceLine(context, '', 'Hesap', ['Borç', 'Alacak', 'Bakiye']),
         for (final r in tb.rows)
-          testId('trial_balance_${r.code}', Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-            child: Row(children: [
-              SizedBox(width: 64, child: Text(r.code, style: TextStyle(color: AppColors.textSecondary(context), fontSize: SpFontSize.caption))),
-              Expanded(child: Text(r.name, style: TextStyle(color: AppColors.textPrimary(context), fontSize: SpFontSize.body))),
-              Text(formatTry(r.balance), style: TextStyle(color: AppColors.textPrimary(context), fontSize: SpFontSize.body, fontWeight: FontWeight.w600)),
-            ]),
-          )),
+          testId('trial_balance_${r.code}', _trialBalanceLine(context, r.code, r.name, [
+            formatTry(r.debit),
+            formatTry(r.credit),
+            formatTry(r.balance),
+          ])),
       ],
     );
   }
+
+  Widget _trialBalanceLine(BuildContext context, String code, String name, List<String> figures) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+        child: Row(children: [
+          SizedBox(width: 40, child: Text(code, style: TextStyle(color: AppColors.textSecondary(context), fontSize: SpFontSize.caption))),
+          Expanded(flex: 2, child: Text(name, style: TextStyle(color: AppColors.textPrimary(context), fontSize: SpFontSize.body))),
+          for (final figure in figures)
+            Expanded(
+              child: Text(figure, textAlign: TextAlign.end, style: TextStyle(color: AppColors.textPrimary(context), fontSize: SpFontSize.caption, fontWeight: FontWeight.w600)),
+            ),
+        ]),
+      );
 
   Future<void> _download(Future<List<int>> Function() load, String filename) async {
     try {

@@ -831,6 +831,11 @@ pub struct JournalEntryView {
     pub source: String,
     pub reference: String,
     pub description: String,
+    /// The unit the entry belongs to; null for site-wide entries.
+    #[serde(default)]
+    pub unit_id: Option<String>,
+    #[serde(default)]
+    pub unit_label: Option<String>,
     pub lines: Vec<JournalLineView>,
 }
 

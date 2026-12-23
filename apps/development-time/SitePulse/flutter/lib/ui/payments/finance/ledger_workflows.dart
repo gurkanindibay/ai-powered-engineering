@@ -7,6 +7,7 @@ import 'package:sitepulse_domain/domain/models/finance_hub_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
+import '../../design_system/sp_filter_chip.dart';
 import 'finance_workflow.dart';
 
 class LedgerWorkflowActions extends StatelessWidget {
@@ -174,6 +175,7 @@ class _JournalPageState extends State<_JournalPage> {
   DateTime? _end;
   bool _changed = false;
   bool _invalidRange = false;
+  String? _source;
 
   @override
   void dispose() {
@@ -214,8 +216,16 @@ class _JournalPageState extends State<_JournalPage> {
         child: Column(
           spacing: AppSpacing.md,
           children: [
-            FinanceDateField(controller: _from, label: 'Başlangıç tarihi'),
-            FinanceDateField(controller: _to, label: 'Bitiş tarihi'),
+            FinanceDateField(
+              controller: _from,
+              label: 'Başlangıç tarihi',
+              showFormat: true,
+            ),
+            FinanceDateField(
+              controller: _to,
+              label: 'Bitiş tarihi',
+              showFormat: true,
+            ),
           ],
         ),
       ),
@@ -241,32 +251,87 @@ class _JournalPageState extends State<_JournalPage> {
       FinanceDataPanel(
         key: ValueKey((_start, _end, _changed)), // testid-lint: ignore
         load: () => widget.repository.journalEntries(from: _start, to: _end),
-        builder: (_, rows, __) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (rows.isEmpty) const Text('Yevmiye kaydı yok.'),
-            for (final entry in rows)
-              ExpansionTile(
-                title: Text(entry.description),
-                subtitle: Text(
-                  '${entry.date} · ${entry.reference} · ${entry.source}',
+        builder: (_, loaded, __) {
+          // ISO dates sort as text; newest first.
+          final rows = [...loaded]..sort((a, b) => b.date.compareTo(a.date));
+          final sources = {for (final entry in rows) entry.source}.toList();
+          final visible = rows.where(
+            (entry) => _source == null || entry.source == _source,
+          );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (sources.length > 1)
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: [
+                    for (final source in [null, ...sources])
+                      SpFilterChip(
+                        id: 'finance_journal_type_${source ?? 'all'}',
+                        label: source == null ? 'Tümü' : _sourceLabel(source),
+                        selected: _source == source,
+                        onSelected: () => setState(() => _source = source),
+                      ),
+                  ],
                 ),
-                children: [
-                  for (final line in entry.lines)
-                    ListTile(
-                      title: Text('${line.code} · ${line.name}'),
-                      subtitle: Text(
-                        'Borç ${formatTry(line.debit)} · Alacak ${formatTry(line.credit)}',
+              if (visible.isEmpty) const Text('Yevmiye kaydı yok.'),
+              for (final entry in visible)
+                ExpansionTile(
+                  key: ValueKey((entry.source, entry.reference, entry.date)), // testid-lint: ignore
+                  title: Text(entry.description),
+                  subtitle: Text(
+                    [
+                      entry.date,
+                      if (entry.unitLabel case final unit?) unit,
+                      _sourceLabel(entry.source),
+                      entry.reference,
+                    ].join(' · '),
+                  ),
+                  trailing: Text(
+                    formatTry(
+                      entry.lines.fold(
+                        Decimal.zero,
+                        (sum, line) => sum + line.debit,
                       ),
                     ),
-                ],
-              ),
-          ],
-        ),
+                  ),
+                  children: [
+                    for (final line in entry.lines)
+                      ListTile(
+                        title: Text('${line.code} · ${line.name}'),
+                        subtitle: Text(
+                          'Borç ${formatTry(line.debit)} · Alacak ${formatTry(line.credit)}',
+                        ),
+                      ),
+                  ],
+                ),
+            ],
+          );
+        },
       ),
     ],
   );
 }
+
+String _sourceLabel(String source) => switch (source) {
+  'ACCRUAL' => 'Tahakkuk',
+  'PENALTY' => 'Gecikme tazminatı',
+  'PENALTY_REVERSAL' => 'Tazminat iptali',
+  'RECEIPT' => 'Tahsilat',
+  'REVERSAL' => 'Ters kayıt',
+  'ADVANCE_USE' => 'Avans mahsubu',
+  'WAIVER' => 'Af',
+  'WRITE_OFF' => 'Alacak silme',
+  'EXPENSE' => 'Gider',
+  'EXPENSE_PAYMENT' => 'Gider ödemesi',
+  'CAPITAL_DISBURSEMENT' => 'Yatırım ödemesi',
+  'CANCELLATION' => 'İptal',
+  'CREDIT_NOTE' => 'Alacak dekontu',
+  'PAYMENT_PLAN' => 'Ödeme planı',
+  'MANUAL' => 'Elle kayıt',
+  _ => _journalKinds[source] ?? source,
+};
 
 const _journalKinds = {
   'GENERAL': 'Genel',
