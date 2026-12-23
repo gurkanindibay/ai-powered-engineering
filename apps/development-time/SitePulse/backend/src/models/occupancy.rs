@@ -270,6 +270,23 @@ pub struct SiteInvitationLinkResponse {
     pub expires_at: DateTime<Utc>,
 }
 
+/// What an applicant sends to learn whether an invitation link still works.
+/// `unit_invite` marks a household invitation; the flat comes from the token.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InvitationCheckRequest {
+    pub token: String,
+    pub site_slug: String,
+    #[serde(default)]
+    pub unit_invite: bool,
+}
+
+/// The human names behind a live invitation link.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InvitationCheckResponse {
+    pub site_name: String,
+    pub unit_label: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SiteInviteTokenRecord {
     pub token_digest: String,
@@ -321,6 +338,8 @@ pub struct ApprovalResultResponse {
 pub struct UnitInviteLinkResponse {
     pub invite_url: String,
     pub token: String,
+    #[serde(default)]
+    pub site_name: String,
     pub unit_id: String,
     pub building: String,
     pub unit_number: String,

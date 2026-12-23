@@ -26,6 +26,18 @@ class _SpyPublicRegistrationRepository implements PublicRegistrationRepository {
   int siteCalls = 0;
   int unitCalls = 0;
 
+  Object? checkError;
+  InvitationPreview? previewResult;
+
+  @override
+  Future<InvitationPreview> checkInvitation(
+    PublicRegistrationRouteTarget target,
+  ) async {
+    final err = checkError;
+    if (err != null) throw err;
+    return previewResult ?? const InvitationPreview(siteName: 'Begonya Sitesi');
+  }
+
   @override
   Future<PendingSelfRegistrationResult> submitSiteRegistration(
     SiteSelfRegistrationRequest request,
@@ -463,10 +475,12 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(PublicRegistrationScreen), findsOneWidget);
+        // The link supplies the code, so the applicant is not shown it.
         expect(
-          find.widgetWithText(TextFormField, 'SP-INV-WEB'),
+          find.byKey(const Key('public_registration_submit_button')),
           findsOneWidget,
         );
+        expect(find.text('SP-INV-WEB'), findsNothing);
 
         await tester.ensureVisible(
           find.byKey(const Key('public_registration_back_to_login')),
@@ -489,6 +503,9 @@ void main() {
           sessionStore: SessionStore(allowCookieRefresh: false),
           baseUrlOverride: 'https://api.example.test',
           transport: MockClient((request) async {
+            if (request.url.path == '/api/v1/public/invitations/check') {
+              return http.Response('{"site_name":"Begonya Sitesi"}', 200);
+            }
             expect(
               request.url.path,
               '/api/v1/registration/submit/begonya-sitesi',

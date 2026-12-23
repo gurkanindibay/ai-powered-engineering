@@ -45,9 +45,11 @@ class ResidentInviteLink {
     required this.scopeName,
     required this.securityNotice,
     this.expiresAt,
+    this.siteName = '',
   });
 
   final String url;
+  final String siteName;
   final String token;
   final String scopeName;
   final String securityNotice;

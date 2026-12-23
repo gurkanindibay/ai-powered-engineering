@@ -100,7 +100,7 @@ PUBLIC_ROUTES = {
     "/api/v1/auth/activate", "/api/v1/auth/confirm-email",
     "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password",
     "/api/v1/home-residents/register", "/api/v1/bank/webhook/incoming-transfer", "/api/v1/site-admin/banks",
-    "/api/v1/registration/submit/{slug}",
+    "/api/v1/registration/submit/{slug}", "/api/v1/public/invitations/check",
     "/api/v1/public/receipts/verify", "/api/v1/payments/provider/webhook",
     "/api/v1/payment-provider/sandbox/checkout/{reference}", "/api/v1/payment-provider/sandbox/checkout/{reference}/complete",
     # SPEC-009 R8: the lawyer's evidence pack is authenticated by its one-time token.

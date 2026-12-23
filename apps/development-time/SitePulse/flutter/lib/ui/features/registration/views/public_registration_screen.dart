@@ -123,6 +123,15 @@ class _PublicRegistrationScreenState extends State<PublicRegistrationScreen> {
     return null;
   }
 
+  String? _invitationTip() {
+    final preview = _viewModel.preview;
+    if (preview == null) return null;
+    final unit = preview.unitLabel;
+    return unit == null
+        ? 'Site: ${preview.siteName}'
+        : 'Site: ${preview.siteName} • Daire: $unit';
+  }
+
   String? _validateFloor(String? value) {
     final v = (value ?? '').trim();
     if (v.isEmpty) return null;
@@ -332,9 +341,7 @@ class _PublicRegistrationScreenState extends State<PublicRegistrationScreen> {
             ? 'Bu davet bağlantısı yalnızca ilgili daireye erişim tanımlar. Kayıt tamamlandığında doğrudan giriş bilgilerinizi alırsınız.'
             : 'Bilgilerinizi doldurarak site yöneticisinin onayına kayıt başvurusu gönderebilirsiniz.',
         tone: SpTone.info,
-        tip: isUnit
-            ? 'Site: ${widget.target.siteSlug} • Daire: ${widget.target.unitId}'
-            : 'Site: ${widget.target.siteSlug}',
+        tip: _invitationTip(),
       ),
       if (missingToken) ...[
         const SizedBox(height: AppSpacing.md),
@@ -377,23 +384,26 @@ class _PublicRegistrationScreenState extends State<PublicRegistrationScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              testId(
-                'public_registration_token_field',
-                TextFormField(
-                  key: const Key('public_registration_token_field'),
-                  controller: _tokenController,
-                  enabled: !busy,
-                  onChanged: (_) => _viewModel.clearError(),
-                  validator: (v) => _validateRequired(v, 'Davet kodu gerekli.'),
-                  decoration: const InputDecoration(
-                    labelText: 'Davet Kodu',
-                    hintText: 'ör. SP-INV-...',
-                    prefixIcon: Icon(SpIcons.accessKey),
-                    border: OutlineInputBorder(),
+              if (_viewModel.showTokenField) ...[
+                testId(
+                  'public_registration_token_field',
+                  TextFormField(
+                    key: const Key('public_registration_token_field'),
+                    controller: _tokenController,
+                    enabled: !busy,
+                    onChanged: (_) => _viewModel.clearError(),
+                    validator: (v) =>
+                        _validateRequired(v, 'Davet kodu gerekli.'),
+                    decoration: const InputDecoration(
+                      labelText: 'Davet Kodu',
+                      hintText: 'ör. SP-INV-...',
+                      prefixIcon: Icon(SpIcons.accessKey),
+                      border: OutlineInputBorder(),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
+                const SizedBox(height: AppSpacing.lg),
+              ],
               if (!isUnit) ...[
                 Text(
                   'İkamet Rolü',
@@ -496,8 +506,9 @@ class _PublicRegistrationScreenState extends State<PublicRegistrationScreen> {
                           onChanged: (_) => _viewModel.clearError(),
                           validator: _validateFloor,
                           decoration: const InputDecoration(
-                            labelText: 'Kat (İsteğe bağlı)',
+                            labelText: 'Kat',
                             hintText: 'ör. 3',
+                            helperText: 'İsteğe bağlı',
                             prefixIcon: Icon(Icons.layers_outlined),
                             border: OutlineInputBorder(),
                           ),

@@ -19,6 +19,7 @@ import 'year_close/simple_mode_year_card.dart';
 import 'dues/dues_close_wizard.dart';
 import 'dues/open_receivable_banner.dart';
 import 'registration/pending_registration_warnings.dart';
+import 'submission_age.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import '../../l10n/app_strings.dart';
@@ -662,7 +663,7 @@ class ManagerCockpitView extends StatelessWidget {
                 ),
               )),
               Flexible(child: Text(
-                req.timeAgoStr,
+                submissionAge(req.timeAgoStr),
                 style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
               )),
             ],
@@ -717,6 +718,14 @@ class ManagerCockpitView extends StatelessWidget {
                   );
                   if (error != null) {
                     SpToast.showOn(messenger, error, ToastKind.error);
+                  } else if (!controller.pendingRegistrations.any(
+                    (pending) => pending.id == req.id,
+                  )) {
+                    SpToast.showOn(
+                      messenger,
+                      AppStrings.registrationRejected,
+                      ToastKind.success,
+                    );
                   }
                 },
                 style: OutlinedButton.styleFrom(

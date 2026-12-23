@@ -4,8 +4,9 @@ use rand::{distr::Alphanumeric, RngExt};
 use crate::db::registration_repository::RegistrationDbError;
 use crate::domain::text::registration_block_code;
 use crate::models::{
-    ApprovalResultResponse, AuthProvider, PendingRegistrationResponse, RegistrationStatus, Role,
-    SiteInvitationLinkResponse, SiteInviteTokenRecord, SubmitSelfRegistrationRequest, User,
+    ApprovalResultResponse, AuthProvider, InvitationCheckRequest, InvitationCheckResponse,
+    PendingRegistrationResponse, RegistrationStatus, Role, SiteInvitationLinkResponse,
+    SiteInviteTokenRecord, SubmitSelfRegistrationRequest, User,
 };
 use crate::state::AppState;
 
@@ -116,33 +117,14 @@ impl RegistrationApprovalService {
         })
     }
 
-    pub async fn submit_self_registration(
+    /// Returns the id of the site a live site-wide invitation belongs to,
+    /// without counting a use of it.
+    pub(crate) async fn validate_site_token(
         &self,
         slug: &str,
-        request: SubmitSelfRegistrationRequest,
-    ) -> Result<PendingRegistrationResponse, RegistrationError> {
-        if request.token.trim().is_empty() {
-            return Err(RegistrationError::Invalid(
-                "Invitation token is required.".to_string(),
-            ));
-        }
-        if request.full_name.trim().is_empty() {
-            return Err(RegistrationError::Invalid(
-                "Full name cannot be empty".to_string(),
-            ));
-        }
-        if request.email.trim().is_empty() {
-            return Err(RegistrationError::Invalid(
-                "Email cannot be empty".to_string(),
-            ));
-        }
-        if request.block.trim().is_empty() {
-            return Err(RegistrationError::Invalid(
-                "Block cannot be empty".to_string(),
-            ));
-        }
-
-        let digest = crate::auth::token_digest(request.token.trim());
+        token: &str,
+    ) -> Result<String, RegistrationError> {
+        let digest = crate::auth::token_digest(token.trim());
         let (site_id, memory_token_expiry) = {
             let inner = self.state.inner.read().await;
             let site_id = inner
@@ -198,6 +180,114 @@ impl RegistrationApprovalService {
                 "Invitation token has expired.".to_string(),
             ));
         }
+
+        Ok(site_id)
+    }
+
+    /// Tells an applicant, before the form is filled in, whether the link still
+    /// works and which site (and flat) it is for. Nothing is consumed.
+    pub async fn check_invitation(
+        &self,
+        request: InvitationCheckRequest,
+    ) -> Result<InvitationCheckResponse, RegistrationError> {
+        let invalid = || {
+            RegistrationError::InvalidInvitation(
+                "Invitation token is invalid or has expired.".to_string(),
+            )
+        };
+        if request.token.trim().is_empty() {
+            return Err(invalid());
+        }
+        let (site_id, unit_id) = if request.unit_invite {
+            let digest = crate::auth::token_digest(request.token.trim());
+            let unit_id = match self.state.db_pool() {
+                Some(pool) => crate::db::auth_repository::find_live_unit_invite(pool, &digest)
+                    .await
+                    .map_err(|e| RegistrationError::Unavailable(e.to_string()))?
+                    .map(|id| id.to_string()),
+                None => self
+                    .state
+                    .inner
+                    .read()
+                    .await
+                    .unit_invite_tokens
+                    .get(&digest)
+                    .filter(|invite| invite.expires_at > chrono::Utc::now())
+                    .map(|invite| invite.unit_id.clone()),
+            }
+            .ok_or_else(invalid)?;
+            let site_id = self
+                .state
+                .inner
+                .read()
+                .await
+                .units
+                .iter()
+                .find(|unit| crate::auth::same_id(&unit.id, &unit_id))
+                .map(|unit| unit.site_id.clone())
+                .ok_or_else(invalid)?;
+            (site_id, Some(unit_id))
+        } else {
+            let site_id = self
+                .validate_site_token(&request.site_slug, &request.token)
+                .await?;
+            (site_id, None)
+        };
+
+        let inner = self.state.inner.read().await;
+        let site_name = inner
+            .sites
+            .iter()
+            .find(|site| crate::auth::same_id(&site.id, &site_id))
+            .map(|site| site.name.clone())
+            .ok_or_else(invalid)?;
+        let unit_label = unit_id.and_then(|unit_id| {
+            inner
+                .units
+                .iter()
+                .find(|unit| crate::auth::same_id(&unit.id, &unit_id))
+                .map(|unit| {
+                    format!(
+                        "{} D:{}",
+                        inner.block_label(&unit.block_id),
+                        unit.unit_number
+                    )
+                })
+        });
+        Ok(InvitationCheckResponse {
+            site_name,
+            unit_label,
+        })
+    }
+
+    pub async fn submit_self_registration(
+        &self,
+        slug: &str,
+        request: SubmitSelfRegistrationRequest,
+    ) -> Result<PendingRegistrationResponse, RegistrationError> {
+        if request.token.trim().is_empty() {
+            return Err(RegistrationError::Invalid(
+                "Invitation token is required.".to_string(),
+            ));
+        }
+        if request.full_name.trim().is_empty() {
+            return Err(RegistrationError::Invalid(
+                "Full name cannot be empty".to_string(),
+            ));
+        }
+        if request.email.trim().is_empty() {
+            return Err(RegistrationError::Invalid(
+                "Email cannot be empty".to_string(),
+            ));
+        }
+        if request.block.trim().is_empty() {
+            return Err(RegistrationError::Invalid(
+                "Block cannot be empty".to_string(),
+            ));
+        }
+
+        let site_id = self.validate_site_token(slug, &request.token).await?;
+        let digest = crate::auth::token_digest(request.token.trim());
 
         let _submission_guard = self.state.registration_submit_lock.lock().await;
         let inner = self.state.inner.read().await;

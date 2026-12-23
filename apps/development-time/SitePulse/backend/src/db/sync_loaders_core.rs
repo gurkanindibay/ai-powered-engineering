@@ -463,6 +463,7 @@ pub(crate) async fn load_core_tables(
                 let invite = UnitInviteLinkResponse {
                     invite_url,
                     token: token.clone(),
+                    site_name: String::new(),
                     unit_id: unit_id.map(|v| v.to_string()).unwrap_or_default(),
                     building: building.unwrap_or_default(),
                     unit_number: unit_number.unwrap_or_default(),

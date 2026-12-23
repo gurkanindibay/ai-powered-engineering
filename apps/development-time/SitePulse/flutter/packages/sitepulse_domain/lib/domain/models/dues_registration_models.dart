@@ -103,6 +103,8 @@ class UnitInviteInfo {
   final String securityNotice;
   final String title;
 
+  final String siteName;
+
   const UnitInviteInfo({
     required this.inviteUrl,
     required this.token,
@@ -110,6 +112,7 @@ class UnitInviteInfo {
     required this.expiresAtStr,
     required this.securityNotice,
     this.title = 'Hane Sakini Davet Linki',
+    this.siteName = '',
   });
 }
 

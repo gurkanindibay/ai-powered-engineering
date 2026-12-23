@@ -1595,6 +1595,7 @@ async fn invitations_record_their_site_and_stay_in_their_tenant() {
     let invite = UnitInviteLinkResponse {
         invite_url: "https://app.sitepulse.test/invite/tenant-scoped".to_string(),
         token: format!("invite-{}", uuid::Uuid::new_v4().simple()),
+        site_name: "Begonya Sitesi".to_string(),
         unit_id: unit.to_string(),
         building: "A Blok".to_string(),
         unit_number: "1".to_string(),
