@@ -75,5 +75,5 @@ Feature: Flat-by-flat dues ledger and filtering
   Scenario: A filter with no matching flat keeps bulk accrual available
     Given a month in which no flat has paid
     When the Site Manager selects the "Ödeyen" filter
-    Then the bulk dues accrual button stays enabled
+    Then the bulk dues accrual button still opens the accrual dialog
 

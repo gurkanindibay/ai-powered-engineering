@@ -149,12 +149,10 @@ void main() {
 
     await pumpView(tester);
 
-    final button = tester.widget<ElevatedButton>(
-      find.ancestor(
-        of: find.text('Toplu Aidat Tahakkuku'),
-        matching: find.byWidgetPredicate((widget) => widget is ElevatedButton),
-      ),
-    );
-    expect(button.enabled, isTrue);
+    await tester.tap(find.text('Toplu Aidat Tahakkuku'));
+    await tester.pumpAndSettle();
+
+    // A disabled button would leave the dialog closed.
+    expect(find.text('Tahakkuk Dönemi:'), findsOneWidget);
   });
 }
