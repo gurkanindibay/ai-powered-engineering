@@ -31,6 +31,7 @@ pub struct RawAuditFilter {
     pub outcome: Option<String>,
     pub resource_type: Option<String>,
     pub resource_id: Option<String>,
+    pub scope_site_id: Option<String>,
 }
 
 /// Validated audit filter.
@@ -45,7 +46,15 @@ pub struct AuditFilter {
     outcome: Option<String>,
     resource_type: Option<String>,
     resource_id: Option<String>,
+    scope_site_id: Option<i64>,
 }
+
+/// The site an event belongs to: its own tenant, else the site a platform event
+/// names. Platform (null-site) events are only listed to platform callers.
+pub const SCOPE_SITE_SQL: &str = "COALESCE(e.site_id, \
+    CASE WHEN e.resource_type='sites' AND e.resource_id ~ '^[0-9]{1,18}$' THEN e.resource_id::bigint END, \
+    CASE WHEN COALESCE(e.changes->>'site_id', e.changes->'after'->>'site_id', e.changes->'before'->>'site_id') ~ '^[0-9]{1,18}$' \
+    THEN COALESCE(e.changes->>'site_id', e.changes->'after'->>'site_id', e.changes->'before'->>'site_id')::bigint END)";
 
 fn clean(value: &Option<String>, name: &str) -> Result<Option<String>, InvalidAuditFilter> {
     let Some(raw) = value else {
@@ -121,6 +130,9 @@ impl AuditFilter {
             outcome,
             resource_type: clean(&raw.resource_type, "resource_type")?,
             resource_id: clean(&raw.resource_id, "resource_id")?,
+            scope_site_id: clean(&raw.scope_site_id, "scope_site_id")?
+                .map(|text| text.parse::<i64>().map_err(|_| InvalidAuditFilter))
+                .transpose()?,
         })
     }
 
@@ -143,6 +155,9 @@ impl AuditFilter {
             if let Some(text) = value {
                 map.insert(key.into(), text.clone().into());
             }
+        }
+        if let Some(site) = self.scope_site_id {
+            map.insert("scope_site_id".into(), site.into());
         }
         serde_json::Value::Object(map)
     }
@@ -187,6 +202,9 @@ impl AuditFilter {
         }
         if let Some(resource_id) = &self.resource_id {
             add("resource_id = $#", Box::new(resource_id.clone()));
+        }
+        if let Some(site) = self.scope_site_id {
+            add(&format!("{SCOPE_SITE_SQL} = $#"), Box::new(site));
         }
         (sql, values)
     }
@@ -255,6 +273,20 @@ mod tests {
         assert!(bad(&input), "oversized actor");
         input.actor = Some("a\nb".into());
         assert!(bad(&input), "control character");
+    }
+
+    #[test]
+    fn site_scope_filter_accepts_only_numbers_and_stays_parameterised() {
+        let site = |text: &str| RawAuditFilter {
+            scope_site_id: Some(text.to_string()),
+            ..RawAuditFilter::default()
+        };
+        assert!(AuditFilter::parse(&site("1 OR 1=1")).is_err());
+        let (sql, values) = AuditFilter::parse(&site("14"))
+            .expect("valid")
+            .predicates(5);
+        assert!(sql.ends_with("= $5"));
+        assert_eq!(values.len(), 1);
     }
 
     #[test]

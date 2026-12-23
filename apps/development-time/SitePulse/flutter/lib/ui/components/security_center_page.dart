@@ -12,6 +12,7 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../../testing/test_id.dart';
 import 'app_fullscreen_page.dart';
 import 'audit_event_tile.dart';
+import 'audit_labels.dart';
 import 'sp_dialog_pages.dart';
 import 'audit_export_saver.dart';
 import 'step_up_prompt.dart';
@@ -123,6 +124,9 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
   String _periodLabel = 'Any time';
   String? _outcome;
   String? _category;
+  String? _siteId;
+  // Sites seen in loaded events, so a filtered list keeps every choice.
+  final Map<String, String> _sites = {};
   final _actor = TextEditingController();
   final _resourceType = TextEditingController();
   AuditEventFilter _filter = const AuditEventFilter();
@@ -173,6 +177,7 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
         actor: _textOrNull(_actor),
         outcome: _outcome,
         resourceType: _textOrNull(_resourceType),
+        siteId: _siteId,
       );
       _events = const [];
       _before = null;
@@ -188,6 +193,7 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
       _periodLabel = 'Any time';
       _outcome = null;
       _category = null;
+      _siteId = null;
       _actor.clear();
       _resourceType.clear();
     });
@@ -211,6 +217,19 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
     );
     if (choice == null || !mounted) return;
     setState(() => assign(choice == _anyOption ? null : choice));
+  }
+
+  Future<void> _pickSite() async {
+    final choice = await showSpSelection<String>(
+      context: context,
+      title: 'Site',
+      options: [_anyOption, ..._sites.keys],
+      labelOf: (id) => _sites[id] ?? _optionTitle(id),
+      selected: _siteId ?? _anyOption,
+      idOf: (o) => 'security_filter_site_option_$o',
+    );
+    if (choice == null || !mounted) return;
+    setState(() => _siteId = choice == _anyOption ? null : choice);
   }
 
   Widget _buildFilters() => Column(
@@ -275,6 +294,20 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
           ),
         ],
       ),
+      if (_sites.isNotEmpty) ...[
+        const SizedBox(height: AppSpacing.sm),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: testId(
+            'security_filter_site',
+            OutlinedButton(
+              key: const Key('security_filter_site'),
+              onPressed: _listLoading ? null : _pickSite,
+              child: Text('Site: ${_sites[_siteId] ?? _optionTitle(_anyOption)}'),
+            ),
+          ),
+        ),
+      ],
       const SizedBox(height: AppSpacing.sm),
       testId(
         'security_filter_actor',
@@ -336,6 +369,9 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
       }
       setState(() {
         _events = [..._events, ...rows];
+        for (final row in rows) {
+          if (row.siteId case final id?) _sites[id] = auditSiteLabel(row)!;
+        }
         _before = rows.isEmpty ? _before : rows.last.eventId;
         _more = rows.length == 100;
       });

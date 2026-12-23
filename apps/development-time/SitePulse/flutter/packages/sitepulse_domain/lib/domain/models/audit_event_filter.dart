@@ -10,6 +10,7 @@ class AuditEventFilter {
   final String? outcome;
   final String? resourceType;
   final String? resourceId;
+  final String? siteId;
 
   const AuditEventFilter({
     this.from,
@@ -19,6 +20,7 @@ class AuditEventFilter {
     this.outcome,
     this.resourceType,
     this.resourceId,
+    this.siteId,
   });
 
   /// True when no filter is set.
@@ -29,7 +31,8 @@ class AuditEventFilter {
       actor == null &&
       outcome == null &&
       resourceType == null &&
-      resourceId == null;
+      resourceId == null &&
+      siteId == null;
 
   /// Number of active filter groups (the date range counts once).
   int get activeCount => [
@@ -39,6 +42,7 @@ class AuditEventFilter {
     outcome != null,
     resourceType != null,
     resourceId != null,
+    siteId != null,
   ].where((active) => active).length;
 
   /// Query parameters for `/api/v1/audit/events` and `/api/v1/audit/export`.
@@ -52,6 +56,7 @@ class AuditEventFilter {
     'outcome': ?outcome,
     'resource_type': ?resourceType,
     'resource_id': ?resourceId,
+    'scope_site_id': ?siteId,
   };
 
   @override
@@ -63,7 +68,8 @@ class AuditEventFilter {
       other.actor == actor &&
       other.outcome == outcome &&
       other.resourceType == resourceType &&
-      other.resourceId == resourceId;
+      other.resourceId == resourceId &&
+      other.siteId == siteId;
 
   @override
   int get hashCode => Object.hash(
@@ -74,5 +80,6 @@ class AuditEventFilter {
     outcome,
     resourceType,
     resourceId,
+    siteId,
   );
 }

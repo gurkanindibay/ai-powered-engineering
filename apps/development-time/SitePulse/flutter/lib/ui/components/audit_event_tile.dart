@@ -54,6 +54,7 @@ class AuditEventTile extends StatelessWidget {
             Text(auditTimeLabel(event.occurredAt, now: now)),
             Text(auditActorLabel(event)),
             Text(auditResourceLabel(event)),
+            if (auditSiteLabel(event) case final site?) Text(site),
           ],
         ),
         trailing: Semantics(

@@ -209,6 +209,13 @@ String auditResourceLabel(AuditEvent event) {
   return id == null ? type : '$type #$id';
 }
 
+/// `Site adı (#ID)` for a site-scoped event, null otherwise.
+String? auditSiteLabel(AuditEvent event) {
+  final id = event.siteId;
+  if (id == null) return null;
+  return '${event.siteName ?? 'Site'} (#$id)';
+}
+
 /// Outcome wording; unknown server values keep their raw text.
 String auditOutcomeLabel(AuditEvent event) => switch (event.outcome) {
   AuditOutcome.success => 'Başarılı',
