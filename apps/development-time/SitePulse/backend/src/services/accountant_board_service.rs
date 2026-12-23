@@ -205,6 +205,21 @@ fn site_row(
             PeriodReviewStatus::AwaitingReview | PeriodReviewStatus::FindingResolved
         )
     });
+    let mut finding_periods: Vec<(NaiveDate, String)> = periods
+        .clone()
+        .filter(|period| {
+            matches!(
+                period.status,
+                DuesPeriodStatus::Closed | DuesPeriodStatus::Locked
+            ) && period.review_status == PeriodReviewStatus::FindingRaised
+        })
+        .filter_map(|period| {
+            BillingPeriod::parse(&period.period_name)
+                .ok()
+                .map(|month| (month.first_day(), period.period_name.clone()))
+        })
+        .collect();
+    finding_periods.sort();
     let years = inner
         .fiscal_years
         .iter()
@@ -240,6 +255,7 @@ fn site_row(
         days_overdue: deadline.map_or(0, |deadline| (today - deadline).num_days().max(0)),
         waiting_for_auditor: has_auditor(inner, site_id)
             && (closed_awaiting_review || year_awaiting_signature),
+        open_findings: finding_periods.into_iter().map(|(_, name)| name).collect(),
         year_end_due,
         outstanding: Decimal::ZERO,
         units_in_debt: 0,

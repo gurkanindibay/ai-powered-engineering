@@ -72,3 +72,8 @@ Feature: Accountant board across sites
     Given a site has a month that can be closed
     When the accountant picks "Ayı kapat" on the board
     Then the month close wizard opens for that month
+
+  @SC-07-18-13 @layer:backend @linked @edge @role_accountant
+  Scenario: UX-7 The board marks sites with an open auditor finding
+    Given the auditor raised a finding on a closed month
+    Then the site row names that month and the board can filter on it

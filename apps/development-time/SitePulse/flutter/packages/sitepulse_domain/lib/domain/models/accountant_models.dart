@@ -30,6 +30,7 @@ class AccountantBoardRow {
     this.autoCloseDate,
     this.daysOverdue = 0,
     this.waitingForAuditor = false,
+    this.openFindings = const [],
     this.yearEndDue,
     this.periodId,
     Decimal? outstanding,
@@ -61,6 +62,10 @@ class AccountantBoardRow {
     autoCloseDate: DateTime.tryParse(json['auto_close_date']?.toString() ?? ''),
     daysOverdue: json['days_overdue'] as int? ?? 0,
     waitingForAuditor: json['waiting_for_auditor'] == true,
+    openFindings: [
+      for (final name in json['open_findings'] as List<dynamic>? ?? [])
+        name.toString(),
+    ],
     yearEndDue: json['year_end_due'] as int?,
     periodId: json['period_id']?.toString(),
     outstanding: readDecimal(json, 'outstanding'),
@@ -85,6 +90,9 @@ class AccountantBoardRow {
   final DateTime? autoCloseDate;
   final int daysOverdue;
   final bool waitingForAuditor;
+
+  /// Closed months with a finding the auditor raised and has not resolved.
+  final List<String> openFindings;
   final int? yearEndDue;
   final String? periodId;
 

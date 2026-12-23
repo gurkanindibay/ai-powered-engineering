@@ -190,7 +190,7 @@ async fn the_oldest_open_month_shows_its_checklist_and_deadlines() {
     assert_eq!(board[0].site_id, "71", "the most overdue site comes first");
 }
 
-// covers: SC-07-18-03
+// covers: SC-07-18-03, SC-07-18-13
 #[tokio::test]
 async fn a_site_waits_for_the_auditor_only_when_it_has_one() {
     let (state, accountant) = board_state().await;
@@ -228,6 +228,17 @@ async fn a_site_waits_for_the_auditor_only_when_it_has_one() {
         .for_each(|period| period.review_status = PeriodReviewStatus::Reviewed);
     let reviewed = rows(&state, &accountant).await;
     assert!(!row(&reviewed, "71").waiting_for_auditor);
+    assert!(row(&reviewed, "71").open_findings.is_empty());
+
+    state
+        .inner
+        .write()
+        .await
+        .dues_periods
+        .iter_mut()
+        .for_each(|period| period.review_status = PeriodReviewStatus::FindingRaised);
+    let flagged = rows(&state, &accountant).await;
+    assert_eq!(row(&flagged, "71").open_findings, ["2026-10"]);
 }
 
 // covers: SC-07-18-04

@@ -22,6 +22,7 @@ enum AccountantBoardFilter {
   all('Tümü'),
   blocked('Engelli'),
   ready('Kapatılabilir'),
+  finding('Bulgu'),
   waitingForAuditor('Denetçi bekliyor'),
   yearEndDue('Yıl sonu');
 
@@ -35,6 +36,7 @@ enum AccountantBoardFilter {
       row.checklistStatus == AccountantChecklistStatus.blocked,
     AccountantBoardFilter.ready =>
       row.checklistStatus == AccountantChecklistStatus.ready,
+    AccountantBoardFilter.finding => row.openFindings.isNotEmpty,
     AccountantBoardFilter.waitingForAuditor => row.waitingForAuditor,
     AccountantBoardFilter.yearEndDue => row.yearEndDue != null,
   };

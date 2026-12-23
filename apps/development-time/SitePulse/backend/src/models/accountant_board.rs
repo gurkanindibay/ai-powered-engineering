@@ -33,6 +33,9 @@ pub struct AccountantBoardRow {
     /// Days past the site's close day of the following month.
     pub days_overdue: i64,
     pub waiting_for_auditor: bool,
+    /// Closed months with an auditor finding that is still open, oldest first.
+    #[serde(default)]
+    pub open_findings: Vec<String>,
     /// Oldest fiscal year that has ended and is not closed yet.
     pub year_end_due: Option<i32>,
     /// The site's open debt across all months, late fees included.

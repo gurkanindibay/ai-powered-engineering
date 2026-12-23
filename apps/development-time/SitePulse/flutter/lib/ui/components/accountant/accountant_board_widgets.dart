@@ -283,6 +283,14 @@ class AccountantBoardSites extends StatelessWidget {
           spacing: AppSpacing.sm,
           runSpacing: AppSpacing.xs,
           children: [
+            if (row.openFindings.isNotEmpty)
+              testId(
+                'accountant_finding_${row.siteId}',
+                SpStatusBadge(
+                  label: 'Bulgu bildirildi: ${row.openFindings.join(', ')}',
+                  tone: SpTone.danger,
+                ),
+              ),
             if (row.daysOverdue > 0)
               SpStatusBadge(label: _overdueLabel(row), tone: SpTone.warning),
             if (row.autoCloseDate != null)

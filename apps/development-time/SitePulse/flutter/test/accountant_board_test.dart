@@ -58,6 +58,7 @@ class _FakeAccountantRepository implements AccountantRepository {
       'months_awaiting_close': 2,
       'waiting_for_auditor': true,
       'year_end_due': 2025,
+      'open_findings': ['2026-09'],
     }),
   ];
 
@@ -269,6 +270,7 @@ void main() {
       ('ready', 'Begonya', 'Akasya'),
       ('waitingForAuditor', 'Begonya', 'Akasya'),
       ('yearEndDue', 'Begonya', 'Akasya'),
+      ('finding', 'Bulgu bildirildi: 2026-09', 'Akasya'),
     ]) {
       await tester.tap(find.byKey(Key('accountant_filter_$filter')));
       await tester.pumpAndSettle();
