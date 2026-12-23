@@ -292,9 +292,11 @@ class PaymentsPhase3RemoteDatasource {
           .map(PeriodSnapshot.fromJson)
           .toList();
 
+  /// Omits `version` when none is requested so the backend serves the latest
+  /// closing record; sending `version=null` is rejected with HTTP 400.
   Future<List<int>> closingPackPdf(String periodId, int? version) => _bytes(
     '/api/v1/dues/periods/$periodId/closing-pack',
-    {'version': '$version'},
+    {if (version != null) 'version': '$version'},
   );
 
   Future<Map<String, dynamic>> requestBillingPeriodReopen(

@@ -399,6 +399,21 @@ void main() {
     expect(await remind('BLOCKED'), 'BLOCKED');
   });
 
+  test('closing pack download omits the version query when no version is requested', () async {
+    final requested = <Uri>[];
+    ApiClient.transport = MockClient((request) async {
+      requested.add(request.url);
+      return http.Response.bytes([37, 80, 68, 70], 200, headers: {'content-type': 'application/pdf'});
+    });
+
+    final bytes = await ApiPaymentsPhase3Repository().closingPackPdf('p1', null);
+
+    expect(bytes, [37, 80, 68, 70]);
+    expect(requested.single.path, '/api/v1/dues/periods/p1/closing-pack');
+    expect(requested.single.queryParameters, isNot(contains('version')));
+    expect(requested.single.toString(), isNot(contains('null')));
+  });
+
   testWidgets('a reminder from the aging list updates the debtor card, a repeat says nothing went out', (tester) async {
     // covers: SC-11-15-11, SC-11-15-12, SC-11-15-13
     await tester.binding.setSurfaceSize(const Size(1280, 2400));
