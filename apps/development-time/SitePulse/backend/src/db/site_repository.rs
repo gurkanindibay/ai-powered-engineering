@@ -346,7 +346,7 @@ pub async fn fetch_all_saas_site_summaries(pool: &Pool) -> DbResult<Vec<SaasSite
         // manager, rather than falling back to the stored role.
         let manager_row = client
             .query_opt(
-                "SELECT COALESCE(p.full_name, 'Site Manager'), u.email, COALESCE(p.phone, '')
+                "SELECT COALESCE(p.full_name, 'Site Manager'), u.email, COALESCE(p.phone, ''), u.must_change_password
                  FROM users u
                  LEFT JOIN persons p ON u.person_id = p.id
                  WHERE u.is_active AND CASE
@@ -364,6 +364,9 @@ pub async fn fetch_all_saas_site_summaries(pool: &Pool) -> DbResult<Vec<SaasSite
             .ok()
             .flatten();
 
+        let primary_manager_must_change_password = manager_row
+            .as_ref()
+            .and_then(|m_row| m_row.get::<_, Option<bool>>(3));
         let (primary_manager_name, primary_manager_email, primary_manager_phone) = match manager_row
         {
             Some(m_row) => (
@@ -422,6 +425,7 @@ pub async fn fetch_all_saas_site_summaries(pool: &Pool) -> DbResult<Vec<SaasSite
             primary_manager_name,
             primary_manager_email,
             primary_manager_phone,
+            primary_manager_must_change_password,
             blocks,
         });
     }

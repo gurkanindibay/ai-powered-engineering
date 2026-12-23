@@ -377,6 +377,13 @@ class SaasAdminView extends StatelessWidget {
                               ),
                               overflow: TextOverflow.ellipsis,
                             ),
+                          if (site.adminMustChangePassword case final pending?) ...[
+                            const SizedBox(height: 4),
+                            testId('site_manager_status_${site.id}', SpStatusBadge(
+                              label: pending ? 'İlk giriş bekliyor' : 'Aktif',
+                              tone: pending ? SpTone.warning : SpTone.success,
+                            )),
+                          ],
                         ],
                       ),
                     ),

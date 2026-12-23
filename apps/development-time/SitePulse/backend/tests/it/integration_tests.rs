@@ -5767,6 +5767,17 @@ async fn when_an_accrual_is_cancelled_or_overdue_then_saas_totals_reflect_it() {
     assert_eq!(stats.overdue_amount, Decimal::new(6000, 2));
 }
 
+#[tokio::test]
+async fn when_manager_password_is_reset_then_the_site_summary_shows_it_pending() {
+    let state = AppState::new();
+    let service = SaasTenantService::new(state.clone());
+    let site_id = service.get_all_sites().await[0].site_id.clone();
+    service.reset_site_admin_password(&site_id).await.unwrap();
+    let sites = service.get_all_sites().await;
+    let site = sites.iter().find(|s| s.site_id == site_id).unwrap();
+    assert_eq!(site.primary_manager_must_change_password, Some(true));
+}
+
 // covers: SC-09-03-06
 #[tokio::test]
 async fn when_dues_month_is_paid_with_delay_fee_then_dashboard_returns_the_paid_fee() {

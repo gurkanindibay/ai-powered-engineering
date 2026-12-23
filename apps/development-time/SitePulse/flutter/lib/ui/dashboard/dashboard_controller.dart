@@ -1676,6 +1676,7 @@ class DashboardController extends ChangeNotifier {
             adminName: item['primary_manager_name'] as String? ?? '',
             adminEmail: item['primary_manager_email'] as String? ?? '',
             adminPhone: item['primary_manager_phone'] as String? ?? '',
+            adminMustChangePassword: item['primary_manager_must_change_password'] as bool?,
             actionCount: (item['total_units'] as num?)?.toInt() ?? 0,
             blocks: blocks,
           );

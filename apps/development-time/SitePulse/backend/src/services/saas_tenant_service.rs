@@ -326,6 +326,8 @@ impl SaasTenantService {
                     primary_manager_phone: primary_manager
                         .map(|m| m.phone.clone())
                         .unwrap_or_default(),
+                    primary_manager_must_change_password: primary_manager
+                        .map(|m| m.must_change_password),
                     blocks,
                 }
             })
@@ -689,6 +691,7 @@ impl SaasTenantService {
         let primary_name = admin_info.map(|u| u.full_name.clone()).unwrap_or_default();
         let primary_email = admin_info.map(|u| u.email.clone()).unwrap_or_default();
         let primary_phone = admin_info.map(|u| u.phone.clone()).unwrap_or_default();
+        let primary_must_change_password = admin_info.map(|u| u.must_change_password);
 
         let total_units = inner
             .units
@@ -760,6 +763,7 @@ impl SaasTenantService {
             primary_manager_name: primary_name,
             primary_manager_email: primary_email,
             primary_manager_phone: primary_phone,
+            primary_manager_must_change_password: primary_must_change_password,
             blocks: updated_blocks,
         })
     }

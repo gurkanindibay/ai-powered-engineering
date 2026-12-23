@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:decimal/decimal.dart';
 import 'package:sitepulse/ui/components/app_fullscreen_page.dart';
+import 'package:sitepulse/ui/components/saas_admin_view.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
 void main() {
   for (final width in [400.0, 1280.0]) {
@@ -44,5 +47,35 @@ void main() {
     expect(identical(first, controller.loadSaasSites()), isTrue);
     await first;
     expect(identical(first, controller.loadSaasSites()), isFalse);
+  });
+
+  testWidgets('site cards show the manager credential status', (tester) async {
+    TenantSiteItem site(String id, bool pending) => TenantSiteItem(
+          id: id,
+          name: 'Site $id',
+          city: 'İstanbul',
+          address: '',
+          status: 'ACTIVE',
+          planType: 'STANDARD',
+          totalUnits: 0,
+          monthlyCollectionVolume: Decimal.zero,
+          adminName: 'Yönetici',
+          adminEmail: 'm$id@example.com',
+          adminPhone: '',
+          adminMustChangePassword: pending,
+        );
+    final controller = DashboardController(isTestMode: true);
+    addTearDown(controller.dispose);
+    controller.setSaasSitesForTesting([site('1', true), site('2', false)]);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: SaasAdminView(controller: controller, onAddSiteTap: () {}),
+        ),
+      ),
+    ));
+
+    expect(find.text('İlk giriş bekliyor'), findsOneWidget);
+    expect(find.text('Aktif'), findsOneWidget);
   });
 }

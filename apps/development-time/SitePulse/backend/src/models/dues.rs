@@ -820,6 +820,8 @@ pub struct SaasSiteSummaryDto {
     pub primary_manager_name: String,
     pub primary_manager_email: String,
     pub primary_manager_phone: String,
+    /// True until the manager replaces the temporary password; None without a manager.
+    pub primary_manager_must_change_password: Option<bool>,
     #[serde(default)]
     pub blocks: Vec<String>,
 }

@@ -16,6 +16,9 @@ class TenantSiteItem {
   final String adminName;
   final String adminEmail;
   final String adminPhone;
+
+  /// True while the manager still has a temporary password; null when unknown.
+  final bool? adminMustChangePassword;
   final int actionCount;
   final List<String> blocks;
 
@@ -33,6 +36,7 @@ class TenantSiteItem {
     required this.adminName,
     required this.adminEmail,
     required this.adminPhone,
+    this.adminMustChangePassword,
     this.actionCount = 0,
     this.blocks = const ['A Blok', 'B Blok'],
   })  : _collectedAmount = collectedAmount,
@@ -62,6 +66,7 @@ class TenantSiteItem {
     String? adminName,
     String? adminEmail,
     String? adminPhone,
+    bool? adminMustChangePassword,
     int? actionCount,
     List<String>? blocks,
   }) {
@@ -80,6 +85,8 @@ class TenantSiteItem {
       adminName: adminName ?? this.adminName,
       adminEmail: adminEmail ?? this.adminEmail,
       adminPhone: adminPhone ?? this.adminPhone,
+      adminMustChangePassword:
+          adminMustChangePassword ?? this.adminMustChangePassword,
       actionCount: actionCount ?? this.actionCount,
       blocks: blocks ?? this.blocks,
     );
