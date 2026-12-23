@@ -502,7 +502,7 @@ void main() {
         {'channel': 'BANK_STATEMENT', 'amount': '20000.00', 'share_percent': '100.0'},
       ],
     }));
-    expect(find.textContaining('Banka Ekstresi · ₺20.000,00 (%100.0)'), findsOneWidget);
+    expect(find.textContaining('Banka Ekstresi · ₺20.000,00 (%100,0)'), findsOneWidget);
     expect(find.textContaining('onayla eşleştirildiği'), findsOneWidget);
   });
 

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 
 import '../../testing/test_id.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
@@ -18,6 +19,10 @@ class SpFilterChip extends StatelessWidget {
   /// Optional automation id (also used as the widget key).
   final String? id;
 
+  /// Announces the chip as a tab of a section strip instead of a checkbox.
+  /// The parent must carry [SemanticsRole.tabBar].
+  final bool tab;
+
   const SpFilterChip({
     super.key,
     required this.label,
@@ -25,6 +30,7 @@ class SpFilterChip extends StatelessWidget {
     required this.onSelected,
     this.tone = SpTone.info,
     this.id,
+    this.tab = false,
   });
 
   @override
@@ -43,6 +49,18 @@ class SpFilterChip extends StatelessWidget {
           ),
     );
     final chipId = id;
+    if (tab) {
+      return Semantics(
+        container: true,
+        role: SemanticsRole.tab,
+        identifier: kE2E ? chipId : null,
+        label: label,
+        selected: selected,
+        onTap: onSelected,
+        excludeSemantics: true,
+        child: chip,
+      );
+    }
     return chipId == null ? chip : testId(chipId, chip, label: label);
   }
 }

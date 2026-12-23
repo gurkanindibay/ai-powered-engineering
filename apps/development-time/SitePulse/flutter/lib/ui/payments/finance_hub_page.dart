@@ -1,5 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:intl/intl.dart';
 
@@ -13,6 +14,7 @@ import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/platform_env.dart';
 import '../components/audit_labels.dart';
+import '../components/tr_formats.dart';
 import '../features/dues_governance/views/accrual_corrections_page.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
@@ -219,18 +221,24 @@ class _FinanceHubViewState extends State<FinanceHubView> {
     return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.sm,
-            children: [
-              for (final s in FinanceSection.values.where(_canOpen))
-                SpFilterChip(
-                  id: 'finance_tab_${s.name}',
-                  label: s.label,
-                  selected: _section == s,
-                  onSelected: () => _selectSection(s),
-                ),
-            ],
+          Semantics(
+            container: true,
+            explicitChildNodes: true,
+            role: SemanticsRole.tabBar,
+            child: Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              children: [
+                for (final s in FinanceSection.values.where(_canOpen))
+                  SpFilterChip(
+                    id: 'finance_tab_${s.name}',
+                    label: s.label,
+                    selected: _section == s,
+                    onSelected: () => _selectSection(s),
+                    tab: true,
+                  ),
+              ],
+            ),
           ),
           const SizedBox(height: AppSpacing.lg),
           KeyedSubtree(key: ValueKey('${_section.name}-$_reload'), child: _body()), // testid-lint: ignore
@@ -571,7 +579,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
   }
 
   Widget _analytics(BuildContext context, CollectionAnalyticsData a) {
-    String pct(Decimal? v) => v == null ? '—' : '%${v.toStringAsFixed(1)}';
+    const pct = trPercent;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -600,7 +608,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
           testId('kpi_${m.month}', Padding(
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
             child: Text(
-              '${m.month} · tahakkuk ${formatTry(m.principalDue)} · tahsilat ${pct(m.collectionRate)} · vadesinde ${pct(m.onTimeRate)} · DSO ${m.dsoDays?.toStringAsFixed(1) ?? '—'} gün',
+              '${trMonthLabel(m.month)} · tahakkuk ${formatTry(m.principalDue)} · tahsilat ${pct(m.collectionRate)} · vadesinde ${pct(m.onTimeRate)} · DSO ${m.dsoDays?.toStringAsFixed(1).replaceAll('.', ',') ?? '—'} gün',
               style: TextStyle(color: AppColors.textPrimary(context), fontSize: SpFontSize.body),
             ),
           )),
