@@ -2,6 +2,7 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse/ui/components/dues/import_summary_review_dialog.dart';
 import 'package:sitepulse/ui/components/manual_unit_assignment_page.dart';
 import 'package:sitepulse/ui/features/reconciliation/view_models/reconciliation_controller.dart';
 
@@ -114,4 +115,40 @@ void main() {
     );
     expect(find.text('%100 Tutar Eşleşmesi'), findsNothing);
   });
+
+  // covers: SC-09-10-05
+  testWidgets('the bulk approval list estimates against the fee-inclusive debt', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ImportSummaryReviewDialog(
+            queue: [_row()],
+            fileName: 'ekstre.csv',
+            onConfirm: (_) async => true,
+            onShowUnmatched: () {},
+            loadDebtQuote: (_) async => ReconciliationDebtQuote(
+              items: [
+                UnitDebtQuote(
+                  unitId: '3',
+                  debtorType: 'TENANT',
+                  principal: Decimal.parse('1500.00'),
+                  delayFee: Decimal.parse('20.00'),
+                  total: Decimal.parse('1520.00'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Borcun tamamı'), findsNothing);
+    expect(find.textContaining('Kısmi ödeme'), findsOneWidget);
+    expect(find.textContaining('gecikme tazminatı ₺20,00'), findsOneWidget);
+    expect(find.textContaining('₺20,00 eksik kalır'), findsOneWidget);
+  });
 }
+

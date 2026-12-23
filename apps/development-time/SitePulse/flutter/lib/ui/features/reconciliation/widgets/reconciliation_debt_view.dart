@@ -164,3 +164,52 @@ class MatchedDebtPanel extends StatelessWidget {
     },
   );
 }
+
+/// The debt and expected allocation of one row of the bulk approval list.
+/// [estimate] words the allocation for a given debt, or for the listed balance
+/// when no quote can be asked for.
+class ImportRowDebt extends StatelessWidget {
+  const ImportRowDebt({
+    super.key,
+    required this.quote,
+    required this.unitId,
+    required this.paying,
+    required this.estimate,
+  });
+
+  final Future<ReconciliationDebtQuote?> quote;
+  final String? unitId;
+  final Decimal paying;
+  final Widget Function(Decimal? owed) estimate;
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<ReconciliationDebtQuote?>(
+    future: quote,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return const FlatDebtLines(debt: FlatDebt._(failed: true));
+      }
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const FlatDebtLines(debt: FlatDebt._(loading: true));
+      }
+      final id = unitId;
+      final data = snapshot.data;
+      if (data == null || id == null) return estimate(null);
+      final debtors = data.forUnit(id);
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // With several debtors the posting decides whose debt is settled.
+          if (debtors.length <= 1)
+            estimate(debtors.isEmpty ? Decimal.zero : debtors.single.total),
+          if (debtors.isNotEmpty)
+            FlatDebtLines(
+              debt: FlatDebt._(debtors: debtors),
+              paying: paying,
+            ),
+        ],
+      );
+    },
+  );
+}

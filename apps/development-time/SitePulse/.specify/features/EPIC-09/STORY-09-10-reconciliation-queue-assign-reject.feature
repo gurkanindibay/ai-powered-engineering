@@ -32,3 +32,4 @@ Feature: Reconciliation queue manual assign and reject
     Then the debt is 1575.00, split into 1500.00 principal and 75.00 late fee
     And a late fee run after the value date does not change that figure
     And posting a transfer of 1575.00 leaves the charge fully paid
+    And the flat picker and the bulk approval list show the same split before posting
