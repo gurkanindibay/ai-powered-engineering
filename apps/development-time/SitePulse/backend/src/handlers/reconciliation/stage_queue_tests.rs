@@ -211,5 +211,25 @@ async fn stage_skips_empty_and_duplicate_match_ids_and_enforces_tenant_pin(
     .map_err(|(_, msg)| msg)?;
     assert_eq!(first.len(), 1);
     assert_eq!(first[0].match_id, "m-dup");
+
+    // A match_id already stored under another site must also be skipped globally.
+    let (_, Json(cross_site)) = stage_reconciliation_queue(
+        State(state.clone()),
+        site_scope("site-2"),
+        Json(StageReconciliationQueueRequest {
+            site_id: "site-2".to_string(),
+            matches: vec![sample_match(
+                "m-dup",
+                "TXN-OTHER-SITE",
+                "site-2",
+                "200.00",
+                "2026-11-03",
+                ReconciliationStatus::Unmatched,
+            )?],
+        }),
+    )
+    .await
+    .map_err(|(_, msg)| msg)?;
+    assert!(cross_site.is_empty());
     Ok(())
 }

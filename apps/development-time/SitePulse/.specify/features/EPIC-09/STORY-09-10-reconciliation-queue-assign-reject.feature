@@ -10,3 +10,10 @@ Feature: Reconciliation queue manual assign and reject
     When calling POST /api/v1/bank/statements/reconciliation-queue/{match_id}/assign or /reject
     Then assigned_unit_id and assigned_debtor_role are stored separately from matched_unit_id or the item is rejected
     And items without a site or from another tenant are refused
+
+  # Pending: Add automated API/E2E coverage verifying staged rows survive page reload.
+  @SC-09-10-02 @pending
+  Scenario: Unapproved bank statement rows survive reload until approved or rejected
+    Given a manager uploads a bank statement containing matched and unmatched lines
+    When the page is reloaded before approving or rejecting them
+    Then GET /api/v1/bank/statements/reconciliation-queue returns every staged line with its original status

@@ -692,10 +692,11 @@ pub async fn stage_reconciliation_queue(
 
     let candidates: Vec<ReconciliationMatch> = {
         let inner = state.inner.read().await;
+        // match_id is globally unique in reconciliation_queue (PK), so deduplicate
+        // against all sites to prevent cross-site conflicts or silent memory drops.
         let mut existing_match_ids: std::collections::HashSet<String> = inner
             .reconciliation_queue
             .iter()
-            .filter(|m| crate::auth::same_id(&m.site_id, &payload.site_id))
             .map(|m| m.match_id.clone())
             .collect();
 
@@ -736,12 +737,13 @@ pub async fn stage_reconciliation_queue(
         added
     };
 
-    // Persist before updating in-memory state so a storage failure does not expose
-    // unpersisted rows in memory.
+    // Persist each row before appending it to in-memory state so a partial batch
+    // failure keeps memory and storage consistent for every completed row.
     let store = crate::services::reconciliation_store::reconciliation_store(&state);
-    for m in &candidates {
+    let mut persisted = Vec::with_capacity(candidates.len());
+    for m in candidates {
         store
-            .save_staged_match(m, &payload.site_id, site_bank_id)
+            .save_staged_match(&m, &payload.site_id, site_bank_id)
             .await
             .map_err(|e| {
                 (
@@ -749,20 +751,16 @@ pub async fn stage_reconciliation_queue(
                     crate::error::sanitized("Database write failed", &e),
                 )
             })?;
-    }
-
-    {
         let mut inner = state.inner.write().await;
-        for m in &candidates {
-            if !inner
-                .reconciliation_queue
-                .iter()
-                .any(|existing| existing.match_id == m.match_id)
-            {
-                inner.reconciliation_queue.push(m.clone());
-            }
+        if !inner
+            .reconciliation_queue
+            .iter()
+            .any(|existing| existing.match_id == m.match_id)
+        {
+            inner.reconciliation_queue.push(m.clone());
         }
+        persisted.push(m);
     }
 
-    Ok((StatusCode::CREATED, Json(candidates)))
+    Ok((StatusCode::CREATED, Json(persisted)))
 }
