@@ -242,6 +242,15 @@ extension DashboardControllerReconciliation on DashboardController {
     notify();
   }
 
+  Future<bool> rejectReconciliationMatch(ReconciliationQueueItem item, String reason) async {
+    final rejected = await reconciliationController.rejectMatch(item, reason);
+    if (rejected == null) return false;
+    final idx = _reconciliationQueue.indexWhere((m) => m.matchId == item.matchId);
+    if (idx != -1) _reconciliationQueue[idx] = rejected;
+    notify();
+    return true;
+  }
+
   Future<bool> confirmReconciliation(
     List<String> matchIds, {
     String? optionalHostMessage,

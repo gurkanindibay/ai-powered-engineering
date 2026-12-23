@@ -17,3 +17,10 @@ Feature: Reconciliation queue manual assign and reject
     Given a manager uploads a bank statement containing matched and unmatched lines
     When the page is reloaded before approving or rejecting them
     Then GET /api/v1/bank/statements/reconciliation-queue returns every staged line with its original status
+
+  @SC-09-10-03 @layer:gui @role_manager @linked
+  Scenario: Manager rejects an unmatched bank transfer with a reason
+    Given a manager uploaded a statement with a transfer that does not belong to the site
+    When the manager rejects that line and gives a reason
+    Then the line is stored as rejected with the reason
+    And it is no longer listed among the unmatched transfers

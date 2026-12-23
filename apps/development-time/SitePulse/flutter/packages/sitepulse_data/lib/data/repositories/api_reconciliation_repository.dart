@@ -91,4 +91,27 @@ class ApiReconciliationRepository implements ReconciliationRepository {
         .map(ReconciliationQueueItem.fromJson)
         .toList(growable: false);
   }
+
+  @override
+  Future<ReconciliationQueueItem> rejectMatch({
+    required String siteId,
+    required String matchId,
+    required String reason,
+  }) async {
+    final response = await _client.post(
+      _client.uri(
+        '/api/v1/bank/statements/reconciliation-queue/${Uri.encodeComponent(matchId)}/reject',
+      ),
+      headers: const {'Content-Type': 'application/json'},
+      body: json.encode({'site_id': siteId, 'reason': reason}),
+    );
+    if (response.statusCode != 200) {
+      throw StateError(
+        'Reconciliation reject request failed (${response.statusCode}).',
+      );
+    }
+    return ReconciliationQueueItem.fromJson(
+      json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>,
+    );
+  }
 }
