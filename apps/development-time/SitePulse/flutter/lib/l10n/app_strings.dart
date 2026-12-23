@@ -269,7 +269,23 @@ class AppStrings {
   static const String singleReminderTitle = 'Ödeme Hatırlatması';
   static const String batchReminderTitle = 'Toplu Ödeme Hatırlatması';
   static const String batchReminderConfirmLabel = 'Tümüne Gönder';
+  static const String cancelLabel = 'Vazgeç';
+  static const String batchReminderListIntro =
+      'Aşağıdaki dairelere ödeme hatırlatması gönderilecektir:';
   static String reminderChannelSummary(String channel) => 'Kanal: $channel';
+  static String batchReminderSummary(int count, String formattedTotal) =>
+      '$count daire • Toplam $formattedTotal';
+  static String singleReminderConfirmMessage({
+    required String unitLabel,
+    required String residentLabel,
+    required String formattedTotal,
+    required String channel,
+  }) =>
+      '$unitLabel ($residentLabel) için toplam $formattedTotal tutarındaki gecikmiş borç hatırlatması $channel ile gönderilsin mi?';
+  static String reminderSentMessage(String unitLabel) =>
+      '$unitLabel için ödeme hatırlatması gönderildi.';
+  static String reminderSendFailedMessage(String unitLabel, String status) =>
+      '$unitLabel için hatırlatma gönderilemedi ($status).';
 
   static const String registrationWarningDuplicate =
       'Bu e-posta ve daire için birden fazla bekleyen başvuru var.';

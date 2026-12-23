@@ -59,6 +59,8 @@ class DuesFlatsSection extends StatefulWidget {
 }
 
 class _DuesFlatsSectionState extends State<DuesFlatsSection> {
+  final Set<String> _sendingReminderUnitIds = <String>{};
+
   @override
   Widget build(BuildContext context) {
     final flats = [...widget.flats]
@@ -406,26 +408,36 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
     BuildContext context,
     FlatPaymentStatus flat,
   ) async {
+    if (_sendingReminderUnitIds.contains(flat.id)) return;
     final total = flat.amountDue + flat.olderDebt;
     final confirmed = await showSpConfirmDialog(
       context,
       title: AppStrings.singleReminderTitle,
-      message:
-          '${flat.flatDesc} (${flat.residentLabel}) için toplam ${formatTry(total)} tutarındaki gecikmiş borç hatırlatması ${AppStrings.reminderChannelEmail} ile gönderilsin mi?',
+      message: AppStrings.singleReminderConfirmMessage(
+        unitLabel: flat.flatDesc,
+        residentLabel: flat.residentLabel,
+        formattedTotal: formatTry(total),
+        channel: AppStrings.reminderChannelEmail,
+      ),
       confirmLabel: AppStrings.reminderActionLabel,
       confirmKey: 'btn_confirm_remind_${flat.id}',
     );
-    if (!confirmed || !context.mounted) return;
+    if (!confirmed || !context.mounted || _sendingReminderUnitIds.contains(flat.id)) {
+      return;
+    }
     final messenger = ScaffoldMessenger.of(context);
     final repo = widget.reminderRepository ?? RepositoryRegistry.paymentsPhase3();
+    setState(() => _sendingReminderUnitIds.add(flat.id));
     try {
+      // FlatPaymentStatus does not carry a debtorType; row reminders target OWNER.
+      // Tenant-scoped reminders are dispatched from the debt aging report.
       final status = await repo.sendCollectionReminder(
         flat.id,
         debtorType: 'OWNER',
       );
       final (message, kind) = switch (status) {
         'SENT' => (
-          '${flat.flatDesc} için ödeme hatırlatması gönderildi.',
+          AppStrings.reminderSentMessage(flat.flatDesc),
           ToastKind.success,
         ),
         'ALREADY_SENT' => (
@@ -433,7 +445,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
           ToastKind.info,
         ),
         _ => (
-          '${flat.flatDesc} için hatırlatma gönderilemedi ($status).',
+          AppStrings.reminderSendFailedMessage(flat.flatDesc, status),
           ToastKind.warning,
         ),
       };
@@ -444,6 +456,8 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
         AppStrings.userErrorMessage(error),
         ToastKind.error,
       );
+    } finally {
+      if (mounted) setState(() => _sendingReminderUnitIds.remove(flat.id));
     }
   }
 
