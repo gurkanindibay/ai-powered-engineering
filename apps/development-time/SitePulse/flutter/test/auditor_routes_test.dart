@@ -3,6 +3,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/navigation/app_router.dart';
 import 'package:sitepulse/ui/navigation/app_routes.dart';
@@ -38,6 +39,35 @@ void main() {
     expect(delegate.currentConfiguration.path, '/auditor/ledger');
     // Browser Back to the home page.
     await delegate.setNewRoutePath(Uri(path: '/auditor/home'));
+    expect(delegate.currentConfiguration.path, '/auditor/home');
+  });
+
+  testWidgets('a manager URL tells the auditor why they are back', (
+    tester,
+  ) async {
+    final controller = DashboardController(
+      startAuthenticated: false,
+      isTestMode: true,
+    );
+    addTearDown(controller.dispose);
+    final delegate = AppRouterDelegate(controller);
+    addTearDown(delegate.dispose);
+    await tester.pumpWidget(
+      MaterialApp.router(
+        routerDelegate: delegate,
+        routeInformationParser: const AppRouteParser(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await delegate.setNewRoutePath(Uri(path: '/manager/dues'));
+    await controller.loginWithPassword(
+      'denetci@sitepulse.test',
+      'password',
+      targetRole: UserRole.auditor,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text(AppStrings.auditorRestrictedPage), findsOneWidget);
     expect(delegate.currentConfiguration.path, '/auditor/home');
   });
 

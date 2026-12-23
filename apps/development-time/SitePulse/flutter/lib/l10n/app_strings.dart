@@ -180,6 +180,8 @@ class AppStrings {
   static const auditorReviewMarkReviewed = 'İncelendi olarak işaretle';
   static String auditorReviewMarked(String periodName) =>
       '$periodName incelendi olarak işaretlendi.';
+  static const auditorRestrictedPage =
+      'Bu sayfa yalnızca yöneticilere açıktır. Salt okunur denetçi görünümüne döndünüz.';
   static const auditorReviewRaiseFinding = 'Bulgu bildir';
   static const auditorReviewResolveFinding = 'Bulgu çözüldü';
   static const auditorReviewSubmitFinding = 'Bildir';

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/repositories/public_registration_repository.dart';
 
+import '../../l10n/app_strings.dart';
 import '../auth/account_link_screen.dart';
 import '../auth/dev_quick_login.dart';
 import '../auth/force_password_change_screen.dart';
@@ -112,12 +113,17 @@ class AppRouterDelegate extends RouterDelegate<Uri>
       _pendingDeepLink = null;
       if (link != null) _tab = AppRoutes.resolve(controller, link) ?? 0;
       _showAuditorView(link);
+      _noticeRestricted(link);
     } else if (authenticated && mustChange) {
       _tab = 0;
     } else if (!authenticated && _wasAuthenticated) {
       _tab = 0;
       _pendingDeepLink = null;
       auditorView.value = null;
+      final context = navigatorKey.currentContext;
+      if (context != null) {
+        ScaffoldMessenger.maybeOf(context)?.clearMaterialBanners();
+      }
     } else if (identity != _sessionIdentity && _sessionIdentity != null) {
       // Role or manager path changed: tabs differ, so start again on Home.
       _tab = 0;
@@ -174,6 +180,32 @@ class AppRouterDelegate extends RouterDelegate<Uri>
       navigatorKey.currentState?.popUntil((route) => route.settings is Page);
     }
     auditorView.value = view;
+  }
+
+  /// Tells an auditor why a manager or admin URL led back to their own page.
+  void _noticeRestricted(Uri? link) {
+    if (link == null || controller.userRole != UserRole.auditor) return;
+    final first = link.pathSegments.where((s) => s.isNotEmpty).firstOrNull;
+    if (first != 'manager' && first != 'admin') return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final context = navigatorKey.currentContext;
+      if (context == null || !context.mounted) return;
+      // A banner, not a toast: the sign-in toast would replace a second toast.
+      final messenger = ScaffoldMessenger.of(context);
+      messenger
+        ..hideCurrentMaterialBanner()
+        ..showMaterialBanner(
+          MaterialBanner(
+            content: const Text(AppStrings.auditorRestrictedPage),
+            actions: [
+              TextButton(
+                onPressed: messenger.hideCurrentMaterialBanner,
+                child: const Text(AppStrings.ok),
+              ),
+            ],
+          ),
+        );
+    });
   }
 
   void _closeAccountLink() {
@@ -259,6 +291,7 @@ class AppRouterDelegate extends RouterDelegate<Uri>
     }
     _tab = AppRoutes.resolve(controller, effective) ?? 0;
     _showAuditorView(effective);
+    _noticeRestricted(effective);
     _sessionIdentity = (controller.userRole, controller.siteAdminPath);
     notifyListeners();
   }
