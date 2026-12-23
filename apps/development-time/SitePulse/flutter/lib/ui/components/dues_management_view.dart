@@ -1,25 +1,19 @@
-import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
-
-import '../../testing/test_id.dart';
-
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_semantics.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 import '../../l10n/app_strings.dart';
+import '../../testing/test_id.dart';
 import '../dashboard/dashboard_controller.dart';
-
-import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
-import 'package:sitepulse_design_system/ui/design_system/sp_semantics.dart';
-
 import '../features/capital_projects/views/capital_projects_view.dart';
-import '../features/payments/views/payment_tracking_page.dart';
-
-import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
-import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
-import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
-import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
-
 import '../features/dues_governance/widgets/dues_governance_entry.dart';
+import '../features/payments/views/payment_tracking_page.dart';
 import '../features/payments/widgets/collections_workspace_panel.dart';
 import '../payments/finance_hub_page.dart';
 import 'app_fullscreen_page.dart';
@@ -54,6 +48,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
 
   /// Period the collections workspace opens filtered to (set by the period table link).
   String? _workspacePeriod;
+  int _reminderRevision = 0;
   final TextEditingController _searchController = TextEditingController();
 
   @override
@@ -142,7 +137,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
               'btn_open_accrual_dialog',
               ElevatedButton.icon(
                 onPressed:
-                    widget.controller.flatsList.isEmpty ||
+                    widget.controller.monthFlats.isEmpty ||
                         !widget.controller.canAccrueSelectedDuesPeriod
                     ? null
                     : () => showAccrueDuesDialog(context, widget.controller),
@@ -542,7 +537,9 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                     child: Text(
                       summary.totalExpected == Decimal.zero
                           ? '₺0 Borç — Güncel'
-                          : '%${summary.collectionPercentage} Tahsil Edildi',
+                          : AppStrings.principalCollectedRate(
+                              summary.collectionPercentage,
+                            ),
                       style: TextStyle(
                         color: AppColors.successText(context),
                         fontSize: 12,
@@ -568,7 +565,9 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    '/ ${formatTry(summary.totalExpected)} Toplam',
+                    AppStrings.principalTotal(
+                      formatTry(summary.totalExpected),
+                    ),
                     style: TextStyle(
                       color: AppColors.textSecondary(context),
                       fontSize: 14,
@@ -601,12 +600,12 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                     value: '${summary.totalUnitsCount}',
                   ),
                   SpMetricValue(
-                    label: 'Ödeyen Kişi',
+                    label: AppStrings.periodPaidUnits,
                     value: '${summary.paidUnitsCount} Daire',
                     tone: SpTone.success,
                   ),
                   SpMetricValue(
-                    label: 'Ödemeyen / Geciken',
+                    label: AppStrings.periodUnpaidUnits,
                     value: '${summary.overdueUnitsCount} Daire',
                     tone: SpTone.danger,
                   ),
@@ -695,13 +694,18 @@ class _DuesManagementViewState extends State<DuesManagementView> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              DebtAgingWidget(controller: widget.controller, isEmbedded: true),
+              DebtAgingWidget(
+                controller: widget.controller,
+                isEmbedded: true,
+                onRemindersSent: () => setState(() => _reminderRevision++),
+              ),
               const SizedBox(height: 16),
               CollectionsWorkspacePanel(
                 // Rebuilds the panel when a period link changes its filter; not an automation target.
                 // testid-lint: ignore
                 key: ValueKey('collections_workspace_$_workspacePeriod'),
                 initialPeriod: _workspacePeriod,
+                revision: _reminderRevision,
                 onLegalCaseSelected: () => AppFullscreenPage.push<Object?>(
                   context: context,
                   builder: (ctx) => FinanceHubPage(

@@ -9,21 +9,29 @@ Feature: Site manager real-time approval queue
     Then the header badge displays "2 Bekliyor"
     And applicant cards display block, unit, contact info, and submission age
 
-  @SC-04-04-02 @layer:flutter @linked @role_manager
+  @SC-04-04-02 @layer:flutter @linked @edge
+  Scenario: Pending queue cards warn about duplicate, missing, and occupied flats
+    Given pending registration requests for a duplicate application, a missing flat, and an occupied flat
+    When the site manager views the approval queue
+    Then the duplicate card warns that another pending application exists for that email and flat
+    And the missing-flat card warns that the flat does not exist at the site
+    And the occupied-flat card warns that a resident is already registered and names them
+
+  @SC-04-04-03 @layer:flutter @linked @role_manager
   Scenario: Returning to the manager home tab reloads the queue
     Given the site manager left the home tab while the queue was empty
     And an application was submitted in the meantime
     When the site manager returns to the home tab
     Then the queue and its badge show the new application
 
-  @SC-04-04-03 @layer:flutter @linked @role_manager
+  @SC-04-04-04 @layer:flutter @linked @role_manager
   Scenario: Closing a page over the manager home reloads the queue
     Given a page covers the manager home
     And an application was submitted in the meantime
     When the page is closed
     Then the queue shows the new application
 
-  @SC-04-04-04 @layer:flutter @linked @role_manager
+  @SC-04-04-05 @layer:flutter @linked @role_manager
   Scenario: Returning to the app reloads the queue
     Given the site manager switched away from the app on the home tab
     And an application was submitted in the meantime

@@ -88,6 +88,19 @@ def fresh_data(stack):
     )
 
 
+@pytest.fixture
+def registration_flats(stack, fresh_data):
+    """Add vacant flats before the invitation journeys submit applications."""
+    stack.sql(
+        "INSERT INTO units (site_id, block_id, unit_number, floor, land_share, house_type, house_type_id) "
+        "SELECT b.site_id, b.id, address.unit_number, address.floor, 24, ht.type_name, ht.id "
+        "FROM (VALUES ('A Blok', 7, 2), ('B Blok', 18, 4)) AS address(block_name, unit_number, floor) "
+        "JOIN sites s ON s.slug = 'begonya-sitesi' "
+        "JOIN blocks b ON b.site_id = s.id AND b.block_name = address.block_name "
+        "JOIN house_types ht ON ht.site_id = s.id AND ht.type_name = '2+1';"
+    )
+
+
 # WebKit's web process rasterises with Skia on the GPU. On GPU-less hosts (GitHub runners,
 # containers) its software EGL lacks fence sync, libepoxy aborts with "No provider of
 # eglDestroySync found" and the page crashes, about one load in five, which surfaced as

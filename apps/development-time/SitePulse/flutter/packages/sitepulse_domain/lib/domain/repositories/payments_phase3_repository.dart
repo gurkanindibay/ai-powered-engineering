@@ -220,6 +220,7 @@ abstract interface class PaymentsPhase3Repository {
   });
 
   /// Sends a debt reminder now and returns the delivery status (`SENT`, `BLOCKED`, ...).
+  /// `ALREADY_SENT` means one went out earlier today and nothing new was sent.
   Future<String> sendCollectionReminder(
     String unitId, {
     required String debtorType,

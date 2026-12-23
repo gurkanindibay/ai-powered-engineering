@@ -103,7 +103,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  // covers: SC-04-04-02
+  // covers: SC-04-04-03
   testWidgets('opening and returning to the home tab reloads the queue', (
     tester,
   ) async {
@@ -123,7 +123,7 @@ void main() {
     expect(find.text('Katherine Johnson'), findsOneWidget);
   });
 
-  // covers: SC-04-04-03
+  // covers: SC-04-04-04
   testWidgets('closing a page that covered the home reloads the queue', (
     tester,
   ) async {
@@ -143,7 +143,7 @@ void main() {
     expect(find.text('Katherine Johnson'), findsOneWidget);
   });
 
-  // covers: SC-04-04-04
+  // covers: SC-04-04-05
   testWidgets('returning to the app reloads the queue', (tester) async {
     await openHome(tester);
     repository.queue = [_application];

@@ -736,6 +736,16 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/bank/statements/reconciliation-queue",
+      "applicability": "tenant_reference",
+      "reason": "The request body accepts site_id and pins it to the caller's tenant scope.",
+      "evidence": "backend/src/app.rs: handlers::stage_reconciliation_queue (Require(ReconciliationConfirm))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_reconciliation_queue_decisions_are_site_scoped"
+      ]
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/bank/statements/reconciliation-queue/{match_id}/assign",
       "applicability": "tenant_reference",
       "reason": "Route accepts tenant resource path parameter match_id.",

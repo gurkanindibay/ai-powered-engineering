@@ -10,6 +10,20 @@ import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 class AppStrings {
   const AppStrings._();
 
+  // Two collection rates can show for one month, so each label names its basis.
+  static String principalCollectedRate(int percent) =>
+      '%$percent Anapara Tahsil Edildi';
+  static String principalTotal(String amount) =>
+      '/ $amount Toplam anapara (kayıtlı zam hariç)';
+  static const String periodCollectedRate = '% tahsil (kayıtlı zam dahil)';
+  static const String allPeriodsCollectedRate =
+      'Genel % tahsil (kayıtlı zam dahil)';
+
+  // The card counts this period only; the filter chips also weigh older debt
+  // and due dates, so the card labels say which period they mean.
+  static const String periodPaidUnits = 'Bu Dönemi Ödeyen';
+  static const String periodUnpaidUnits = 'Bu Dönemi Ödemeyen';
+
   static final RegExp _ownAdvanceMessagePattern = RegExp(
     r'^you can only move your own \((.+)\) advance$',
     caseSensitive: false,
@@ -27,6 +41,8 @@ class AppStrings {
       'Bu e-posta adresi ile zaten kayıtlı bir hesap bulunuyor. Giriş ekranından oturum açabilirsiniz.';
   static const registrationFailure =
       'Kayıt gönderilemedi. Bilgilerinizi kontrol edip tekrar deneyin.';
+  static const reminderAlreadySentToday =
+      'Bugün zaten hatırlatma gönderildi; yeni mesaj gönderilmedi.';
   static const registrationOwner = 'Kat Maliki (Ev Sahibi)';
   static const registrationResident = 'Ev Sakini / Kiracı';
   static const registrationPasswordSharingNotice =
@@ -248,6 +264,36 @@ class AppStrings {
     );
   }
 
+  static const String reminderActionLabel = 'Hatırlat';
+  static const String reminderChannelEmail = 'E-posta';
+  static const String singleReminderTitle = 'Ödeme Hatırlatması';
+  static const String batchReminderTitle = 'Toplu Ödeme Hatırlatması';
+  static const String batchReminderConfirmLabel = 'Tümüne Gönder';
+  static const String cancelLabel = 'Vazgeç';
+  static const String batchReminderListIntro =
+      'Aşağıdaki dairelere ödeme hatırlatması gönderilecektir:';
+  static String reminderChannelSummary(String channel) => 'Kanal: $channel';
+  static String batchReminderSummary(int count, String formattedTotal) =>
+      '$count daire • Toplam $formattedTotal';
+  static String singleReminderConfirmMessage({
+    required String unitLabel,
+    required String residentLabel,
+    required String formattedTotal,
+    required String channel,
+  }) =>
+      '$unitLabel ($residentLabel) için toplam $formattedTotal tutarındaki gecikmiş borç hatırlatması $channel ile gönderilsin mi?';
+  static String reminderSentMessage(String unitLabel) =>
+      '$unitLabel için ödeme hatırlatması gönderildi.';
+  static String reminderSendFailedMessage(String unitLabel, String status) =>
+      '$unitLabel için hatırlatma gönderilemedi ($status).';
+
+  static const String registrationWarningDuplicate =
+      'Bu e-posta ve daire için birden fazla bekleyen başvuru var.';
+  static const String registrationWarningMissingUnit =
+      'Bu blok ve daire numarası sitede bulunamadı; onay öncesinde daire bilgisini kontrol edin.';
+  static String registrationWarningOccupiedUnit(String residentName) =>
+      'Bu dairede zaten kayıtlı sakin var ($residentName). Onaylamak kaydı güncelleyebilir.';
+
   static String registrationApprovalErrorMessage(Object error) {
     if (error is ApiException) {
       if (error.code == 'REGISTRATION_OWNER_REQUIRED') {
@@ -286,6 +332,8 @@ class AppStrings {
         'Güvenlik hizmetine şu anda ulaşılamıyor.',
       'request conflicts with current state' =>
         'Bu işlem mevcut kayıtla veya durumla çakışıyor.',
+      'a pending registration for this email and flat already exists.' =>
+        'Bu e-posta ve daire için zaten onay bekleyen bir başvuru bulunuyor.',
       'assembly_overdue' => 'Genel kurul yapılmadı',
       'another election was just recorded; please retry' =>
         'Az önce başka bir seçim kaydedildi. Lütfen tekrar deneyin.',

@@ -239,22 +239,32 @@ class ReconciliationQueueItem {
     );
   }
 
-  Map<String, dynamic> toJson(String siteId) => {
-    'match_id': matchId,
-    'site_id': siteId,
-    'transaction': transaction.toJson(),
-    'matched_unit_id': matchedUnitId,
-    'matched_block': matchedBlock,
-    'matched_unit_number': matchedUnitNumber,
-    'matched_resident_name': matchedResidentName,
-    'confidence_score': confidenceScore,
-    'matched_due_id': matchedDueId,
-    'outstanding_balance': outstandingBalance?.toString(),
-    'amount_matches_balance': amountMatchesBalance,
-    'status': 'PENDING_APPROVAL',
-    'status_code': 'ONAY_BEKLIYOR',
-    'notes': notes,
-  };
+  Map<String, dynamic> toJson(String siteId) {
+    final (apiStatus, statusCode) = switch (status) {
+      'ESLESTIRILEMEDI' || 'UNMATCHED' => ('UNMATCHED', 'ESLESTIRILEMEDI'),
+      'ONAYLANDI' || 'APPROVED' => ('APPROVED', 'ONAYLANDI'),
+      'MUKERRER_ISLEM' ||
+      'ALREADY_PROCESSED' => ('ALREADY_PROCESSED', 'MUKERRER_ISLEM'),
+      'REDDEDILDI' || 'REJECTED' => ('REJECTED', 'REDDEDILDI'),
+      _ => ('PENDING_APPROVAL', 'ONAY_BEKLIYOR'),
+    };
+    return {
+      'match_id': matchId,
+      'site_id': siteId,
+      'transaction': transaction.toJson(),
+      'matched_unit_id': matchedUnitId,
+      'matched_block': matchedBlock,
+      'matched_unit_number': matchedUnitNumber,
+      'matched_resident_name': matchedResidentName,
+      'confidence_score': confidenceScore,
+      'matched_due_id': matchedDueId,
+      'outstanding_balance': outstandingBalance?.toString(),
+      'amount_matches_balance': amountMatchesBalance,
+      'status': apiStatus,
+      'status_code': statusCode,
+      'notes': notes,
+    };
+  }
 
   ReconciliationQueueItem copyWith({
     String? matchedUnitId,

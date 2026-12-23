@@ -231,6 +231,26 @@ void main() {
       expect(find.byKey(const Key('remind_batch_progress')), findsNothing);
     });
 
+    // covers: SC-11-15-11
+    testWidgets('batch reminder counts repeats of today separately', (
+      tester,
+    ) async {
+      final repository = _ReminderRepository()..status = 'ALREADY_SENT';
+      await _pumpAging(tester, repository);
+
+      await tester.tap(find.byKey(const Key('btn_remind_batch')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('btn_confirm_remind_batch')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          '0 hatırlatma gönderildi, 2 daireye bugün zaten gönderilmişti.',
+        ),
+        findsOneWidget,
+      );
+    });
+
     // covers: SC-02-04-11
     testWidgets('batch reminder reports partial failures', (tester) async {
       final repository = _ReminderRepository()..failingUnits.add('u2');

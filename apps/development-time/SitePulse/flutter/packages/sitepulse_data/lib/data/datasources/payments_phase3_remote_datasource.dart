@@ -564,10 +564,17 @@ class PaymentsPhase3RemoteDatasource {
   Future<String> sendCollectionReminder(
     String unitId, {
     required String debtorType,
-  }) async => ((await _post('/api/v1/collections/reminders', {
-    'unit_id': unitId,
-    'debtor_type': debtorType,
-  })) as Map<String, dynamic>)['status'].toString();
+  }) async {
+    final result =
+        (await _post('/api/v1/collections/reminders', {
+              'unit_id': unitId,
+              'debtor_type': debtorType,
+            }))
+            as Map<String, dynamic>;
+    return result['already_sent'] == true
+        ? 'ALREADY_SENT'
+        : result['status'].toString();
+  }
 
   Future<PaymentPromiseItem> recordPaymentPromise(
     String unitId,
