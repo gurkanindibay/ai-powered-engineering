@@ -155,6 +155,6 @@ void main() {
         matching: find.byWidgetPredicate((widget) => widget is ElevatedButton),
       ),
     );
-    expect(button.onPressed, isNotNull);
+    expect(button.enabled, isTrue);
   });
 }
