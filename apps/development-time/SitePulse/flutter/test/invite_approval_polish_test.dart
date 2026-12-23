@@ -186,6 +186,7 @@ void main() {
         home: AppFullscreenPage(
           title: 'Site Sakinlerini Davet Et',
           subtitle: subtitle,
+          subtitleMaxLines: 2,
           child: SizedBox.shrink(),
         ),
       ),

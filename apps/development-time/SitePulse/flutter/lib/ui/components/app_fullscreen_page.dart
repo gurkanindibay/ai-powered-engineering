@@ -14,6 +14,9 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 class AppFullscreenPage extends StatelessWidget {
   final String title;
   final String? subtitle;
+
+  /// More than one makes the toolbar taller, so that the subtitle can wrap.
+  final int subtitleMaxLines;
   final Widget? icon;
   final Widget? leading;
   final List<Widget>? actions;
@@ -27,6 +30,7 @@ class AppFullscreenPage extends StatelessWidget {
     super.key,
     required this.title,
     this.subtitle,
+    this.subtitleMaxLines = 1,
     this.icon,
     this.leading,
     this.actions,
@@ -209,8 +213,7 @@ class AppFullscreenPage extends StatelessWidget {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         centerTitle: false,
-        // Room for a subtitle that wraps to two lines on a phone.
-        toolbarHeight: subtitle == null ? null : 72,
+        toolbarHeight: subtitleMaxLines > 1 ? 72 : null,
         leading: leading ??
             IconButton(
               icon: Icon(
@@ -249,7 +252,7 @@ class AppFullscreenPage extends StatelessWidget {
                         color: AppColors.textSecondary(context),
                         fontSize: 12,
                       ),
-                      maxLines: 2,
+                      maxLines: subtitleMaxLines,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ],

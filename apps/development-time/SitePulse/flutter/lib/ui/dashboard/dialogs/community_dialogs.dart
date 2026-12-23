@@ -415,6 +415,7 @@ void showInviteDialog(
     builder: (ctx) => AppFullscreenPage(
       title: invite.title,
       subtitle: 'Kapsam: ${invite.unitLabel} • ${invite.expiresAtStr}',
+      subtitleMaxLines: 2,
       icon: Container(
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
