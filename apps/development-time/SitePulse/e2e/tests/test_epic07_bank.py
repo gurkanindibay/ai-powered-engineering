@@ -51,7 +51,7 @@ def test_statement_upload_matches_known_sender_and_flags_unknown(login_as, page,
     assert summary.unmatched() == (1, Decimal("250.00"))
 
 
-@pytest.mark.covers("SC-09-10-03")
+@pytest.mark.covers("SC-09-10-04")
 @pytest.mark.role_manager
 @pytest.mark.gui_id("GUI-07-03")
 def test_rejecting_an_unmatched_transfer_stores_the_reason(login_as, page, tmp_path, october_dues, stack):

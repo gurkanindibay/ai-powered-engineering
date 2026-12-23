@@ -104,7 +104,7 @@ void main() {
     expect(await _controller(repo).rejectMatch(_unmatched, 'Not ours'), isNull);
   });
 
-  // covers: SC-09-10-03
+  // covers: SC-09-10-04
   testWidgets('the manager rejects an unmatched line with a reason', (tester) async {
     final controller = DashboardController(startAuthenticated: true)
       ..loadTestFixtures()
