@@ -14,34 +14,28 @@ impl PaymentTrackingService {
         value_date: NaiveDate,
     ) -> PaymentResult<DebtQuote> {
         let calc = crate::services::DuesCalculationService::new();
-        let (as_of, mut dues) = {
+        let as_of = {
             let inner = self.state.inner.read().await;
-            let as_of =
-                crate::services::finance_common::payment_arrival_date(&inner, site_id, value_date);
-            let units: std::collections::HashSet<&str> = inner
-                .units
-                .iter()
-                .filter(|u| crate::auth::same_id(&u.site_id, site_id))
-                .map(|u| u.id.as_str())
-                .collect();
-            let dues: Vec<DuesLiability> = inner
-                .dues
-                .iter()
-                .filter(|d| d.status.is_collectable() && units.contains(d.unit_id.as_str()))
-                .cloned()
-                .map(|d| calc.calculate_delay_penalty(d, as_of))
-                .collect();
-            (as_of, dues)
+            crate::services::finance_common::payment_arrival_date(&inner, site_id, value_date)
         };
+        let store = crate::services::reconciliation_store::reconciliation_store(&self.state);
+        let unavailable = |e: crate::error::AppError| PaymentError::Unavailable(e.to_string());
+        let mut dues: Vec<DuesLiability> = store
+            .open_dues(site_id)
+            .await
+            .map_err(unavailable)?
+            .into_iter()
+            .map(|d| calc.calculate_delay_penalty(d, as_of))
+            .collect();
         let later: Vec<(String, bool)> = dues
             .iter()
             .filter(|d| d.penalty_accrued_through.is_some_and(|t| t > as_of))
             .map(|d| (d.id.clone(), d.paid_principal > Decimal::ZERO))
             .collect();
-        let histories = crate::services::reconciliation_store::reconciliation_store(&self.state)
+        let histories = store
             .principal_histories(site_id, &later)
             .await
-            .map_err(|e| PaymentError::Unavailable(e.to_string()))?;
+            .map_err(unavailable)?;
         rewind_penalties(&calc, &mut dues, &histories, as_of);
 
         let mut totals: std::collections::BTreeMap<(String, &'static str), DebtQuoteItem> =

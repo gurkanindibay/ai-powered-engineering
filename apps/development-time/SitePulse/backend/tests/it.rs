@@ -90,6 +90,8 @@ mod db_audit_loader_tests;
 
 #[path = "it/db_closed_period_payment_tests.rs"]
 mod db_closed_period_payment_tests;
+#[path = "it/db_debt_quote_tests.rs"]
+mod db_debt_quote_tests;
 
 #[path = "it/db_fiscal_year_close_tests.rs"]
 mod db_fiscal_year_close_tests;
