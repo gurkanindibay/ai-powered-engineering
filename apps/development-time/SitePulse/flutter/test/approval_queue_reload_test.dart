@@ -177,4 +177,19 @@ void main() {
     await stale;
     expect(residents.pendingRegistrations, [_application]);
   });
+
+  test('a reload answered after the site changed is dropped', () async {
+    final answer = repository.gate = Completer<void>();
+    repository.queue = [_application];
+    final reload = controller.residentsController.reloadPendingRegistrations(
+      'site-1',
+    );
+
+    // Sign-out and a site switch both replace the managed site.
+    controller.clearAllDataForTesting();
+    answer.complete();
+    await reload;
+
+    expect(controller.pendingRegistrations, isEmpty);
+  });
 }

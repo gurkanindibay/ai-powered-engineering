@@ -354,7 +354,11 @@ class ResidentsController extends ChangeNotifier {
     final sequence = _queueLoadSequence;
     await _loadPendingRegistrations(
       siteId,
-      () => sequence == _queueLoadSequence,
+      // The site changes on a switch and is cleared on sign-out.
+      () =>
+          sequence == _queueLoadSequence &&
+          isSiteManagerProvider() &&
+          siteIdProvider() == siteId,
     );
   }
 
