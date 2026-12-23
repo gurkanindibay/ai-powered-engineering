@@ -374,7 +374,7 @@ async fn checking_an_invitation_neither_counts_a_use_nor_consumes_it() {
             serde_json::json!({
                 "token": unit_invite.token,
                 "site_slug": "begonya-sitesi",
-                "unit_id": unit.to_string(),
+                "unit_invite": true,
             }),
         )
         .await;
@@ -400,7 +400,7 @@ async fn checking_an_invitation_neither_counts_a_use_nor_consumes_it() {
 
     let (status, body) = check(
         &app,
-        serde_json::json!({"token": "SP-HANE-WRONG", "site_slug": "begonya-sitesi", "unit_id": unit.to_string()}),
+        serde_json::json!({"token": "SP-HANE-WRONG", "site_slug": "begonya-sitesi", "unit_invite": true}),
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
