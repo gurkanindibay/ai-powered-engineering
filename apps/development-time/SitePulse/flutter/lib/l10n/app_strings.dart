@@ -264,6 +264,13 @@ class AppStrings {
     );
   }
 
+  static const String reminderActionLabel = 'Hatırlat';
+  static const String reminderChannelEmail = 'E-posta';
+  static const String singleReminderTitle = 'Ödeme Hatırlatması';
+  static const String batchReminderTitle = 'Toplu Ödeme Hatırlatması';
+  static const String batchReminderConfirmLabel = 'Tümüne Gönder';
+  static String reminderChannelSummary(String channel) => 'Kanal: $channel';
+
   static const String registrationWarningDuplicate =
       'Bu e-posta ve daire için birden fazla bekleyen başvuru var.';
   static const String registrationWarningMissingUnit =

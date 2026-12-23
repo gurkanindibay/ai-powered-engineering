@@ -3,11 +3,15 @@ import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
+import '../../../repository_registry.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 import '../../dashboard/dashboard_controller.dart';
 import '../../dashboard/dashboard_session_helpers.dart';
+import '../../design_system/sp_feedback.dart';
+import '../sp_dialog_pages.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 
@@ -36,6 +40,7 @@ class DuesFlatsSection extends StatefulWidget {
   /// Redraws the owning screen after a unit's data was edited.
   final VoidCallback onChanged;
   final void Function({String? unitId})? onOpenResidents;
+  final PaymentsPhase3Repository? reminderRepository;
 
   const DuesFlatsSection({
     super.key,
@@ -46,6 +51,7 @@ class DuesFlatsSection extends StatefulWidget {
     required this.onQueryChanged,
     required this.onChanged,
     this.onOpenResidents,
+    this.reminderRepository,
   });
 
   @override
@@ -381,6 +387,66 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
     );
   }
 
+  Widget _buildRemindAction(BuildContext context, FlatPaymentStatus flat) {
+    if (flat.isPaid || flat.daysOverdue <= 0) return const SizedBox.shrink();
+    return SpTonalButton(
+      id: 'dues_remind_${flat.id}',
+      tone: SpTone.warning,
+      icon: Icons.send_outlined,
+      iconSize: 14,
+      iconSpacing: AppSpacing.xs,
+      borderRadius: AppRadius.chip,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      label: AppStrings.reminderActionLabel,
+      onPressed: () => _confirmAndSendReminder(context, flat),
+    );
+  }
+
+  Future<void> _confirmAndSendReminder(
+    BuildContext context,
+    FlatPaymentStatus flat,
+  ) async {
+    final total = flat.amountDue + flat.olderDebt;
+    final confirmed = await showSpConfirmDialog(
+      context,
+      title: AppStrings.singleReminderTitle,
+      message:
+          '${flat.flatDesc} (${flat.residentLabel}) için toplam ${formatTry(total)} tutarındaki gecikmiş borç hatırlatması ${AppStrings.reminderChannelEmail} ile gönderilsin mi?',
+      confirmLabel: AppStrings.reminderActionLabel,
+      confirmKey: 'btn_confirm_remind_${flat.id}',
+    );
+    if (!confirmed || !context.mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final repo = widget.reminderRepository ?? RepositoryRegistry.paymentsPhase3();
+    try {
+      final status = await repo.sendCollectionReminder(
+        flat.id,
+        debtorType: 'OWNER',
+      );
+      final (message, kind) = switch (status) {
+        'SENT' => (
+          '${flat.flatDesc} için ödeme hatırlatması gönderildi.',
+          ToastKind.success,
+        ),
+        'ALREADY_SENT' => (
+          '${flat.flatDesc}: ${AppStrings.reminderAlreadySentToday}',
+          ToastKind.info,
+        ),
+        _ => (
+          '${flat.flatDesc} için hatırlatma gönderilemedi ($status).',
+          ToastKind.warning,
+        ),
+      };
+      SpToast.showOn(messenger, message, kind);
+    } catch (error) {
+      SpToast.showOn(
+        messenger,
+        AppStrings.userErrorMessage(error),
+        ToastKind.error,
+      );
+    }
+  }
+
   Widget _buildCollectAction(BuildContext context, FlatPaymentStatus flat) {
     if (flat.isPaid) return const SizedBox.shrink();
     return SpTonalButton(
@@ -589,6 +655,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
                 alignment: WrapAlignment.end,
                 spacing: AppSpacing.xs,
                 children: [
+                  _buildRemindAction(context, flat),
                   _buildCollectAction(context, flat),
                   _buildResidentModuleButton(context, flat, compact: true),
                 ],
@@ -672,6 +739,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: AppSpacing.xs,
                 children: [
+                  _buildRemindAction(context, flat),
                   _buildCollectAction(context, flat),
                   _buildResidentModuleButton(context, flat, compact: false),
                 ],
