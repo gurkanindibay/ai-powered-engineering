@@ -303,6 +303,14 @@ pub async fn create_site_with_manager_and_blocks(
     })
 }
 
+/// Accrued, collected and overdue principal. Callers may append `AND s.id = $1`.
+const SAAS_DUES_TOTALS_SQL: &str = "SELECT COALESCE(SUM(dl.principal_amount), 0), \
+    COALESCE(SUM(dl.paid_principal), 0), \
+    COALESCE(SUM(GREATEST(dl.principal_amount - dl.paid_principal, 0)) FILTER (WHERE dl.status <> 'PAID' \
+        AND dl.due_date < (now() AT TIME ZONE COALESCE(s.timezone, 'Europe/Istanbul'))::date), 0) \
+    FROM dues_liabilities dl JOIN units u ON dl.unit_id = u.id JOIN sites s ON s.id = u.site_id \
+    WHERE s.deleted_at IS NULL AND dl.status <> 'CANCELLED'";
+
 pub async fn fetch_all_saas_site_summaries(pool: &Pool) -> DbResult<Vec<SaasSiteSummaryDto>> {
     // tenant-guard: platform — SaaS admin site summary list.
     let mut conn = pool.get().await?;
@@ -374,17 +382,16 @@ pub async fn fetch_all_saas_site_summaries(pool: &Pool) -> DbResult<Vec<SaasSite
         );
         let total_units: i64 = unit_count_row.map(|r| r.get(0)).unwrap_or(0);
 
-        let dues_volume_row = logged(
+        let dues_row = logged(
             client
-                .query_one(
-                    "SELECT COALESCE(SUM(principal_amount), 0) FROM dues_liabilities dl JOIN units u ON dl.unit_id = u.id WHERE u.site_id = $1",
-                    &[&id],
-                )
+                .query_one(&format!("{SAAS_DUES_TOTALS_SQL} AND s.id = $1"), &[&id])
                 .await,
-            "site dues volume",
+            "site dues totals",
         );
-        let monthly_dues_volume: Decimal =
-            dues_volume_row.map(|r| r.get(0)).unwrap_or(Decimal::ZERO);
+        let (monthly_dues_volume, collected_amount, overdue_amount): (Decimal, Decimal, Decimal) =
+            dues_row
+                .map(|r| (r.get(0), r.get(1), r.get(2)))
+                .unwrap_or_default();
 
         let block_rows = client
             .query(
@@ -410,6 +417,8 @@ pub async fn fetch_all_saas_site_summaries(pool: &Pool) -> DbResult<Vec<SaasSite
             }),
             total_units: total_units as i32,
             monthly_dues_volume,
+            collected_amount,
+            overdue_amount,
             primary_manager_name,
             primary_manager_email,
             primary_manager_phone,
@@ -578,13 +587,10 @@ pub async fn fetch_saas_global_stats(pool: &Pool) -> DbResult<SaasGlobalStatsDto
         .await?;
     let total_units: i64 = units_row.get(0);
 
-    let dues_row = client
-        .query_one(
-            "SELECT COALESCE(SUM(principal_amount), 0) FROM dues_liabilities",
-            &[],
-        )
-        .await?;
+    let dues_row = client.query_one(SAAS_DUES_TOTALS_SQL, &[]).await?;
     let monthly_collection_volume: Decimal = dues_row.get(0);
+    let collected_amount: Decimal = dues_row.get(1);
+    let overdue_amount: Decimal = dues_row.get(2);
     client.commit().await?;
 
     Ok(SaasGlobalStatsDto {
@@ -592,6 +598,8 @@ pub async fn fetch_saas_global_stats(pool: &Pool) -> DbResult<SaasGlobalStatsDto
         active_sites: active_sites as usize,
         total_units: total_units as usize,
         monthly_collection_volume,
+        collected_amount,
+        overdue_amount,
     })
 }
 

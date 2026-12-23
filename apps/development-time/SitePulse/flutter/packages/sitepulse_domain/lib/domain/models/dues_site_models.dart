@@ -9,6 +9,10 @@ class TenantSiteItem {
   final String planType;
   final int totalUnits;
   final Decimal monthlyCollectionVolume;
+  final Decimal? _collectedAmount;
+  final Decimal? _overdueAmount;
+  Decimal get collectedAmount => _collectedAmount ?? Decimal.zero;
+  Decimal get overdueAmount => _overdueAmount ?? Decimal.zero;
   final String adminName;
   final String adminEmail;
   final String adminPhone;
@@ -24,12 +28,15 @@ class TenantSiteItem {
     required this.planType,
     required this.totalUnits,
     required this.monthlyCollectionVolume,
+    Decimal? collectedAmount,
+    Decimal? overdueAmount,
     required this.adminName,
     required this.adminEmail,
     required this.adminPhone,
     this.actionCount = 0,
     this.blocks = const ['A Blok', 'B Blok'],
-  });
+  })  : _collectedAmount = collectedAmount,
+        _overdueAmount = overdueAmount;
 
   TenantSiteStatus get siteStatus => TenantSiteStatus.fromCode(status);
   TenantPlanType get plan => TenantPlanType.fromCode(planType);
@@ -50,6 +57,8 @@ class TenantSiteItem {
     String? planType,
     int? totalUnits,
     Decimal? monthlyCollectionVolume,
+    Decimal? collectedAmount,
+    Decimal? overdueAmount,
     String? adminName,
     String? adminEmail,
     String? adminPhone,
@@ -66,6 +75,8 @@ class TenantSiteItem {
       totalUnits: totalUnits ?? this.totalUnits,
       monthlyCollectionVolume:
           monthlyCollectionVolume ?? this.monthlyCollectionVolume,
+      collectedAmount: collectedAmount ?? this.collectedAmount,
+      overdueAmount: overdueAmount ?? this.overdueAmount,
       adminName: adminName ?? this.adminName,
       adminEmail: adminEmail ?? this.adminEmail,
       adminPhone: adminPhone ?? this.adminPhone,
@@ -81,13 +92,20 @@ class SaasGlobalStats {
   final int activeSites;
   final int totalUnits;
   final Decimal monthlyCollectionVolume;
+  final Decimal? _collectedAmount;
+  final Decimal? _overdueAmount;
+  Decimal get collectedAmount => _collectedAmount ?? Decimal.zero;
+  Decimal get overdueAmount => _overdueAmount ?? Decimal.zero;
 
   const SaasGlobalStats({
     required this.totalSites,
     required this.activeSites,
     required this.totalUnits,
     required this.monthlyCollectionVolume,
-  });
+    Decimal? collectedAmount,
+    Decimal? overdueAmount,
+  })  : _collectedAmount = collectedAmount,
+        _overdueAmount = overdueAmount;
 
   factory SaasGlobalStats.fromJson(Map<String, dynamic> json) {
     return SaasGlobalStats(
@@ -95,6 +113,8 @@ class SaasGlobalStats {
       activeSites: (json['active_sites'] as num?)?.toInt() ?? 0,
       totalUnits: (json['total_units'] as num?)?.toInt() ?? 0,
       monthlyCollectionVolume: readDecimal(json, 'monthly_collection_volume'),
+      collectedAmount: readDecimal(json, 'collected_amount'),
+      overdueAmount: readDecimal(json, 'overdue_amount'),
     );
   }
 }

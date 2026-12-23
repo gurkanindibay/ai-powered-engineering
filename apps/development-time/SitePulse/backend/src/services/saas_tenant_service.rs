@@ -3,9 +3,9 @@ use chrono::Utc;
 use rust_decimal::Decimal;
 
 use crate::models::{
-    AuthProvider, PlanType, RegisterSiteRequest, Role, SaasGlobalStatsDto, SaasSiteSummaryDto,
-    Site, SiteAdminPasswordResetResponse, SiteRegistrationResponse, SiteStatus, UpdateSiteRequest,
-    User,
+    AuthProvider, DebtStatus, DuesLiability, PlanType, RegisterSiteRequest, Role,
+    SaasGlobalStatsDto, SaasSiteSummaryDto, Site, SiteAdminPasswordResetResponse,
+    SiteRegistrationResponse, SiteStatus, UpdateSiteRequest, User,
 };
 use crate::state::AppState;
 
@@ -289,12 +289,13 @@ impl SaasTenantService {
                     .filter(|u| u.site_id == site.id)
                     .map(|u| u.id.as_str())
                     .collect();
-                let monthly_dues_volume: Decimal = inner
-                    .dues
-                    .iter()
-                    .filter(|d| site_unit_ids.contains(d.unit_id.as_str()))
-                    .map(|d| d.principal_amount)
-                    .sum();
+                let totals = dues_totals(
+                    inner
+                        .dues
+                        .iter()
+                        .filter(|d| site_unit_ids.contains(d.unit_id.as_str())),
+                    today,
+                );
 
                 let site_blocks: Vec<String> = inner
                     .blocks
@@ -313,7 +314,9 @@ impl SaasTenantService {
                     plan_type: site.plan_type,
                     license_end_date: site.license_end_date,
                     total_units: total_units as i32,
-                    monthly_dues_volume,
+                    monthly_dues_volume: totals.accrued,
+                    collected_amount: totals.collected,
+                    overdue_amount: totals.overdue,
                     primary_manager_name: primary_manager
                         .map(|m| m.full_name.clone())
                         .unwrap_or_default(),
@@ -344,13 +347,20 @@ impl SaasTenantService {
             .filter(|s| s.status == SiteStatus::Active)
             .count();
         let total_units = inner.units.len();
-        let volume: Decimal = inner.dues.iter().map(|d| d.principal_amount).sum();
+        let today = crate::services::management_term_service::today_for(
+            &self.state,
+            &inner,
+            inner.sites.first().map_or("", |s| s.id.as_str()),
+        );
+        let totals = dues_totals(inner.dues.iter(), today);
 
         SaasGlobalStatsDto {
             total_sites,
             active_sites,
             total_units,
-            monthly_collection_volume: volume,
+            monthly_collection_volume: totals.accrued,
+            collected_amount: totals.collected,
+            overdue_amount: totals.overdue,
         }
     }
 
@@ -701,12 +711,17 @@ impl SaasTenantService {
             .map(|u| u.id.as_str())
             .collect();
 
-        let volume: Decimal = inner
-            .dues
-            .iter()
-            .filter(|d| site_unit_ids.contains(d.unit_id.as_str()))
-            .map(|d| d.principal_amount)
-            .sum();
+        let totals = dues_totals(
+            inner
+                .dues
+                .iter()
+                .filter(|d| site_unit_ids.contains(d.unit_id.as_str())),
+            crate::services::management_term_service::today_for(
+                &self.state,
+                &inner,
+                &actual_site_id,
+            ),
+        );
 
         // Release the in-memory write lock before performing asynchronous database I/O
         drop(inner);
@@ -739,7 +754,9 @@ impl SaasTenantService {
             plan_type: updated_site.plan_type,
             license_end_date: updated_site.license_end_date,
             total_units,
-            monthly_dues_volume: volume,
+            monthly_dues_volume: totals.accrued,
+            collected_amount: totals.collected,
+            overdue_amount: totals.overdue,
             primary_manager_name: primary_name,
             primary_manager_email: primary_email,
             primary_manager_phone: primary_phone,
@@ -860,6 +877,31 @@ impl SaasTenantService {
             renewed_at: Utc::now(),
         })
     }
+}
+
+#[derive(Default)]
+struct DuesTotals {
+    accrued: Decimal,
+    collected: Decimal,
+    overdue: Decimal,
+}
+
+/// Principal totals; a cancelled accrual owes nothing and is left out.
+fn dues_totals<'a>(
+    dues: impl Iterator<Item = &'a DuesLiability>,
+    today: chrono::NaiveDate,
+) -> DuesTotals {
+    dues.filter(|d| d.status != DebtStatus::Cancelled).fold(
+        DuesTotals::default(),
+        |mut totals, d| {
+            totals.accrued += d.principal_amount;
+            totals.collected += d.paid_principal;
+            if d.status != DebtStatus::Paid && d.due_date < today {
+                totals.overdue += (d.principal_amount - d.paid_principal).max(Decimal::ZERO);
+            }
+            totals
+        },
+    )
 }
 
 /// True for a real login account; false for the `person-<id>` shadow rows that

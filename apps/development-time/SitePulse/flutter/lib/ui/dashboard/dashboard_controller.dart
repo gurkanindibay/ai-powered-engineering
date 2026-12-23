@@ -1671,6 +1671,8 @@ class DashboardController extends ChangeNotifier {
             planType: item['plan_type'] as String? ?? 'STANDARD',
             totalUnits: (item['total_units'] as num?)?.toInt() ?? 0,
             monthlyCollectionVolume: readDecimal(item, 'monthly_dues_volume'),
+            collectedAmount: readDecimal(item, 'collected_amount'),
+            overdueAmount: readDecimal(item, 'overdue_amount'),
             adminName: item['primary_manager_name'] as String? ?? '',
             adminEmail: item['primary_manager_email'] as String? ?? '',
             adminPhone: item['primary_manager_phone'] as String? ?? '',

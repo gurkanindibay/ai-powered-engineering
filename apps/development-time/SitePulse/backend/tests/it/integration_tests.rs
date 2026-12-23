@@ -5734,6 +5734,7 @@ async fn when_stats_requested_then_units_and_volume_are_counted_not_estimated() 
             inner
                 .dues
                 .iter()
+                .filter(|d| d.status != sitepulse_backend::models::DebtStatus::Cancelled)
                 .map(|d| d.principal_amount)
                 .sum::<Decimal>(),
             inner.sites.len(),
@@ -5743,6 +5744,27 @@ async fn when_stats_requested_then_units_and_volume_are_counted_not_estimated() 
     assert_eq!(stats.total_sites, expected_sites);
     assert_eq!(stats.total_units, expected_units);
     assert_eq!(stats.monthly_collection_volume, expected_volume);
+}
+
+#[tokio::test]
+async fn when_an_accrual_is_cancelled_or_overdue_then_saas_totals_reflect_it() {
+    let state = AppState::new();
+    {
+        let mut inner = state.inner.write().await;
+        let template = inner.dues[0].clone();
+        let mut overdue = template.clone();
+        overdue.principal_amount = Decimal::new(10000, 2);
+        overdue.paid_principal = Decimal::new(4000, 2);
+        overdue.status = sitepulse_backend::models::DebtStatus::Pending;
+        overdue.due_date = chrono::NaiveDate::from_ymd_opt(2000, 1, 1).unwrap();
+        let mut cancelled = overdue.clone();
+        cancelled.status = sitepulse_backend::models::DebtStatus::Cancelled;
+        inner.dues = vec![overdue, cancelled];
+    }
+    let stats = SaasTenantService::new(state).get_global_stats().await;
+    assert_eq!(stats.monthly_collection_volume, Decimal::new(10000, 2));
+    assert_eq!(stats.collected_amount, Decimal::new(4000, 2));
+    assert_eq!(stats.overdue_amount, Decimal::new(6000, 2));
 }
 
 // covers: SC-09-03-06

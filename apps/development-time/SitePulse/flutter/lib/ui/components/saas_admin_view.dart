@@ -42,6 +42,13 @@ class SaasAdminView extends StatelessWidget {
     final activeSites = stats?.activeSites ?? sites.where((s) => s.siteStatus == TenantSiteStatus.active).length;
     final monthlyVolume = stats?.monthlyCollectionVolume ??
         sites.fold<Decimal>(Decimal.zero, (sum, s) => sum + s.monthlyCollectionVolume);
+    final collected = stats?.collectedAmount ??
+        sites.fold<Decimal>(Decimal.zero, (sum, s) => sum + s.collectedAmount);
+    final overdue = stats?.overdueAmount ??
+        sites.fold<Decimal>(Decimal.zero, (sum, s) => sum + s.overdueAmount);
+    final collectionRate = monthlyVolume > Decimal.zero
+        ? '%${(collected * Decimal.fromInt(100) / monthlyVolume).toDecimal(scaleOnInfinitePrecision: 4).toStringAsFixed(1).replaceAll('.', ',')}'
+        : '—';
     final isDark = AppColors.isDark(context);
 
     return Column(
@@ -153,8 +160,20 @@ class SaasAdminView extends StatelessWidget {
                 children: [
                   SpMetricValue(label: 'Toplam Bağımsız Bölüm', value: '$totalUnits Daire'),
                   SpMetricValue(label: 'Toplam Tahakkuk Hacmi', value: formatTry(monthlyVolume), tone: SpTone.success),
+                  SpMetricValue(label: 'Toplam Tahsilat', value: formatTry(collected), tone: SpTone.success),
+                  SpMetricValue(
+                    label: 'Gecikmiş Alacak',
+                    value: formatTry(overdue),
+                    tone: overdue > Decimal.zero ? SpTone.danger : SpTone.neutral,
+                  ),
+                  SpMetricValue(label: 'Tahsilat Oranı', value: collectionRate),
                   SpMetricValue(label: 'Aktif Site', value: '$activeSites / $siteCount', tone: SpTone.info),
                 ]),
+              const SizedBox(height: 8),
+              Text(
+                'Tutarlar tüm dönemlerin ana para toplamıdır; iptal edilen tahakkuklar dahil değildir.',
+                style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
+              ),
             ],
           ),
         ),
@@ -372,6 +391,11 @@ class SaasAdminView extends StatelessWidget {
                     ),
                   ],
                 ),
+                const SizedBox(height: 10),
+                testId('site_card_finance_${site.id}', Text(
+                  'Tahakkuk ${formatTry(site.monthlyCollectionVolume)} • Tahsilat ${formatTry(site.collectedAmount)} • Gecikmiş ${formatTry(site.overdueAmount)}',
+                  style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
+                )),
                 const SizedBox(height: 10),
                 Wrap(
                   crossAxisAlignment: WrapCrossAlignment.center,

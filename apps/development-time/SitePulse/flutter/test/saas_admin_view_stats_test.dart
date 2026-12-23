@@ -22,6 +22,8 @@ void main() {
       activeSites: 2,
       totalUnits: 57,
       monthlyCollectionVolume: Decimal.parse('123456.78'),
+      collectedAmount: Decimal.parse('61728.39'),
+      overdueAmount: Decimal.parse('1000.50'),
     ));
     await tester.pumpWidget(_host(controller));
 
@@ -30,6 +32,9 @@ void main() {
     expect(find.text('Toplam Tahakkuk Hacmi'), findsOneWidget);
     expect(find.text('Platform Hacmi'), findsNothing);
     expect(find.textContaining('123.456,78'), findsOneWidget);
+    expect(find.textContaining('61.728,39'), findsOneWidget);
+    expect(find.textContaining('1.000,50'), findsOneWidget);
+    expect(find.text('%50,0'), findsOneWidget);
     expect(find.textContaining('/ay'), findsNothing);
     expect(find.textContaining('240.000'), findsNothing);
     expect(find.textContaining('99.98'), findsNothing);

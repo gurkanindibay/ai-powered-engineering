@@ -811,7 +811,12 @@ pub struct SaasSiteSummaryDto {
     pub plan_type: PlanType,
     pub license_end_date: NaiveDate,
     pub total_units: i32,
+    /// All-time accrued principal, cancelled accruals excluded.
     pub monthly_dues_volume: Decimal,
+    /// Principal collected against `monthly_dues_volume`.
+    pub collected_amount: Decimal,
+    /// Unpaid principal whose due date has passed.
+    pub overdue_amount: Decimal,
     pub primary_manager_name: String,
     pub primary_manager_email: String,
     pub primary_manager_phone: String,
@@ -876,7 +881,10 @@ pub struct SaasGlobalStatsDto {
     pub total_sites: usize,
     pub active_sites: usize,
     pub total_units: usize,
+    /// All-time accrued principal, cancelled accruals excluded.
     pub monthly_collection_volume: Decimal,
+    pub collected_amount: Decimal,
+    pub overdue_amount: Decimal,
 }
 
 // Site Admin DTOs
