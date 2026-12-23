@@ -182,7 +182,7 @@ class AppStrings {
   static const auditorRestrictedPage =
       'Bu sayfa yalnızca yöneticilere açıktır. Salt okunur denetçi görünümüne döndünüz.';
   static const auditorReviewRaiseFinding = 'Bulgu bildir';
-  static const auditorReviewResolveFinding = 'Bulgu çözüldü';
+  static const auditorReviewResolveFinding = 'Bulguyu çözüldü işaretle';
   static const auditorFindingConfirmTitle = 'Bulguyu onayla';
   static const auditorFindingConfirmAction = 'Denetim kaydına yaz';
   static String auditorFindingConfirmMessage(String period, String comment) =>

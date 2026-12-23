@@ -4,6 +4,8 @@ import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
+import '../tr_formats.dart';
+
 /// Downloads the closing pack of one month; the latest closing record when no
 /// [version] is given.
 Future<void> downloadClosingPack(
@@ -15,7 +17,8 @@ Future<void> downloadClosingPack(
 }) async {
   final messenger = ScaffoldMessenger.of(context);
   final suffix = version == null ? '' : '-v$version';
-  final filename = 'kapanis-paketi-$periodName$suffix.pdf';
+  final filename =
+      'kapanis-paketi-${sortablePeriodKey(periodName)}$suffix.pdf';
   try {
     final bytes = await repository.closingPackPdf(periodId, version);
     final saved = downloadBytes(filename, bytes, 'application/pdf');
