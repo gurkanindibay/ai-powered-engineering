@@ -63,6 +63,38 @@ class StatementOpenItem {
       );
 }
 
+/// One liability of a debtor, open or settled, with the balance running after it.
+class StatementPeriodEntry {
+  final String dueId;
+  final String period;
+  final Decimal principalCharged;
+  final Decimal penaltyCharged;
+  final Decimal paid;
+  final Decimal outstanding;
+  final Decimal runningBalance;
+
+  const StatementPeriodEntry({
+    required this.dueId,
+    required this.period,
+    required this.principalCharged,
+    required this.penaltyCharged,
+    required this.paid,
+    required this.outstanding,
+    required this.runningBalance,
+  });
+
+  factory StatementPeriodEntry.fromJson(Map<String, dynamic> j) =>
+      StatementPeriodEntry(
+        dueId: j['due_id']?.toString() ?? '',
+        period: j['period']?.toString() ?? '',
+        principalCharged: _dec(j['principal_charged']),
+        penaltyCharged: _dec(j['penalty_charged']),
+        paid: _dec(j['paid']),
+        outstanding: _dec(j['outstanding']),
+        runningBalance: _dec(j['running_balance']),
+      );
+}
+
 class StatementDebtor {
   final String debtorType;
   final String name;
@@ -82,6 +114,9 @@ class StatementDebtor {
   final Decimal jointlyLiableTotal;
   final List<StatementOpenItem> jointlyLiableOpenItems;
 
+  /// Own liabilities in month order, including settled ones.
+  final List<StatementPeriodEntry> timeline;
+
   const StatementDebtor({
     required this.debtorType,
     required this.name,
@@ -100,6 +135,7 @@ class StatementDebtor {
     required this.openItems,
     required this.jointlyLiableTotal,
     required this.jointlyLiableOpenItems,
+    this.timeline = const [],
   });
 
   factory StatementDebtor.fromJson(Map<String, dynamic> j) => StatementDebtor(
@@ -122,6 +158,7 @@ class StatementDebtor {
     jointlyLiableOpenItems: _list(j['jointly_liable_open_items'])
         .map(StatementOpenItem.fromJson)
         .toList(),
+    timeline: _list(j['timeline']).map(StatementPeriodEntry.fromJson).toList(),
   );
 }
 

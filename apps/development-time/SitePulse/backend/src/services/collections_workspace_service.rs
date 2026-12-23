@@ -112,7 +112,7 @@ pub fn build_workspace(
             block_id: unit.block_id.clone(),
             block_label: inner.block_label(&unit.block_id),
             resident_name: debtor_name(inner, unit, debtor.as_str()),
-            periods: per_period
+            periods: chronological(per_period)
                 .into_iter()
                 .map(|(period, outstanding)| WorkspacePeriodAmount {
                     period_status: period_status_of(inner, site_id, &period),
@@ -365,4 +365,11 @@ impl CollectionsWorkspaceService {
             notification,
         })
     }
+}
+
+/// Period labels in calendar order; the map alone sorts them alphabetically.
+fn chronological(per_period: BTreeMap<String, Decimal>) -> Vec<(String, Decimal)> {
+    let mut periods: Vec<_> = per_period.into_iter().collect();
+    periods.sort_by_key(|(period, _)| crate::services::dues_periods::period_sort_key(period));
+    periods
 }

@@ -346,7 +346,7 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
               final picked = await showSpSelection<String>(
                 context: context,
                 title: 'Dönem',
-                options: [_allPeriodFilter, ...(_periods.toList()..sort())],
+                options: [_allPeriodFilter, ...(_periods.toList()..sort(comparePeriodLabels))],
                 labelOf: (p) => p == _allPeriodFilter ? 'Tüm dönemler' : p,
                 selected: _period ?? _allPeriodFilter,
               );

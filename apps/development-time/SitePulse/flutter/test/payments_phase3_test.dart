@@ -782,7 +782,20 @@ void main() {
         'unit_id': '14',
         'unit_label': 'A Blok D:14',
         'as_of': '2026-11-19',
-        'debtors': <dynamic>[],
+        'debtors': [
+          {
+            'debtor_type': 'OWNER',
+            'name': 'Kat Maliki',
+            'timeline': [
+              {
+                'due_id': '7',
+                'period': 'Eylül 2026',
+                'principal_charged': '1500.00',
+                'paid': '1500.00',
+              },
+            ],
+          },
+        ],
         'receipts': <dynamic>[],
       }),
     );
@@ -797,6 +810,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Yönetim görünümü'), findsOneWidget);
+    expect(find.text('Eylül 2026'), findsOneWidget);
     expect(find.text('Ödeme ve talepler'), findsNothing);
   });
 

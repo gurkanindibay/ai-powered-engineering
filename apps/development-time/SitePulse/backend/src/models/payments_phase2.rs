@@ -361,6 +361,22 @@ pub struct JointLiabilityOwner {
     pub end_date: Option<NaiveDate>,
 }
 
+/// One dues liability of a debtor, settled or open, in month order.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StatementPeriodEntry {
+    pub due_id: String,
+    pub period: String,
+    pub expense_type: String,
+    pub due_date: NaiveDate,
+    pub principal_charged: Decimal,
+    pub penalty_charged: Decimal,
+    /// Paid by payments and advance offsets.
+    pub paid: Decimal,
+    pub outstanding: Decimal,
+    /// Outstanding balance after this and every earlier entry.
+    pub running_balance: Decimal,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StatementDebtor {
     pub debtor_type: String,
@@ -390,6 +406,9 @@ pub struct StatementDebtor {
     pub jointly_liable_open_items: Vec<StatementOpenItem>,
     #[serde(default)]
     pub jointly_liable_total: Decimal,
+    /// The debtor's own liabilities, including settled months.
+    #[serde(default)]
+    pub timeline: Vec<StatementPeriodEntry>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

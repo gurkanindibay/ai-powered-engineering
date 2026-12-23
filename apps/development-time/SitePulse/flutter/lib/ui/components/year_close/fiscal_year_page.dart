@@ -1,4 +1,4 @@
-import 'finance_desk_link.dart';
+import 'fiscal_year_guidance.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
@@ -139,7 +139,6 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
     });
     try {
       final years = await _repository.fiscalYearTimeline();
-      // A running year is listed first; prefer the newest year awaiting work.
       final selected =
           year ??
           _selected ??
@@ -479,14 +478,7 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
     if (year == null) {
       return signOffLocked
           ? testId('audit_sign_off_locked', lockedSignOff)
-          : SpGuidanceCard(
-              icon: Icons.event_outlined,
-              title: 'Henüz mali yıl yok',
-              message:
-                  'Mali yıl, ilk aidat dönemi oluşturulduğunda burada açık '
-                  'olarak görünür ve 31 Aralık tarihinde sona erer.',
-              action: FinanceDeskLink.ledger(role: widget.role),
-            );
+          : NoFiscalYearCard(role: widget.role);
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -519,20 +511,7 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
         Text('${year.closedMonthCount}/${year.months.length} ay kapalı'),
         if (year.state == 'OPEN' || year.isClosing) ...[
           const SizedBox(height: 12),
-          testId(
-            'fiscal_year_prerequisites',
-            SpGuidanceCard(
-              key: const Key('fiscal_year_prerequisites'),
-              icon: Icons.checklist_outlined,
-              title: '${year.year} yıl sonu kapanışı ön koşulları',
-              message:
-                  '1. 12 ayın tamamı kapatılmalı.\n'
-                  '2. Mali yıl 31 Aralık ${year.year} tarihinde sona ermeli.\n'
-                  '3. Kapanıştan sonra denetçi raporu imzalamalı.\n'
-                  '4. Genel kurul kararı Karar defterine kaydedilmeli.',
-              action: FinanceDeskLink.ledger(role: widget.role),
-            ),
-          ),
+          YearClosePrerequisitesCard(year: year.year, role: widget.role),
         ],
         const SizedBox(height: 12),
         Wrap(
@@ -633,11 +612,7 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
             ),
         ],
         const SizedBox(height: 12),
-        const Text(
-          'Mali yıl sonuçları, KMK 35 hesap raporu ve yedek akçe genel kurulda '
-          'numaralı bir karara bağlanır.',
-        ),
-        FinanceDeskLink.assembly(role: widget.role),
+        AssemblyReferenceNote(role: widget.role),
         if (year.isAudited && widget.canRecordAssemblyDecision) ...[
           const SizedBox(height: 24),
           Text(

@@ -14,6 +14,7 @@ use crate::models::{
 };
 use crate::services::dues_ledger::{self, DEBTOR_OWNER, DEBTOR_TENANT};
 use crate::services::finance_common::period_status_of;
+use crate::services::resident_statement_timeline::period_timeline;
 use crate::state::AppStateInner;
 
 /// TBK 147/1: periodic payments are time-barred after five years.
@@ -379,6 +380,7 @@ fn create_statement_debtor(
             .map(|item| item.total_outstanding)
             .sum(),
         jointly_liable_open_items,
+        timeline: Vec::new(),
     };
     for i in &items {
         let bucket = match i.days_overdue {
@@ -583,9 +585,8 @@ fn debtor_sections(
             }
         }
 
-        // Also emit a section for every joint owner of the unit's tenant dues,
-        // so their own joint obligations stay reachable after an occupancy
-        // change. The final retain keeps only the caller's sections.
+        // A section for every joint owner of the unit's tenant dues keeps their
+        // joint obligations reachable; the final retain scopes to the caller.
         if debtor == DEBTOR_OWNER {
             for due in inner.dues.iter().filter(|d| {
                 crate::auth::same_id(&d.unit_id, &unit.id)
@@ -602,8 +603,7 @@ fn debtor_sections(
             }
         }
 
-        // A held advance keeps a former person's statement section reachable
-        // after the role bucket has been cleared during a sale or move-out.
+        // A held advance keeps a former person's section reachable after a move-out.
         for (pid, _, _) in inner.held_advances_for(&unit.id, None, Some(debtor)) {
             if Some(pid) != current_person_id {
                 items_by_person.entry(Some(pid)).or_default();
@@ -715,6 +715,9 @@ fn debtor_sections(
         }
     }
 
+    for section in &mut debtors {
+        section.timeline = period_timeline(inner, unit, section, today);
+    }
     debtors
 }
 

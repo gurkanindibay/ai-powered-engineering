@@ -348,6 +348,18 @@ class _DebtorCard extends StatelessWidget {
                   ),
                 ),
             ],
+            if (debtor.timeline.isNotEmpty) ...[
+              const Divider(height: 20),
+              Text(
+                'Dönem hareketleri',
+                style: TextStyle(
+                  color: AppColors.textPrimary(context),
+                  fontSize: SpFontSize.body,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              for (final entry in debtor.timeline) _timelineRow(context, entry),
+            ],
             if (debtor.debtorType == 'OWNER' && jointTotal > Decimal.zero) ...[
               const Divider(height: 20),
               Text(
@@ -391,6 +403,40 @@ class _DebtorCard extends StatelessWidget {
                 id: 'statement_joint_liability_total$idSuffix',
               ),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _timelineRow(BuildContext context, StatementPeriodEntry entry) {
+    final muted = TextStyle(
+      color: AppColors.textSecondary(context),
+      fontSize: SpFontSize.caption,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    return testId(
+      'statement_period_${entry.dueId}',
+      Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              entry.period,
+              style: TextStyle(
+                color: AppColors.textPrimary(context),
+                fontSize: SpFontSize.body,
+              ),
+            ),
+            Text(
+              'Tahakkuk ${formatTry(entry.principalCharged)} · '
+              'Gecikme ${formatTry(entry.penaltyCharged)} · '
+              'Ödenen ${formatTry(entry.paid)} · '
+              'Kalan ${formatTry(entry.outstanding)} · '
+              'Bakiye ${formatTry(entry.runningBalance)}',
+              style: muted,
+            ),
           ],
         ),
       ),

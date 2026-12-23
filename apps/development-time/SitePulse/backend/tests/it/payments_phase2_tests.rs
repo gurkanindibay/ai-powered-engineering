@@ -840,6 +840,10 @@ async fn when_a_statement_is_built_then_items_are_aged_and_each_debtor_sees_only
         inner.dues.push(mk("o-45", "OWNER", 45, "200.00"));
         inner.dues.push(mk("o-120", "OWNER", 120, "300.00"));
         inner.dues.push(mk("t-10", "TENANT", 10, "50.00"));
+        let mut settled = mk("o-paid", "OWNER", 150, "80.00");
+        settled.paid_principal = d("80.00");
+        settled.status = DebtStatus::Paid;
+        inner.dues.push(settled);
     }
     let inner = state.inner.read().await;
     let unit = inner.units.iter().find(|u| u.id == "d-14").unwrap();
@@ -867,6 +871,17 @@ async fn when_a_statement_is_built_then_items_are_aged_and_each_debtor_sees_only
         "oldest first"
     );
     assert!(staff.debtors.iter().any(|x| x.debtor_type == "TENANT"));
+    let settled = owner
+        .timeline
+        .iter()
+        .find(|entry| entry.due_id == "o-paid")
+        .unwrap();
+    assert_eq!(settled.paid, d("80.00"));
+    assert_eq!(settled.outstanding, Decimal::ZERO);
+    assert_eq!(
+        owner.timeline.last().unwrap().running_balance,
+        owner.total_outstanding
+    );
 
     let own = resident_statement::build_statement(&inner, unit, Some("OWNER"), today());
     assert_eq!(own.debtors.len(), 1);
