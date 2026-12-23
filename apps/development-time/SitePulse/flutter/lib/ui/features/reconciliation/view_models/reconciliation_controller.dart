@@ -106,7 +106,8 @@ class ReconciliationController extends ChangeNotifier {
   }
 
   /// Rejects a statement line with the manager's [reason]. Returns the line as
-  /// rejected, or null when the server did not accept it.
+  /// rejected, or null when the request failed. Throws [ApiException] for a
+  /// refusal that retrying cannot fix (403, 409).
   Future<ReconciliationQueueItem?> rejectMatch(
     ReconciliationQueueItem item,
     String reason,
@@ -134,6 +135,10 @@ class ReconciliationController extends ChangeNotifier {
         error: error,
         stackTrace: stackTrace,
       );
+      if (error is ApiException &&
+          (error.statusCode == 403 || error.statusCode == 409)) {
+        rethrow;
+      }
       return null;
     }
   }
