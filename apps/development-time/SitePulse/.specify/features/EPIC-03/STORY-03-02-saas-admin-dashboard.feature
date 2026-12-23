@@ -30,3 +30,11 @@ Feature: SaaS super admin management dashboard
     When the administrator selects Premium and saves
     Then the site's plan is PREMIUM
     And the address field does not repeat the city
+
+  @SC-03-02-05 @layer:flutter @linked @role_saas
+  Scenario: SaaS Admin finds and inspects problem sites
+    Given the platform has a site without units
+    When the administrator searches or filters the site list to sites needing attention
+    Then only matching sites are listed with warning badges
+    When the administrator opens a site card
+    Then the site's health summary is shown

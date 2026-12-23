@@ -15,6 +15,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
+import 'saas_site_directory.dart';
 
 class SaasAdminView extends StatelessWidget {
   final DashboardController controller;
@@ -248,13 +249,18 @@ class SaasAdminView extends StatelessWidget {
             ),
           )
         else
-          ...sites.map((site) => _buildTenantSiteCard(context, site)),
+          SaasSiteDirectory(sites: sites, itemBuilder: _buildTenantSiteCard),
       ],
     );
   }
 
   Widget _buildTenantSiteCard(BuildContext context, TenantSiteItem site) {
-    return Container(
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      // Pointer shortcut only; assistive technology uses the "Detay" button.
+      excludeFromSemantics: true,
+      onTap: () => showSiteDetail(context, site),
+      child: Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -342,6 +348,10 @@ class SaasAdminView extends StatelessWidget {
                     );
             },
           ),
+          if (siteWarnings(site).isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.sm),
+            testId('site_card_health_${site.id}', siteWarningBadges(site)),
+          ],
           const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(12),
@@ -410,6 +420,11 @@ class SaasAdminView extends StatelessWidget {
                   runSpacing: 8,
                   alignment: WrapAlignment.end,
                   children: [
+                    testId('btn_site_detail_${site.id}', TextButton(
+                      key: Key('btn_site_detail_${site.id}'),
+                      onPressed: () => showSiteDetail(context, site),
+                      child: const Text('Detay'),
+                    )),
                     if (onEditSiteTap != null) ...[
                       testId('btn_edit_site_${site.id}', InkWell(
                         key: Key('btn_edit_site_${site.id}'),
@@ -524,6 +539,6 @@ class SaasAdminView extends StatelessWidget {
           ),
         ],
       ),
-    );
+    ));
   }
 }

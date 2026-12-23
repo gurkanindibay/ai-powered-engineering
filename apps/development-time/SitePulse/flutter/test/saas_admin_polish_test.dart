@@ -238,6 +238,50 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.provisionedCredentials, isNotNull);
   });
+
+  // SC-03-02-05
+  testWidgets('dashboard filters sites, flags problems and opens the detail view', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1000, 2400);
+    addTearDown(tester.view.reset);
+    TenantSiteItem site(String id, String name, {int units = 4}) => TenantSiteItem(
+          id: id,
+          name: name,
+          city: 'İzmir',
+          address: '',
+          status: 'ACTIVE',
+          planType: 'STANDARD',
+          totalUnits: units,
+          monthlyCollectionVolume: Decimal.zero,
+          adminName: 'Deniz',
+          adminEmail: 'd@example.com',
+          adminPhone: '',
+        );
+    final controller = DashboardController(isTestMode: true);
+    addTearDown(controller.dispose);
+    controller.setSaasSitesForTesting([site('1', 'Papatya'), site('2', 'İris', units: 0)]);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(child: SaasAdminView(controller: controller, onAddSiteTap: () {})),
+      ),
+    ));
+    expect(find.text('Dairesi yok'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('saas_site_search')), 'iris');
+    await tester.pumpAndSettle();
+    expect(find.text('Papatya'), findsNothing);
+    await tester.enterText(find.byKey(const Key('saas_site_search')), '');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('saas_site_attention_filter')));
+    await tester.pumpAndSettle();
+    expect(find.text('Papatya'), findsNothing);
+    expect(find.text('İris'), findsOneWidget);
+
+    await tester.tap(find.text('İris'));
+    await tester.pumpAndSettle();
+    expect(find.text('Site sağlık özeti'), findsOneWidget);
+  });
 }
 
 class _FakeSecurity extends Fake implements AuthSecurityRepository {
