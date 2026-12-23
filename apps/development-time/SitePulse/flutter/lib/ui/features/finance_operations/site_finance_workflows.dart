@@ -187,12 +187,12 @@ Future<void> showHeatPeriods(
               FinanceField('label', 'Dönem adı'),
               FinanceField(
                 'period_start',
-                'Başlangıç (YYYY-AA-GG)',
+                'Başlangıç',
                 kind: FinanceFieldKind.date,
               ),
               FinanceField(
                 'period_end',
-                'Bitiş (YYYY-AA-GG)',
+                'Bitiş',
                 kind: FinanceFieldKind.date,
               ),
               FinanceField(
@@ -211,7 +211,7 @@ Future<void> showHeatPeriods(
               ),
               FinanceField(
                 'due_date',
-                'Son ödeme günü (YYYY-AA-GG)',
+                'Son ödeme günü',
                 kind: FinanceFieldKind.date,
               ),
             ],

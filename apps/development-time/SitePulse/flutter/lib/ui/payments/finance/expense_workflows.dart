@@ -50,8 +50,25 @@ class ExpenseWorkflowActions extends StatelessWidget {
                 builder: (context, rows, reload) {
                   final active = rows.where((vendor) => vendor.active).toList();
                   if (active.isEmpty) {
-                    return const Text(
-                      'Fatura kaydetmek için önce bir tedarikçi ekleyin.',
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Fatura kaydetmek için önce bir tedarikçi ekleyin.',
+                        ),
+                        FinanceActionButton(
+                          id: 'finance_expense_add_vendor',
+                          label: 'Tedarikçi ekle',
+                          onPressed: () async {
+                            await openFinancePage<void>(
+                              context,
+                              'Tedarikçiler',
+                              _vendors(),
+                            );
+                            reload();
+                          },
+                        ),
+                      ],
                     );
                   }
                   return _ExpenseForm(repository: repository, vendors: active);

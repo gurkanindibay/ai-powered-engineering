@@ -243,6 +243,11 @@ class _FinanceHubViewState extends State<FinanceHubView> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             ExpenseWorkflowActions(repository: _repo, canManage: _manage, refreshExpenses: _refresh),
+            if (_manage) ...[
+              const SizedBox(height: AppSpacing.md),
+              financeAction('finance_expenses_heat', 'Isınma gideri paylaşımı', () =>
+                showHeatPeriods(this.context, RepositoryRegistry.financeOperations())),
+            ],
             const SizedBox(height: AppSpacing.md),
             _expenses(context, rows),
           ],

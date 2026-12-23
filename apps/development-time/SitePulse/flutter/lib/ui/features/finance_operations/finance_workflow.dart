@@ -225,6 +225,19 @@ class _FinanceFormState extends State<_FinanceForm> {
     return value > Decimal.fromInt(100) ? null : value.toString();
   }
 
+  Future<void> _pickDate(TextEditingController input) async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _calendarDate(input.text.trim()) ?? DateTime.now(),
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (picked != null) {
+      input.text = picked.toIso8601String().substring(0, 10);
+      if (mounted) setState(() {});
+    }
+  }
+
   Object? _value(FinanceField field, String text) => switch (field.kind) {
     FinanceFieldKind.integer => int.tryParse(text),
     FinanceFieldKind.money => MoneyFormatter.tryParse(text)?.toString(),
@@ -312,7 +325,7 @@ class _FinanceFormState extends State<_FinanceForm> {
     if (field.kind == FinanceFieldKind.money) {
       return SpMoneyFormField(
         controller: input,
-        decoration: decoration,
+        decoration: decoration.copyWith(prefixText: '₺ '),
         required: !field.optional,
         enabled: !_busy,
         onAmountChanged: (_) => setState(() {}),
@@ -325,7 +338,20 @@ class _FinanceFormState extends State<_FinanceForm> {
       obscureText: field.kind == FinanceFieldKind.password,
       autocorrect: field.kind != FinanceFieldKind.password,
       enableSuggestions: field.kind != FinanceFieldKind.password,
-      decoration: decoration,
+      decoration: field.kind != FinanceFieldKind.date
+          ? decoration
+          : decoration.copyWith(
+              hintText: 'YYYY-AA-GG',
+              suffixIcon: testId(
+                'finance_ops_${field.name}_calendar',
+                IconButton(
+                  key: ValueKey('finance_ops_${field.name}_calendar'),
+                  tooltip: 'Takvimden seç',
+                  icon: const Icon(Icons.calendar_today, size: 18),
+                  onPressed: _busy ? null : () => _pickDate(input),
+                ),
+              ),
+            ),
       onChanged: widget.preview == null ? null : (_) => setState(() {}),
       validator: (value) {
         final text = value?.trim() ?? '';
@@ -347,6 +373,14 @@ class _FinanceFormState extends State<_FinanceForm> {
       bottomBar: AppFullscreenPage.buildBottomBar(
         context: context,
         children: [
+          testId(
+            'finance_ops_cancel',
+            OutlinedButton(
+              key: const ValueKey('finance_ops_cancel'),
+              onPressed: _busy ? null : () => Navigator.pop(context),
+              child: const Text(AppStrings.cancel),
+            ),
+          ),
           testId(
             'finance_ops_save',
             FilledButton(

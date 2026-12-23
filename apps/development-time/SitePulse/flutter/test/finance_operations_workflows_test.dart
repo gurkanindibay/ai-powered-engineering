@@ -246,6 +246,8 @@ void main() {
       find.text('Toplam ₺1.000,00 = Tüketim ₺600,00 + Sabit ₺400,00'),
       findsOneWidget,
     );
+    expect(_key('finance_ops_cancel'), findsOneWidget);
+    expect(_key('finance_ops_period_start_calendar'), findsOneWidget);
   });
 
   testWidgets('meeting rejects invalid local dates and missing times', (
