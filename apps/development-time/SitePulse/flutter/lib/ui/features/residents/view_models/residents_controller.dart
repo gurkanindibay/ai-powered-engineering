@@ -352,11 +352,14 @@ class ResidentsController extends ChangeNotifier {
     // Without a site yet, the overview request loads the queue.
     if (siteId == null || siteId.isEmpty || _queueLoadsInFlight > 0) return;
     final sequence = _queueLoadSequence;
+    final shown = pendingRegistrations;
     await _loadPendingRegistrations(
       siteId,
-      // The site changes on a switch and is cleared on sign-out.
+      // Approving or rejecting replaces the list: an older answer would bring
+      // the request back. The site changes on a switch and on sign-out.
       () =>
           sequence == _queueLoadSequence &&
+          identical(pendingRegistrations, shown) &&
           isSiteManagerProvider() &&
           siteIdProvider() == siteId,
     );

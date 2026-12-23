@@ -29,6 +29,10 @@ class _QueueRepository implements ResidentsRepository {
   }
 
   @override
+  Future<bool> rejectRegistration(String requestId, {String? reason}) async =>
+      true;
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -187,6 +191,20 @@ void main() {
 
     // Sign-out and a site switch both replace the managed site.
     controller.clearAllDataForTesting();
+    answer.complete();
+    await reload;
+
+    expect(controller.pendingRegistrations, isEmpty);
+  });
+
+  test('a reload never brings back a request rejected meanwhile', () async {
+    controller.setPendingRegistrationsForTesting([_application]);
+    repository.queue = [_application];
+    final answer = repository.gate = Completer<void>();
+    final residents = controller.residentsController;
+    final reload = residents.reloadPendingRegistrations('site-1');
+
+    await residents.rejectRegistration(_application.id);
     answer.complete();
     await reload;
 
