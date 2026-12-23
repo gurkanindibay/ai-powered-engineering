@@ -516,7 +516,7 @@ class _DebtAgingWidgetState extends State<DebtAgingWidget> {
     }
     final problems = notSent + failed;
     final summary = [
-      '$sent hatırlatma gönderildi',
+      if (sent > 0 || alreadySent == 0) '$sent hatırlatma gönderildi',
       if (alreadySent > 0) '$alreadySent daireye bugün zaten gönderilmişti',
       if (problems > 0) '$problems daire için gönderilemedi',
     ].join(', ');

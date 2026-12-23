@@ -571,9 +571,12 @@ class PaymentsPhase3RemoteDatasource {
               'debtor_type': debtorType,
             }))
             as Map<String, dynamic>;
-    return result['already_sent'] == true
+    final status = result['status'].toString();
+    // The backend sets `already_sent` only for a SENT row (`send_reminder`);
+    // a blocked or failed repeat keeps its own status.
+    return status == 'SENT' && result['already_sent'] == true
         ? 'ALREADY_SENT'
-        : result['status'].toString();
+        : status;
   }
 
   Future<PaymentPromiseItem> recordPaymentPromise(
