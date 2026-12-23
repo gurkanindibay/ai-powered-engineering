@@ -198,7 +198,11 @@ class PaymentTrackingReceiptActions {
                     PaymentTrackingReceiptActions._buildReceiptRowStatic(
                       ctx,
                       'Ödeyen:',
-                      '${receipt.payerName} (${_roleLabel(receipt.payerRelation)})',
+                      switch (receipt.payerRelation) {
+                        final relation? =>
+                          '${receipt.payerName} (${_roleLabel(relation)})',
+                        null => receipt.payerName,
+                      },
                     ),
                     if (receipt.onBehalfOfName != null)
                       testId(

@@ -594,6 +594,11 @@ def test_tenant_resources_require_membership(api, stack, two_sites, record_prope
         api, "/api/v1/bank/statements/confirm-reconciliation", second, first,
         {"site_id": ids["site"], "match_ids": [], "matches": []}, success={200},
     )
+    assert_read_is_site_scoped(
+        api, paths, "/api/v1/bank/statements/debt-quote",
+        f"/api/v1/bank/statements/debt-quote?site_id={ids['site']}&value_date={date.today().isoformat()}",
+        second, first,
+    )
     assert_write_is_site_scoped(
         api, "/api/v1/bank/remembered-ibans", second, first,
         {

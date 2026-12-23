@@ -31,3 +31,12 @@ Feature: Reconciliation queue manual assign and reject
     When the manager rejects that line and gives a reason
     Then the line is stored as rejected with the reason
     And it is no longer listed among the unmatched transfers
+
+  @SC-09-10-05 @layer:api @core @role_manager @linked
+  Scenario: The debt shown before posting a transfer includes the late fee of its value date
+    Given a unit whose charge of 1500.00 is overdue on the value date of a transfer
+    When the manager looks at the unit's debt for that transfer
+    Then the debt is 1575.00, split into 1500.00 principal and 75.00 late fee
+    And a late fee run after the value date does not change that figure
+    And posting a transfer of 1575.00 leaves the charge fully paid
+    And the flat picker and the bulk approval list show the same split before posting

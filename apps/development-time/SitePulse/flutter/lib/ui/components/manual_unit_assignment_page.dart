@@ -1,7 +1,7 @@
 import '../../testing/test_id.dart';
-import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import '../../l10n/app_strings.dart';
+import '../features/reconciliation/widgets/reconciliation_debt_view.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'app_fullscreen_page.dart';
@@ -12,10 +12,14 @@ class ManualUnitAssignmentPage extends StatefulWidget {
   final List<FlatPaymentStatus> flats;
   final ReconciliationQueueItem item;
 
+  /// Debt on the transfer's value date, late fee included.
+  final Future<ReconciliationDebtQuote?> Function(DateTime)? loadDebtQuote;
+
   const ManualUnitAssignmentPage({
     super.key,
     required this.flats,
     required this.item,
+    this.loadDebtQuote,
   });
 
   @override
@@ -25,6 +29,10 @@ class ManualUnitAssignmentPage extends StatefulWidget {
 class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
+  late final Future<ReconciliationDebtQuote?> _quote =
+      (widget.loadDebtQuote?.call(widget.item.transaction.date) ??
+            Future.value())
+        ..ignore();
 
   @override
   void dispose() {
@@ -183,8 +191,11 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
               ),
             )
           else
-            ...filteredFlats.map((flat) {
-              final isExactAmount = (flat.amountDue == txn.amount);
+            ...filteredFlats.map((flat) => FlatDebtBuilder(
+              quote: _quote,
+              flat: flat,
+              builder: (context, debt) {
+              final isExactAmount = debt.matches(txn.amount);
               return Container(
                 margin: const EdgeInsets.only(bottom: 10),
                 decoration: BoxDecoration(
@@ -240,16 +251,7 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
                         runSpacing: 4,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Text(
-                            'Mevcut Borç: ${formatTry(flat.amountDue)}',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: flat.amountDue > Decimal.zero
-                                  ? AppColors.warningText(context)
-                                  : AppColors.successText(context),
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
+                          FlatDebtLines(debt: debt),
                           if (isExactAmount) ...[
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -275,7 +277,7 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
                   )),
                 ),
               );
-            }),
+            })),
 
           const SizedBox(height: 30),
         ],
@@ -376,13 +378,11 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
                               style: TextStyle(color: AppColors.textPrimary(dialogCtx), fontSize: 12),
                             ),
                             const SizedBox(height: 4),
-                            Text(
-                              'Mevcut Borç: ${formatTry(flat.amountDue)}',
-                              style: TextStyle(
-                                color: flat.amountDue > Decimal.zero ? AppColors.warningText(context) : AppColors.successText(context),
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
+                            FlatDebtBuilder(
+                              quote: _quote,
+                              flat: flat,
+                              builder: (_, debt) =>
+                                  FlatDebtLines(debt: debt, paying: txn.amount),
                             ),
                           ],
                         ),

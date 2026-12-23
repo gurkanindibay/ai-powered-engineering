@@ -235,7 +235,11 @@ class DuesUnmatchedSection extends StatelessWidget {
       MaterialPageRoute(
         fullscreenDialog: true,
         builder: (ctx) =>
-            ManualUnitAssignmentPage(item: item, flats: controller.flatsList),
+            ManualUnitAssignmentPage(
+              item: item,
+              flats: controller.flatsList,
+              loadDebtQuote: controller.reconciliationController.debtQuote,
+            ),
       ),
     );
 

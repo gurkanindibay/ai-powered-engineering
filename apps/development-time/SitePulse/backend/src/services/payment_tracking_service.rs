@@ -151,6 +151,9 @@ struct ReceiptContext {
     advance_debtor: String,
     /// Display label of the unit ("A Blok D:14").
     unit_label: String,
+    /// Names of the people who have occupied the unit, by person id, to name the
+    /// debtor of the settled liabilities.
+    unit_people: std::collections::HashMap<i64, String>,
 }
 
 const VIRMAN_NOTE: &str = "Avans bakiyesinden demirbaş/ortak gider borcuna virman işlemi.";
@@ -315,7 +318,7 @@ fn penalty_reevaluation_adjustment(
 
 /// Principal payments per liability from the in-memory ledger (reversed
 /// payments and reversal receipts excluded).
-fn memory_principal_histories(
+pub(crate) fn memory_principal_histories(
     inner: &crate::state::AppStateInner,
     due_ids: &[String],
 ) -> std::collections::HashMap<String, Vec<(NaiveDate, Decimal)>> {
@@ -558,25 +561,6 @@ fn reversal_response(
 /// the wording with counsel before it is printed in production.
 const RENT_OFFSET_NOTE: &str = "634 sayılı KMK Madde 22 uyarınca kiracı, kat malikinin ortak gider ve avans borcundan kira bedeli ile sınırlı olarak malikle birlikte sorumludur; ana gayrimenkulün demirbaş/yatırım giderleri kat malikine aittir (KMK Madde 20). Kiracının kat maliki adına ödediği bu tutar kira bedelinden mahsup edilebilir (TBK md. 314; verify).";
 
-/// The debtor's name when the named payer is the unit's other party (an owner
-/// paying the tenant's liability, or the reverse). Matched by name only: a payer
-/// who is neither party gets `None`, so no debtor is named.
-fn third_party_debtor<'a>(
-    payer_name: &str,
-    debtor_role: DebtorType,
-    owner_name: Option<&'a str>,
-    tenant_name: Option<&'a str>,
-) -> Option<&'a str> {
-    let payer = crate::domain::fold_turkish(payer_name.trim());
-    let is_payer = |name: &str| crate::domain::fold_turkish(name.trim()) == payer;
-    let (debtor, other) = match debtor_role {
-        DebtorType::Tenant => (tenant_name, owner_name),
-        DebtorType::Owner => (owner_name, tenant_name),
-    };
-    let debtor = debtor?;
-    (other.is_some_and(is_payer) && !is_payer(debtor)).then_some(debtor)
-}
-
 fn build_receipt(
     ctx: &ReceiptContext,
     dues: &[DuesLiability],
@@ -617,6 +601,12 @@ fn build_receipt(
         })
         .flatten()
         .filter(|_| !pays_jointly_liable_tenant);
+    let unrelated_debtor = (!lines.is_empty()
+        && !is_rent_offset_eligible
+        && !pays_jointly_liable_tenant
+        && third_party_debtor.is_none())
+    .then(|| unrelated_payer_debtor(ctx, dues, lines))
+    .flatten();
     let mut receipt = PaymentReceipt {
         id: 0,
         site_id: ctx.site_id.clone(),
@@ -638,7 +628,7 @@ fn build_receipt(
         } else if is_rent_offset_eligible {
             ctx.owner_name.clone()
         } else {
-            third_party_debtor.map(str::to_string)
+            third_party_debtor.map(str::to_string).or(unrelated_debtor)
         },
         on_behalf_of_role: if pays_jointly_liable_tenant {
             Some(DebtorType::Tenant)
@@ -787,10 +777,13 @@ pub(super) fn verify_idempotent_replay(
 mod payment_input;
 use payment_input::{prepare_manual_payment, PreparedManualPayment};
 
+mod debt_quote;
 mod payment_designation;
 mod payment_lifecycle;
 mod payment_period;
 mod payment_preview;
+mod receipt_debtor;
+use receipt_debtor::{third_party_debtor, unit_people, unrelated_payer_debtor};
 mod payment_queries;
 mod payment_reassignment;
 mod payment_recording;

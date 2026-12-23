@@ -444,13 +444,18 @@ class PaymentReceiptDto {
   });
 
   DebtorType get payerType => DebtorType.fromCode(payerRole);
-  DebtorType? get onBehalfOfType =>
-      onBehalfOfRole != null ? DebtorType.fromCode(onBehalfOfRole) : null;
+  /// The role of the debtor named in [onBehalfOfName].
+  DebtorType? get onBehalfOfType {
+    if (onBehalfOfRole != null) return DebtorType.fromCode(onBehalfOfRole);
+    return onBehalfOfName != null ? payerType : null;
+  }
 
   /// The role the payer actually has on the unit. [payerRole] names the debtor
   /// whose liabilities were settled; when the receipt was paid on behalf of that
-  /// same role, the payer is the unit's other party.
-  DebtorType get payerRelation {
+  /// same role, the payer is the unit's other party. A debtor named without a
+  /// role means the payer is neither party (`null`).
+  DebtorType? get payerRelation {
+    if (onBehalfOfName != null && onBehalfOfRole == null) return null;
     if (onBehalfOfRole != payerRole) return payerType;
     return payerType == DebtorType.tenant
         ? DebtorType.owner

@@ -5,6 +5,9 @@ use super::*;
 /// - When only one debtor type has open debt on the unit, follow that debt.
 /// - Otherwise, the owner (who may settle owner liabilities, with surplus to advance).
 ///
+/// The name is always the sender's when the statement carries one, so a receipt
+/// records who sent the money; the role and person id say whose debt is settled.
+///
 /// Returns `(payer_role, payer_name)`.
 pub(crate) fn resolve_payer(
     inner: &crate::state::AppStateInner,
@@ -104,6 +107,7 @@ pub(crate) fn resolve_payer_with_assignment(
     };
 
     let sender = sender_name.map(str::trim).filter(|s| !s.is_empty());
+    let sender_or = |name: &str| sender.unwrap_or(name).to_string();
 
     let match_tenant = |sender_str: &str| -> Option<(String, Option<i64>)> {
         let folded_s = crate::services::dues_ledger::fold_turkish(sender_str);
@@ -188,7 +192,7 @@ pub(crate) fn resolve_payer_with_assignment(
                 let pid_val = *pid;
                 let matched = eligible.iter().find(|(p, _, _)| *p == Some(pid_val));
                 if let Some((_, name, role)) = matched {
-                    return Ok((*role, name.clone(), Some(pid_val)));
+                    return Ok((*role, sender_or(name), Some(pid_val)));
                 }
                 return Err((
                     StatusCode::UNPROCESSABLE_ENTITY,
@@ -209,7 +213,7 @@ pub(crate) fn resolve_payer_with_assignment(
                 if let Ok(pid_val) = trimmed.parse::<i64>() {
                     let matched = eligible.iter().find(|(p, _, _)| *p == Some(pid_val));
                     if let Some((_, name, role)) = matched {
-                        return Ok((*role, name.clone(), Some(pid_val)));
+                        return Ok((*role, sender_or(name), Some(pid_val)));
                     }
                     return Err((
                         StatusCode::UNPROCESSABLE_ENTITY,
@@ -223,15 +227,15 @@ pub(crate) fn resolve_payer_with_assignment(
                 if folded == "tenant" || folded == "kiraci" {
                     let (name, pid) = sender
                         .and_then(match_tenant)
-                        .or_else(|| tenant_name.clone().map(|n| (n, tenant_person_id)))
                         .or_else(|| sender.map(|s| (s.to_string(), tenant_person_id)))
+                        .or_else(|| tenant_name.clone().map(|n| (n, tenant_person_id)))
                         .unwrap_or_else(|| ("Bilinmeyen Kiracı".to_string(), tenant_person_id));
                     return Ok((DebtorType::Tenant, name, pid));
                 } else if folded == "owner" || folded == "kat maliki" {
                     let (name, pid) = sender
                         .and_then(match_owner)
-                        .or_else(|| owner_name.clone().map(|n| (n, owner_person_id)))
                         .or_else(|| sender.map(|s| (s.to_string(), owner_person_id)))
+                        .or_else(|| owner_name.clone().map(|n| (n, owner_person_id)))
                         .unwrap_or_else(|| ("Bilinmeyen Kat Maliki".to_string(), owner_person_id));
                     return Ok((DebtorType::Owner, name, pid));
                 }
@@ -286,22 +290,22 @@ pub(crate) fn resolve_payer_with_assignment(
                         ),
                     ));
                 };
-                return Ok((role, name, pid));
+                return Ok((role, sender_or(&name), pid));
             }
             crate::models::DebtorAssignment::Role(role) => match role {
                 DebtorType::Tenant => {
                     let (name, pid) = sender
                         .and_then(match_tenant)
-                        .or_else(|| tenant_name.clone().map(|n| (n, tenant_person_id)))
                         .or_else(|| sender.map(|s| (s.to_string(), tenant_person_id)))
+                        .or_else(|| tenant_name.clone().map(|n| (n, tenant_person_id)))
                         .unwrap_or_else(|| ("Bilinmeyen Kiracı".to_string(), tenant_person_id));
                     return Ok((DebtorType::Tenant, name, pid));
                 }
                 DebtorType::Owner => {
                     let (name, pid) = sender
                         .and_then(match_owner)
-                        .or_else(|| owner_name.clone().map(|n| (n, owner_person_id)))
                         .or_else(|| sender.map(|s| (s.to_string(), owner_person_id)))
+                        .or_else(|| owner_name.clone().map(|n| (n, owner_person_id)))
                         .unwrap_or_else(|| ("Bilinmeyen Kat Maliki".to_string(), owner_person_id));
                     return Ok((DebtorType::Owner, name, pid));
                 }
@@ -362,6 +366,30 @@ pub(crate) fn resolve_payer_with_assignment(
             owner_person_id
         },
     ))
+}
+
+/// The person currently on record for `role`, when an open charge of that role
+/// is theirs (or names nobody). A charge stamped with somebody else, such as a
+/// former tenant, stays closed to them.
+pub(crate) fn debtor_on_record(
+    inner: &crate::state::AppStateInner,
+    unit: &crate::models::IndependentUnit,
+    role: DebtorType,
+) -> Option<i64> {
+    let assignment = crate::models::DebtorAssignment::Role(role);
+    let person = resolve_payer_with_assignment(inner, unit, None, Some(&assignment))
+        .ok()?
+        .2?;
+    inner
+        .dues
+        .iter()
+        .any(|d| {
+            crate::auth::same_id(&d.unit_id, &unit.id)
+                && d.debtor_type == role
+                && crate::services::finance_common::is_open(d)
+                && d.liable_person_id.is_none_or(|liable| liable == person)
+        })
+        .then_some(person)
 }
 
 /// Match id prefix of a transfer held for the manager to pick one debtor; such an

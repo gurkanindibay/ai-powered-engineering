@@ -288,6 +288,7 @@ impl PaymentTrackingService {
         let (today, booked_on) =
             super::payment_period::recording_dates(&self.state, &site_id, issued_at).await;
         let ctx = ReceiptContext {
+            unit_people: unit_people(&self.state, &unit.id).await,
             site_id: site_id.clone(),
             unit_id: unit.id.clone(),
             unit_label: self

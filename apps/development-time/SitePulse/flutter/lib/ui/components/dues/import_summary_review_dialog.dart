@@ -8,14 +8,15 @@ import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
 import '../../../testing/test_id.dart';
 import '../../design_system/sp_feedback.dart';
+import '../../features/reconciliation/widgets/reconciliation_debt_view.dart';
 import '../sp_dialog_pages.dart';
 
-/// Client-side estimate of how a matched transfer will be applied to the
-/// flat's balance based on `outstandingBalance` (server-side allocation is
-/// authoritative when the payment is posted).
-String describeImportAllocation(ReconciliationQueueItem item) {
+/// Client-side estimate of how a matched transfer will be applied to [owed],
+/// the debt on its value date, or else the listed `outstandingBalance`
+/// (server-side allocation is authoritative when the payment is posted).
+String describeImportAllocation(ReconciliationQueueItem item, {Decimal? owed}) {
   final amount = item.transaction.amount;
-  final balance = item.outstandingBalance;
+  final balance = owed ?? item.outstandingBalance;
   if (balance == null || balance <= Decimal.zero) {
     return 'Avans / peşin ödeme';
   }
@@ -37,6 +38,9 @@ class ImportSummaryReviewDialog extends StatefulWidget {
   final VoidCallback onShowUnmatched;
   final VoidCallback? onOpenDetail;
 
+  /// Debt on a transfer's value date, late fee included.
+  final Future<ReconciliationDebtQuote?> Function(DateTime)? loadDebtQuote;
+
   const ImportSummaryReviewDialog({
     super.key,
     required this.queue,
@@ -44,6 +48,7 @@ class ImportSummaryReviewDialog extends StatefulWidget {
     required this.onConfirm,
     required this.onShowUnmatched,
     this.onOpenDetail,
+    this.loadDebtQuote,
   });
 
   @override
@@ -57,6 +62,16 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
   late final List<ReconciliationQueueItem> _alreadyUploadedItems;
   late final List<ReconciliationQueueItem> _expenseItems;
   late final Set<String> _selectedIds;
+
+  /// One quote per value date in the statement.
+  final Map<DateTime, Future<ReconciliationDebtQuote?>> _quotes = {};
+
+  Future<ReconciliationDebtQuote?> _quoteFor(DateTime date) =>
+      _quotes.putIfAbsent(
+        date,
+        () =>
+            (widget.loadDebtQuote?.call(date) ?? Future.value())..ignore(),
+      );
 
   @override
   void initState() {
@@ -222,11 +237,16 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
                             ),
                           ],
                         ),
-                        subtitle: Text(
-                          'Tahmini: ${describeImportAllocation(item)}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppColors.textSecondary(context),
+                        subtitle: ImportRowDebt(
+                          quote: _quoteFor(item.transaction.date),
+                          unitId: item.matchedUnitId,
+                          paying: item.transaction.amount,
+                          estimate: (owed) => Text(
+                            'Tahmini: ${describeImportAllocation(item, owed: owed)}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textSecondary(context),
+                            ),
                           ),
                         ),
                       ),

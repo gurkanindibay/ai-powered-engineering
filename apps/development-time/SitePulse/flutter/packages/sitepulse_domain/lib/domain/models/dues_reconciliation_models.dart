@@ -172,6 +172,49 @@ class BankStatementParsedItem {
   }
 }
 
+/// What one debtor of a unit owes on the bank value date of a statement line.
+class UnitDebtQuote {
+  final String unitId;
+  final String debtorType;
+  final Decimal principal;
+  final Decimal delayFee;
+  final Decimal total;
+
+  const UnitDebtQuote({
+    required this.unitId,
+    required this.debtorType,
+    required this.principal,
+    required this.delayFee,
+    required this.total,
+  });
+
+  factory UnitDebtQuote.fromJson(Map<String, dynamic> json) => UnitDebtQuote(
+    unitId: json['unit_id']?.toString() ?? '',
+    debtorType: json['debtor_type']?.toString() ?? '',
+    principal: readDecimal(json, 'principal'),
+    delayFee: readDecimal(json, 'delay_fee'),
+    total: readDecimal(json, 'total'),
+  );
+}
+
+/// Open debt, late fee included, as a transfer with that value date finds it.
+class ReconciliationDebtQuote {
+  final List<UnitDebtQuote> items;
+
+  const ReconciliationDebtQuote({required this.items});
+
+  List<UnitDebtQuote> forUnit(String unitId) =>
+      items.where((item) => item.unitId == unitId).toList(growable: false);
+
+  factory ReconciliationDebtQuote.fromJson(Map<String, dynamic> json) =>
+      ReconciliationDebtQuote(
+        items: [
+          for (final item in (json['items'] as List? ?? const []))
+            UnitDebtQuote.fromJson(item as Map<String, dynamic>),
+        ],
+      );
+}
+
 class ReconciliationQueueItem {
   final String matchId;
   final BankStatementParsedItem transaction;

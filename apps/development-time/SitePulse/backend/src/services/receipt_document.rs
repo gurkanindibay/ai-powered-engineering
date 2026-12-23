@@ -196,14 +196,11 @@ pub fn render_receipt_pdf(
         pen.row("Valör tarihi", &value_date.format("%d.%m.%Y").to_string());
     }
     pen.row("Bağımsız bölüm", unit_label);
-    pen.row(
-        "Ödeyen",
-        &format!(
-            "{} ({})",
-            receipt.payer_name,
-            role_tr(receipt.payer_relation().as_str())
-        ),
-    );
+    let payer = match receipt.payer_relation() {
+        Some(role) => format!("{} ({})", receipt.payer_name, role_tr(role.as_str())),
+        None => receipt.payer_name.clone(),
+    };
+    pen.row("Ödeyen", &payer);
     if let Some(ref on_behalf) = receipt.on_behalf_of_name {
         pen.row(
             "Adına ödenen",
@@ -213,8 +210,8 @@ pub fn render_receipt_pdf(
                 role_tr(
                     receipt
                         .on_behalf_of_role
-                        .map(|r| r.as_str())
-                        .unwrap_or("OWNER")
+                        .unwrap_or(receipt.payer_role)
+                        .as_str()
                 )
             ),
         );
