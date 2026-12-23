@@ -24,6 +24,14 @@ pub async fn generate_registration_link(
     Ok(Json(service.generate_invitation_link(&site_id).await?))
 }
 
+pub async fn check_invitation(
+    State(state): State<AppState>,
+    Json(payload): Json<crate::models::InvitationCheckRequest>,
+) -> Result<Json<crate::models::InvitationCheckResponse>, crate::error::AppError> {
+    let service = RegistrationApprovalService::new(state);
+    Ok(Json(service.check_invitation(payload).await?))
+}
+
 pub async fn submit_self_registration(
     Path(slug): Path<String>,
     State(state): State<AppState>,

@@ -15,3 +15,9 @@ Feature: Application rejection
     When Site Manager clicks "Reddet" and enters a reason
     Then the reason is sent with the rejection and persisted with the REJECTED application
     And the reason is optional so the rejection can also be confirmed without one
+
+  @SC-04-06-03 @layer:flutter @linked @core @role_manager
+  Scenario: Rejecting an application is confirmed
+    Given a pending application in the approval queue
+    When the manager rejects it
+    Then "Başvuru reddedildi." is shown

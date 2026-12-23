@@ -43,11 +43,11 @@ impl HomeResidentInvitationService {
             .iter()
             .find(|unit| unit.id == unit_id)
             .ok_or_else(|| InvitationError::NotFound("Unit not found".to_string()))?;
-        let site_slug = inner
+        let (site_name, site_slug) = inner
             .sites
             .iter()
             .find(|site| site.id == unit.site_id)
-            .map(|site| site.slug.clone())
+            .map(|site| (site.name.clone(), site.slug.clone()))
             .ok_or_else(|| InvitationError::NotFound("Unit site not found".to_string()))?;
         let building = inner.block_label(&unit.block_id);
         let unit_number = unit.unit_number.to_string();
@@ -79,6 +79,7 @@ impl HomeResidentInvitationService {
         let response = UnitInviteLinkResponse {
             invite_url,
             token: token.clone(),
+            site_name,
             unit_id: unit_id.to_string(),
             building,
             unit_number,

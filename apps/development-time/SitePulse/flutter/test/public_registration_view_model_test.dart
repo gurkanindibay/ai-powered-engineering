@@ -44,6 +44,18 @@ class _FakePublicRegistrationRepository
     createdAt: DateTime.utc(2026, 12, 19),
   );
 
+  Object? checkError;
+  InvitationPreview? previewResult;
+
+  @override
+  Future<InvitationPreview> checkInvitation(
+    PublicRegistrationRouteTarget target,
+  ) async {
+    final err = checkError;
+    if (err != null) throw err;
+    return previewResult ?? const InvitationPreview(siteName: 'Begonya Sitesi');
+  }
+
   @override
   Future<PendingSelfRegistrationResult> submitSiteRegistration(
     SiteSelfRegistrationRequest request,

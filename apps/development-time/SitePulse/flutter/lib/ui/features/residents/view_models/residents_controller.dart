@@ -93,14 +93,12 @@ class ResidentsController extends ChangeNotifier {
     }
     try {
       final invite = await _repository.unitInviteLink(unitId);
-      final expiresAt = invite.expiresAt;
       unitInviteInfo = UnitInviteInfo(
         inviteUrl: invite.url,
         token: invite.token,
         unitLabel: invite.scopeName,
-        expiresAtStr: expiresAt == null
-            ? ''
-            : 'Geçerlilik: ${expiresAt.day}.${expiresAt.month}.${expiresAt.year}',
+        siteName: invite.siteName,
+        expiresAtStr: _expiryLabel(invite.expiresAt) ?? '',
         securityNotice: invite.securityNotice,
       );
       notifyListeners();
@@ -118,6 +116,10 @@ class ResidentsController extends ChangeNotifier {
     }
   }
 
+  static String? _expiryLabel(DateTime? expiresAt) => expiresAt == null
+      ? null
+      : 'Geçerlilik: ${expiresAt.day}.${expiresAt.month}.${expiresAt.year}';
+
   Future<bool> generateSiteInviteLink({String? siteId}) async {
     inviteErrorMessage = null;
     if (isTestModeProvider()) {
@@ -127,6 +129,7 @@ class ResidentsController extends ChangeNotifier {
         inviteUrl: 'https://sitepulse.app/join/begonya-sitesi?token=$token',
         token: token,
         unitLabel: siteName,
+        siteName: siteName,
         expiresAtStr: '7 gün geçerli',
         securityNotice: 'Bu bağlantı siteye kayıt başvurusu oluşturur ve 7 gün içinde geçerliliğini yitirir.',
         title: 'Site Sakinlerini Davet Et',
@@ -146,7 +149,8 @@ class ResidentsController extends ChangeNotifier {
         inviteUrl: invite.url,
         token: invite.token,
         unitLabel: invite.scopeName,
-        expiresAtStr: '7 gün geçerli',
+        siteName: invite.siteName,
+        expiresAtStr: _expiryLabel(invite.expiresAt) ?? '7 gün geçerli',
         securityNotice: invite.securityNotice,
         title: 'Site Sakinlerini Davet Et',
       );

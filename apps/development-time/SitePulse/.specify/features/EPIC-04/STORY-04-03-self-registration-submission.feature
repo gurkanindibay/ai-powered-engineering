@@ -57,3 +57,22 @@ Feature: Resident public self-registration submission API
     When the same email applies again for the same flat using a valid site invitation
     Then the repeated application is refused with HTTP 409 Conflict
     And the invitation usage count is not consumed
+
+  @SC-04-03-09 @layer:flutter @linked @edge
+  Scenario: A dead invitation link is reported when it is opened
+    Given a visitor opens an invitation link whose token is no longer valid
+    Then the invalid-link guidance card is shown before any field is filled in
+
+  @SC-04-03-10 @layer:flutter @linked @core
+  Scenario: The applicant form names the site and hides the invite code
+    Given a visitor opens a valid invitation link for "Begonya Sitesi"
+    Then the form shows the site name instead of the site slug
+    And no invite code field is shown, unless the link carries no code
+
+  @SC-04-03-11 @layer:backend @linked @edge
+  Scenario: Checking an invitation does not consume it
+    Given a live site or unit invitation
+    When the link is checked before submission
+    Then the site name, and the flat for a unit link, are returned
+    And the invitation can still be used afterwards
+    And a wrong token is rejected with HTTP 400 INVALID_INVITATION

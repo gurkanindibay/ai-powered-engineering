@@ -431,10 +431,10 @@ void showInviteDialog(
             OutlinedButton(
               key: const Key('btn_copy_invite_link'),
               onPressed: () async {
-                Navigator.pop(ctx);
+                // The page stays open so the link can also be shared.
                 // Invitation URLs are copied verbatim (no IBAN normalisation).
                 await spCopyToClipboard(
-                  context,
+                  ctx,
                   invite.inviteUrl,
                   successMessage: 'Davet linki kopyalandı!',
                 );
@@ -461,7 +461,11 @@ void showInviteDialog(
               key: const Key('btn_share_invite_whatsapp'),
               onPressed: () => spShareViaWhatsApp(
                 context,
-                'SitePulse davet bağlantınız: ${invite.inviteUrl}',
+                AppStrings.inviteShareText(
+                  invite.siteName,
+                  invite.expiresAtStr,
+                  invite.inviteUrl,
+                ),
                 launcher: launcher ?? defaultSpUriLauncher,
               ),
               icon: const Icon(Icons.chat_outlined, size: 18),

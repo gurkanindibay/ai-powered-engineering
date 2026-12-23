@@ -15,6 +15,11 @@ class ApiPublicRegistrationRepository implements PublicRegistrationRepository {
   final PublicRegistrationRemoteDatasource _datasource;
 
   @override
+  Future<InvitationPreview> checkInvitation(
+    PublicRegistrationRouteTarget target,
+  ) => _datasource.checkInvitation(target);
+
+  @override
   Future<PendingSelfRegistrationResult> submitSiteRegistration(
     SiteSelfRegistrationRequest request,
   ) => _datasource.submitSiteRegistration(request);

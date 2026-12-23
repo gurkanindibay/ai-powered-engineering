@@ -82,6 +82,22 @@ class PublicRegistrationRouteTarget {
   }
 }
 
+/// Names behind a live invitation link, from `POST /api/v1/public/invitations/check`.
+class InvitationPreview {
+  final String siteName;
+
+  /// The invited flat ("A Blok D:14"); null for a site-wide invitation.
+  final String? unitLabel;
+
+  const InvitationPreview({required this.siteName, this.unitLabel});
+
+  factory InvitationPreview.fromJson(Map<String, dynamic> json) =>
+      InvitationPreview(
+        siteName: json['site_name']?.toString() ?? '',
+        unitLabel: json['unit_label']?.toString(),
+      );
+}
+
 /// Request payload for `POST /api/v1/registration/submit/{slug}`.
 class SiteSelfRegistrationRequest {
   final String siteSlug;

@@ -93,6 +93,24 @@ pub async fn link_google_sub(
     Ok(n == 1)
 }
 
+/// Returns the unit of a live unit invitation without consuming it, under the
+/// same conditions `accept_unit_invite` applies.
+pub async fn find_live_unit_invite(
+    pool: &Pool,
+    digest: &str,
+) -> Result<Option<i64>, crate::db::RepositoryError> {
+    let mut client = pool.get().await?;
+    // tenant-guard: platform — the site is unknown until the token is resolved.
+    let tx = crate::db::tenant_guard::begin_platform_read(&mut client).await?;
+    let row = tx
+        .query_opt(
+            "SELECT invite.unit_id FROM invitation_tokens invite JOIN units unit ON unit.id=invite.unit_id JOIN sites site ON site.id=unit.site_id WHERE invite.token=$1 AND invite.token_type='UNIT' AND invite.expires_at>now() AND unit.deleted_at IS NULL AND site.deleted_at IS NULL AND site.status IN ('ACTIVE','TRIAL')",
+            &[&digest],
+        )
+        .await?;
+    Ok(row.map(|row| row.get(0)))
+}
+
 /// Consumes a unit invitation token, ensures person/user/membership creation atomically.
 pub async fn accept_unit_invite(
     pool: &Pool,

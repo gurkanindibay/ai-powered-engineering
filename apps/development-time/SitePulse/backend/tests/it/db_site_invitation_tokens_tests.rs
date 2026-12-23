@@ -314,3 +314,97 @@ async fn db_duplicate_pending_registration_check_rejects_unloaded_row_and_keeps_
     drop(client);
     db.drop_db().await;
 }
+
+async fn check(app: &Router, body: serde_json::Value) -> (StatusCode, String) {
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/public/invitations/check")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = resp.status();
+    let bytes = to_bytes(resp.into_body(), 1 << 20).await.unwrap();
+    (status, String::from_utf8_lossy(&bytes).to_string())
+}
+
+// covers: SC-04-03-11
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn checking_an_invitation_neither_counts_a_use_nor_consumes_it() {
+    let db = crate::test_db::create("invite_check").await;
+    let client = db.owner.get().await.expect("connection");
+    let row = client
+        .query_one(
+            "SELECT s.id, u.id FROM sites s JOIN units u ON u.site_id = s.id \
+             WHERE s.slug = 'begonya-sitesi' AND u.deleted_at IS NULL ORDER BY u.id LIMIT 1",
+            &[],
+        )
+        .await
+        .expect("unit");
+    let (site, unit): (i64, i64) = (row.get(0), row.get(1));
+    let state = AppState::with_pool(Some(db.pool.clone()));
+    state.reload_from_db().await.expect("load state");
+    let site_invite = RegistrationApprovalService::new(state.clone())
+        .generate_invitation_link(&site.to_string())
+        .await
+        .expect("site invite");
+    let unit_invite =
+        sitepulse_backend::services::HomeResidentInvitationService::new(state.clone())
+            .generate_unit_invite_link(&unit.to_string(), None)
+            .await
+            .expect("unit invite");
+    let app = build_router(state);
+
+    for _ in 0..2 {
+        let (status, body) = check(
+            &app,
+            serde_json::json!({"token": site_invite.token, "site_slug": "begonya-sitesi"}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(body.contains(&site_invite.site_name), "{body}");
+        let (status, body) = check(
+            &app,
+            serde_json::json!({
+                "token": unit_invite.token,
+                "site_slug": "begonya-sitesi",
+                "unit_id": unit.to_string(),
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(
+            body.contains(&format!("D:{}", unit_invite.unit_number)),
+            "{body}"
+        );
+    }
+    let row = client
+        .query_one(
+            "SELECT coalesce(sum(use_count), 0)::bigint, count(*) FROM invitation_tokens \
+             WHERE token IN ($1, $2)",
+            &[
+                &auth::token_digest(&site_invite.token),
+                &auth::token_digest(&unit_invite.token),
+            ],
+        )
+        .await
+        .expect("tokens");
+    assert_eq!(row.get::<_, i64>(0), 0);
+    assert_eq!(row.get::<_, i64>(1), 2);
+
+    let (status, body) = check(
+        &app,
+        serde_json::json!({"token": "SP-HANE-WRONG", "site_slug": "begonya-sitesi", "unit_id": unit.to_string()}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(body.contains("INVALID_INVITATION"), "{body}");
+    drop(client);
+    db.drop_db().await;
+}

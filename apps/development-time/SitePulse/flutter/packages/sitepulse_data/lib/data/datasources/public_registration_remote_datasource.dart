@@ -13,6 +13,25 @@ class PublicRegistrationRemoteDatasource {
   static const _timeout = Duration(seconds: 15);
   static const _jsonHeaders = {'Content-Type': 'application/json'};
 
+  /// Calls `POST /api/v1/public/invitations/check`. The token travels in the
+  /// body so that it does not end up in access logs.
+  Future<InvitationPreview> checkInvitation(
+    PublicRegistrationRouteTarget target,
+  ) async {
+    final response = await _client
+        .post(
+          _client.uri('/api/v1/public/invitations/check'),
+          headers: _jsonHeaders,
+          body: jsonEncode({
+            'token': target.token,
+            'site_slug': target.siteSlug,
+            if (target.isUnitInvite) 'unit_id': target.unitId,
+          }),
+        )
+        .timeout(_timeout);
+    return InvitationPreview.fromJson(_client.decodeMap(response));
+  }
+
   /// Submits `POST /api/v1/registration/submit/{slug}`.
   Future<PendingSelfRegistrationResult> submitSiteRegistration(
     SiteSelfRegistrationRequest request,

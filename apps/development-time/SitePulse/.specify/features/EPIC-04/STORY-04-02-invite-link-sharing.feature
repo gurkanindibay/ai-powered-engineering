@@ -20,3 +20,16 @@ Feature: Quick action and modal bottom sheet link sharing
     Given the invite link modal is open
     When the manager taps "WhatsApp ile Paylaş"
     Then a wa.me link carrying the invitation URL is opened in the external app
+
+  @SC-04-02-04 @layer:flutter @linked @edge @role_manager
+  Scenario: The invite sheet stays open after copying the link
+    Given the invite link modal is open
+    When the manager copies the link
+    Then a copy confirmation is shown
+    And the modal stays open so the link can also be shared through WhatsApp
+
+  @SC-04-02-05 @layer:flutter @linked @core @role_manager
+  Scenario: The WhatsApp message names the site and the expiry
+    Given an invitation link for "Begonya Sitesi" valid until "30.12.2026"
+    When the manager shares it through WhatsApp
+    Then the message contains the site name, the expiry date and the invitation URL

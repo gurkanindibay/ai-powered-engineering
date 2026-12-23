@@ -97,18 +97,8 @@ def test_signed_out_visitor_opens_generated_invite_link_and_submits(page, api, a
     invalid_url = f"{st.web_base().rstrip('/')}/join/begonya-sitesi?token=SP-INV-INVALID"
     page.goto(invalid_url, wait_until="domcontentloaded")
     wait_for_app(page)
-    by_id(page, "public_registration_submit_button").wait_for(timeout=15_000)
-    fill(page, "public_registration_block_field", "B Blok")
-    fill(page, "public_registration_unit_no_field", "19")
-    fill(page, "public_registration_full_name_field", "Kerem Invalid")
-    fill(page, "public_registration_email_field", "kerem.invalid@e2e.test")
-    fill(page, "public_registration_phone_field", "0532 123 45 68")
-    submit_btn = by_id(page, "public_registration_submit_button")
-    submit_btn.scroll_into_view_if_needed()
-    submit_btn.click()
-
+    # SC-04-03-09: the dead link is reported on opening, before any input.
     invalid_card = by_id(page, "public_registration_invalid_token")
     invalid_card.wait_for(timeout=15_000)
     assert "Geçersiz" in text_of(invalid_card)
-    assert stack.sql("SELECT count(*) FROM pending_registrations WHERE email = 'kerem.invalid@e2e.test';") == "0"
 

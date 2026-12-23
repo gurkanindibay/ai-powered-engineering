@@ -26,6 +26,7 @@ class PublicRegistrationViewModel extends ChangeNotifier {
       _errorMessage = AppStrings.registrationIncompleteLink;
     } else {
       _stage = PublicRegistrationStage.form;
+      if (target.token.trim().isNotEmpty) _checkInvitation();
     }
   }
 
@@ -53,6 +54,43 @@ class PublicRegistrationViewModel extends ChangeNotifier {
 
   UnitResidentRegistrationResult? _unitResult;
   UnitResidentRegistrationResult? get unitResult => _unitResult;
+
+  InvitationPreview? _preview;
+  InvitationPreview? get preview => _preview;
+
+  bool _retriedToken = false;
+
+  /// The token is only shown to the applicant when the link cannot supply it.
+  bool get showTokenField => _retriedToken || target.token.trim().isEmpty;
+
+  /// Reports a dead link before the form is filled in. Any other failure is
+  /// ignored: submitting still validates the token.
+  Future<void> _checkInvitation() async {
+    try {
+      final preview = await _repository.checkInvitation(target);
+      if (_disposed || _stage != PublicRegistrationStage.form) return;
+      _preview = preview;
+      _notifyIfActive();
+    } on ApiException catch (error) {
+      if (_disposed || _stage != PublicRegistrationStage.form) return;
+      if (_isInvalidOrExpiredTokenError(error)) _showInvalidLink();
+    } catch (error, stack) {
+      AppLogger.warn(
+        'Invitation check failed',
+        tag: 'PublicRegistration',
+        error: error,
+        stackTrace: stack,
+      );
+    }
+  }
+
+  void _showInvalidLink() {
+    _stage = PublicRegistrationStage.invalidToken;
+    _errorMessage = target.isUnitInvite
+        ? AppStrings.registrationInvalidUnitLink
+        : AppStrings.registrationInvalidSiteLink;
+    _notifyIfActive();
+  }
 
   bool get canRetryWithAnotherToken => target.hasValidLinkStructure;
 
@@ -89,6 +127,7 @@ class PublicRegistrationViewModel extends ChangeNotifier {
 
   void retryWithAnotherToken() {
     if (!canRetryWithAnotherToken) return;
+    _retriedToken = true;
     _stage = PublicRegistrationStage.form;
     _errorMessage = null;
     _notifyIfActive();
@@ -199,11 +238,7 @@ class PublicRegistrationViewModel extends ChangeNotifier {
     _isSubmitting = false;
     if (error is ApiException) {
       if (_isInvalidOrExpiredTokenError(error)) {
-        _stage = PublicRegistrationStage.invalidToken;
-        _errorMessage = target.isUnitInvite
-            ? AppStrings.registrationInvalidUnitLink
-            : AppStrings.registrationInvalidSiteLink;
-        _notifyIfActive();
+        _showInvalidLink();
         return;
       }
       if (error.isConflict) {

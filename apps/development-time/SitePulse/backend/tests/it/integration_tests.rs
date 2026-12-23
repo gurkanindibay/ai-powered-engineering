@@ -468,6 +468,56 @@ async fn when_generating_invite_link_then_returns_valid_url_and_token() {
         .contains("https://sitepulse.app/join/begonya-sitesi?token="));
 }
 
+// covers: SC-04-03-11
+#[tokio::test]
+async fn when_checking_an_invitation_then_names_it_without_consuming_it() {
+    let state = AppState::new();
+    let service = RegistrationApprovalService::new(state.clone());
+    let site = service
+        .generate_invitation_link("site-1")
+        .await
+        .expect("site invite link generated");
+    let unit = HomeResidentInvitationService::new(state.clone())
+        .generate_unit_invite_link("d-14", None)
+        .await
+        .expect("invitation persisted");
+    let check = |token: &str, unit_id: Option<&str>| InvitationCheckRequest {
+        token: token.to_string(),
+        site_slug: "begonya-sitesi".to_string(),
+        unit_id: unit_id.map(str::to_string),
+    };
+
+    for _ in 0..2 {
+        let found = service
+            .check_invitation(check(&site.token, None))
+            .await
+            .expect("live site invitation");
+        assert_eq!(found.site_name, site.site_name);
+        assert_eq!(found.unit_label, None);
+
+        let found = service
+            .check_invitation(check(&unit.token, Some("d-14")))
+            .await
+            .expect("live unit invitation");
+        assert_eq!(found.site_name, unit.site_name);
+        assert_eq!(found.unit_label.as_deref(), Some("A Blok D:14"));
+    }
+
+    for request in [
+        check("SP-INV-WRONG", None),
+        check(&site.token, Some("d-14")),
+    ] {
+        let error = service
+            .check_invitation(request)
+            .await
+            .expect_err("unknown invitation");
+        assert!(
+            error.to_string().contains("invalid or has expired"),
+            "{error}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn when_submitting_self_registration_then_creates_pending_request() {
     let state = AppState::new();

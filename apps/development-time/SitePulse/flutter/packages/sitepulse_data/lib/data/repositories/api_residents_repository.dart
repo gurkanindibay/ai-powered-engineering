@@ -127,6 +127,7 @@ class ApiResidentsRepository implements ResidentsRepository {
       url: data['invite_url'] as String,
       token: data['token'] as String,
       scopeName: '${data['building']} D:${data['unit_number']}',
+      siteName: data['site_name']?.toString() ?? '',
       expiresAt: DateTime.parse(data['expires_at'] as String).toLocal(),
       securityNotice: data['security_notice'] as String,
     );
@@ -154,6 +155,9 @@ class ApiResidentsRepository implements ResidentsRepository {
       url: url,
       token: token,
       scopeName: siteName,
+      siteName: siteName,
+      expiresAt: DateTime.tryParse(data['expires_at']?.toString() ?? '')
+          ?.toLocal(),
       securityNotice:
           'Bu bağlantı $siteName için kayıt başvurusu oluşturur ve 7 gün içinde geçerliliğini yitirir.',
     );

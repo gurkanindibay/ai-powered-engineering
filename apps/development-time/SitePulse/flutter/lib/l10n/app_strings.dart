@@ -43,6 +43,17 @@ class AppStrings {
       'Kayıt gönderilemedi. Bilgilerinizi kontrol edip tekrar deneyin.';
   static const reminderAlreadySentToday =
       'Bugün zaten hatırlatma gönderildi; yeni mesaj gönderilmedi.';
+  static const registrationRejected = 'Başvuru reddedildi.';
+  static const submittedJustNow = 'Az önce';
+  static String submittedMinutesAgo(int minutes) => '$minutes dk önce';
+  static String submittedHoursAgo(int hours) => '$hours saat önce';
+  static String submittedDaysAgo(int days) => '$days gün önce';
+  static String inviteShareText(String siteName, String expiry, String url) {
+    final site = siteName.isEmpty ? '' : '$siteName için ';
+    final validity = expiry.isEmpty ? '' : ' ($expiry)';
+    return '${site}SitePulse davet bağlantınız$validity: $url';
+  }
+
   static const registrationOwner = 'Kat Maliki (Ev Sahibi)';
   static const registrationResident = 'Ev Sakini / Kiracı';
   static const registrationPasswordSharingNotice =

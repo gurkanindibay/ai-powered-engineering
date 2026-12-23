@@ -16,3 +16,9 @@ Feature: Site manager real-time approval queue
     Then the duplicate card warns that another pending application exists for that email and flat
     And the missing-flat card warns that the flat does not exist at the site
     And the occupied-flat card warns that a resident is already registered and names them
+
+  @SC-04-04-06 @layer:flutter @linked @edge @role_manager
+  Scenario: Queue cards show the submission age
+    Given an application submitted 3 hours ago
+    When the site manager views the approval queue
+    Then its card reads "3 saat önce" instead of a raw timestamp
