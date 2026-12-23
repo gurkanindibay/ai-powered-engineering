@@ -355,6 +355,9 @@ void main() {
       tester,
       (context) => showCompanies(context, repo, const [], view: view),
     );
+    expect(find.text('Toplam açık alacak'), findsOneWidget);
+    expect(find.text('Bağımsız bölüm'), findsOneWidget);
+    expect(find.textContaining('Bu ay tahsilat —'), findsOneWidget);
     await _tap(tester, 'finance_ops_site_9');
     await _tap(tester, 'finance_ops_detach_site');
     expect(repo.saved, isNull);

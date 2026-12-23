@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:sitepulse/ui/components/app_fullscreen_page.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse/ui/navigation/sub_view.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/finance_operations_repository.dart';
@@ -305,6 +306,7 @@ Future<void> _showCompany(
             () => _deleteCompany(context, repo, company.id),
           ),
         ]),
+        const SizedBox(height: AppSpacing.md),
         _PortfolioSummary(
           summary,
           onSiteTap: (site) =>
@@ -317,6 +319,7 @@ Future<void> _showCompany(
         financeRows([
           for (final invoice in invoices)
             ListTile(
+              contentPadding: EdgeInsets.zero,
               title: Text(
                 '${siteNames[invoice.text('site_id')] ?? invoice.text('site_id')} · ${invoice.text('period')}',
               ),
@@ -366,23 +369,74 @@ class _PortfolioSummary extends StatelessWidget {
   final void Function(FinanceRecord site)? onSiteTap;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text('Toplam açık alacak · ${summary.money('total_receivables')}'),
-      Text('Aylık hizmet bedelleri · ${summary.money('total_monthly_fees')}'),
-      financeRows([
-        for (final site in summary.rows('sites'))
-          ListTile(
-            key: ValueKey('finance_ops_site_${site.text('site_id')}'),
-            onTap: onSiteTap == null ? null : () => onSiteTap!(site),
-            title: Text(site.text('site_name')),
-            subtitle: Text(
-              '${site.text('units')} bağımsız bölüm · ${site.text('overdue_items')} gecikmiş borç · ${site.text('open_cases')} açık takip',
-            ),
-            trailing: Text(site.money('open_receivables')),
-          ),
-      ], 'Portföye bağlı site yok', emptyHint: '"Site bağla" ile şirketin yönettiği siteleri ekleyin.'),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final company = summary.record('company');
+    final sites = summary.rows('sites');
+    final units = sites.fold<int>(0, (sum, s) => sum + (s['units'] as int));
+    final text = Theme.of(context).textTheme;
+    Widget kpi(String label, String value) => Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: SpMetricValue(label: label, value: value, large: true),
+      ),
+    );
+    final details = [
+      if (company.text('tax_id').isNotEmpty)
+        'Vergi no ${company.text('tax_id')}',
+      company.text('tax_office'),
+      company.text('address'),
+    ].where((v) => v.isNotEmpty).join(' · ');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (details.isNotEmpty) Text(details),
+        const SizedBox(height: AppSpacing.sm),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: [
+            kpi('Toplam açık alacak', summary.money('total_receivables')),
+            kpi('Aylık hizmet bedelleri', summary.money('total_monthly_fees')),
+            kpi('Site sayısı', '${sites.length}'),
+            kpi('Bağımsız bölüm', '$units'),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.md),
+        financeRows(
+          [
+            for (final site in sites)
+              ListTile(
+                key: ValueKey('finance_ops_site_${site.text('site_id')}'),
+                contentPadding: EdgeInsets.zero,
+                onTap: onSiteTap == null ? null : () => onSiteTap!(site),
+                title: Text(site.text('site_name')),
+                subtitle: Text(
+                  [
+                    '${site.text('units')} bağımsız bölüm',
+                    '${site.text('overdue_items')} gecikmiş borç',
+                    '${site.text('open_cases')} açık takip',
+                    'Bu ay tahsilat ${_rate(site)}',
+                    '${site['pending_expense_approvals'] ?? 0} onay bekleyen gider',
+                    'Hizmet bedeli ${site.money('monthly_fee')}',
+                  ].join(' · '),
+                ),
+                trailing: Text(
+                  site.money('open_receivables'),
+                  style: text.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                ),
+              ),
+          ],
+          'Portföye bağlı site yok',
+          emptyHint: '"Site bağla" ile şirketin yönettiği siteleri ekleyin.',
+        ),
+        const SizedBox(height: AppSpacing.md),
+      ],
+    );
+  }
+
+  /// The server sends the rate as a percentage, or null with nothing due.
+  String _rate(FinanceRecord site) => site['collection_rate_this_month'] == null
+      ? '—'
+      : '%${site.text('collection_rate_this_month').replaceAll('.', ',')}';
 }
