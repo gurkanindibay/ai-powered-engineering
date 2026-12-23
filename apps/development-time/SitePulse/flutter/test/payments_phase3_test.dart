@@ -774,6 +774,32 @@ void main() {
     expect(tester.widget<OutlinedButton>(find.byKey(const Key('btn_collections_legal_22_tenant'))).onPressed, isNotNull);
   });
 
+  testWidgets('staff statement offers no resident self-service actions', (
+    tester,
+  ) async {
+    ApiClient.transport = MockClient(
+      (request) async => _json({
+        'unit_id': '14',
+        'unit_label': 'A Blok D:14',
+        'as_of': '2026-11-19',
+        'debtors': <dynamic>[],
+        'receipts': <dynamic>[],
+      }),
+    );
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: ResidentStatementPage(
+          unitId: '14',
+          subtitle: 'A Blok D:14',
+          staffView: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Yönetim görünümü'), findsOneWidget);
+    expect(find.text('Ödeme ve talepler'), findsNothing);
+  });
+
   testWidgets('selecting open items enables a designated card payment', (tester) async {
     // covers: SC-11-05-03
     final statement = ResidentStatement.fromJson({

@@ -1,3 +1,4 @@
+import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -21,11 +22,16 @@ class ResidentStatementPage extends StatefulWidget {
   final String subtitle;
   final PaymentsPhase2Repository? repository;
 
+  /// Site staff read the statement; paying, disputing and virman requests are
+  /// the resident's own actions and are not offered to them.
+  final bool staffView;
+
   const ResidentStatementPage({
     super.key,
     required this.unitId,
     required this.subtitle,
     this.repository,
+    this.staffView = false,
   });
 
   @override
@@ -132,12 +138,25 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                 card,
                 const SizedBox(height: 14),
               ],
-              StatementSelfService(
-                unitId: widget.unitId,
-                statement: st,
-                onChanged: () =>
-                    setState(() => _future = _repo.statement(widget.unitId)),
-              ),
+              if (widget.staffView)
+                testId(
+                  'statement_staff_note',
+                  const SpGuidanceCard(
+                    icon: Icons.visibility_outlined,
+                    title: 'Yönetim görünümü',
+                    message:
+                        'Ödeme, itiraz ve virman talebini sakin kendi '
+                        'hesabından yapar. Elden alınan ödemeyi Aidat '
+                        'Yönetimi ekranındaki "Tahsilat Gir" ile kaydedin.',
+                  ),
+                )
+              else
+                StatementSelfService(
+                  unitId: widget.unitId,
+                  statement: st,
+                  onChanged: () =>
+                      setState(() => _future = _repo.statement(widget.unitId)),
+                ),
               const SizedBox(height: 14),
               Text(
                 'Makbuzlar',

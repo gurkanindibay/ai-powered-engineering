@@ -113,6 +113,11 @@ extension _UnitWorkspace on _OwnersResidentsModulePageState {
           builder: (_) => ResidentStatementPage(
             unitId: unit.unitId,
             subtitle: unitLabel(unit.block, unit.unitNo),
+            staffView: const {
+              UserRole.siteManager,
+              UserRole.accountant,
+              UserRole.auditor,
+            }.contains(widget.controller.userSession.role),
           ),
         ),
         delete: _openDeleteUnit,

@@ -217,10 +217,10 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
                   ? null
                   : testId(
                       'dispute_${i.dueId}',
-                      IconButton(
+                      TextButton.icon(
                         key: Key('dispute_${i.dueId}'),
-                        tooltip: 'İtiraz et',
                         icon: const Icon(Icons.report_problem_outlined),
+                        label: const Text('İtiraz et'),
                         onPressed: () => _dispute(i),
                       ),
                     ),
