@@ -485,4 +485,20 @@ void main() {
     );
     expect(find.textContaining('Tahakkuk'), findsWidgets);
   });
+
+  testWidgets('analytics shows the bank statement channel and explains the shares', (
+    tester,
+  ) async {
+    await _hub(tester, FinanceSection.analytics, (request) async => _json({
+      'months': <Object>[],
+      'at_risk_units': <Object>[],
+      'digital_share_percent': '0.0',
+      'zero_touch_share_percent': '0.0',
+      'channels': [
+        {'channel': 'BANK_STATEMENT', 'amount': '20000.00', 'share_percent': '100.0'},
+      ],
+    }));
+    expect(find.textContaining('Banka Ekstresi · ₺20.000,00 (%100.0)'), findsOneWidget);
+    expect(find.textContaining('onayla eşleştirildiği'), findsOneWidget);
+  });
 }

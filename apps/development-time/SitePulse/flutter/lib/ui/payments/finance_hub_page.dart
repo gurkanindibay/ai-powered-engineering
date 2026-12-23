@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart' show ResidentStatement;
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
@@ -536,6 +537,20 @@ class _FinanceHubViewState extends State<FinanceHubView> {
           SpMetricValue(label: 'Dijital ödeme payı', value: pct(a.digitalShare)),
           SpMetricValue(label: 'Elle eşleştirmesiz', value: pct(a.zeroTouchShare)),
         ]),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          'Dijital ödeme payı: sanal IBAN, kart ve online ödemeler. Elle eşleştirmesiz: kimsenin elle eşleştirmesi gerekmeden borca işlenen tahsilatın payı. Banka ekstresi satırları onayla eşleştirildiği için ikisine de dahil değildir.',
+          style: TextStyle(color: AppColors.textSecondary(context), fontSize: SpFontSize.caption),
+        ),
+        if (a.channels.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.lg),
+          _heading(context, 'Ödeme kanalları'),
+          for (final c in a.channels)
+            testId('channel_${c.channel}', Text(
+              '${PaymentChannel.fromCode(c.channel).label} · ${formatTry(c.amount)} (${pct(c.share)})',
+              style: TextStyle(color: AppColors.textPrimary(context), fontSize: SpFontSize.body),
+            )),
+        ],
         const SizedBox(height: AppSpacing.lg),
         _heading(context, 'Aylık tahsilat'),
         for (final m in a.months)

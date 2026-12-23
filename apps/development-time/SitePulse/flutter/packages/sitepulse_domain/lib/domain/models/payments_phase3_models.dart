@@ -398,19 +398,31 @@ class AtRiskUnitItem {
       AtRiskUnitItem(_s(j, 'unit_label'), _i(j, 'score'), _s(j, 'tier'), readDecimal(j, 'overdue_amount'), unitId: _s(j, 'unit_id'));
 }
 
+/// Amount collected through one channel and its share of all collections.
+class ChannelShareItem {
+  final String channel;
+  final Decimal amount;
+  final Decimal? share;
+  const ChannelShareItem(this.channel, this.amount, this.share);
+  factory ChannelShareItem.fromJson(Map<String, dynamic> j) => ChannelShareItem(
+      _s(j, 'channel'), readDecimal(j, 'amount'), readDecimalOrNull(j, 'share_percent'));
+}
+
 class CollectionAnalyticsData {
   final List<MonthlyKpi> months;
   final Decimal? digitalShare;
   final Decimal? zeroTouchShare;
   final Decimal? trailingRate;
   final List<AtRiskUnitItem> atRisk;
-  const CollectionAnalyticsData({required this.months, this.digitalShare, this.zeroTouchShare, this.trailingRate, required this.atRisk});
+  final List<ChannelShareItem> channels;
+  const CollectionAnalyticsData({this.channels = const [], required this.months, this.digitalShare, this.zeroTouchShare, this.trailingRate, required this.atRisk});
   factory CollectionAnalyticsData.fromJson(Map<String, dynamic> j) => CollectionAnalyticsData(
         months: _list(j['months']).map(MonthlyKpi.fromJson).toList(),
         digitalShare: readDecimalOrNull(j, 'digital_share_percent'),
         zeroTouchShare: readDecimalOrNull(j, 'zero_touch_share_percent'),
         trailingRate: readDecimalOrNull(j, 'trailing_collection_rate'),
         atRisk: _list(j['at_risk_units']).map(AtRiskUnitItem.fromJson).toList(),
+        channels: _list(j['channels']).map(ChannelShareItem.fromJson).toList(),
       );
 }
 
