@@ -100,4 +100,5 @@ Feature: Site mode
     Given a manager of a site with no accountant sees the year card
     When the manager picks standard mode on the period page
     Then the dashboard no longer shows the year card
+    And the fiscal year status strip with a link to period management stays
     And the switch is in the audit log
