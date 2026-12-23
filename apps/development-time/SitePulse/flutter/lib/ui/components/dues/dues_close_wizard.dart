@@ -592,6 +592,20 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
           style: Theme.of(context).textTheme.titleSmall
               ?.copyWith(fontWeight: FontWeight.w600),
         ),
+        for (final period in widget.periodsToClose) ...[
+          const SizedBox(height: AppSpacing.xs),
+          testId(
+            'period_close_totals_${period.id}',
+            Text(switch (widget.summaries[period.id]) {
+              null => '${period.periodName} · Dönem özeti şu an yüklenemedi.',
+              final figures =>
+                '${period.periodName} · '
+                    'Tahakkuk ${formatTry(figures.accrued)} · '
+                    'Tahsil edilen ${formatTry(figures.collected)} · '
+                    'Kalan borç ${formatTry(figures.outstanding)}',
+            }),
+          ),
+        ],
         if (accepted.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.sm),
           for (final warning in accepted)
@@ -609,7 +623,9 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
           Text(
             'Ödenmemiş aidatlar sonraki döneme devredilir. Geç ödemeler '
             'kabul edilir ve açık ayda kaydedilir. Kapanış yalnızca bu '
-            'dönemin raporunu sabitler.',
+            'dönemin raporunu sabitler. Kapalı bir ayı yeniden açmak için '
+            'talep ve onay gerekir; aylar sondan başa açılır, yani sonraki '
+            'kapalı aylar da aynı talebe dahil edilir.',
             style: Theme.of(context).textTheme.bodySmall
                 ?.copyWith(color: AppColors.textSecondary(context)),
           ),
