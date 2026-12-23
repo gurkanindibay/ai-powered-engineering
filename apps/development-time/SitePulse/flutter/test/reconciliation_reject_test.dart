@@ -19,6 +19,12 @@ class _RejectRepo implements ReconciliationRepository {
   bool failReject = false;
 
   @override
+  Future<ReconciliationDebtQuote> debtQuote({
+    required String siteId,
+    required DateTime valueDate,
+  }) async => const ReconciliationDebtQuote(items: []);
+
+  @override
   Future<List<ReconciliationQueueItem>> stageQueue({
     required String siteId,
     required List<ReconciliationQueueItem> items,
