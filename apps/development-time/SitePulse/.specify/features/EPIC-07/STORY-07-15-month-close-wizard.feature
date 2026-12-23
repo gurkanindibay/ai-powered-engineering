@@ -49,6 +49,7 @@ Feature: Month close wizard
     Given the manager has just closed a month
     When the result step is shown
     Then the manager can download that month's closing pack
+    And the wizard's download retrieves the latest PDF without requiring a version
 
   @SC-07-15-09 @layer:flutter @linked @edge @role_manager
   Scenario: A deferred earlier-month check is excluded from the passed count
