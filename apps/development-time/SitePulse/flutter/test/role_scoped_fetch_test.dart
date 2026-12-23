@@ -30,7 +30,7 @@ Map<String, dynamic> _auth(String role) => {
         'unit_id': role == 'HOME_OWNER' || role == 'HOME_RESIDENT' ? '14' : '',
         'auth_provider': 'LOCAL',
         'must_change_password': false,
-        'permissions': const <String>[],
+        'permissions': role == 'HOME_OWNER' ? const ['UNIT_MANAGE_HOUSEHOLD'] : const <String>[],
       },
     };
 

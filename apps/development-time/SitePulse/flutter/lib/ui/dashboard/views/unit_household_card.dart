@@ -25,9 +25,7 @@ class UnitHouseholdCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final residents = controller.unitResidents;
     final session = controller.userSession;
-    final canManage =
-        session.hasPermission('UNIT_MANAGE_HOUSEHOLD') ||
-        session.hasPermission('PERSON_MANAGE');
+    final canManage = controller.canManageHousehold;
     final canInvite = session.hasPermission('UNIT_INVITE_CO_RESIDENT');
 
     return Container(

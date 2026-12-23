@@ -20,7 +20,11 @@ const _member = UnitResidentMember(
   isOwner: false,
 );
 
-Future<void> _pumpCard(WidgetTester tester, UserRole role) async {
+Future<DashboardController> _pumpCard(
+  WidgetTester tester,
+  UserRole role, {
+  List<PermissionScope>? permissions,
+}) async {
   final controller = DashboardController(
     startAuthenticated: false,
     isTestMode: true,
@@ -29,6 +33,11 @@ Future<void> _pumpCard(WidgetTester tester, UserRole role) async {
   controller.loginAs(role: role);
   if (role == UserRole.siteManager) {
     controller.setSiteAdminPath(SiteAdminActivePath.myFlatOwner);
+  }
+  if (permissions != null) {
+    controller.authSessionStore.userSession = controller.userSession.copyWith(
+      permissions: permissions,
+    );
   }
   controller.residentsController.unitResidents = [_member];
   controller.residentsController.managerResidents = [_member];
@@ -41,6 +50,7 @@ Future<void> _pumpCard(WidgetTester tester, UserRole role) async {
       ),
     ),
   );
+  return controller;
 }
 
 final _add = find.byKey(const Key('btn_manual_add_resident'));
@@ -81,4 +91,18 @@ void main() {
       expect(_note, findsNothing);
     },
   );
+
+  testWidgets('the card and the fetch follow the permissions, not the role', (
+    tester,
+  ) async {
+    final controller = await _pumpCard(
+      tester,
+      UserRole.homeOwner,
+      permissions: PermissionScope.granted(const ['UNIT_READ']),
+    );
+    expect(controller.canManageHousehold, isFalse);
+    expect(_note, findsOneWidget);
+    expect(_add, findsNothing);
+    expect(_remove, findsNothing);
+  });
 }
