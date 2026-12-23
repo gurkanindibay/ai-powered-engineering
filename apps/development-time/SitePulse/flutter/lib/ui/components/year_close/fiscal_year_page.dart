@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
@@ -455,8 +456,23 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
       );
     }
     final year = _years.where((item) => item.year == _selected).firstOrNull;
+    final signOffLocked =
+        widget.role == UserRole.auditor &&
+        (year == null || year.state == 'OPEN' || year.isClosing);
+    const lockedSignOff = SpGuidanceCard(
+      key: Key('audit_sign_off_locked'),
+      icon: Icons.lock_clock_outlined,
+      title: 'Denetim raporu imzası henüz açılmadı',
+      message:
+          'Mali yıl sona erip yıl sonu kapanışı tamamlandığında raporu burada '
+          'inceleyip imzalayabilirsiniz. İmzalayan, rol, tarih ve durum '
+          'raporda görünür. Kapalı ayları şimdiden finans ana sayfasından '
+          'inceleyebilirsiniz.',
+    );
     if (year == null) {
-      return const Text('İlk mali yıl sona erdiğinde burada görünecek.');
+      return signOffLocked
+          ? testId('audit_sign_off_locked', lockedSignOff)
+          : const Text('İlk mali yıl sona erdiğinde burada görünecek.');
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -481,6 +497,10 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
             tone: year.isClosing ? SpTone.warning : SpTone.info,
           ),
         ),
+        if (signOffLocked) ...[
+          const SizedBox(height: 8),
+          testId('audit_sign_off_locked', lockedSignOff),
+        ],
         const SizedBox(height: 8),
         Text('${year.closedMonthCount}/${year.months.length} ay kapalı'),
         const SizedBox(height: 12),

@@ -60,3 +60,9 @@ Feature: Audit report signature for the year (Y3)
     Given the manager opens fiscal year settings
     When the manager separately saves the new start month and selects unanimity
     Then the app submits each setting independently and displays the month effective date
+
+  @SC-07-24-10 @layer:flutter @linked
+  Scenario: UX-9 The auditor sees when the audit signature unlocks
+    Given no fiscal year has been closed yet
+    When the auditor opens the fiscal year page
+    Then the page says the signature unlocks after the year-end close

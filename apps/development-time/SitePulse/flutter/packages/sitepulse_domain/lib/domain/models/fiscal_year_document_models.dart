@@ -95,6 +95,9 @@ class FiscalYearAuditReport {
                 (signature['vote'] as String).toLowerCase(),
               ),
               dissentNote: signature['dissent_note'] as String?,
+              signedAt: DateTime.tryParse(
+                signature['signed_at']?.toString() ?? '',
+              ),
             ),
         ],
       );
@@ -104,7 +107,14 @@ class FiscalYearAuditReport {
   final bool noIndependentReview;
   final String? summary;
   final List<({String message, bool blocking, bool resolved})> findings;
-  final List<({String email, FiscalYearAuditVote vote, String? dissentNote})>
+  final List<
+    ({
+      String email,
+      FiscalYearAuditVote vote,
+      String? dissentNote,
+      DateTime? signedAt,
+    })
+  >
   signatures;
 }
 

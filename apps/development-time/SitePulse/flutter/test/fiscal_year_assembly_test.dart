@@ -10,6 +10,7 @@ import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/fiscal_year_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
+import 'package:sitepulse_domain/domain/models/auth_models.dart';
 
 class _FakeYears implements FiscalYearRepository {
   String yearState = 'AUDITED';
@@ -147,7 +148,29 @@ class _FakeSecurity extends Fake implements AuthSecurityRepository {
       password == 'correct';
 }
 
+class _NoYears extends _FakeYears {
+  @override
+  Future<List<FiscalYearOverview>> fiscalYears() async => const [];
+}
+
 void main() {
+  // covers: SC-07-24-10
+  testWidgets('auditor sees when audit sign-off unlocks before year end', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FiscalYearPage(
+          repository: _NoYears(),
+          periods: _FakePeriods(),
+          role: UserRole.auditor,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Denetim raporu imzası henüz açılmadı'), findsOneWidget);
+  });
+
   testWidgets('adopts the next budget with its effective month', (
     tester,
   ) async {
