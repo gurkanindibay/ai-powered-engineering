@@ -14,7 +14,6 @@ import 'professionals/professionals_page.dart';
 import 'professionals/profile_switcher.dart';
 import 'security_center_page.dart';
 
-import 'package:sitepulse_design_system/ui/design_system/brand_marks.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 
 class ProfileRoleSheet extends StatefulWidget {
@@ -30,26 +29,6 @@ class ProfileRoleSheet extends StatefulWidget {
 }
 
 class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
-  late final TextEditingController _emailController;
-  late final TextEditingController _passwordController;
-  bool _showLoginForm = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _emailController = TextEditingController(
-      text: widget.controller.userSession.email,
-    );
-    _passwordController = TextEditingController();
-  }
-
-  @override
-  void dispose() {
-    _emailController.dispose();
-    _passwordController.dispose();
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
     final session = widget.controller.userSession;
@@ -236,135 +215,6 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
               ),
             ),
 
-          const SizedBox(height: 18),
-          Divider(color: AppColors.border(context)),
-          const SizedBox(height: 12),
-
-          // Multi-Auth Section
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            runAlignment: WrapAlignment.spaceBetween,
-            runSpacing: AppSpacing.xs,
-            children: [
-              Text(
-                AppStrings.signInOptions,
-                style: TextStyle(
-                  color: AppColors.textSecondary(context),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              TextButton(
-                onPressed: () {
-                  setState(() {
-                    _showLoginForm = !_showLoginForm;
-                  });
-                },
-                child: Text(
-                  _showLoginForm ? 'Gizle' : 'Şifre ile Giriş Yap',
-                  style: TextStyle(
-                    color: AppColors.primaryText(context),
-                    fontSize: 12,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-
-          // Google SSO Button
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: () {
-                widget.controller.loginWithGoogle();
-                Navigator.pop(context);
-              },
-              icon: const GoogleMark(size: 20),
-              label: Text(
-                'Google Hesabı ile Giriş Yap',
-                style: TextStyle(
-                  color: AppColors.textPrimary(context),
-                  fontSize: 13,
-                ),
-              ),
-              style: OutlinedButton.styleFrom(
-                side: BorderSide(color: AppColors.border(context)),
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-            ),
-          ),
-
-          if (_showLoginForm) ...[
-            const SizedBox(height: 12),
-            TextFormField(
-              textInputAction: TextInputAction.next,
-              controller: _emailController,
-              style: TextStyle(
-                color: AppColors.textPrimary(context),
-                fontSize: 13,
-              ),
-              decoration: InputDecoration(
-                labelText: 'E-posta',
-                labelStyle: TextStyle(color: AppColors.textSecondary(context)),
-                filled: true,
-                fillColor: AppColors.background(context),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            TextFormField(
-              textInputAction: TextInputAction.done,
-              onFieldSubmitted: (_) => _submitPasswordLogin(),
-              controller: _passwordController,
-              obscureText: true,
-              style: TextStyle(
-                color: AppColors.textPrimary(context),
-                fontSize: 13,
-              ),
-              decoration: InputDecoration(
-                labelText: 'Şifre',
-                labelStyle: TextStyle(color: AppColors.textSecondary(context)),
-                filled: true,
-                fillColor: AppColors.background(context),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: _submitPasswordLogin,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primaryFill,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                child: const Text(
-                  'Şifreyle Giriş Yap',
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
-              ),
-            ),
-          ],
 
           const SizedBox(height: AppSpacing.lg),
           _sectionTitle(context, 'Görünüm'),
@@ -428,7 +278,8 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
               ],
             ),
           ),
-          if (kShowDevTools) ...[
+          // The auditor's view is read-only: no developer simulation there.
+          if (kShowDevTools && session.role != UserRole.auditor) ...[
             const SizedBox(height: AppSpacing.lg),
             _sectionTitle(context, 'Geliştirici araçları'),
             const SizedBox(height: AppSpacing.sm),
@@ -543,11 +394,6 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
       ),
     ),
   );
-
-  void _submitPasswordLogin() {
-    widget.controller.loginWithPassword(_emailController.text, _passwordController.text);
-    Navigator.pop(context);
-  }
 
   Future<void> _confirmLogout(BuildContext context) async {
     final navigator = Navigator.of(context);
