@@ -106,5 +106,20 @@ void main() {
         expect(period.canAccrue, isFalse);
       },
     );
+
+    test('a vacant unit without an accrual is not called partial', () {
+      final period = DuesPeriodItem.fromJson({
+        'status': 'ACTIVE',
+        'accrued_units_count': 6,
+        'total_units_count': 7,
+        'vacant_unaccrued_units_count': 1,
+      });
+      expect(
+        period.accrualProgressLabel,
+        'Aktif daireler tahakkuk edildi · 6/6 aktif daire · 1 boş daire tahakkuksuz',
+      );
+      expect(period.accrualActionLabel, 'Boş daireleri tahakkuk et');
+      expect(period.canAccrue, isTrue);
+    });
   });
 }

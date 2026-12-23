@@ -2,6 +2,7 @@
 
 #[path = "billing_period_close_evaluation.rs"]
 mod close_evaluation;
+pub(crate) use close_evaluation::has_occupancy_between;
 mod closing_pack;
 mod history;
 mod ledger_tieout;
@@ -678,7 +679,25 @@ fn collection_for(
         })
         .collect();
     per_unit.sort_by(|a, b| a.unit_label.cmp(&b.unit_label));
+    let accrued_late_fees = if snapshot.is_some() {
+        Decimal::ZERO
+    } else {
+        inner
+            .dues
+            .iter()
+            .filter(|due| {
+                due.status != crate::models::DebtStatus::Cancelled
+                    && BillingPeriod::parse(&due.period).ok() == Some(key)
+                    && inner.units.iter().any(|unit| {
+                        crate::auth::same_id(&unit.id, &due.unit_id)
+                            && crate::auth::same_id(&unit.site_id, site_id)
+                    })
+            })
+            .map(|due| due.delay_penalty)
+            .sum()
+    };
     Ok(DuesPeriodCollection {
+        accrued_late_fees,
         finding,
         per_unit,
         period_id: period.id.clone(),

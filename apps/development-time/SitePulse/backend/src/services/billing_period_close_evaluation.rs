@@ -593,22 +593,7 @@ fn evaluate_month_close_checks(
         .filter(|unit| {
             crate::auth::same_id(&unit.site_id, site_id)
                 && unit.created_on.is_none_or(|created| created <= end)
-                && inner.unit_occupancies.get(&unit.id).is_some_and(|history| {
-                    history.iter().any(|occupancy| {
-                        let active_from =
-                            chrono::NaiveDate::parse_from_str(&occupancy.start_date, "%Y-%m-%d")
-                                .map_or(occupancy.is_active, |date| date <= end);
-                        let active_through =
-                            occupancy
-                                .end_date
-                                .as_deref()
-                                .map_or(occupancy.is_active, |date| {
-                                    chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d")
-                                        .map_or(occupancy.is_active, |date| date >= start)
-                                });
-                        active_from && active_through
-                    })
-                })
+                && has_occupancy_between(inner, &unit.id, start, end)
         })
         .collect::<Vec<_>>();
     let accrued_units = inner
@@ -757,3 +742,26 @@ fn accept_simple_mode_warnings(
 
 /// Turkish on purpose: user-facing text printed in the closing pack.
 const SIMPLE_MODE_REASON: &str = "Basit mod otomatik kapanışı: sistem tarafından kabul edildi.";
+
+/// True when somebody occupies the unit at any time between `start` and `end`.
+pub(crate) fn has_occupancy_between(
+    inner: &crate::state::AppStateInner,
+    unit_id: &str,
+    start: chrono::NaiveDate,
+    end: chrono::NaiveDate,
+) -> bool {
+    let day = |text: &str| chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d");
+    inner.unit_occupancies.get(unit_id).is_some_and(|history| {
+        history.iter().any(|occupancy| {
+            let active_from =
+                day(&occupancy.start_date).map_or(occupancy.is_active, |date| date <= end);
+            let active_through = occupancy
+                .end_date
+                .as_deref()
+                .map_or(occupancy.is_active, |text| {
+                    day(text).map_or(occupancy.is_active, |date| date >= start)
+                });
+            active_from && active_through
+        })
+    })
+}

@@ -118,7 +118,25 @@ pub async fn list_dues_periods(
                 .and_then(|key| skipped_units_by_period.get(key))
                 .copied()
                 .unwrap_or_default();
+            // Units nobody occupies that month and that have no accrual: the
+            // close check does not ask for them.
+            let vacant_unaccrued_units_count = billing_period.map_or(0, |month| {
+                let accrued = accrued_by_period.get(&month);
+                site_units
+                    .iter()
+                    .filter(|id| !accrued.is_some_and(|units| units.contains(*id)))
+                    .filter(|id| {
+                        !crate::services::billing_period_service::has_occupancy_between(
+                            &inner,
+                            id,
+                            month.first_day(),
+                            month.last_day(),
+                        )
+                    })
+                    .count()
+            });
             DuesPeriodListItem {
+                vacant_unaccrued_units_count,
                 period: period.clone(),
                 accrued_units_count,
                 total_units_count: site_units.len(),

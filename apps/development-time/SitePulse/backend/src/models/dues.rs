@@ -119,6 +119,9 @@ pub struct DuesPeriodListItem {
     pub total_units_count: usize,
     #[serde(default)]
     pub skipped_units_count: usize,
+    /// Units without an occupant that month and without an accrual.
+    #[serde(default)]
+    pub vacant_unaccrued_units_count: usize,
     /// CL-3: an accountant is assigned, so the site manager cannot close.
     #[serde(default)]
     pub accountant_closes: bool,
@@ -304,6 +307,9 @@ pub struct DuesPeriodCollection {
     pub units_owing: u32,
     /// Share of the accrued amount collected so far, in percent (0 when nothing accrued).
     pub collected_percent: Decimal,
+    /// Late fees inside `accrued`; zero when `accrued` comes from a closing snapshot.
+    #[serde(default)]
+    pub accrued_late_fees: Decimal,
     /// The latest finding an auditor raised on this period.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finding: Option<PeriodFinding>,

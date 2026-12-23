@@ -15,6 +15,9 @@ class DuesPeriodItem {
   final int totalUnitsCount;
   final int skippedUnitsCount;
 
+  /// Units without an occupant that month and without an accrual.
+  final int vacantUnaccruedUnitsCount;
+
   const DuesPeriodItem({
     required this.id,
     required this.siteId,
@@ -27,6 +30,7 @@ class DuesPeriodItem {
     this.accountantCloses = false,
     this.totalUnitsCount = 0,
     this.skippedUnitsCount = 0,
+    this.vacantUnaccruedUnitsCount = 0,
   });
 
   DuesPeriodStatus get periodStatus => DuesPeriodStatus.fromCode(status);
@@ -52,11 +56,22 @@ class DuesPeriodItem {
     if (periodStatus == DuesPeriodStatus.unknown) return 'Durum bilinmiyor';
     if (isFullyAccrued) return 'Tüm daireler tahakkuk edildi';
     if (hasNoChargeableUnits) return 'Tahakkuk yapılamadı';
+    if (onlyVacantUnaccrued) return 'Boş daireleri tahakkuk et';
     if (isPartiallyAccrued) return 'Eksik tahakkuku tamamla';
     return 'Tahakkuk et';
   }
 
+  /// The only units still without an accrual have no occupant.
+  bool get onlyVacantUnaccrued =>
+      vacantUnaccruedUnitsCount > 0 &&
+      accruedUnitsCount > 0 &&
+      accruedUnitsCount + skippedUnitsCount + vacantUnaccruedUnitsCount >=
+          totalUnitsCount;
+
   String get accrualProgressLabel {
+    if (onlyVacantUnaccrued) {
+      return 'Aktif daireler tahakkuk edildi · $accruedUnitsCount/${totalUnitsCount - skippedUnitsCount - vacantUnaccruedUnitsCount} aktif daire · $vacantUnaccruedUnitsCount boş daire tahakkuksuz${_skippedLabel}';
+    }
     if (hasNoChargeableUnits) {
       return 'Tahakkuk yapılamadı · $skippedUnitsCount daire atlandı';
     }
@@ -91,6 +106,11 @@ class DuesPeriodItem {
           int.tryParse(json['total_units_count']?.toString() ?? '') ?? 0,
       skippedUnitsCount:
           int.tryParse(json['skipped_units_count']?.toString() ?? '') ?? 0,
+      vacantUnaccruedUnitsCount:
+          int.tryParse(
+            json['vacant_unaccrued_units_count']?.toString() ?? '',
+          ) ??
+          0,
       accountantCloses: json['accountant_closes'] == true,
     );
   }
@@ -103,6 +123,7 @@ class DuesPeriodItem {
     'status': status,
     'review_status': reviewStatus,
     'skipped_units_count': skippedUnitsCount,
+    'vacant_unaccrued_units_count': vacantUnaccruedUnitsCount,
     'accountant_closes': accountantCloses,
   };
 }
@@ -212,11 +233,15 @@ class DuesPeriodCollection {
     required this.currentOutstanding,
     required this.unitsOwing,
     required this.collectedPercent,
+    this.accruedLateFees,
     this.finding,
     this.perUnit = const [],
   });
 
   final List<PeriodUnitCollection> perUnit;
+
+  /// Late fees inside [accrued]; null or zero when there is no split to show.
+  final Decimal? accruedLateFees;
 
   final PeriodFinding? finding;
 
@@ -231,6 +256,7 @@ class DuesPeriodCollection {
         currentOutstanding: readDecimal(json, 'current_outstanding'),
         unitsOwing: (json['units_owing'] as num?)?.toInt() ?? 0,
         collectedPercent: readDecimal(json, 'collected_percent'),
+        accruedLateFees: readDecimalOrNull(json, 'accrued_late_fees'),
         finding: json['finding'] == null
             ? null
             : PeriodFinding.fromJson(json['finding'] as Map<String, dynamic>),

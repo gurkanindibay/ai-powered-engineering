@@ -205,6 +205,15 @@ class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
         ),
         if (figures != null) ...[
           const SizedBox(height: AppSpacing.sm),
+          if ((figures.accruedLateFees ?? Decimal.zero) > Decimal.zero)
+            testId(
+              'selected_period_accrual_breakdown',
+              Text(
+                'Ana tahakkuk ${formatTry(figures.accrued - figures.accruedLateFees!)} + '
+                '${formatTry(figures.accruedLateFees!)} gecikme = ${formatTry(figures.accrued)}',
+                style: textTheme.bodySmall,
+              ),
+            ),
           testId(
             'selected_period_figures',
             Wrap(
