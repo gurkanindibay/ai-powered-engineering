@@ -135,6 +135,14 @@ enum TenantPlanType {
   final String label;
   const TenantPlanType(this.code, this.label);
 
+  /// Display label for a stored plan code; unknown codes are shown as stored.
+  static String labelFor(String code) {
+    for (final plan in values) {
+      if (plan.code == code.toUpperCase()) return plan.label;
+    }
+    return code;
+  }
+
   static TenantPlanType fromCode(String? code) {
     final upper = code?.toUpperCase();
     if (upper == 'PREMIUM') return TenantPlanType.premium;

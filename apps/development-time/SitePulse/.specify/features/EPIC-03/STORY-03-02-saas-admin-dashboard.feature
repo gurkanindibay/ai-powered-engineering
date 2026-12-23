@@ -26,6 +26,7 @@ Feature: SaaS super admin management dashboard
   Scenario: The site edit form starts with the site's saved plan
     Given a SaaS administrator manages a site on the STANDARD plan
     When the administrator opens the site's edit form
-    Then the plan field shows STANDARD
-    When the administrator selects PREMIUM and saves
+    Then the plan field shows the Standart plan
+    When the administrator selects Premium and saves
     Then the site's plan is PREMIUM
+    And the address field does not repeat the city

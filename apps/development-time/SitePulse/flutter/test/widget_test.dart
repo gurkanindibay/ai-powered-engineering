@@ -546,14 +546,19 @@ void main() {
     final siteStatus = find.byWidgetPredicate((widget) => widget is DropdownButtonFormField<String> && widget.decoration.labelText == 'Durum');
     await tester.tap(siteStatus);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('SUSPENDED (Askıda)').last);
+    await tester.tap(find.text('Askıda').last);
     await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<TextFormField>(find.byKey(const Key('edit_site_address_field'))).controller!.text,
+      isNot(endsWith(', ${targetSite.city}')),
+    );
 
     final sitePlan = find.byWidgetPredicate((widget) => widget is DropdownButtonFormField<String> && widget.decoration.labelText == 'Paket / Plan');
     expect(tester.state<FormFieldState<String>>(sitePlan).value, 'STANDARD');
     await tester.tap(sitePlan);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('PREMIUM').last);
+    await tester.tap(find.text('Premium').last);
     await tester.pumpAndSettle();
 
     final saveBtn = find.byKey(const Key('btn_save_site_edit'));

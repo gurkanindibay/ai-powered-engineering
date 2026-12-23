@@ -21,7 +21,14 @@ void showEditSiteDialog(
 ) {
   final nameCtrl = TextEditingController(text: site.name);
   final cityCtrl = TextEditingController(text: site.city);
-  final addressCtrl = TextEditingController(text: site.address);
+  // The stored address ends with the city; show it only in its own field.
+  final citySuffix = ', ${site.city}';
+  final addressHasCity = site.address.endsWith(citySuffix);
+  final addressCtrl = TextEditingController(
+    text: addressHasCity
+        ? site.address.substring(0, site.address.length - citySuffix.length)
+        : site.address,
+  );
   final adminNameCtrl = TextEditingController(text: site.adminName);
   final adminEmailCtrl = TextEditingController(text: site.adminEmail);
   final adminPhoneCtrl = TextEditingController(text: site.adminPhone);
@@ -58,12 +65,17 @@ void showEditSiteDialog(
         .where((s) => s.isNotEmpty)
         .toList();
     final blocks = rawBlocks.isNotEmpty ? rawBlocks : site.blocks;
+    final city = cityCtrl.text.trim().isEmpty ? site.city : cityCtrl.text.trim();
+    var address = addressCtrl.text.trim();
+    if ((addressHasCity || city != site.city) && !address.endsWith(', $city')) {
+      address = address.isEmpty ? city : '$address, $city';
+    }
     Navigator.pop(ctx);
     await controller.updateSite(
       siteId: site.id,
       name: siteName,
-      city: cityCtrl.text.trim().isEmpty ? site.city : cityCtrl.text.trim(),
-      address: addressCtrl.text.trim(),
+      city: city,
+      address: address,
       adminName: adminName,
       adminEmail: adminEmailCtrl.text.trim(),
       adminPhone: adminPhoneCtrl.text.trim(),
@@ -173,15 +185,15 @@ void showEditSiteDialog(
                     items: const [
                       DropdownMenuItem(
                         value: 'ACTIVE',
-                        child: Text('ACTIVE (Aktif)'),
+                        child: Text('Aktif'),
                       ),
                       DropdownMenuItem(
                         value: 'TRIAL',
-                        child: Text('TRIAL (Deneme)'),
+                        child: Text('Deneme'),
                       ),
                       DropdownMenuItem(
                         value: 'SUSPENDED',
-                        child: Text('SUSPENDED (Askıda)'),
+                        child: Text('Askıda'),
                       ),
                     ],
                     onChanged: (val) {
@@ -212,7 +224,7 @@ void showEditSiteDialog(
                     initialValue: selectedPlanType,
                     items: [
                       for (final code in planCodes)
-                        DropdownMenuItem(value: code, child: Text(code)),
+                        DropdownMenuItem(value: code, child: Text(TenantPlanType.labelFor(code))),
                     ],
                     onChanged: (val) {
                       if (val != null)

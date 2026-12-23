@@ -313,7 +313,7 @@ class SaasAdminView extends StatelessWidget {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  site.planType,
+                  TenantPlanType.labelFor(site.planType),
                   style: TextStyle(
                     color: AppColors.successText(context),
                     fontSize: 12,
