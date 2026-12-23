@@ -58,10 +58,10 @@ impl HomeResidentInvitationService {
             .map(char::from)
             .collect();
         let token = format!("SP-HANE-{}", token_part);
-        let invite_url = format!(
-            "https://sitepulse.app/join/{}/units/{}?token={}",
-            site_slug, unit_id, token
-        );
+        let invite_url = self
+            .state
+            .settings
+            .app_link_with_token(&format!("join/{site_slug}/units/{unit_id}"), &token);
         let expires_at = Utc::now() + chrono::Days::new(7);
 
         // F5: invitations carry a code; free text from older clients becomes OTHER.

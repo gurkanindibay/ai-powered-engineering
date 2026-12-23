@@ -77,7 +77,10 @@ impl RegistrationApprovalService {
             .map(char::from)
             .collect();
         let token = format!("SP-INV-{}", token_part);
-        let join_url = format!("https://sitepulse.app/join/{}?token={}", slug, token);
+        let join_url = self
+            .state
+            .settings
+            .app_link_with_token(&format!("join/{slug}"), &token);
         let expires_at = crate::e2e_clock::now_utc() + chrono::Days::new(7);
         let digest = crate::auth::token_digest(&token);
 
