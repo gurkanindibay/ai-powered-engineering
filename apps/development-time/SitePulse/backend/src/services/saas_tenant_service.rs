@@ -22,6 +22,14 @@ pub enum SaasTenantError {
     Unavailable(String),
 }
 
+/// The manager phone is optional, but a supplied one must be a Turkish mobile number.
+fn check_manager_phone(phone: &str) -> Result<(), SaasTenantError> {
+    if phone.trim().is_empty() {
+        return Ok(());
+    }
+    crate::domain::validate_tr_phone(phone).map_err(SaasTenantError::Invalid)
+}
+
 pub struct SaasTenantService {
     state: AppState,
 }
@@ -50,6 +58,8 @@ impl SaasTenantService {
                 "Site manager full name cannot be empty".to_string(),
             ));
         }
+
+        check_manager_phone(&request.site_admin_phone)?;
 
         let email_norm =
             crate::domain::email::NormalizedEmail::normalize(&request.site_admin_email);
@@ -450,6 +460,9 @@ impl SaasTenantService {
                 Some(if clean.is_empty() { None } else { Some(clean) })
             }
         };
+        if let Some(ref phone) = req.site_admin_phone {
+            check_manager_phone(phone)?;
+        }
         let mut inner = self.state.inner.write().await;
         let site_idx = inner
             .sites

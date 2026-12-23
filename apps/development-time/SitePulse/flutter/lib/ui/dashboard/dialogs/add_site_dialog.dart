@@ -6,6 +6,7 @@ import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 import '../../components/app_fullscreen_page.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'package:sitepulse_domain/domain/validation/person_validators.dart';
 import '../dashboard_controller.dart';
 
 void showAddSiteDialog(BuildContext context, DashboardController controller) {
@@ -41,6 +42,12 @@ void showAddSiteDialog(BuildContext context, DashboardController controller) {
       setDialogState(() {
         localError = 'Lütfen geçerli bir yönetici e-posta adresi giriniz.';
       });
+      return;
+    }
+
+    final phoneError = validateTrMobile(adminPhoneCtrl.text, required: false);
+    if (phoneError != null) {
+      setDialogState(() => localError = phoneError);
       return;
     }
 
@@ -376,6 +383,8 @@ void showAddSiteDialog(BuildContext context, DashboardController controller) {
                 onFieldSubmitted: (_) => submitNewSite(ctx, setDialogState),
                 controller: adminPhoneCtrl,
                 keyboardType: TextInputType.phone,
+                validator: (v) => validateTrMobile(v, required: false),
+                autovalidateMode: AutovalidateMode.onUserInteraction,
                 style: TextStyle(
                   color: AppColors.textPrimary(context),
                   fontSize: 13,

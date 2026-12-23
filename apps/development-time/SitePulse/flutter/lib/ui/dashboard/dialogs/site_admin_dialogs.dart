@@ -10,6 +10,7 @@ import '../../components/app_fullscreen_page.dart';
 import '../../components/step_up_prompt.dart';
 import '../../design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'package:sitepulse_domain/domain/validation/person_validators.dart';
 import '../dashboard_controller.dart';
 
 void showEditSiteDialog(
@@ -43,6 +44,11 @@ void showEditSiteDialog(
         context,
         'Lütfen Site Adı ve Yönetici Ad Soyad alanlarını doldurunuz.',
       );
+      return;
+    }
+    final phoneError = validateTrMobile(adminPhoneCtrl.text, required: false);
+    if (phoneError != null) {
+      SpToast.error(context, phoneError);
       return;
     }
     final rawBlocks = blocksCtrl.text
@@ -376,6 +382,8 @@ void showEditSiteDialog(
                 key: const Key('edit_site_admin_phone_field'),
                 controller: adminPhoneCtrl,
                 keyboardType: TextInputType.phone,
+                validator: (v) => validateTrMobile(v, required: false),
+                autovalidateMode: AutovalidateMode.onUserInteraction,
                 style: TextStyle(
                   color: AppColors.textPrimary(context),
                   fontSize: 13,

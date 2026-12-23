@@ -192,6 +192,37 @@ async fn when_updating_site_then_site_details_and_admin_info_are_updated() {
     assert_eq!(updated.blocks, vec!["A Blok", "B Blok", "C Blok"]);
 }
 
+#[tokio::test]
+async fn saas_manager_phone_is_validated_on_create_and_update() {
+    let service = SaasTenantService::new(AppState::new());
+    let mut request = RegisterSiteRequest {
+        site_name: "Çınar Sitesi".to_string(),
+        address: "Kadıköy, İstanbul".to_string(),
+        site_admin_full_name: "Ada Yönetici".to_string(),
+        site_admin_email: "ada.phone@cinar.test".to_string(),
+        site_admin_phone: "abc".to_string(),
+        plan_type: None,
+        blocks: None,
+    };
+    assert!(matches!(
+        service.register_site(request.clone()).await,
+        Err(sitepulse_backend::services::saas_tenant_service::SaasTenantError::Invalid(_))
+    ));
+
+    request.site_admin_phone = "+90 532 111 2233".to_string();
+    let site = service
+        .register_site(request)
+        .await
+        .expect("Registration failed");
+
+    let mut update = site_edit_request(vec!["A Blok".to_string()]);
+    update.site_admin_phone = Some("abc".to_string());
+    assert!(matches!(
+        service.update_site(&site.site_id, update).await,
+        Err(sitepulse_backend::services::saas_tenant_service::SaasTenantError::Invalid(_))
+    ));
+}
+
 fn site_edit_request(blocks: Vec<String>) -> UpdateSiteRequest {
     UpdateSiteRequest {
         site_name: Some("Begonya Sitesi Evleri".to_string()),
