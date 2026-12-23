@@ -386,6 +386,19 @@ void main() {
     expect(find.textContaining('aidat dönemleri tablosundan birlikte isteyin'), findsOneWidget);
   });
 
+  test('only a sent reminder is reported as already sent', () async {
+    // covers: SC-11-15-11
+    Future<String> remind(String status) {
+      ApiClient.transport = MockClient(
+        (_) async => _json({'status': status, 'already_sent': true}),
+      );
+      return ApiPaymentsPhase3Repository().sendCollectionReminder('15', debtorType: 'TENANT');
+    }
+
+    expect(await remind('SENT'), 'ALREADY_SENT');
+    expect(await remind('BLOCKED'), 'BLOCKED');
+  });
+
   testWidgets('a reminder from the aging list updates the debtor card, a repeat says nothing went out', (tester) async {
     // covers: SC-11-15-11, SC-11-15-12
     await tester.binding.setSurfaceSize(const Size(1280, 2400));
