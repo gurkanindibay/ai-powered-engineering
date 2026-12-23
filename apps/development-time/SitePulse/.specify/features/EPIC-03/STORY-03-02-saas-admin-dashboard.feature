@@ -21,3 +21,11 @@ Feature: SaaS super admin management dashboard
     When accessing the SaaS Super Yönetici dashboard
     Then the site, unit and monthly dues totals are zero
     And no hardcoded uptime or platform volume figure is shown
+
+  @SC-03-02-04 @layer:flutter @linked @role_saas
+  Scenario: The site edit form starts with the site's saved plan
+    Given a SaaS administrator manages a site on the STANDARD plan
+    When the administrator opens the site's edit form
+    Then the plan field shows STANDARD
+    When the administrator selects PREMIUM and saves
+    Then the site's plan is PREMIUM
