@@ -7,6 +7,7 @@ import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 import '../../dashboard/dashboard_controller.dart';
+import '../../dashboard/dashboard_session_helpers.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 
@@ -66,10 +67,10 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
         return blockOrder != 0 ? blockOrder : a.unitNo.compareTo(b.unitNo);
       });
     final currentFilter = widget.controller.flatFilter;
-    final totalCount = widget.controller.currentMonthFlats.length;
-    final paidCount = widget.controller.currentMonthSummary.paidUnitsCount;
-    final overdueCount =
-        widget.controller.currentMonthSummary.overdueUnitsCount;
+    final monthFlats = widget.controller.monthFlats;
+    final totalCount = monthFlats.length;
+    final paidCount = filterFlats(monthFlats, 'PAID').length;
+    final overdueCount = filterFlats(monthFlats, 'OVERDUE').length;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -223,7 +224,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
     String selectedMonth,
   ) {
     final hasNoPeriods = widget.controller.availableDuesMonths.isEmpty;
-    final hasNoFlats = widget.controller.flatsList.isEmpty;
+    final hasNoFlats = widget.controller.monthFlats.isEmpty;
     final hasNoSite =
         widget.controller.currentManagedSite == null &&
         widget.controller.managedSitesList.isEmpty &&

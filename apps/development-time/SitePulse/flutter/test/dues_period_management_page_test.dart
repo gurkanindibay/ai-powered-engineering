@@ -182,6 +182,7 @@ void main() {
     expect(find.byKey(const Key('period_action_close_p2')), findsNothing);
   });
 
+  // covers: SC-02-02-09
   testWidgets(
     'selected period figures label late-fee scope including paid late fees',
     (tester) async {
@@ -219,6 +220,8 @@ void main() {
       expect(find.text('₺750,00'), findsOneWidget);
       expect(find.text('Bugün açık (kayıtlı zam dahil)'), findsOneWidget);
       expect(find.text('₺300,00'), findsOneWidget);
+      expect(find.text('% tahsil (kayıtlı zam dahil)'), findsOneWidget);
+      expect(find.text('Genel % tahsil (kayıtlı zam dahil)'), findsOneWidget);
     },
   );
 }

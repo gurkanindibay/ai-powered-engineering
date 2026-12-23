@@ -8,6 +8,15 @@ import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 
 class AppStrings {
+  // Two collection rates can show for one month, so each label names its basis.
+  static String principalCollectedRate(int percent) =>
+      '%$percent Anapara Tahsil Edildi';
+  static String principalTotal(String amount) =>
+      '/ $amount Toplam anapara (kayıtlı zam hariç)';
+  static const String periodCollectedRate = '% tahsil (kayıtlı zam dahil)';
+  static const String allPeriodsCollectedRate =
+      'Genel % tahsil (kayıtlı zam dahil)';
+
   const AppStrings._();
 
   static final RegExp _ownAdvanceMessagePattern = RegExp(
