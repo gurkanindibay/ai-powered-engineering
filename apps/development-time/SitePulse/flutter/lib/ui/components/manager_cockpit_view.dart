@@ -693,27 +693,11 @@ class ManagerCockpitView extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: testId('btn_approve_${req.id}', ElevatedButton.icon(
-                  onPressed: () async {
-                    try {
-                      await controller.approveRegistration(req.id);
-                    } catch (error) {
-                      if (!context.mounted) return;
-                      SpToast.error(
-                        context,
-                        AppStrings.registrationApprovalErrorMessage(error),
-                      );
-                    }
-                  },
-                  icon: const Icon(Icons.check, size: 16),
-                  label: const Text('Onayla & Şifre Üret', style: TextStyle(fontSize: 12)),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.successFill,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                )),
+                child: _ApproveRegistrationButton(
+                  key: ValueKey(req.id),
+                  controller: controller,
+                  requestId: req.id,
+                ),
               ),
               const SizedBox(width: 8),
               testId('btn_reject_${req.id}', OutlinedButton(
@@ -746,6 +730,53 @@ class ManagerCockpitView extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    ));
+  }
+}
+
+class _ApproveRegistrationButton extends StatefulWidget {
+  const _ApproveRegistrationButton({
+    super.key,
+    required this.controller,
+    required this.requestId,
+  });
+
+  final DashboardController controller;
+  final String requestId;
+
+  @override
+  State<_ApproveRegistrationButton> createState() =>
+      _ApproveRegistrationButtonState();
+}
+
+class _ApproveRegistrationButtonState extends State<_ApproveRegistrationButton> {
+  bool _submitting = false;
+
+  Future<void> _approve() async {
+    setState(() => _submitting = true);
+    try {
+      await widget.controller.approveRegistration(widget.requestId);
+    } catch (error) {
+      if (mounted) {
+        SpToast.error(context, AppStrings.registrationApprovalErrorMessage(error));
+      }
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return testId('btn_approve_${widget.requestId}', ElevatedButton.icon(
+      onPressed: _submitting ? null : _approve,
+      icon: const Icon(Icons.check, size: 16),
+      label: const Text('Onayla & Şifre Üret', style: TextStyle(fontSize: 12)),
+      style: ElevatedButton.styleFrom(
+        backgroundColor: AppColors.successFill,
+        foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
     ));
   }

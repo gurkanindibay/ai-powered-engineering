@@ -64,6 +64,7 @@ abstract interface class ResidentsRepository {
   /// entered and is persisted with the rejected request.
   Future<bool> rejectRegistration(String requestId, {String? reason});
 
+  /// Throws when the server refuses approval, leaving the request pending.
   Future<RegistrationApprovalResult> approveRegistration(String requestId);
 
   Future<ResidentInviteLink> unitInviteLink(String unitId);
