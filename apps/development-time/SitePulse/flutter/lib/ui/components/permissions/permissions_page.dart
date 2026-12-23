@@ -23,12 +23,14 @@ class _PermissionsPageState extends State<PermissionsPage> {
   /// Up to this many permissions fit on one screen, so every group starts open.
   static const _maxExpanded = 8;
 
+  static const _iconSize = AppSpacing.xl;
+
   @override
   void initState() {
     super.initState();
     final unknown = [
       for (final p in widget.session.permissions)
-        if (!permissionCatalog.containsKey(p.code)) p.code,
+        if (p.isGranted && !permissionCatalog.containsKey(p.code)) p.code,
     ];
     if (unknown.isNotEmpty) {
       AppLogger.warn(
@@ -76,10 +78,10 @@ class _PermissionsPageState extends State<PermissionsPage> {
                 tilePadding: EdgeInsets.zero,
                 // Lines the rows up with the group title, past its icon.
                 childrenPadding: const EdgeInsets.only(
-                  left: 40,
+                  left: _iconSize + AppSpacing.lg,
                   bottom: AppSpacing.sm,
                 ),
-                leading: Icon(group.icon, color: secondary),
+                leading: Icon(group.icon, size: _iconSize, color: secondary),
                 title: Text(
                   '${group.label} (${items.length})',
                   style: text.titleSmall?.copyWith(

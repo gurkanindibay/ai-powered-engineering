@@ -143,6 +143,22 @@ void main() {
     expect(find.textContaining('NEW_'), findsNothing);
   });
 
+  test('malformed server entries grant nothing and do not throw', () {
+    final scopes = PermissionScope.granted(['UNIT_PAY', null, 7]);
+    expect(scopes.map((p) => p.code), ['UNIT_PAY']);
+  });
+
+  testWidgets('group rows line up with the group title', (tester) async {
+    await _pump(
+      tester,
+      PermissionsPage(session: _session(UserRole.homeResident)),
+    );
+    expect(
+      tester.getTopLeft(find.text('Aidatı çevrimiçi ödeme')).dx,
+      tester.getTopLeft(find.text('Aidat ve ödemeler (2)')).dx,
+    );
+  });
+
   testWidgets('a session without permissions says so', (tester) async {
     await _pump(
       tester,
