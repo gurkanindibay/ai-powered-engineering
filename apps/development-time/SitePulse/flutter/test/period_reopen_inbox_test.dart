@@ -198,4 +198,28 @@ void main() {
 
     expect(repo.withdrawn, ['7']);
   });
+
+  testWidgets('when the auditor opens requests then a pending reopen can be '
+      'approved without resident requests', (tester) async {
+    final repo = _ReopenRepository([_request('7', 'p1')]);
+    await tester.binding.setSurfaceSize(const Size(1200, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: FinanceHubView(repository: repo, readOnly: true),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('finance_tab_requests')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Virman talepleri'), findsNothing);
+    await tester.tap(find.byKey(const Key('reopen_approve_7')));
+    await tester.pumpAndSettle();
+
+    expect(repo.reopenDecisions, [(id: '7', approve: true)]);
+  });
 }

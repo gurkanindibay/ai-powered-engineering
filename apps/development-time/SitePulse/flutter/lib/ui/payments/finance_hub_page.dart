@@ -203,7 +203,9 @@ class _FinanceHubViewState extends State<FinanceHubView> {
   bool get _adjustments => _manage || widget.accountant;
 
   bool _canOpen(FinanceSection section) => switch (section) {
-    FinanceSection.requests || FinanceSection.operations => _manage,
+    // The auditor decides period reopen requests (dual control).
+    FinanceSection.requests => _manage || widget.readOnly,
+    FinanceSection.operations => _manage,
     FinanceSection.kvkk || FinanceSection.corrections => !widget.accountant,
     _ => true,
   };
@@ -267,8 +269,9 @@ class _FinanceHubViewState extends State<FinanceHubView> {
           ),
         FinanceSection.requests => _Loader<(List<VirmanRequestItem>, List<DisputeItem>, List<PeriodReopenRequest>)>(
             load: () async => (
-              await _repo.siteVirmanRequests(),
-              await _repo.siteDisputes(),
+              // Resident requests are the manager's; the auditor only decides reopens.
+              _manage ? await _repo.siteVirmanRequests() : <VirmanRequestItem>[],
+              _manage ? await _repo.siteDisputes() : <DisputeItem>[],
               await _repo.periodReopenRequests(status: 'PENDING'),
             ),
             build: _requests,
@@ -503,11 +506,12 @@ class _FinanceHubViewState extends State<FinanceHubView> {
               if (r.isPending && r.requestedByCaller && _manage)
                 _Action('reopen_withdraw_${r.id}', 'Geri çek', () => _run(() => _repo.withdrawBillingPeriodReopen(r.id), 'Talep geri çekildi.')),
               if (r.isPending && r.callerCanDecide) ...[
-                _Action('reopen_approve_${r.id}', 'Onayla', () => _run(() => _repo.decideBillingPeriodReopen(r.id, true), 'Dönem yeniden açıldı.', stepUpReason: 'Tek yönetici onayı için şifrenizi doğrulayın.')),
+                _Action('reopen_approve_${r.id}', 'Onayla', () => _run(() => _repo.decideBillingPeriodReopen(r.id, true), 'Dönem yeniden açıldı.', stepUpReason: _manage ? 'Tek yönetici onayı için şifrenizi doğrulayın.' : null)),
                 _Action('reopen_reject_${r.id}', 'Reddet', () => _run(() => _repo.decideBillingPeriodReopen(r.id, false), 'Talep reddedildi.')),
               ],
             ],
           ),
+        if (_manage) ...[
         const SizedBox(height: AppSpacing.lg),
         _heading(context, 'Virman talepleri'),
         if (virman.isEmpty) _empty(context, 'Virman talebi yok.'),
@@ -544,6 +548,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
               ],
             ],
           ),
+        ],
       ],
     );
   }
