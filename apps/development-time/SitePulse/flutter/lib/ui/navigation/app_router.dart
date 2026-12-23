@@ -5,6 +5,7 @@ import '../auth/account_link_screen.dart';
 import '../auth/dev_quick_login.dart';
 import '../auth/force_password_change_screen.dart';
 import '../auth/login_screen.dart';
+import '../components/reload_on_return.dart';
 import '../dashboard/dashboard_controller.dart';
 import '../dashboard/dashboard_screen.dart';
 import '../features/registration/views/public_registration_screen.dart';
@@ -237,6 +238,7 @@ class AppRouterDelegate extends RouterDelegate<Uri>
         : AppRoutes.parsePublicRegistration(_publicRegistrationUri!);
     return Navigator(
       key: navigatorKey,
+      observers: [reloadRouteObserver],
       pages: [
         if (signedIn && controller.requiresPasswordChange)
           MaterialPage<void>(

@@ -6,8 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sitepulse/api_client.dart';
+import 'package:sitepulse/ui/components/reload_on_return.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_screen.dart';
+import 'package:sitepulse/ui/navigation/app_router.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
@@ -96,9 +98,23 @@ void main() {
 
   tearDown(() => controller.dispose());
 
+  void resume(WidgetTester tester) {
+    for (final state in const [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+  }
+
   Future<void> openHome(WidgetTester tester) async {
     await tester.pumpWidget(
-      MaterialApp(home: DashboardScreen(controller: controller)),
+      MaterialApp(
+        navigatorObservers: [reloadRouteObserver],
+        home: DashboardScreen(controller: controller),
+      ),
     );
     await tester.pumpAndSettle();
   }
@@ -143,19 +159,63 @@ void main() {
     expect(find.text('Katherine Johnson'), findsOneWidget);
   });
 
+  testWidgets('closing a popup over the home sends no request', (tester) async {
+    await openHome(tester);
+
+    final context = tester.element(find.byType(DashboardScreen));
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (_) => const SizedBox(),
+    );
+    await tester.pumpAndSettle();
+    Navigator.of(context).pop();
+    await tester.pumpAndSettle();
+
+    expect(repository.requestedSites, hasLength(1));
+  });
+
+  testWidgets('resuming under a page waits for that page to close', (
+    tester,
+  ) async {
+    await openHome(tester);
+    final navigator = tester.state<NavigatorState>(
+      find.byType(Navigator).first,
+    );
+    navigator.push(MaterialPageRoute<void>(builder: (_) => const Scaffold()));
+    await tester.pumpAndSettle();
+
+    resume(tester);
+    await tester.pumpAndSettle();
+    expect(repository.requestedSites, hasLength(1));
+
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect(repository.requestedSites, hasLength(2));
+  });
+
+  testWidgets('the app router reports pages closed over the home', (
+    tester,
+  ) async {
+    final router = AppRouterDelegate(controller);
+    addTearDown(router.dispose);
+    await tester.pumpWidget(MaterialApp.router(routerDelegate: router));
+    await tester.pumpAndSettle();
+    final navigator = router.navigatorKey.currentState!;
+
+    navigator.push(MaterialPageRoute<void>(builder: (_) => const Scaffold()));
+    await tester.pumpAndSettle();
+    navigator.pop();
+    await tester.pumpAndSettle();
+
+    expect(repository.requestedSites, hasLength(2));
+  });
+
   // covers: SC-04-04-05
   testWidgets('returning to the app reloads the queue', (tester) async {
     await openHome(tester);
     repository.queue = [_application];
 
-    for (final state in const [
-      AppLifecycleState.inactive,
-      AppLifecycleState.hidden,
-      AppLifecycleState.inactive,
-      AppLifecycleState.resumed,
-    ]) {
-      tester.binding.handleAppLifecycleStateChanged(state);
-    }
+    resume(tester);
     await tester.pumpAndSettle();
 
     expect(repository.requestedSites, hasLength(2));
