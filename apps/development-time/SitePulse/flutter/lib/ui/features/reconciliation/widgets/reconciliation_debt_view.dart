@@ -107,7 +107,7 @@ class FlatDebtLines extends StatelessWidget {
         children: [
           for (final debtor in debt.debtors) ...[
             Text(
-              '${several ? '${debtor.debtorType == 'TENANT' ? 'Kiracı' : 'Kat Maliki'} · ' : ''}'
+              '${several ? '${DebtorType.fromCode(debtor.debtorType).label} · ' : ''}'
               'Mevcut Borç: ${formatTry(debtor.total)}',
               style: warning,
             ),

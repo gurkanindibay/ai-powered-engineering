@@ -1428,6 +1428,28 @@ pub async fn fetch_site_payments_from_db(
     }))
 }
 
+/// Open liabilities of every unit of a site, oldest first. Read without locks.
+pub async fn load_site_open_dues(
+    pool: &deadpool_postgres::Pool,
+    site_id: &str,
+) -> DbResult<Vec<DuesLiability>> {
+    let site_num = crate::db::require_id("site", site_id)?;
+    let mut client = pool.get().await?;
+    let tx = client.transaction().await?;
+    crate::db::tx_bind_tenant(&tx, site_num).await?;
+    let rows = tx
+        .query(
+            &format!(
+                "SELECT {DUE_COLUMNS}, unit_id FROM dues_liabilities \
+                 WHERE unit_id IN (SELECT id FROM units WHERE site_id = $1) \
+                 AND status NOT IN ('PAID', 'CANCELLED') ORDER BY due_date, id"
+            ),
+            &[&site_num],
+        )
+        .await?;
+    Ok(rows.iter().map(|r| due_from_row(r, r.get(14))).collect())
+}
+
 /// Principal payment histories of several liabilities of one site. A liability
 /// with no paid principal gets an empty history without a query.
 pub async fn load_principal_histories(

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse/ui/components/dues/import_summary_review_dialog.dart';
 import 'package:sitepulse/ui/components/manual_unit_assignment_page.dart';
+import 'package:sitepulse/ui/features/reconciliation/widgets/reconciliation_debt_view.dart';
 import 'package:sitepulse/ui/features/reconciliation/view_models/reconciliation_controller.dart';
 
 FlatPaymentStatus _flat() => FlatPaymentStatus(
@@ -149,6 +150,34 @@ void main() {
     expect(find.textContaining('Kısmi ödeme'), findsOneWidget);
     expect(find.textContaining('gecikme tazminatı ₺20,00'), findsOneWidget);
     expect(find.textContaining('₺20,00 eksik kalır'), findsOneWidget);
+  });
+
+  // covers: SC-09-10-05
+  testWidgets('each debtor of a unit is labelled with its role', (tester) async {
+    UnitDebtQuote debt(String type) => UnitDebtQuote(
+      unitId: '3',
+      debtorType: type,
+      principal: Decimal.parse('100.00'),
+      delayFee: Decimal.zero,
+      total: Decimal.parse('100.00'),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MatchedDebtPanel(
+            quote: Future.value(
+              ReconciliationDebtQuote(items: [debt('TENANT'), debt('OWNER')]),
+            ),
+            unitId: '3',
+            paying: Decimal.parse('100.00'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Kiracı · Mevcut Borç'), findsOneWidget);
+    expect(find.textContaining('Kat Maliki · Mevcut Borç'), findsOneWidget);
   });
 }
 

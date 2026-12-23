@@ -5,7 +5,7 @@ use std::future::Future;
 use deadpool_postgres::Pool;
 
 use crate::error::AppError;
-use crate::models::{ReconciliationMatch, RegisteredSenderIbanDto};
+use crate::models::{DuesLiability, ReconciliationMatch, RegisteredSenderIbanDto};
 use crate::state::AppState;
 
 pub trait ReconciliationStore {
@@ -36,6 +36,12 @@ pub trait ReconciliationStore {
         site_id: &'a str,
         site_bank_id: Option<i64>,
     ) -> impl Future<Output = Result<(), AppError>> + Send + 'a;
+
+    /// Collectable liabilities of the site, read from where posting reads them.
+    fn open_dues<'a>(
+        &'a self,
+        site_id: &'a str,
+    ) -> impl Future<Output = Result<Vec<DuesLiability>, AppError>> + Send + 'a;
 
     /// Principal payments of each listed liability, as `(date, amount)`. The flag
     /// says whether any principal has been paid at all.
@@ -144,6 +150,19 @@ impl ReconciliationStore for ReconciliationStoreBackend {
     }
 
     #[allow(clippy::manual_async_fn)]
+    fn open_dues<'a>(
+        &'a self,
+        site_id: &'a str,
+    ) -> impl Future<Output = Result<Vec<DuesLiability>, AppError>> + Send + 'a {
+        async move {
+            match self {
+                Self::Postgres(store) => store.open_dues(site_id).await,
+                Self::Memory(store) => store.open_dues(site_id).await,
+            }
+        }
+    }
+
+    #[allow(clippy::manual_async_fn)]
     fn principal_histories<'a>(
         &'a self,
         site_id: &'a str,
@@ -236,6 +255,18 @@ impl ReconciliationStore for PostgresReconciliationStore {
             )
             .await
             .map_err(|error| AppError::Unavailable(error.to_string()))
+        }
+    }
+
+    #[allow(clippy::manual_async_fn)]
+    fn open_dues<'a>(
+        &'a self,
+        site_id: &'a str,
+    ) -> impl Future<Output = Result<Vec<DuesLiability>, AppError>> + Send + 'a {
+        async move {
+            crate::db::load_site_open_dues(&self.pool, site_id)
+                .await
+                .map_err(|error| AppError::Unavailable(error.to_string()))
         }
     }
 
@@ -354,6 +385,28 @@ impl ReconciliationStore for MemoryReconciliationStore {
         _site_bank_id: Option<i64>,
     ) -> impl Future<Output = Result<(), AppError>> + Send + 'a {
         async move { Ok(()) }
+    }
+
+    #[allow(clippy::manual_async_fn)]
+    fn open_dues<'a>(
+        &'a self,
+        site_id: &'a str,
+    ) -> impl Future<Output = Result<Vec<DuesLiability>, AppError>> + Send + 'a {
+        async move {
+            let inner = self.state.inner.read().await;
+            let units: std::collections::HashSet<&str> = inner
+                .units
+                .iter()
+                .filter(|unit| crate::auth::same_id(&unit.site_id, site_id))
+                .map(|unit| unit.id.as_str())
+                .collect();
+            Ok(inner
+                .dues
+                .iter()
+                .filter(|due| due.status.is_collectable() && units.contains(due.unit_id.as_str()))
+                .cloned()
+                .collect())
+        }
     }
 
     #[allow(clippy::manual_async_fn)]
