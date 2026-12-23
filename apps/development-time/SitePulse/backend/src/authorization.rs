@@ -520,8 +520,9 @@ pub async fn audit_events(
         return Err(SecurityError::Forbidden);
     }
     let pool = state.db_pool().ok_or(SecurityError::Unavailable)?;
-    let client = pool.get().await.map_err(|_| SecurityError::Unavailable)?;
-    let site = if ctx.claims.site_id.is_empty() {
+    let mut conn = pool.get().await.map_err(|_| SecurityError::Unavailable)?;
+    // Only a platform administrator may read without a site (platform events).
+    let site = if ctx.claims.site_id.is_empty() && ctx.claims.is_saas_admin() {
         None
     } else {
         Some(SiteId::parse(&ctx.claims.site_id)?.0)
@@ -568,6 +569,12 @@ pub async fn audit_events(
     for value in &bound {
         params.push(value.as_ref());
     }
+    let client = match site {
+        Some(site_id) => crate::db::tenant_guard::begin_tenant_tx(&mut conn, site_id).await,
+        // tenant-guard: platform — platform events may name any site.
+        None => crate::db::tenant_guard::begin_platform_tx(&mut conn).await,
+    }
+    .map_err(|_| SecurityError::Unavailable)?;
     let rows = client.query(&sql, &params).await.map_err(|error| {
         tracing::error!(%error, "audit event query failed");
         SecurityError::Unavailable
@@ -591,6 +598,10 @@ pub async fn audit_events(
         "include_sensitive": include_sensitive,
     });
     client.execute("INSERT INTO audit_events(request_id,actor_kind,actor_id,site_id,action,resource_type,outcome,changes) VALUES ($1,'USER',$2,$3,$4,'audit_events','SUCCESS',$5)",&[&ctx.request_id,&ctx.claims.sub,&site,&action,&changes]).await.map_err(|_|SecurityError::Unavailable)?;
+    client
+        .commit()
+        .await
+        .map_err(|_| SecurityError::Unavailable)?;
     if !is_export {
         return Ok(Json(serde_json::json!({"events":events})).into_response());
     }

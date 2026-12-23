@@ -912,6 +912,8 @@ pub async fn get_finance_receipt(
     ctx: crate::authorization::AuthzContext,
     Path(id): Path<String>,
 ) -> Result<Json<crate::models::PaymentReceipt>, crate::authorization::SecurityError> {
+    // An empty site would search every tenant's receipts, so it is refused.
+    crate::authorization::SiteId::parse(&ctx.claims.site_id)?;
     crate::services::PaymentTrackingService::new(state)
         .get_receipt(&ctx.claims.site_id, &id)
         .await
