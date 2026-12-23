@@ -50,3 +50,10 @@ Feature: Resident public self-registration submission API
     Given a valid site invitation and an existing flat 14 in "A Blok"
     When an applicant supplies an unknown block or flat number
     Then the application is refused and the invitation usage count stays unchanged
+
+  @SC-04-03-08 @layer:backend @linked @edge
+  Scenario: Repeated pending application for the same email and flat is refused
+    Given a pending registration already exists for an email and flat at the site
+    When the same email applies again for the same flat using a valid site invitation
+    Then the repeated application is refused with HTTP 409 Conflict
+    And the invitation usage count is not consumed
