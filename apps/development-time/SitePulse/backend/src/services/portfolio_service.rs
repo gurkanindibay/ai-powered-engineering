@@ -154,6 +154,29 @@ impl PortfolioService {
             .await
     }
 
+    pub async fn options(&self) -> CompanyOptions {
+        self.store
+            .read(|inner| CompanyOptions {
+                users: inner
+                    .users
+                    .iter()
+                    .filter(|u| u.role == Role::SiteManager)
+                    .map(|u| CompanyMemberCandidate {
+                        id: u.id.clone(),
+                        full_name: u.full_name.clone(),
+                        email: u.email.clone(),
+                    })
+                    .collect(),
+                bound_site_ids: inner
+                    .finance
+                    .company_sites
+                    .iter()
+                    .map(|l| l.site_id.clone())
+                    .collect(),
+            })
+            .await
+    }
+
     async fn company(&self, id: i64) -> FinanceResult<ManagementCompany> {
         self.store
             .read(|inner| inner.finance.companies.iter().find(|c| c.id == id).cloned())

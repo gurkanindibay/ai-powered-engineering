@@ -440,6 +440,7 @@ routes! {
     // SPEC-009 R13: management companies
     get "/api/v1/saas/companies" => handlers::list_companies, Require(TenantManage);
     post "/api/v1/saas/companies" => handlers::create_company, Require(TenantManage);
+    get "/api/v1/saas/company-options" => handlers::company_options, Require(TenantManage);
     post "/api/v1/saas/companies/{id}/sites" => handlers::attach_company_site, Require(TenantManage);
     post "/api/v1/saas/companies/{id}/members" => handlers::add_company_member, Require(TenantManage);
     get "/api/v1/saas/companies/{id}/summary" => handlers::portfolio_summary, Require(TenantManage);

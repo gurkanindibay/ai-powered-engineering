@@ -97,6 +97,19 @@ class _FinanceRepository implements FinanceOperationsRepository {
   ];
 
   @override
+  Future<FinanceRecord> companyOptions() async => {
+    'users': [
+      {'id': 'u-7', 'full_name': 'Ayşe Yılmaz', 'email': 'ayse@example.test'},
+      {'id': 'u-8', 'full_name': 'Mehmet Kaya', 'email': 'mk@example.test'},
+    ],
+    'bound_site_ids': <String>[],
+  };
+
+  @override
+  Future<void> addCompanyMember(int id, FinanceRecord body) async =>
+      saved = {'id': id, ...body};
+
+  @override
   Future<FinanceRecord> companySummary(int id) async => {
     'company': {'id': id, 'name': 'Yönetim şirketi'},
     'sites': <FinanceRecord>[],
@@ -263,7 +276,7 @@ void main() {
     tester,
   ) async {
     final repo = _FinanceRepository();
-    await _open(tester, (context) => showCompanies(context, repo, const {}));
+    await _open(tester, (context) => showCompanies(context, repo, const []));
     await _tap(tester, 'finance_ops_company_44');
     await _tap(tester, 'finance_ops_issue_fees');
     await _enter(tester, 'period', '2026-01');
@@ -275,7 +288,7 @@ void main() {
     tester,
   ) async {
     final repo = _FinanceRepository();
-    await _open(tester, (context) => showCompanies(context, repo, const {}));
+    await _open(tester, (context) => showCompanies(context, repo, const []));
     await _tap(tester, 'finance_ops_create_company');
     expect(find.text('10/11 hane'), findsOneWidget);
     for (final entry in {
@@ -295,5 +308,24 @@ void main() {
       ),
       'Vergi numarasının kontrol hanesi hatalı.',
     );
+  });
+
+  testWidgets('a member is found by search and the field error clears', (
+    tester,
+  ) async {
+    final repo = _FinanceRepository();
+    await _open(tester, (context) => showCompanies(context, repo, const []));
+    await _tap(tester, 'finance_ops_company_44');
+    await _tap(tester, 'finance_ops_add_member');
+    await _tap(tester, 'finance_ops_save');
+    expect(find.text('Bir seçenek seçin.'), findsOneWidget);
+    await _tap(tester, 'finance_ops_user_ref');
+    await tester.enterText(_key('field_sp_selection_search'), 'mehmet');
+    await tester.pumpAndSettle();
+    expect(find.text('Ayşe Yılmaz'), findsNothing);
+    await _tap(tester, 'finance_ops_user_ref_u-8');
+    expect(find.text('Bir seçenek seçin.'), findsNothing);
+    await _tap(tester, 'finance_ops_save');
+    expect(repo.saved, {'id': 44, 'user_ref': 'u-8'});
   });
 }

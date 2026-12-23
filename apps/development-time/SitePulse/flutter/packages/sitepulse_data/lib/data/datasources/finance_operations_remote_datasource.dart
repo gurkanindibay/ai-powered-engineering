@@ -147,6 +147,10 @@ class FinanceOperationsRemoteDatasource implements FinanceOperationsRepository {
   }
 
   @override
+  Future<FinanceRecord> companyOptions() async =>
+      await _get('/api/v1/saas/company-options') as FinanceRecord;
+
+  @override
   Future<FinanceRecord> companySummary(int id) async =>
       await _get('/api/v1/saas/companies/$id/summary') as FinanceRecord;
 

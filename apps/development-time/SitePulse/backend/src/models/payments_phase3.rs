@@ -1694,6 +1694,21 @@ pub struct AddMemberRequest {
     pub user_ref: String,
 }
 
+/// A site manager who can be made a member of a management company.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CompanyMemberCandidate {
+    pub id: String,
+    pub full_name: String,
+    pub email: String,
+}
+
+/// What the company forms need to offer: managers, and sites already bound.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CompanyOptions {
+    pub users: Vec<CompanyMemberCandidate>,
+    pub bound_site_ids: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct IssueFeeInvoicesRequest {
     /// `YYYY-MM`.

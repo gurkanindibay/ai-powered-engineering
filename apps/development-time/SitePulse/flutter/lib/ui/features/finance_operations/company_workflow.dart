@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:sitepulse/ui/components/app_fullscreen_page.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/finance_operations_repository.dart';
 
 import 'finance_workflow.dart';
@@ -7,7 +8,7 @@ import 'finance_workflow.dart';
 Future<void> showCompanies(
   BuildContext context,
   FinanceOperationsRepository repo,
-  Map<String, String> sites,
+  List<TenantSiteItem> sites,
 ) => showFinanceWorkflow(
   context,
   title: 'Yönetim şirketleri',
@@ -48,7 +49,7 @@ Future<void> showCompanies(
               () => _showCompany(context, repo, company, sites),
             ),
           ),
-      ], 'Yönetim şirketi yok'),
+      ], 'Yönetim şirketi yok', emptyHint: '"Şirket ekle" ile ilk yönetim şirketini kaydedin.'),
     ],
   ),
 );
@@ -57,21 +58,28 @@ Future<void> _showCompany(
   BuildContext context,
   FinanceOperationsRepository repo,
   FinanceRecord company,
-  Map<String, String> sites,
+  List<TenantSiteItem> sites,
 ) => showFinanceWorkflow(
   context,
   title: company.text('name'),
   load: () async => (
     await repo.companySummary(company.id),
     await repo.feeInvoices(company.id),
+    await repo.companyOptions(),
   ),
   build: (context, data, reload) {
-    final (summary, invoices) = data;
+    final (summary, invoices, options) = data;
+    final siteNames = {for (final site in sites) site.id: site.name};
+    final bound = {
+      for (final id in options['bound_site_ids'] as List) id.toString(),
+    };
+    final free = [for (final s in sites) if (!bound.contains(s.id)) s];
+    final users = options.rows('users');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         financeActions([
-          if (sites.isNotEmpty)
+          if (free.isNotEmpty)
             financeAction(
               'finance_ops_attach_site',
               'Site bağla',
@@ -80,7 +88,16 @@ Future<void> _showCompany(
                 reload,
                 title: 'Şirkete site bağla',
                 fields: [
-                  FinanceField('site_id', 'Site', options: sites),
+                  FinanceField(
+                    'site_id',
+                    'Site',
+                    options: {for (final s in free) s.id: s.name},
+                    subtitles: {
+                      for (final s in free)
+                        s.id: '${s.city} · ${s.totalUnits} bağımsız bölüm',
+                    },
+                    searchable: true,
+                  ),
                   const FinanceField(
                     'monthly_fee',
                     'Aylık hizmet bedeli',
@@ -103,7 +120,21 @@ Future<void> _showCompany(
               context,
               reload,
               title: 'Şirkete üye ekle',
-              fields: const [FinanceField('user_ref', 'Kullanıcı referansı')],
+              fields: [
+                FinanceField(
+                  'user_ref',
+                  'Site yöneticisi',
+                  options: {
+                    for (final u in users)
+                      u['id'].toString(): u.text('full_name'),
+                  },
+                  subtitles: {
+                    for (final u in users)
+                      u['id'].toString(): u.text('email'),
+                  },
+                  searchable: true,
+                ),
+              ],
               save: (body) => repo.addCompanyMember(company.id, body),
             ),
           ),
@@ -134,14 +165,14 @@ Future<void> _showCompany(
           for (final invoice in invoices)
             ListTile(
               title: Text(
-                '${sites[invoice.text('site_id')] ?? invoice.text('site_id')} · ${invoice.text('period')}',
+                '${siteNames[invoice.text('site_id')] ?? invoice.text('site_id')} · ${invoice.text('period')}',
               ),
               subtitle: Text(
                 '${invoice.text('document_type')} · ${invoice.text('status')}',
               ),
               trailing: Text(invoice.money('total_amount')),
             ),
-        ], 'Hizmet faturası yok'),
+        ], 'Hizmet faturası yok', emptyHint: '"Hizmet faturası düzenle" ile bir dönemi faturalayın.'),
       ],
     );
   },
@@ -195,7 +226,7 @@ class _PortfolioSummary extends StatelessWidget {
             ),
             trailing: Text(site.money('open_receivables')),
           ),
-      ], 'Portföye bağlı site yok'),
+      ], 'Portföye bağlı site yok', emptyHint: '"Site bağla" ile şirketin yönettiği siteleri ekleyin.'),
     ],
   );
 }

@@ -29,11 +29,15 @@ Widget financeAction(String id, String label, VoidCallback onPressed) => testId(
 Widget financeActions(List<Widget> actions) =>
     Wrap(spacing: AppSpacing.sm, runSpacing: AppSpacing.sm, children: actions);
 
-Widget financeRows(List<Widget> rows, String emptyMessage) => rows.isEmpty
+Widget financeRows(
+  List<Widget> rows,
+  String emptyMessage, {
+  String emptyHint = 'Yeni kayıtlar burada görünür.',
+}) => rows.isEmpty
     ? SpGuidanceCard(
         icon: Icons.inbox_outlined,
         title: emptyMessage,
-        message: 'Yeni kayıtlar burada görünür.',
+        message: emptyHint,
       )
     : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows);
 
@@ -116,6 +120,8 @@ class FinanceField {
     this.optional = false,
     this.initial = '',
     this.options = const {},
+    this.subtitles = const {},
+    this.searchable = false,
   });
 
   final String name;
@@ -124,6 +130,10 @@ class FinanceField {
   final bool optional;
   final String initial;
   final Map<String, String> options;
+  final Map<String, String> subtitles;
+
+  /// A choice field with a search box, even when [options] is empty.
+  final bool searchable;
 }
 
 Future<bool> showFinanceForm(
@@ -219,7 +229,11 @@ class _FinanceFormState extends State<_FinanceForm> {
     setState(() => _busy = true);
     try {
       await widget.save(body);
-      if (mounted) Navigator.pop(context, true);
+      if (mounted) {
+        // An error from an earlier attempt must not outlive the success.
+        ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
+        Navigator.pop(context, true);
+      }
     } catch (error) {
       if (!mounted) return;
       SpToast.error(context, AppStrings.userErrorMessage(error));
@@ -234,7 +248,7 @@ class _FinanceFormState extends State<_FinanceForm> {
       labelText: field.label,
       helperText: field.kind == FinanceFieldKind.taxId ? '10/11 hane' : null,
     );
-    if (field.options.isNotEmpty) {
+    if (field.options.isNotEmpty || field.searchable) {
       return FormField<String>(
         initialValue: input.text.isEmpty ? null : input.text,
         validator: (value) =>
@@ -250,10 +264,16 @@ class _FinanceFormState extends State<_FinanceForm> {
                     labelOf: (value) => field.options[value]!,
                     selected: state.value,
                     idOf: (value) => 'finance_ops_${field.name}_$value',
+                    searchable: field.searchable,
+                    subtitleOf: field.subtitles.isEmpty
+                        ? null
+                        : (value) => field.subtitles[value] ?? '',
                   );
                   if (choice == null || !state.mounted) return;
                   input.text = choice;
                   state.didChange(choice);
+                  // Clear the "choose an option" error at once.
+                  if (state.hasError) state.validate();
                 },
           child: InputDecorator(
             decoration: decoration.copyWith(

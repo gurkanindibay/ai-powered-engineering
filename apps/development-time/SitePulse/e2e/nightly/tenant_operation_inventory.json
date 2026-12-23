@@ -310,6 +310,14 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/saas/company-options",
+      "applicability": "outside_scope",
+      "reason": "Platform administration is governed by TenantManage permissions.",
+      "evidence": "backend/src/app.rs: handlers::company_options (Require(TenantManage))",
+      "runtime_tests": []
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/site-mode",
       "applicability": "implicit_tenant_scope",
       "reason": "The operation derives its site scope from the authenticated caller.",

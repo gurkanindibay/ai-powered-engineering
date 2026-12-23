@@ -70,9 +70,7 @@ class SaasAdminView extends StatelessWidget {
         if (!directoryOnly) ...[
         financeActions([
           financeAction('finance_ops_companies', 'Yönetim şirketleri', () =>
-            showCompanies(context, RepositoryRegistry.financeOperations(), {
-              for (final site in sites) site.id: site.name,
-            })),
+            showCompanies(context, RepositoryRegistry.financeOperations(), sites)),
           financeAction('finance_ops_kuveyt_config', 'Kuveyt Türk entegrasyonu', () =>
             showBankConfiguration(context, RepositoryRegistry.financeOperations())),
         ]),

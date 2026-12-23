@@ -1762,6 +1762,10 @@ pub async fn list_companies(State(state): State<AppState>) -> Json<Vec<Managemen
     Json(PortfolioService::new(&state).companies().await)
 }
 
+pub async fn company_options(State(state): State<AppState>) -> Json<CompanyOptions> {
+    Json(PortfolioService::new(&state).options().await)
+}
+
 pub async fn create_company(
     State(state): State<AppState>,
     Json(req): Json<CreateCompanyRequest>,
