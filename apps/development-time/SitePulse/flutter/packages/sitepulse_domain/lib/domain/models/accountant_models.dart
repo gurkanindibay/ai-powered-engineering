@@ -37,10 +37,12 @@ class AccountantBoardRow {
     this.monthAccrued,
     this.monthCollected,
     this.monthOutstanding,
+    Decimal? advanceBalance,
     this.monthsAwaitingClose = 0,
     this.closeDueDate,
     this.closeAvailable = false,
-  }) : outstanding = outstanding ?? Decimal.zero;
+  }) : outstanding = outstanding ?? Decimal.zero,
+       advanceBalance = advanceBalance ?? Decimal.zero;
 
   factory AccountantBoardRow.fromJson(
     Map<String, dynamic> json,
@@ -66,6 +68,7 @@ class AccountantBoardRow {
     monthAccrued: readDecimalOrNull(json, 'month_accrued'),
     monthCollected: readDecimalOrNull(json, 'month_collected'),
     monthOutstanding: readDecimalOrNull(json, 'month_outstanding'),
+    advanceBalance: readDecimal(json, 'advance_balance'),
     monthsAwaitingClose: json['months_awaiting_close'] as int? ?? 0,
     closeDueDate: DateTime.tryParse(json['close_due_date']?.toString() ?? ''),
     closeAvailable: json['close_available'] == true,
@@ -93,6 +96,9 @@ class AccountantBoardRow {
   final Decimal? monthAccrued;
   final Decimal? monthCollected;
   final Decimal? monthOutstanding;
+
+  /// Advance money held across the site's units.
+  final Decimal advanceBalance;
   final int monthsAwaitingClose;
   final DateTime? closeDueDate;
   final bool closeAvailable;

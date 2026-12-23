@@ -219,6 +219,16 @@ class AccountantBoardSites extends StatelessWidget {
             : '${row.unitsInDebt} daire borçlu',
         style: Theme.of(context).textTheme.bodySmall,
       ),
+      if ((row.monthOutstanding ?? Decimal.zero) > Decimal.zero)
+        Text(
+          '${row.periodName} açığı: ${formatTry(row.monthOutstanding!)}',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      if (row.advanceBalance > Decimal.zero)
+        Text(
+          'Avans bakiyesi: ${formatTry(row.advanceBalance)}',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
     ],
   );
 

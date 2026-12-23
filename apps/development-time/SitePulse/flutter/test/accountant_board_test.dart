@@ -42,6 +42,7 @@ class _FakeAccountantRepository implements AccountantRepository {
       'month_accrued': '3000.30',
       'month_collected': '1400.10',
       'month_outstanding': '1600.20',
+      'advance_balance': '1250.00',
       'months_awaiting_close': 1,
       'waiting_for_auditor': false,
     }),
@@ -310,6 +311,14 @@ void main() {
     expect(find.text('Tüm siteler'), findsOneWidget);
     expect(find.text(formatTry(Decimal.parse('1610.20'))), findsOneWidget);
     expect(find.text('2 daire borçlu'), findsOneWidget);
+    expect(
+      find.text('2026-10 açığı: ${formatTry(Decimal.parse('1600.20'))}'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Avans bakiyesi: ${formatTry(Decimal.parse('1250.00'))}'),
+      findsOneWidget,
+    );
     expect(
       find.text(
         '2026-10 tahsilatı: ${formatTry(Decimal.parse('1400.10'))} / '

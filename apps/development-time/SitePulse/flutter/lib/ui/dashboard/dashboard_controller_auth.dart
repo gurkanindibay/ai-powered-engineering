@@ -1150,7 +1150,9 @@ extension DashboardControllerAuth on DashboardController {
       siteName: resolvedSiteName,
       unitName: (role == UserRole.homeOwner || role == UserRole.homeResident)
           ? (_activeUnit.displayLabel.isNotEmpty ? _activeUnit.displayLabel : 'Bağımsız Bölüm')
-          : 'Tüm Kompleks',
+          : (role == UserRole.accountant
+              ? 'Görevli olduğunuz site'
+              : 'Tüm Kompleks'),
       authProvider: provider,
       avatarUrl: avatarUrl,
       permissions: permissions,

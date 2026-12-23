@@ -367,6 +367,7 @@ async fn the_board_shows_the_money_of_assigned_sites_only() {
         .await
         .unwrap();
     assert_eq!(akasya.month_outstanding, Some(summary.outstanding));
+    assert_eq!(akasya.advance_balance, Decimal::ZERO);
     let begonya = row(&board, "72");
     assert_eq!(begonya.outstanding, Decimal::ZERO);
     assert_eq!(begonya.month_accrued, None);

@@ -140,6 +140,12 @@ fn add_figures(inner: &AppStateInner, row: &mut AccountantBoardRow) -> FinanceRe
             owing.insert(due.unit_id.as_str());
         }
     }
+    row.advance_balance = inner
+        .advance_balances
+        .iter()
+        .filter(|(unit_id, _)| units.contains(&id_key(unit_id)))
+        .map(|(_, advance)| advance.total())
+        .sum();
     row.units_in_debt = u32::try_from(owing.len()).unwrap_or(u32::MAX);
     if let Some(period_id) = row.period_id.as_deref() {
         let month = summary_for(inner, &row.site_id, period_id)?;
@@ -240,6 +246,7 @@ fn site_row(
         month_accrued: None,
         month_collected: None,
         month_outstanding: None,
+        advance_balance: Decimal::ZERO,
         months_awaiting_close: u32::try_from(months_awaiting_close).unwrap_or(u32::MAX),
         close_due_date: deadline,
         close_available: false,
