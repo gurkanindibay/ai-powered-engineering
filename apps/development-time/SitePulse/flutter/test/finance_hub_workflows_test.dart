@@ -443,4 +443,46 @@ void main() {
       );
     },
   );
+
+  testWidgets('a risky unit opens only its ledger entries, newest first', (
+    tester,
+  ) async {
+    Map<String, Object> entry(String date, String unit, String text) => {
+      'date': date,
+      'source': 'ACCRUAL',
+      'reference': 'R-$date',
+      'description': text,
+      'unit_id': unit,
+      'unit_label': 'A-$unit',
+      'lines': <Object>[],
+    };
+    await _hub(tester, FinanceSection.analytics, (request) async {
+      if (request.url.path == '/api/v1/accounting/journal') {
+        return _json([
+          entry('2026-09-01', '5', 'Eylül'),
+          entry('2026-11-01', '5', 'Kasım'),
+          entry('2026-11-02', '6', 'Başka daire'),
+        ]);
+      }
+      return _json({
+        'months': <Object>[],
+        'at_risk_units': [
+          {
+            'unit_id': '5',
+            'unit_label': 'A-5',
+            'score': 40,
+            'tier': 'HIGH',
+            'overdue_amount': '100.00',
+          },
+        ],
+      });
+    });
+    await _tap(tester, _id('risk_A-5'));
+    expect(find.text('Başka daire'), findsNothing);
+    expect(
+      tester.getTopLeft(find.text('Kasım')).dy,
+      lessThan(tester.getTopLeft(find.text('Eylül')).dy),
+    );
+    expect(find.textContaining('Tahakkuk'), findsWidgets);
+  });
 }

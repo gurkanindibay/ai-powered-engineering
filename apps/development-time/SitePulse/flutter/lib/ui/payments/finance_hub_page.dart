@@ -554,6 +554,9 @@ class _FinanceHubViewState extends State<FinanceHubView> {
             title: r.unitLabel,
             subtitle: 'Skor ${r.score}',
             amount: r.overdue,
+            onTap: r.unitId.isEmpty
+                ? null
+                : () => openUnitJournal(context, repository: _repo, unitId: r.unitId, unitLabel: r.unitLabel),
             badge: SpStatusBadge(label: r.tier, tone: r.tier == 'HIGH' ? SpTone.danger : r.tier == 'MEDIUM' ? SpTone.warning : SpTone.neutral),
           ),
       ],
@@ -689,12 +692,13 @@ class _Row extends StatelessWidget {
   final Decimal? amount;
   final Widget? badge;
   final List<_Action> actions;
+  final VoidCallback? onTap;
 
-  const _Row({required this.id, required this.title, required this.subtitle, this.amount, this.badge, this.actions = const []});
+  const _Row({this.onTap, required this.id, required this.title, required this.subtitle, this.amount, this.badge, this.actions = const []});
 
   @override
   Widget build(BuildContext context) {
-    return testId(id, Container(
+    final card = Container(
       margin: const EdgeInsets.only(bottom: AppSpacing.sm),
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
@@ -723,6 +727,7 @@ class _Row extends StatelessWidget {
           ],
         ],
       ),
-    ));
+    );
+    return testId(id, onTap == null ? card : InkWell(key: Key(id), onTap: onTap, child: card));
   }
 }

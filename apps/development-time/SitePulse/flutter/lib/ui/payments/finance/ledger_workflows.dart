@@ -152,16 +152,37 @@ class _AnnualReportState<T> extends State<_AnnualReport<T>> {
   );
 }
 
+/// The ledger entries of one unit.
+Future<void> openUnitJournal(
+  BuildContext context, {
+  required PaymentsPhase3Repository repository,
+  required String unitId,
+  required String unitLabel,
+}) => openFinancePage<void>(
+  context,
+  '$unitLabel yevmiye kayıtları',
+  _JournalPage(
+    repository: repository,
+    canManage: false,
+    onChanged: () {},
+    unitId: unitId,
+  ),
+);
+
 class _JournalPage extends StatefulWidget {
   const _JournalPage({
     required this.repository,
     required this.canManage,
     required this.onChanged,
+    this.unitId,
   });
 
   final PaymentsPhase3Repository repository;
   final bool canManage;
   final VoidCallback onChanged;
+
+  /// Only this unit's entries when set.
+  final String? unitId;
 
   @override
   State<_JournalPage> createState() => _JournalPageState();
@@ -253,7 +274,14 @@ class _JournalPageState extends State<_JournalPage> {
         load: () => widget.repository.journalEntries(from: _start, to: _end),
         builder: (_, loaded, __) {
           // ISO dates sort as text; newest first.
-          final rows = [...loaded]..sort((a, b) => b.date.compareTo(a.date));
+          final rows =
+              loaded
+                  .where(
+                    (entry) =>
+                        widget.unitId == null || entry.unitId == widget.unitId,
+                  )
+                  .toList()
+                ..sort((a, b) => b.date.compareTo(a.date));
           final sources = {for (final entry in rows) entry.source}.toList();
           final visible = rows.where(
             (entry) => _source == null || entry.source == _source,

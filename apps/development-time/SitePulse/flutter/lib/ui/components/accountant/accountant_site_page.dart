@@ -97,10 +97,10 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
       ),
       testId(
         'accountant_finance_hub',
-        IconButton(
+        TextButton.icon(
           key: const Key('accountant_finance_hub'),
-          tooltip: 'Finans Masası',
           icon: const Icon(Icons.account_balance_outlined),
+          label: const Text('Finans Masası'),
           onPressed: () => AppFullscreenPage.push<void>(
             context: context,
             builder: (_) => FinanceHubPage(

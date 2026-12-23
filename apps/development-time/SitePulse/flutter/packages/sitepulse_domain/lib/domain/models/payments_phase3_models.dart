@@ -392,9 +392,10 @@ class AtRiskUnitItem {
   final int score;
   final String tier;
   final Decimal overdue;
-  const AtRiskUnitItem(this.unitLabel, this.score, this.tier, this.overdue);
+  final String unitId;
+  const AtRiskUnitItem(this.unitLabel, this.score, this.tier, this.overdue, {this.unitId = ''});
   factory AtRiskUnitItem.fromJson(Map<String, dynamic> j) =>
-      AtRiskUnitItem(_s(j, 'unit_label'), _i(j, 'score'), _s(j, 'tier'), readDecimal(j, 'overdue_amount'));
+      AtRiskUnitItem(_s(j, 'unit_label'), _i(j, 'score'), _s(j, 'tier'), readDecimal(j, 'overdue_amount'), unitId: _s(j, 'unit_id'));
 }
 
 class CollectionAnalyticsData {
