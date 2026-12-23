@@ -41,7 +41,16 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
         comment: comment,
       );
       if (!mounted) return;
-      setState(() => _periods = _load());
+      // A block body: setState rejects a callback that returns the future.
+      setState(() {
+        _periods = _load();
+      });
+      if (status == PeriodReviewStatus.reviewed.code) {
+        SpToast.success(
+          context,
+          AppStrings.auditorReviewMarked(period.periodName),
+        );
+      }
     } catch (_) {
       if (!mounted) return;
       SpToast.error(context, AppStrings.auditorReviewSaveFailed);

@@ -1,6 +1,7 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:intl/intl.dart';
 import 'package:sitepulse/ui/components/dues/closed_period_page.dart';
 import 'package:sitepulse/ui/components/dues/auditor_closed_periods.dart';
@@ -191,6 +192,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(periods.reviews, ['p1:REVIEWED']);
     expect(find.byKey(const Key('auditor_review_p1')), findsNothing);
+    expect(find.text(AppStrings.auditorReviewMarked('2026-01')), findsOneWidget);
+    expect(find.text(AppStrings.auditorReviewSaveFailed), findsNothing);
   });
 
   testWidgets('auditor can raise and resolve a finding', (tester) async {
