@@ -82,3 +82,17 @@ Feature: Guarded state transitions
       | state          |
       | OWNER_OCCUPIED |
       | VACANT         |
+
+  @SC-08-07-11 @layer:flutter @linked @edge @role_manager
+  Scenario: Manager sees what to do when tenant registration approval is refused
+    Given a pending tenant application the server refuses because the unit has no registered owner
+    When the manager tries to approve it
+    Then the manager sees Turkish guidance to check the unit and register its owner first
+    And the application stays in the approval queue
+
+  @SC-08-07-12 @layer:backend @linked @edge @role_manager
+  Scenario: Tenant registration approval reports a missing owner
+    Given a pending tenant application for a unit with no registered owner
+    When the manager tries to approve it
+    Then the API returns a conflict with code REGISTRATION_OWNER_REQUIRED
+    And the application remains pending

@@ -5,22 +5,49 @@ import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
 /// Pure helpers extracted from the dashboard controller (no controller state).
 
+/// Units listed under a dues status filter (`ALL`, `PAID`, `OVERDUE`). The
+/// filter chips count with this too, so a chip always matches its rows.
+List<FlatPaymentStatus> filterFlats(
+  List<FlatPaymentStatus> list,
+  String filter,
+) => switch (filter) {
+  'OVERDUE' =>
+    list
+        .where((f) => (!f.isPaid && f.daysOverdue > 0) || f.hasOlderDebt)
+        .toList(),
+  // A unit that was billed nothing has not paid anything.
+  'PAID' =>
+    list
+        .where(
+          (f) => f.isPaid && f.billedAmount > Decimal.zero && !f.hasOlderDebt,
+        )
+        .toList(),
+  _ => list,
+};
+
 /// Aggregates per-flat payment status into a collection summary.
 ComplexCollectionSummary summarizeFlats(List<FlatPaymentStatus> list) {
   var billed = Decimal.zero;
   var collected = Decimal.zero;
   var remaining = Decimal.zero;
   var advance = Decimal.zero;
+  var olderDebtTotal = Decimal.zero;
   var paid = 0;
   var overdue = 0;
+  var totalDebtUnits = 0;
   for (final flat in list) {
     billed += flat.billedAmount;
     collected += flat.collectedAmount;
     advance += flat.advanceBalance;
+    olderDebtTotal += flat.olderDebt;
+    final owesThisPeriod = !flat.isPaid && flat.billedAmount > Decimal.zero;
     if (flat.isPaid && flat.billedAmount > Decimal.zero) paid++;
-    if (!flat.isPaid && flat.billedAmount > Decimal.zero) {
+    if (owesThisPeriod) {
       overdue++;
       remaining += flat.amountDue;
+    }
+    if (owesThisPeriod || flat.hasOlderDebt) {
+      totalDebtUnits++;
     }
   }
   return ComplexCollectionSummary(
@@ -28,8 +55,10 @@ ComplexCollectionSummary summarizeFlats(List<FlatPaymentStatus> list) {
     totalCollected: collected,
     totalOverdueWithInterest: remaining,
     totalAdvanceBalance: advance,
+    olderDebtTotal: olderDebtTotal,
     paidUnitsCount: paid,
     overdueUnitsCount: overdue,
+    totalDebtUnitsCount: totalDebtUnits,
     totalUnitsCount: list.length,
   );
 }

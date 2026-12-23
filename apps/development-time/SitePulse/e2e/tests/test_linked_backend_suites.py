@@ -150,6 +150,8 @@ def test_epic11_rust_linked_scenarios() -> None:
 @pytest.mark.suite_covers("SC-11-15-08")
 @pytest.mark.suite_covers("SC-11-15-09")
 @pytest.mark.suite_covers("SC-11-15-10")
+@pytest.mark.suite_covers("SC-11-15-11")
+@pytest.mark.suite_covers("SC-11-15-12")
 @pytest.mark.layer("cargo")
 def test_epic11_flutter_linked_scenarios() -> None:
     run_suite(["flutter", "test", "test/payments_phase3_test.dart"], FLUTTER)

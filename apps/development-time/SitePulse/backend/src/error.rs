@@ -254,6 +254,11 @@ impl From<crate::authorization::SecurityError> for AppError {
             SecurityError::BadRequest => AppError::Validation(err.to_string(), None),
             SecurityError::Unavailable => AppError::Unavailable(err.to_string()),
             SecurityError::Conflict => AppError::Conflict(err.to_string()),
+            SecurityError::RegistrationOwnerRequired => AppError::coded_conflict(
+                "REGISTRATION_OWNER_REQUIRED",
+                err.to_string(),
+                serde_json::Value::Null,
+            ),
             SecurityError::RateLimited => AppError::RateLimited,
         }
     }

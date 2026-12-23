@@ -18,10 +18,18 @@ Feature: One-tap approval and resident credential provisioning
     Then a password change is forced
     And the dashboard for B Blok D:18 is shown
 
-  # Pending: The browser journey does not verify the delivery notice or clipboard contents.
-  @SC-04-05-03 @layer:gui @pending @role_manager
+  @SC-04-05-04 @layer:backend @linked @edge
+  Scenario: Approving a registration uses the existing flat
+    Given "A Blok" contains flat 14 and there is no block named "Z"
+    And older applications refer to "A" flat 14 and "Z" flat 99
+    When the manager approves the application for "A" flat 14
+    Then the applicant is linked to the existing flat
+    And the manager cannot approve the application for "Z" flat 99
+    And approval creates no blocks or flats
+
+  @SC-04-05-03 @layer:flutter @linked @role_manager
   Scenario: Manager can copy the temporary password after approval
-    Given a pending registration application
-    When the site manager approves the application
+    Given a successful registration approval with a temporary password
+    When the site manager views the confirmation
     Then the confirmation states that the temporary password was not sent by SMS or email
     And the manager can copy the displayed temporary password for manual sharing

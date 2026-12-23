@@ -17,6 +17,8 @@ import 'dues/close_month_card.dart';
 import 'management/management_terms_card.dart';
 import 'year_close/simple_mode_year_card.dart';
 import 'dues/dues_close_wizard.dart';
+import 'dues/open_receivable_banner.dart';
+import 'registration/pending_registration_warnings.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import '../../l10n/app_strings.dart';
@@ -313,6 +315,7 @@ class ManagerCockpitView extends StatelessWidget {
                   if (summary.totalAdvanceBalance > Decimal.zero)
                     SpMetricValue(label: 'Toplam Avans', value: formatTry(summary.totalAdvanceBalance), tone: SpTone.info),
                 ]),
+              OpenReceivableBanner(summary: summary, testIdPrefix: 'cockpit'),
               if (onNavigateToDuesTab != null) ...[
                 const SizedBox(height: 14),
                 testId('btn_open_unified_dues_center', InkWell(
@@ -678,13 +681,29 @@ class ManagerCockpitView extends StatelessWidget {
             '${req.phone} • ${req.email}',
             style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
           ),
+          PendingRegistrationWarnings(
+            requestId: req.id,
+            warnings: registrationQueueWarnings(
+              request: req,
+              allPending: controller.pendingRegistrations,
+              flats: controller.flatsList,
+            ),
+          ),
           const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
                 child: testId('btn_approve_${req.id}', ElevatedButton.icon(
-                  onPressed: () {
-                    controller.approveRegistration(req.id);
+                  onPressed: () async {
+                    try {
+                      await controller.approveRegistration(req.id);
+                    } catch (error) {
+                      if (!context.mounted) return;
+                      SpToast.error(
+                        context,
+                        AppStrings.registrationApprovalErrorMessage(error),
+                      );
+                    }
                   },
                   icon: const Icon(Icons.check, size: 16),
                   label: const Text('Onayla & Şifre Üret', style: TextStyle(fontSize: 12)),

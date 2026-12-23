@@ -13,4 +13,9 @@ abstract interface class ReconciliationRepository {
     required String accountHolder,
     required String configuredBy,
   });
+
+  Future<List<ReconciliationQueueItem>> stageQueue({
+    required String siteId,
+    required List<ReconciliationQueueItem> items,
+  });
 }

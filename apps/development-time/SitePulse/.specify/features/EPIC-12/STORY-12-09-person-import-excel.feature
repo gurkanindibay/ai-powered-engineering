@@ -13,3 +13,30 @@ Feature: Person import from Excel
     Given the manager picks a file named like an Excel workbook that is not one
     When the file is read
     Then the import page shows an error and keeps the previous content
+
+  @SC-12-09-03 @layer:backend @linked @core @role_manager
+  Scenario: Owners are imported into flats created in bulk
+    Given a site whose flats were created in bulk and are vacant
+    When the manager imports owners and tenants for those flats
+    Then each person is attached to the flat, no flat is added
+    And each flat keeps its house type, monthly due, floor and land share
+
+  @SC-12-09-04 @layer:backend @linked @core @role_manager
+  Scenario: Values given in the file apply to a vacant flat
+    Given a vacant flat created in bulk
+    When the imported row gives a floor, a land share or a monthly due
+    Then the flat takes the given values and keeps its house type
+    And a flat the import creates takes floor 0 as the ground floor
+
+  @SC-12-09-05 @layer:backend @linked @core @role_manager
+  Scenario: An occupied flat is still rejected
+    Given a file that was already imported
+    When the manager imports it again
+    Then every row is reported as already imported
+    And a row naming another person for an occupied flat is rejected
+
+  @SC-12-09-06 @layer:backend @linked @core @role_manager
+  Scenario: A flat number missing from an existing block is warned before commit
+    Given a block whose flats were created in bulk
+    When the manager checks a file naming a flat number the block does not have
+    Then the row carries a warning that a new flat would be added

@@ -35,6 +35,12 @@ class _Repo implements ReconciliationRepository {
     if (outcome != null) throw outcome;
     return TestFixtures.siteBankAccount;
   }
+
+  @override
+  Future<List<ReconciliationQueueItem>> stageQueue({
+    required String siteId,
+    required List<ReconciliationQueueItem> items,
+  }) async => items;
 }
 
 const _stepUp = ApiException(

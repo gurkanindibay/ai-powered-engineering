@@ -42,3 +42,38 @@ Feature: Flat-by-flat dues ledger and filtering
     Given a flat nobody is registered in
     When the manager views the dues ledger
     Then the row shows "Kayıtlı sakin yok" instead of a generated name
+
+  @SC-02-02-07 @layer:flutter @linked @core @role_manager
+  Scenario: Older-period debt is surfaced in the summary banner and overdue filter
+    Given a flat that paid the selected month but still owes debt from an earlier period
+    When the Site Manager views the home or dues summary and switches between the overdue and paid filters
+    Then the open receivable banner shows the all-periods total and debtor count
+    And the flat appears under "Geciken" and is excluded from "Ödeyen"
+
+  @SC-02-02-08 @layer:flutter @linked @core @role_manager
+  Scenario: Each status filter chip counts exactly the rows it lists
+    Given a month with paid, overdue, older-debt and unbilled flats
+    When the Site Manager switches between the "Tümü", "Ödeyen" and "Geciken" chips
+    Then the "Tümü" count stays the number of flats in the month
+    And each chip's count equals the number of rows listed under it
+
+  @SC-02-02-09 @layer:flutter @linked @core @role_manager
+  Scenario: The two collection rates of a month name their basis
+    Given a month whose period carries a recorded late fee
+    When the Site Manager opens the dues screen
+    Then the collection card labels its rate and total as principal without the late fee
+    And the period figures label their rate as including the recorded late fee
+
+  @SC-02-02-10 @layer:flutter @linked @core @role_manager
+  Scenario: The dues card says its unit counts are for the selected period only
+    Given a flat that paid the selected month but still owes older debt
+    When the Site Manager opens the dues screen
+    Then the card counts it under "Bu Dönemi Ödeyen"
+    And the "Ödeyen" filter chip does not count it
+
+  @SC-02-02-11 @layer:flutter @linked @edge @role_manager
+  Scenario: A filter with no matching flat keeps bulk accrual available
+    Given a month in which no flat has paid
+    When the Site Manager selects the "Ödeyen" filter
+    Then the bulk dues accrual button still opens the accrual dialog
+

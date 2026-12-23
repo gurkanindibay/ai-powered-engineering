@@ -68,7 +68,7 @@ def test_unit_invite_link_targets_the_right_site_and_unit(login_as, page, stack)
 @pytest.mark.role_manager
 @pytest.mark.gui_id("GUI-04-04")
 @pytest.mark.covers("SC-04-06-01")
-def test_rejected_registration_leaves_the_queue(login_as, page, api, stack):
+def test_rejected_registration_leaves_the_queue(login_as, page, api, stack, registration_flats):
     request = api.submit_registration("begonya-sitesi", "Kerem Yılmaz", "kerem.yilmaz@e2e.test", "B Blok", 18)
     login_as("manager")
     ManagerCockpit(page).wait()
@@ -87,7 +87,7 @@ def test_rejected_registration_leaves_the_queue(login_as, page, api, stack):
 @pytest.mark.role_manager
 @pytest.mark.gui_id("GUI-04-04")
 @pytest.mark.covers("SC-04-06-02")
-def test_rejection_reason_is_persisted(login_as, page, api, stack):
+def test_rejection_reason_is_persisted(login_as, page, api, stack, registration_flats):
     request = api.submit_registration("begonya-sitesi", "Kerem Yılmaz", "kerem.yilmaz@e2e.test", "B Blok", 18)
     login_as("manager")
     ManagerCockpit(page).wait()
@@ -104,7 +104,7 @@ def test_rejection_reason_is_persisted(login_as, page, api, stack):
 @pytest.mark.role_homeowner
 @pytest.mark.gui_id("GUI-04-05")
 @pytest.mark.covers("SC-04-05-02")
-def test_approved_resident_first_login(login_as, page, api):
+def test_approved_resident_first_login(login_as, page, api, registration_flats):
     request = api.submit_registration("begonya-sitesi", "Kerem Yılmaz", "kerem.yilmaz@e2e.test", "B Blok", 18)
     login_as("manager")
     password = ManagerCockpit(page).wait().approve(request["request_id"])

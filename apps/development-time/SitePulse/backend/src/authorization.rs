@@ -33,6 +33,8 @@ pub enum SecurityError {
     Unavailable,
     #[error("Request conflicts with current state")]
     Conflict,
+    #[error("Register an owner for the unit before approving the tenant application")]
+    RegistrationOwnerRequired,
     #[error("Too many authentication attempts")]
     RateLimited,
 }
@@ -51,6 +53,9 @@ impl IntoResponse for SecurityError {
             Self::StepUp => (StatusCode::FORBIDDEN, "STEP_UP_REQUIRED"),
             Self::Unavailable => (StatusCode::SERVICE_UNAVAILABLE, "SECURITY_UNAVAILABLE"),
             Self::Conflict => (StatusCode::CONFLICT, "CONFLICT"),
+            Self::RegistrationOwnerRequired => {
+                (StatusCode::CONFLICT, "REGISTRATION_OWNER_REQUIRED")
+            }
             Self::RateLimited => (StatusCode::TOO_MANY_REQUESTS, "RATE_LIMITED"),
         };
         let trace_id = format!("req-{}", uuid::Uuid::new_v4());

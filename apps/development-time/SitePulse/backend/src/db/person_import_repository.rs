@@ -4,10 +4,20 @@ use deadpool_postgres::Pool;
 
 use crate::domain::PersonKeys;
 
+/// What the site already holds that an import row can collide with.
+pub struct ImportSiteFacts {
+    pub blocks: Vec<String>,
+    pub units: Vec<ImportUnit>,
+    pub login_emails: Vec<String>,
+    pub people: Vec<(String, PersonKeys)>,
+}
+
 /// A unit the site already has, with the people currently on it.
 pub struct ImportUnit {
     pub block: String,
     pub unit_no: i32,
+    /// Nobody owns or rents it, so an import row may attach people to it.
+    pub vacant: bool,
     pub owner_name: Option<String>,
     pub owner_email: Option<String>,
     pub tenant_email: Option<String>,
@@ -17,13 +27,19 @@ pub async fn fetch_import_site_facts(
     pool: &Pool,
     site: i64,
     emails: &[String],
-) -> Result<(Vec<ImportUnit>, Vec<String>, Vec<(String, PersonKeys)>), super::base::RepositoryError>
-{
+) -> Result<ImportSiteFacts, super::base::RepositoryError> {
     let mut conn = pool.get().await?;
     let client = super::tenant_guard::begin_tenant_read(&mut conn, site).await?;
+    let blocks = client
+        .query("SELECT block_name FROM blocks WHERE site_id = $1", &[&site])
+        .await?
+        .iter()
+        .map(|r| r.get(0))
+        .collect();
     let units = client
         .query(
-            "SELECT b.block_name, u.unit_number, o.full_name, o.email, t.email \
+            "SELECT b.block_name, u.unit_number, o.full_name, o.email, t.email, \
+                    u.owner_person_id IS NULL AND u.tenant_person_id IS NULL \
              FROM units u JOIN blocks b ON b.id = u.block_id \
              LEFT JOIN persons o ON o.id = u.owner_person_id AND o.site_id = u.site_id AND o.deleted_at IS NULL \
              LEFT JOIN persons t ON t.id = u.tenant_person_id AND t.site_id = u.site_id AND t.deleted_at IS NULL \
@@ -38,6 +54,7 @@ pub async fn fetch_import_site_facts(
             owner_name: r.get(2),
             owner_email: r.get(3),
             tenant_email: r.get(4),
+            vacant: r.get(5),
         })
         .collect();
     // person-scope: identity — login emails are unique across the platform, as registration requires.
@@ -65,7 +82,12 @@ pub async fn fetch_import_site_facts(
         })
         .collect();
     client.commit().await?;
-    Ok((units, login_emails, people))
+    Ok(ImportSiteFacts {
+        blocks,
+        units,
+        login_emails,
+        people,
+    })
 }
 
 pub async fn record_person_import_audit(
