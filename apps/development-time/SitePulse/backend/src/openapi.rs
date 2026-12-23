@@ -447,7 +447,9 @@ fn success_schema_for_route(path: &str) -> Option<&'static str> {
         Some("BankStatementParseResponse")
     } else if path == "/api/v1/bank/statements/reconciliation-queue/{match_id}/assign" {
         Some("ReconciliationMatch")
-    } else if path.starts_with("/api/v1/payments/receipts/") && !path.ends_with("/pdf") {
+    } else if (path.starts_with("/api/v1/payments/receipts/") && !path.ends_with("/pdf"))
+        || path.starts_with("/api/v1/finance/receipts/")
+    {
         Some("PaymentReceipt")
     } else if path == "/api/v1/payments/debt-aging" {
         Some("DebtAgingReport")

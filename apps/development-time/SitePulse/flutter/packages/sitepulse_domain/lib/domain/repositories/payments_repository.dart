@@ -68,6 +68,9 @@ abstract interface class PaymentsRepository {
     String? note,
   });
 
+  /// Any receipt of the session's site, for the roles that read the books.
+  Future<PaymentReceiptDto?> financeReceipt(String identifier);
+
   Future<PaymentReceiptDto?> receipt({
     required String identifier,
     required String siteId,

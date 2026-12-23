@@ -289,6 +289,73 @@ async fn the_board_route_answers_the_accountant_and_refuses_the_manager() {
     }
 }
 
+// covers: SC-09-01-12
+#[tokio::test]
+async fn readers_of_the_books_trace_payments_and_receipts_without_writing() {
+    let (state, accountant) = board_state().await;
+    let auditor = user("usr-trace-aud", Role::Auditor, "71");
+    let resident = user("usr-trace-res", Role::HomeResident, "71");
+    state
+        .inner
+        .write()
+        .await
+        .users
+        .extend([auditor.clone(), resident.clone()]);
+
+    for (caller, method, uri, expected) in [
+        (&auditor, "GET", "/api/v1/payments/stream", StatusCode::OK),
+        (
+            &accountant,
+            "GET",
+            "/api/v1/payments/stream",
+            StatusCode::OK,
+        ),
+        (
+            &resident,
+            "GET",
+            "/api/v1/payments/stream",
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            &auditor,
+            "GET",
+            "/api/v1/finance/receipts/999",
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            &resident,
+            "GET",
+            "/api/v1/finance/receipts/999",
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            &auditor,
+            "POST",
+            "/api/v1/payments/record-manual",
+            StatusCode::FORBIDDEN,
+        ),
+    ] {
+        let credentials = security::create(&state, caller, None).await.unwrap();
+        let request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(
+                "authorization",
+                format!("Bearer {}", credentials.access_token),
+            )
+            .header("content-type", "application/json")
+            .body(Body::from("{}"))
+            .unwrap();
+        let response = build_router(state.clone()).oneshot(request).await.unwrap();
+        assert_eq!(
+            response.status(),
+            expected,
+            "{:?} {method} {uri}",
+            caller.role
+        );
+    }
+}
+
 fn unit(site_id: &str, number: i32) -> IndependentUnit {
     IndependentUnit {
         id: format!("unit-{site_id}-{number}"),

@@ -214,7 +214,7 @@ routes! {
     post "/api/v1/payments/record" => handlers::record_homeowner_payment, Require(PaymentRecordManual);
     post "/api/v1/payments/match-all" => handlers::match_all_homeowner_payments, Require(PaymentRecordManual);
     get "/api/v1/payments/homeowner-records" => handlers::get_homeowner_payments, Require(LedgerManageAll);
-    get "/api/v1/payments/stream" => handlers::get_payment_stream, Require(LedgerManageAll);
+    get "/api/v1/payments/stream" => handlers::get_payment_stream, RequireAny(&[LedgerManageAll, FinanceRead]);
     get "/api/v1/payments/debt-aging" => handlers::get_debt_aging_report, Require(LedgerManageAll);
     post "/api/v1/payments/record-manual" => handlers::record_manual_payment, Require(PaymentRecordManual);
     post "/api/v1/payments/record-manual/preview" => handlers::preview_manual_payment, Require(PaymentRecordManual);
@@ -226,6 +226,8 @@ routes! {
     post "/api/v1/payments/receipts/{id}/validate-edit" => handlers::validate_payment_edit, Require(PaymentReverse);
     post "/api/v1/payments/debt-aging/snapshot" => handlers::snapshot_debt_aging, Require(LedgerManageAll);
     get "/api/v1/payments/receipts/{id}" => handlers::get_payment_receipt, Require(UnitRead);
+    // Read-only site-wide trace for the auditor and accountant, who hold no unit.
+    get "/api/v1/finance/receipts/{id}" => handlers::get_finance_receipt, Require(FinanceRead);
     post "/api/v1/site-admin/units/{id}/transfer-ownership" => handlers::transfer_unit_ownership, Require(OccupancyManage);
     get "/api/v1/capital-projects" => handlers::list_capital_projects, Require(UnitRead);
     post "/api/v1/capital-projects" => handlers::create_capital_project, Require(SiteManage);

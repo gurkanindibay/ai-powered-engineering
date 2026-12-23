@@ -82,3 +82,12 @@ Feature: Unified payment inflow stream and multi-channel ledger
     Given the current site's owner-directory request failed
     When the manager switches to another site without ancillary refreshes
     Then the previous site's directory error is cleared
+
+  @SC-09-01-12 @layer:backend @linked @edge @role_auditor
+  Scenario: The auditor and accountant trace payments without changing them
+    Then they can read the payment stream and a receipt of their site
+    And a resident is refused and the auditor cannot record a payment
+
+  @SC-09-01-13 @layer:flutter @linked @core @role_auditor
+  Scenario: The auditor traces a payment from bank line to receipt
+    Then each payment shows its channel, bank reference, payer, settled months and receipt

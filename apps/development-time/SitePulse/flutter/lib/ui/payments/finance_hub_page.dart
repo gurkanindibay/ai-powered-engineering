@@ -8,6 +8,7 @@ import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart' show ResidentStatement;
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/platform_env.dart';
@@ -39,11 +40,13 @@ import '../features/finance_operations/company_workflow.dart';
 import '../features/finance_operations/finance_workflow.dart';
 import '../features/finance_operations/site_finance_workflows.dart';
 
+import 'payment_trace_section.dart';
 import 'widgets/finance_hub_collections_cards.dart';
 
 /// The manager's finance desk (SPEC-009): expenses with four-eyes approval,
 /// the derived ledger and yearly account report, collections and payment
 /// plans, resident requests, the decisions book, analytics and the KVKK log.
+
 class FinanceHubPage extends StatelessWidget {
   final String siteName;
   final PaymentsPhase3Repository? repository;
@@ -68,8 +71,9 @@ class FinanceHubView extends StatefulWidget {
   final bool accountant;
   final FinanceDueLookup? loadDues;
   final PaymentsPhase3Repository? repository;
+  final PaymentsRepository? payments;
   final FinanceSection initialSection;
-  const FinanceHubView({super.key, this.readOnly = false, this.accountant = false, this.loadDues, this.repository, this.initialSection = FinanceSection.expenses});
+  const FinanceHubView({super.key, this.readOnly = false, this.accountant = false, this.loadDues, this.repository, this.payments, this.initialSection = FinanceSection.expenses});
 
   @override
   State<FinanceHubView> createState() => _FinanceHubViewState();
@@ -374,6 +378,10 @@ class _FinanceHubViewState extends State<FinanceHubView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (widget.readOnly || widget.accountant) ...[
+          PaymentTraceSection(repository: widget.payments),
+          const SizedBox(height: AppSpacing.lg),
+        ],
         if (_manage) testId('finance_run_dunning', FilledButton.icon(
           key: const Key('finance_run_dunning'),
           icon: const Icon(Icons.notifications_active_outlined),

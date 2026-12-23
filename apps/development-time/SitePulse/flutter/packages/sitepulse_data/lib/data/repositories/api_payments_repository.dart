@@ -254,6 +254,20 @@ class ApiPaymentsRepository implements PaymentsRepository {
   }
 
   @override
+  Future<PaymentReceiptDto?> financeReceipt(String identifier) async {
+    final response = await _client
+        .get(
+          _client.uri(
+            '/api/v1/finance/receipts/${Uri.encodeComponent(identifier)}',
+          ),
+        )
+        .timeout(const Duration(seconds: 4));
+    _throwApiError(response);
+    if (response.statusCode != 200) return null;
+    return PaymentReceiptDto.fromJson(_client.decodeMap(response));
+  }
+
+  @override
   Future<PaymentReceiptDto?> receipt({
     required String identifier,
     required String siteId,

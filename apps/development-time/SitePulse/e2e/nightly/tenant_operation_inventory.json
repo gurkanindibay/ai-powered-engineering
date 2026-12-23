@@ -2103,6 +2103,16 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/finance/receipts/{id}",
+      "applicability": "tenant_reference",
+      "reason": "Receipt is looked up only within the session site.",
+      "evidence": "backend/src/app.rs: handlers::get_finance_receipt (Require(FinanceRead))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/payments/receipts/{id}",
       "applicability": "tenant_reference",
       "reason": "Route accepts tenant resource path parameter id.",
