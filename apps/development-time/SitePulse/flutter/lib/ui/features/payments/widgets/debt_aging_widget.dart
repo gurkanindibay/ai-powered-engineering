@@ -124,7 +124,7 @@ class _DebtAgingWidgetState extends State<DebtAgingWidget> {
                   '1 - 30 Gün Gecikmiş',
                   formatTry(report.total1to30Days),
                   Colors.amber.shade700,
-                  'Hatırlatma SMS • Anapara',
+                  'E-posta hatırlatması • Anapara',
                 ),
               ),
               testId(

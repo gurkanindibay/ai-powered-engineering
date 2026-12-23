@@ -21,7 +21,7 @@ class _AgingTestController extends DashboardController {
 }
 
 void main() {
-  // covers: SC-09-03-04
+  // covers: SC-09-03-04, SC-02-04-13
   testWidgets(
     'DebtAgingWidget sizes aging boxes to content at desktop width and '
     'labels all-periods scope and principal + late fee totals',
@@ -70,16 +70,15 @@ void main() {
       // Period scope & principal-only labels
       expect(find.text('Borç Yaşlandırma (Tüm dönemler)'), findsOneWidget);
       expect(find.text('Tüm dönemler • Anapara'), findsOneWidget);
+      expect(find.text('E-posta hatırlatması • Anapara'), findsOneWidget);
+      expect(find.textContaining('SMS'), findsNothing);
 
       // Visible addition: principal (sum of 4 boxes) + penalty = grand total
       expect(find.text('Anapara (4 Kutu Toplamı)'), findsOneWidget);
       expect(find.text('₺11.250,00'), findsOneWidget);
       expect(find.text('KMK %5 Gecikme Zammı'), findsOneWidget);
       expect(find.text('+₺496,25'), findsOneWidget);
-      expect(
-        find.text('Toplam Açık Alacak (Anapara + Zam)'),
-        findsOneWidget,
-      );
+      expect(find.text('Toplam Açık Alacak (Anapara + Zam)'), findsOneWidget);
       expect(find.text('₺11.746,25'), findsNWidgets(2));
 
       // Aging boxes size to their content on desktop width (single row, compact height)
