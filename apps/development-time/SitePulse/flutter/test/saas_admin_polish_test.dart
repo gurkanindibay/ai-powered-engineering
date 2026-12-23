@@ -8,6 +8,7 @@ import 'package:sitepulse/ui/components/saas_admin_view.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/dashboard/dialogs/add_site_dialog.dart';
 import 'package:sitepulse/ui/dashboard/dialogs/provisioning_dialogs.dart';
+import 'package:sitepulse/ui/dashboard/dialogs/site_admin_dialogs.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
 void main() {
@@ -147,5 +148,55 @@ void main() {
     await tester.tap(find.text(AppStrings.registrationCopyPassword));
     await tester.pumpAndSettle(const Duration(seconds: 5));
     expect(copied, 'SP-123-PASS');
+  });
+
+  // SC-03-06-03
+  testWidgets('deleting a site requires typing its name', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 1200);
+    addTearDown(tester.view.reset);
+    final controller = DashboardController(isTestMode: true);
+    addTearDown(controller.dispose);
+    final site = TenantSiteItem(
+      id: '9',
+      name: 'Boş Site',
+      city: 'İzmir',
+      address: 'Bornova, İzmir',
+      status: 'ACTIVE',
+      planType: 'STANDARD',
+      totalUnits: 0,
+      monthlyCollectionVolume: Decimal.zero,
+      adminName: 'Deniz Arslan',
+      adminEmail: 'd@example.com',
+      adminPhone: '',
+    );
+    controller.setSaasSitesForTesting([site]);
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () => confirmDeleteSite(context, controller, site),
+          child: const Text('open'),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Yönetici hesabı devre dışı bırakılır: Deniz Arslan'), findsOneWidget);
+
+    final confirm = find.byKey(const Key('btn_confirmation_confirm'));
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(find.text('Onaylamak için site adını yazın.'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('delete_site_name_field')), 'Boş');
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(find.text('Yazdığınız ad site adıyla eşleşmiyor.'), findsOneWidget);
+    expect(controller.saasSites, hasLength(1));
+
+    await tester.enterText(find.byKey(const Key('delete_site_name_field')), 'Boş Site');
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(controller.saasSites, isEmpty);
   });
 }

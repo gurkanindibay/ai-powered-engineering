@@ -469,21 +469,118 @@ void confirmDeleteSite(
     return;
   }
 
-  AppFullscreenPage.pushConfirmation(
+  AppFullscreenPage.push<bool>(
     context: context,
-    title: 'Siteyi Sil',
-    message:
-        '${site.name} sitesini platformdan tamamen silmek istediğinize emin misiniz?\n\nBu sitede henüz herhangi bir daire veya finansal hareket bulunmamaktadır. Bu işlem geri alınamaz.',
-    confirmLabel: 'Evet, Sil',
-    cancelLabel: AppStrings.cancel,
-    confirmColor: AppColors.dangerFill,
-    icon: SpIcons.deleteForever,
-    iconColor: AppColors.accentRed,
+    builder: (_) => _DeleteSitePage(site: site),
   ).then((confirmed) {
     if (confirmed == true && context.mounted) {
       controller.deleteSite(site.id);
     }
   });
+}
+
+/// Irreversible deletion: the administrator types the site name to confirm.
+class _DeleteSitePage extends StatefulWidget {
+  final TenantSiteItem site;
+
+  const _DeleteSitePage({required this.site});
+
+  @override
+  State<_DeleteSitePage> createState() => _DeleteSitePageState();
+}
+
+class _DeleteSitePageState extends State<_DeleteSitePage> {
+  final _name = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _confirm() {
+    final typed = _name.text.trim();
+    if (typed == widget.site.name.trim()) {
+      Navigator.pop(context, true);
+      return;
+    }
+    setState(() {
+      _error = typed.isEmpty
+          ? 'Onaylamak için site adını yazın.'
+          : 'Yazdığınız ad site adıyla eşleşmiyor.';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final site = widget.site;
+    final manager = site.adminName.isEmpty ? site.adminEmail : site.adminName;
+    final blocks = site.blocks.isEmpty ? '' : ' (${site.blocks.join(', ')})';
+    final affected = [
+      '• Site kaydı: ${site.name}',
+      '• Bloklar ve site ayarları$blocks',
+      if (manager.isNotEmpty)
+        '• Yönetici hesabı devre dışı bırakılır: $manager'
+      else
+        '• Bu siteye bağlı kullanıcı hesapları devre dışı bırakılır',
+    ].join('\n');
+    return AppFullscreenPage(
+      title: 'Siteyi Sil',
+      icon: const Icon(SpIcons.deleteForever, color: AppColors.accentRed),
+      bottomBar: AppFullscreenPage.buildBottomBar(
+        context: context,
+        children: [
+          testId(
+            'btn_confirmation_cancel',
+            OutlinedButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text(AppStrings.cancel),
+            ),
+          ),
+          testId(
+            'btn_confirmation_confirm',
+            ElevatedButton(
+              key: const Key('btn_confirmation_confirm'),
+              onPressed: _confirm,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.dangerFill,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Evet, Sil'),
+            ),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${site.name} sitesi platformdan silinecek. Bu işlem geri alınamaz.\n\nEtkilenecekler:\n$affected',
+            style: TextStyle(
+              color: AppColors.textSecondary(context),
+              fontSize: 13,
+              height: 1.5,
+            ),
+          ),
+          const SizedBox(height: 16),
+          testId(
+            'delete_site_name_field',
+            TextField(
+              key: const Key('delete_site_name_field'),
+              controller: _name,
+              onSubmitted: (_) => _confirm(),
+              decoration: InputDecoration(
+                labelText: 'Onay için site adını yazın: ${site.name}',
+                errorText: _error,
+                border: const OutlineInputBorder(),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 void confirmResetAdminPassword(

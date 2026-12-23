@@ -454,7 +454,8 @@ void main() {
 
     // Verify confirmation dialog
     expect(find.text('Siteyi Sil'), findsOneWidget);
-    expect(find.textContaining('Zambak Konutları sitesini platformdan tamamen silmek istediğinize emin misiniz?'), findsOneWidget);
+    expect(find.textContaining('Zambak Konutları sitesi platformdan silinecek.'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('delete_site_name_field')), 'Zambak Konutları');
 
     // Tap "Evet, Sil"
     final confirmBtn = find.text('Evet, Sil');
