@@ -23,12 +23,17 @@ class RegistrationQueueWarning {
 }
 
 /// Computes actionable warnings for a pending registration card without mutating state.
+///
+/// Missing-unit and occupied-unit warnings require [flats] (the site's `flatsList`)
+/// to be loaded; when [flats] is empty, only duplicate pending requests are checked.
 List<RegistrationQueueWarning> registrationQueueWarnings({
   required RegistrationRequestItem request,
   required List<RegistrationRequestItem> allPending,
   required List<FlatPaymentStatus> flats,
 }) {
   final warnings = <RegistrationQueueWarning>[];
+  // NOTE(#1493): ASCII-equivalent trim/lowercase matches standard addresses;
+  // mirror the backend's NormalizedEmail rule if non-ASCII local parts are added.
   final reqEmail = request.email.trim().toLowerCase();
 
   final isDuplicate = allPending.any(
