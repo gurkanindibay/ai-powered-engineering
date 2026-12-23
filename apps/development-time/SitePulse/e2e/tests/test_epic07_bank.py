@@ -63,8 +63,12 @@ def test_rejecting_an_unmatched_transfer_stores_the_reason(login_as, page, tmp_p
     reject = by_id_prefix(page, "btn_reject_unmatched_")
     reject.click()
     fill(page, "field_sp_prompt", "Not a site transfer")
-    by_id(page, "btn_sp_prompt_submit").click()
+    with page.expect_response(lambda r: r.url.endswith("/reject") and r.request.method == "POST",
+                              timeout=15_000) as response:
+        by_id(page, "btn_sp_prompt_submit").click()
+    assert response.value.status == 200
 
+    expect(page.get_by_text("Banka hareketi reddedildi.").first).to_be_attached()
     expect(reject).to_have_count(0)
     assert stack.sql("SELECT status || '|' || notes FROM reconciliation_queue "
                      "WHERE status = 'REJECTED';") == "REJECTED|Not a site transfer"
