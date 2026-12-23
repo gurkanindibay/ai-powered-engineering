@@ -41,3 +41,10 @@ Feature: Zero-approval bank statement parser
     Given two backend instances share the PostgreSQL database
     When instance A writes a reconciliation row
     Then instance B reads the row without reloading its process state
+
+  @SC-07-02-07 @layer:flutter @linked @core @role_manager
+  Scenario: Manager reviews each matched transfer with its allocation and deselects rows before bulk approval
+    Given the manager uploads a bank statement with multiple matched transfers
+    When the import summary review dialog is shown
+    Then each matched row displays its flat, payer, amount, and estimated allocation
+    And deselecting a row updates the selected count and total and posts only the selected rows
