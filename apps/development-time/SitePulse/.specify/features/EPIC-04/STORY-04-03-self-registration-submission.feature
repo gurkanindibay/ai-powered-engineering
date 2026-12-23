@@ -76,3 +76,8 @@ Feature: Resident public self-registration submission API
     Then the site name, and the flat for a unit link, are returned
     And the invitation can still be used afterwards
     And a wrong token is rejected with HTTP 400 INVALID_INVITATION
+
+  @SC-04-03-12 @layer:flutter @linked @edge
+  Scenario: The optional floor field is readable on a phone
+    Given the public self-registration form
+    Then the floor field is labelled "Kat" with "İsteğe bağlı" below it

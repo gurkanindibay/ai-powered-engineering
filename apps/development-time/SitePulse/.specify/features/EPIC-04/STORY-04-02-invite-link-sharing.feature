@@ -33,3 +33,9 @@ Feature: Quick action and modal bottom sheet link sharing
     Given an invitation link for "Begonya Sitesi" valid until "30.12.2026"
     When the manager shares it through WhatsApp
     Then the message contains the site name, the expiry date and the invitation URL
+
+  @SC-04-02-06 @layer:flutter @linked @edge @role_manager
+  Scenario: The invite sheet subtitle is readable on a phone
+    Given a phone-sized screen
+    When the invite link modal opens
+    Then its subtitle wraps onto a second line instead of being cut off

@@ -5,6 +5,7 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sitepulse/ui/components/app_fullscreen_page.dart';
 import 'package:sitepulse/ui/components/manager_cockpit_view.dart';
 import 'package:sitepulse/ui/components/submission_age.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
@@ -168,6 +169,40 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Başvuru reddedildi.'), findsOneWidget);
+  });
+
+  // covers: SC-04-02-06
+  testWidgets('a long subtitle wraps on a phone without overflowing', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 700);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    const subtitle = 'Kapsam: Begonya Sitesi • Geçerlilik: 30.12.2026';
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: AppFullscreenPage(
+          title: 'Site Sakinlerini Davet Et',
+          subtitle: subtitle,
+          child: SizedBox.shrink(),
+        ),
+      ),
+    );
+
+    expect(tester.widget<Text>(find.text(subtitle)).maxLines, 2);
+    expect(tester.takeException(), isNull);
+  });
+
+  // covers: SC-04-03-12
+  testWidgets('the optional floor hint is not cut off in the label', (
+    tester,
+  ) async {
+    await _openForm(tester);
+
+    expect(find.text('Kat'), findsOneWidget);
+    expect(find.text('İsteğe bağlı'), findsOneWidget);
   });
 
   // covers: SC-04-02-04, SC-04-02-05

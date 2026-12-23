@@ -209,6 +209,8 @@ class AppFullscreenPage extends StatelessWidget {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         centerTitle: false,
+        // Room for a subtitle that wraps to two lines on a phone.
+        toolbarHeight: subtitle == null ? null : 72,
         leading: leading ??
             IconButton(
               icon: Icon(
