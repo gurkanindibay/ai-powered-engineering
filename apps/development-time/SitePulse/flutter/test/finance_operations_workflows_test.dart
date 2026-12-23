@@ -230,6 +230,24 @@ void main() {
     });
   });
 
+  testWidgets('heating form rejects a share above 100 and previews the split', (
+    tester,
+  ) async {
+    final repo = _FinanceRepository();
+    await _open(tester, (context) => showHeatPeriods(context, repo));
+    await _tap(tester, 'finance_ops_new_heat');
+    await _enter(tester, 'total_cost', '1000,00');
+    await _enter(tester, 'consumption_share_percent', '150');
+    await _tap(tester, 'finance_ops_save');
+    expect(find.text('0 ile 100 arasında bir değer girin.'), findsOneWidget);
+    await _enter(tester, 'consumption_share_percent', '60');
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Toplam ₺1.000,00 = Tüketim ₺600,00 + Sabit ₺400,00'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('meeting rejects invalid local dates and missing times', (
     tester,
   ) async {
