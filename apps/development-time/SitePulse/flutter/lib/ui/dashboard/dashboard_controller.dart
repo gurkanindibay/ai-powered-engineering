@@ -1124,6 +1124,7 @@ class DashboardController extends ChangeNotifier {
     _pendingRegistrations = [];
     _saasSites = [];
     _saasStats = null;
+    _saasSitesLoad = null;
     _managedSitesList = [];
     _currentManagedSite = null;
     residentsController.unitResidents = [];
@@ -1638,6 +1639,13 @@ class DashboardController extends ChangeNotifier {
     await fetchSiteManagerOverview(siteId: siteId, period: _selectedDuesMonth);
   }
 
+  Future<void>? _saasSitesLoad;
+
+  /// Initial-load entry point: callers that arrive while a load is running (sign
+  /// in, screen mount) share it. After a mutation call [fetchSaasSites].
+  Future<void> loadSaasSites() =>
+      _saasSitesLoad ??= fetchSaasSites().whenComplete(() => _saasSitesLoad = null);
+
   Future<void> fetchSaasSites() async {
     if (isTestMode) return;
     unawaited(fetchSaasStats());
@@ -1924,7 +1932,7 @@ class DashboardController extends ChangeNotifier {
       _siteAdminPath = adminPath;
     }
     if (role == UserRole.saasAdmin) {
-      fetchSaasSites();
+      loadSaasSites();
     } else if (role == UserRole.siteManager) {
       if (_currentManagedSite == null) {
         attachCurrentManagedSiteForUser(email: _userSession.email);

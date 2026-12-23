@@ -12,7 +12,7 @@ extension DashboardControllerAuth on DashboardController {
     _isAuthenticated = true;
     _authMessage = '${role.displayName} olarak giriş yapıldı.';
     if (role == UserRole.saasAdmin) {
-      fetchSaasSites();
+      loadSaasSites();
     }
     notify();
   }
@@ -636,7 +636,7 @@ extension DashboardControllerAuth on DashboardController {
     }
 
     if (role == UserRole.saasAdmin) {
-      fetchSaasSites();
+      loadSaasSites();
     } else if (role == UserRole.siteManager) {
       attachCurrentManagedSiteForUser(email: trimmedEmail);
       fetchSiteManagerOverview(siteId: _currentManagedSite?.id, period: _selectedDuesMonth);

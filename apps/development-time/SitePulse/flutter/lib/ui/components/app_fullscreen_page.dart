@@ -106,100 +106,107 @@ class AppFullscreenPage extends StatelessWidget {
   }) {
     return push<bool>(
       context: context,
-      builder: (ctx) => AppFullscreenPage(
-        title: title,
-        leading: IconButton(
-          icon: Icon(
-            Icons.arrow_back_ios_new_rounded,
-            color: AppColors.textPrimary(ctx),
-            size: 20,
-          ),
-          tooltip: AppStrings.back,
-          onPressed: () => Navigator.pop(ctx, false),
-        ),
-        bottomBar: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-          decoration: BoxDecoration(
-            color: AppColors.surface(ctx),
-            border: Border(top: BorderSide(color: AppColors.border(ctx))),
-          ),
-          child: SafeArea(
-            top: false,
-            child: Row(
-              children: [
-                Expanded(
-                  child: testId(cancelId, OutlinedButton(
-                    key: Key(cancelId),
-                    onPressed: () => Navigator.pop(ctx, false),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      side: BorderSide(color: AppColors.border(ctx)),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                    child: Text(
-                      cancelLabel,
-                      style: TextStyle(color: AppColors.textPrimary(ctx), fontWeight: FontWeight.w600),
-                    ),
-                  )),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: testId(confirmId, ElevatedButton(
-                    key: Key(confirmId),
-                    onPressed: () => Navigator.pop(ctx, true),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: confirmColor,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      elevation: 0,
-                    ),
-                    child: Text(
-                      confirmLabel,
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  )),
-                ),
-              ],
-            ),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      builder: (ctx) {
+        // Desktop: a narrow column with the actions right under the message,
+        // instead of buttons stretched along the bottom of an empty page.
+        final wide = MediaQuery.sizeOf(ctx).width >= AppBreakpoints.medium;
+        final actions = Row(
           children: [
-            const SizedBox(height: 20),
-            Center(
-              child: Container(
-                width: 72,
-                height: 72,
-                decoration: BoxDecoration(
-                  color: iconColor.withValues(alpha: 0.12),
-                  shape: BoxShape.circle,
+            Expanded(
+              child: testId(cancelId, OutlinedButton(
+                key: Key(cancelId),
+                onPressed: () => Navigator.pop(ctx, false),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  side: BorderSide(color: AppColors.border(ctx)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
-                child: Icon(icon, color: iconColor, size: 36),
-              ),
+                child: Text(
+                  cancelLabel,
+                  style: TextStyle(color: AppColors.textPrimary(ctx), fontWeight: FontWeight.w600),
+                ),
+              )),
             ),
-            const SizedBox(height: 24),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: AppColors.surface(ctx),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.border(ctx)),
-              ),
-              child: Text(
-                message,
-                style: TextStyle(
-                  color: AppColors.textPrimary(ctx),
-                  fontSize: 14,
-                  height: 1.5,
+            const SizedBox(width: 12),
+            Expanded(
+              child: testId(confirmId, ElevatedButton(
+                key: Key(confirmId),
+                onPressed: () => Navigator.pop(ctx, true),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: confirmColor,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  elevation: 0,
                 ),
-              ),
+                child: Text(
+                  confirmLabel,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+              )),
             ),
           ],
-        ),
-      ),
+        );
+        return AppFullscreenPage(
+          title: title,
+          leading: IconButton(
+            icon: Icon(
+              Icons.arrow_back_ios_new_rounded,
+              color: AppColors.textPrimary(ctx),
+              size: 20,
+            ),
+            tooltip: AppStrings.back,
+            onPressed: () => Navigator.pop(ctx, false),
+          ),
+          maxWidth: wide ? 520 : 640,
+          bottomBar: wide
+              ? null
+              : Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface(ctx),
+                    border: Border(top: BorderSide(color: AppColors.border(ctx))),
+                  ),
+                  child: SafeArea(top: false, child: actions),
+                ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 20),
+              Center(
+                child: Container(
+                  width: 72,
+                  height: 72,
+                  decoration: BoxDecoration(
+                    color: iconColor.withValues(alpha: 0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(icon, color: iconColor, size: 36),
+                ),
+              ),
+              const SizedBox(height: 24),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: AppColors.surface(ctx),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.border(ctx)),
+                ),
+                child: Text(
+                  message,
+                  style: TextStyle(
+                    color: AppColors.textPrimary(ctx),
+                    fontSize: 14,
+                    height: 1.5,
+                  ),
+                ),
+              ),
+              if (wide) ...[const SizedBox(height: 24), actions],
+            ],
+          ),
+        );
+      },
     );
   }
 

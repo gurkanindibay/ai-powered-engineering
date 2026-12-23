@@ -92,15 +92,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
     RepositoryRegistry.registerSessionRefresh(widget.controller.refreshSession);
     widget.controller.addListener(_onControllerUpdate);
     if (widget.controller.userRole == UserRole.saasAdmin) {
-      widget.controller.fetchSaasSites();
+      widget.controller.loadSaasSites();
     } else {
       widget.controller.fetchResidentDashboard();
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        if (widget.controller.userRole == UserRole.saasAdmin) {
-          widget.controller.fetchSaasSites();
-        } else {
+        if (widget.controller.userRole != UserRole.saasAdmin) {
           widget.controller.fetchHomeOwners();
         }
       }
