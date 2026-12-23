@@ -179,4 +179,115 @@ void main() {
     expect(matched.matchedUnitNumber, 4);
     expect(matched.status, 'ONAY_BEKLIYOR');
   });
+
+  test('virtual IBAN match takes precedence over a different flat number in description', () {
+    final flatA = FlatPaymentStatus(
+      id: 'u-1',
+      block: 'A Blok',
+      unitNo: 1,
+      residentName: 'Ayse Demir',
+      amountDue: Decimal.parse('1500.00'),
+      billedAmount: Decimal.parse('1500.00'),
+      collectedAmount: Decimal.zero,
+      daysOverdue: 5,
+      isPaid: false,
+      virtualIban: 'TR62 0020 5000 0986 3791 6000 01',
+    );
+    final flatB = FlatPaymentStatus(
+      id: 'u-7',
+      block: 'B Blok',
+      unitNo: 7,
+      residentName: 'Mehmet Kaya',
+      amountDue: Decimal.parse('1500.00'),
+      billedAmount: Decimal.parse('1500.00'),
+      collectedAmount: Decimal.zero,
+      daysOverdue: 5,
+      isPaid: false,
+    );
+
+    final matched = ReconciliationController.matchTransactionToRoster(
+      description: 'B Blok Daire 7 aidat TR620020500009863791600001',
+      amount: Decimal.parse('1500.00'),
+      date: DateTime(2026, 11, 19),
+      rawId: 'TXN-VIBAN-PRECEDENCE',
+      flatsList: [flatA, flatB],
+      processedTransactionIds: {},
+      processedUnitKeys: {},
+    );
+
+    expect(matched.matchedUnitId, 'u-1');
+    expect(matched.matchedBlock, 'A Blok');
+    expect(matched.matchedUnitNumber, 1);
+  });
+
+  test('virtual IBAN shorter than 16 chars is ignored so regex/name matching runs', () {
+    final shortIbanFlat = FlatPaymentStatus(
+      id: 'u-2',
+      block: 'A Blok',
+      unitNo: 2,
+      residentName: 'Veli Ozturk',
+      amountDue: Decimal.parse('1500.00'),
+      billedAmount: Decimal.parse('1500.00'),
+      collectedAmount: Decimal.zero,
+      daysOverdue: 5,
+      isPaid: false,
+      virtualIban: 'TR12 3456 7890',
+    );
+    final namedFlat = FlatPaymentStatus(
+      id: 'u-9',
+      block: 'C Blok',
+      unitNo: 9,
+      residentName: 'Zeynep Arslan',
+      amountDue: Decimal.parse('1500.00'),
+      billedAmount: Decimal.parse('1500.00'),
+      collectedAmount: Decimal.zero,
+      daysOverdue: 5,
+      isPaid: false,
+    );
+
+    final matched = ReconciliationController.matchTransactionToRoster(
+      description: 'TR1234567890 C Blok Daire 9 aidat',
+      amount: Decimal.parse('1500.00'),
+      date: DateTime(2026, 11, 19),
+      rawId: 'TXN-VIBAN-SHORT',
+      flatsList: [shortIbanFlat, namedFlat],
+      processedTransactionIds: {},
+      processedUnitKeys: {},
+    );
+
+    expect(matched.matchedUnitId, 'u-9');
+    expect(matched.matchedBlock, 'C');
+    expect(matched.matchedUnitNumber, 9);
+  });
+
+  test('virtual IBAN in explicitSender matches when absent from description', () {
+    final flat = FlatPaymentStatus(
+      id: 'u-5',
+      block: 'A Blok',
+      unitNo: 5,
+      residentName: 'Deniz Aydin',
+      amountDue: Decimal.parse('1500.00'),
+      billedAmount: Decimal.parse('1500.00'),
+      collectedAmount: Decimal.zero,
+      daysOverdue: 5,
+      isPaid: false,
+      virtualIban: 'TR62 0020 5000 0986 3791 6000 05',
+    );
+
+    final matched = ReconciliationController.matchTransactionToRoster(
+      description: 'FAST gelen odeme',
+      explicitSender: 'tr62-0020-5000-0986-3791-6000-05',
+      amount: Decimal.parse('1500.00'),
+      date: DateTime(2026, 11, 19),
+      rawId: 'TXN-VIBAN-SENDER',
+      flatsList: [flat],
+      processedTransactionIds: {},
+      processedUnitKeys: {},
+    );
+
+    expect(matched.matchedUnitId, 'u-5');
+    expect(matched.matchedBlock, 'A Blok');
+    expect(matched.matchedUnitNumber, 5);
+    expect(matched.status, 'ONAY_BEKLIYOR');
+  });
 }

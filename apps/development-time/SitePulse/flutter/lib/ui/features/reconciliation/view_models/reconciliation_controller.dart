@@ -309,6 +309,13 @@ class ReconciliationController extends ChangeNotifier {
     return parsedMatches;
   }
 
+  static final RegExp _ibanSepReg = RegExp(r'[\s\-_]');
+
+  static String _normalizeIban(String value) =>
+      value.replaceAll(_ibanSepReg, '').toUpperCase();
+
+  // NOTE(#1519): Client-side matching still duplicates the server matcher;
+  // consolidate onto the single server matcher in a follow-up to prevent drift.
   static ReconciliationQueueItem matchTransactionToRoster({
     required String description,
     required Decimal amount,
@@ -340,16 +347,17 @@ class ReconciliationController extends ChangeNotifier {
     FlatPaymentStatus? candidateFlat;
 
     // Virtual IBAN uniquely identifies a unit even when name and flat number are absent.
-    String normalizeIban(String value) =>
-        value.replaceAll(RegExp(r'[\s\-_]'), '').toUpperCase();
-    final compactDesc = normalizeIban(description);
-    if (compactDesc.isNotEmpty) {
+    final compactDesc = _normalizeIban(description);
+    final compactSender =
+        explicitSender != null ? _normalizeIban(explicitSender) : '';
+    if (compactDesc.isNotEmpty || compactSender.isNotEmpty) {
       for (final f in flatsList) {
         final iban = f.virtualIban;
         if (iban == null || iban.trim().isEmpty) continue;
-        final normalizedIban = normalizeIban(iban);
+        final normalizedIban = _normalizeIban(iban);
         if (normalizedIban.length >= 16 &&
-            compactDesc.contains(normalizedIban)) {
+            (compactDesc.contains(normalizedIban) ||
+                compactSender.contains(normalizedIban))) {
           candidateFlat = f;
           matchedBlock = f.block;
           matchedUnitNo = f.unitNo;
