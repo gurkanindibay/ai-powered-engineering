@@ -402,7 +402,7 @@ impl RegistrationApprovalService {
         };
         let id = uuid::Uuid::new_v4().to_string();
         let unit_index = resolve_memory_unit(&inner, &req.site_id, &req.block, req.unit_no)
-            .ok_or(SecurityError::Conflict)?;
+            .ok_or(SecurityError::RegistrationInvalidUnit)?;
         let unit_id = inner.units[unit_index].id.clone();
         inner.users.push(User {
             id: id.clone(),
@@ -511,7 +511,8 @@ fn map_registration_db_error(
     use crate::authorization::SecurityError;
     match err {
         RegistrationDbError::NotFound => SecurityError::NotFound,
-        RegistrationDbError::Conflict | RegistrationDbError::InvalidUnit => SecurityError::Conflict,
+        RegistrationDbError::Conflict => SecurityError::Conflict,
+        RegistrationDbError::InvalidUnit => SecurityError::RegistrationInvalidUnit,
         RegistrationDbError::OwnerRequired => SecurityError::RegistrationOwnerRequired,
         RegistrationDbError::Unavailable => SecurityError::Unavailable,
     }

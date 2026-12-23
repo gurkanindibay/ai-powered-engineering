@@ -59,7 +59,7 @@ pub async fn save_invited_registration(
     req: &PendingRegistrationResponse,
     token_digest: &str,
 ) -> Result<(), RegistrationDbError> {
-    let site_id = require_id("site", &req.site_id).map_err(|_| RegistrationDbError::Unavailable)?;
+    let site_id = require_id("site", &req.site_id).map_err(|_| RegistrationDbError::NotFound)?;
     let mut client = pool
         .get()
         .await

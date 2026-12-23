@@ -889,6 +889,7 @@ async fn when_approving_legacy_registrations_then_only_an_existing_flat_is_used(
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"]["code"], "REGISTRATION_INVALID_UNIT");
     assert_eq!(
         t.text("SELECT status FROM pending_registrations WHERE request_id = 'approval-missing'")
             .await,
