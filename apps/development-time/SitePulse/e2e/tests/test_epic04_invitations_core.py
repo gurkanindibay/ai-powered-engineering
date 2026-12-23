@@ -126,3 +126,4 @@ def test_returning_to_the_home_tab_reloads_the_queue(login_as, page, api, regist
     Shell(page).nav("home")
 
     cockpit.pending_card(request["request_id"]).wait_for(timeout=10_000)
+    assert cockpit.pending_count() == 1
