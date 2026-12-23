@@ -6,7 +6,7 @@ Feature: Unit-scoped co-resident invitation link and home permissions
   Scenario: Home owner generates unit-scoped invitation link
     Given authenticated home owner Ahmet Yılmaz for unit "A Blok D:14" (unitId: "d-14")
     When generating a resident invite link
-    Then produce a tokenized URL "https://sitepulse.app/join/begonya-sitesi/units/d-14?token=SP-HANE-XXXX"
+    Then produce a tokenized URL "{public app base URL}/#/join/begonya-sitesi/units/d-14?token=SP-HANE-XXXX"
     And state security constraint "Bu link sadece A Blok D:14 yetkisi tanımlar. Başka daire bilgilerine erişemez."
 
   @SC-04-07-02 @GUI-04-07 @layer:gui @linked @edge @role_resident

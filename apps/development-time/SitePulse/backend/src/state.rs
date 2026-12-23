@@ -94,11 +94,12 @@ impl AppSettings {
                 address,
                 app_password,
             });
-        let public_app_url = std::env::var("SITEPULSE_PUBLIC_APP_URL")
-            .ok()
+        let public_app_url = ["SITEPULSE_PUBLIC_APP_URL", "SITEPULSE_PUBLIC_BASE_URL"]
+            .into_iter()
+            .filter_map(|key| std::env::var(key).ok())
             .map(|url| url.trim().trim_end_matches('/').to_string())
-            .filter(|url| !url.is_empty())
-            .unwrap_or_else(|| "http://localhost:8080".to_string());
+            .find(|url| !url.is_empty())
+            .unwrap_or_else(|| "http://localhost:9090".to_string());
         let cors_origins = std::env::var("SITEPULSE_CORS_ORIGINS")
             .unwrap_or_default()
             .split(',')

@@ -7,4 +7,4 @@ Feature: Tokenized invitation link generation API
     Given an authenticated Site Manager for "Begonya Sitesi" (slug: "begonya-sitesi")
     When requesting an invitation link
     Then generate a token with 7-day expiry
-    And return URL formatted as "https://sitepulse.app/join/begonya-sitesi?token=SP-INV-XXXX"
+    And return URL formatted as "{public app base URL}/#/join/begonya-sitesi?token=SP-INV-XXXX"

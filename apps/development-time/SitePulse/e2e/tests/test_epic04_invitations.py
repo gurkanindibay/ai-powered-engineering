@@ -1,5 +1,4 @@
 """EPIC-04 Invitation & approval workflow."""
-from urllib.parse import urlparse
 
 import pytest
 
@@ -72,10 +71,7 @@ def test_signed_out_visitor_opens_generated_invite_link_and_submits(page, api, a
     )
     invite = api.call("GET", "/api/v1/registration/invite-link?site_id=1", manager.token)
     assert stack.sql("SELECT count(*) FROM invitation_tokens WHERE token = 'expired-site-test';") == "0"
-    parsed = urlparse(invite["join_url"])
-    invite_url = f"{st.web_base().rstrip('/')}{parsed.path}?{parsed.query}"
-
-    page.goto(invite_url, wait_until="domcontentloaded")
+    page.goto(invite["join_url"], wait_until="domcontentloaded")
     wait_for_app(page)
     by_id(page, "public_registration_submit_button").wait_for(timeout=15_000)
 
