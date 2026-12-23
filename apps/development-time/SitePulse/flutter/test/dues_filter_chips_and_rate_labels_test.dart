@@ -127,8 +127,15 @@ void main() {
 
       // Unit 3 paid this period but owes older debt: paid on the card, not a
       // "Ödeyen" chip row.
-      expect(find.text('Bu Dönemi Ödeyen'), findsOneWidget);
-      expect(find.text('3 Daire'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is SpMetricValue &&
+              widget.label == 'Bu Dönemi Ödeyen' &&
+              widget.value == '3 Daire',
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Ödeyen (2)'), findsOneWidget);
       expect(find.text('Bu Dönemi Ödemeyen'), findsOneWidget);
     },
