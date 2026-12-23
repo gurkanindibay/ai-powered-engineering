@@ -36,6 +36,33 @@ void main() {
       expect(auditActionLabel('units.DELETE'), 'Birim silindi');
     });
 
+    test('maps dues period review events and resource names', () {
+      expect(
+        auditActionLabel('DUES_PERIOD_REVIEWED'),
+        'Aidat dönemi incelendi',
+      );
+      expect(
+        auditActionLabel('DUES_PERIOD_REVIEW_VOTED'),
+        'Aidat dönemi incelemesine oy verildi',
+      );
+      expect(
+        auditResourceLabel(
+          _event({'resource_type': 'dues_period', 'resource_id': '38'}),
+        ),
+        'Aidat dönemi #38',
+      );
+    });
+
+    test('maps role, status and review status codes to Turkish', () {
+      expect(auditEnumLabel('AUDITOR'), 'Denetçi');
+      expect(auditEnumLabel('ACTIVE'), 'Aktif');
+      expect(auditEnumLabel('DELETED'), 'Silindi');
+      expect(auditEnumLabel('FINDING_RAISED'), 'Bulgu kaydedildi');
+      expect(auditEnumLabel('SOMETHING_NEW'), 'SOMETHING_NEW');
+      expect(auditFieldLabel('review_status'), 'İnceleme durumu');
+      expect(auditValueText('DELETED'), 'Silindi');
+    });
+
     test('falls back to readable text for unknown codes', () {
       expect(auditActionLabel('SOMETHING_NEW_HAPPENED'), 'Bilinmeyen işlem');
       expect(auditActionLabel('units.ARCHIVE'), 'Bilinmeyen işlem');

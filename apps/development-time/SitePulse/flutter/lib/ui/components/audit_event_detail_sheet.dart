@@ -65,10 +65,9 @@ class AuditEventDetailSheet extends StatelessWidget {
             auditDetailTimeLabel,
             auditTimeLabel(event.occurredAt, now: now),
           ),
-          if (event.occurredAtText.isNotEmpty)
-            _row(context, '', event.occurredAtText),
           _row(context, auditDetailActorLabel, auditActorLabel(event)),
-          if (role != null) _row(context, auditDetailRoleLabel, role),
+          if (role != null)
+            _row(context, auditDetailRoleLabel, auditEnumLabel(role)),
           _row(context, auditDetailResourceLabel, auditResourceLabel(event)),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
@@ -174,8 +173,8 @@ class AuditEventDetailSheet extends StatelessWidget {
     final after = auditValueText(c.after);
     final before = auditValueText(c.before);
     final summary = c.hasBefore
-        ? '${c.field}: $auditDetailBefore $before, $auditDetailAfter $after'
-        : '${c.field}: $after';
+        ? '${auditFieldLabel(c.field)}: $auditDetailBefore $before, $auditDetailAfter $after'
+        : '${auditFieldLabel(c.field)}: $after';
     return testId(
       id,
       Semantics(
@@ -189,7 +188,7 @@ class AuditEventDetailSheet extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                c.field,
+                auditFieldLabel(c.field),
                 style: const TextStyle(fontWeight: FontWeight.w500),
               ),
               if (c.hasBefore)
