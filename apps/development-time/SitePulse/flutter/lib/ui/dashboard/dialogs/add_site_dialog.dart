@@ -17,6 +17,7 @@ void showAddSiteDialog(BuildContext context, DashboardController controller) {
   final adminEmailCtrl = TextEditingController();
   final adminPhoneCtrl = TextEditingController();
   final blocksCtrl = TextEditingController(text: 'A Blok, B Blok');
+  final formKey = GlobalKey<FormState>();
   bool isSaving = false;
   String? localError;
 
@@ -30,26 +31,8 @@ void showAddSiteDialog(BuildContext context, DashboardController controller) {
     final adminName = adminNameCtrl.text.trim();
     final adminEmail = adminEmailCtrl.text.trim();
 
-    if (siteName.isEmpty || adminName.isEmpty) {
-      setDialogState(() {
-        localError =
-            'Lütfen Site Adı ve Yönetici Ad Soyad alanlarını doldurunuz.';
-      });
-      return;
-    }
-
-    if (adminEmail.isNotEmpty && !adminEmail.contains('@')) {
-      setDialogState(() {
-        localError = 'Lütfen geçerli bir yönetici e-posta adresi giriniz.';
-      });
-      return;
-    }
-
-    final phoneError = validateTrMobile(adminPhoneCtrl.text, required: false);
-    if (phoneError != null) {
-      setDialogState(() => localError = phoneError);
-      return;
-    }
+    // Validates every field at once; each shows its own message.
+    if (!(formKey.currentState?.validate() ?? false)) return;
 
     final cleanSiteTag = siteName.toLowerCase().replaceAll(
       RegExp(r'[^a-z0-9]'),
@@ -185,7 +168,9 @@ void showAddSiteDialog(BuildContext context, DashboardController controller) {
             ),
           ],
         ),
-        child: Column(
+        child: Form(
+          key: formKey,
+          child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (localError != null) ...[
@@ -225,12 +210,14 @@ void showAddSiteDialog(BuildContext context, DashboardController controller) {
               TextFormField(
                 textInputAction: TextInputAction.next,
                 controller: nameCtrl,
+                validator: (v) => (v ?? '').trim().isEmpty ? 'Site adı zorunludur.' : null,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
                 style: TextStyle(
                   color: AppColors.textPrimary(context),
                   fontSize: 13,
                 ),
                 decoration: InputDecoration(
-                  labelText: 'Site / Proje Adı',
+                  labelText: 'Site / Proje Adı *',
                   labelStyle: TextStyle(
                     color: AppColors.textSecondary(context),
                   ),
@@ -329,12 +316,14 @@ void showAddSiteDialog(BuildContext context, DashboardController controller) {
               TextFormField(
                 textInputAction: TextInputAction.next,
                 controller: adminNameCtrl,
+                validator: (v) => (v ?? '').trim().isEmpty ? 'Yönetici ad soyad zorunludur.' : null,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
                 style: TextStyle(
                   color: AppColors.textPrimary(context),
                   fontSize: 13,
                 ),
                 decoration: InputDecoration(
-                  labelText: 'Yönetici Ad Soyad',
+                  labelText: 'Yönetici Ad Soyad *',
                   labelStyle: TextStyle(
                     color: AppColors.textSecondary(context),
                   ),
@@ -352,6 +341,13 @@ void showAddSiteDialog(BuildContext context, DashboardController controller) {
               TextFormField(
                 textInputAction: TextInputAction.next,
                 controller: adminEmailCtrl,
+                validator: (v) {
+                  final email = (v ?? '').trim();
+                  return email.isEmpty || email.contains('@')
+                      ? null
+                      : 'Geçerli bir e-posta adresi giriniz.';
+                },
+                autovalidateMode: AutovalidateMode.onUserInteraction,
                 keyboardType: TextInputType.emailAddress,
                 style: TextStyle(
                   color: AppColors.textPrimary(context),
@@ -403,6 +399,7 @@ void showAddSiteDialog(BuildContext context, DashboardController controller) {
               ),
             ),
           ],
+        ),
         ),
       ),
     ),

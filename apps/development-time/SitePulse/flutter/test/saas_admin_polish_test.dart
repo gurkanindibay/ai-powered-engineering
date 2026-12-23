@@ -4,6 +4,7 @@ import 'package:decimal/decimal.dart';
 import 'package:sitepulse/ui/components/app_fullscreen_page.dart';
 import 'package:sitepulse/ui/components/saas_admin_view.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
+import 'package:sitepulse/ui/dashboard/dialogs/add_site_dialog.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
 void main() {
@@ -77,5 +78,30 @@ void main() {
 
     expect(find.text('İlk giriş bekliyor'), findsOneWidget);
     expect(find.text('Aktif'), findsOneWidget);
+  });
+
+  testWidgets('new site form reports every invalid field inline', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 1200);
+    addTearDown(tester.view.reset);
+    final controller = DashboardController(isTestMode: true);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () => showAddSiteDialog(context, controller),
+          child: const Text('open'),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Yönetici E-posta'), 'x');
+    await tester.tap(find.byKey(const Key('btn_save_new_site')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Site adı zorunludur.'), findsOneWidget);
+    expect(find.text('Yönetici ad soyad zorunludur.'), findsOneWidget);
+    expect(find.text('Geçerli bir e-posta adresi giriniz.'), findsOneWidget);
   });
 }
