@@ -118,6 +118,7 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
                           context: context,
                           builder: (_) => ClosedPeriodPage(
                             period: period,
+                            canRequestCorrections: false,
                             repository:
                                 widget.packs ??
                                 RepositoryRegistry.paymentsPhase3(),

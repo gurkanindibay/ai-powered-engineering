@@ -264,6 +264,42 @@ void main() {
     expect(packs.downloadedVersions, [2]);
   });
 
+  // covers: SC-07-11-17
+  testWidgets('auditor reads CR-1 guidance without opening a correction form', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AuditorClosedPeriods(
+            periods: _PeriodRepository(),
+            packs: _Repository(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('auditor_period_p1')));
+    await tester.pumpAndSettle();
+
+    final correctionPaths = find.text('Düzeltme yollarını gör');
+    await tester.ensureVisible(correctionPaths);
+    await tester.tap(correctionPaths);
+    await tester.pumpAndSettle();
+
+    final creditNotePath = find.textContaining('CR-1 ·');
+    expect(creditNotePath, findsOneWidget);
+    expect(
+      find.textContaining('Bu ekrandan düzeltme talebi gönderemezsiniz.'),
+      findsOneWidget,
+    );
+    await tester.tap(creditNotePath);
+    await tester.pumpAndSettle();
+
+    expect(creditNotePath, findsOneWidget);
+    expect(find.text('Düzeltme Talebi Gönder'), findsNothing);
+  });
+
   // covers: SC-07-12-80, SC-07-12-81
   testWidgets(
     'separates frozen and live amounts and displays version differences',

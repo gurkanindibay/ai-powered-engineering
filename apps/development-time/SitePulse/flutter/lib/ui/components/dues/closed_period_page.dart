@@ -73,12 +73,14 @@ class ClosedPeriodPage extends StatefulWidget {
     required this.period,
     required this.repository,
     this.fiscalYearLocked = false,
+    this.canRequestCorrections = true,
     this.accrualCorrectionRepository,
     this.personRepository,
   });
   final DuesPeriodItem period;
   final PaymentsPhase3Repository repository;
   final bool fiscalYearLocked;
+  final bool canRequestCorrections;
   final AccrualCorrectionRepository? accrualCorrectionRepository;
   final PersonRepository? personRepository;
 
@@ -245,53 +247,54 @@ class _ClosedPeriodPageState extends State<ClosedPeriodPage> {
         child: CorrectionGuidanceSheet(
           periodName: widget.period.periodName,
           debtContext: ctx,
-          onSelectPath: (path) {
-            Navigator.of(context).pop();
-            if (path == CorrectionPath.cr1DebtCorrection ||
-                path == CorrectionPath.cr3ResponsibilityTransfer) {
-              final vm = AccrualCorrectionsViewModel(
-                repository:
-                    widget.accrualCorrectionRepository ??
-                    RepositoryRegistry.accrualCorrections(),
-                siteId: widget.period.siteId,
-              );
-              AppFullscreenPage.push<AccrualCorrection>(
-                context: context,
-                builder: (_) => RequestAccrualCorrectionPage(
-                  viewModel: vm,
-                  personRepository: _resolvePersonRepository(),
-                  initialKind: path == CorrectionPath.cr3ResponsibilityTransfer
-                      ? AccrualCorrectionKind.responsibilityTransfer
-                      : AccrualCorrectionKind.creditNote,
-                ),
-              ).whenComplete(vm.dispose);
-              return;
-            }
-            if (path == CorrectionPath.ec6BulkTariffCorrection) {
-              final vm = AccrualCorrectionsViewModel(
-                repository:
-                    widget.accrualCorrectionRepository ??
-                    RepositoryRegistry.accrualCorrections(),
-                siteId: widget.period.siteId,
-              );
-              AppFullscreenPage.push<void>(
-                context: context,
-                builder: (_) => BulkTariffCorrectionPage(
-                  viewModel: vm,
-                  initialPeriodId: widget.period.id,
-                ),
-              ).whenComplete(vm.dispose);
-              return;
-            }
-            final descriptor = CorrectionPathDescriptor.describe(path);
-            SpToast.info(
-              context,
-              '${descriptor.ruleCode}: ${descriptor.titleTr}',
-            );
-          },
+          onSelectPath: widget.canRequestCorrections
+              ? (path) => _selectCorrectionPath(context, path)
+              : null,
         ),
       ),
     );
+  }
+
+  void _selectCorrectionPath(BuildContext context, CorrectionPath path) {
+    Navigator.of(context).pop();
+    if (path == CorrectionPath.cr1DebtCorrection ||
+        path == CorrectionPath.cr3ResponsibilityTransfer) {
+      final vm = AccrualCorrectionsViewModel(
+        repository:
+            widget.accrualCorrectionRepository ??
+            RepositoryRegistry.accrualCorrections(),
+        siteId: widget.period.siteId,
+      );
+      AppFullscreenPage.push<AccrualCorrection>(
+        context: context,
+        builder: (_) => RequestAccrualCorrectionPage(
+          viewModel: vm,
+          personRepository: _resolvePersonRepository(),
+          initialKind: path == CorrectionPath.cr3ResponsibilityTransfer
+              ? AccrualCorrectionKind.responsibilityTransfer
+              : AccrualCorrectionKind.creditNote,
+        ),
+      ).whenComplete(vm.dispose);
+      return;
+    }
+    if (path == CorrectionPath.ec6BulkTariffCorrection) {
+      final vm = AccrualCorrectionsViewModel(
+        repository:
+            widget.accrualCorrectionRepository ??
+            RepositoryRegistry.accrualCorrections(),
+        siteId: widget.period.siteId,
+      );
+      AppFullscreenPage.push<void>(
+        context: context,
+        builder: (_) => BulkTariffCorrectionPage(
+          viewModel: vm,
+          initialPeriodId: widget.period.id,
+        ),
+      ).whenComplete(vm.dispose);
+      return;
+    }
+    final descriptor = CorrectionPathDescriptor.describe(path);
+    SpToast.info(context, '${descriptor.ruleCode}: ${descriptor.titleTr}');
   }
 
   PersonRepository? _resolvePersonRepository() {
