@@ -55,6 +55,25 @@ class ReconciliationController extends ChangeNotifier {
     }
   }
 
+  /// Debt per unit on [valueDate], late fee included. `null` offline (no
+  /// server to ask); a failed request propagates so it is never shown as no debt.
+  Future<ReconciliationDebtQuote?> debtQuote(DateTime valueDate) async {
+    if (_isTestMode) return null;
+    final siteId = siteIdProvider() ?? activeUnitSiteIdProvider();
+    if (siteId == null || siteId.isEmpty) return null;
+    try {
+      return await _repository.debtQuote(siteId: siteId, valueDate: valueDate);
+    } catch (error, stackTrace) {
+      AppLogger.warn(
+        'Debt quote error',
+        tag: 'ReconciliationController',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      rethrow;
+    }
+  }
+
   /// Persists unapproved statement rows so they survive reloads before approval or rejection.
   Future<bool> persistQueue(List<ReconciliationQueueItem> items) async {
     if (_isTestMode) return true;
@@ -381,6 +400,7 @@ class ReconciliationController extends ChangeNotifier {
           amount: amount,
           currency: 'TRY',
           description: description,
+          senderName: explicitSender,
         ),
         matchedUnitId: null,
         matchedBlock: null,
@@ -443,7 +463,7 @@ class ReconciliationController extends ChangeNotifier {
       notes = outstandingBalance == Decimal.zero
           ? 'Aktif aidat borcu bulunmuyor • ${formatTry(amount)} tutarındaki ödeme avans bakiyesi (Avans Bakiye) olarak eşleştirildi.'
           : (amountMatchesBalance
-                ? 'Aidat borcuyla (%5 KMK gecikme tazminatı dahil) birebir eşleşti'
+                ? 'Tutar, listelenen borçla birebir eşleşti'
                 : 'Daire ve sakin tespit edildi');
     } else {
       confidence = 0;
@@ -460,6 +480,7 @@ class ReconciliationController extends ChangeNotifier {
         amount: amount,
         currency: 'TRY',
         description: description,
+        senderName: explicitSender,
       ),
       matchedUnitId: matchedUnitId,
       matchedBlock: matchedBlock,

@@ -91,7 +91,7 @@ async fn when_the_owner_pays_the_tenant_debt_then_payer_and_debtor_are_separate(
         .unwrap();
 
     assert_eq!(receipt.payer_name, OWNER);
-    assert_eq!(receipt.payer_relation(), DebtorType::Owner);
+    assert_eq!(receipt.payer_relation(), Some(DebtorType::Owner));
     assert_eq!(receipt.on_behalf_of_name.as_deref(), Some(TENANT));
     assert_eq!(receipt.on_behalf_of_role, Some(DebtorType::Tenant));
     // The debts settled are still the tenant's.
@@ -107,7 +107,7 @@ async fn when_the_tenant_pays_their_own_debt_then_nobody_is_named_behind_them() 
         .await
         .unwrap();
 
-    assert_eq!(receipt.payer_relation(), DebtorType::Tenant);
+    assert_eq!(receipt.payer_relation(), Some(DebtorType::Tenant));
     assert_eq!(receipt.on_behalf_of_name, None);
 }
 

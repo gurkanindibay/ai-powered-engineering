@@ -66,6 +66,25 @@ class ApiReconciliationRepository implements ReconciliationRepository {
   }
 
   @override
+  Future<ReconciliationDebtQuote> debtQuote({
+    required String siteId,
+    required DateTime valueDate,
+  }) async {
+    final response = await _client.get(
+      _client.uri('/api/v1/bank/statements/debt-quote', {
+        'site_id': siteId,
+        'value_date': valueDate.toIso8601String().split('T').first,
+      }),
+    );
+    if (response.statusCode != 200) {
+      throw StateError('Debt quote request failed (${response.statusCode}).');
+    }
+    return ReconciliationDebtQuote.fromJson(
+      json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>,
+    );
+  }
+
+  @override
   Future<List<ReconciliationQueueItem>> stageQueue({
     required String siteId,
     required List<ReconciliationQueueItem> items,

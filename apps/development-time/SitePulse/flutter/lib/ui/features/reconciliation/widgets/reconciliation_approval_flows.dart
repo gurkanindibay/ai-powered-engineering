@@ -10,6 +10,7 @@ import '../../../components/manual_unit_assignment_page.dart';
 import '../../../components/sp_dialog_pages.dart';
 import '../../../dashboard/dashboard_controller.dart';
 import '../../../design_system/sp_feedback.dart';
+import 'reconciliation_debt_view.dart';
 
 /// Confirming matches into the ledger: one at a time, in a batch, or after
 /// assigning the unit by hand. [update] is the owning page's `setState`.
@@ -26,7 +27,11 @@ Future<void> openManualAssignment(
     MaterialPageRoute(
       fullscreenDialog: true,
       builder: (ctx) =>
-          ManualUnitAssignmentPage(item: item, flats: controller.flatsList),
+          ManualUnitAssignmentPage(
+            item: item,
+            flats: controller.flatsList,
+            loadDebtQuote: controller.reconciliationController.debtQuote,
+          ),
     ),
   );
 
@@ -86,6 +91,8 @@ Future<void> showSingleItemConfirmationDialog(
 
   bool sendMessage = true;
   bool settlesOwnerCapitalDues = false;
+  final quote = controller.reconciliationController.debtQuote(txn.date)
+    ..ignore();
   final messageController = TextEditingController(
     text:
         'Sayın $residentName, $unitDesc nolu bağımsız bölümünüze ait ${formatTry(txn.amount)} tutarındaki aidat ödemeniz onaylanmış ve kayıtlara işlenmiştir. Teşekkür ederiz.',
@@ -236,6 +243,12 @@ Future<void> showSingleItemConfirmationDialog(
                               ),
                             ],
                           ),
+                          if (item.matchedUnitId case final unitId?)
+                            MatchedDebtPanel(
+                              quote: quote,
+                              unitId: unitId,
+                              paying: txn.amount,
+                            ),
                           const SizedBox(height: 6),
                           Text(
                             txn.description,

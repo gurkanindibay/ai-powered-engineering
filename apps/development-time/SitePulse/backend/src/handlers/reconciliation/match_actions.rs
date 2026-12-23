@@ -172,6 +172,10 @@ pub async fn confirm_reconciliation(
                 m.transaction.sender_name.as_deref(),
                 assigned.as_ref(),
             )?;
+            // A sender who is not on the unit still settles the debtor's charges:
+            // the manager approved the line for this unit.
+            let payer_person_id =
+                payer_person_id.or_else(|| debtor_on_record(&inner, &unit, payer_role));
             lines.push(Line {
                 match_id: match_id.clone(),
                 unit: unit.clone(),

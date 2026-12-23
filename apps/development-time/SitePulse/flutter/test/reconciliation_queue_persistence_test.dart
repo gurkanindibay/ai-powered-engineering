@@ -12,6 +12,12 @@ class _RecordingRepo implements ReconciliationRepository {
   List<ReconciliationQueueItem> stagedItems = const [];
 
   @override
+  Future<ReconciliationDebtQuote> debtQuote({
+    required String siteId,
+    required DateTime valueDate,
+  }) async => const ReconciliationDebtQuote(items: []);
+
+  @override
   Future<List<BankCatalogEntry>> banks() async => const [];
 
   @override

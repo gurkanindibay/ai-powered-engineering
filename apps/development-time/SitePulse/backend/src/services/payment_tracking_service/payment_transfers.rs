@@ -76,6 +76,7 @@ impl PaymentTrackingService {
         };
         let calc = crate::services::DuesCalculationService::new();
         let ctx = ReceiptContext {
+            unit_people: Default::default(),
             site_id: site_id.clone(),
             unit_id: unit.id.clone(),
             unit_label: self

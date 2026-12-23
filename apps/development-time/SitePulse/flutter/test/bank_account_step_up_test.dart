@@ -18,6 +18,12 @@ class _Repo implements ReconciliationRepository {
   int saves = 0;
 
   @override
+  Future<ReconciliationDebtQuote> debtQuote({
+    required String siteId,
+    required DateTime valueDate,
+  }) async => const ReconciliationDebtQuote(items: []);
+
+  @override
   Future<List<BankCatalogEntry>> banks() async => const [];
 
   @override

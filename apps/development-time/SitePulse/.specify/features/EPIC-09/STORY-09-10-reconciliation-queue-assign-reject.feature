@@ -17,3 +17,11 @@ Feature: Reconciliation queue manual assign and reject
     Given a manager uploads a bank statement containing matched and unmatched lines
     When the page is reloaded before approving or rejecting them
     Then GET /api/v1/bank/statements/reconciliation-queue returns every staged line with its original status
+
+  @SC-09-10-03 @layer:api @core @role_manager @linked
+  Scenario: The debt shown before posting a transfer includes the late fee of its value date
+    Given a unit whose charge of 1500.00 is overdue on the value date of a transfer
+    When the manager looks at the unit's debt for that transfer
+    Then the debt is 1575.00, split into 1500.00 principal and 75.00 late fee
+    And a late fee run after the value date does not change that figure
+    And posting a transfer of 1575.00 leaves the charge fully paid

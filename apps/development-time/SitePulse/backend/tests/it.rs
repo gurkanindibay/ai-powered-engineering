@@ -27,6 +27,8 @@ mod api_security_tests;
 #[path = "it/architecture_flaws_regression_tests.rs"]
 mod architecture_flaws_regression_tests;
 
+#[path = "it/bank_fee_and_sender_tests.rs"]
+mod bank_fee_and_sender_tests;
 #[path = "it/bank_multi_debtor_tests.rs"]
 mod bank_multi_debtor_tests;
 

@@ -36,7 +36,19 @@ pub trait ReconciliationStore {
         site_id: &'a str,
         site_bank_id: Option<i64>,
     ) -> impl Future<Output = Result<(), AppError>> + Send + 'a;
+
+    /// Principal payments of each listed liability, as `(date, amount)`. The flag
+    /// says whether any principal has been paid at all.
+    fn principal_histories<'a>(
+        &'a self,
+        site_id: &'a str,
+        dues: &'a [(String, bool)],
+    ) -> impl Future<Output = Result<PrincipalHistories, AppError>> + Send + 'a;
 }
+
+/// Principal payment history per liability id.
+pub type PrincipalHistories =
+    std::collections::HashMap<String, Vec<(chrono::NaiveDate, rust_decimal::Decimal)>>;
 
 pub enum ReconciliationStoreBackend {
     Postgres(PostgresReconciliationStore),
@@ -130,6 +142,20 @@ impl ReconciliationStore for ReconciliationStoreBackend {
             }
         }
     }
+
+    #[allow(clippy::manual_async_fn)]
+    fn principal_histories<'a>(
+        &'a self,
+        site_id: &'a str,
+        dues: &'a [(String, bool)],
+    ) -> impl Future<Output = Result<PrincipalHistories, AppError>> + Send + 'a {
+        async move {
+            match self {
+                Self::Postgres(store) => store.principal_histories(site_id, dues).await,
+                Self::Memory(store) => store.principal_histories(site_id, dues).await,
+            }
+        }
+    }
 }
 
 impl ReconciliationStore for PostgresReconciliationStore {
@@ -210,6 +236,19 @@ impl ReconciliationStore for PostgresReconciliationStore {
             )
             .await
             .map_err(|error| AppError::Unavailable(error.to_string()))
+        }
+    }
+
+    #[allow(clippy::manual_async_fn)]
+    fn principal_histories<'a>(
+        &'a self,
+        site_id: &'a str,
+        dues: &'a [(String, bool)],
+    ) -> impl Future<Output = Result<PrincipalHistories, AppError>> + Send + 'a {
+        async move {
+            crate::db::load_principal_histories(&self.pool, site_id, dues)
+                .await
+                .map_err(|error| AppError::Unavailable(error.to_string()))
         }
     }
 }
@@ -315,5 +354,18 @@ impl ReconciliationStore for MemoryReconciliationStore {
         _site_bank_id: Option<i64>,
     ) -> impl Future<Output = Result<(), AppError>> + Send + 'a {
         async move { Ok(()) }
+    }
+
+    #[allow(clippy::manual_async_fn)]
+    fn principal_histories<'a>(
+        &'a self,
+        _site_id: &'a str,
+        dues: &'a [(String, bool)],
+    ) -> impl Future<Output = Result<PrincipalHistories, AppError>> + Send + 'a {
+        async move {
+            let inner = self.state.inner.read().await;
+            let ids: Vec<String> = dues.iter().map(|(id, _)| id.clone()).collect();
+            Ok(crate::services::payment_tracking_service::memory_principal_histories(&inner, &ids))
+        }
     }
 }

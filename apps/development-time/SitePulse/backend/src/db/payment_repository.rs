@@ -1428,6 +1428,33 @@ pub async fn fetch_site_payments_from_db(
     }))
 }
 
+/// Principal payment histories of several liabilities of one site. A liability
+/// with no paid principal gets an empty history without a query.
+pub async fn load_principal_histories(
+    pool: &deadpool_postgres::Pool,
+    site_id: &str,
+    dues: &[(String, bool)],
+) -> DbResult<std::collections::HashMap<String, Vec<(chrono::NaiveDate, Decimal)>>> {
+    let mut histories = std::collections::HashMap::new();
+    if dues.is_empty() {
+        return Ok(histories);
+    }
+    let site_num = crate::db::require_id("site", site_id)?;
+    let mut client = pool.get().await?;
+    let tx = client.transaction().await?;
+    crate::db::tx_bind_tenant(&tx, site_num).await?;
+    for (due_id, has_paid_principal) in dues {
+        let history = if *has_paid_principal {
+            let due_num = crate::db::require_id("dues liability", due_id)?;
+            tx_load_due_principal_payments(&tx, due_num).await?
+        } else {
+            Vec::new()
+        };
+        histories.insert(due_id.clone(), history);
+    }
+    Ok(histories)
+}
+
 /// Principal payments settled against one liability, as `(payment date, principal)`.
 /// Reversed payments and reversal contra entries are excluded. Used to re-evaluate
 /// late fees when a backdated payment is recorded (#187).

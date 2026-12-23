@@ -98,3 +98,12 @@ Feature: Official digital payment receipt and voucher export
     When the provider reports the payment captured
     Then the receipt number is shown
     And the debt breakdown, the amount entry and the payment methods are no longer shown
+
+  @SC-09-04-15 @layer:api @core @role_manager @linked
+  Scenario: A bank receipt names who sent the money and whose debt was paid
+    Given a tenant's overdue charge and a transfer sent by a person who is not on the unit
+    When the manager approves or assigns the transfer to the unit
+    Then the receipt's payer is the sender from the bank statement
+    And the receipt is on behalf of the tenant, without giving the sender a unit role
+    And the tenant's charge is settled and the tenant still sees the receipt
+

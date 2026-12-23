@@ -14,6 +14,12 @@ abstract interface class ReconciliationRepository {
     required String configuredBy,
   });
 
+  /// Debt per unit as a transfer with [valueDate] would find it.
+  Future<ReconciliationDebtQuote> debtQuote({
+    required String siteId,
+    required DateTime valueDate,
+  });
+
   Future<List<ReconciliationQueueItem>> stageQueue({
     required String siteId,
     required List<ReconciliationQueueItem> items,
