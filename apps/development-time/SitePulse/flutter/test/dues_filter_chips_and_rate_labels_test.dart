@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/components/dues_management_view.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
@@ -115,5 +116,38 @@ void main() {
       find.text('/ ₺5.000,00 Toplam anapara (kayıtlı zam hariç)'),
       findsOneWidget,
     );
+  });
+
+  // covers: SC-02-02-10
+  testWidgets(
+    'when the card counts differ from the chips then the card says it '
+    'counts this period only',
+    (tester) async {
+      await pumpView(tester);
+
+      // Unit 3 paid this period but owes older debt: paid on the card, not a
+      // "Ödeyen" chip row.
+      expect(find.text('Bu Dönemi Ödeyen'), findsOneWidget);
+      expect(find.text('3 Daire'), findsOneWidget);
+      expect(find.text('Ödeyen (2)'), findsOneWidget);
+      expect(find.text('Bu Dönemi Ödemeyen'), findsOneWidget);
+    },
+  );
+
+  // covers: SC-02-02-11
+  testWidgets('when the active filter lists no flat then bulk accrual stays '
+      'available', (tester) async {
+    controller.setFlatsForTesting([_flat(1)]);
+    controller.setFlatFilter('PAID');
+
+    await pumpView(tester);
+
+    final button = tester.widget<ElevatedButton>(
+      find.ancestor(
+        of: find.text('Toplu Aidat Tahakkuku'),
+        matching: find.byWidgetPredicate((widget) => widget is ElevatedButton),
+      ),
+    );
+    expect(button.onPressed, isNotNull);
   });
 }

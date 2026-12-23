@@ -8,6 +8,8 @@ import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 
 class AppStrings {
+  const AppStrings._();
+
   // Two collection rates can show for one month, so each label names its basis.
   static String principalCollectedRate(int percent) =>
       '%$percent Anapara Tahsil Edildi';
@@ -17,7 +19,10 @@ class AppStrings {
   static const String allPeriodsCollectedRate =
       'Genel % tahsil (kayıtlı zam dahil)';
 
-  const AppStrings._();
+  // The card counts this period only; the filter chips also weigh older debt
+  // and due dates, so the card labels say which period they mean.
+  static const String periodPaidUnits = 'Bu Dönemi Ödeyen';
+  static const String periodUnpaidUnits = 'Bu Dönemi Ödemeyen';
 
   static final RegExp _ownAdvanceMessagePattern = RegExp(
     r'^you can only move your own \((.+)\) advance$',
