@@ -1,3 +1,4 @@
+import 'finance_desk_link.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
@@ -137,8 +138,14 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
       _permissionDenied = false;
     });
     try {
-      final years = await _repository.fiscalYears();
-      final selected = year ?? _selected ?? years.firstOrNull?.year;
+      final years = await _repository.fiscalYearTimeline();
+      // A running year is listed first; prefer the newest year awaiting work.
+      final selected =
+          year ??
+          _selected ??
+          (years.where((item) => item.state != 'OPEN').firstOrNull ??
+                  years.firstOrNull)
+              ?.year;
       final current = years.where((item) => item.year == selected).firstOrNull;
       final checks =
           current == null ||
@@ -472,7 +479,14 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
     if (year == null) {
       return signOffLocked
           ? testId('audit_sign_off_locked', lockedSignOff)
-          : const Text('İlk mali yıl sona erdiğinde burada görünecek.');
+          : SpGuidanceCard(
+              icon: Icons.event_outlined,
+              title: 'Henüz mali yıl yok',
+              message:
+                  'Mali yıl, ilk aidat dönemi oluşturulduğunda burada açık '
+                  'olarak görünür ve 31 Aralık tarihinde sona erer.',
+              action: FinanceDeskLink.ledger(role: widget.role),
+            );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -503,6 +517,23 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
         ],
         const SizedBox(height: 8),
         Text('${year.closedMonthCount}/${year.months.length} ay kapalı'),
+        if (year.state == 'OPEN' || year.isClosing) ...[
+          const SizedBox(height: 12),
+          testId(
+            'fiscal_year_prerequisites',
+            SpGuidanceCard(
+              key: const Key('fiscal_year_prerequisites'),
+              icon: Icons.checklist_outlined,
+              title: '${year.year} yıl sonu kapanışı ön koşulları',
+              message:
+                  '1. 12 ayın tamamı kapatılmalı.\n'
+                  '2. Mali yıl 31 Aralık ${year.year} tarihinde sona ermeli.\n'
+                  '3. Kapanıştan sonra denetçi raporu imzalamalı.\n'
+                  '4. Genel kurul kararı Karar defterine kaydedilmeli.',
+              action: FinanceDeskLink.ledger(role: widget.role),
+            ),
+          ),
+        ],
         const SizedBox(height: 12),
         Wrap(
           spacing: 8,

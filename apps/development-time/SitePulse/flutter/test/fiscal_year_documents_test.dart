@@ -14,6 +14,9 @@ import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.
 class _Years extends Fake implements FiscalYearRepository {
   @override
   Future<List<FiscalYearOverview>> fiscalYears() async => [];
+
+  @override
+  Future<List<FiscalYearOverview>> fiscalYearTimeline() => fiscalYears();
 }
 
 class _Periods extends Fake implements PaymentsPhase3Repository {}

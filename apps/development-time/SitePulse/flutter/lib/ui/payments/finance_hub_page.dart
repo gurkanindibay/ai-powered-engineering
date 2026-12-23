@@ -55,14 +55,15 @@ class FinanceHubPage extends StatelessWidget {
   final PaymentsPhase3Repository? repository;
   final FinanceSection initialSection;
   final bool accountant;
-  const FinanceHubPage({super.key, required this.siteName, this.repository, this.initialSection = FinanceSection.expenses, this.accountant = false});
+  final bool readOnly;
+  const FinanceHubPage({super.key, required this.siteName, this.repository, this.initialSection = FinanceSection.expenses, this.accountant = false, this.readOnly = false});
 
   @override
   Widget build(BuildContext context) => AppFullscreenPage(
         title: 'Finans Masası',
         subtitle: siteName,
         icon: const Icon(Icons.account_balance_outlined, color: AppColors.accentCyan),
-        child: FinanceHubView(repository: repository, initialSection: initialSection, accountant: accountant),
+        child: FinanceHubView(repository: repository, initialSection: initialSection, accountant: accountant, readOnly: readOnly),
       );
 }
 

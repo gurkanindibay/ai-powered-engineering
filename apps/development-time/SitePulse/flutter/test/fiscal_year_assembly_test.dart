@@ -171,6 +171,25 @@ void main() {
     expect(find.text('Denetim raporu imzası henüz açılmadı'), findsOneWidget);
   });
 
+  testWidgets('an open year lists its year-close prerequisites', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FiscalYearPage(
+          repository: _FakeYears()..yearState = 'OPEN',
+          periods: _FakePeriods(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('fiscal_year_prerequisites')), findsOneWidget);
+    expect(find.textContaining('31 Aralık 2026'), findsOneWidget);
+  });
+
   testWidgets('adopts the next budget with its effective month', (
     tester,
   ) async {

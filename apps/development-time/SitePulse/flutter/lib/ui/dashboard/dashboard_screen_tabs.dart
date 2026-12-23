@@ -78,7 +78,13 @@ extension _DashboardTabs on _DashboardScreenState {
       } else if (selectedTabIndex == 2) {
         return _buildSecondaryTabContent(isHomeRole);
       } else if (selectedTabIndex == 3) {
-        return const FinanceHubView();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            FiscalYearPage.entryButton(context),
+            const FinanceHubView(),
+          ],
+        );
       }
     } else {
       if (selectedTabIndex == 1) {
