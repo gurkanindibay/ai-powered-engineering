@@ -370,6 +370,12 @@ class AppStrings {
         'Görevden ayrılan hesap devir teslim tutanaklarını okuyamaz.',
       'only an auditor can review a closed period' =>
         'Kapalı dönemi yalnızca denetçi inceleyebilir.',
+      'a tax id has 10 (vkn) or 11 (tckn) digits' =>
+        'Vergi numarası 10 (VKN) veya 11 (TCKN) haneli olmalıdır.',
+      'a tax id contains digits only' =>
+        'Vergi numarası yalnızca rakamlardan oluşmalıdır.',
+      'the check digits of the tax id do not match' =>
+        'Vergi numarasının kontrol haneleri uyuşmuyor.',
       'only the requester can withdraw a reopen request' =>
         'Yeniden açma talebini yalnızca talebi oluşturan kişi geri çekebilir.',
       'email and password are required.' => 'E-posta ve parola zorunludur.',

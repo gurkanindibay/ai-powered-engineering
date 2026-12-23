@@ -124,6 +124,27 @@ String accessActorLabel(String actor) {
   return match?.group(1) ?? actor;
 }
 
+/// Turkish words for the record status and outcome codes of finance lists.
+const Map<String, String> recordStatusLabels = {
+  'ACCEPTED': 'Kabul edildi',
+  'ACTIVE': 'Aktif',
+  'APPROVED': 'Onaylandı',
+  'CANCELLED': 'İptal edildi',
+  'EXPIRED': 'Süresi doldu',
+  'OPEN': 'Açık',
+  'PAID': 'Ödendi',
+  'PARTIALLY_PAID': 'Kısmen ödendi',
+  'PENDING': 'Onay bekliyor',
+  'PENDING_APPROVAL': 'Onay bekliyor',
+  'REJECTED': 'Reddedildi',
+  'REVOKED': 'İptal edildi',
+  'SUSPENDED': 'Askıda',
+  'WITHDRAWN': 'Geri çekildi',
+};
+
+String recordStatusLabel(String code) =>
+    recordStatusLabels[code] ?? 'Bilinmiyor';
+
 const Map<String, String> riskTierLabels = {
   'HIGH': 'Yüksek',
   'MEDIUM': 'Orta',

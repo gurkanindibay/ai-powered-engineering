@@ -312,7 +312,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
           title: '${e.vendorName} · ${e.invoiceNumber}',
           subtitle: '${e.category} · açık ${formatTry(e.open)}${e.needsAuditor ? ' · denetçi onayı bekleniyor' : ''}',
           amount: e.total,
-          badge: SpStatusBadge(label: e.status, tone: _tone(e.status)),
+          badge: SpStatusBadge(label: recordStatusLabel(e.status), tone: _tone(e.status)),
           actions: [
             if (!widget.accountant && e.status == 'PENDING_APPROVAL') ...[
               _Action('expense_approve_${e.id}', 'Onayla', () => _run(() => _repo.approveExpense(e.id), 'Onay kaydedildi.')),
@@ -499,7 +499,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
             title: 'Dönem ${r.periodName ?? r.periodId} · ${accessActorLabel(r.requestedBy)}',
             subtitle: r.reason,
             badge: SpStatusBadge(
-              label: r.isPending ? 'Onay bekliyor' : 'Sonuçlandı',
+              label: recordStatusLabel(r.status),
               tone: _tone(r.status),
             ),
             actions: [
@@ -521,7 +521,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
             title: 'Daire ${v.unitId}: ${v.sourceDebtor} → ${v.targetDebtor}',
             subtitle: v.note ?? '',
             amount: v.amount,
-            badge: SpStatusBadge(label: v.status, tone: _tone(v.status)),
+            badge: SpStatusBadge(label: recordStatusLabel(v.status), tone: _tone(v.status)),
             actions: [
               if (v.status == 'PENDING') ...[
                 _Action('virman_approve_${v.id}', 'Onayla', () => _run(() => _repo.decideVirman(v.id, true), 'Virman yapıldı.')),
@@ -537,7 +537,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
             id: 'dispute_${d.id}',
             title: 'Daire ${d.unitId} · borç #${d.dueId}',
             subtitle: d.resolutionNote ?? d.reason,
-            badge: SpStatusBadge(label: d.status, tone: _tone(d.status)),
+            badge: SpStatusBadge(label: recordStatusLabel(d.status), tone: _tone(d.status)),
             actions: [
               if (d.status == 'OPEN') ...[
                 for (final accept in [true, false])
@@ -583,7 +583,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
           id: 'decision_${d.number}',
           title: 'Karar ${d.number}: ${d.title}',
           subtitle: '${d.decidedOn == null ? '' : DateFormat('dd.MM.yyyy').format(d.decidedOn!)} · kabul ${d.yes} / ret ${d.no}',
-          badge: SpStatusBadge(label: d.outcome, tone: d.outcome == 'ACCEPTED' ? SpTone.success : SpTone.danger),
+          badge: SpStatusBadge(label: recordStatusLabel(d.outcome), tone: d.outcome == 'ACCEPTED' ? SpTone.success : SpTone.danger),
         ),
     ]);
   }

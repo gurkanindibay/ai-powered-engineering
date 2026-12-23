@@ -11,6 +11,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import '../components/audit_labels.dart';
 
 /// Four-eyes approval queue for advance payouts and debtor transfers.
 class AdvanceExitSettlementQueuePage extends StatefulWidget {
@@ -227,7 +228,7 @@ class _AdvanceExitSettlementCardState
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
-              SpStatusBadge(label: item.status, tone: SpTone.warning),
+              SpStatusBadge(label: recordStatusLabel(item.status), tone: SpTone.warning),
             ],
           ),
           const SizedBox(height: AppSpacing.xs),

@@ -17,6 +17,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
+import '../components/audit_labels.dart';
 
 /// The sum of the selected open items (the designated payment amount).
 Decimal designatedTotal(
@@ -404,7 +405,7 @@ class _ResidentAutopayPageState extends State<ResidentAutopayPage> {
                             ),
                           )
                         : SpStatusBadge(
-                            label: c.status,
+                            label: recordStatusLabel(c.status),
                             tone: c.status == 'ACTIVE'
                                 ? SpTone.success
                                 : SpTone.warning,
@@ -438,7 +439,7 @@ class _ResidentAutopayPageState extends State<ResidentAutopayPage> {
                               child: const Text('İptal'),
                             ),
                           )
-                        : SpStatusBadge(label: m.status, tone: SpTone.neutral),
+                        : SpStatusBadge(label: recordStatusLabel(m.status), tone: SpTone.neutral),
                   ),
                 ),
             ],
