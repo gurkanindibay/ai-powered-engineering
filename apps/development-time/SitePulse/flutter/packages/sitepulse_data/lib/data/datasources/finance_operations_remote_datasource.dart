@@ -27,6 +27,10 @@ class FinanceOperationsRemoteDatasource implements FinanceOperationsRepository {
         .timeout(_timeout),
   );
 
+  Future<dynamic> _delete(String path) async => _client.decode(
+    await _client.delete(_client.uri(path)).timeout(_timeout),
+  );
+
   Future<List<int>> _bytes(String path) async {
     final response = await _client.get(_client.uri(path)).timeout(_timeout);
     if (response.statusCode != 200) _client.decode(response);
@@ -144,6 +148,30 @@ class FinanceOperationsRemoteDatasource implements FinanceOperationsRepository {
   @override
   Future<void> createCompany(FinanceRecord body) async {
     await _post('/api/v1/saas/companies', body);
+  }
+
+  @override
+  Future<void> updateCompany(int id, FinanceRecord body) async {
+    await _put('/api/v1/saas/companies/$id', body);
+  }
+
+  @override
+  Future<void> deleteCompany(int id) async {
+    await _delete('/api/v1/saas/companies/$id');
+  }
+
+  @override
+  Future<void> updateCompanySite(
+    int id,
+    String siteId,
+    FinanceRecord body,
+  ) async {
+    await _put('/api/v1/saas/companies/$id/sites/$siteId', body);
+  }
+
+  @override
+  Future<void> detachCompanySite(int id, String siteId) async {
+    await _delete('/api/v1/saas/companies/$id/sites/$siteId');
   }
 
   @override

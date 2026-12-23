@@ -1690,6 +1690,13 @@ pub struct AttachSiteRequest {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdateCompanySiteRequest {
+    pub monthly_fee: Decimal,
+    #[serde(default)]
+    pub vat_rate: Option<Decimal>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AddMemberRequest {
     pub user_ref: String,
 }
@@ -1726,6 +1733,7 @@ pub struct PortfolioSiteRow {
     pub open_cases: usize,
     pub pending_expense_approvals: usize,
     pub monthly_fee: Decimal,
+    pub vat_rate: Decimal,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

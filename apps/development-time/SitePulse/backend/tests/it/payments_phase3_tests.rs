@@ -2516,6 +2516,54 @@ async fn when_the_assembly_accepts_a_budget_item_then_a_numbered_decision_approv
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
+async fn when_a_company_is_edited_unbound_and_deleted_then_invoiced_ones_are_kept() {
+    let state = fixture().await;
+    let p = PortfolioService::new(&state);
+    let request = |name: &str| CreateCompanyRequest {
+        name: name.into(),
+        tax_id: "0010180009".into(),
+        tax_office: "Kadıköy".into(),
+        address: None,
+    };
+    let company = p.create_company(request("Eski Ad")).await.unwrap();
+    let renamed = p
+        .update_company(company.id, request("Yeni Ad"))
+        .await
+        .unwrap();
+    assert_eq!(renamed.name, "Yeni Ad");
+    p.attach_site(
+        company.id,
+        AttachSiteRequest {
+            site_id: SITE.into(),
+            monthly_fee: d("10.00"),
+            vat_rate: None,
+        },
+    )
+    .await
+    .unwrap();
+    let change = |fee: &str| UpdateCompanySiteRequest {
+        monthly_fee: d(fee),
+        vat_rate: None,
+    };
+    assert!(matches!(
+        p.update_site(company.id, SITE, change("-1.00")).await,
+        Err(FinanceError::Invalid(_))
+    ));
+    let link = p
+        .update_site(company.id, SITE, change("25.50"))
+        .await
+        .unwrap();
+    assert_eq!(link.monthly_fee, d("25.50"));
+    p.detach_site(company.id, SITE).await.unwrap();
+    assert!(matches!(
+        p.detach_site(company.id, SITE).await,
+        Err(FinanceError::NotFound(_))
+    ));
+    p.delete_company(company.id).await.unwrap();
+    assert!(p.companies().await.is_empty());
+}
+
+#[tokio::test]
 // covers: SC-11-13-01
 async fn when_a_management_company_invoices_its_sites_then_each_period_is_invoiced_once_and_only_members_see_the_portfolio(
 ) {

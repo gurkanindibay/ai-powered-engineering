@@ -7,6 +7,7 @@ import 'package:sitepulse/ui/features/finance_operations/assembly_workflow.dart'
 import 'package:sitepulse/ui/features/finance_operations/bank_workflows.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/ui/features/finance_operations/company_workflow.dart';
+import 'package:sitepulse/ui/navigation/app_routes.dart';
 import 'package:sitepulse/ui/features/finance_operations/site_finance_workflows.dart';
 import 'package:sitepulse_domain/domain/repositories/finance_operations_repository.dart';
 import 'package:sitepulse_domain/domain/validation/person_validators.dart';
@@ -110,9 +111,24 @@ class _FinanceRepository implements FinanceOperationsRepository {
       saved = {'id': id, ...body};
 
   @override
+  Future<void> detachCompanySite(int id, String siteId) async =>
+      saved = {'id': id, 'site_id': siteId};
+
+  @override
   Future<FinanceRecord> companySummary(int id) async => {
     'company': {'id': id, 'name': 'Yönetim şirketi'},
-    'sites': <FinanceRecord>[],
+    'sites': <FinanceRecord>[
+      {
+        'site_id': '9',
+        'site_name': 'Kardelen',
+        'units': 4,
+        'overdue_items': 0,
+        'open_cases': 0,
+        'open_receivables': '0',
+        'monthly_fee': '100.00',
+        'vat_rate': '20',
+      },
+    ],
     'total_receivables': '0',
     'total_monthly_fees': '0',
   };
@@ -327,5 +343,26 @@ void main() {
     expect(find.text('Bir seçenek seçin.'), findsNothing);
     await _tap(tester, 'finance_ops_save');
     expect(repo.saved, {'id': 44, 'user_ref': 'u-8'});
+  });
+
+  testWidgets('company URL opens the console and unbinding is confirmed', (
+    tester,
+  ) async {
+    final repo = _FinanceRepository();
+    final view = ValueNotifier<String?>('companies/44');
+    addTearDown(view.dispose);
+    await _open(
+      tester,
+      (context) => showCompanies(context, repo, const [], view: view),
+    );
+    await _tap(tester, 'finance_ops_site_9');
+    await _tap(tester, 'finance_ops_detach_site');
+    expect(repo.saved, isNull);
+    await _tap(tester, 'btn_confirm_detach_site');
+    expect(repo.saved, {'id': 44, 'site_id': '9'});
+    Navigator.pop(tester.element(_key('finance_ops_edit_company')));
+    await tester.pumpAndSettle();
+    expect(view.value, 'companies');
+    expect(AppRoutes.adminView(Uri.parse('/admin/companies/44')), 'companies/44');
   });
 }

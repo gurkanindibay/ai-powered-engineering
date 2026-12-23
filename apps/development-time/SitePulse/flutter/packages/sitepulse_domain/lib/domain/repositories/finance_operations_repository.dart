@@ -28,6 +28,10 @@ abstract interface class FinanceOperationsRepository {
   Future<List<FinanceRecord>> companies();
   Future<void> createCompany(FinanceRecord body);
   Future<FinanceRecord> companyOptions();
+  Future<void> updateCompany(int id, FinanceRecord body);
+  Future<void> deleteCompany(int id);
+  Future<void> updateCompanySite(int id, String siteId, FinanceRecord body);
+  Future<void> detachCompanySite(int id, String siteId);
   Future<FinanceRecord> companySummary(int id);
   Future<FinanceRecord> portfolioSummary(int id);
   Future<void> attachSite(int id, FinanceRecord body);

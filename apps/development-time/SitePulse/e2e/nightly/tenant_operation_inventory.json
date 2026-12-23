@@ -309,6 +309,38 @@
       ]
     },
     {
+      "method": "DELETE",
+      "path": "/api/v1/saas/companies/{id}",
+      "applicability": "outside_scope",
+      "reason": "Platform administration is governed by TenantManage permissions.",
+      "evidence": "backend/src/app.rs: handlers::delete_company (Require(TenantManage))",
+      "runtime_tests": []
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/saas/companies/{id}",
+      "applicability": "outside_scope",
+      "reason": "Platform administration is governed by TenantManage permissions.",
+      "evidence": "backend/src/app.rs: handlers::update_company (Require(TenantManage))",
+      "runtime_tests": []
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/saas/companies/{id}/sites/{site_id}",
+      "applicability": "outside_scope",
+      "reason": "Platform administration is governed by TenantManage permissions.",
+      "evidence": "backend/src/app.rs: handlers::detach_company_site (Require(TenantManage))",
+      "runtime_tests": []
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/saas/companies/{id}/sites/{site_id}",
+      "applicability": "outside_scope",
+      "reason": "Platform administration is governed by TenantManage permissions.",
+      "evidence": "backend/src/app.rs: handlers::update_company_site (Require(TenantManage))",
+      "runtime_tests": []
+    },
+    {
       "method": "GET",
       "path": "/api/v1/saas/company-options",
       "applicability": "outside_scope",

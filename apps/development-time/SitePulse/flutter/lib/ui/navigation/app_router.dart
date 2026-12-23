@@ -182,9 +182,15 @@ class AppRouterDelegate extends RouterDelegate<Uri>
             UserRole.saasAdmin => AppRoutes.adminView(link),
             _ => null,
           };
-    if (view == auditorView.value) return;
-    if (auditorView.value != null) {
-      navigatorKey.currentState?.popUntil((route) => route.settings is Page);
+    final old = auditorView.value;
+    if (view == old) return;
+    // A deeper URL keeps the open pages; its parent URL closes only the last.
+    if (old != null && !(view?.startsWith('$old/') ?? false)) {
+      if (view != null && old.startsWith('$view/')) {
+        navigatorKey.currentState?.pop();
+      } else {
+        navigatorKey.currentState?.popUntil((route) => route.settings is Page);
+      }
     }
     auditorView.value = view;
   }

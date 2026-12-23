@@ -70,6 +70,7 @@ class _WorkflowState<T> extends State<_Workflow<T>> {
   late Future<T> _data = widget.load();
 
   void _reload() {
+    if (!mounted) return;
     final data = widget.load();
     setState(() {
       _data = data;

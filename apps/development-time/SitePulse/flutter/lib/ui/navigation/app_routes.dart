@@ -123,9 +123,15 @@ class AppRoutes {
     return isPeriodPage || _auditorViews.contains(view) ? view : null;
   }
 
-  /// The site form [uri] names (`sites/new` or `sites/<id>/edit`), or null.
+  /// The sub-view [uri] names: a site form (`sites/new`, `sites/<id>/edit`) or
+  /// the management companies (`companies`, `companies/<id>`), or null.
   static String? adminView(Uri uri) {
     final parts = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+    if (parts.length >= 2 && parts[0] == 'admin' && parts[1] == 'companies') {
+      final known = parts.length == 2 ||
+          (parts.length == 3 && int.tryParse(parts[2]) != null);
+      return known ? parts.skip(1).join('/') : null;
+    }
     if (parts.length < 3 || parts[0] != 'admin' || parts[1] != 'sites') {
       return null;
     }

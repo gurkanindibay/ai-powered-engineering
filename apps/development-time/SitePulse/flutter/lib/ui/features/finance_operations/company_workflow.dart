@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:sitepulse/ui/components/app_fullscreen_page.dart';
+import 'package:sitepulse/ui/design_system/sp_feedback.dart';
+import 'package:sitepulse/ui/navigation/sub_view.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/finance_operations_repository.dart';
 
@@ -8,8 +11,9 @@ import 'finance_workflow.dart';
 Future<void> showCompanies(
   BuildContext context,
   FinanceOperationsRepository repo,
-  List<TenantSiteItem> sites,
-) => showFinanceWorkflow(
+  List<TenantSiteItem> sites, {
+  ValueNotifier<String?>? view,
+}) => showFinanceWorkflow(
   context,
   title: 'Yönetim şirketleri',
   load: repo.companies,
@@ -43,16 +47,123 @@ Future<void> showCompanies(
             subtitle: Text(
               'Şirket no ${company.id} · ${company.text('tax_office')}',
             ),
-            trailing: financeAction(
-              'finance_ops_company_${company.id}',
-              'Aç',
-              () => _showCompany(context, repo, company, sites),
+            trailing: _withView(
+              view,
+              SubViewPage(
+                path: 'companies/${company.id}',
+                fallback: 'companies',
+                open: () async {
+                  await _showCompany(context, repo, company, sites);
+                  reload();
+                },
+                builder: (context, open) => financeAction(
+                  'finance_ops_company_${company.id}',
+                  'Aç',
+                  open,
+                ),
+              ),
             ),
           ),
       ], 'Yönetim şirketi yok', emptyHint: '"Şirket ekle" ile ilk yönetim şirketini kaydedin.'),
     ],
   ),
 );
+
+/// Pushed pages are outside the dashboard's [SubViewScope]; hand it on.
+Widget _withView(ValueNotifier<String?>? view, Widget child) =>
+    view == null ? child : SubViewScope(view: view, child: child);
+
+Future<void> _deleteCompany(
+  BuildContext context,
+  FinanceOperationsRepository repo,
+  int id,
+) async {
+  final confirmed = await showSpConfirmDialog(
+    context,
+    title: 'Şirket silinsin mi?',
+    message: 'Site bağlantıları ve üyelikler de kaldırılır. Geri alınamaz.',
+    confirmLabel: 'Şirketi sil',
+    destructive: true,
+    confirmKey: 'btn_confirm_delete_company',
+  );
+  if (!confirmed || !context.mounted) return;
+  try {
+    await repo.deleteCompany(id);
+    if (context.mounted) Navigator.pop(context);
+  } catch (error) {
+    if (context.mounted) SpToast.exception(context, error);
+  }
+}
+
+Future<void> _showSite(
+  BuildContext context,
+  FinanceOperationsRepository repo,
+  int companyId,
+  FinanceRecord site,
+  VoidCallback reload,
+) async {
+  final siteId = site.text('site_id');
+  await AppFullscreenPage.push<void>(
+    context: context,
+    builder: (page) => AppFullscreenPage(
+      title: site.text('site_name'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Aylık hizmet bedeli · ${site.money('monthly_fee')}'),
+          Text('KDV oranı · %${site.text('vat_rate')}'),
+          const SizedBox(height: AppSpacing.md),
+          financeActions([
+            financeAction(
+              'finance_ops_edit_fee',
+              'Ücreti güncelle',
+              () => openFinanceForm(
+                page,
+                () => Navigator.pop(page),
+                title: 'Hizmet bedelini güncelle',
+                fields: [
+                  FinanceField(
+                    'monthly_fee',
+                    'Aylık hizmet bedeli',
+                    kind: FinanceFieldKind.money,
+                    initial: site.text('monthly_fee').replaceAll('.', ','),
+                  ),
+                  FinanceField(
+                    'vat_rate',
+                    'KDV oranı (%)',
+                    kind: FinanceFieldKind.decimal,
+                    initial: site.text('vat_rate'),
+                  ),
+                ],
+                save: (body) =>
+                    repo.updateCompanySite(companyId, siteId, body),
+              ),
+            ),
+            financeAction('finance_ops_detach_site', 'Bağlantıyı kaldır', () async {
+              final confirmed = await showSpConfirmDialog(
+                page,
+                title: 'Site bağlantısı kaldırılsın mı?',
+                message:
+                    '${site.text('site_name')} bu şirketin portföyünden çıkar.',
+                confirmLabel: 'Bağlantıyı kaldır',
+                destructive: true,
+                confirmKey: 'btn_confirm_detach_site',
+              );
+              if (!confirmed || !page.mounted) return;
+              try {
+                await repo.detachCompanySite(companyId, siteId);
+                if (page.mounted) Navigator.pop(page);
+              } catch (error) {
+                if (page.mounted) SpToast.exception(page, error);
+              }
+            }),
+          ]),
+        ],
+      ),
+    ),
+  );
+  reload();
+}
 
 Future<void> _showCompany(
   BuildContext context,
@@ -155,8 +266,50 @@ Future<void> _showCompany(
               save: (body) => repo.issueFeeInvoices(company.id, body),
             ),
           ),
+          financeAction('finance_ops_edit_company', 'Şirketi düzenle', () {
+            final current = summary.record('company');
+            openFinanceForm(
+              context,
+              reload,
+              title: 'Yönetim şirketini düzenle',
+              fields: [
+                FinanceField(
+                  'name',
+                  'Şirket adı',
+                  initial: current.text('name'),
+                ),
+                FinanceField(
+                  'tax_id',
+                  'Vergi numarası',
+                  kind: FinanceFieldKind.taxId,
+                  initial: current.text('tax_id'),
+                ),
+                FinanceField(
+                  'tax_office',
+                  'Vergi dairesi',
+                  initial: current.text('tax_office'),
+                ),
+                FinanceField(
+                  'address',
+                  'Adres',
+                  optional: true,
+                  initial: current.text('address'),
+                ),
+              ],
+              save: (body) => repo.updateCompany(company.id, body),
+            );
+          }),
+          financeAction(
+            'finance_ops_delete_company',
+            'Şirketi sil',
+            () => _deleteCompany(context, repo, company.id),
+          ),
         ]),
-        _PortfolioSummary(summary),
+        _PortfolioSummary(
+          summary,
+          onSiteTap: (site) =>
+              _showSite(context, repo, company.id, site, reload),
+        ),
         Text(
           'Hizmet faturaları',
           style: Theme.of(context).textTheme.titleMedium,
@@ -208,8 +361,9 @@ Future<void> showPortfolio(
 }
 
 class _PortfolioSummary extends StatelessWidget {
-  const _PortfolioSummary(this.summary);
+  const _PortfolioSummary(this.summary, {this.onSiteTap});
   final FinanceRecord summary;
+  final void Function(FinanceRecord site)? onSiteTap;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -220,6 +374,8 @@ class _PortfolioSummary extends StatelessWidget {
       financeRows([
         for (final site in summary.rows('sites'))
           ListTile(
+            key: ValueKey('finance_ops_site_${site.text('site_id')}'),
+            onTap: onSiteTap == null ? null : () => onSiteTap!(site),
             title: Text(site.text('site_name')),
             subtitle: Text(
               '${site.text('units')} bağımsız bölüm · ${site.text('overdue_items')} gecikmiş borç · ${site.text('open_cases')} açık takip',

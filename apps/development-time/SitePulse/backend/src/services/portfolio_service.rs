@@ -102,7 +102,20 @@ fn site_row(inner: &AppStateInner, link: &ManagementCompanySite) -> PortfolioSit
             .filter(|e| crate::auth::same_id(&e.site_id, site_id) && e.status == EXPENSE_PENDING)
             .count(),
         monthly_fee: link.monthly_fee,
+        vat_rate: link.vat_rate,
     }
+}
+
+fn check_fee(monthly_fee: Decimal, vat_rate: Decimal) -> FinanceResult<()> {
+    if monthly_fee < Decimal::ZERO || monthly_fee.scale() > 2 {
+        return Err(invalid(
+            "monthly_fee must be zero or positive with at most 2 decimals",
+        ));
+    }
+    if vat_rate < Decimal::ZERO || vat_rate > Decimal::ONE_HUNDRED {
+        return Err(invalid("vat_rate is a percentage"));
+    }
+    Ok(())
 }
 
 pub struct PortfolioService {
@@ -120,6 +133,16 @@ impl PortfolioService {
         &self,
         req: CreateCompanyRequest,
     ) -> FinanceResult<ManagementCompany> {
+        let company = self.validated(0, req).await?;
+        Ok(self.store.insert(company, col::companies).await?)
+    }
+
+    /// Checks the form fields; `id` is the company being edited, 0 for a new one.
+    async fn validated(
+        &self,
+        id: i64,
+        req: CreateCompanyRequest,
+    ) -> FinanceResult<ManagementCompany> {
         let tax = TaxId::parse(&req.tax_id).map_err(|e| invalid(e.to_string()))?;
         let exists = self
             .store
@@ -128,7 +151,7 @@ impl PortfolioService {
                     .finance
                     .companies
                     .iter()
-                    .any(|c| c.tax_id == tax.as_str())
+                    .any(|c| c.id != id && c.tax_id == tax.as_str())
             })
             .await;
         if exists {
@@ -137,15 +160,90 @@ impl PortfolioService {
                 tax.as_str()
             )));
         }
-        let company = ManagementCompany {
-            id: 0,
+        Ok(ManagementCompany {
+            id,
             name: non_empty(&req.name, 2, "name")?,
             tax_id: tax.as_str().to_string(),
             tax_office: non_empty(&req.tax_office, 2, "tax_office")?,
             address: opt_text(&req.address),
             created_at: Utc::now(),
-        };
-        Ok(self.store.insert(company, col::companies).await?)
+        })
+    }
+
+    pub async fn update_company(
+        &self,
+        id: i64,
+        req: CreateCompanyRequest,
+    ) -> FinanceResult<ManagementCompany> {
+        let current = self.company(id).await?;
+        let mut company = self.validated(id, req).await?;
+        company.created_at = current.created_at;
+        Ok(self.store.update(company, col::companies).await?)
+    }
+
+    /// Removes a company with its site bindings and members. Companies with
+    /// issued fee invoices are kept: the invoices are legal documents.
+    pub async fn delete_company(&self, id: i64) -> FinanceResult<()> {
+        self.company(id).await?;
+        let (invoiced, links, members) = self
+            .store
+            .read(|inner| {
+                let f = &inner.finance;
+                (
+                    f.fee_invoices.iter().any(|i| i.company_id == id),
+                    f.company_sites
+                        .iter()
+                        .filter(|l| l.company_id == id)
+                        .map(|l| l.id)
+                        .collect::<Vec<_>>(),
+                    f.company_members
+                        .iter()
+                        .filter(|m| m.company_id == id)
+                        .map(|m| m.id)
+                        .collect::<Vec<_>>(),
+                )
+            })
+            .await;
+        if invoiced {
+            return Err(conflict("A company with fee invoices cannot be deleted"));
+        }
+        self.store.delete(&links, col::company_sites).await?;
+        self.store.delete(&members, col::company_members).await?;
+        Ok(self.store.delete(&[id], col::companies).await?)
+    }
+
+    async fn link(&self, company_id: i64, site_id: &str) -> FinanceResult<ManagementCompanySite> {
+        self.store
+            .read(|inner| {
+                inner
+                    .finance
+                    .company_sites
+                    .iter()
+                    .find(|l| {
+                        l.company_id == company_id && crate::auth::same_id(&l.site_id, site_id)
+                    })
+                    .cloned()
+            })
+            .await
+            .ok_or_else(|| not_found(format!("Site {} is not bound to this company", site_id)))
+    }
+
+    pub async fn update_site(
+        &self,
+        company_id: i64,
+        site_id: &str,
+        req: UpdateCompanySiteRequest,
+    ) -> FinanceResult<ManagementCompanySite> {
+        let mut link = self.link(company_id, site_id).await?;
+        link.vat_rate = req.vat_rate.unwrap_or(link.vat_rate);
+        link.monthly_fee = req.monthly_fee;
+        check_fee(link.monthly_fee, link.vat_rate)?;
+        Ok(self.store.update(link, col::company_sites).await?)
+    }
+
+    pub async fn detach_site(&self, company_id: i64, site_id: &str) -> FinanceResult<()> {
+        let link = self.link(company_id, site_id).await?;
+        Ok(self.store.delete(&[link.id], col::company_sites).await?)
     }
 
     pub async fn companies(&self) -> Vec<ManagementCompany> {
@@ -190,17 +288,10 @@ impl PortfolioService {
         req: AttachSiteRequest,
     ) -> FinanceResult<ManagementCompanySite> {
         self.company(company_id).await?;
-        if req.monthly_fee < Decimal::ZERO || req.monthly_fee.scale() > 2 {
-            return Err(invalid(
-                "monthly_fee must be zero or positive with at most 2 decimals",
-            ));
-        }
         let vat = req
             .vat_rate
             .unwrap_or_else(|| Decimal::from(DEFAULT_VAT_PERCENT));
-        if vat < Decimal::ZERO || vat > Decimal::ONE_HUNDRED {
-            return Err(invalid("vat_rate is a percentage"));
-        }
+        check_fee(req.monthly_fee, vat)?;
         let (site, taken) = self
             .store
             .read(|inner| {
