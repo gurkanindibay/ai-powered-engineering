@@ -100,7 +100,10 @@ class ExpenseWorkflowActions extends StatelessWidget {
               if (saved == true && context.mounted) reload();
             },
           ),
-        if (rows.isEmpty) const Text('Tedarikçi yok.'),
+        if (rows.isEmpty)
+          Text(
+            canManage ? 'Tedarikçi yok.' : 'Tedarikçi yok. $managerAddsRecords',
+          ),
         for (final vendor in rows)
           ListTile(
             contentPadding: EdgeInsets.zero,

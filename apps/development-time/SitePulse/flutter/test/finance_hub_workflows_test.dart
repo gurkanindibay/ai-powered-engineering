@@ -435,7 +435,12 @@ void main() {
       expect(_id('finance_dunning_notice'), findsNothing);
       expect(_id('finance_request_adjustment'), findsNothing);
       await _tap(tester, _id('finance_dunning_history'));
-      expect(find.text('Hatırlatma kaydı yok.'), findsOneWidget);
+      expect(
+        find.text(
+          'Hatırlatma kaydı yok. Bu kayıtlar site yöneticisi tarafından eklenir.',
+        ),
+        findsOneWidget,
+      );
     },
   );
 }

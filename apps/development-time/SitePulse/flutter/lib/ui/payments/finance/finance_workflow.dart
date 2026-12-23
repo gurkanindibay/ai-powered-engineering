@@ -276,3 +276,6 @@ class FinanceDateField extends StatelessWidget {
     },
   );
 }
+
+/// Empty-state copy for viewers who cannot create the record themselves.
+const managerAddsRecords = 'Bu kayıtlar site yöneticisi tarafından eklenir.';

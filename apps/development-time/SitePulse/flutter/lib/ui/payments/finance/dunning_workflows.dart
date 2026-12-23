@@ -63,7 +63,12 @@ class DunningWorkflowActions extends StatelessWidget {
             builder: (_, actions, __) => Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (actions.isEmpty) const Text('Hatırlatma kaydı yok.'),
+                if (actions.isEmpty)
+                  Text(
+                    canManage
+                        ? 'Hatırlatma kaydı yok.'
+                        : 'Hatırlatma kaydı yok. $managerAddsRecords',
+                  ),
                 for (final action in actions)
                   ListTile(
                     contentPadding: EdgeInsets.zero,

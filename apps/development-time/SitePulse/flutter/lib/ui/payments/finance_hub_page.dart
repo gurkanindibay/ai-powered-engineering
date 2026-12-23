@@ -28,6 +28,7 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'finance/adjustment_workflows.dart';
 import 'finance/dunning_workflows.dart';
 import 'finance/expense_workflows.dart';
+import 'finance/finance_workflow.dart' show managerAddsRecords;
 import 'finance/ledger_workflows.dart';
 import 'finance/retention_workflows.dart';
 import '../features/finance_operations/assembly_workflow.dart';
@@ -275,10 +276,10 @@ class _FinanceHubViewState extends State<FinanceHubView> {
 
   Widget _expenses(BuildContext context, List<ExpenseItem> rows) {
     if (rows.isEmpty) {
-      return const SpGuidanceCard(
+      return SpGuidanceCard(
         icon: Icons.receipt_outlined,
         title: 'Gider faturası yok',
-        message: 'Tedarikçi faturaları kaydedildiğinde onay ve ödeme burada izlenir. Kaydeden kişi faturayı onaylayamaz; limit üstü faturalar denetçi onayı da ister.',
+        message: 'Tedarikçi faturaları kaydedildiğinde onay ve ödeme burada izlenir. Kaydeden kişi faturayı onaylayamaz; limit üstü faturalar denetçi onayı da ister.${_manage ? '' : ' $managerAddsRecords'}',
       );
     }
     return Column(children: [
@@ -501,7 +502,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
 
   Widget _decisions(BuildContext context, List<DecisionItem> rows) {
     if (rows.isEmpty) {
-      return const SpGuidanceCard(icon: Icons.gavel_outlined, title: 'Karar defteri boş', message: 'Genel kurul kararları numaralı olarak burada tutulur; bütçeye bağlı karar işletme projesini onaylar.');
+      return SpGuidanceCard(icon: Icons.gavel_outlined, title: 'Karar defteri boş', message: 'Genel kurul kararları numaralı olarak burada tutulur; bütçeye bağlı karar işletme projesini onaylar.${_manage ? '' : ' $managerAddsRecords'}');
     }
     return Column(children: [
       for (final d in rows)
