@@ -131,6 +131,8 @@ Map<String, dynamic> _body(http.Request request) =>
     jsonDecode(request.body) as Map<String, dynamic>;
 
 void main() {
+  _assemblyCta();
+
   // covers: SC-11-07-04
   testWidgets('creates a vendor and an expense and edits the approval limit', (
     tester,
@@ -583,5 +585,13 @@ void main() {
     expect(find.textContaining('EKSTRE-77'), findsOneWidget);
     expect(find.textContaining('2026-10 · ana para ₺1.200,00 · gecikme ₺50,00'), findsOneWidget);
     expect(find.textContaining('abc123'), findsOneWidget);
+  });
+}
+
+void _assemblyCta() {
+  testWidgets('empty decisions book links to meeting creation', (tester) async {
+    await _hub(tester, FinanceSection.assembly, (request) async => _json([]));
+    expect(_id('finance_decision_add'), findsOneWidget);
+    expect(find.text('Karar defteri boş'), findsOneWidget);
   });
 }

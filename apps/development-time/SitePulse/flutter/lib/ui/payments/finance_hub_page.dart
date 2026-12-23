@@ -533,6 +533,24 @@ class _FinanceHubViewState extends State<FinanceHubView> {
   // ---- decisions, analytics, KVKK ------------------------------------------
 
   Widget _decisions(BuildContext context, List<DecisionItem> rows) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_manage) ...[
+          financeActions([
+            financeAction('finance_decision_add', 'Toplantı oluştur ve karar ekle', () async {
+              await showMeetings(this.context, RepositoryRegistry.financeOperations());
+              if (mounted) _refresh();
+            }),
+          ]),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        _decisionRows(rows),
+      ],
+    );
+  }
+
+  Widget _decisionRows(List<DecisionItem> rows) {
     if (rows.isEmpty) {
       return SpGuidanceCard(icon: Icons.gavel_outlined, title: 'Karar defteri boş', message: 'Genel kurul kararları numaralı olarak burada tutulur; bütçeye bağlı karar işletme projesini onaylar.${_manage ? '' : ' $managerAddsRecords'}');
     }

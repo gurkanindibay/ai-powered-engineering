@@ -133,7 +133,10 @@ class _OperatingBudgetPageState extends State<OperatingBudgetPage> {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: ok ? AppColors.border(context) : AppColors.accentOrange),
       ),
-      child: Column(
+      // ListTiles paint ink on the nearest Material, not the coloured box.
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
@@ -176,7 +179,7 @@ class _OperatingBudgetPageState extends State<OperatingBudgetPage> {
             }, v ? 'İşgal süresiyle orantılı tahakkuk açıldı' : 'İşgal süresiyle orantılı tahakkuk kapatıldı'),
           )),
         ],
-      ),
+      )),
     ));
   }
 
