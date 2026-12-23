@@ -299,6 +299,24 @@ impl Caller {
     }
 }
 
+/// The person's display name for a stored `user:<id> <email>` actor string;
+/// the string itself when no such user exists.
+pub fn actor_display_name(inner: &AppStateInner, actor: &str) -> String {
+    let id = actor
+        .strip_prefix("user:")
+        .unwrap_or(actor)
+        .split_whitespace()
+        .next()
+        .unwrap_or_default();
+    inner
+        .users
+        .iter()
+        .find(|user| crate::auth::same_id(&user.id, id))
+        .map(|user| user.full_name.trim())
+        .filter(|name| !name.is_empty())
+        .map_or_else(|| actor.to_string(), ToString::to_string)
+}
+
 /// Two actor strings name the same person (`user:<id> <email>`).
 pub fn same_actor(a: &str, b: &str) -> bool {
     let key = |s: &str| {

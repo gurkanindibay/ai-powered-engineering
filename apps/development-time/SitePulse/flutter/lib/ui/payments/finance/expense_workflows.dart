@@ -70,7 +70,15 @@ class ExpenseWorkflowActions extends StatelessWidget {
             load: repository.expenseApprovalLimit,
             builder: (_, limit, __) => canManage
                 ? _ApprovalLimitForm(repository: repository, limit: limit)
-                : Text(formatTry(limit)),
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Yönetim onayı gerektiren fatura tutarı sınırı (bu tutarın üzeri onaya gider)',
+                      ),
+                      Text(formatTry(limit)),
+                    ],
+                  ),
           ),
         ),
         builder: (_, trigger) => FinanceActionButton(

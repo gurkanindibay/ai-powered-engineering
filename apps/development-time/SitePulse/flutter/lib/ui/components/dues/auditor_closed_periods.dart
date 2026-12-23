@@ -63,7 +63,7 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
   Future<void> _finding(DuesPeriodItem period) async {
     final comment = await AppFullscreenPage.push<String>(
       context: context,
-      builder: (_) => const _FindingPage(),
+      builder: (_) => _FindingPage(periodName: period.periodName),
     );
     if (!mounted || comment == null) return;
     await _review(
@@ -202,7 +202,9 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
 }
 
 class _FindingPage extends StatefulWidget {
-  const _FindingPage();
+  const _FindingPage({required this.periodName});
+
+  final String periodName;
 
   @override
   State<_FindingPage> createState() => _FindingPageState();
@@ -220,6 +222,7 @@ class _FindingPageState extends State<_FindingPage> {
   @override
   Widget build(BuildContext context) => AppFullscreenPage(
     title: AppStrings.auditorReviewRaiseFinding,
+    subtitle: widget.periodName,
     bottomBar: AppFullscreenPage.buildBottomBar(
       context: context,
       children: [

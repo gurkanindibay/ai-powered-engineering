@@ -18,6 +18,7 @@ import '../../features/dues_governance/view_models/accrual_corrections_view_mode
 import '../../features/dues_governance/views/bulk_tariff_correction_page.dart';
 import '../../features/dues_governance/views/request_accrual_correction_page.dart';
 import '../app_fullscreen_page.dart';
+import '../audit_labels.dart';
 import 'closing_pack_download.dart';
 import 'correction_guidance_sheet.dart';
 
@@ -162,7 +163,7 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
             style: Theme.of(context).textTheme.titleLarge,
           ),
           Text(
-            'Kapatan: ${latest.closedBy} · ${DateFormat('dd.MM.yyyy HH:mm').format(latest.closedAt.toLocal())}',
+            'Kapatan: ${accessActorLabel(latest.closedBy)} · ${DateFormat('dd.MM.yyyy HH:mm').format(latest.closedAt.toLocal())}',
           ),
           const SizedBox(height: 16),
           Wrap(
@@ -219,7 +220,7 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text(
-        'v${current.version} · ${current.closedBy} · ${DateFormat('dd.MM.yyyy HH:mm').format(current.closedAt.toLocal())}',
+        'v${current.version} · ${accessActorLabel(current.closedBy)} · ${DateFormat('dd.MM.yyyy HH:mm').format(current.closedAt.toLocal())}',
       ),
       Text(
         'Tahakkuk: ${formatTry(current.accrued)} · Tahsil: ${formatTry(current.collected)} · Açık: ${formatTry(current.outstanding)} · Düzeltme: ${formatTry(current.corrections)}',

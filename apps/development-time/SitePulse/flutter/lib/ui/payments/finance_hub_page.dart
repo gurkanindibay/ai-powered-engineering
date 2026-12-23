@@ -10,6 +10,7 @@ import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/platform_env.dart';
+import '../components/audit_labels.dart';
 import '../features/dues_governance/views/accrual_corrections_page.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
@@ -557,7 +558,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
             onTap: r.unitId.isEmpty
                 ? null
                 : () => openUnitJournal(context, repository: _repo, unitId: r.unitId, unitLabel: r.unitLabel),
-            badge: SpStatusBadge(label: r.tier, tone: r.tier == 'HIGH' ? SpTone.danger : r.tier == 'MEDIUM' ? SpTone.warning : SpTone.neutral),
+            badge: SpStatusBadge(label: riskTierLabel(r.tier), tone: r.tier == 'HIGH' ? SpTone.danger : r.tier == 'MEDIUM' ? SpTone.warning : SpTone.neutral),
           ),
       ],
     );
@@ -591,7 +592,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
             child: Text(
-              '${r.at == null ? '' : DateFormat('dd.MM.yyyy HH:mm').format(r.at!.toLocal())} · ${r.action} · ${r.resource} · ${r.actor}',
+              '${r.at == null ? '' : DateFormat('dd.MM.yyyy HH:mm').format(r.at!.toLocal())} · ${accessActionLabel(r.action)} · ${accessResourceLabel(r.resource)} · ${accessActorLabel(r.actor)}',
               style: TextStyle(color: AppColors.textSecondary(context), fontSize: SpFontSize.caption),
             ),
           ),

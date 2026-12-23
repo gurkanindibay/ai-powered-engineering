@@ -88,6 +88,46 @@ const Map<String, String> auditFieldLabels = {
   'role': 'Rol',
 };
 
+/// Turkish words for the financial data access log (action and resource codes).
+const Map<String, String> accessActionLabels = {
+  'VIEW': 'Görüntüleme',
+  'EXPORT': 'Dışa aktarma',
+  'BLOCKED': 'Engellendi',
+};
+
+const Map<String, String> accessResourceLabels = {
+  'ACCOUNT_REPORT': 'Hesap raporu',
+  'CLOSING_PACK': 'Kapanış paketi',
+  'DEBTOR_EXPORT': 'Borçlu listesi',
+  'EVIDENCE_PACK': 'Delil paketi',
+  'GENERAL_LEDGER': 'Genel defter',
+  'IHTARNAME': 'İhtarname',
+  'RECEIPT_PDF': 'Makbuz (PDF)',
+  'RENT_CERTIFICATE': 'Kira belgesi',
+  'STATEMENT': 'Hesap ekstresi',
+  'YEAR_AUDIT_REPORT': 'Yıllık denetim raporu',
+  'YEAR_END_PACK': 'Yıl sonu paketi',
+  'YEAR_UNIT_STATEMENT': 'Daire yıllık ekstresi',
+  'YEAR_UNIT_STATEMENTS': 'Daire yıllık ekstreleri',
+};
+
+String accessActionLabel(String code) => accessActionLabels[code] ?? 'İşlem';
+
+String accessResourceLabel(String code) =>
+    accessResourceLabels[code] ?? auditTableFallback;
+
+/// A server-resolved actor name, with the system actor in words.
+String accessActorLabel(String actor) =>
+    actor == 'system' ? auditActorSystem : actor;
+
+const Map<String, String> riskTierLabels = {
+  'HIGH': 'Yüksek',
+  'MEDIUM': 'Orta',
+  'LOW': 'Düşük',
+};
+
+String riskTierLabel(String tier) => riskTierLabels[tier] ?? 'Bilinmiyor';
+
 String auditEnumLabel(String code) =>
     auditEnumLabels[code.trim().toUpperCase()] ?? code;
 
