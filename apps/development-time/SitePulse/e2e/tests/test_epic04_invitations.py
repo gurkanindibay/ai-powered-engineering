@@ -62,7 +62,7 @@ def test_home_owner_submits_online_registration(api, registration_flats):
 @pytest.mark.core
 @pytest.mark.covers("SC-04-03-02")
 @pytest.mark.covers("SC-04-03-03")
-@pytest.mark.allow_client_errors(400, url=r"/api/v1/registration/submit/begonya-sitesi$")  # second half submits an invalid token on purpose
+@pytest.mark.allow_client_errors(400, url=r"/api/v1/public/invitations/check$")  # second half opens an invalid link on purpose
 def test_signed_out_visitor_opens_generated_invite_link_and_submits(page, api, actors, stack, registration_flats):
     manager = api.login(**actors["manager"])
     stack.sql(
