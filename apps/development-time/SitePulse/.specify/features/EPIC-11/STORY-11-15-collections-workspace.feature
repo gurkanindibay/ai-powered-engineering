@@ -94,7 +94,8 @@ Feature: Collections workspace for late payers
     Then the card shows the reminder date without a page reload
 
   @SC-11-15-13 @layer:flutter @linked @core @role_manager
-  Scenario: The last reminder date is shown in the Turkish day-month-year form
-    Given a debtor who has been sent a reminder
+  Scenario: Reminder and promise dates are shown in the Turkish day-month-year form
+    Given a debtor who has been sent a reminder and has promised a payment
     When the manager views the collections workspace
     Then the debtor card shows the reminder date as day.month.year
+    And it shows the payment promise date as day.month.year

@@ -450,7 +450,7 @@ void main() {
   });
 
   testWidgets('the collections workspace lists debtors and offers the four actions', (tester) async {
-    // covers: SC-11-15-05
+    // covers: SC-11-15-05, SC-11-15-13
     final requests = <Uri>[];
     ApiClient.transport = MockClient((request) async {
       requests.add(request.url);
@@ -469,7 +469,8 @@ void main() {
             'bucket': '31_60', 'oldest_days_overdue': 45,
             'principal_outstanding': '3000.00', 'accrued_penalty': '120.00', 'total_outstanding': '3120.00',
             'overdue_outstanding': '3120.00', 'plan_outstanding': '3000.00',
-            'last_reminder_on': '2026-12-01', 'promise': null, 'plan_id': null, 'case_id': null, 'case_status': null,
+            'last_reminder_on': '2026-12-01',
+            'promise': {'id': 1, 'debtor_type': 'TENANT', 'promised_amount': '50.00', 'promised_on': '2026-12-15'}, 'plan_id': null, 'case_id': null, 'case_status': null,
           },
           {
             'unit_id': '9', 'unit_label': 'B Blok D:9', 'block_id': 'B', 'block_label': 'B Blok',
@@ -496,6 +497,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.textContaining('Son hatırlatma: 01.12.2026'), findsOneWidget);
+    expect(find.textContaining('Ödeme sözü: ₺50,00 · 15.12.2026'), findsOneWidget);
 
     expect(find.byKey(const Key('collections_row_7_owner')), findsOneWidget);
     expect(find.byKey(const Key('collections_row_9_tenant')), findsOneWidget);
