@@ -49,3 +49,10 @@ Feature: Month close wizard
     Given the manager has just closed a month
     When the result step is shown
     Then the manager can download that month's closing pack
+
+  @SC-07-15-09 @layer:flutter @linked @edge @role_manager
+  Scenario: A deferred earlier-month check is excluded from the passed count
+    Given a later month's prerequisite check depends on a month in the same close sequence
+    When the manager reviews and expands the later month's checklist summary
+    Then the passed count excludes that prerequisite from its numerator
+    And the checklist shows it will be checked again after the earlier month closes

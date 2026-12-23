@@ -330,7 +330,7 @@ void main() {
     expect(repository.receivedChangeNote, isNull);
   });
 
-  // covers: SC-07-15-05
+  // covers: SC-07-15-05, SC-07-15-09
   testWidgets('close through evaluates each month and scopes warning reasons', (
     tester,
   ) async {
@@ -343,6 +343,13 @@ void main() {
       periodKey: id == 'p0' ? '2026-09' : '2026-10',
       canClose: !blockedC2,
       checks: [
+        const CloseCheckResult(
+          checkId: 'C1',
+          severity: 'BLOCKING',
+          status: 'PASSED',
+          message: 'Passed',
+          reasonRequired: false,
+        ),
         CloseCheckResult(
           checkId: 'C2',
           severity: 'BLOCKING',
@@ -386,6 +393,15 @@ void main() {
       },
     );
 
+    expect(
+      find.text('1/3 kontrol geçti · 1 kontrol önceki aya bağlı'),
+      findsOneWidget,
+    );
+    await _tapKey(tester, 'period_close_passed_p1');
+    expect(
+      find.textContaining('önceki ay kapatılınca yeniden kontrol edilir'),
+      findsOneWidget,
+    );
     expect(_enabled(tester, 'period_close_next_p1'), isTrue);
     await _tapKey(tester, 'period_close_next_p1');
     await tester.enterText(

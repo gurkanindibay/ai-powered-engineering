@@ -378,26 +378,31 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
     );
   }
 
-  bool _isPassed(DuesPeriodItem period, CloseCheckResult check) =>
-      check.status == 'PASSED' || _isDeferred(period, check);
-
-  /// Failing and warning checks, then the passed ones as one line that only
-  /// standard mode can open.
+  /// Failing and warning checks, then a summary of passed and deferred checks
+  /// that only standard mode can open.
   List<Widget> _checklist(BuildContext context, DuesPeriodItem period) {
     final checks = _checks(period);
-    final passed = [
+    final passedOrDeferred = [
       for (final check in checks)
-        if (_isPassed(period, check)) check,
+        if (check.status == 'PASSED' || _isDeferred(period, check)) check,
     ];
+    final passedCount = passedOrDeferred
+        .where((check) => check.status == 'PASSED')
+        .length;
+    final deferredCount = passedOrDeferred.length - passedCount;
     final open = _expanded.contains(period.id);
-    final summary = '${passed.length} kontrol geçti.';
+    final summary = deferredCount == 0
+        ? '$passedCount kontrol geçti.'
+        : '$passedCount/${checks.length} kontrol geçti · '
+              '$deferredCount kontrol önceki aya bağlı';
     void toggle() => setState(() {
       if (!_expanded.remove(period.id)) _expanded.add(period.id);
     });
     return [
       for (final check in checks)
-        if (!_isPassed(period, check)) _check(context, period, check),
-      if (passed.isNotEmpty)
+        if (check.status != 'PASSED' && !_isDeferred(period, check))
+          _check(context, period, check),
+      if (passedOrDeferred.isNotEmpty)
         testId(
           'period_close_passed_${period.id}',
           widget.simpleMode
@@ -413,7 +418,7 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
           onTap: widget.simpleMode ? null : toggle,
         ),
       if (open && !widget.simpleMode)
-        for (final check in passed) _check(context, period, check),
+        for (final check in passedOrDeferred) _check(context, period, check),
     ];
   }
 
@@ -424,8 +429,7 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
   ) {
     final scheme = Theme.of(context).colorScheme;
     final deferred = _isDeferred(period, check);
-    final passed = _isPassed(period, check);
-    // A deferred check has not passed yet, so it gets no tick.
+    final passed = check.status == 'PASSED';
     final color = deferred
         ? AppColors.textSecondary(context)
         : passed
@@ -454,7 +458,7 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
                 : monthCheckWording(check.checkId).$2,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
               color: passed ? AppColors.textSecondary(context) : color,
-              fontWeight: check.isBlocked && !passed
+              fontWeight: check.isBlocked && !deferred
                   ? FontWeight.w600
                   : FontWeight.normal,
             ),
@@ -462,7 +466,7 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
         ),
       ],
     );
-    if (passed || !check.isBlocked) {
+    if (deferred || !check.isBlocked) {
       return Padding(
         padding: const EdgeInsets.only(bottom: AppSpacing.xs),
         child: row,
