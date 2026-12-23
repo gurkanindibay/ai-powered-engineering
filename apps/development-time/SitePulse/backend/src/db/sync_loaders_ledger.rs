@@ -319,6 +319,8 @@ pub(crate) async fn load_ledger_tables(
                     decided_at: row.get(10),
                     decision_note: row.get(11),
                     self_approved: row.get(12),
+                    requested_by_caller: None,
+                    caller_can_decide: None,
                 });
         }
     }

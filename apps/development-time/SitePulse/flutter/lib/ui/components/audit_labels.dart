@@ -117,8 +117,12 @@ String accessResourceLabel(String code) =>
     accessResourceLabels[code] ?? auditTableFallback;
 
 /// A server-resolved actor name, with the system actor in words.
-String accessActorLabel(String actor) =>
-    actor == 'system' ? auditActorSystem : actor;
+String accessActorLabel(String actor) {
+  if (actor == 'system') return auditActorSystem;
+  // Finance records name the actor as `user:<id> <email>`; show the email only.
+  final match = RegExp(r'^user:\S+ <(.*)>$').firstMatch(actor);
+  return match?.group(1) ?? actor;
+}
 
 const Map<String, String> riskTierLabels = {
   'HIGH': 'Yüksek',

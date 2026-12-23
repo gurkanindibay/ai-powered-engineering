@@ -493,11 +493,16 @@ class _FinanceHubViewState extends State<FinanceHubView> {
         for (final r in reopens)
           _Row(
             id: 'reopen_request_${r.id}',
-            title: 'Dönem ${r.periodName ?? r.periodId} · ${r.requestedBy}',
+            title: 'Dönem ${r.periodName ?? r.periodId} · ${accessActorLabel(r.requestedBy)}',
             subtitle: r.reason,
-            badge: SpStatusBadge(label: r.status, tone: _tone(r.status)),
+            badge: SpStatusBadge(
+              label: r.isPending ? 'Onay bekliyor' : 'Sonuçlandı',
+              tone: _tone(r.status),
+            ),
             actions: [
-              if (r.isPending) ...[
+              if (r.isPending && r.requestedByCaller && _manage)
+                _Action('reopen_withdraw_${r.id}', 'Geri çek', () => _run(() => _repo.withdrawBillingPeriodReopen(r.id), 'Talep geri çekildi.')),
+              if (r.isPending && r.callerCanDecide) ...[
                 _Action('reopen_approve_${r.id}', 'Onayla', () => _run(() => _repo.decideBillingPeriodReopen(r.id, true), 'Dönem yeniden açıldı.', stepUpReason: 'Tek yönetici onayı için şifrenizi doğrulayın.')),
                 _Action('reopen_reject_${r.id}', 'Reddet', () => _run(() => _repo.decideBillingPeriodReopen(r.id, false), 'Talep reddedildi.')),
               ],

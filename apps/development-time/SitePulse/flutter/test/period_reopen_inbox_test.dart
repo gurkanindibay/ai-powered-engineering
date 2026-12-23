@@ -30,6 +30,14 @@ class _ReopenRepository implements PaymentsPhase3Repository {
     requests.removeWhere((r) => r.id == requestId);
   }
 
+  final List<String> withdrawn = [];
+
+  @override
+  Future<void> withdrawBillingPeriodReopen(String requestId) async {
+    withdrawn.add(requestId);
+    requests.removeWhere((r) => r.id == requestId);
+  }
+
   @override
   Future<List<ExpenseItem>> expenses() async => const [];
 
@@ -154,5 +162,40 @@ void main() {
 
     expect(repo.reopenDecisions, [(id: '7', approve: true)]);
     expect(find.textContaining('Dönem Eylül 2026'), findsNothing);
+  });
+
+  testWidgets('when the manager filed the request and may not decide it then '
+      'only withdrawal is offered', (tester) async {
+    final repo = _ReopenRepository([
+      const PeriodReopenRequest(
+        id: '7',
+        periodId: 'p1',
+        reason: 'Eksik fatura',
+        requestedBy: 'user:1 <a@example.com>',
+        status: 'PENDING',
+        requestedByCaller: true,
+        callerCanDecide: false,
+      ),
+    ]);
+    await tester.binding.setSurfaceSize(const Size(1200, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(child: FinanceHubView(repository: repo)),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('finance_tab_requests')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('reopen_approve_7')), findsNothing);
+    expect(find.byKey(const Key('reopen_reject_7')), findsNothing);
+    expect(find.textContaining('user:1'), findsNothing);
+    expect(find.text('Onay bekliyor'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('reopen_withdraw_7')));
+    await tester.pumpAndSettle();
+
+    expect(repo.withdrawn, ['7']);
   });
 }

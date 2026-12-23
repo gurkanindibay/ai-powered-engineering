@@ -109,6 +109,8 @@ async fn year_fixture() -> AppState {
             decided_at: Some(now),
             decision_note: Some("Tek yönetici step-up onayı".to_string()),
             self_approved: true,
+            requested_by_caller: None,
+            caller_can_decide: None,
         });
     inner.finance.adjustments.push(LedgerAdjustment {
         id: 77,

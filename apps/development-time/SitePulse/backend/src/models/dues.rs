@@ -399,6 +399,12 @@ pub struct DuesPeriodReopenRequest {
     pub requested_by_user_id: Option<String>,
     pub requested_at: chrono::DateTime<chrono::Utc>,
     pub status: String,
+    /// Set on list responses: the caller filed this request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requested_by_caller: Option<bool>,
+    /// Set on list responses: the caller may approve or reject this request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caller_can_decide: Option<bool>,
     #[serde(default)]
     pub decided_by: Option<String>,
     #[serde(default)]

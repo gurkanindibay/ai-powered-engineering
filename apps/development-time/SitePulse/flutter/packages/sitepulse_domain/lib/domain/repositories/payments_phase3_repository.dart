@@ -117,6 +117,7 @@ abstract interface class PaymentsPhase3Repository {
     bool approve, {
     String? note,
   });
+  Future<void> withdrawBillingPeriodReopen(String requestId);
 
   Future<PrivacyStatus> privacyStatus();
 

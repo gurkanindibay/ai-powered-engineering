@@ -722,6 +722,12 @@ class PeriodReopenRequest {
   final String? decidedBy;
   final String? decisionNote;
 
+  /// The signed-in user filed this request.
+  final bool requestedByCaller;
+
+  /// The server would accept an approval or rejection from the signed-in user.
+  final bool callerCanDecide;
+
   const PeriodReopenRequest({
     required this.id,
     required this.periodId,
@@ -733,6 +739,8 @@ class PeriodReopenRequest {
     this.requestedAt,
     this.decidedBy,
     this.decisionNote,
+    this.requestedByCaller = false,
+    this.callerCanDecide = true,
   });
 
   bool get isPending => status == 'PENDING';
@@ -753,5 +761,7 @@ class PeriodReopenRequest {
         status: (json['status'] ?? '').toString(),
         decidedBy: json['decided_by']?.toString(),
         decisionNote: json['decision_note']?.toString(),
+        requestedByCaller: json['requested_by_caller'] == true,
+        callerCanDecide: json['caller_can_decide'] != false,
       );
 }

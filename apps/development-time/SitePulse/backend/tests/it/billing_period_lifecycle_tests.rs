@@ -1497,6 +1497,19 @@ async fn auditor_approves_reopen_and_manager_cannot_bypass_the_auditor() {
         )
         .await
         .unwrap();
+    // The list tells each caller whether to offer a decision.
+    let own = service
+        .list_reopen_requests(&manager("requester"), None)
+        .await
+        .unwrap();
+    assert_eq!(own[0].requested_by_caller, Some(true));
+    assert_eq!(own[0].caller_can_decide, Some(false));
+    let seen = service
+        .list_reopen_requests(&auditor("auditor"), None)
+        .await
+        .unwrap();
+    assert_eq!(seen[0].requested_by_caller, Some(false));
+    assert_eq!(seen[0].caller_can_decide, Some(true));
     let decision = DecidePeriodReopen {
         approve: true,
         decision_note: None,

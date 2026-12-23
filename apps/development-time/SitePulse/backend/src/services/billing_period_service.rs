@@ -201,6 +201,8 @@ impl<'a> BillingPeriodService<'a> {
             decided_at: None,
             decision_note: None,
             self_approved: false,
+            requested_by_caller: None,
+            caller_can_decide: None,
         };
         let mut inner = self.state.inner.write().await;
         let period = find_period(&inner, &caller.site_id, period_id)
@@ -282,7 +284,15 @@ impl<'a> BillingPeriodService<'a> {
             })
             .cloned()
             .collect();
+        let today = super::management_term_service::today_for(self.state, &inner, &caller.site_id);
         for request in &mut requests {
+            // Same rule `decide_reopen` applies, so the client offers only what would pass.
+            let own = requested_by(request, caller);
+            request.requested_by_caller = Some(own);
+            request.caller_can_decide = Some(
+                request.status == "PENDING"
+                    && authorize_reopen(caller, &inner, today, own, true).is_ok(),
+            );
             request.period_name = inner
                 .dues_periods
                 .iter()
@@ -320,13 +330,7 @@ impl<'a> BillingPeriodService<'a> {
             return Err(conflict("The reopen request has already been decided"));
         }
         // Four-eyes approval permits self-approval only for a sole manager.
-        let self_decided = current
-            .requested_by_user_id
-            .as_deref()
-            .map(|requester_id| crate::auth::same_id(requester_id, &caller.user_id))
-            .unwrap_or_else(|| {
-                crate::services::finance_common::same_actor(&current.requested_by, &caller.actor())
-            });
+        let self_decided = requested_by(&current, caller);
         if req.approve && self.state.pool.is_none() {
             let inner = self.state.inner.read().await;
             let period = find_period(&inner, &caller.site_id, &current.period_id)
@@ -608,6 +612,16 @@ pub(crate) fn later_closed_periods<'a>(
 }
 
 /// Enforces the reopen approval policy against the site's in-memory roster.
+fn requested_by(request: &DuesPeriodReopenRequest, caller: &Caller) -> bool {
+    request
+        .requested_by_user_id
+        .as_deref()
+        .map(|requester_id| crate::auth::same_id(requester_id, &caller.user_id))
+        .unwrap_or_else(|| {
+            crate::services::finance_common::same_actor(&request.requested_by, &caller.actor())
+        })
+}
+
 fn authorize_reopen(
     caller: &Caller,
     inner: &AppStateInner,
