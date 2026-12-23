@@ -29,6 +29,11 @@ class AppStrings {
       'Kayıt gönderilemedi. Bilgilerinizi kontrol edip tekrar deneyin.';
   static const registrationOwner = 'Kat Maliki (Ev Sahibi)';
   static const registrationResident = 'Ev Sakini / Kiracı';
+  static const registrationPasswordSharingNotice =
+      'Geçici şifre SMS veya e-posta ile gönderilmedi. '
+      'Şifreyi kopyalayıp başvuru sahibiyle paylaşın.';
+  static const registrationCopyPassword = 'Şifreyi Kopyala';
+  static const registrationPasswordCopied = 'Geçici şifre kopyalandı.';
 
   static const platformAdmin = 'Platform Yöneticisi';
   static const platformAdministration = 'Platform Yönetimi';
