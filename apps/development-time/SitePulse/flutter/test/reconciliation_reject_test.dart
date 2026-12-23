@@ -4,10 +4,16 @@ library;
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:sitepulse/ui/components/sp_dialog_pages.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/features/reconciliation/view_models/reconciliation_controller.dart';
 import 'package:sitepulse/ui/features/reconciliation/views/bank_statement_reconciliation_page.dart';
+import 'package:sitepulse/ui/features/reconciliation/widgets/reconciliation_reject_flow.dart';
+import 'package:sitepulse_data/data/datasources/sitepulse_api_client.dart';
+import 'package:sitepulse_data/data/repositories/api_reconciliation_repository.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/reconciliation_repository.dart';
@@ -17,6 +23,7 @@ import 'test_fixtures.dart';
 class _RejectRepo implements ReconciliationRepository {
   final calls = <String>[];
   bool failReject = false;
+  int? refusalStatus;
 
   @override
   Future<List<ReconciliationQueueItem>> stageQueue({
@@ -34,6 +41,9 @@ class _RejectRepo implements ReconciliationRepository {
     required String reason,
   }) async {
     if (failReject) throw StateError('refused');
+    if (refusalStatus case final status?) {
+      throw ApiException(message: 'refused', statusCode: status);
+    }
     calls.add('reject $siteId $matchId $reason');
     return _unmatched.copyWith(status: 'REDDEDILDI', notes: reason);
   }
@@ -77,6 +87,15 @@ ReconciliationController _controller(_RejectRepo repo) => ReconciliationControll
   requestIsCurrent: (_) => true,
 );
 
+Future<void> _submitReason(WidgetTester tester, Finder open) async {
+  await tester.tap(open);
+  await tester.pumpAndSettle();
+  await tester.enterText(find.byKey(const Key(spPromptFieldKey)), 'Not a site transfer');
+  await tester.pump();
+  await tester.tap(find.byKey(const Key(spPromptSubmitKey)));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   test('a rejected line is neither pending nor unmatched after a reload', () {
     final item = ReconciliationQueueItem.fromJson(const {
@@ -104,6 +123,94 @@ void main() {
     expect(await _controller(repo).rejectMatch(_unmatched, 'Not ours'), isNull);
   });
 
+  test('rejectMatch passes on a refusal that retrying cannot fix', () async {
+    final repo = _RejectRepo()..refusalStatus = 409;
+
+    await expectLater(
+      _controller(repo).rejectMatch(_unmatched, 'Not ours'),
+      throwsA(isA<ApiException>()),
+    );
+  });
+
+  test('the repository keeps the status and message of a refused reject', () async {
+    final repository = ApiReconciliationRepository(
+      client: SitePulseApiClient(
+        transport: MockClient(
+          (_) async => http.Response('Match m-1 is already rejected', 409),
+        ),
+      ),
+    );
+
+    await expectLater(
+      repository.rejectMatch(siteId: 'site-42', matchId: 'm-1', reason: 'Not ours'),
+      throwsA(
+        isA<ApiException>()
+            .having((e) => e.statusCode, 'statusCode', 409)
+            .having((e) => e.message, 'message', contains('already rejected')),
+      ),
+    );
+  });
+
+  for (final (status, text) in [
+    (409, 'Bu hareket daha önce onaylanmış veya reddedilmiş; reddedilemez.'),
+    (403, 'Bu hareketi reddetme yetkiniz yok.'),
+    (null, 'Banka hareketi reddedilemedi. Lütfen tekrar deneyin.'),
+  ]) {
+    testWidgets('a reject refused with $status tells the manager why', (tester) async {
+      final selected = {'m-1'};
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => rejectStatementLine(
+                  context,
+                  _unmatched,
+                  (_, _) async {
+                    if (status == null) return false;
+                    throw ApiException(message: 'refused', statusCode: status);
+                  },
+                  selectedMatchIds: selected,
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await _submitReason(tester, find.text('open'));
+
+      expect(find.text(text), findsOneWidget);
+      expect(selected, {'m-1'});
+    });
+  }
+
+  testWidgets('a rejected line leaves the selection', (tester) async {
+    final selected = {'m-1', 'm-2'};
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => rejectStatementLine(
+                context,
+                _unmatched,
+                (_, _) async => true,
+                selectedMatchIds: selected,
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await _submitReason(tester, find.text('open'));
+
+    expect(selected, {'m-2'});
+  });
+
   // covers: SC-09-10-04
   testWidgets('the manager rejects an unmatched line with a reason', (tester) async {
     final controller = DashboardController(startAuthenticated: true)
@@ -123,12 +230,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.text('Reddet'));
-    await tester.tap(find.text('Reddet'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key(spPromptFieldKey)), 'Not a site transfer');
-    await tester.pump();
-    await tester.tap(find.byKey(const Key(spPromptSubmitKey)));
-    await tester.pumpAndSettle();
+    await _submitReason(tester, find.text('Reddet'));
 
     final line = controller.reconciliationQueue.single;
     expect(line.matchId, matchId);

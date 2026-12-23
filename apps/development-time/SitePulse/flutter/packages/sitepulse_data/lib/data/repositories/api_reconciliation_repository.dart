@@ -105,13 +105,9 @@ class ApiReconciliationRepository implements ReconciliationRepository {
       headers: const {'Content-Type': 'application/json'},
       body: json.encode({'site_id': siteId, 'reason': reason}),
     );
-    if (response.statusCode != 200) {
-      throw StateError(
-        'Reconciliation reject request failed (${response.statusCode}).',
-      );
-    }
+    // decode throws ApiException with the status and server message on refusal.
     return ReconciliationQueueItem.fromJson(
-      json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>,
+      _client.decode(response) as Map<String, dynamic>,
     );
   }
 }

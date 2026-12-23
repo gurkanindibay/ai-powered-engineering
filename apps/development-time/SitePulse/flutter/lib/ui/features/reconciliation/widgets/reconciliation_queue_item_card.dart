@@ -40,9 +40,13 @@ class ReconciliationQueueItemCard extends StatelessWidget {
       'btn_reject_match_${item.matchId}',
       TextButton.icon(
         onPressed: () async {
-          if (await rejectStatementLine(context, item, controller.rejectReconciliationMatch)) {
-            update(() => selectedMatchIds.remove(item.matchId));
-          }
+          final rejected = await rejectStatementLine(
+            context,
+            item,
+            controller.rejectReconciliationMatch,
+            selectedMatchIds: selectedMatchIds,
+          );
+          if (rejected) update(() {});
         },
         icon: const Icon(Icons.block, size: 15),
         label: const Text('Reddet'),
