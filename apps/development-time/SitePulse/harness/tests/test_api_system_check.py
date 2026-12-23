@@ -40,6 +40,29 @@ class BackendTargetDirTests(unittest.TestCase):
         )
 
 
+class BackendNotificationSenderTests(unittest.TestCase):
+    def test_inherited_gmail_settings_are_replaced_by_the_log_sender(self):
+        inherited = {
+            "SITEPULSE_NOTIFICATION_SENDER": "GMAIL",
+            "SITEPULSE_GMAIL_ADDRESS": "sender@example.test",
+            "SITEPULSE_GMAIL_APP_PASSWORD": "not-a-real-password",
+        }
+        with patch.dict(api_check.os.environ, inherited):
+            env = api_check.Backend("db", 1234, Path(tempfile.gettempdir())).env()
+
+        self.assertEqual(env["SITEPULSE_NOTIFICATION_SENDER"], "LOG")
+        self.assertNotIn("SITEPULSE_GMAIL_ADDRESS", env)
+        self.assertNotIn("SITEPULSE_GMAIL_APP_PASSWORD", env)
+
+    def test_explicit_extra_env_still_selects_the_fake_gateway(self):
+        backend = api_check.Backend(
+            "db", 1234, Path(tempfile.gettempdir()),
+            extra_env={"SITEPULSE_NOTIFICATION_SENDER": "WEBHOOK"},
+        )
+
+        self.assertEqual(backend.env()["SITEPULSE_NOTIFICATION_SENDER"], "WEBHOOK")
+
+
 class PrebuiltBackendTests(unittest.TestCase):
     def test_reuses_executable_without_cargo(self):
         with tempfile.TemporaryDirectory() as directory:

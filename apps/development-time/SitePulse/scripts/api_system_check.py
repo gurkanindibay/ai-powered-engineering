@@ -72,6 +72,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # PostgreSQL access is shared with the gate runner (scripts/db_psql.py), so both
 # agree on the provisioning/runtime split and the psql transport.
 from db_psql import Psql, SetupError, load_env_file  # noqa: E402,F401
+from sandbox_env import force_log_sender  # noqa: E402
 
 
 def backend_target_dir(env: Optional[Dict[str, str]] = None) -> Path:
@@ -175,8 +176,10 @@ class Backend:
         return path
 
     def env(self) -> Dict[str, str]:
+        inherited = dict(os.environ)
+        force_log_sender(inherited)  # a test backend never mails through the developer's account
         return {
-            **os.environ,
+            **inherited,
             "DB_NAME": self.db_name,
             "SITEPULSE_BIND_ADDR": f"127.0.0.1:{self.port}",
             "SITEPULSE_JWT_SECRET": JWT_SECRET,
