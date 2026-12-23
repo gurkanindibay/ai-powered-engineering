@@ -362,9 +362,11 @@ class DashboardController extends ChangeNotifier {
   bool get canReadSiteDirectory => _userSession.role == UserRole.siteManager;
 
   /// Household members of a unit (`UNIT_MANAGE_HOUSEHOLD` / `PERSON_MANAGE`):
-  /// the owner and the site manager, not a resident or an auditor.
+  /// the owner and the site manager, not a resident or an auditor. The one
+  /// source for both the household fetch and the household card.
   bool get canManageHousehold =>
-      _userSession.role == UserRole.homeOwner || _userSession.role == UserRole.siteManager;
+      _userSession.hasPermission('UNIT_MANAGE_HOUSEHOLD') ||
+      _userSession.hasPermission('PERSON_MANAGE');
 
   SiteAdminActivePath _siteAdminPath = SiteAdminActivePath.managerCockpit;
   SiteAdminActivePath get siteAdminPath => _siteAdminPath;
