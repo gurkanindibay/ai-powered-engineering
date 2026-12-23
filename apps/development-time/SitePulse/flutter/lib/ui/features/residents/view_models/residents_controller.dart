@@ -331,19 +331,57 @@ class ResidentsController extends ChangeNotifier {
     }
   }
 
+  int _queueLoadsInFlight = 0;
+  int _queueLoadSequence = 0;
+
   Future<void> fetchPendingRegistrations({
     String? siteId,
     int? requestGeneration,
   }) async {
+    _queueLoadSequence++;
+    _queueLoadsInFlight++;
+    try {
+      await _loadPendingRegistrations(
+        siteId,
+        () => requestIsCurrent(requestGeneration),
+      );
+    } finally {
+      _queueLoadsInFlight--;
+    }
+  }
+
+  /// Refreshes the queue of the site on screen when its home is shown again.
+  /// Overview loads win: they may already be fetching another site's queue.
+  Future<void> reloadPendingRegistrations(String? siteId) async {
+    // Without a site yet, the overview request loads the queue.
+    if (siteId == null || siteId.isEmpty || _queueLoadsInFlight > 0) return;
+    final sequence = _queueLoadSequence;
+    final shown = pendingRegistrations;
+    await _loadPendingRegistrations(
+      siteId,
+      // Approving or rejecting replaces the list: an older answer would bring
+      // the request back. The site changes on a switch and on sign-out.
+      () =>
+          sequence == _queueLoadSequence &&
+          identical(pendingRegistrations, shown) &&
+          isSiteManagerProvider() &&
+          siteIdProvider() == siteId,
+    );
+  }
+
+  Future<void> _loadPendingRegistrations(
+    String? siteId,
+    bool Function() isCurrent,
+  ) async {
     if (isTestModeProvider() || !isSiteManagerProvider()) return;
-    if (!requestIsCurrent(requestGeneration)) return;
+    if (!isCurrent()) return;
     try {
       final requests = await _repository.pendingRegistrations(siteId);
-      if (!requestIsCurrent(requestGeneration)) return;
+      if (!isCurrent()) return;
       pendingRegistrations = requests;
       notifyListeners();
     } catch (error) {
-      if (!requestIsCurrent(requestGeneration)) return;
+      if (!isCurrent()) return;
       AppLogger.warn(
         'Pending registration fetch failed',
         tag: 'ResidentsController',

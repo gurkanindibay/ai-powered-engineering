@@ -245,7 +245,7 @@ void main() {
 
       expect(
         find.text(
-          '0 hatırlatma gönderildi, 2 daireye bugün zaten gönderilmişti.',
+          '2 daireye bugün zaten gönderilmişti.',
         ),
         findsOneWidget,
       );
