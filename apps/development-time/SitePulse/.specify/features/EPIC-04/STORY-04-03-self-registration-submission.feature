@@ -44,3 +44,9 @@ Feature: Resident public self-registration submission API
     When the co-resident selects a household relationship, enters contact details, and submits
     Then the registration is sent to the unit-resident registration endpoint without prior login
     And the unit-scoped registration confirmation and temporary password are shown
+
+  @SC-04-03-07 @layer:backend @linked @edge
+  Scenario: A site invitation requires an existing flat
+    Given a valid site invitation and an existing flat 14 in "A Blok"
+    When an applicant supplies an unknown block or flat number
+    Then the application is refused and the invitation usage count stays unchanged

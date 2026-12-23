@@ -14,8 +14,18 @@ use sitepulse_backend::{
 use tower::ServiceExt;
 
 async fn submit(app: &Router, email: &str, token: &str) -> (StatusCode, String) {
+    submit_address(app, email, token, "A", 14).await
+}
+
+async fn submit_address(
+    app: &Router,
+    email: &str,
+    token: &str,
+    block: &str,
+    unit_no: i32,
+) -> (StatusCode, String) {
     let body = serde_json::json!({
-        "block": "B Blok", "unit_no": 18, "floor": 4, "full_name": "Kerem Yilmaz",
+        "block": block, "unit_no": unit_no, "floor": 4, "full_name": "Kerem Yilmaz",
         "email": email, "phone": "05321112233", "is_resident": false, "token": token,
     });
     let resp = app
@@ -178,6 +188,43 @@ async fn site_invitation_token_is_persisted_validated_counted_and_revocable() {
         "{body}"
     );
 
+    drop(client);
+    db.drop_db().await;
+}
+
+// covers: SC-04-03-07
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn when_registration_address_does_not_exist_then_submission_is_not_saved_or_counted() {
+    let db = crate::test_db::create("site_invite_missing_unit").await;
+    let client = db.owner.get().await.expect("connection");
+    let site: i64 = client
+        .query_one("SELECT id FROM sites WHERE slug = 'begonya-sitesi'", &[])
+        .await
+        .expect("site")
+        .get(0);
+    let state = AppState::with_pool(Some(db.pool.clone()));
+    state.reload_from_db().await.expect("load state");
+    let invite = RegistrationApprovalService::new(state.clone())
+        .generate_invitation_link(&site.to_string())
+        .await
+        .expect("invite");
+    let app = build_router(state);
+    let email = "missing-flat@example.com";
+    for (block, number) in [("Z", 99), ("A", 99), ("Z", 14)] {
+        let (status, body) = submit_address(&app, email, &invite.token, block, number).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert!(body.contains("existing flat"), "{body}");
+    }
+    let row = client
+        .query_one(
+            "SELECT use_count, (SELECT count(*) FROM pending_registrations WHERE email = $2)
+             FROM invitation_tokens WHERE token = $1",
+            &[&auth::token_digest(&invite.token), &email],
+        )
+        .await
+        .expect("invitation and registrations");
+    assert_eq!((row.get::<_, i32>(0), row.get::<_, i64>(1)), (0, 0));
     drop(client);
     db.drop_db().await;
 }
