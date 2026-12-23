@@ -13,6 +13,8 @@ import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.
 
 class _FakeReminderRepo implements PaymentsPhase3Repository {
   final List<String> sentUnits = [];
+  String nextStatus = 'SENT';
+  Object? nextError;
 
   @override
   Future<String> sendCollectionReminder(
@@ -20,7 +22,9 @@ class _FakeReminderRepo implements PaymentsPhase3Repository {
     required String debtorType,
   }) async {
     sentUnits.add(unitId);
-    return 'SENT';
+    final err = nextError;
+    if (err != null) throw err;
+    return nextStatus;
   }
 
   @override
@@ -180,4 +184,71 @@ void main() {
       );
     },
   );
+
+  for (final scenario in [
+    (
+      name: 'ALREADY_SENT shows already-sent info toast',
+      status: 'ALREADY_SENT',
+      error: null as Object?,
+      expectedText: AppStrings.reminderAlreadySentToday,
+    ),
+    (
+      name: 'non-success status shows warning toast',
+      status: 'SKIPPED',
+      error: null as Object?,
+      expectedText: 'hatırlatma gönderilemedi (SKIPPED)',
+    ),
+    (
+      name: 'thrown error shows error toast',
+      status: 'SENT',
+      error: Exception('gateway offline') as Object?,
+      expectedText: 'gateway offline',
+    ),
+  ]) {
+    testWidgets('DuesFlatsSection row reminder: ${scenario.name}', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final controller = DashboardController();
+      final repo = _FakeReminderRepo()
+        ..nextStatus = scenario.status
+        ..nextError = scenario.error;
+      final overdue = _flat(
+        id: 'u-late',
+        block: 'A Blok',
+        unitNo: 1,
+        daysOverdue: 12,
+        isPaid: false,
+        amountDue: '1500.00',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: DuesFlatsSection(
+                controller: controller,
+                flats: [overdue],
+                searchController: TextEditingController(),
+                query: '',
+                onQueryChanged: (_) {},
+                onChanged: () {},
+                reminderRepository: repo,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text(AppStrings.reminderActionLabel));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('btn_confirm_remind_u-late')));
+      await tester.pumpAndSettle();
+
+      expect(repo.sentUnits, ['u-late']);
+      expect(find.textContaining(scenario.expectedText), findsOneWidget);
+    });
+  }
 }

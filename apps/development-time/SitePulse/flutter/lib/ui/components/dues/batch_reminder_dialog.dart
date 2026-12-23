@@ -47,13 +47,16 @@ class BatchReminderConfirmDialog extends StatelessWidget {
 
     return AppFullscreenPage(
       title: AppStrings.batchReminderTitle,
-      subtitle: '${brackets.length} daire • Toplam ${formatTry(total)}',
+      subtitle: AppStrings.batchReminderSummary(
+        brackets.length,
+        formatTry(total),
+      ),
       bottomBar: Row(
         children: [
           Expanded(
             child: OutlinedButton(
               onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Vazgeç'),
+              child: const Text(AppStrings.cancelLabel),
             ),
           ),
           const SizedBox(width: AppSpacing.sm),
@@ -89,7 +92,7 @@ class BatchReminderConfirmDialog extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            'Aşağıdaki dairelere ödeme hatırlatması gönderilecektir:',
+            AppStrings.batchReminderListIntro,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
               color: AppColors.textSecondary(context),
             ),
