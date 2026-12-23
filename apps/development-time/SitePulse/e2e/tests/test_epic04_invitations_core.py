@@ -28,7 +28,7 @@ def test_manager_shares_a_site_invite_link(login_as, page):
     by_id(page, "btn_invite_resident_link").click()
     by_id(page, "invite_link_text").wait_for(timeout=10_000)
     invite_link = text_of(by_id(page, "invite_link_text"))
-    assert re.fullmatch(rf"{re.escape(web_base())}/#/join/[^/?]+\?token=SP-INV-[A-Za-z0-9]+", invite_link)
+    assert re.fullmatch(rf"{re.escape(web_base())}/#/join/[^/?]+\?token=SP-INV-[A-Za-z0-9]+", invite_link), invite_link
 
 
 @pytest.mark.core
@@ -39,7 +39,7 @@ def test_unit_invite_link_is_shown_and_copied(login_as, page, browser_name):
     login_as("homeowner")
     ResidentHome(page).wait()
     link, _ = _open_unit_invite(page)
-    assert re.fullmatch(rf"{re.escape(web_base())}/#/join/[^/?]+/units/[^/?]+\?token=SP-HANE-[A-Za-z0-9]+", link)
+    assert re.fullmatch(rf"{re.escape(web_base())}/#/join/[^/?]+/units/[^/?]+\?token=SP-HANE-[A-Za-z0-9]+", link), link
 
     by_id(page, "btn_copy_invite_link").click()
     if browser_name == "chromium":

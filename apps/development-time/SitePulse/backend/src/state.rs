@@ -94,12 +94,12 @@ impl AppSettings {
                 address,
                 app_password,
             });
-        let public_app_url = ["SITEPULSE_PUBLIC_APP_URL", "SITEPULSE_PUBLIC_BASE_URL"]
-            .into_iter()
-            .filter_map(|key| std::env::var(key).ok())
-            .map(|url| url.trim().trim_end_matches('/').to_string())
-            .find(|url| !url.is_empty())
-            .unwrap_or_else(|| "http://localhost:9090".to_string());
+        // The base URL is also used for API callbacks; split-origin deployments
+        // must set PUBLIC_APP_URL to the web origin explicitly.
+        let public_app_url = resolve_public_app_url(
+            std::env::var("SITEPULSE_PUBLIC_APP_URL").ok().as_deref(),
+            std::env::var("SITEPULSE_PUBLIC_BASE_URL").ok().as_deref(),
+        );
         let cors_origins = std::env::var("SITEPULSE_CORS_ORIGINS")
             .unwrap_or_default()
             .split(',')
@@ -1129,6 +1129,37 @@ pub fn seed_password_hash(password: &str) -> Option<String> {
             tracing::error!(%error,"Fixture account password unavailable");
             None
         }
+    }
+}
+
+fn resolve_public_app_url(app: Option<&str>, base: Option<&str>) -> String {
+    [app, base]
+        .into_iter()
+        .flatten()
+        .map(|url| url.trim().trim_end_matches('/'))
+        .find(|url| !url.is_empty())
+        .unwrap_or("http://localhost:9090")
+        .to_owned()
+}
+
+#[cfg(test)]
+mod public_app_url_tests {
+    use super::resolve_public_app_url;
+
+    #[test]
+    fn uses_nonempty_app_then_base_then_local_default() {
+        assert_eq!(
+            resolve_public_app_url(Some(" https://web/ "), Some("https://api")),
+            "https://web"
+        );
+        assert_eq!(
+            resolve_public_app_url(Some("  "), Some(" https://shared/ ")),
+            "https://shared"
+        );
+        assert_eq!(
+            resolve_public_app_url(None, Some(" / ")),
+            "http://localhost:9090"
+        );
     }
 }
 

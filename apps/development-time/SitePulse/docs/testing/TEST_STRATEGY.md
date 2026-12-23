@@ -6,7 +6,7 @@ Registration approval coverage checks that a missing owner returns a typed confl
 
 Budget-based dues accrual tests, including the API system check, keep the budget and due date in the same year across calendar year boundaries.
 
-Public invitation tests cover expired site link cleanup on issuance, the INVALID_INVITATION error code, inline field errors and duplicate co-resident email conflicts (HTTP 409). Invitation URL checks cover the configured web base and Flutter hash routes for both invite types. The signed-out registration journey opens the generated site link directly.
+Public invitation tests cover expired site link cleanup on issuance, the INVALID_INVITATION error code, inline field errors and duplicate co-resident email conflicts (HTTP 409). Invitation URL checks cover web-base precedence, blank values, the local default, and Flutter hash routes for both invite types. The signed-out registration journey opens the generated site link directly.
 
 An EPIC-04 Flutter widget test verifies the approval confirmation's manual-sharing notice and that the copy action writes the displayed temporary password to the clipboard.
 
