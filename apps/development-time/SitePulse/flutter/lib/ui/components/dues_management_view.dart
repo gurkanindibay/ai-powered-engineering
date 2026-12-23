@@ -542,7 +542,9 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                     child: Text(
                       summary.totalExpected == Decimal.zero
                           ? '₺0 Borç — Güncel'
-                          : '%${summary.collectionPercentage} Tahsil Edildi',
+                          : AppStrings.principalCollectedRate(
+                              summary.collectionPercentage,
+                            ),
                       style: TextStyle(
                         color: AppColors.successText(context),
                         fontSize: 12,
@@ -568,7 +570,9 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    '/ ${formatTry(summary.totalExpected)} Toplam',
+                    AppStrings.principalTotal(
+                      formatTry(summary.totalExpected),
+                    ),
                     style: TextStyle(
                       color: AppColors.textSecondary(context),
                       fontSize: 14,
