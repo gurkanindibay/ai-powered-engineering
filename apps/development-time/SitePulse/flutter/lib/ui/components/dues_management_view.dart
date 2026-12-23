@@ -143,7 +143,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
               'btn_open_accrual_dialog',
               ElevatedButton.icon(
                 onPressed:
-                    widget.controller.flatsList.isEmpty ||
+                    widget.controller.monthFlats.isEmpty ||
                         !widget.controller.canAccrueSelectedDuesPeriod
                     ? null
                     : () => showAccrueDuesDialog(context, widget.controller),
@@ -606,12 +606,12 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                     value: '${summary.totalUnitsCount}',
                   ),
                   SpMetricValue(
-                    label: 'Ödeyen Kişi',
+                    label: AppStrings.periodPaidUnits,
                     value: '${summary.paidUnitsCount} Daire',
                     tone: SpTone.success,
                   ),
                   SpMetricValue(
-                    label: 'Ödemeyen / Geciken',
+                    label: AppStrings.periodUnpaidUnits,
                     value: '${summary.overdueUnitsCount} Daire',
                     tone: SpTone.danger,
                   ),

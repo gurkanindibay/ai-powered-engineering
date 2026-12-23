@@ -63,3 +63,17 @@ Feature: Flat-by-flat dues ledger and filtering
     When the Site Manager opens the dues screen
     Then the collection card labels its rate and total as principal without the late fee
     And the period figures label their rate as including the recorded late fee
+
+  @SC-02-02-10 @layer:flutter @linked @core @role_manager
+  Scenario: The dues card says its unit counts are for the selected period only
+    Given a flat that paid the selected month but still owes older debt
+    When the Site Manager opens the dues screen
+    Then the card counts it under "Bu Dönemi Ödeyen"
+    And the "Ödeyen" filter chip does not count it
+
+  @SC-02-02-11 @layer:flutter @linked @edge @role_manager
+  Scenario: A filter with no matching flat keeps bulk accrual available
+    Given a month in which no flat has paid
+    When the Site Manager selects the "Ödeyen" filter
+    Then the bulk dues accrual button still opens the accrual dialog
+
