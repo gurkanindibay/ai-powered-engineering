@@ -1532,23 +1532,15 @@ class DashboardController extends ChangeNotifier {
             }
           }
           if (!isTestMode) {
-            final localUnmatched = _reconciliationQueue
-                .where((item) => item.status == 'ESLESTIRILEMEDI')
-                .toList();
-            _reconciliationQueue = liveItems;
-            for (final item in localUnmatched) {
-              final exists = _reconciliationQueue.any((liveItem) =>
-                  liveItem.matchId == item.matchId ||
-                  liveItem.transaction.transactionId == item.transaction.transactionId);
-              if (!exists) _reconciliationQueue.add(item);
-            }
+            _reconciliationQueue = ReconciliationController.mergeQueue(
+              liveItems: liveItems,
+              localItems: _reconciliationQueue,
+            );
             notifyListeners();
           } else {
             bool added = false;
             for (final liveItem in liveItems) {
-              final exists = _reconciliationQueue.any((q) =>
-                  q.matchId == liveItem.matchId ||
-                  q.transaction.transactionId == liveItem.transaction.transactionId);
+              final exists = _reconciliationQueue.any((q) => q.matchId == liveItem.matchId);
               if (!exists) {
                 _reconciliationQueue.insert(0, liveItem);
                 added = true;

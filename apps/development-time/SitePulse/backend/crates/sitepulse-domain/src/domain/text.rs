@@ -24,6 +24,20 @@ pub fn fold_turkish(text: &str) -> String {
         .collect()
 }
 
+/// Matches block codes with or without a leading or trailing "Blok" label.
+pub fn registration_block_code(label: &str) -> String {
+    let folded = fold_turkish(label);
+    let label = folded.trim();
+    label
+        .strip_suffix(" blok")
+        .or_else(|| label.strip_suffix("-blok"))
+        .or_else(|| label.strip_prefix("blok "))
+        .or_else(|| label.strip_prefix("blok-"))
+        .unwrap_or(label)
+        .trim()
+        .to_owned()
+}
+
 /// The code a block is registered under: "a blok", "A-Blok" and "A" are all `A`;
 /// an empty name is `A`.
 pub fn block_code(name: &str) -> String {

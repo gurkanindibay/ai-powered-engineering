@@ -115,6 +115,7 @@ SiteManagerOverviewSnapshot parseSiteManagerOverview(
         isPaid: item['is_paid'] as bool? ?? false,
         paidDateStr: item['paid_date_str'] as String?,
         houseType: item['house_type'] as String?,
+        virtualIban: item['virtual_iban'] as String?,
         collectableDueIds: {
           for (final entry
               in (item['collectable_due_ids'] as Map<String, dynamic>? ?? {})

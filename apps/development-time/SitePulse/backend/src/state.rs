@@ -592,9 +592,9 @@ impl AppStateInner {
                 .push(PendingRegistrationResponse {
                     request_id: "req-seed-01".to_string(),
                     site_id: "site-1".to_string(),
-                    block: "B Blok".to_string(),
-                    unit_no: 18,
-                    floor: 5,
+                    block: "A Blok".to_string(),
+                    unit_no: 14,
+                    floor: 4,
                     full_name: "Kerem Yılmaz".to_string(),
                     email: "kerem.yilmaz@gmail.com".to_string(),
                     phone: "+90 533 111 22 33".to_string(),

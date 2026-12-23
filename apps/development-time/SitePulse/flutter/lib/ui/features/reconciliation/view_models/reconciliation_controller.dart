@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
+import 'package:sitepulse_domain/domain/text/block_code.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/reconciliation_repository.dart';
 
@@ -80,6 +81,28 @@ class ReconciliationController extends ChangeNotifier {
       );
       return false;
     }
+  }
+
+  /// Merges server-loaded queue rows with local unapproved rows without
+  /// discarding matched (`ONAY_BEKLIYOR`) rows or colliding on generated
+  /// `FILE-ROW-*`/`TXN-ROW-*` transaction IDs.
+  static List<ReconciliationQueueItem> mergeQueue({
+    required List<ReconciliationQueueItem> liveItems,
+    required List<ReconciliationQueueItem> localItems,
+  }) {
+    final merged = List<ReconciliationQueueItem>.from(liveItems);
+    final seenMatchIds = liveItems.map((item) => item.matchId).toSet();
+    for (final item in localItems) {
+      final keepLocally =
+          item.status == 'ESLESTIRILEMEDI' ||
+          item.status == 'ONAY_BEKLIYOR' ||
+          item.status == 'GIDER' ||
+          item.isAlreadyUploaded;
+      if (keepLocally && seenMatchIds.add(item.matchId)) {
+        merged.add(item);
+      }
+    }
+    return merged;
   }
 
   SiteBankAccount? _accountBeforeEdit;
@@ -223,21 +246,9 @@ class ReconciliationController extends ChangeNotifier {
     }
   }
 
-  static String cleanBlock(String? b) {
-    if (b == null) return '';
-    return b
-        .toUpperCase()
-        .replaceAll(RegExp(r'BLOK|BLOCK', caseSensitive: false), '')
-        .replaceAll(RegExp(r'[\s\-_]'), '')
-        .trim();
-  }
+  static String cleanBlock(String? b) => cleanBlockLabel(b);
 
-  static bool isSameBlock(String? b1, String? b2) {
-    final c1 = cleanBlock(b1);
-    final c2 = cleanBlock(b2);
-    if (c1.isEmpty || c2.isEmpty) return false;
-    return c1 == c2;
-  }
+  static bool isSameBlock(String? b1, String? b2) => isSameBlockLabel(b1, b2);
 
   static List<ReconciliationQueueItem> buildQueueFromRows(
     List<
@@ -287,6 +298,13 @@ class ReconciliationController extends ChangeNotifier {
     return parsedMatches;
   }
 
+  static final RegExp _ibanSepReg = RegExp(r'[\s\-_]');
+
+  static String _normalizeIban(String value) =>
+      value.replaceAll(_ibanSepReg, '').toUpperCase();
+
+  // NOTE(#1519): Client-side matching still duplicates the server matcher;
+  // consolidate onto the single server matcher in a follow-up to prevent drift.
   static ReconciliationQueueItem matchTransactionToRoster({
     required String description,
     required Decimal amount,
@@ -315,22 +333,47 @@ class ReconciliationController extends ChangeNotifier {
       caseSensitive: false,
     );
 
-    final bMatch = blockReg.firstMatch(description);
-    if (bMatch != null) matchedBlock = bMatch.group(1)!.toUpperCase();
-
-    final fMatch = flatReg.firstMatch(description);
-    if (fMatch != null) matchedUnitNo = int.tryParse(fMatch.group(1)!);
-
     FlatPaymentStatus? candidateFlat;
-    if (matchedUnitNo != null) {
+
+    // Virtual IBAN uniquely identifies a unit even when name and flat number are absent.
+    final compactDesc = _normalizeIban(description);
+    final compactSender =
+        explicitSender != null ? _normalizeIban(explicitSender) : '';
+    if (compactDesc.isNotEmpty || compactSender.isNotEmpty) {
       for (final f in flatsList) {
-        if (f.unitNo == matchedUnitNo &&
-            (matchedBlock == null || isSameBlock(f.block, matchedBlock))) {
+        final iban = f.virtualIban;
+        if (iban == null || iban.trim().isEmpty) continue;
+        final normalizedIban = _normalizeIban(iban);
+        if (normalizedIban.length >= 16 &&
+            (compactDesc.contains(normalizedIban) ||
+                compactSender.contains(normalizedIban))) {
           candidateFlat = f;
-          matchedBlock ??= f.block;
+          matchedBlock = f.block;
+          matchedUnitNo = f.unitNo;
           matchedResidentName = f.hasResident ? f.residentName : 'Kat Sakini';
           matchedUnitId = f.id.isNotEmpty ? f.id : 'd-${f.unitNo}';
           break;
+        }
+      }
+    }
+
+    if (candidateFlat == null) {
+      final bMatch = blockReg.firstMatch(description);
+      if (bMatch != null) matchedBlock = bMatch.group(1)!.toUpperCase();
+
+      final fMatch = flatReg.firstMatch(description);
+      if (fMatch != null) matchedUnitNo = int.tryParse(fMatch.group(1)!);
+
+      if (matchedUnitNo != null) {
+        for (final f in flatsList) {
+          if (f.unitNo == matchedUnitNo &&
+              (matchedBlock == null || isSameBlock(f.block, matchedBlock))) {
+            candidateFlat = f;
+            matchedBlock ??= f.block;
+            matchedResidentName = f.hasResident ? f.residentName : 'Kat Sakini';
+            matchedUnitId = f.id.isNotEmpty ? f.id : 'd-${f.unitNo}';
+            break;
+          }
         }
       }
     }

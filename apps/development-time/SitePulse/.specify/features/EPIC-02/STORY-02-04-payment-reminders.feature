@@ -70,3 +70,10 @@ Feature: Targeted payment reminder and resident direct messaging
     When the manager confirms a single or a batch payment reminder
     Then each reminder is sent through the collections reminder endpoint and the delivery outcome is shown
     And a failure is reported as an error instead of a success confirmation
+
+  @SC-02-04-12 @layer:flutter @linked @core @role_manager
+  Scenario: Overdue rows offer a reminder action and batch confirmation lists recipients, amounts, and channel
+    Given overdue flats exist in the dues list and the debt aging report
+    When the manager views the overdue list or opens the batch reminder confirmation
+    Then each overdue row offers a reminder action while paid or non-overdue rows do not
+    And the batch confirmation lists every flat, its outstanding amount, total, and the E-posta channel
