@@ -5,6 +5,7 @@ lists, or a group that no CI job runs, would silently never run in CI.
 """
 import importlib.util
 import io
+import os
 import re
 import sys
 import tempfile
@@ -357,6 +358,42 @@ class ChangedFileGatesTest(unittest.TestCase):
         plan = run_tests.build_area_execution_plan(["finance"], changed_files={"backend/src/app.rs"})
         self.assertIn("rust-clippy", plan["gates"])
         self.assertIn("security-lint", plan["gates"])
+
+
+class NotificationSenderTest(unittest.TestCase):
+    """No gate may inherit a sender that reaches real people."""
+
+    REAL_SETTINGS = {
+        "SITEPULSE_NOTIFICATION_SENDER": "GMAIL",
+        "SITEPULSE_GMAIL_ADDRESS": "sender@example.test",
+        "SITEPULSE_GMAIL_APP_PASSWORD": "not-a-real-password",
+        "SITEPULSE_NOTIFICATION_WEBHOOK_URL": "https://gateway.example.test/send",
+        "SITEPULSE_NOTIFICATION_WEBHOOK_TOKEN": "not-a-real-token",
+    }
+
+    def _environment_after_loading(self, env_file_text="", shell=None):
+        with tempfile.TemporaryDirectory() as root:
+            (Path(root) / "backend").mkdir()
+            (Path(root) / "backend" / ".env").write_text(env_file_text, encoding="utf-8")
+            with mock.patch.dict(os.environ, shell or {}, clear=True), \
+                    mock.patch.object(run_tests, "ROOT", Path(root)), \
+                    mock.patch.object(run_tests, "SUMMARY", False), \
+                    redirect_stdout(io.StringIO()):
+                self.assertEqual(run_tests.main(["--area", "core", "--plan"]), 0)
+                return dict(os.environ)
+
+    def _assert_log_only(self, env):
+        self.assertEqual(env["SITEPULSE_NOTIFICATION_SENDER"], "LOG")
+        for name in self.REAL_SETTINGS:
+            if name != "SITEPULSE_NOTIFICATION_SENDER":
+                self.assertNotIn(name, env)
+
+    def test_env_file_sender_settings_do_not_reach_gates(self):
+        text = "".join(f"{name}={value}\n" for name, value in self.REAL_SETTINGS.items())
+        self._assert_log_only(self._environment_after_loading(env_file_text=text))
+
+    def test_shell_sender_settings_do_not_reach_gates(self):
+        self._assert_log_only(self._environment_after_loading(shell=dict(self.REAL_SETTINGS)))
 
 
 if __name__ == "__main__":

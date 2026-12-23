@@ -863,7 +863,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help=(
             "Use the notification sender from the shell or backend/.env (e.g. Gmail), so reminders and "
-            "invitations can reach real inboxes. Default: LOG only, and Gmail credentials are not passed on"
+            "invitations can reach real inboxes. Default: LOG only, and Gmail and webhook settings are not passed on"
         ),
     )
     parser_up.add_argument("--json", action="store_true", help="Format output as JSON")
