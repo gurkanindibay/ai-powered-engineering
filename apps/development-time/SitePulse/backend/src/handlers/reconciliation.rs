@@ -44,6 +44,8 @@ fn payer_identified(
 mod match_actions;
 mod payer_matching;
 mod sender_accounts;
+#[cfg(test)]
+mod stage_queue_tests;
 mod statement_parser;
 mod webhook_http;
 mod webhook_process;

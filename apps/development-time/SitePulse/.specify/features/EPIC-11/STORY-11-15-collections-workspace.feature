@@ -20,6 +20,7 @@ Feature: Collections workspace for late payers
     Then the reminder is addressed to the tenant and contains only the tenant's overdue balance
     And the tenant's workspace row shows the reminder as the last reminder
     And repeating the same reminder on the same site day returns the existing notification without another delivery
+    And the repeat is flagged as already sent
     And the unit has no reminder to send when nothing is overdue
 
   @SC-11-15-03 @layer:backend @linked
@@ -78,3 +79,16 @@ Feature: Collections workspace for late payers
     When the collector views their available actions
     Then reminder and legal-open actions are disabled for the debtor without overdue charges
     And the existing legal case can still be managed
+
+  @SC-11-15-11 @layer:flutter @linked
+  Scenario: A repeated reminder is not reported as sent
+    Given a reminder was already sent to a debtor today
+    When the manager sends it again from the aging list or the debtor card
+    Then the manager is told one was already sent today and nothing new went out
+    And a bulk reminder counts those debtors separately
+
+  @SC-11-15-12 @layer:flutter @linked
+  Scenario: The debtor card shows a new last reminder date without a reload
+    Given a debtor card that shows no last reminder
+    When the manager sends a reminder from the aging list above it
+    Then the card shows the reminder date without a page reload

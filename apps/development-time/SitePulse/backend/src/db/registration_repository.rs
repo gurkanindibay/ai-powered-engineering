@@ -183,6 +183,7 @@ pub async fn revoke_site_invitation_tokens(
 pub enum RegistrationDbError {
     NotFound,
     Conflict,
+    OwnerRequired,
     Unavailable,
 }
 
@@ -401,7 +402,14 @@ async fn approve_registration_occupancy(
         }
         other => {
             tracing::warn!(unit_id = unit, reason = %other, "Registration approval refused by unit state");
-            RegistrationDbError::Conflict
+            if matches!(
+                other,
+                OccupancyError::Rule(unit_state::TransitionError::OwnerRequired)
+            ) {
+                RegistrationDbError::OwnerRequired
+            } else {
+                RegistrationDbError::Conflict
+            }
         }
     };
     let input = TransitionInput {

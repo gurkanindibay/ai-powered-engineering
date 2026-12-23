@@ -55,6 +55,33 @@ class ReconciliationController extends ChangeNotifier {
     }
   }
 
+  /// Persists unapproved statement rows so they survive reloads before approval or rejection.
+  Future<bool> persistQueue(List<ReconciliationQueueItem> items) async {
+    if (_isTestMode) return true;
+    final siteId = siteIdProvider() ?? activeUnitSiteIdProvider();
+    if (siteId == null || siteId.isEmpty) return false;
+    final toStage = items
+        .where(
+          (item) =>
+              item.status == 'ONAY_BEKLIYOR' ||
+              item.status == 'ESLESTIRILEMEDI',
+        )
+        .toList(growable: false);
+    if (toStage.isEmpty) return true;
+    try {
+      await _repository.stageQueue(siteId: siteId, items: toStage);
+      return true;
+    } catch (error, stackTrace) {
+      AppLogger.warn(
+        'Failed to persist unapproved reconciliation queue rows',
+        tag: 'ReconciliationController',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return false;
+    }
+  }
+
   SiteBankAccount? _accountBeforeEdit;
   ({String siteId, String bankCode, String iban, String accountHolder})? _pendingBankAccount;
   Future<void> _bankAccountSync = Future.value();

@@ -49,3 +49,17 @@ Feature: Flat-by-flat dues ledger and filtering
     When the Site Manager views the home or dues summary and switches between the overdue and paid filters
     Then the open receivable banner shows the all-periods total and debtor count
     And the flat appears under "Geciken" and is excluded from "Ödeyen"
+
+  @SC-02-02-08 @layer:flutter @linked @core @role_manager
+  Scenario: Each status filter chip counts exactly the rows it lists
+    Given a month with paid, overdue, older-debt and unbilled flats
+    When the Site Manager switches between the "Tümü", "Ödeyen" and "Geciken" chips
+    Then the "Tümü" count stays the number of flats in the month
+    And each chip's count equals the number of rows listed under it
+
+  @SC-02-02-09 @layer:flutter @linked @core @role_manager
+  Scenario: The two collection rates of a month name their basis
+    Given a month whose period carries a recorded late fee
+    When the Site Manager opens the dues screen
+    Then the collection card labels its rate and total as principal without the late fee
+    And the period figures label their rate as including the recorded late fee

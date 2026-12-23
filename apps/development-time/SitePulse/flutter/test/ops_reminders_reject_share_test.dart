@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:sitepulse/ui/components/manager_cockpit_view.dart';
 import 'package:sitepulse/ui/components/registration_reject_reason_page.dart';
 import 'package:sitepulse/ui/components/sp_dialog_pages.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
@@ -230,6 +231,26 @@ void main() {
       expect(find.byKey(const Key('remind_batch_progress')), findsNothing);
     });
 
+    // covers: SC-11-15-11
+    testWidgets('batch reminder counts repeats of today separately', (
+      tester,
+    ) async {
+      final repository = _ReminderRepository()..status = 'ALREADY_SENT';
+      await _pumpAging(tester, repository);
+
+      await tester.tap(find.byKey(const Key('btn_remind_batch')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('btn_confirm_remind_batch')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          '0 hatırlatma gönderildi, 2 daireye bugün zaten gönderilmişti.',
+        ),
+        findsOneWidget,
+      );
+    });
+
     // covers: SC-02-04-11
     testWidgets('batch reminder reports partial failures', (tester) async {
       final repository = _ReminderRepository()..failingUnits.add('u2');
@@ -247,6 +268,77 @@ void main() {
       );
     });
   });
+
+  // covers: SC-08-07-11
+  testWidgets(
+    'a refused tenant approval shows guidance and keeps the request',
+    (tester) async {
+      var approvalAttempts = 0;
+      final repository = ApiResidentsRepository(
+        client: SitePulseApiClient(
+          baseUrlOverride: 'https://sitepulse.test',
+          transport: MockClient((request) async {
+            expect(request.method, 'POST');
+            expect(request.url.path, '/api/v1/registration/approve/request-1');
+            approvalAttempts++;
+            return http.Response(
+              jsonEncode({
+                'error': {
+                  'code': 'REGISTRATION_OWNER_REQUIRED',
+                  'message':
+                      'Register an owner before approving the application',
+                },
+              }),
+              409,
+            );
+          }),
+        ),
+        personDirectory: _NoDirectory(),
+      );
+      final controller = DashboardController(residentsRepository: repository)
+        ..setPendingRegistrationsForTesting([
+          RegistrationRequestItem(
+            id: 'request-1',
+            block: 'A',
+            unitNo: 2,
+            floor: 1,
+            fullName: 'Katherine Johnson',
+            email: 'katherine@example.com',
+            phone: '555-0100',
+            isResident: true,
+            duesAmount: Decimal.zero,
+            timeAgoStr: 'just now',
+          ),
+        ]);
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ManagerCockpitView(
+                controller: controller,
+                onAddResidentTap: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      final approve = find.text('Onayla & Şifre Üret');
+      await tester.ensureVisible(approve);
+      await tester.tap(approve);
+      await tester.pumpAndSettle();
+
+      expect(approvalAttempts, 1);
+      expect(
+        find.textContaining('Bilgiler doğruysa önce maliki kaydedin.'),
+        findsOneWidget,
+      );
+      expect(approve, findsOneWidget);
+      expect(controller.pendingRegistrations.single.id, 'request-1');
+      expect(controller.approvalSuccessInfo, isNull);
+    },
+  );
 
   group('registration rejection reason', () {
     // covers: SC-04-06-02

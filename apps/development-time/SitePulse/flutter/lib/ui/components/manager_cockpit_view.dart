@@ -685,8 +685,16 @@ class ManagerCockpitView extends StatelessWidget {
             children: [
               Expanded(
                 child: testId('btn_approve_${req.id}', ElevatedButton.icon(
-                  onPressed: () {
-                    controller.approveRegistration(req.id);
+                  onPressed: () async {
+                    try {
+                      await controller.approveRegistration(req.id);
+                    } catch (error) {
+                      if (!context.mounted) return;
+                      SpToast.error(
+                        context,
+                        AppStrings.registrationApprovalErrorMessage(error),
+                      );
+                    }
                   },
                   icon: const Icon(Icons.check, size: 16),
                   label: const Text('Onayla & Şifre Üret', style: TextStyle(fontSize: 12)),

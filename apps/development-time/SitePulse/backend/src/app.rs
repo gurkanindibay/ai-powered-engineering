@@ -173,6 +173,7 @@ routes! {
     put "/api/v1/home-residents/members/{unit_id}/{resident_id}" => handlers::update_unit_member, RequireAny(&[UnitManageHousehold, PersonManage]);
     post "/api/v1/bank/statements/parse" => handlers::parse_bank_statement, Require(ReconciliationConfirm);
     get "/api/v1/bank/statements/reconciliation-queue" => handlers::get_reconciliation_queue, Require(ReconciliationConfirm);
+    post "/api/v1/bank/statements/reconciliation-queue" => handlers::stage_reconciliation_queue, Require(ReconciliationConfirm);
     post "/api/v1/bank/statements/confirm-reconciliation" => handlers::confirm_reconciliation, Require(ReconciliationConfirm);
     post "/api/v1/bank/statements/reconciliation-queue/{match_id}/assign" => handlers::assign_reconciliation_match, Require(ReconciliationConfirm);
     post "/api/v1/bank/statements/reconciliation-queue/{match_id}/reject" => handlers::reject_reconciliation_match, Require(ReconciliationConfirm);

@@ -8,6 +8,15 @@ import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 
 class AppStrings {
+  // Two collection rates can show for one month, so each label names its basis.
+  static String principalCollectedRate(int percent) =>
+      '%$percent Anapara Tahsil Edildi';
+  static String principalTotal(String amount) =>
+      '/ $amount Toplam anapara (kayıtlı zam hariç)';
+  static const String periodCollectedRate = '% tahsil (kayıtlı zam dahil)';
+  static const String allPeriodsCollectedRate =
+      'Genel % tahsil (kayıtlı zam dahil)';
+
   const AppStrings._();
 
   static final RegExp _ownAdvanceMessagePattern = RegExp(
@@ -27,8 +36,15 @@ class AppStrings {
       'Bu e-posta adresi ile zaten kayıtlı bir hesap bulunuyor. Giriş ekranından oturum açabilirsiniz.';
   static const registrationFailure =
       'Kayıt gönderilemedi. Bilgilerinizi kontrol edip tekrar deneyin.';
+  static const reminderAlreadySentToday =
+      'Bugün zaten hatırlatma gönderildi; yeni mesaj gönderilmedi.';
   static const registrationOwner = 'Kat Maliki (Ev Sahibi)';
   static const registrationResident = 'Ev Sakini / Kiracı';
+  static const registrationPasswordSharingNotice =
+      'Geçici şifre SMS veya e-posta ile gönderilmedi. '
+      'Şifreyi kopyalayıp başvuru sahibiyle paylaşın.';
+  static const registrationCopyPassword = 'Şifreyi Kopyala';
+  static const registrationPasswordCopied = 'Geçici şifre kopyalandı.';
 
   static const platformAdmin = 'Platform Yöneticisi';
   static const platformAdministration = 'Platform Yönetimi';
@@ -241,6 +257,21 @@ class AppStrings {
       null,
       fallback: error.toString().replaceFirst(RegExp(r'^Exception:\s*'), ''),
     );
+  }
+
+  static String registrationApprovalErrorMessage(Object error) {
+    if (error is ApiException) {
+      if (error.code == 'REGISTRATION_OWNER_REQUIRED') {
+        return 'Bu dairede kayıtlı malik bulunmuyor. Başvurudaki blok ve daire '
+            'numarasını kontrol edin. Bilgiler doğruysa önce maliki kaydedin.';
+      }
+      if (error.isConflict) {
+        return 'Başvuru onaylanamadı. Başvurudaki daireyi ve dairenin '
+            'güncel malik ve kiracı kayıtlarını kontrol edin.';
+      }
+      return userErrorMessage(error);
+    }
+    return 'Başvuru onaylanamadı. Lütfen tekrar deneyin.';
   }
 
   /// Localizes known English database and service messages before they reach the UI.

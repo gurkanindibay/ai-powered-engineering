@@ -303,11 +303,13 @@ impl CollectionsWorkspaceService {
 
     /// Sends a debt reminder for the unit's open overdue charges now, outside the dunning
     /// schedule. Consent rules still apply: a blocked message is returned as blocked.
+    /// One reminder per unit, debtor and site day: a repeat returns the logged one and,
+    /// if that one had been sent, flags it `already_sent`.
     pub async fn send_reminder(
         &self,
         caller: &Caller,
         req: SendReminderRequest,
-    ) -> FinanceResult<Notification> {
+    ) -> FinanceResult<ReminderResult> {
         let debtor = parse_debtor(Some(&req.debtor_type))?;
         let (unit, label, total, oldest, today) = self
             .store
@@ -338,8 +340,8 @@ impl CollectionsWorkspaceService {
         let to = notifier
             .debtor_recipient(&unit, oldest.debtor_type.as_str())
             .await;
-        notifier
-            .deliver(
+        let (notification, is_new) = notifier
+            .deliver_once(
                 Message {
                     site_id: caller.site_id.clone(),
                     unit_id: Some(unit.id.clone()),
@@ -357,6 +359,10 @@ impl CollectionsWorkspaceService {
                 },
                 &to,
             )
-            .await
+            .await?;
+        Ok(ReminderResult {
+            already_sent: !is_new && notification.status == NOTIFY_SENT,
+            notification,
+        })
     }
 }

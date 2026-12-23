@@ -1873,7 +1873,7 @@ pub async fn send_collection_reminder(
     State(state): State<AppState>,
     ctx: AuthzContext,
     Json(req): Json<SendReminderRequest>,
-) -> ApiResult<Notification> {
+) -> ApiResult<ReminderResult> {
     ok(CollectionsWorkspaceService::new(&state)
         .send_reminder(&caller(&ctx), req)
         .await)

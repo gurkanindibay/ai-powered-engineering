@@ -2,11 +2,13 @@
 
 **Status:** Active, single source of truth for SitePulse testing · **Last assessed:** 2026-12-20 at `8364ead3f3` · **Owner:** SitePulse maintainers
 
+Registration approval coverage checks that a missing owner returns a typed conflict and that the manager sees Turkish guidance while the application stays in the queue.
+
 Budget-based dues accrual tests, including the API system check, keep the budget and due date in the same year across calendar year boundaries.
 
 Public invitation tests cover expired site link cleanup on issuance, the INVALID_INVITATION error code, inline field errors and duplicate co-resident email conflicts (HTTP 409). Invitation URL checks cover the configured web base and Flutter hash routes for both invite types. The signed-out registration journey opens the generated site link directly.
 
-Manual sharing of the temporary password from the manager's registration approval confirmation is tracked as a pending EPIC-04 browser scenario.
+An EPIC-04 Flutter widget test verifies the approval confirmation's manual-sharing notice and that the copy action writes the displayed temporary password to the clipboard.
 
 SC-04-07-02 checks that an invalid relationship leaves the invitation usable and that PostgreSQL stores the applicant’s selected household relationship.
 

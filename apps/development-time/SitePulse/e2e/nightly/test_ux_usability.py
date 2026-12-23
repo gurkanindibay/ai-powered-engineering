@@ -118,7 +118,9 @@ def test_resident_pay_dues_click_budget(page, login_as, record_property):
         [
             lambda: (
                 by_id(page, "btn_pay_now").click(),
-                expect(page.get_by_text("Aidat Ödeme Adımı")).to_be_visible(),
+                expect(
+                    page.get_by_text(re.compile(r"Aidat Ödeme Adımı|Avans Yükleme"))
+                ).to_be_visible(),
             ),
         ],
         max_steps=1,

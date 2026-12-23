@@ -29,6 +29,13 @@ pub trait ReconciliationStore {
         &'a self,
         iban: &'a str,
     ) -> impl Future<Output = Result<Option<(String, String)>, AppError>> + Send + 'a;
+
+    fn save_staged_match<'a>(
+        &'a self,
+        item: &'a ReconciliationMatch,
+        site_id: &'a str,
+        site_bank_id: Option<i64>,
+    ) -> impl Future<Output = Result<(), AppError>> + Send + 'a;
 }
 
 pub enum ReconciliationStoreBackend {
@@ -108,6 +115,21 @@ impl ReconciliationStore for ReconciliationStoreBackend {
             }
         }
     }
+
+    #[allow(clippy::manual_async_fn)]
+    fn save_staged_match<'a>(
+        &'a self,
+        item: &'a ReconciliationMatch,
+        site_id: &'a str,
+        site_bank_id: Option<i64>,
+    ) -> impl Future<Output = Result<(), AppError>> + Send + 'a {
+        async move {
+            match self {
+                Self::Postgres(store) => store.save_staged_match(item, site_id, site_bank_id).await,
+                Self::Memory(store) => store.save_staged_match(item, site_id, site_bank_id).await,
+            }
+        }
+    }
 }
 
 impl ReconciliationStore for PostgresReconciliationStore {
@@ -169,6 +191,25 @@ impl ReconciliationStore for PostgresReconciliationStore {
             crate::db::find_site_for_active_iban(&self.pool, iban)
                 .await
                 .map_err(|error| AppError::Unavailable(error.to_string()))
+        }
+    }
+
+    #[allow(clippy::manual_async_fn)]
+    fn save_staged_match<'a>(
+        &'a self,
+        item: &'a ReconciliationMatch,
+        site_id: &'a str,
+        site_bank_id: Option<i64>,
+    ) -> impl Future<Output = Result<(), AppError>> + Send + 'a {
+        async move {
+            crate::services::ReconciliationService::save_match_for_site(
+                &self.pool,
+                item,
+                site_id,
+                site_bank_id,
+            )
+            .await
+            .map_err(|error| AppError::Unavailable(error.to_string()))
         }
     }
 }
@@ -264,5 +305,15 @@ impl ReconciliationStore for MemoryReconciliationStore {
                 })
                 .map(|account| (account.site_id.clone(), account.id.clone())))
         }
+    }
+
+    #[allow(clippy::manual_async_fn)]
+    fn save_staged_match<'a>(
+        &'a self,
+        _item: &'a ReconciliationMatch,
+        _site_id: &'a str,
+        _site_bank_id: Option<i64>,
+    ) -> impl Future<Output = Result<(), AppError>> + Send + 'a {
+        async move { Ok(()) }
     }
 }

@@ -477,16 +477,7 @@ class DashboardController extends ChangeNotifier {
   ComplexCollectionSummary get collectionSummary => _collectionSummary;
 
   List<FlatPaymentStatus> _flatsList = [];
-  List<FlatPaymentStatus> get flatsList {
-    if (_flatFilter == 'OVERDUE') {
-      return _flatsList
-          .where((f) => (!f.isPaid && f.daysOverdue > 0) || f.hasOlderDebt)
-          .toList();
-    } else if (_flatFilter == 'PAID') {
-      return _flatsList.where((f) => f.isPaid && !f.hasOlderDebt).toList();
-    }
-    return _flatsList;
-  }
+  List<FlatPaymentStatus> get flatsList => filterFlats(_flatsList, _flatFilter);
 
   String _flatFilter = 'ALL';
   String get flatFilter => _flatFilter;
@@ -584,20 +575,15 @@ class DashboardController extends ChangeNotifier {
     _collectionSummary = summarizeFlats(_monthlyFlats[month] ?? _flatsList);
   }
 
-  List<FlatPaymentStatus> get currentMonthFlats {
-    final list = _monthlyFlats[_selectedDuesMonth] ?? _flatsList;
-    if (_flatFilter == 'OVERDUE') {
-      return list
-          .where((f) => (!f.isPaid && f.daysOverdue > 0) || f.hasOlderDebt)
-          .toList();
-    } else if (_flatFilter == 'PAID') {
-      return list.where((f) => f.isPaid && !f.hasOlderDebt).toList();
-    }
-    return list;
-  }
+  /// Every unit of the selected month, whatever the status filter is.
+  List<FlatPaymentStatus> get monthFlats =>
+      _monthlyFlats[_selectedDuesMonth] ?? _flatsList;
+
+  List<FlatPaymentStatus> get currentMonthFlats =>
+      filterFlats(monthFlats, _flatFilter);
 
   ComplexCollectionSummary get currentMonthSummary =>
-      summarizeFlats(_monthlyFlats[_selectedDuesMonth] ?? _flatsList);
+      summarizeFlats(monthFlats);
 
   List<ReconciliationQueueItem> get unmatchedBankTransactions =>
       _reconciliationQueue.where((item) => item.status == 'ESLESTIRILEMEDI').toList();
