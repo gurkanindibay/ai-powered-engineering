@@ -90,7 +90,7 @@ void main() {
 
     expect(find.text('A Blok D:1 · Ali Kaya'), findsOneWidget);
     expect(find.text('B Blok D:2 · Zeynep Ak'), findsOneWidget);
-    expect(find.text('Eşleşen Daireler (2/2)'), findsOneWidget);
+    expect(find.text('Eşleşen Daireler (2)'), findsOneWidget);
     expect(find.text('Seçili Eşleşenleri Onayla & Kaydet (2)'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('import_matched_row_m1')));

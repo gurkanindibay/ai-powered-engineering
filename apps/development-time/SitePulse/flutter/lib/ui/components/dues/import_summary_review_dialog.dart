@@ -148,8 +148,9 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
               id: 'import_summary_matched',
               tone: SpTone.success,
               icon: Icons.check_circle,
-              label:
-                  'Eşleşen Daireler (${selectedMatched.length}/${_matchedItems.length})',
+              label: selectedMatched.length == _matchedItems.length
+                  ? 'Eşleşen Daireler (${_matchedItems.length})'
+                  : 'Eşleşen Daireler (${selectedMatched.length}/${_matchedItems.length})',
               amountText: formatTry(selectedSum),
             ),
             if (_matchedItems.isNotEmpty) ...[
