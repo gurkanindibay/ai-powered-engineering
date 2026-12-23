@@ -148,4 +148,35 @@ void main() {
 
     expect(merged.map((e) => e.matchId).toList(), ['nov-1', 'dec-1']);
   });
+
+  // covers: SC-07-02-08
+  test('matchTransactionToRoster matches a flat by virtual IBAN with no name or flat number', () {
+    final flat = FlatPaymentStatus(
+      id: 'u-4',
+      block: 'A Blok',
+      unitNo: 4,
+      residentName: 'Canan Yilmaz',
+      amountDue: Decimal.parse('1500.00'),
+      billedAmount: Decimal.parse('1500.00'),
+      collectedAmount: Decimal.zero,
+      daysOverdue: 5,
+      isPaid: false,
+      virtualIban: 'TR62 0020 5000 0986 3791 6000 04',
+    );
+
+    final matched = ReconciliationController.matchTransactionToRoster(
+      description: 'FAST gelen tr620020500009863791600004 odeme',
+      amount: Decimal.parse('1500.00'),
+      date: DateTime(2026, 11, 19),
+      rawId: 'TXN-VIBAN-1',
+      flatsList: [flat],
+      processedTransactionIds: {},
+      processedUnitKeys: {},
+    );
+
+    expect(matched.matchedUnitId, 'u-4');
+    expect(matched.matchedBlock, 'A Blok');
+    expect(matched.matchedUnitNumber, 4);
+    expect(matched.status, 'ONAY_BEKLIYOR');
+  });
 }

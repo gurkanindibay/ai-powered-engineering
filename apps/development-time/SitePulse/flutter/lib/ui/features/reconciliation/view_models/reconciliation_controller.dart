@@ -337,22 +337,46 @@ class ReconciliationController extends ChangeNotifier {
       caseSensitive: false,
     );
 
-    final bMatch = blockReg.firstMatch(description);
-    if (bMatch != null) matchedBlock = bMatch.group(1)!.toUpperCase();
-
-    final fMatch = flatReg.firstMatch(description);
-    if (fMatch != null) matchedUnitNo = int.tryParse(fMatch.group(1)!);
-
     FlatPaymentStatus? candidateFlat;
-    if (matchedUnitNo != null) {
+
+    // Virtual IBAN uniquely identifies a unit even when name and flat number are absent.
+    String normalizeIban(String value) =>
+        value.replaceAll(RegExp(r'[\s\-_]'), '').toUpperCase();
+    final compactDesc = normalizeIban(description);
+    if (compactDesc.isNotEmpty) {
       for (final f in flatsList) {
-        if (f.unitNo == matchedUnitNo &&
-            (matchedBlock == null || isSameBlock(f.block, matchedBlock))) {
+        final iban = f.virtualIban;
+        if (iban == null || iban.trim().isEmpty) continue;
+        final normalizedIban = normalizeIban(iban);
+        if (normalizedIban.length >= 16 &&
+            compactDesc.contains(normalizedIban)) {
           candidateFlat = f;
-          matchedBlock ??= f.block;
+          matchedBlock = f.block;
+          matchedUnitNo = f.unitNo;
           matchedResidentName = f.hasResident ? f.residentName : 'Kat Sakini';
           matchedUnitId = f.id.isNotEmpty ? f.id : 'd-${f.unitNo}';
           break;
+        }
+      }
+    }
+
+    if (candidateFlat == null) {
+      final bMatch = blockReg.firstMatch(description);
+      if (bMatch != null) matchedBlock = bMatch.group(1)!.toUpperCase();
+
+      final fMatch = flatReg.firstMatch(description);
+      if (fMatch != null) matchedUnitNo = int.tryParse(fMatch.group(1)!);
+
+      if (matchedUnitNo != null) {
+        for (final f in flatsList) {
+          if (f.unitNo == matchedUnitNo &&
+              (matchedBlock == null || isSameBlock(f.block, matchedBlock))) {
+            candidateFlat = f;
+            matchedBlock ??= f.block;
+            matchedResidentName = f.hasResident ? f.residentName : 'Kat Sakini';
+            matchedUnitId = f.id.isNotEmpty ? f.id : 'd-${f.unitNo}';
+            break;
+          }
         }
       }
     }
