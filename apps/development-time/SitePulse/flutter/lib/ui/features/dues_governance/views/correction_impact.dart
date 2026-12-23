@@ -1,0 +1,27 @@
+import 'package:decimal/decimal.dart';
+import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
+import 'package:sitepulse_domain/domain/models/accrual_correction.dart';
+
+/// Before/after text for the picked due, or `null` while it is unknown.
+String? correctionImpactText({
+  required AccrualCorrectionKind kind,
+  required Decimal? before,
+  required Decimal? entered,
+  required Decimal? sharesTotal,
+}) {
+  if (before == null) return null;
+  final Decimal? after = switch (kind) {
+    AccrualCorrectionKind.creditNote =>
+      entered == null ? null : before - entered,
+    _ when kind.usesReplacementShares => sharesTotal,
+    _ when kind.requiresScalarAmount => entered,
+    AccrualCorrectionKind.reissue => before,
+    _ => Decimal.zero,
+  };
+  if (after == null) return null;
+  final advance = after < Decimal.zero ? -after : Decimal.zero;
+  final net = after < Decimal.zero ? Decimal.zero : after;
+  return 'Kalan anapara: ${formatTry(before)} → ${formatTry(net)} '
+      '(fark ${formatTry(net - before)})'
+      '${advance > Decimal.zero ? '\nAvansa aktarılacak: ${formatTry(advance)}' : ''}';
+}

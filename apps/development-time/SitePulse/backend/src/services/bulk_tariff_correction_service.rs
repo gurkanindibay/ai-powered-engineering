@@ -139,6 +139,27 @@ pub async fn request_bulk_tariff_correction(
         (period.period_name, open_due_date, items, skipped_items)
     };
 
+    if req.dry_run {
+        let inner = state.inner.read().await;
+        let preview = candidates
+            .iter()
+            .map(|(due, target)| BulkTariffPreviewItem {
+                unit_label: label_of(&inner, &due.unit_id),
+                current_amount: due.principal_amount,
+                new_amount: *target,
+                advance_amount: (due.paid_principal - *target).max(Decimal::ZERO),
+            })
+            .collect();
+        return Ok(BulkTariffCorrectionResult {
+            period_key,
+            created_count: 0,
+            skipped_count: skipped.len(),
+            corrections: Vec::new(),
+            skipped,
+            preview,
+        });
+    }
+
     if candidates.is_empty() && skipped.is_empty() {
         return Err(conflict(
             "No eligible closed-period dues liabilities differ from the target tariff",
@@ -185,5 +206,6 @@ pub async fn request_bulk_tariff_correction(
         skipped_count: skipped.len(),
         corrections: created,
         skipped,
+        preview: Vec::new(),
     })
 }

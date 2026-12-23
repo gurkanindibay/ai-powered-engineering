@@ -197,6 +197,23 @@ async fn ec6_bulk_tariff_correction_creates_four_eyes_requests_and_posts_in_open
         )
     };
 
+    let preview = svc
+        .request_bulk_tariff_correction(
+            &manager("usr-site-manager-1"),
+            "per-2026-11",
+            BulkTariffCorrectionRequest {
+                house_type: None,
+                new_amount: Some(d("1000.00")),
+                reason: "Preview only".to_string(),
+                dry_run: true,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(preview.preview.len(), 2);
+    assert_eq!(preview.created_count, 0);
+    assert!(preview.preview.iter().all(|p| p.new_amount == d("1000.00")));
+
     let result = svc
         .request_bulk_tariff_correction(
             &manager("usr-site-manager-1"),
@@ -205,6 +222,7 @@ async fn ec6_bulk_tariff_correction_creates_four_eyes_requests_and_posts_in_open
                 house_type: None,
                 new_amount: Some(d("1000.00")),
                 reason: "November tariff should be 1000.00".to_string(),
+                dry_run: false,
             },
         )
         .await
@@ -289,6 +307,7 @@ async fn ec6_bulk_tariff_correction_rejects_open_period_and_requires_open_target
                 house_type: None,
                 new_amount: Some(d("1000.00")),
                 reason: "Attempt on open period".to_string(),
+                dry_run: false,
             },
         )
         .await
@@ -314,6 +333,7 @@ async fn ec6_bulk_tariff_correction_rejects_open_period_and_requires_open_target
                 house_type: None,
                 new_amount: Some(d("1000.00")),
                 reason: "No open period available".to_string(),
+                dry_run: false,
             },
         )
         .await

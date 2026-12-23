@@ -228,10 +228,14 @@ class BulkTariffCorrectionInput {
   final Decimal? newAmount;
   final String reason;
 
+  /// Ask for the affected liabilities without creating any request.
+  final bool dryRun;
+
   const BulkTariffCorrectionInput({
     this.houseType,
     this.newAmount,
     required this.reason,
+    this.dryRun = false,
   });
 
   Map<String, dynamic> toJson() => {
@@ -239,7 +243,31 @@ class BulkTariffCorrectionInput {
       'house_type': houseType!.trim(),
     if (newAmount != null) 'new_amount': newAmount!.toStringAsFixed(2),
     'reason': reason.trim(),
+    if (dryRun) 'dry_run': true,
   };
+}
+
+/// One liability a bulk tariff correction would change.
+class BulkTariffPreviewItem {
+  final String unitLabel;
+  final Decimal currentAmount;
+  final Decimal newAmount;
+  final Decimal advanceAmount;
+
+  const BulkTariffPreviewItem({
+    required this.unitLabel,
+    required this.currentAmount,
+    required this.newAmount,
+    required this.advanceAmount,
+  });
+
+  factory BulkTariffPreviewItem.fromJson(Map<String, dynamic> json) =>
+      BulkTariffPreviewItem(
+        unitLabel: json['unit_label']?.toString() ?? '',
+        currentAmount: readDecimal(json, 'current_amount'),
+        newAmount: readDecimal(json, 'new_amount'),
+        advanceAmount: readDecimal(json, 'advance_amount'),
+      );
 }
 
 /// Liability skipped during an EC-6 bulk tariff correction batch.
@@ -264,12 +292,16 @@ class BulkTariffCorrectionResult {
   final List<AccrualCorrection> corrections;
   final List<BulkTariffSkippedItem> skipped;
 
+  /// Filled for a dry run only.
+  final List<BulkTariffPreviewItem> preview;
+
   const BulkTariffCorrectionResult({
     required this.periodKey,
     required this.createdCount,
     required this.skippedCount,
     required this.corrections,
     required this.skipped,
+    this.preview = const [],
   });
 
   factory BulkTariffCorrectionResult.fromJson(Map<String, dynamic> json) {
@@ -287,6 +319,10 @@ class BulkTariffCorrectionResult {
       skipped: skippedRaw
           .whereType<Map<String, dynamic>>()
           .map(BulkTariffSkippedItem.fromJson)
+          .toList(),
+      preview: (json['preview'] as List<dynamic>? ?? const <dynamic>[])
+          .whereType<Map<String, dynamic>>()
+          .map(BulkTariffPreviewItem.fromJson)
           .toList(),
     );
   }

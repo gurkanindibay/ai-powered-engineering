@@ -20,6 +20,7 @@ import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
 
 import 'package:sitepulse/ui/components/year_close/year_close_labels.dart';
 
+import 'correction_impact.dart';
 import '../view_models/accrual_corrections_view_model.dart';
 
 /// Full-screen form for submitting an accrual correction request
@@ -87,6 +88,7 @@ class _RequestAccrualCorrectionPageState
   Decimal? _maxOriginalPrincipal;
   String? _selectedUnitId;
   String? _selectedDueSummary;
+  Decimal? _selectedOutstanding;
   String? _newDebtorType;
   DateTime? _dueDate;
   bool _loadingPicker = false;
@@ -203,6 +205,7 @@ class _RequestAccrualCorrectionPageState
         _selectedUnitId = unit.unitId;
         _dueIdCtrl.text = selected.item.dueId;
         _maxOriginalPrincipal = null;
+        _selectedOutstanding = selected.item.principalOutstanding;
         _selectedDueSummary =
             '${selected.unitLabel} · ${selected.item.period} · '
             'Kalan anapara ${formatTry(selected.item.principalOutstanding)}';
@@ -273,6 +276,7 @@ class _RequestAccrualCorrectionPageState
     setState(() {
       _selectedUnitId = null;
       _selectedDueSummary = null;
+      _selectedOutstanding = null;
       _maxOriginalPrincipal = null;
       _clearSharePersonSelections();
     });
@@ -517,6 +521,7 @@ class _RequestAccrualCorrectionPageState
                   key: const Key('correction_amount_field'),
                   controller: _amountCtrl,
                   enabled: !_submitting,
+                  onAmountChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
                     labelText: _kind == AccrualCorrectionKind.creditNote
                         ? 'Alacak Dekontu Tutarı (₺)'
@@ -647,6 +652,24 @@ class _RequestAccrualCorrectionPageState
                 },
               ),
             ),
+            if (correctionImpactText(
+              kind: _kind,
+              before: _selectedOutstanding,
+              entered: MoneyInput.parse(_amountCtrl.text).amount,
+              sharesTotal: _sharesTotal,
+            )
+                case final impact?) ...[
+              const SizedBox(height: AppSpacing.md),
+              testId(
+                'correction_impact_preview',
+                SpGuidanceCard(
+                  key: const Key('correction_impact_preview'),
+                  icon: Icons.compare_arrows_outlined,
+                  title: 'Etki Önizlemesi',
+                  message: impact,
+                ),
+              ),
+            ],
             const SizedBox(height: AppSpacing.lg),
             const SpGuidanceCard(
               icon: Icons.rule_outlined,

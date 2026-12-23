@@ -158,6 +158,11 @@ class AccrualCorrectionsViewModel extends ChangeNotifier {
     }
   }
 
+  Future<BulkTariffCorrectionResult> previewBulkTariffCorrection(
+    String periodId,
+    BulkTariffCorrectionInput input,
+  ) => repository.requestBulkTariffCorrection(periodId, input);
+
   Future<BulkTariffCorrectionResult> requestBulkTariffCorrection(
     String periodId,
     BulkTariffCorrectionInput input,

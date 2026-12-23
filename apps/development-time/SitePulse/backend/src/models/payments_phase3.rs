@@ -1357,6 +1357,19 @@ pub struct BulkTariffCorrectionRequest {
     #[serde(default)]
     pub new_amount: Option<Decimal>,
     pub reason: String,
+    /// Report the affected liabilities without creating any request.
+    #[serde(default)]
+    pub dry_run: bool,
+}
+
+/// One liability a bulk tariff correction would change.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BulkTariffPreviewItem {
+    pub unit_label: String,
+    pub current_amount: Decimal,
+    pub new_amount: Decimal,
+    /// Already paid principal above the new amount, moved to the debtor's advance.
+    pub advance_amount: Decimal,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1372,6 +1385,8 @@ pub struct BulkTariffCorrectionResult {
     pub skipped_count: usize,
     pub corrections: Vec<AccrualCorrection>,
     pub skipped: Vec<BulkTariffSkippedItem>,
+    #[serde(default)]
+    pub preview: Vec<BulkTariffPreviewItem>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

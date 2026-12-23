@@ -2,6 +2,7 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/testing/test_id.dart';
+import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse/ui/components/app_fullscreen_page.dart';
 import 'package:sitepulse/ui/components/sp_dialog_pages.dart';
 import 'package:sitepulse/ui/design_system/sp_error_state.dart';
@@ -13,6 +14,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_semantics.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_skeleton.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/accrual_correction.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
@@ -50,6 +52,8 @@ class _BulkTariffCorrectionPageState extends State<BulkTariffCorrectionPage> {
   DuesPeriodItem? _selectedPeriod;
   String? _selectedHouseType;
   BulkTariffCorrectionResult? _result;
+  List<BulkTariffPreviewItem>? _preview;
+  int _previewRequest = 0;
 
   @override
   void initState() {
@@ -93,6 +97,7 @@ class _BulkTariffCorrectionPageState extends State<BulkTariffCorrectionPage> {
         _houseTypes = types;
         _selectedPeriod = initial;
       });
+      _refreshPreview();
     } catch (error) {
       if (mounted) setState(() => _error = error);
     } finally {
@@ -110,7 +115,9 @@ class _BulkTariffCorrectionPageState extends State<BulkTariffCorrectionPage> {
       selected: _selectedPeriod,
       idOf: (p) => 'bulk_tariff_period_${p.id}',
     );
-    if (chosen != null) setState(() => _selectedPeriod = chosen);
+    if (chosen == null) return;
+    setState(() => _selectedPeriod = chosen);
+    _refreshPreview();
   }
 
   Future<void> _pickHouseType() async {
@@ -126,6 +133,63 @@ class _BulkTariffCorrectionPageState extends State<BulkTariffCorrectionPage> {
     );
     if (chosen == null) return;
     setState(() => _selectedHouseType = chosen == allKey ? null : chosen);
+    _refreshPreview();
+  }
+
+  Future<void> _refreshPreview() async {
+    final request = ++_previewRequest;
+    final period = _selectedPeriod;
+    final text = _amountCtrl.text.trim();
+    final amount = text.isEmpty ? null : MoneyInput.parse(text).amount;
+    setState(() => _preview = null);
+    if (period == null || (text.isNotEmpty && amount == null)) return;
+    try {
+      final res = await widget.viewModel.previewBulkTariffCorrection(
+        period.id,
+        BulkTariffCorrectionInput(
+          houseType: _selectedHouseType,
+          newAmount: amount,
+          reason: 'Önizleme',
+          dryRun: true,
+        ),
+      );
+      if (mounted && request == _previewRequest) {
+        setState(() => _preview = res.preview);
+      }
+    } catch (error, stackTrace) {
+      AppLogger.warn(
+        'Bulk tariff preview failed',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+  }
+
+  Widget _previewCard(List<BulkTariffPreviewItem> items) {
+    var current = Decimal.zero;
+    var next = Decimal.zero;
+    var advance = Decimal.zero;
+    for (final item in items) {
+      current += item.currentAmount;
+      next += item.newAmount;
+      advance += item.advanceAmount;
+    }
+    return testId(
+      'bulk_tariff_preview',
+      SpGuidanceCard(
+        key: const Key('bulk_tariff_preview'),
+        icon: Icons.compare_arrows_outlined,
+        title: 'Önizleme: ${items.length} borç etkilenecek',
+        message: [
+          'Toplam: ${formatTry(current)} → ${formatTry(next)} '
+              '(net fark ${formatTry(next - current)})',
+          'Avansa aktarılacak: ${formatTry(advance)}',
+          for (final item in items)
+            '${item.unitLabel}: ${formatTry(item.currentAmount)} → '
+                '${formatTry(item.newAmount)}',
+        ].join('\n'),
+      ),
+    );
   }
 
   Future<void> _submit() async {
@@ -183,6 +247,16 @@ class _BulkTariffCorrectionPageState extends State<BulkTariffCorrectionPage> {
           : AppFullscreenPage.buildBottomBar(
               context: context,
               children: [
+                testId(
+                  'btn_cancel_bulk_tariff',
+                  OutlinedButton(
+                    key: const Key('btn_cancel_bulk_tariff'),
+                    onPressed: _submitting
+                        ? null
+                        : () => Navigator.pop(context),
+                    child: const Text(AppStrings.cancel),
+                  ),
+                ),
                 testId(
                   'btn_submit_bulk_tariff',
                   FilledButton.icon(
@@ -272,6 +346,7 @@ class _BulkTariffCorrectionPageState extends State<BulkTariffCorrectionPage> {
               controller: _amountCtrl,
               required: false,
               enabled: !_submitting,
+              onAmountChanged: (_) => _refreshPreview(),
               decoration: const InputDecoration(
                 labelText: 'Hedef Tarife Tutarı (₺, isteğe bağlı)',
                 helperText:
@@ -295,6 +370,19 @@ class _BulkTariffCorrectionPageState extends State<BulkTariffCorrectionPage> {
                   ? 'Gerekçe en az 5 karakter olmalıdır.'
                   : null,
             ),
+          ),
+          if (_preview case final preview?) ...[
+            const SizedBox(height: AppSpacing.md),
+            _previewCard(preview),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          const SpGuidanceCard(
+            icon: Icons.rule_outlined,
+            title: 'Onay ve Muhasebe Kuralı',
+            message:
+                'Her borç için talep dört göz onayına düşer. Orijinal borç kaydı '
+                'silinmez; fazla ödenmiş tutar avans bakiyesine aktarılır ve ters '
+                'kayıtlar deftere işlenir.',
           ),
           if (_result case final result?) ...[
             const SizedBox(height: AppSpacing.lg),

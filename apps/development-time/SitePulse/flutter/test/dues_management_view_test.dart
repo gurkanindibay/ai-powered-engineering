@@ -3,6 +3,7 @@ library;
 
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:sitepulse/ui/components/dues/dues_accrual_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/components/dues/dues_flats_section.dart';
 import 'package:sitepulse/ui/components/dues_management_view.dart';
@@ -17,6 +18,7 @@ import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'test_fixtures.dart';
 
 void main() {
+  _tariffSummaryTest();
   group('Dues Management Dedicated Tab & Unmatched Bank Pool Tests', () {
     late DashboardController controller;
 
@@ -236,8 +238,20 @@ void main() {
         // Full-screen page title (the calling screen is now covered, so its button is offstage)
         expect(find.text('Toplu Aidat Tahakkuku'), findsOneWidget);
         expect(find.text('Tahakkuk Dönemi:'), findsOneWidget);
-        // The dialog shows the per-unit amount in the Turkish format (other cards show it too).
-        expect(find.text('₺1.400,00'), findsWidgets);
+        // The dialog shows unit tariffs from site data, not a fixed amount.
+        expect(
+          find.text(
+            accrualTariffSummary(
+              controller.homeOwners,
+              controller.houseTypes,
+              findDuesPeriod(
+                controller.duesPeriods,
+                controller.selectedDuesMonth,
+              ),
+            ),
+          ),
+          findsOneWidget,
+        );
         expect(
           find.textContaining(
             'Mükerrer tahakkuklar sistem tarafından engellenir',
@@ -490,5 +504,38 @@ void main() {
         );
       },
     );
+  });
+}
+
+void _tariffSummaryTest() {
+  test('tariff summary groups units by house type tariff', () {
+    final units = [
+      for (final no in [1, 2])
+        HomeOwnerItem(
+          unitId: 'u$no',
+          siteId: 's1',
+          block: 'A',
+          unitNo: no,
+          floor: 1,
+          ownerFullName: '',
+          email: '',
+          phone: '',
+          landShare: '10',
+          monthlyDues: Decimal.parse('1400.00'),
+          houseType: 'Flat',
+          isResident: false,
+          mustChangePassword: false,
+          createdAt: DateTime(2026),
+        ),
+    ];
+    final summary = accrualTariffSummary(units, [
+      HouseTypeTariff(
+        id: 't1',
+        siteId: 's1',
+        typeName: 'Flat',
+        duesAmount: Decimal.parse('1500.00'),
+      ),
+    ], null);
+    expect(summary, contains('Flat: ₺1.500,00 × 2 daire'));
   });
 }

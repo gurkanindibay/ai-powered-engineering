@@ -338,6 +338,14 @@ void _showEditHouseTypeDialog(BuildContext context, DashboardController controll
                       ],
                     ),
                   ),
+                if (item != null) ...[
+                  testId('house_type_usage', Text(
+                    'Bu tarifeyi kullanan daire: ${controller.homeOwners.where((o) => o.houseType?.toLowerCase() == item.typeName.toLowerCase()).length}. '
+                    'Mevcut tahakkuklar değişmez; yeni tutar sonraki tahakkuklara uygulanır.',
+                    style: TextStyle(color: AppColors.textSecondary(context), fontSize: 13),
+                  )),
+                  const SizedBox(height: 16),
+                ],
                 testId('house_type_name_field', TextFormField(
                   textInputAction: TextInputAction.next,
                   controller: typeNameCtrl,
