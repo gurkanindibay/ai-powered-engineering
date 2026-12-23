@@ -77,3 +77,9 @@ Feature: Targeted payment reminder and resident direct messaging
     When the manager views the overdue list or opens the batch reminder confirmation
     Then each overdue row offers a reminder action while paid or non-overdue rows do not
     And the batch confirmation lists every flat, its outstanding amount, total, and the E-posta channel
+
+  @SC-02-04-13 @layer:flutter @linked @core @role_manager
+  Scenario: The 1-30 day aging bucket names e-mail as the reminder channel
+    Given the debt aging report lists units overdue for up to 30 days
+    When the manager views the aging summary
+    Then the 1-30 day bucket names an e-mail reminder and does not mention SMS

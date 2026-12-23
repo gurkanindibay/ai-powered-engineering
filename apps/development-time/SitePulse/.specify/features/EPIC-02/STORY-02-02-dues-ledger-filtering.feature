@@ -77,3 +77,9 @@ Feature: Flat-by-flat dues ledger and filtering
     When the Site Manager selects the "Ödeyen" filter
     Then the bulk dues accrual button still opens the accrual dialog
 
+  @SC-02-02-12 @layer:flutter @linked @core @role_manager
+  Scenario: On a phone the selected tab's list sits above the month summaries
+    Given a phone-sized dues screen with unmatched bank transfers
+    When the Site Manager views the dues list and then the unmatched tab
+    Then the overdue filter appears above the collection performance summary
+    And the unmatched transfers appear directly under the tabs, above the summaries
