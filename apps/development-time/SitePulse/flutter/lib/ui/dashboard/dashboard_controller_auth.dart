@@ -835,8 +835,9 @@ extension DashboardControllerAuth on DashboardController {
     if (!isTestMode) {
       final url = ApiClient.uri('/api/v1/saas/sites/$siteId');
       unawaited(
+        // The platform KPI banner is server computed, so refresh it once the delete lands.
         ApiClient.delete(url).then<void>(
-          (_) {},
+          (_) => fetchSaasStats(),
           onError: (Object error) {
             debugPrint('deleteSite remote sync notice: $error');
           },
