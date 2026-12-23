@@ -10,7 +10,9 @@ import '../../../testing/test_id.dart';
 import '../../design_system/sp_feedback.dart';
 import '../sp_dialog_pages.dart';
 
-/// Describes how a matched transfer will be applied to the flat's balance.
+/// Client-side estimate of how a matched transfer will be applied to the
+/// flat's balance based on `outstandingBalance` (server-side allocation is
+/// authoritative when the payment is posted).
 String describeImportAllocation(ReconciliationQueueItem item) {
   final amount = item.transaction.amount;
   final balance = item.outstandingBalance;
@@ -281,7 +283,7 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
                             if (ok) {
                               SpToast.success(
                                 navContext,
-                                '${selectedMatched.length} dairenin aidat tahsilatı onaylandı!',
+                                '${ids.length} dairenin aidat tahsilatı onaylandı!',
                               );
                             } else {
                               SpToast.error(

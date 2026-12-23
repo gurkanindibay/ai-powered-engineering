@@ -62,6 +62,7 @@ void main() {
     );
   });
 
+  // covers: SC-07-02-07
   testWidgets('lists matched transfers with flat, payer, amount, allocation and allows deselecting', (
     tester,
   ) async {
@@ -114,5 +115,61 @@ void main() {
     await tester.tap(find.byKey(const Key('btn_confirm_matched_import')));
     await tester.pumpAndSettle();
     expect(confirmedIds, ['m2']);
+  });
+
+  // covers: SC-07-02-07
+  testWidgets('falls back cleanly when sender, resident, or block metadata is missing', (
+    tester,
+  ) async {
+    final queue = [
+      ReconciliationQueueItem(
+        matchId: 'f1',
+        transaction: BankStatementParsedItem(
+          transactionId: 'TXN-f1',
+          date: DateTime(2026, 11, 19),
+          amount: Decimal.parse('500.00'),
+          currency: 'TRY',
+          description: 'No sender',
+          senderName: '',
+        ),
+        matchedBlock: '',
+        matchedUnitNumber: 5,
+        matchedResidentName: 'Fatma Demir',
+        confidenceScore: 80,
+        amountMatchesBalance: false,
+        status: 'ONAY_BEKLIYOR',
+      ),
+      ReconciliationQueueItem(
+        matchId: 'f2',
+        transaction: BankStatementParsedItem(
+          transactionId: 'TXN-f2',
+          date: DateTime(2026, 11, 19),
+          amount: Decimal.parse('400.00'),
+          currency: 'TRY',
+          description: 'No flat metadata',
+        ),
+        matchedResidentName: '',
+        confidenceScore: 70,
+        amountMatchesBalance: false,
+        status: 'ONAY_BEKLIYOR',
+      ),
+    ];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ImportSummaryReviewDialog(
+            queue: queue,
+            fileName: 'fallback.xlsx',
+            onConfirm: (_) async => true,
+            onShowUnmatched: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('D:5 · Fatma Demir'), findsOneWidget);
+    expect(find.text('Daire eşleşmesi · Bilinmeyen gönderici'), findsOneWidget);
   });
 }
