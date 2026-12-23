@@ -111,15 +111,19 @@ extension _DashboardTabs on _DashboardScreenState {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ManagerCockpitView(
-                controller: widget.controller,
-                onAddResidentTap: _openAddResident,
-                onInviteResidentsTap: widget.controller.generateSiteInviteLink,
-                onCreateAnnouncementTap: () =>
-                    showCreateAnnouncementPage(context, widget.controller),
-                onManageHouseTypesTap: _showManageHouseTypesDialog,
-                onManageHomeOwnersTap: () => _selectTab(2),
-                onNavigateToDuesTab: () => _selectTab(1),
+              ReloadOnReturn(
+                onReload: widget.controller.reloadPendingRegistrations,
+                child: ManagerCockpitView(
+                  controller: widget.controller,
+                  onAddResidentTap: _openAddResident,
+                  onInviteResidentsTap:
+                      widget.controller.generateSiteInviteLink,
+                  onCreateAnnouncementTap: () =>
+                      showCreateAnnouncementPage(context, widget.controller),
+                  onManageHouseTypesTap: _showManageHouseTypesDialog,
+                  onManageHomeOwnersTap: () => _selectTab(2),
+                  onNavigateToDuesTab: () => _selectTab(1),
+                ),
               ),
             ],
           );

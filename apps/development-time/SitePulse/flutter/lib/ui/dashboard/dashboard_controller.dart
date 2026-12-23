@@ -1654,8 +1654,27 @@ class DashboardController extends ChangeNotifier {
     }
   }
 
+  String? _switchingSiteId;
+
   Future<void> changeManagedSite(String siteId) async {
-    await fetchSiteManagerOverview(siteId: siteId, period: _selectedDuesMonth);
+    _switchingSiteId = siteId;
+    try {
+      await fetchSiteManagerOverview(siteId: siteId, period: _selectedDuesMonth);
+    } finally {
+      if (_switchingSiteId == siteId) _switchingSiteId = null;
+    }
+  }
+
+  /// Refreshes only the approval queue of the site on screen.
+  Future<void> reloadPendingRegistrations() async {
+    final siteId = _currentManagedSite?.id;
+    // Without a site, or during a site switch, the overview request loads it.
+    if (siteId == null || siteId.isEmpty || _switchingSiteId != null) return;
+    // Sharing the overview generation drops the answer if the site changes.
+    await fetchPendingRegistrations(
+      siteId: siteId,
+      requestGeneration: _siteManagerOverviewRequestGeneration,
+    );
   }
 
   Future<void> fetchSaasSites() async {

@@ -1,0 +1,173 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:decimal/decimal.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:sitepulse/api_client.dart';
+import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
+import 'package:sitepulse/ui/dashboard/dashboard_screen.dart';
+import 'package:sitepulse_domain/domain/models/auth_models.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
+
+class _QueueRepository implements ResidentsRepository {
+  final List<String?> requestedSites = [];
+  List<RegistrationRequestItem> queue = const [];
+
+  @override
+  Future<List<RegistrationRequestItem>> pendingRegistrations(
+    String? siteId,
+  ) async {
+    requestedSites.add(siteId);
+    return queue;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final _site = TenantSiteItem(
+  id: 'site-1',
+  name: 'Example Site',
+  city: 'Istanbul',
+  address: 'Example Street 1',
+  status: 'ACTIVE',
+  planType: 'BASIC',
+  totalUnits: 1,
+  monthlyCollectionVolume: Decimal.zero,
+  adminName: 'Manager',
+  adminEmail: 'manager@example.com',
+  adminPhone: '555-0100',
+);
+
+final _application = RegistrationRequestItem(
+  id: 'request-1',
+  block: 'A',
+  unitNo: 2,
+  floor: 1,
+  fullName: 'Katherine Johnson',
+  email: 'katherine@example.com',
+  phone: '555-0100',
+  isResident: true,
+  duesAmount: Decimal.zero,
+  timeAgoStr: 'just now',
+);
+
+void main() {
+  late _QueueRepository repository;
+  late DashboardController controller;
+
+  setUp(() {
+    ApiClient.transport = MockClient(
+      (request) async => http.Response('{}', 404, request: request),
+    );
+    repository = _QueueRepository();
+    controller =
+        DashboardController(
+            residentsRepository: repository,
+            startAuthenticated: true,
+          )
+          ..authSessionStore.userSession = UserSession(
+            id: 'manager-1',
+            fullName: 'Manager',
+            email: 'manager@example.com',
+            phone: '555-0100',
+            role: UserRole.siteManager,
+            siteName: 'Example Site',
+            unitName: '',
+            authProvider: AuthProvider.local,
+            permissions: PermissionScope.granted([
+              'SITE_MANAGE',
+              'LEDGER_MANAGE_ALL',
+            ]),
+          )
+          ..setManagedSitesForTesting(_site, [_site]);
+  });
+
+  tearDown(() => controller.dispose());
+
+  Future<void> openHome(WidgetTester tester) async {
+    await tester.pumpWidget(
+      MaterialApp(home: DashboardScreen(controller: controller)),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  // covers: SC-04-04-02
+  testWidgets('opening and returning to the home tab reloads the queue', (
+    tester,
+  ) async {
+    await openHome(tester);
+    expect(repository.requestedSites, ['site-1']);
+    expect(find.text('Katherine Johnson'), findsNothing);
+
+    repository.queue = [_application];
+    await tester.tap(find.byIcon(Icons.payments_outlined).last);
+    await tester.pumpAndSettle();
+    expect(repository.requestedSites, hasLength(1));
+
+    await tester.tap(find.byIcon(Icons.home_outlined).last);
+    await tester.pumpAndSettle();
+
+    expect(repository.requestedSites, ['site-1', 'site-1']);
+    expect(find.text('Katherine Johnson'), findsOneWidget);
+  });
+
+  // covers: SC-04-04-03
+  testWidgets('closing a page that covered the home reloads the queue', (
+    tester,
+  ) async {
+    await openHome(tester);
+    repository.queue = [_application];
+
+    final navigator = tester.state<NavigatorState>(
+      find.byType(Navigator).first,
+    );
+    navigator.push(MaterialPageRoute<void>(builder: (_) => const Scaffold()));
+    await tester.pumpAndSettle();
+    expect(repository.requestedSites, hasLength(1));
+    navigator.pop();
+    await tester.pumpAndSettle();
+
+    expect(repository.requestedSites, hasLength(2));
+    expect(find.text('Katherine Johnson'), findsOneWidget);
+  });
+
+  // covers: SC-04-04-04
+  testWidgets('returning to the app reloads the queue', (tester) async {
+    await openHome(tester);
+    repository.queue = [_application];
+
+    for (final state in const [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pumpAndSettle();
+
+    expect(repository.requestedSites, hasLength(2));
+    expect(find.text('Katherine Johnson'), findsOneWidget);
+  });
+
+  test(
+    'a reload during a site switch is left to the overview request',
+    () async {
+      final overview = Completer<http.Response>();
+      ApiClient.transport = MockClient((request) => overview.future);
+
+      final switching = controller.changeManagedSite('site-2');
+      await controller.reloadPendingRegistrations();
+
+      expect(repository.requestedSites, isEmpty);
+      overview.complete(http.Response('{}', 404));
+      await switching;
+      await controller.reloadPendingRegistrations();
+      expect(repository.requestedSites, ['site-1']);
+    },
+  );
+}
