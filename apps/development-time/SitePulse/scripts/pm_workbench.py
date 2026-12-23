@@ -442,6 +442,9 @@ def run_up(
             str(web_port),
             "--web-hostname",
             "0.0.0.0",
+            "--dart-define=E2E=true",
+            f"--dart-define=SITEPULSE_API_BASE_URL=http://localhost:{api_port}",
+            "--no-web-resources-cdn",
         ]
         flutter_log_path = Path("/tmp/sitepulse-workbench-flutter.log")
         if not as_json:
