@@ -264,6 +264,13 @@ class AppStrings {
     );
   }
 
+  static const String registrationWarningDuplicate =
+      'Bu e-posta ve daire için birden fazla bekleyen başvuru var.';
+  static const String registrationWarningMissingUnit =
+      'Bu blok ve daire numarası sitede bulunamadı; onay öncesinde daire bilgisini kontrol edin.';
+  static String registrationWarningOccupiedUnit(String residentName) =>
+      'Bu dairede zaten kayıtlı sakin var ($residentName). Onaylamak kaydı güncelleyebilir.';
+
   static String registrationApprovalErrorMessage(Object error) {
     if (error is ApiException) {
       if (error.code == 'REGISTRATION_OWNER_REQUIRED') {
@@ -302,6 +309,8 @@ class AppStrings {
         'Güvenlik hizmetine şu anda ulaşılamıyor.',
       'request conflicts with current state' =>
         'Bu işlem mevcut kayıtla veya durumla çakışıyor.',
+      'a pending registration for this email and flat already exists.' =>
+        'Bu e-posta ve daire için zaten onay bekleyen bir başvuru bulunuyor.',
       'assembly_overdue' => 'Genel kurul yapılmadı',
       'another election was just recorded; please retry' =>
         'Az önce başka bir seçim kaydedildi. Lütfen tekrar deneyin.',

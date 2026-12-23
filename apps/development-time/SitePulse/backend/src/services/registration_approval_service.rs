@@ -24,6 +24,8 @@ pub enum RegistrationError {
 
 const INVALID_UNIT_MESSAGE: &str =
     "Enter a block and flat number that identify one existing flat at this site.";
+const DUPLICATE_PENDING_MESSAGE: &str =
+    "A pending registration for this email and flat already exists.";
 
 fn resolve_memory_unit(
     inner: &crate::state::AppStateInner,
@@ -209,6 +211,19 @@ impl RegistrationApprovalService {
             )));
         }
 
+        let block_code = registration_block_code(&request.block);
+        if inner.pending_registrations.iter().any(|r| {
+            r.status == RegistrationStatus::Pending
+                && crate::authorization::same_site(&r.site_id, &site_id)
+                && r.unit_no == request.unit_no
+                && registration_block_code(&r.block) == block_code
+                && crate::domain::email::same_email(&r.email, &email_norm)
+        }) {
+            return Err(RegistrationError::Conflict(
+                DUPLICATE_PENDING_MESSAGE.to_owned(),
+            ));
+        }
+
         let max_req = inner
             .pending_registrations
             .iter()
@@ -243,6 +258,9 @@ impl RegistrationApprovalService {
                 .map_err(|error| match error {
                     RegistrationDbError::InvalidUnit => {
                         RegistrationError::Invalid(INVALID_UNIT_MESSAGE.to_owned())
+                    }
+                    RegistrationDbError::Conflict => {
+                        RegistrationError::Conflict(DUPLICATE_PENDING_MESSAGE.to_owned())
                     }
                     RegistrationDbError::NotFound => RegistrationError::InvalidInvitation(
                         "Invitation token is invalid or has expired.".to_owned(),

@@ -228,3 +228,41 @@ async fn when_registration_address_does_not_exist_then_submission_is_not_saved_o
     drop(client);
     db.drop_db().await;
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn duplicate_pending_registration_for_same_email_and_flat_is_rejected() {
+    let db = crate::test_db::create("site_invite_duplicate").await;
+    let client = db.owner.get().await.expect("connection");
+    let site: i64 = client
+        .query_one("SELECT id FROM sites WHERE slug = 'begonya-sitesi'", &[])
+        .await
+        .expect("site")
+        .get(0);
+    let state = AppState::with_pool(Some(db.pool.clone()));
+    state.reload_from_db().await.expect("load state");
+    let invite = RegistrationApprovalService::new(state.clone())
+        .generate_invitation_link(&site.to_string())
+        .await
+        .expect("invite");
+    let app = build_router(state);
+    let (first_status, first_body) =
+        submit_address(&app, "repeat@example.com", &invite.token, "A", 14).await;
+    assert_eq!(first_status, StatusCode::CREATED, "{first_body}");
+
+    let (dup_status, dup_body) =
+        submit_address(&app, "REPEAT@example.com", &invite.token, "A Blok", 14).await;
+    assert_eq!(dup_status, StatusCode::CONFLICT, "{dup_body}");
+
+    let row = client
+        .query_one(
+            "SELECT use_count, (SELECT count(*) FROM pending_registrations WHERE lower(email) = 'repeat@example.com')
+             FROM invitation_tokens WHERE token = $1",
+            &[&auth::token_digest(&invite.token)],
+        )
+        .await
+        .expect("invitation and registrations");
+    assert_eq!((row.get::<_, i32>(0), row.get::<_, i64>(1)), (1, 1));
+    drop(client);
+    db.drop_db().await;
+}
