@@ -3,6 +3,7 @@ library;
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse/main.dart';
 import 'package:sitepulse/ui/components/payment_checkout_dialog.dart';
@@ -723,9 +724,10 @@ void main() {
     expect(find.text('Mehmet Kaya'), findsNothing);
   });
 
-  testWidgets('When tenant (homeResident) logs in, the household buttons are shown and a resident can be added locally', (WidgetTester tester) async {
+  testWidgets('When tenant (homeResident) logs in, household actions are hidden and the owner-only note is shown', (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1080, 1920);
     tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
 
     final controller = _createTestController(startAuthenticated: false);
     controller.loginAs(role: UserRole.homeResident);
@@ -737,29 +739,10 @@ void main() {
     await tester.pumpWidget(SitePulseApp(controller: controller));
     await tester.pumpAndSettle();
 
-    // Verify tenant sees + Sakin Ekle and Davet Linki buttons
-    final addResidentBtn = find.byKey(const Key('btn_manual_add_resident'));
-    final inviteLinkBtn = find.byKey(const Key('btn_invite_resident_link'));
-    expect(addResidentBtn, findsOneWidget);
-    expect(inviteLinkBtn, findsOneWidget);
-
-    // Tap + Sakin Ekle as tenant
-    await tester.ensureVisible(addResidentBtn);
-    await tester.tap(addResidentBtn);
-    await tester.pumpAndSettle();
-
-    expect(find.text('Yeni Hane Sakini Ekle'), findsOneWidget);
-    await tester.enterText(find.byKey(const Key('household_name_field')), 'Canan Demir');
-    await tester.enterText(find.byKey(const Key('household_phone_field')), '0544 111 22 33');
-    await tester.enterText(find.byKey(const Key('household_email_field')), 'canan.demir@example.com');
-    await tester.pumpAndSettle();
-
-    await tester.ensureVisible(find.byKey(const Key('household_save_button')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('household_save_button')));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Canan Demir'), findsOneWidget);
+    expect(find.byKey(const Key('household_owner_only_note')), findsOneWidget);
+    expect(find.byKey(const Key('btn_manual_add_resident')), findsNothing);
+    expect(find.byKey(const Key('btn_invite_resident_link')), findsNothing);
+    expect(find.byIcon(SpIcons.delete), findsNothing);
   });
 
   testWidgets('When user taps Temizle on the login screen, clears login cache and form inputs', (WidgetTester tester) async {

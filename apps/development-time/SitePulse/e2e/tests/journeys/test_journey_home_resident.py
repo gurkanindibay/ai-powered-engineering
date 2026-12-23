@@ -15,6 +15,7 @@ RESIDENT_EMAIL = "elif.yilmaz@e2e.test"
 @pytest.mark.journey
 @pytest.mark.role_resident
 @pytest.mark.covers("SC-06-06-04")
+@pytest.mark.covers("SC-04-07-03")
 @pytest.mark.gui_id("GUI-J-04")
 def test_home_resident_journey(journey, first_sign_in, sign_in_again, page, api, actors, builders):
     j = journey("home resident")
@@ -42,6 +43,14 @@ def test_home_resident_journey(journey, first_sign_in, sign_in_again, page, api,
         assert by_id(page, "resident_action_invite").count() == 0
         with pytest.raises(ApiError, match="-> 403"):
             api.call("GET", f"/api/v1/home-residents/invite-link/{session.user['unit_id']}", session.token)
+
+    with j.step("the household card offers a resident nothing the server refuses"):
+        page.get_by_text("Hane Sakinleri", exact=False).first.wait_for(timeout=20_000)
+        assert by_id(page, "btn_manual_add_resident").count() == 0
+        assert by_id(page, "btn_invite_resident_link").count() == 0
+        by_id(page, "household_owner_only_note").wait_for(timeout=10_000)
+        with pytest.raises(ApiError, match="-> 403"):
+            api.call("GET", f"/api/v1/home-residents/members/{session.user['unit_id']}", session.token)
 
     with j.step("site manager pages stay closed to the resident"):
         push_route(page, "/manager/residents")

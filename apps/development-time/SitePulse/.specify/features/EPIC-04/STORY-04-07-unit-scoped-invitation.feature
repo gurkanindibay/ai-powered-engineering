@@ -16,3 +16,11 @@ Feature: Unit-scoped co-resident invitation link and home permissions
     Then account is created with role "HOME_RESIDENT" and assigned unitId "d-14"
     And Zeynep can view dues and submit maintenance tickets only for A Blok D:14
     And Zeynep is added to the household member list with relationship "SPOUSE"
+
+  @SC-04-07-03 @GUI-J-04 @layer:gui @linked @core @role_resident
+  Scenario: Co-resident sees no household action the server refuses
+    Given Elif Yılmaz is signed in with role "HOME_RESIDENT" for unit "A Blok D:14"
+    When Elif opens the household card of the resident home
+    Then the add, invite and remove household actions are not shown
+    And the card states that only the home owner manages household members
+    And the household member list and invite link APIs answer 403 for Elif

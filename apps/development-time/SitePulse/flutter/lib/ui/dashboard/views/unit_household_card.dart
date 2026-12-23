@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
-import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/household_relationship.dart';
 
@@ -14,6 +13,9 @@ import '../../residents/resident_household_member_page.dart';
 import '../dashboard_controller.dart';
 
 /// Household members of the active unit, with add, invite and remove actions.
+///
+/// Each action follows the server's permissions, so nobody is offered one it
+/// answers with 403. A tenant may not read the members either and sees a note.
 class UnitHouseholdCard extends StatelessWidget {
   final DashboardController controller;
 
@@ -22,11 +24,11 @@ class UnitHouseholdCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final residents = controller.unitResidents;
-    final isHomeUser =
-        controller.userRole == UserRole.homeOwner ||
-        controller.userRole == UserRole.homeResident ||
-        (controller.userRole == UserRole.siteManager &&
-            controller.siteAdminPath == SiteAdminActivePath.myFlatOwner);
+    final session = controller.userSession;
+    final canManage =
+        session.hasPermission('UNIT_MANAGE_HOUSEHOLD') ||
+        session.hasPermission('PERSON_MANAGE');
+    final canInvite = session.hasPermission('UNIT_INVITE_CO_RESIDENT');
 
     return Container(
       padding: const EdgeInsets.all(18),
@@ -66,79 +68,95 @@ class UnitHouseholdCard extends StatelessWidget {
                   ),
                 ],
               ),
-              if (isHomeUser)
+              if (canManage || canInvite)
                 Wrap(
                   spacing: AppSpacing.sm,
                   runSpacing: AppSpacing.sm,
                   children: [
-                    testId(
-                      'btn_manual_add_resident',
-                      ElevatedButton.icon(
-                        key: const Key('btn_manual_add_resident'),
-                        onPressed: () => showResidentHouseholdMemberPage(
-                          context,
-                          controller,
-                        ),
-                        icon: const Icon(
-                          SpIcons.personAdd,
-                          size: 13,
-                          color: Colors.white,
-                        ),
-                        label: const Text(
-                          'Sakin Ekle',
-                          style: TextStyle(
+                    if (canManage)
+                      testId(
+                        'btn_manual_add_resident',
+                        ElevatedButton.icon(
+                          key: const Key('btn_manual_add_resident'),
+                          onPressed: () => showResidentHouseholdMemberPage(
+                            context,
+                            controller,
+                          ),
+                          icon: const Icon(
+                            SpIcons.personAdd,
+                            size: 13,
                             color: Colors.white,
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
                           ),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primaryFill,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 12,
+                          label: const Text(
+                            'Sakin Ekle',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                        ),
-                      ),
-                    ),
-                    testId(
-                      'btn_invite_resident_link',
-                      OutlinedButton.icon(
-                        key: const Key('btn_invite_resident_link'),
-                        onPressed: () => controller.generateUnitInviteLink(),
-                        icon: const Icon(
-                          Icons.share,
-                          size: 13,
-                          color: AppColors.accentOrange,
-                        ),
-                        label: Text(
-                          'Davet Linki',
-                          style: TextStyle(
-                            color: AppColors.warningText(context),
-                            fontSize: 12,
-                          ),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          side: const BorderSide(color: AppColors.accentOrange),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 12,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primaryFill,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 12,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
                           ),
                         ),
                       ),
-                    ),
+                    if (canInvite)
+                      testId(
+                        'btn_invite_resident_link',
+                        OutlinedButton.icon(
+                          key: const Key('btn_invite_resident_link'),
+                          onPressed: () => controller.generateUnitInviteLink(),
+                          icon: const Icon(
+                            Icons.share,
+                            size: 13,
+                            color: AppColors.accentOrange,
+                          ),
+                          label: Text(
+                            'Davet Linki',
+                            style: TextStyle(
+                              color: AppColors.warningText(context),
+                              fontSize: 12,
+                            ),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(
+                              color: AppColors.accentOrange,
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 12,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
             ],
           ),
           const SizedBox(height: 12),
-          if (residents.isEmpty)
+          if (!canManage)
+            testId(
+              'household_owner_only_note',
+              Text(
+                'Hane sakinlerini yalnızca ev sahibi görüntüleyebilir ve yönetebilir.',
+                key: const Key('household_owner_only_note'),
+                style: TextStyle(
+                  color: AppColors.textSecondary(context),
+                  fontSize: 12,
+                ),
+              ),
+            )
+          else if (residents.isEmpty)
             Container(
               padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
               alignment: Alignment.center,
@@ -160,7 +178,9 @@ class UnitHouseholdCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Yukarıdaki "Sakin Ekle" veya "Davet Linki" butonlarını kullanarak hane sakinlerinizi ekleyebilirsiniz.',
+                    canInvite
+                        ? 'Yukarıdaki "Sakin Ekle" veya "Davet Linki" butonlarını kullanarak hane sakinlerinizi ekleyebilirsiniz.'
+                        : 'Yukarıdaki "Sakin Ekle" butonunu kullanarak hane sakinlerinizi ekleyebilirsiniz.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: AppColors.textSecondary(context)
@@ -171,103 +191,104 @@ class UnitHouseholdCard extends StatelessWidget {
                 ],
               ),
             ),
-          ...residents.map(
-            (r) => Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.card(context),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.border(context)),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          r.fullName,
-                          style: TextStyle(
-                            color: AppColors.textPrimary(context),
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        Text(
-                          HouseholdRelationship.labelFor(r.relationship),
-                          style: TextStyle(
-                            color: AppColors.textSecondary(context),
-                            fontSize: 12,
-                          ),
-                        ),
-                        if (r.phone.isNotEmpty || r.email.isNotEmpty)
+          if (canManage)
+            ...residents.map(
+              (r) => Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.card(context),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.border(context)),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                           Text(
-                            [
-                              if (r.phone.isNotEmpty) r.phone,
-                              if (r.email.isNotEmpty) r.email,
-                            ].join(' • '),
+                            r.fullName,
+                            style: TextStyle(
+                              color: AppColors.textPrimary(context),
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            HouseholdRelationship.labelFor(r.relationship),
                             style: TextStyle(
                               color: AppColors.textSecondary(context),
                               fontSize: 12,
                             ),
                           ),
-                      ],
-                    ),
-                  ),
-                  Flexible(
-                    child: Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      runSpacing: 4,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: r.isOwner
-                                ? AppColors.accentCyan.withValues(alpha: 0.15)
-                                : AppColors.card(context),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            r.isOwner ? 'Malik' : 'Sakin',
-                            style: TextStyle(
-                              color: r.isOwner
-                                  ? AppColors.primaryText(context)
-                                  : AppColors.textSecondary(context),
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        if (!r.isOwner && isHomeUser) ...[
-                          const SizedBox(width: 4),
-                          testId(
-                            'btn_delete_resident_${r.id}',
-                            IconButton(
-                              key: Key('btn_delete_resident_${r.id}'),
-                              icon: const Icon(
-                                SpIcons.delete,
-                                size: 18,
-                                color: AppColors.accentRed,
+                          if (r.phone.isNotEmpty || r.email.isNotEmpty)
+                            Text(
+                              [
+                                if (r.phone.isNotEmpty) r.phone,
+                                if (r.email.isNotEmpty) r.email,
+                              ].join(' • '),
+                              style: TextStyle(
+                                color: AppColors.textSecondary(context),
+                                fontSize: 12,
                               ),
-                              tooltip: 'Sakini Sil',
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(),
-                              onPressed: () => _confirmDelete(context, r),
+                            ),
+                        ],
+                      ),
+                    ),
+                    Flexible(
+                      child: Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        runSpacing: 4,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: r.isOwner
+                                  ? AppColors.accentCyan.withValues(alpha: 0.15)
+                                  : AppColors.card(context),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              r.isOwner ? 'Malik' : 'Sakin',
+                              style: TextStyle(
+                                color: r.isOwner
+                                    ? AppColors.primaryText(context)
+                                    : AppColors.textSecondary(context),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
+                          if (!r.isOwner) ...[
+                            const SizedBox(width: 4),
+                            testId(
+                              'btn_delete_resident_${r.id}',
+                              IconButton(
+                                key: Key('btn_delete_resident_${r.id}'),
+                                icon: const Icon(
+                                  SpIcons.delete,
+                                  size: 18,
+                                  color: AppColors.accentRed,
+                                ),
+                                tooltip: 'Sakini Sil',
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(),
+                                onPressed: () => _confirmDelete(context, r),
+                              ),
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
         ],
       ),
     );
