@@ -333,7 +333,7 @@ void showEditSiteDialog(
                 ),
                 decoration: InputDecoration(
                   labelText: 'Yönetici Ad Soyad',
-                  hintText: 'Ad soyad girin',
+                  hintText: 'Yönetici adı soyadı girin',
                   floatingLabelBehavior: FloatingLabelBehavior.always,
                   labelStyle: TextStyle(
                     color: AppColors.textSecondary(context),
