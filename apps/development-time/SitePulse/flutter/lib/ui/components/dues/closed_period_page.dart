@@ -1,6 +1,7 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
@@ -8,6 +9,7 @@ import 'package:sitepulse_domain/domain/models/accrual_correction.dart';
 import 'package:sitepulse_domain/domain/models/correction_guidance.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/period_snapshot.dart';
+import 'package:sitepulse_domain/domain/repositories/accountant_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/accrual_correction_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
@@ -19,6 +21,7 @@ import '../../features/dues_governance/views/bulk_tariff_correction_page.dart';
 import '../../features/dues_governance/views/request_accrual_correction_page.dart';
 import '../app_fullscreen_page.dart';
 import '../audit_labels.dart';
+import 'auditor_finding_page.dart';
 import 'closing_pack_download.dart';
 import 'correction_guidance_sheet.dart';
 
@@ -76,12 +79,18 @@ class ClosedPeriodPage extends StatelessWidget {
     this.fiscalYearLocked = false,
     this.accrualCorrectionRepository,
     this.personRepository,
+    this.reviewRepository,
+    this.onReviewed,
   });
   final DuesPeriodItem period;
   final PaymentsPhase3Repository repository;
   final bool fiscalYearLocked;
   final AccrualCorrectionRepository? accrualCorrectionRepository;
   final PersonRepository? personRepository;
+
+  /// Set only for the auditor: adds the review and finding actions.
+  final AccountantRepository? reviewRepository;
+  final VoidCallback? onReviewed;
 
   @override
   Widget build(BuildContext context) => AppFullscreenPage(
@@ -93,6 +102,8 @@ class ClosedPeriodPage extends StatelessWidget {
       fiscalYearLocked: fiscalYearLocked,
       accrualCorrectionRepository: accrualCorrectionRepository,
       personRepository: personRepository,
+      reviewRepository: reviewRepository,
+      onReviewed: onReviewed,
     ),
   );
 }
@@ -106,6 +117,8 @@ class ClosedPeriodDetails extends StatefulWidget {
     this.fiscalYearLocked = false,
     this.accrualCorrectionRepository,
     this.personRepository,
+    this.reviewRepository,
+    this.onReviewed,
   });
   final DuesPeriodItem period;
   final PaymentsPhase3Repository repository;
@@ -113,12 +126,103 @@ class ClosedPeriodDetails extends StatefulWidget {
   final AccrualCorrectionRepository? accrualCorrectionRepository;
   final PersonRepository? personRepository;
 
+  /// Set only for the auditor: adds the review and finding actions.
+  final AccountantRepository? reviewRepository;
+  final VoidCallback? onReviewed;
+
   @override
   State<ClosedPeriodDetails> createState() => _ClosedPeriodDetailsState();
 }
 
 class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
   late final ClosedPeriodController controller;
+  late String _reviewStatus = widget.period.reviewStatus;
+  bool _submitting = false;
+
+  Future<void> _review(PeriodReviewStatus status, {String? comment}) async {
+    final repository = widget.reviewRepository!;
+    setState(() => _submitting = true);
+    try {
+      await repository.reviewPeriod(
+        widget.period.id,
+        status.code,
+        comment: comment,
+      );
+      widget.onReviewed?.call();
+      // An audit board may still need more votes, so read the stored status.
+      final periods = await repository.periods(null);
+      if (!mounted) return;
+      final stored = periods.where((item) => item.id == widget.period.id);
+      setState(() {
+        _reviewStatus = stored.firstOrNull?.reviewStatus ?? _reviewStatus;
+      });
+      if (status == PeriodReviewStatus.reviewed) {
+        SpToast.success(
+          context,
+          AppStrings.auditorReviewMarked(widget.period.periodName),
+        );
+      }
+      await controller.load();
+    } catch (error, stackTrace) {
+      AppLogger.warn(
+        'Closed period review failed',
+        tag: 'DuesPeriods',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      if (mounted) SpToast.error(context, AppStrings.auditorReviewSaveFailed);
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  Future<void> _finding() async {
+    final comment = await AppFullscreenPage.push<String>(
+      context: context,
+      builder: (_) =>
+          AuditorFindingPage(periodName: widget.period.periodName),
+    );
+    if (!mounted || comment == null) return;
+    await _review(PeriodReviewStatus.findingRaised, comment: comment);
+  }
+
+  Widget _reviewActions() {
+    final status = PeriodReviewStatus.fromCode(_reviewStatus);
+    Widget button(String id, String label, VoidCallback onPressed) => testId(
+      id,
+      OutlinedButton(
+        key: Key(id),
+        onPressed: _submitting ? null : onPressed,
+        child: Text(label),
+      ),
+    );
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        if (status == PeriodReviewStatus.awaitingReview ||
+            status == PeriodReviewStatus.findingResolved)
+          button(
+            'closed_period_review',
+            AppStrings.auditorReviewMarkReviewed,
+            () => _review(PeriodReviewStatus.reviewed),
+          ),
+        if (status != PeriodReviewStatus.findingRaised)
+          button(
+            'closed_period_raise_finding',
+            '${AppStrings.auditorReviewRaiseFinding} · '
+                '${widget.period.periodName}',
+            _finding,
+          ),
+        if (status == PeriodReviewStatus.findingRaised)
+          button(
+            'closed_period_resolve_finding',
+            AppStrings.auditorReviewResolveFinding,
+            () => _review(PeriodReviewStatus.findingResolved),
+          ),
+      ],
+    );
+  }
 
   @override
   void initState() {
@@ -197,7 +301,8 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
           ],
           const SizedBox(height: 24),
           Text('İnceleme', style: Theme.of(context).textTheme.titleLarge),
-          Text(periodReviewLabel(widget.period.reviewStatus)),
+          Text(periodReviewLabel(_reviewStatus)),
+          if (widget.reviewRepository != null) _reviewActions(),
           if (live.finding case final finding?)
             testId(
               'closed_period_finding',

@@ -14,6 +14,7 @@ import '../../../testing/test_id.dart';
 import '../../design_system/sp_feedback.dart';
 import '../../navigation/sub_view.dart';
 import '../app_fullscreen_page.dart';
+import 'auditor_finding_page.dart';
 import 'closed_period_page.dart';
 import 'closing_pack_download.dart';
 
@@ -66,7 +67,7 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
   Future<void> _finding(DuesPeriodItem period) async {
     final comment = await AppFullscreenPage.push<String>(
       context: context,
-      builder: (_) => _FindingPage(periodName: period.periodName),
+      builder: (_) => AuditorFindingPage(periodName: period.periodName),
     );
     if (!mounted || comment == null) return;
     await _review(
@@ -134,6 +135,14 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
                           repository:
                               widget.packs ??
                               RepositoryRegistry.paymentsPhase3(),
+                          reviewRepository:
+                              widget.periods ?? RepositoryRegistry.accountant(),
+                          onReviewed: () {
+                            if (!mounted) return;
+                            setState(() {
+                              _periods = _load();
+                            });
+                          },
                         ),
                       ),
                       builder: (_, trigger) => testId(
@@ -260,64 +269,5 @@ class _PeriodTotalsState extends State<_PeriodTotals> {
         'Tahakkuk: ${formatTry(totals.accrued)} · Tahsil: ${formatTry(totals.collectedByClose + totals.collectedAfterClose)} · Açık: ${formatTry(totals.currentOutstanding)}',
       );
     },
-  );
-}
-
-class _FindingPage extends StatefulWidget {
-  const _FindingPage({required this.periodName});
-
-  final String periodName;
-
-  @override
-  State<_FindingPage> createState() => _FindingPageState();
-}
-
-class _FindingPageState extends State<_FindingPage> {
-  final _comment = TextEditingController();
-
-  @override
-  void dispose() {
-    _comment.dispose();
-    super.dispose();
-  }
-
-  Future<void> _confirm() async {
-    final comment = _comment.text.trim();
-    final confirmed = await AppFullscreenPage.pushConfirmation(
-      context: context,
-      title: AppStrings.auditorFindingConfirmTitle,
-      message: AppStrings.auditorFindingConfirmMessage(
-        widget.periodName,
-        comment,
-      ),
-      confirmLabel: AppStrings.auditorFindingConfirmAction,
-    );
-    if (confirmed == true && mounted) Navigator.pop(context, comment);
-  }
-
-  @override
-  Widget build(BuildContext context) => AppFullscreenPage(
-    title: AppStrings.auditorReviewRaiseFinding,
-    subtitle: widget.periodName,
-    bottomBar: AppFullscreenPage.buildBottomBar(
-      context: context,
-      children: [
-        FilledButton(
-          onPressed: _comment.text.trim().isEmpty
-              ? null
-              : _confirm,
-          child: const Text(AppStrings.auditorReviewSubmitFinding),
-        ),
-      ],
-    ),
-    child: TextField(
-      controller: _comment,
-      maxLength: 500,
-      maxLines: 5,
-      onChanged: (_) => setState(() {}),
-      decoration: const InputDecoration(
-        labelText: AppStrings.auditorReviewFindingCommentLabel,
-      ),
-    ),
   );
 }

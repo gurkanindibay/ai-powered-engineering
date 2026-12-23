@@ -152,6 +152,30 @@ class _InboxOrderingRepository extends _PeriodRepository {
 }
 
 void main() {
+  // covers: SC-07-25-13
+  testWidgets('auditor reviews from the closed month detail', (tester) async {
+    final periods = _PeriodRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ClosedPeriodPage(
+          period: (await periods.periods(null)).firstWhere(
+            (item) => item.periodStatus == DuesPeriodStatus.closed,
+          ),
+          repository: _Repository(),
+          reviewRepository: periods,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final review = find.byKey(const Key('closed_period_review'));
+    await tester.ensureVisible(review);
+    await tester.tap(review);
+    await tester.pumpAndSettle();
+
+    expect(periods.reviews, isNotEmpty);
+    expect(review, findsNothing);
+  });
+
   // covers: SC-07-25-01
   testWidgets(
     'auditor inbox lists closed months oldest first and excludes open months',
