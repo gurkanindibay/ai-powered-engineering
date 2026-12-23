@@ -143,12 +143,19 @@ extension _DashboardTabs on _DashboardScreenState {
                   ? null
                   : widget.controller.userSession.siteName,
               icon: Icons.account_balance_outlined,
-              actions: [
+            ),
+            const SizedBox(height: AppSpacing.md),
+            // One navigation row on the same gutter as the sections below.
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
                 FiscalYearPage.entryButton(context, role: UserRole.auditor),
+                const ManagementTermsCard(),
               ],
             ),
             const SizedBox(height: AppSpacing.lg),
-            const ManagementTermsCard(),
             const AuditorClosedPeriods(),
             const SizedBox(height: AppSpacing.lg),
             const FinanceHubView(readOnly: true),

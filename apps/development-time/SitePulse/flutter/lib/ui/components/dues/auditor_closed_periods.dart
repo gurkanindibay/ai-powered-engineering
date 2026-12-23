@@ -4,6 +4,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_skeleton.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/accountant_repository.dart';
@@ -122,115 +123,147 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
                 final reviewStatus = PeriodReviewStatus.fromCode(
                   period.reviewStatus,
                 );
-                return Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 8,
-                  children: [
-                    SubViewPage(
-                      path: 'periods/${period.id}',
-                      open: () => AppFullscreenPage.push<void>(
-                        context: context,
-                        builder: (_) => ClosedPeriodPage(
-                          period: period,
-                          repository:
-                              widget.packs ??
-                              RepositoryRegistry.paymentsPhase3(),
-                          reviewRepository:
-                              widget.periods ?? RepositoryRegistry.accountant(),
-                          onReviewed: () {
-                            if (!mounted) return;
-                            setState(() {
-                              _periods = _load();
-                            });
-                          },
-                        ),
-                      ),
-                      builder: (_, trigger) => testId(
-                        'auditor_period_${period.id}',
-                        TextButton(
-                          key: Key('auditor_period_${period.id}'),
-                          onPressed: trigger,
-                          child: Text(period.periodName),
-                        ),
-                      ),
-                    ),
-                    SpStatusBadge(
-                      label: periodReviewLabel(period.reviewStatus),
-                      tone: switch (reviewStatus) {
-                        PeriodReviewStatus.awaitingReview => SpTone.warning,
-                        PeriodReviewStatus.findingRaised => SpTone.danger,
-                        _ => SpTone.success,
-                      },
-                    ),
-                    _PeriodTotals(periodId: period.id, packs: widget.packs),
-                    testId(
-                      'auditor_pack_${period.id}',
-                      IconButton(
-                        key: Key('auditor_pack_${period.id}'),
-                        tooltip: 'Kapanış paketi (PDF)',
-                        icon: const Icon(Icons.picture_as_pdf_outlined),
-                        onPressed: () => downloadClosingPack(
-                          context,
-                          repository:
-                              widget.packs ??
-                              RepositoryRegistry.paymentsPhase3(),
-                          periodId: period.id,
-                          periodName: period.periodName,
-                        ),
-                      ),
-                    ),
-                    if (reviewStatus == PeriodReviewStatus.awaitingReview ||
-                        reviewStatus == PeriodReviewStatus.findingResolved)
-                      testId(
-                        'auditor_review_${period.id}',
-                        TextButton(
-                          key: Key('auditor_review_${period.id}'),
-                          onPressed: _submitting.contains(period.id)
-                              ? null
-                              : () => _review(
-                                  period,
-                                  status: PeriodReviewStatus.reviewed.code,
-                                ),
-                          child: const Text(
-                            AppStrings.auditorReviewMarkReviewed,
-                          ),
-                        ),
-                      ),
-                    if (reviewStatus != PeriodReviewStatus.findingRaised)
-                      SubViewPage(
-                        path: 'finding/${period.id}',
-                        open: () => _finding(period),
-                        builder: (_, trigger) => testId(
-                          'auditor_finding_${period.id}',
-                          TextButton(
-                            key: Key('auditor_finding_${period.id}'),
-                            onPressed: _submitting.contains(period.id)
-                                ? null
-                                : trigger,
-                            child: const Text(
-                              AppStrings.auditorReviewRaiseFinding,
+                return Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(top: AppSpacing.sm),
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: AppColors.card(context),
+                    borderRadius: BorderRadius.circular(AppRadius.control),
+                    border: Border.all(color: AppColors.border(context)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: AppSpacing.sm,
+                        children: [
+                          SubViewPage(
+                            path: 'periods/${period.id}',
+                            open: () => AppFullscreenPage.push<void>(
+                              context: context,
+                              builder: (_) => ClosedPeriodPage(
+                                period: period,
+                                repository:
+                                    widget.packs ??
+                                    RepositoryRegistry.paymentsPhase3(),
+                                reviewRepository:
+                                    widget.periods ??
+                                    RepositoryRegistry.accountant(),
+                                onReviewed: () {
+                                  if (!mounted) return;
+                                  setState(() {
+                                    _periods = _load();
+                                  });
+                                },
+                              ),
+                            ),
+                            builder: (_, trigger) => testId(
+                              'auditor_period_${period.id}',
+                              TextButton(
+                                key: Key('auditor_period_${period.id}'),
+                                onPressed: trigger,
+                                child: Text(period.periodName),
+                              ),
                             ),
                           ),
-                        ),
-                      ),
-                    if (reviewStatus == PeriodReviewStatus.findingRaised)
-                      testId(
-                        'auditor_resolve_${period.id}',
-                        TextButton(
-                          key: Key('auditor_resolve_${period.id}'),
-                          onPressed: _submitting.contains(period.id)
-                              ? null
-                              : () => _review(
-                                  period,
-                                  status:
-                                      PeriodReviewStatus.findingResolved.code,
-                                ),
-                          child: const Text(
-                            AppStrings.auditorReviewResolveFinding,
+                          SpStatusBadge(
+                            label: periodReviewLabel(period.reviewStatus),
+                            tone: switch (reviewStatus) {
+                              PeriodReviewStatus.awaitingReview =>
+                                SpTone.warning,
+                              PeriodReviewStatus.findingRaised => SpTone.danger,
+                              _ => SpTone.success,
+                            },
                           ),
-                        ),
+                          _PeriodTotals(
+                            periodId: period.id,
+                            packs: widget.packs,
+                          ),
+                        ],
                       ),
-                  ],
+                      // Actions form one right-aligned column across months.
+                      Wrap(
+                        alignment: WrapAlignment.end,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: AppSpacing.sm,
+                        children: [
+                          testId(
+                            'auditor_pack_${period.id}',
+                            IconButton(
+                              key: Key('auditor_pack_${period.id}'),
+                              tooltip: 'Kapanış paketi (PDF)',
+                              icon: const Icon(Icons.picture_as_pdf_outlined),
+                              onPressed: () => downloadClosingPack(
+                                context,
+                                repository:
+                                    widget.packs ??
+                                    RepositoryRegistry.paymentsPhase3(),
+                                periodId: period.id,
+                                periodName: period.periodName,
+                              ),
+                            ),
+                          ),
+                          if (reviewStatus ==
+                                  PeriodReviewStatus.awaitingReview ||
+                              reviewStatus ==
+                                  PeriodReviewStatus.findingResolved)
+                            testId(
+                              'auditor_review_${period.id}',
+                              TextButton(
+                                key: Key('auditor_review_${period.id}'),
+                                onPressed: _submitting.contains(period.id)
+                                    ? null
+                                    : () => _review(
+                                        period,
+                                        status:
+                                            PeriodReviewStatus.reviewed.code,
+                                      ),
+                                child: const Text(
+                                  AppStrings.auditorReviewMarkReviewed,
+                                ),
+                              ),
+                            ),
+                          if (reviewStatus != PeriodReviewStatus.findingRaised)
+                            SubViewPage(
+                              path: 'finding/${period.id}',
+                              open: () => _finding(period),
+                              builder: (_, trigger) => testId(
+                                'auditor_finding_${period.id}',
+                                TextButton(
+                                  key: Key('auditor_finding_${period.id}'),
+                                  onPressed: _submitting.contains(period.id)
+                                      ? null
+                                      : trigger,
+                                  child: const Text(
+                                    AppStrings.auditorReviewRaiseFinding,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          if (reviewStatus == PeriodReviewStatus.findingRaised)
+                            testId(
+                              'auditor_resolve_${period.id}',
+                              TextButton(
+                                key: Key('auditor_resolve_${period.id}'),
+                                onPressed: _submitting.contains(period.id)
+                                    ? null
+                                    : () => _review(
+                                        period,
+                                        status: PeriodReviewStatus
+                                            .findingResolved
+                                            .code,
+                                      ),
+                                child: const Text(
+                                  AppStrings.auditorReviewResolveFinding,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
                 );
               },
             ),
