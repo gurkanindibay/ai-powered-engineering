@@ -43,6 +43,7 @@ FlatPaymentStatus _flat({
 );
 
 void main() {
+  // covers: SC-04-04-02
   test('flags duplicate pending registration across block label formatting and email case', () {
     final first = _req(id: 'r-1', block: 'A Blok', email: 'Ali@Example.com');
     final second = _req(id: 'r-2', block: 'A', email: 'ali@example.com');

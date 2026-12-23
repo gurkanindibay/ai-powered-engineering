@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
+import 'package:sitepulse_domain/domain/text/block_code.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/reconciliation_repository.dart';
 
@@ -245,21 +246,9 @@ class ReconciliationController extends ChangeNotifier {
     }
   }
 
-  static String cleanBlock(String? b) {
-    if (b == null) return '';
-    return b
-        .toUpperCase()
-        .replaceAll(RegExp(r'BLOK|BLOCK', caseSensitive: false), '')
-        .replaceAll(RegExp(r'[\s\-_]'), '')
-        .trim();
-  }
+  static String cleanBlock(String? b) => cleanBlockLabel(b);
 
-  static bool isSameBlock(String? b1, String? b2) {
-    final c1 = cleanBlock(b1);
-    final c2 = cleanBlock(b2);
-    if (c1.isEmpty || c2.isEmpty) return false;
-    return c1 == c2;
-  }
+  static bool isSameBlock(String? b1, String? b2) => isSameBlockLabel(b1, b2);
 
   static List<ReconciliationQueueItem> buildQueueFromRows(
     List<

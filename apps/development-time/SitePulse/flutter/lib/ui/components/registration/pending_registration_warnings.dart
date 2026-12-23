@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/text/block_code.dart';
 
 import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
-import '../../features/reconciliation/view_models/reconciliation_controller.dart';
 
 /// Describes a warning on a pending registration queue card.
 class RegistrationQueueWarning {
@@ -35,7 +35,7 @@ List<RegistrationQueueWarning> registrationQueueWarnings({
     (other) =>
         other.id != request.id &&
         other.unitNo == request.unitNo &&
-        ReconciliationController.isSameBlock(other.block, request.block) &&
+        isSameBlockLabel(other.block, request.block) &&
         other.email.trim().toLowerCase() == reqEmail,
   );
   if (isDuplicate) {
@@ -53,7 +53,7 @@ List<RegistrationQueueWarning> registrationQueueWarnings({
     FlatPaymentStatus? matchedFlat;
     for (final flat in flats) {
       if (flat.unitNo == request.unitNo &&
-          ReconciliationController.isSameBlock(flat.block, request.block)) {
+          isSameBlockLabel(flat.block, request.block)) {
         matchedFlat = flat;
         break;
       }
