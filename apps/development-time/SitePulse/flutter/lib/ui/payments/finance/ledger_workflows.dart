@@ -1,3 +1,4 @@
+import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -56,10 +57,20 @@ class LedgerWorkflowActions extends StatelessWidget {
           _AnnualReport<FinanceBudgetReport>(
             load: repository.financeBudgetReport,
             summary: (report) => [
-              Text(
-                '${report.year} · Toplam bütçe ${formatTry(report.totalBudgeted)}',
+              _KpiCard([
+                SpMetricValue(
+                  label: '${report.year} · Toplam bütçe',
+                  value: formatTry(report.totalBudgeted),
+                ),
+                SpMetricValue(
+                  label: 'Toplam gerçekleşen',
+                  value: formatTry(report.totalActual),
+                ),
+              ]),
+              const Text(
+                'Gerçekleşen yalnızca gider bütçelerini izler; aidat '
+                'tahsilatları bu toplama girmez.',
               ),
-              Text('Toplam gerçekleşen ${formatTry(report.totalActual)}'),
               if (report.rows.isEmpty)
                 const Text('Bu yıl için bütçe veya gider yok.'),
               for (final row in report.rows)
@@ -84,15 +95,54 @@ class LedgerWorkflowActions extends StatelessWidget {
           _AnnualReport<FinanceReserveReport>(
             load: repository.financeReserveReport,
             summary: (report) => [
-              Text('${report.year} · Hedef ${formatTry(report.target)}'),
-              Text('Ayrılan ${formatTry(report.allocated)}'),
-              Text('Kullanılan ${formatTry(report.used)}'),
-              Text('Bakiye ${formatTry(report.balance)}'),
+              _KpiCard([
+                SpMetricValue(
+                  label: '${report.year} · Hedef',
+                  value: formatTry(report.target),
+                ),
+                SpMetricValue(
+                  label: 'Ayrılan',
+                  value: formatTry(report.allocated),
+                ),
+                SpMetricValue(
+                  label: 'Kullanılan',
+                  value: formatTry(report.used),
+                ),
+                SpMetricValue(
+                  label: 'Bakiye',
+                  value: formatTry(report.balance),
+                ),
+              ]),
+              if (report.target == Decimal.zero &&
+                  report.allocated == Decimal.zero &&
+                  report.used == Decimal.zero)
+                const Text(
+                  'Bu yıl için yedek akçe hedefi veya hareketi yok. Yedek '
+                  'akçe ayırdığınızda tutarlar burada görünür.',
+                ),
             ],
           ),
         ),
       ),
     ],
+  );
+}
+
+/// Headline figures of one report, side by side in a card.
+class _KpiCard extends StatelessWidget {
+  const _KpiCard(this.figures);
+  final List<Widget> figures;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Wrap(
+        spacing: AppSpacing.xl,
+        runSpacing: AppSpacing.md,
+        children: figures,
+      ),
+    ),
   );
 }
 
