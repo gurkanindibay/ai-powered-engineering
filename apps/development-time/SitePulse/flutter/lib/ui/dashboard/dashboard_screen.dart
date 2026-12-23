@@ -17,6 +17,7 @@ import '../components/dues/auditor_closed_periods.dart';
 import '../components/dues_management_view.dart';
 import '../components/manager_cockpit_view.dart';
 import '../components/profile_role_sheet.dart';
+import '../components/reload_on_return.dart';
 import '../components/saas_admin_view.dart';
 import '../components/unit_matching_criteria_card.dart';
 import '../components/virtual_iban_card.dart';
@@ -38,7 +39,6 @@ import 'dialogs/site_admin_dialogs.dart';
 import 'views/home_owners_management_view.dart';
 import 'views/resident_home_view.dart';
 import 'views/unit_household_card.dart';
-import '../components/reload_on_return.dart';
 
 part 'dashboard_screen_tabs.dart';
 
