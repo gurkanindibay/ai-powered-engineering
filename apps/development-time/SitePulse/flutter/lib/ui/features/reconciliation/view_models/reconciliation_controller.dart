@@ -82,6 +82,28 @@ class ReconciliationController extends ChangeNotifier {
     }
   }
 
+  /// Merges server-loaded queue rows with local unapproved rows without
+  /// discarding matched (`ONAY_BEKLIYOR`) rows or colliding on generated
+  /// `FILE-ROW-*`/`TXN-ROW-*` transaction IDs.
+  static List<ReconciliationQueueItem> mergeQueue({
+    required List<ReconciliationQueueItem> liveItems,
+    required List<ReconciliationQueueItem> localItems,
+  }) {
+    final merged = List<ReconciliationQueueItem>.from(liveItems);
+    final seenMatchIds = liveItems.map((item) => item.matchId).toSet();
+    for (final item in localItems) {
+      final keepLocally =
+          item.status == 'ESLESTIRILEMEDI' ||
+          item.status == 'ONAY_BEKLIYOR' ||
+          item.status == 'GIDER' ||
+          item.isAlreadyUploaded;
+      if (keepLocally && seenMatchIds.add(item.matchId)) {
+        merged.add(item);
+      }
+    }
+    return merged;
+  }
+
   SiteBankAccount? _accountBeforeEdit;
   ({String siteId, String bankCode, String iban, String accountHolder})? _pendingBankAccount;
   Future<void> _bankAccountSync = Future.value();

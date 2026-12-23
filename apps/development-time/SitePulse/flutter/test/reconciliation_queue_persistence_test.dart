@@ -85,4 +85,67 @@ void main() {
     expect(repo.lastSiteId, 'site-42');
     expect(repo.stagedItems.map((e) => e.matchId).toList(), ['1', '2']);
   });
+
+  test('mergeQueue preserves matched and unmatched local rows across refresh', () {
+    final live = [
+      _item('server-1', 'ONAYLANDI', '1000.00'),
+      _item('shared-id', 'ONAY_BEKLIYOR', '1500.00'),
+    ];
+    final local = [
+      _item('shared-id', 'ONAY_BEKLIYOR', '1500.00'),
+      _item('local-matched', 'ONAY_BEKLIYOR', '1200.00'),
+      _item('local-unmatched', 'ESLESTIRILEMEDI', '250.00'),
+      _item('local-approved', 'ONAYLANDI', '900.00'),
+    ];
+
+    final merged = ReconciliationController.mergeQueue(
+      liveItems: live,
+      localItems: local,
+    );
+
+    expect(
+      merged.map((e) => e.matchId).toList(),
+      ['server-1', 'shared-id', 'local-matched', 'local-unmatched'],
+    );
+  });
+
+  test('mergeQueue keeps local rows whose generated transactionId matches a live row', () {
+    final live = [
+      ReconciliationQueueItem(
+        matchId: 'nov-1',
+        transaction: BankStatementParsedItem(
+          transactionId: 'FILE-ROW-1',
+          date: DateTime(2026, 11, 10),
+          amount: Decimal.parse('1500.00'),
+          currency: 'TRY',
+          description: 'Nov transfer',
+        ),
+        confidenceScore: 95,
+        amountMatchesBalance: true,
+        status: 'ONAYLANDI',
+      ),
+    ];
+    final local = [
+      ReconciliationQueueItem(
+        matchId: 'dec-1',
+        transaction: BankStatementParsedItem(
+          transactionId: 'FILE-ROW-1',
+          date: DateTime(2026, 12, 10),
+          amount: Decimal.parse('1800.00'),
+          currency: 'TRY',
+          description: 'Dec transfer',
+        ),
+        confidenceScore: 95,
+        amountMatchesBalance: true,
+        status: 'ONAY_BEKLIYOR',
+      ),
+    ];
+
+    final merged = ReconciliationController.mergeQueue(
+      liveItems: live,
+      localItems: local,
+    );
+
+    expect(merged.map((e) => e.matchId).toList(), ['nov-1', 'dec-1']);
+  });
 }

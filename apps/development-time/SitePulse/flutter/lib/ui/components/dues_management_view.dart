@@ -1,25 +1,19 @@
-import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
-
-import '../../testing/test_id.dart';
-
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_semantics.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 import '../../l10n/app_strings.dart';
+import '../../testing/test_id.dart';
 import '../dashboard/dashboard_controller.dart';
-
-import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
-import 'package:sitepulse_design_system/ui/design_system/sp_semantics.dart';
-
 import '../features/capital_projects/views/capital_projects_view.dart';
-import '../features/payments/views/payment_tracking_page.dart';
-
-import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
-import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
-import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
-import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
-
 import '../features/dues_governance/widgets/dues_governance_entry.dart';
+import '../features/payments/views/payment_tracking_page.dart';
 import '../features/payments/widgets/collections_workspace_panel.dart';
 import '../payments/finance_hub_page.dart';
 import 'app_fullscreen_page.dart';
