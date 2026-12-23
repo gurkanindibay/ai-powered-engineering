@@ -5,9 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/features/finance_operations/assembly_workflow.dart';
 import 'package:sitepulse/ui/features/finance_operations/bank_workflows.dart';
+import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/ui/features/finance_operations/company_workflow.dart';
 import 'package:sitepulse/ui/features/finance_operations/site_finance_workflows.dart';
 import 'package:sitepulse_domain/domain/repositories/finance_operations_repository.dart';
+import 'package:sitepulse_domain/domain/validation/person_validators.dart';
 
 class _FinanceRepository implements FinanceOperationsRepository {
   FinanceRecord? saved;
@@ -267,5 +269,31 @@ void main() {
     await _enter(tester, 'period', '2026-01');
     await _tap(tester, 'finance_ops_save');
     expect(repo.saved, {'id': 44, 'period': '2026-01'});
+  });
+
+  testWidgets('company form checks the tax id before calling the server', (
+    tester,
+  ) async {
+    final repo = _FinanceRepository();
+    await _open(tester, (context) => showCompanies(context, repo, const {}));
+    await _tap(tester, 'finance_ops_create_company');
+    expect(find.text('10/11 hane'), findsOneWidget);
+    for (final entry in {
+      'abc': 'Vergi numarası yalnızca rakam içermelidir.',
+      '12345': 'Vergi numarası 10 (VKN) veya 11 (TCKN) haneli olmalıdır.',
+      '9042187365': 'Vergi numarası geçerli değil.',
+    }.entries) {
+      await _enter(tester, 'tax_id', entry.key);
+      await _tap(tester, 'finance_ops_save');
+      expect(find.text(entry.value), findsOneWidget);
+    }
+    expect(validateTaxId('0010180009'), isNull);
+    expect(validateTaxId('10000000146'), isNull);
+    expect(
+      AppStrings.localizeBackendMessage(
+        'the check digits of the tax id do not match',
+      ),
+      'Vergi numarasının kontrol hanesi hatalı.',
+    );
   });
 }

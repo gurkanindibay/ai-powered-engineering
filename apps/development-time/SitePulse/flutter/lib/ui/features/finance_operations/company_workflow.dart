@@ -24,7 +24,11 @@ Future<void> showCompanies(
           title: 'Yönetim şirketi ekle',
           fields: const [
             FinanceField('name', 'Şirket adı'),
-            FinanceField('tax_id', 'Vergi numarası'),
+            FinanceField(
+              'tax_id',
+              'Vergi numarası',
+              kind: FinanceFieldKind.taxId,
+            ),
             FinanceField('tax_office', 'Vergi dairesi'),
             FinanceField('address', 'Adres', optional: true),
           ],

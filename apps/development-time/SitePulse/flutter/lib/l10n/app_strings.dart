@@ -344,6 +344,12 @@ class AppStrings {
         'Oturum açmanız gerekiyor. Lütfen tekrar giriş yapın.',
       'permission denied' => 'Bu işlem için yetkiniz bulunmuyor.',
       'resource not found' => 'İstenen kayıt veya kaynak bulunamadı.',
+      'a tax id contains digits only' =>
+        'Vergi numarası yalnızca rakam içermelidir.',
+      'a tax id has 10 (vkn) or 11 (tckn) digits' =>
+        'Vergi numarası 10 (VKN) veya 11 (TCKN) haneli olmalıdır.',
+      'the check digits of the tax id do not match' =>
+        'Vergi numarasının kontrol hanesi hatalı.',
       'invalid identifier or request' => 'İstek veya kimlik bilgisi geçersiz.',
       'password change required' =>
         'Devam etmek için şifrenizi değiştirmeniz gerekiyor.',

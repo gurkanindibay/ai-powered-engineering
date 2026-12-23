@@ -10,6 +10,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/formatting/json_decimal.dart';
 import 'package:sitepulse_domain/domain/repositories/finance_operations_repository.dart';
+import 'package:sitepulse_domain/domain/validation/person_validators.dart';
 
 extension FinanceRecordPresentation on FinanceRecord {
   int get id => this['id'] as int;
@@ -104,6 +105,7 @@ enum FinanceFieldKind {
   month,
   dateTime,
   password,
+  taxId,
 }
 
 class FinanceField {
@@ -228,7 +230,10 @@ class _FinanceFormState extends State<_FinanceForm> {
 
   Widget _buildInput(FinanceField field) {
     final input = _inputs[field.name]!;
-    final decoration = InputDecoration(labelText: field.label);
+    final decoration = InputDecoration(
+      labelText: field.label,
+      helperText: field.kind == FinanceFieldKind.taxId ? '10/11 hane' : null,
+    );
     if (field.options.isNotEmpty) {
       return FormField<String>(
         initialValue: input.text.isEmpty ? null : input.text,
@@ -278,6 +283,7 @@ class _FinanceFormState extends State<_FinanceForm> {
       decoration: decoration,
       validator: (value) {
         final text = value?.trim() ?? '';
+        if (field.kind == FinanceFieldKind.taxId) return validateTaxId(text);
         if (text.isEmpty) return field.optional ? null : 'Bu alan zorunludur.';
         return _value(field, text) == null ? 'Geçerli bir değer girin.' : null;
       },
