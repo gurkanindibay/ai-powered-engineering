@@ -41,7 +41,7 @@ class AuditEventDetailSheet extends StatelessWidget {
         padding: const EdgeInsets.all(AppSpacing.md),
         children: [
           Text(
-            auditActionLabel(event.action),
+            auditEventActionLabel(event),
             style: Theme.of(context).textTheme.titleMedium,
           ),
           if (event.supportGrantId != null) ...[

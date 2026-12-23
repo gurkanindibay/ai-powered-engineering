@@ -63,6 +63,26 @@ void main() {
       expect(auditValueText('DELETED'), 'Silindi');
     });
 
+    test('site status change to DELETED reads as a deletion', () {
+      final deleted = _event({
+        'action': 'sites.UPDATE',
+        'resource_type': 'sites',
+        'resource_id': '14',
+        'changes': {
+          'status': {'before': 'ACTIVE', 'after': 'DELETED'},
+        },
+      });
+      expect(auditEventActionLabel(deleted), 'Site silindi');
+      final renamed = _event({
+        'action': 'sites.UPDATE',
+        'resource_type': 'sites',
+        'changes': {
+          'name': {'before': 'A', 'after': 'B'},
+        },
+      });
+      expect(auditEventActionLabel(renamed), 'Site güncellendi');
+    });
+
     test('falls back to readable text for unknown codes', () {
       expect(auditActionLabel('SOMETHING_NEW_HAPPENED'), 'Bilinmeyen işlem');
       expect(auditActionLabel('units.ARCHIVE'), 'Bilinmeyen işlem');

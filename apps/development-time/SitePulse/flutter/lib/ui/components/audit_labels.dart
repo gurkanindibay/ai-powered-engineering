@@ -122,6 +122,22 @@ String auditActionLabel(String action) {
   return 'Bilinmeyen işlem';
 }
 
+/// Label for a full event: a `table.UPDATE` that sets a site status to DELETED
+/// reads as a deletion, not a generic update.
+String auditEventActionLabel(AuditEvent event) {
+  final isSiteUpdate = event.action.trim().toLowerCase() == 'sites.update';
+  if (isSiteUpdate) {
+    final deleted = auditFieldChanges(event.changes).any(
+      (c) =>
+          c.field == 'status' &&
+          c.after is String &&
+          (c.after as String).trim().toUpperCase() == 'DELETED',
+    );
+    if (deleted) return 'Site silindi';
+  }
+  return auditActionLabel(event.action);
+}
+
 /// Readable relative time for recent events, absolute date and time otherwise.
 String auditTimeLabel(DateTime? at, {DateTime? now}) {
   if (at == null) return auditTimeUnknown;
