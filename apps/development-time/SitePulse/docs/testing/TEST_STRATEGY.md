@@ -33,6 +33,8 @@ Management term widget coverage checks the temporary handover notice and outgoin
 
 Accountant site widget coverage checks chronological period ordering across years.
 
+The SaaS dashboard widget test checks that the site edit form shows the saved STANDARD plan and can save a change to PREMIUM.
+
 The finance test area includes the accountant site and contact access policy, the shared billing-period reopen approval policy, auditor closing-pack access with cross-tenant isolation and period-list retry coverage, and widget coverage for reopened, locked and unknown period states and actions.
 
 Finance Hub widget coverage checks vendor and invoice entry, approval limits, balanced journal posting, budget and reserve reports, dunning policy and PDF requests, retention review and purge, and waiver and write-off requests by role.

@@ -515,6 +515,7 @@ void main() {
     expect(find.text('Geçici Yönetim Şifresi Yenilendi!'), findsNothing);
   });
 
+  // covers: SC-03-02-04
   testWidgets('SitePulseApp allows editing site information from SaaS Admin view', (WidgetTester tester) async {
     final controller = _createTestController(startAuthenticated: true);
     await tester.pumpWidget(SitePulseApp(controller: controller));
@@ -524,7 +525,7 @@ void main() {
     controller.switchSessionRole(UserRole.saasAdmin);
     await tester.pumpAndSettle();
 
-    final targetSite = controller.saasSites.first;
+    final targetSite = controller.saasSites.firstWhere((site) => site.planType == 'STANDARD');
     final editBtn = find.byKey(Key('btn_edit_site_${targetSite.id}'));
     expect(editBtn, findsOneWidget);
 
@@ -548,9 +549,10 @@ void main() {
     await tester.pumpAndSettle();
 
     final sitePlan = find.byWidgetPredicate((widget) => widget is DropdownButtonFormField<String> && widget.decoration.labelText == 'Paket / Plan');
+    expect(tester.state<FormFieldState<String>>(sitePlan).value, 'STANDARD');
     await tester.tap(sitePlan);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('PRO').last);
+    await tester.tap(find.text('PREMIUM').last);
     await tester.pumpAndSettle();
 
     final saveBtn = find.byKey(const Key('btn_save_site_edit'));
@@ -562,7 +564,7 @@ void main() {
 
     expect(controller.saasSites.firstWhere((s) => s.id == targetSite.id).name, 'Begonya Modern Sitesi');
     expect(controller.saasSites.firstWhere((s) => s.id == targetSite.id).status, 'SUSPENDED');
-    expect(controller.saasSites.firstWhere((s) => s.id == targetSite.id).planType, 'PRO');
+    expect(controller.saasSites.firstWhere((s) => s.id == targetSite.id).planType, 'PREMIUM');
     expect(find.text('Begonya Modern Sitesi'), findsWidgets);
   });
 

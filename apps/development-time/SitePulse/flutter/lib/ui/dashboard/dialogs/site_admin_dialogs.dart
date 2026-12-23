@@ -26,6 +26,10 @@ void showEditSiteDialog(
   final blocksCtrl = TextEditingController(text: site.blocks.join(', '));
   String selectedStatus = site.status;
   String selectedPlanType = site.planType;
+  final planCodes = {
+    for (final plan in TenantPlanType.values) plan.code,
+    site.planType,
+  };
 
   Future<void> submitSiteChanges(
     BuildContext ctx,
@@ -197,29 +201,10 @@ void showEditSiteDialog(
                 const SizedBox(width: 12),
                 Expanded(
                   child: DropdownButtonFormField<String>(
-                    value:
-                        [
-                          'ENTERPRISE',
-                          'PRO',
-                          'STARTER',
-                          'COMMUNITY',
-                        ].contains(selectedPlanType)
-                        ? selectedPlanType
-                        : 'ENTERPRISE',
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'ENTERPRISE',
-                        child: Text('ENTERPRISE'),
-                      ),
-                      DropdownMenuItem(value: 'PRO', child: Text('PRO')),
-                      DropdownMenuItem(
-                        value: 'STARTER',
-                        child: Text('STARTER'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'COMMUNITY',
-                        child: Text('COMMUNITY'),
-                      ),
+                    initialValue: selectedPlanType,
+                    items: [
+                      for (final code in planCodes)
+                        DropdownMenuItem(value: code, child: Text(code)),
                     ],
                     onChanged: (val) {
                       if (val != null)
