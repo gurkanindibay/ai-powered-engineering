@@ -24,9 +24,6 @@ GLOBAL_ALLOWED = (
     # The login screen's dev quick-login panel probes the Development-only user list; the E2E
     # backend runs without dev routes, so the answer is always 404.
     r"^404 GET \S+/api/v1/dev/users$",
-    # "No bank account yet" for a site is a 404 on the optional bank-account resource, which the
-    # manager screens read to decide whether to show the set-up prompt.
-    r"^404 GET \S+/api/v1/site-admin/bank-account/\d+$",
 )
 _GLOBAL = [re.compile(p) for p in GLOBAL_ALLOWED]
 

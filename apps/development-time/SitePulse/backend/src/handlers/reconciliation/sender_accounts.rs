@@ -266,19 +266,18 @@ pub async fn list_supported_banks() -> Json<Vec<SupportedBankEntry>> {
 pub async fn get_site_bank_account(
     Path(site_id): Path<String>,
     State(state): State<AppState>,
-) -> Result<Json<BankAccountConfigResponse>, (StatusCode, String)> {
-    let service = SiteBankAccountService::new(state);
-    match service.get_active_account(&site_id).await {
-        Ok(Some(account)) => Ok(Json(account)),
-        Ok(None) => Err((
-            StatusCode::NOT_FOUND,
-            format!("No active bank account configured for site '{}'", site_id),
-        )),
-        Err(error) => Err((
-            StatusCode::SERVICE_UNAVAILABLE,
-            crate::error::sanitized("Bank account could not be read", &error),
-        )),
-    }
+) -> Result<Json<Option<BankAccountConfigResponse>>, (StatusCode, String)> {
+    // The account is optional, so a site without one answers `200 null` (#1563).
+    SiteBankAccountService::new(state)
+        .get_active_account(&site_id)
+        .await
+        .map(Json)
+        .map_err(|error| {
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                crate::error::sanitized("Bank account could not be read", &error),
+            )
+        })
 }
 
 pub async fn configure_site_bank_account(
