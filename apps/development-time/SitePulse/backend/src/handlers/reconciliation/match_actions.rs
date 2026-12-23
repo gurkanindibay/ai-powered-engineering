@@ -657,3 +657,112 @@ pub async fn reject_reconciliation_match(
     item.notes = Some(reason_note);
     Ok(Json(item.clone()))
 }
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct StageReconciliationQueueRequest {
+    pub site_id: String,
+    pub matches: Vec<ReconciliationMatch>,
+}
+
+/// Persists unapproved statement rows parsed by the client (including binary
+/// Excel files) so they survive reloads before approval or rejection.
+pub async fn stage_reconciliation_queue(
+    State(state): State<AppState>,
+    scope: crate::tenancy::TenantScope,
+    Json(mut payload): Json<StageReconciliationQueueRequest>,
+) -> Result<(StatusCode, Json<Vec<ReconciliationMatch>>), (StatusCode, String)> {
+    scope.pin(&mut payload.site_id)?;
+    if payload.matches.is_empty() {
+        return Ok((StatusCode::CREATED, Json(Vec::new())));
+    }
+
+    let bank_service = SiteBankAccountService::new(state.clone());
+    let active_account = bank_service
+        .get_active_account(&payload.site_id)
+        .await
+        .map_err(|error| {
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                crate::error::sanitized("Bank account could not be read", &error),
+            )
+        })?;
+    let site_bank_id = active_account
+        .as_ref()
+        .and_then(|a| crate::domain::parse_id_to_i64(&a.id));
+
+    let candidates: Vec<ReconciliationMatch> = {
+        let inner = state.inner.read().await;
+        let mut existing_match_ids: std::collections::HashSet<String> = inner
+            .reconciliation_queue
+            .iter()
+            .filter(|m| crate::auth::same_id(&m.site_id, &payload.site_id))
+            .map(|m| m.match_id.clone())
+            .collect();
+
+        // Deduplicate only on match_id (not transaction_id), because client-parsed
+        // statements without bank references use repeating FILE-ROW-*/TXN-ROW-* IDs.
+        let mut added = Vec::new();
+        for mut m in payload.matches {
+            let match_id = m.match_id.trim().to_string();
+            if match_id.is_empty() {
+                tracing::debug!(
+                    site_id = %payload.site_id,
+                    "Skipping staged reconciliation row with empty match_id"
+                );
+                continue;
+            }
+            if existing_match_ids.contains(&match_id) {
+                tracing::debug!(
+                    site_id = %payload.site_id,
+                    match_id = %match_id,
+                    "Skipping already-staged reconciliation row"
+                );
+                continue;
+            }
+            m.match_id = match_id.clone();
+            m.site_id = payload.site_id.clone();
+            // Staging never allows spoofing an already-approved or rejected payment.
+            let staged_status = match m.status {
+                ReconciliationStatus::Unmatched => ReconciliationStatus::Unmatched,
+                ReconciliationStatus::AlreadyProcessed => ReconciliationStatus::AlreadyProcessed,
+                _ => ReconciliationStatus::PendingApproval,
+            };
+            m.status = staged_status;
+            m.status_code = staged_status.as_str().to_string();
+
+            existing_match_ids.insert(match_id);
+            added.push(m);
+        }
+        added
+    };
+
+    // Persist before updating in-memory state so a storage failure does not expose
+    // unpersisted rows in memory.
+    let store = crate::services::reconciliation_store::reconciliation_store(&state);
+    for m in &candidates {
+        store
+            .save_staged_match(m, &payload.site_id, site_bank_id)
+            .await
+            .map_err(|e| {
+                (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    crate::error::sanitized("Database write failed", &e),
+                )
+            })?;
+    }
+
+    {
+        let mut inner = state.inner.write().await;
+        for m in &candidates {
+            if !inner
+                .reconciliation_queue
+                .iter()
+                .any(|existing| existing.match_id == m.match_id)
+            {
+                inner.reconciliation_queue.push(m.clone());
+            }
+        }
+    }
+
+    Ok((StatusCode::CREATED, Json(candidates)))
+}
