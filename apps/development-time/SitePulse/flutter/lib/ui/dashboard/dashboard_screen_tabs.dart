@@ -139,6 +139,9 @@ extension _DashboardTabs on _DashboardScreenState {
           children: [
             SpPageHeader(
               title: 'Finans Masası',
+              subtitle: widget.controller.userSession.siteName.isEmpty
+                  ? null
+                  : widget.controller.userSession.siteName,
               icon: Icons.account_balance_outlined,
               actions: [
                 FiscalYearPage.entryButton(context, role: UserRole.auditor),

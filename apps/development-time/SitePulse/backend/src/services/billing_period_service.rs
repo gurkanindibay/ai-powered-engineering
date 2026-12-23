@@ -647,7 +647,8 @@ fn collection_for(
         .find(|review| {
             crate::auth::same_id(&review.site_id, site_id)
                 && crate::auth::same_id(&review.period_id, period_id)
-                && review.status == sitepulse_domain::domain::PeriodReviewStatus::FindingRaised.as_str()
+                && review.status
+                    == sitepulse_domain::domain::PeriodReviewStatus::FindingRaised.as_str()
         })
         .and_then(|review| {
             Some(crate::models::PeriodFinding {
@@ -656,8 +657,30 @@ fn collection_for(
                 recorded_at: review.reviewed_at,
             })
         });
+    let mut per_unit: Vec<_> = live
+        .per_unit
+        .iter()
+        .map(|row| crate::models::PeriodUnitCollection {
+            unit_label: inner
+                .units
+                .iter()
+                .find(|unit| {
+                    crate::auth::same_id(&unit.site_id, site_id)
+                        && crate::auth::same_id(&unit.id, &row.unit_id)
+                })
+                .map_or_else(
+                    || row.unit_id.clone(),
+                    |unit| super::finance_common::unit_label(inner, unit),
+                ),
+            accrued: row.accrued,
+            collected: row.collected,
+            outstanding: row.outstanding,
+        })
+        .collect();
+    per_unit.sort_by(|a, b| a.unit_label.cmp(&b.unit_label));
     Ok(DuesPeriodCollection {
         finding,
+        per_unit,
         period_id: period.id.clone(),
         period_key: key.key(),
         status: period.status,

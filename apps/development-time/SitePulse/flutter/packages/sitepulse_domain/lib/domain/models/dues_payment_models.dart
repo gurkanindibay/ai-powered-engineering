@@ -166,6 +166,29 @@ class PeriodFinding {
   );
 }
 
+/// One unit's billed, paid and open amounts of a period.
+class PeriodUnitCollection {
+  final String unitLabel;
+  final Decimal accrued;
+  final Decimal collected;
+  final Decimal outstanding;
+
+  const PeriodUnitCollection({
+    required this.unitLabel,
+    required this.accrued,
+    required this.collected,
+    required this.outstanding,
+  });
+
+  factory PeriodUnitCollection.fromJson(Map<String, dynamic> json) =>
+      PeriodUnitCollection(
+        unitLabel: (json['unit_label'] ?? '').toString(),
+        accrued: readDecimal(json, 'accrued'),
+        collected: readDecimal(json, 'collected'),
+        outstanding: readDecimal(json, 'outstanding'),
+      );
+}
+
 class DuesPeriodCollection {
   final String periodId;
   final Decimal accrued;
@@ -190,7 +213,10 @@ class DuesPeriodCollection {
     required this.unitsOwing,
     required this.collectedPercent,
     this.finding,
+    this.perUnit = const [],
   });
+
+  final List<PeriodUnitCollection> perUnit;
 
   final PeriodFinding? finding;
 
@@ -208,6 +234,10 @@ class DuesPeriodCollection {
         finding: json['finding'] == null
             ? null
             : PeriodFinding.fromJson(json['finding'] as Map<String, dynamic>),
+        perUnit: [
+          for (final row in json['per_unit'] as List<dynamic>? ?? const [])
+            PeriodUnitCollection.fromJson(row as Map<String, dynamic>),
+        ],
       );
 }
 

@@ -1096,8 +1096,30 @@ extension DashboardControllerAuth on DashboardController {
       case UserRole.auditor:
         attachActiveUnitForUser(email: email, siteId: siteId, unitId: unitId, fetchDashboard: false);
         if (_activeUnit.id.isNotEmpty) await fetchResidentDashboard(_activeUnit.id);
+        if (role == UserRole.auditor) await _loadAuditedSiteName(siteId);
       case UserRole.accountant:
         break; // The board loads its own rows across the assigned sites.
+    }
+  }
+
+  /// The auditor owns no unit, so the site's name comes from their profiles.
+  Future<void> _loadAuditedSiteName(String siteId) async {
+    if (isTestMode) return;
+    try {
+      final profiles = await RepositoryRegistry.professionals().profiles();
+      for (final profile in profiles) {
+        if (profile.siteId == siteId && profile.siteName.isNotEmpty) {
+          _userSession = _userSession.copyWith(siteName: profile.siteName);
+          return;
+        }
+      }
+    } catch (error, stackTrace) {
+      AppLogger.warn(
+        'Audited site name could not be loaded',
+        tag: 'Auth',
+        error: error,
+        stackTrace: stackTrace,
+      );
     }
   }
 

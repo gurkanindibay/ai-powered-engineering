@@ -47,6 +47,14 @@ class _Repository implements PaymentsPhase3Repository {
         currentOutstanding: Decimal.parse('88'),
         unitsOwing: 1,
         collectedPercent: Decimal.zero,
+        perUnit: [
+          PeriodUnitCollection(
+            unitLabel: 'A-1',
+            accrued: Decimal.parse('125'),
+            collected: Decimal.parse('37'),
+            outstanding: Decimal.parse('88'),
+          ),
+        ],
         finding: PeriodFinding(
           comment: 'Missing invoice',
           authorName: 'Ayşe Yılmaz',
@@ -211,6 +219,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // The row shows the status, the month totals and a pack shortcut.
+    expect(find.textContaining('Tahsil:'), findsOneWidget);
+    expect(find.byKey(const Key('auditor_pack_p1')), findsOneWidget);
     await tester.tap(find.byKey(const Key('auditor_finding_p1')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Missing invoice');
@@ -246,6 +257,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Bulgu: Missing invoice'), findsOneWidget);
+    expect(find.textContaining('A-1 · Tahakkuk:'), findsOneWidget);
     expect(find.textContaining('Bildiren: Ayşe Yılmaz'), findsOneWidget);
   });
 

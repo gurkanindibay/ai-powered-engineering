@@ -307,6 +307,17 @@ pub struct DuesPeriodCollection {
     /// The latest finding an auditor raised on this period.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finding: Option<PeriodFinding>,
+    /// Today's billed, paid and open amounts of each unit.
+    #[serde(default)]
+    pub per_unit: Vec<PeriodUnitCollection>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PeriodUnitCollection {
+    pub unit_label: String,
+    pub accrued: Decimal,
+    pub collected: Decimal,
+    pub outstanding: Decimal,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

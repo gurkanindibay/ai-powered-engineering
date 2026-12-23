@@ -184,9 +184,20 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
               ]),
             ],
           ),
+          if (live.perUnit.isNotEmpty) ...[
+            const SizedBox(height: 24),
+            Text(
+              'Daire bazında (güncel)',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            for (final unit in live.perUnit)
+              Text(
+                '${unit.unitLabel} · Tahakkuk: ${formatTry(unit.accrued)} · Ödenen: ${formatTry(unit.collected)} · Açık: ${formatTry(unit.outstanding)}',
+              ),
+          ],
           const SizedBox(height: 24),
           Text('İnceleme', style: Theme.of(context).textTheme.titleLarge),
-          Text(_reviewLabel(widget.period.reviewStatus)),
+          Text(periodReviewLabel(widget.period.reviewStatus)),
           if (live.finding case final finding?)
             testId(
               'closed_period_finding',
@@ -342,12 +353,13 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
       return null;
     }
   }
-
-  String _reviewLabel(String status) => switch (status) {
-    'REVIEWED' => 'İncelendi',
-    'FINDING_RAISED' => 'Bulgu bildirildi',
-    'FINDING_RESOLVED' => 'Bulgu çözüldü',
-    'AWAITING_REVIEW' => 'İnceleme bekliyor',
-    _ => 'İnceleme durumu bilinmiyor',
-  };
 }
+
+/// Turkish words for a period's review status code.
+String periodReviewLabel(String status) => switch (status) {
+  'REVIEWED' => 'İncelendi',
+  'FINDING_RAISED' => 'Bulgu bildirildi',
+  'FINDING_RESOLVED' => 'Bulgu çözüldü',
+  'AWAITING_REVIEW' => 'İnceleme bekliyor',
+  _ => 'İnceleme durumu bilinmiyor',
+};

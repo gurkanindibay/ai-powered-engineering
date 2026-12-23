@@ -75,7 +75,8 @@ impl KvkkService {
 
                 rows.truncate(limit.clamp(1, 1000));
                 for row in &mut rows {
-                    row.actor = crate::services::finance_common::actor_display_name(inner, &row.actor);
+                    row.actor =
+                        crate::services::finance_common::actor_display_name(inner, &row.actor);
                 }
                 rows
             })

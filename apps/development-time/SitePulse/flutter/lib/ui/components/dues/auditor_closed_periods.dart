@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_skeleton.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
+import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/accountant_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
@@ -13,6 +15,7 @@ import '../../design_system/sp_feedback.dart';
 import '../../navigation/sub_view.dart';
 import '../app_fullscreen_page.dart';
 import 'closed_period_page.dart';
+import 'closing_pack_download.dart';
 
 /// Closed months available to the auditor for inspection and pack download.
 class AuditorClosedPeriods extends StatefulWidget {
@@ -119,6 +122,8 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
                   period.reviewStatus,
                 );
                 return Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
                   children: [
                     SubViewPage(
                       path: 'periods/${period.id}',
@@ -137,6 +142,31 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
                           key: Key('auditor_period_${period.id}'),
                           onPressed: trigger,
                           child: Text(period.periodName),
+                        ),
+                      ),
+                    ),
+                    SpStatusBadge(
+                      label: periodReviewLabel(period.reviewStatus),
+                      tone: switch (reviewStatus) {
+                        PeriodReviewStatus.awaitingReview => SpTone.warning,
+                        PeriodReviewStatus.findingRaised => SpTone.danger,
+                        _ => SpTone.success,
+                      },
+                    ),
+                    _PeriodTotals(periodId: period.id, packs: widget.packs),
+                    testId(
+                      'auditor_pack_${period.id}',
+                      IconButton(
+                        key: Key('auditor_pack_${period.id}'),
+                        tooltip: 'Kapanış paketi (PDF)',
+                        icon: const Icon(Icons.picture_as_pdf_outlined),
+                        onPressed: () => downloadClosingPack(
+                          context,
+                          repository:
+                              widget.packs ??
+                              RepositoryRegistry.paymentsPhase3(),
+                          periodId: period.id,
+                          periodName: period.periodName,
                         ),
                       ),
                     ),
@@ -196,6 +226,38 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
               },
             ),
         ],
+      );
+    },
+  );
+}
+
+/// The billed, paid and open totals of one closed month, when readable.
+class _PeriodTotals extends StatefulWidget {
+  const _PeriodTotals({required this.periodId, this.packs});
+
+  final String periodId;
+  final PaymentsPhase3Repository? packs;
+
+  @override
+  State<_PeriodTotals> createState() => _PeriodTotalsState();
+}
+
+class _PeriodTotalsState extends State<_PeriodTotals> {
+  late final Future<DuesPeriodCollection> _collection = _load();
+
+  Future<DuesPeriodCollection> _load() async =>
+      (widget.packs ?? RepositoryRegistry.paymentsPhase3())
+          .billingPeriodCollection(widget.periodId);
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<DuesPeriodCollection>(
+    future: _collection,
+    builder: (context, snapshot) {
+      // The row stays usable without totals; the detail page reports errors.
+      final totals = snapshot.data;
+      if (totals == null) return const SizedBox.shrink();
+      return Text(
+        'Tahakkuk: ${formatTry(totals.accrued)} · Tahsil: ${formatTry(totals.collectedByClose + totals.collectedAfterClose)} · Açık: ${formatTry(totals.currentOutstanding)}',
       );
     },
   );

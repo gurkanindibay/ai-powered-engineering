@@ -107,7 +107,7 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${session.email} • ${session.unitName}',
+                      '${session.email} • ${session.role == UserRole.auditor && session.siteName.isNotEmpty ? session.siteName : session.unitName}',
                       style: TextStyle(
                         color: AppColors.textSecondary(context),
                         fontSize: 12,

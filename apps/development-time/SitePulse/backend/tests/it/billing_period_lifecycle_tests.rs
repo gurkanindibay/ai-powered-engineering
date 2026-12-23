@@ -239,21 +239,26 @@ async fn snapshot_history_is_ordered_immutable_and_scoped_to_the_site() {
         (2, d("125.00"))
     );
     // The stored actor string is shown as the person's name.
-    state.inner.write().await.users.push(sitepulse_backend::models::User {
-        id: "closer".to_string(),
-        site_id: SITE.to_string(),
-        full_name: "Ayşe Yılmaz".to_string(),
-        email: "closer@site.test".to_string(),
-        phone: String::new(),
-        password_hash: None,
-        role: sitepulse_backend::models::Role::SiteManager,
-        must_change_password: false,
-        auth_provider: Default::default(),
-        google_sub: None,
-        avatar_url: None,
-        created_at: chrono::Utc::now(),
-        person_id: None,
-    });
+    state
+        .inner
+        .write()
+        .await
+        .users
+        .push(sitepulse_backend::models::User {
+            id: "closer".to_string(),
+            site_id: SITE.to_string(),
+            full_name: "Ayşe Yılmaz".to_string(),
+            email: "closer@site.test".to_string(),
+            phone: String::new(),
+            password_hash: None,
+            role: sitepulse_backend::models::Role::SiteManager,
+            must_change_password: false,
+            auth_provider: Default::default(),
+            google_sub: None,
+            avatar_url: None,
+            created_at: chrono::Utc::now(),
+            person_id: None,
+        });
     let named = service.snapshots(SITE, PERIOD_ID).await.unwrap();
     assert_eq!(named[0].closed_by, "Ayşe Yılmaz");
     assert!(matches!(
