@@ -4,6 +4,8 @@ library;
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:sitepulse/ui/payments/finance/ledger_workflows.dart';
+import 'package:sitepulse_data/data/repositories/api_payments_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -530,5 +532,56 @@ void main() {
     await _tap(tester, _id('trial_balance_102'));
     expect(find.text('Banka hareketi'), findsOneWidget);
     expect(find.text('Diğer hesap'), findsNothing);
+  });
+
+  testWidgets('a receipt drill-down shows allocation, channel and verification', (
+    tester,
+  ) async {
+    final client = SitePulseApiClient(
+      baseUrlOverride: 'https://example.test',
+      transport: MockClient((request) async {
+        expect(request.url.path, '/api/v1/payments/receipts/TAH-2026-000009');
+        expect(request.url.queryParameters.containsKey('site_id'), isFalse);
+        return _json({
+          'id': 9,
+          'site_id': 13,
+          'unit_id': 4,
+          'receipt_number': 'TAH-2026-000009',
+          'sequence_number': 9,
+          'payer_name': 'Elif Aydın',
+          'payer_role': 'OWNER',
+          'total_amount': '1250.00',
+          'payment_channel': 'BANK_STATEMENT',
+          'channel_reference': 'EKSTRE-77',
+          'allocated_principal': '1200.00',
+          'allocated_penalty': '50.00',
+          'allocated_advance': '0',
+          'allocation_breakdown': [
+            {'period': '2026-10', 'expense_type': 'OPERATIONAL_DUES', 'principal_paid': '1200.00', 'penalty_paid': '50.00'},
+          ],
+          'verification_hash': 'abc123',
+          'issued_at': '2026-11-01T10:00:00Z',
+        });
+      }),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ReceiptDrillDown(
+              receiptNumber: 'TAH-2026-000009',
+              repository: ApiPaymentsRepository(
+                client: client,
+                paymentsPhase3Repository: ApiPaymentsPhase3Repository(client: client),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('EKSTRE-77'), findsOneWidget);
+    expect(find.textContaining('2026-10 · ana para ₺1.200,00 · gecikme ₺50,00'), findsOneWidget);
+    expect(find.textContaining('abc123'), findsOneWidget);
   });
 }

@@ -261,7 +261,7 @@ class ApiPaymentsRepository implements PaymentsRepository {
     final response = await _client
         .get(
           _client.uri('/api/v1/payments/receipts/$identifier', {
-            'site_id': siteId,
+            if (siteId.isNotEmpty) 'site_id': siteId,
           }),
         )
         .timeout(const Duration(seconds: 4));

@@ -1,5 +1,9 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:sitepulse/repository_registry.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
@@ -8,6 +12,7 @@ import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
 import '../../design_system/sp_filter_chip.dart';
+import '../receipt_actions.dart';
 import 'finance_workflow.dart';
 
 class LedgerWorkflowActions extends StatelessWidget {
@@ -353,6 +358,16 @@ class _JournalPageState extends State<_JournalPage> {
                     ),
                   ),
                   children: [
+                    if (entry.source == 'RECEIPT' || entry.source == 'REVERSAL')
+                      FinanceActionButton(
+                        id: 'finance_receipt_${entry.reference}',
+                        label: '${entry.reference} makbuz detayı',
+                        onPressed: () => openFinancePage<void>(
+                          context,
+                          entry.reference,
+                          ReceiptDrillDown(receiptNumber: entry.reference),
+                        ),
+                      ),
                     for (final line in entry.lines)
                       ListTile(
                         title: Text('${line.code} · ${line.name}'),
@@ -518,5 +533,61 @@ class _JournalFormState extends State<_JournalForm> {
         onPressed: () => setState(() => _lines.add(_PostingInput(debit: true))),
       ),
     ],
+  );
+}
+
+/// One receipt behind a ledger entry: who paid, through which channel, how it
+/// was allocated, its verification code and the PDF.
+class ReceiptDrillDown extends StatelessWidget {
+  const ReceiptDrillDown({
+    super.key,
+    required this.receiptNumber,
+    this.repository,
+  });
+
+  final String receiptNumber;
+  final PaymentsRepository? repository;
+
+  @override
+  Widget build(BuildContext context) => FinanceDataPanel<PaymentReceiptDto?>(
+    load: () => (repository ?? RepositoryRegistry.payments()).receipt(
+      identifier: receiptNumber,
+      // The server falls back to the signed-in site.
+      siteId: '',
+    ),
+    builder: (context, receipt, _) {
+      if (receipt == null) return const Text('Makbuz bulunamadı.');
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: AppSpacing.sm,
+        children: [
+          Text('${receipt.payerName} · ${formatTry(receipt.totalAmount)}'),
+          Text(
+            'Düzenlenme: ${DateFormat('dd.MM.yyyy HH:mm').format(receipt.issuedAt.toLocal())}',
+          ),
+          Text(
+            'Kanal: ${PaymentChannel.fromCode(receipt.paymentChannel).label}',
+          ),
+          if (receipt.channelReference case final reference?)
+            Text('Banka / kanal referansı: $reference'),
+          Text(
+            'Ana para ${formatTry(receipt.allocatedPrincipal)} · '
+            'Gecikme ${formatTry(receipt.allocatedPenalty)} · '
+            'Avans ${formatTry(receipt.allocatedAdvance)}',
+          ),
+          for (final item in receipt.allocationBreakdown)
+            Text(
+              '${item.period} · ana para ${formatTry(item.principalPaid)} · '
+              'gecikme ${formatTry(item.penaltyPaid)}',
+            ),
+          SelectableText('Doğrulama kodu: ${receipt.verificationHash}'),
+          FinanceActionButton(
+            id: 'finance_receipt_pdf',
+            label: 'PDF indir',
+            onPressed: () => downloadReceiptPdf(context, receipt.receiptNumber),
+          ),
+        ],
+      );
+    },
   );
 }
