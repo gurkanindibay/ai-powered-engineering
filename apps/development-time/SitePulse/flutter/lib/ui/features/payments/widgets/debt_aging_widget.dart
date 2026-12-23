@@ -422,10 +422,10 @@ class _DebtAgingWidgetState extends State<DebtAgingWidget> {
   ) async {
     final confirmed = await showSpConfirmDialog(
       context,
-      title: 'Ödeme Hatırlatması',
+      title: AppStrings.singleReminderTitle,
       message:
-          '${bracket.unitLabel} sakinleri (${bracket.residentName}) için toplam ${formatTry(bracket.totalOutstanding)} tutarındaki açık borç hatırlatması gönderilsin mi?',
-      confirmLabel: 'Hatırlat',
+          '${bracket.unitLabel} sakinleri (${bracket.residentName}) için toplam ${formatTry(bracket.totalOutstanding)} tutarındaki açık borç hatırlatması ${AppStrings.reminderChannelEmail} ile gönderilsin mi?',
+      confirmLabel: AppStrings.reminderActionLabel,
       confirmKey: 'btn_confirm_remind',
     );
     if (!confirmed || !context.mounted) return;
@@ -467,13 +467,9 @@ class _DebtAgingWidgetState extends State<DebtAgingWidget> {
     BuildContext context,
     DebtAgingReportDto report,
   ) async {
-    final confirmed = await showSpConfirmDialog(
+    final confirmed = await showBatchReminderConfirmDialog(
       context,
-      title: 'Toplu Ödeme Hatırlatması',
-      message:
-          'Vadesi geçmiş ${report.brackets.length} daire için ödeme hatırlatması gönderilsin mi?',
-      confirmLabel: 'Tümüne Gönder',
-      confirmKey: 'btn_confirm_remind_batch',
+      brackets: report.brackets,
     );
     if (!confirmed || !context.mounted || _batchSending) return;
     final messenger = ScaffoldMessenger.of(context);

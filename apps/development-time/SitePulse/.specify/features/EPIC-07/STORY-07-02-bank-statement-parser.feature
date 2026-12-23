@@ -41,3 +41,16 @@ Feature: Zero-approval bank statement parser
     Given two backend instances share the PostgreSQL database
     When instance A writes a reconciliation row
     Then instance B reads the row without reloading its process state
+
+  @SC-07-02-07 @layer:flutter @linked @core @role_manager
+  Scenario: Manager reviews each matched transfer with its allocation and deselects rows before bulk approval
+    Given the manager uploads a bank statement with multiple matched transfers
+    When the import summary review dialog is shown
+    Then each matched row displays its flat, payer, amount, and estimated allocation
+    And deselecting a row updates the selected count and total and posts only the selected rows
+
+  @SC-07-02-08 @layer:flutter @linked @core @role_manager
+  Scenario: Uploaded statement line carrying a flat's virtual IBAN matches that flat without name or unit number
+    Given a flat has an assigned virtual IBAN in the site overview
+    When a statement line carries that virtual IBAN with no sender name or flat number
+    Then the line is matched to that flat and marked pending approval
