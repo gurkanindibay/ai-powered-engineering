@@ -1,0 +1,61 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sitepulse/ui/payments/accountant_queues_section.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
+
+class _Payments implements PaymentsRepository {
+  @override
+  Future<List<ReconciliationQueueItem>> openBankLines() async => const [];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Collections implements PaymentsPhase3Repository {
+  @override
+  Future<CollectionsWorkspaceData> collectionsWorkspace({
+    String? period,
+    String? blockId,
+    String? bucket,
+  }) async => CollectionsWorkspaceData.fromJson({
+    'as_of_date': '2026-11-19',
+    'total_outstanding': '500.00',
+    'rows': [
+      {
+        'unit_id': '2',
+        'unit_label': 'A-2',
+        'resident_name': 'Ayşe',
+        'overdue_outstanding': '500.00',
+        'total_outstanding': '500.00',
+        'oldest_days_overdue': 9,
+      },
+    ],
+  });
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+void main() {
+  // covers: SC-11-07-07
+  testWidgets('shows bank exceptions and overdue flats', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AccountantQueuesSection(
+            payments: _Payments(),
+            collections: _Collections(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Bekleyen banka satırı yok.'), findsOneWidget);
+    expect(find.text('Geciken daireler (1)'), findsOneWidget);
+    expect(find.textContaining('9 gün gecikme · hatırlatma yok'), findsOneWidget);
+  });
+}

@@ -68,6 +68,9 @@ abstract interface class PaymentsRepository {
     String? note,
   });
 
+  /// Statement lines of the session's site that still wait for a decision.
+  Future<List<ReconciliationQueueItem>> openBankLines();
+
   /// Any receipt of the session's site, for the roles that read the books.
   Future<PaymentReceiptDto?> financeReceipt(String identifier);
 

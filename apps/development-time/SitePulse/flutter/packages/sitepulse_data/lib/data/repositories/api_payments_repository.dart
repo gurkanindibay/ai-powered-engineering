@@ -254,6 +254,21 @@ class ApiPaymentsRepository implements PaymentsRepository {
   }
 
   @override
+  Future<List<ReconciliationQueueItem>> openBankLines() async {
+    final response = await _client
+        .get(_client.uri('/api/v1/bank/statements/reconciliation-queue'))
+        .timeout(const Duration(seconds: 5));
+    _throwApiError(response);
+    if (response.statusCode != 200) return const [];
+    final list = jsonDecode(utf8.decode(response.bodyBytes)) as List<dynamic>;
+    return [
+      for (final item in list)
+        ReconciliationQueueItem.fromJson(item as Map<String, dynamic>),
+    ].where((item) => !item.isApproved && !item.isRejected && !item.isAlreadyUploaded)
+        .toList();
+  }
+
+  @override
   Future<PaymentReceiptDto?> financeReceipt(String identifier) async {
     final response = await _client
         .get(

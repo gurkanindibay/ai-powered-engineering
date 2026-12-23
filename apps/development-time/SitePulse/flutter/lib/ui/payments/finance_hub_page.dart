@@ -40,6 +40,7 @@ import '../features/finance_operations/company_workflow.dart';
 import '../features/finance_operations/finance_workflow.dart';
 import '../features/finance_operations/site_finance_workflows.dart';
 
+import 'accountant_queues_section.dart';
 import 'payment_trace_section.dart';
 import 'widgets/finance_hub_collections_cards.dart';
 
@@ -381,6 +382,13 @@ class _FinanceHubViewState extends State<FinanceHubView> {
         if (widget.readOnly || widget.accountant) ...[
           PaymentTraceSection(repository: widget.payments),
           const SizedBox(height: AppSpacing.lg),
+          if (widget.accountant) ...[
+            AccountantQueuesSection(
+              payments: widget.payments,
+              collections: _repo,
+            ),
+            const SizedBox(height: AppSpacing.lg),
+          ],
         ],
         if (_manage) testId('finance_run_dunning', FilledButton.icon(
           key: const Key('finance_run_dunning'),

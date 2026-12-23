@@ -37,3 +37,7 @@ Feature: Vendors, invoices, ledger and yearly account report
     Given an expense invoice recorded by the manager and approved by a second manager
     When the manager presses pay on the finance desk
     Then the invoice shows as paid, one payment of the full total is stored and the trial balance stays balanced
+
+  @SC-11-07-07 @layer:flutter @linked @core @role_accountant
+  Scenario: The accountant sees daily queues on the finance desk
+    Then unmatched bank lines and overdue flats are listed
