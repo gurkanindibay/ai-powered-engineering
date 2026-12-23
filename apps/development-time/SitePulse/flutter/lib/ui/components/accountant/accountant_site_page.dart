@@ -5,12 +5,14 @@ import 'package:sitepulse_domain/domain/models/accountant_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/accountant_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 
 import '../../../repository_registry.dart';
 import '../../../testing/test_id.dart';
 import '../../design_system/sp_filter_chip.dart';
 import '../../payments/finance_hub_page.dart';
 import '../app_fullscreen_page.dart';
+import 'accountant_contacts_page.dart';
 import '../dues/billing_period_close_controller.dart';
 import '../dues/close_month_card.dart';
 import '../dues/closed_period_page.dart';
@@ -27,11 +29,13 @@ class AccountantSitePage extends StatefulWidget {
     required this.site,
     required this.repository,
     this.periodRepository,
+    this.residentsRepository,
   });
 
   final AccountantBoardRow site;
   final AccountantRepository repository;
   final PaymentsPhase3Repository? periodRepository;
+  final ResidentsRepository? residentsRepository;
 
   @override
   State<AccountantSitePage> createState() => _AccountantSitePageState();
@@ -113,7 +117,29 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
         ),
       ),
     ],
-    child: _body(),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        testId(
+          'accountant_contacts',
+          TextButton.icon(
+            key: const Key('accountant_contacts'),
+            icon: const Icon(Icons.group_outlined),
+            label: const Text('Malikler ve sakinler'),
+            onPressed: () => AppFullscreenPage.push<void>(
+              context: context,
+              builder: (_) => AccountantContactsPage(
+                siteId: widget.site.siteId,
+                siteName: widget.site.siteName,
+                repository:
+                    widget.residentsRepository ?? RepositoryRegistry.residents(),
+              ),
+            ),
+          ),
+        ),
+        _body(),
+      ],
+    ),
   );
 
   Widget _body() {
