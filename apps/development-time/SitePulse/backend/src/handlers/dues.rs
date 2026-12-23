@@ -83,21 +83,8 @@ pub async fn list_dues_periods(
         .filter(|unit| crate::auth::same_id(&unit.site_id, &site_id))
         .map(|unit| unit.id.as_str())
         .collect();
-    let mut accrued_by_period: std::collections::HashMap<
-        BillingPeriod,
-        std::collections::HashSet<&str>,
-    > = std::collections::HashMap::new();
-    for due in inner.dues.iter().filter(|due| {
-        site_units.contains(due.unit_id.as_str())
-            && due.expense_type == ExpenseType::OperationalDues
-    }) {
-        if let Ok(key) = BillingPeriod::parse(&due.period) {
-            accrued_by_period
-                .entry(key)
-                .or_default()
-                .insert(due.unit_id.as_str());
-        }
-    }
+    let accrued_by_period =
+        crate::services::billing_period_service::accrued_units_by_period(&inner, &site_units);
     let periods: Vec<DuesPeriodListItem> = inner
         .dues_periods
         .iter()
@@ -118,22 +105,13 @@ pub async fn list_dues_periods(
                 .and_then(|key| skipped_units_by_period.get(key))
                 .copied()
                 .unwrap_or_default();
-            // Units nobody occupies that month and that have no accrual: the
-            // close check does not ask for them.
             let vacant_unaccrued_units_count = billing_period.map_or(0, |month| {
-                let accrued = accrued_by_period.get(&month);
-                site_units
-                    .iter()
-                    .filter(|id| !accrued.is_some_and(|units| units.contains(*id)))
-                    .filter(|id| {
-                        !crate::services::billing_period_service::has_occupancy_between(
-                            &inner,
-                            id,
-                            month.first_day(),
-                            month.last_day(),
-                        )
-                    })
-                    .count()
+                crate::services::billing_period_service::vacant_unaccrued_count(
+                    &inner,
+                    &site_units,
+                    accrued_by_period.get(&month),
+                    month,
+                )
             });
             DuesPeriodListItem {
                 vacant_unaccrued_units_count,

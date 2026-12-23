@@ -256,7 +256,7 @@ async fn snapshot_history_is_ordered_immutable_and_scoped_to_the_site() {
             auth_provider: Default::default(),
             google_sub: None,
             avatar_url: None,
-            created_at: chrono::Utc::now(),
+            created_at: chrono::DateTime::UNIX_EPOCH,
             person_id: None,
         });
     let named = service.snapshots(SITE, PERIOD_ID).await.unwrap();
