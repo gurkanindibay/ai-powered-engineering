@@ -54,7 +54,7 @@ void main() {
     expect(receipt.onBehalfOfType, DebtorType.tenant);
   });
 
-  // covers: SC-09-10-03
+  // covers: SC-09-10-05
   testWidgets('the flat picker shows the late fee split, not a 100% match', (
     tester,
   ) async {

@@ -18,7 +18,14 @@ Feature: Reconciliation queue manual assign and reject
     When the page is reloaded before approving or rejecting them
     Then GET /api/v1/bank/statements/reconciliation-queue returns every staged line with its original status
 
-  @SC-09-10-03 @layer:api @core @role_manager @linked
+  # Pending: Add automated E2E coverage verifying full-screen detail keeps matched rows from the import result.
+  @SC-09-10-03 @pending
+  Scenario: Full-screen import detail lists the same matched and unmatched rows as the import result
+    Given a manager uploads a bank statement with matched and unmatched lines
+    When the manager opens the full-screen reconciliation detail view
+    Then all matched (ONAY_BEKLIYOR) and unmatched (ESLESTIRILEMEDI) rows remain visible
+
+  @SC-09-10-05 @layer:api @core @role_manager @linked
   Scenario: The debt shown before posting a transfer includes the late fee of its value date
     Given a unit whose charge of 1500.00 is overdue on the value date of a transfer
     When the manager looks at the unit's debt for that transfer

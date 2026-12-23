@@ -3,11 +3,15 @@ import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
+import '../../../repository_registry.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 import '../../dashboard/dashboard_controller.dart';
 import '../../dashboard/dashboard_session_helpers.dart';
+import '../../design_system/sp_feedback.dart';
+import '../sp_dialog_pages.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 
@@ -36,6 +40,7 @@ class DuesFlatsSection extends StatefulWidget {
   /// Redraws the owning screen after a unit's data was edited.
   final VoidCallback onChanged;
   final void Function({String? unitId})? onOpenResidents;
+  final PaymentsPhase3Repository? reminderRepository;
 
   const DuesFlatsSection({
     super.key,
@@ -46,6 +51,7 @@ class DuesFlatsSection extends StatefulWidget {
     required this.onQueryChanged,
     required this.onChanged,
     this.onOpenResidents,
+    this.reminderRepository,
   });
 
   @override
@@ -53,6 +59,8 @@ class DuesFlatsSection extends StatefulWidget {
 }
 
 class _DuesFlatsSectionState extends State<DuesFlatsSection> {
+  final Set<String> _sendingReminderUnitIds = <String>{};
+
   @override
   Widget build(BuildContext context) {
     final flats = [...widget.flats]
@@ -381,6 +389,78 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
     );
   }
 
+  Widget _buildRemindAction(BuildContext context, FlatPaymentStatus flat) {
+    if (flat.isPaid || flat.daysOverdue <= 0) return const SizedBox.shrink();
+    return SpTonalButton(
+      id: 'dues_remind_${flat.id}',
+      tone: SpTone.warning,
+      icon: Icons.send_outlined,
+      iconSize: 14,
+      iconSpacing: AppSpacing.xs,
+      borderRadius: AppRadius.chip,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      label: AppStrings.reminderActionLabel,
+      onPressed: () => _confirmAndSendReminder(context, flat),
+    );
+  }
+
+  Future<void> _confirmAndSendReminder(
+    BuildContext context,
+    FlatPaymentStatus flat,
+  ) async {
+    if (_sendingReminderUnitIds.contains(flat.id)) return;
+    final total = flat.amountDue + flat.olderDebt;
+    final confirmed = await showSpConfirmDialog(
+      context,
+      title: AppStrings.singleReminderTitle,
+      message: AppStrings.singleReminderConfirmMessage(
+        unitLabel: flat.flatDesc,
+        residentLabel: flat.residentLabel,
+        formattedTotal: formatTry(total),
+        channel: AppStrings.reminderChannelEmail,
+      ),
+      confirmLabel: AppStrings.reminderActionLabel,
+      confirmKey: 'btn_confirm_remind_${flat.id}',
+    );
+    if (!confirmed || !context.mounted || _sendingReminderUnitIds.contains(flat.id)) {
+      return;
+    }
+    final messenger = ScaffoldMessenger.of(context);
+    final repo = widget.reminderRepository ?? RepositoryRegistry.paymentsPhase3();
+    setState(() => _sendingReminderUnitIds.add(flat.id));
+    try {
+      // FlatPaymentStatus does not carry a debtorType; row reminders target OWNER.
+      // Tenant-scoped reminders are dispatched from the debt aging report.
+      final status = await repo.sendCollectionReminder(
+        flat.id,
+        debtorType: 'OWNER',
+      );
+      final (message, kind) = switch (status) {
+        'SENT' => (
+          AppStrings.reminderSentMessage(flat.flatDesc),
+          ToastKind.success,
+        ),
+        'ALREADY_SENT' => (
+          '${flat.flatDesc}: ${AppStrings.reminderAlreadySentToday}',
+          ToastKind.info,
+        ),
+        _ => (
+          AppStrings.reminderSendFailedMessage(flat.flatDesc, status),
+          ToastKind.warning,
+        ),
+      };
+      SpToast.showOn(messenger, message, kind);
+    } catch (error) {
+      SpToast.showOn(
+        messenger,
+        AppStrings.userErrorMessage(error),
+        ToastKind.error,
+      );
+    } finally {
+      if (mounted) setState(() => _sendingReminderUnitIds.remove(flat.id));
+    }
+  }
+
   Widget _buildCollectAction(BuildContext context, FlatPaymentStatus flat) {
     if (flat.isPaid) return const SizedBox.shrink();
     return SpTonalButton(
@@ -589,6 +669,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
                 alignment: WrapAlignment.end,
                 spacing: AppSpacing.xs,
                 children: [
+                  _buildRemindAction(context, flat),
                   _buildCollectAction(context, flat),
                   _buildResidentModuleButton(context, flat, compact: true),
                 ],
@@ -672,6 +753,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: AppSpacing.xs,
                 children: [
+                  _buildRemindAction(context, flat),
                   _buildCollectAction(context, flat),
                   _buildResidentModuleButton(context, flat, compact: false),
                 ],

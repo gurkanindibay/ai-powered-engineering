@@ -127,7 +127,7 @@ async fn quote(state: &AppState, value_date: NaiveDate) -> DebtQuote {
         .expect("the debt is quoted")
 }
 
-// covers: SC-09-10-03
+// covers: SC-09-10-05
 #[tokio::test]
 async fn the_quoted_debt_splits_principal_and_late_fee_and_posting_it_clears_the_charge() {
     let (state, value_date, _) = state_with_overdue_tenant_debt().await;
@@ -155,7 +155,7 @@ async fn the_quoted_debt_splits_principal_and_late_fee_and_posting_it_clears_the
         .all(|i| i.unit_id != UNIT));
 }
 
-// covers: SC-09-10-03
+// covers: SC-09-10-05
 #[tokio::test]
 async fn the_quote_is_dated_by_the_value_date_even_after_later_late_fee_runs() {
     let (state, value_date, _) = state_with_overdue_tenant_debt().await;

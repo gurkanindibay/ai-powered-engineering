@@ -18,6 +18,7 @@ import 'management/management_terms_card.dart';
 import 'year_close/simple_mode_year_card.dart';
 import 'dues/dues_close_wizard.dart';
 import 'dues/open_receivable_banner.dart';
+import 'registration/pending_registration_warnings.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import '../../l10n/app_strings.dart';
@@ -679,6 +680,14 @@ class ManagerCockpitView extends StatelessWidget {
           Text(
             '${req.phone} • ${req.email}',
             style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
+          ),
+          PendingRegistrationWarnings(
+            requestId: req.id,
+            warnings: registrationQueueWarnings(
+              request: req,
+              allPending: controller.pendingRegistrations,
+              flats: controller.flatsList,
+            ),
           ),
           const SizedBox(height: 12),
           Row(

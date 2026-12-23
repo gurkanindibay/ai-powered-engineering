@@ -75,6 +75,23 @@ pub async fn save_invited_registration(
         return Err(RegistrationDbError::NotFound);
     }
     resolve_registration_unit(&tx, site_id, &req.block, req.unit_no).await?;
+    // NOTE(#1493): Single-instance concurrency is serialized by `registration_submit_lock`.
+    // Multi-instance enforcement will need a partial unique index with a normalized block-code column.
+    let email_norm = crate::domain::email::NormalizedEmail::normalize(&req.email);
+    let block_code = crate::domain::text::registration_block_code(&req.block);
+    let existing = tx
+        .query(
+            "SELECT block, email FROM pending_registrations WHERE site_id = $1 AND status = 'PENDING' AND unit_no = $2",
+            &[&site_id, &req.unit_no],
+        )
+        .await
+        .map_err(|_| RegistrationDbError::Unavailable)?;
+    if existing.iter().any(|row| {
+        crate::domain::text::registration_block_code(row.get::<_, &str>(0)) == block_code
+            && crate::domain::email::same_email(row.get::<_, &str>(1), &email_norm)
+    }) {
+        return Err(RegistrationDbError::Conflict);
+    }
     insert_pending_registration(&tx, req, site_id)
         .await
         .map_err(|_| RegistrationDbError::Unavailable)?;
