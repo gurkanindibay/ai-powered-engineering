@@ -169,12 +169,30 @@ Future<void> openUnitJournal(
   ),
 );
 
+/// The ledger movements (muavin) of one account.
+Future<void> openAccountJournal(
+  BuildContext context, {
+  required PaymentsPhase3Repository repository,
+  required String code,
+  required String name,
+}) => openFinancePage<void>(
+  context,
+  '$code $name muavin',
+  _JournalPage(
+    repository: repository,
+    canManage: false,
+    onChanged: () {},
+    accountCode: code,
+  ),
+);
+
 class _JournalPage extends StatefulWidget {
   const _JournalPage({
     required this.repository,
     required this.canManage,
     required this.onChanged,
     this.unitId,
+    this.accountCode,
   });
 
   final PaymentsPhase3Repository repository;
@@ -183,6 +201,9 @@ class _JournalPage extends StatefulWidget {
 
   /// Only this unit's entries when set.
   final String? unitId;
+
+  /// Only entries with a line on this account when set.
+  final String? accountCode;
 
   @override
   State<_JournalPage> createState() => _JournalPageState();
@@ -279,6 +300,13 @@ class _JournalPageState extends State<_JournalPage> {
                   .where(
                     (entry) =>
                         widget.unitId == null || entry.unitId == widget.unitId,
+                  )
+                  .where(
+                    (entry) =>
+                        widget.accountCode == null ||
+                        entry.lines.any(
+                          (line) => line.code == widget.accountCode,
+                        ),
                   )
                   .toList()
                 ..sort((a, b) => b.date.compareTo(a.date));

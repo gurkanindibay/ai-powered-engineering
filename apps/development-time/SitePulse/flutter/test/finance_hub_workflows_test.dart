@@ -501,4 +501,34 @@ void main() {
     expect(find.textContaining('Banka Ekstresi · ₺20.000,00 (%100.0)'), findsOneWidget);
     expect(find.textContaining('onayla eşleştirildiği'), findsOneWidget);
   });
+
+  testWidgets('a trial balance row opens the movements of that account', (
+    tester,
+  ) async {
+    Map<String, Object> entry(String code, String text) => {
+      'date': '2026-11-01',
+      'source': 'ACCRUAL',
+      'reference': 'R-$code',
+      'description': text,
+      'lines': [
+        {'account_code': code, 'account_name': 'x', 'debit': '5.00', 'credit': '0'},
+      ],
+    };
+    await _hub(tester, FinanceSection.ledger, (request) async {
+      if (request.url.path == '/api/v1/accounting/journal') {
+        return _json([entry('102', 'Banka hareketi'), entry('120', 'Diğer hesap')]);
+      }
+      return _json({
+        'rows': [
+          {'account_code': '102', 'account_name': 'Bankalar', 'debit': '5.00', 'credit': '0', 'balance': '5.00'},
+        ],
+        'total_debit': '5.00',
+        'total_credit': '5.00',
+        'balanced': true,
+      });
+    });
+    await _tap(tester, _id('trial_balance_102'));
+    expect(find.text('Banka hareketi'), findsOneWidget);
+    expect(find.text('Diğer hesap'), findsNothing);
+  });
 }

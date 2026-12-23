@@ -331,11 +331,15 @@ class _FinanceHubViewState extends State<FinanceHubView> {
         const SizedBox(height: AppSpacing.md),
         _trialBalanceLine(context, '', 'Hesap', ['Borç', 'Alacak', 'Bakiye']),
         for (final r in tb.rows)
-          testId('trial_balance_${r.code}', _trialBalanceLine(context, r.code, r.name, [
-            formatTry(r.debit),
-            formatTry(r.credit),
-            formatTry(r.balance),
-          ])),
+          testId('trial_balance_${r.code}', InkWell(
+            key: Key('trial_balance_${r.code}'),
+            onTap: () => openAccountJournal(context, repository: _repo, code: r.code, name: r.name),
+            child: _trialBalanceLine(context, r.code, r.name, [
+              formatTry(r.debit),
+              formatTry(r.credit),
+              formatTry(r.balance),
+            ]),
+          )),
       ],
     );
   }
