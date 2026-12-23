@@ -37,7 +37,8 @@ void showEditSiteDialog(
   ) async {
     final siteName = nameCtrl.text.trim();
     final adminName = adminNameCtrl.text.trim();
-    if (siteName.isEmpty || adminName.isEmpty) {
+    // A site without a manager stays editable with the manager fields left blank.
+    if (siteName.isEmpty || (adminName.isEmpty && site.adminName.isNotEmpty)) {
       SpToast.error(
         context,
         'Lütfen Site Adı ve Yönetici Ad Soyad alanlarını doldurunuz.',
@@ -326,6 +327,8 @@ void showEditSiteDialog(
                 ),
                 decoration: InputDecoration(
                   labelText: 'Yönetici Ad Soyad',
+                  hintText: 'Ad soyad girin',
+                  floatingLabelBehavior: FloatingLabelBehavior.always,
                   labelStyle: TextStyle(
                     color: AppColors.textSecondary(context),
                   ),
@@ -351,6 +354,8 @@ void showEditSiteDialog(
                 ),
                 decoration: InputDecoration(
                   labelText: 'Yönetici E-posta',
+                  hintText: 'ornek@alanadi.com',
+                  floatingLabelBehavior: FloatingLabelBehavior.always,
                   labelStyle: TextStyle(
                     color: AppColors.textSecondary(context),
                   ),
@@ -377,6 +382,8 @@ void showEditSiteDialog(
                 ),
                 decoration: InputDecoration(
                   labelText: 'Yönetici Telefon',
+                  hintText: '05XX XXX XX XX',
+                  floatingLabelBehavior: FloatingLabelBehavior.always,
                   labelStyle: TextStyle(
                     color: AppColors.textSecondary(context),
                   ),

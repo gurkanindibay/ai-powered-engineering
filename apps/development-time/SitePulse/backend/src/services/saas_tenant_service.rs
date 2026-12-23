@@ -306,13 +306,13 @@ impl SaasTenantService {
                     monthly_dues_volume,
                     primary_manager_name: primary_manager
                         .map(|m| m.full_name.clone())
-                        .unwrap_or_else(|| "Unassigned".to_string()),
+                        .unwrap_or_default(),
                     primary_manager_email: primary_manager
                         .map(|m| m.email.clone())
-                        .unwrap_or_else(|| "-".to_string()),
+                        .unwrap_or_default(),
                     primary_manager_phone: primary_manager
                         .map(|m| m.phone.clone())
-                        .unwrap_or_else(|| "-".to_string()),
+                        .unwrap_or_default(),
                     blocks,
                 }
             })
@@ -663,15 +663,9 @@ impl SaasTenantService {
                 && is_login_account(u)
         });
 
-        let primary_name = admin_info
-            .map(|u| u.full_name.clone())
-            .unwrap_or_else(|| "Unassigned".to_string());
-        let primary_email = admin_info
-            .map(|u| u.email.clone())
-            .unwrap_or_else(|| "-".to_string());
-        let primary_phone = admin_info
-            .map(|u| u.phone.clone())
-            .unwrap_or_else(|| "-".to_string());
+        let primary_name = admin_info.map(|u| u.full_name.clone()).unwrap_or_default();
+        let primary_email = admin_info.map(|u| u.email.clone()).unwrap_or_default();
+        let primary_phone = admin_info.map(|u| u.phone.clone()).unwrap_or_default();
 
         let total_units = inner
             .units

@@ -338,7 +338,7 @@ pub async fn fetch_all_saas_site_summaries(pool: &Pool) -> DbResult<Vec<SaasSite
         // manager, rather than falling back to the stored role.
         let manager_row = client
             .query_opt(
-                "SELECT COALESCE(p.full_name, 'Site Manager'), u.email, COALESCE(p.phone, '-')
+                "SELECT COALESCE(p.full_name, 'Site Manager'), u.email, COALESCE(p.phone, '')
                  FROM users u
                  LEFT JOIN persons p ON u.person_id = p.id
                  WHERE u.is_active AND CASE
@@ -361,11 +361,9 @@ pub async fn fetch_all_saas_site_summaries(pool: &Pool) -> DbResult<Vec<SaasSite
             Some(m_row) => (
                 m_row.get::<_, String>(0),
                 m_row.get::<_, String>(1),
-                m_row
-                    .get::<_, Option<String>>(2)
-                    .unwrap_or_else(|| "-".to_string()),
+                m_row.get::<_, Option<String>>(2).unwrap_or_default(),
             ),
-            None => ("Unassigned".to_string(), "-".to_string(), "-".to_string()),
+            None => Default::default(),
         };
 
         let unit_count_row = logged(
