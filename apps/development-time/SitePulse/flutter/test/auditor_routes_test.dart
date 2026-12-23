@@ -71,6 +71,43 @@ void main() {
     expect(delegate.currentConfiguration.path, '/auditor/home');
   });
 
+  testWidgets('a redirect from another role URL closes pushed pages', (
+    tester,
+  ) async {
+    final controller = DashboardController(
+      startAuthenticated: false,
+      isTestMode: true,
+    );
+    addTearDown(controller.dispose);
+    final delegate = AppRouterDelegate(controller);
+    addTearDown(delegate.dispose);
+    await tester.pumpWidget(
+      MaterialApp.router(
+        routerDelegate: delegate,
+        routeInformationParser: const AppRouteParser(),
+      ),
+    );
+    await controller.loginWithPassword(
+      'admin@sitepulse.test',
+      'password',
+      targetRole: UserRole.saasAdmin,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    delegate.navigatorKey.currentState!.push(
+      MaterialPageRoute<void>(builder: (_) => const Text('Olay ayrıntıları')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Olay ayrıntıları'), findsOneWidget);
+
+    await delegate.setNewRoutePath(Uri(path: '/manager/home'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Olay ayrıntıları'), findsNothing);
+    expect(delegate.currentConfiguration.path, '/admin/home');
+  });
+
   testWidgets('a sub-view page follows the URL value', (tester) async {
     final view = ValueNotifier<String?>('vendors');
     addTearDown(view.dispose);

@@ -38,6 +38,7 @@ void main() {
             child: SaasAdminView(
               controller: controller,
               onAddSiteTap: () {},
+              onResetPasswordTap: (_) => fail('no manager to reset'),
               onEditSiteTap: (s) => showEditSiteDialog(
                 tester.element(find.byType(SaasAdminView)),
                 controller,
@@ -49,6 +50,8 @@ void main() {
       ),
     );
     expect(find.text('Atanmamış'), findsOneWidget);
+    expect(find.byTooltip('Bu siteye atanmış yönetici yok.'), findsOneWidget);
+    await tester.tap(find.text('Şifre Yenile'));
 
     await tester.tap(find.byKey(Key('btn_edit_site_${site.id}')));
     await tester.pumpAndSettle();

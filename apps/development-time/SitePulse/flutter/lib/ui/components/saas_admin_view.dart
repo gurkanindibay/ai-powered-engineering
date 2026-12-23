@@ -477,10 +477,22 @@ class SaasAdminView extends StatelessWidget {
                       const SizedBox(width: 8),
                     ],
                     if (onResetPasswordTap != null)
-                      testId('btn_reset_admin_password_${site.id}', InkWell(
-                        onTap: () => onResetPasswordTap!(site),
+                      testId('btn_reset_admin_password_${site.id}', Tooltip(
+                        message: site.adminName.isEmpty
+                            ? 'Bu siteye atanmış yönetici yok.'
+                            : '',
+                        // Swallow taps so a disabled button never opens the card.
+                        child: GestureDetector(
+                          excludeFromSemantics: true,
+                          onTap: () {},
+                          child: InkWell(
+                        onTap: site.adminName.isEmpty
+                            ? null
+                            : () => onResetPasswordTap!(site),
                         borderRadius: BorderRadius.circular(8),
-                        child: Container(
+                        child: Opacity(
+                          opacity: site.adminName.isEmpty ? 0.45 : 1,
+                          child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                           decoration: BoxDecoration(
                             color: AppColors.accentCyan.withValues(alpha: 0.12),
@@ -508,7 +520,7 @@ class SaasAdminView extends StatelessWidget {
                           ),
                           ),
                         ),
-                      )),
+                      ))))),
                     if (onDeleteSiteTap != null) ...[
                       const SizedBox(width: 8),
                       if (!site.hasActions)

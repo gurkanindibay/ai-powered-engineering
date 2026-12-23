@@ -296,7 +296,12 @@ class AppRouterDelegate extends RouterDelegate<Uri>
       notifyListeners();
       return;
     }
-    _tab = AppRoutes.resolve(controller, effective) ?? 0;
+    final tab = AppRoutes.resolve(controller, effective);
+    // A URL of another role redirects home: close pages pushed on top of it.
+    if (tab == null) {
+      navigatorKey.currentState?.popUntil((route) => route.settings is Page);
+    }
+    _tab = tab ?? 0;
     _showAuditorView(effective);
     _noticeRestricted(effective);
     _sessionIdentity = (controller.userRole, controller.siteAdminPath);
