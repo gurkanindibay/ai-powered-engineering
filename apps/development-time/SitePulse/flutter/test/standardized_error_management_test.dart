@@ -245,6 +245,18 @@ void main() {
       },
     );
 
+    test('invalid registration unit explains how to resolve the address', () {
+      final message = AppStrings.registrationApprovalErrorMessage(
+        const ApiException(
+          message: 'Conflict',
+          statusCode: 409,
+          code: 'REGISTRATION_INVALID_UNIT',
+        ),
+      );
+      expect(message, contains('Daire kayıtlarını düzeltin'));
+      expect(message, contains('başvuruyu reddedin'));
+    });
+
     // covers: SC-06-01-02
     test('known English authorization reasons are localized', () {
       const cases = <String, String>{

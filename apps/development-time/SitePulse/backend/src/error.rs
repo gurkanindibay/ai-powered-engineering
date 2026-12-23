@@ -259,6 +259,11 @@ impl From<crate::authorization::SecurityError> for AppError {
                 err.to_string(),
                 serde_json::Value::Null,
             ),
+            SecurityError::RegistrationInvalidUnit => AppError::coded_conflict(
+                "REGISTRATION_INVALID_UNIT",
+                err.to_string(),
+                serde_json::Value::Null,
+            ),
             SecurityError::RateLimited => AppError::RateLimited,
         }
     }

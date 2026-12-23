@@ -266,6 +266,10 @@ class AppStrings {
 
   static String registrationApprovalErrorMessage(Object error) {
     if (error is ApiException) {
+      if (error.code == 'REGISTRATION_INVALID_UNIT') {
+        return 'Başvurudaki adres tek bir mevcut daireyle eşleşmiyor. '
+            'Daire kayıtlarını düzeltin veya başvuruyu reddedin.';
+      }
       if (error.code == 'REGISTRATION_OWNER_REQUIRED') {
         return 'Bu dairede kayıtlı malik bulunmuyor. Başvurudaki blok ve daire '
             'numarasını kontrol edin. Bilgiler doğruysa önce maliki kaydedin.';

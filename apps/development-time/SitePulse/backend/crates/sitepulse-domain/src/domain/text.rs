@@ -24,7 +24,8 @@ pub fn fold_turkish(text: &str) -> String {
         .collect()
 }
 
-/// Matches block codes with or without a leading or trailing "Blok" label.
+/// Matches explicit block labels without treating an empty label as block A.
+/// Unlike inventory `block_code`, registration must not infer an address.
 pub fn registration_block_code(label: &str) -> String {
     let folded = fold_turkish(label);
     let label = folded.trim();
