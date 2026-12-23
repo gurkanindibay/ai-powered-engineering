@@ -104,6 +104,8 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
+    // Nothing from an earlier attempt may follow the user past sign-in.
+    ScaffoldMessenger.of(context).clearSnackBars();
     setState(() {
       _isSubmitting = true;
       _localError = null;
@@ -124,12 +126,10 @@ class _LoginScreenState extends State<LoginScreen> {
           widget.controller.authMessage ??
           'Giriş başarısız: E-posta veya şifre hatalı.';
       setState(() => _localError = errorMsg);
-      SpToast.error(context, errorMsg);
     } catch (e) {
       if (mounted) {
         final errorMsg = 'Giriş işlemi sırasında hata oluştu: $e';
         setState(() => _localError = errorMsg);
-        SpToast.error(context, errorMsg);
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
