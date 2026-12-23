@@ -17,13 +17,17 @@ import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse_data/data/repositories/api_payments_phase3_repository.dart';
 import 'package:sitepulse_data/data/services/payments_phase3_api.dart';
 import 'package:sitepulse/ui/features/payments/widgets/collections_workspace_panel.dart';
+import 'package:sitepulse/ui/components/dues_management_view.dart';
 import 'package:sitepulse/ui/components/sp_dialog_pages.dart';
+import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse/ui/payments/finance_hub_page.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
 import 'package:sitepulse/ui/payments/resident_statement_page.dart';
 import 'package:sitepulse/ui/payments/resident_self_service.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'test_fixtures.dart';
 
 class _TrackingPaymentsRepository extends ApiPaymentsPhase3Repository {
   bool sawStepUpFailure = false;
@@ -40,6 +44,44 @@ class _TrackingPaymentsRepository extends ApiPaymentsPhase3Repository {
 }
 
 Decimal d(String s) => Decimal.parse(s);
+
+class _OneDebtorAgingController extends DashboardController {
+  _OneDebtorAgingController() : super(startAuthenticated: true) {
+    loadTestFixtures();
+    switchSessionRole(UserRole.siteManager);
+  }
+
+  @override
+  bool get isDebtAgingLoading => false;
+
+  @override
+  String? get debtAgingError => null;
+
+  @override
+  DebtAgingReportDto? get debtAgingReport => DebtAgingReportDto(
+    asOfDate: DateTime(2026, 12, 6),
+    totalCurrent: Decimal.zero,
+    total1to30Days: d('100.00'),
+    total31to60Days: Decimal.zero,
+    total60PlusDays: Decimal.zero,
+    totalPenalty: Decimal.zero,
+    grandTotal: d('100.00'),
+    brackets: [
+      DebtAgingBracketDto(
+        unitId: '15',
+        unitLabel: 'A Blok D:15',
+        residentName: 'Zeynep Kaya',
+        debtorType: 'TENANT',
+        currentDue: Decimal.zero,
+        overdue1to30Days: d('100.00'),
+        overdue31to60Days: Decimal.zero,
+        overdue60PlusDays: Decimal.zero,
+        accruedDelayPenalty: Decimal.zero,
+        totalOutstanding: d('100.00'),
+      ),
+    ],
+  );
+}
 
 http.Response _json(Object body, [int status = 200]) =>
     http.Response.bytes(utf8.encode(json.encode(body)), status, headers: {'content-type': 'application/json'});
@@ -342,6 +384,56 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('aidat dönemleri tablosundan birlikte isteyin'), findsOneWidget);
+  });
+
+  testWidgets('a reminder from the aging list updates the debtor card, a repeat says nothing went out', (tester) async {
+    // covers: SC-11-15-11, SC-11-15-12
+    await tester.binding.setSurfaceSize(const Size(1280, 2400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    var reminders = 0;
+    ApiClient.transport = MockClient((request) async {
+      if (request.url.path == '/api/v1/collections/reminders') {
+        reminders++;
+        return _json({'status': 'SENT', 'already_sent': reminders > 1});
+      }
+      if (request.url.path != '/api/v1/collections/workspace') return _json([]);
+      return _json({
+        'as_of_date': '2026-12-06',
+        'total_outstanding': '100.00',
+        'rows': [
+          {
+            'unit_id': '15', 'debtor_type': 'TENANT', 'unit_label': 'A Blok D:15',
+            'block_id': 'A', 'block_label': 'A Blok', 'resident_name': 'Zeynep Kaya',
+            'periods': [{'period': 'Kasım 2026', 'outstanding': '100.00'}],
+            'bucket': '1_30', 'oldest_days_overdue': 12,
+            'principal_outstanding': '100.00', 'accrued_penalty': '0.00', 'total_outstanding': '100.00',
+            'overdue_outstanding': '100.00', 'plan_outstanding': '100.00',
+            'last_reminder_on': reminders > 0 ? '2026-12-06' : null,
+            'promise': null, 'plan_id': null, 'case_id': null, 'case_status': null,
+          },
+        ],
+      });
+    });
+    await tester.pumpWidget(_app(DuesManagementView(controller: _OneDebtorAgingController())));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('segment_tab_2')));
+    await tester.tap(find.byKey(const Key('segment_tab_2')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Son hatırlatma: yok'), findsOneWidget);
+
+    Future<void> remind() async {
+      await tester.ensureVisible(find.byKey(const Key('btn_remind_15')));
+      await tester.tap(find.byKey(const Key('btn_remind_15')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('btn_confirm_remind')));
+      await tester.pumpAndSettle();
+    }
+
+    await remind();
+    expect(find.textContaining('Son hatırlatma: 2026-12-06'), findsOneWidget);
+
+    await remind();
+    expect(find.textContaining('Bugün zaten hatırlatma gönderildi'), findsOneWidget);
   });
 
   testWidgets('the collections workspace lists debtors and offers the four actions', (tester) async {

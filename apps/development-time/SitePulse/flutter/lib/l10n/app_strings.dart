@@ -27,6 +27,8 @@ class AppStrings {
       'Bu e-posta adresi ile zaten kayıtlı bir hesap bulunuyor. Giriş ekranından oturum açabilirsiniz.';
   static const registrationFailure =
       'Kayıt gönderilemedi. Bilgilerinizi kontrol edip tekrar deneyin.';
+  static const reminderAlreadySentToday =
+      'Bugün zaten hatırlatma gönderildi; yeni mesaj gönderilmedi.';
   static const registrationOwner = 'Kat Maliki (Ev Sahibi)';
   static const registrationResident = 'Ev Sakini / Kiracı';
   static const registrationPasswordSharingNotice =

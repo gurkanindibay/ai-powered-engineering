@@ -54,6 +54,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
 
   /// Period the collections workspace opens filtered to (set by the period table link).
   String? _workspacePeriod;
+  int _reminderRevision = 0;
   final TextEditingController _searchController = TextEditingController();
 
   @override
@@ -695,13 +696,18 @@ class _DuesManagementViewState extends State<DuesManagementView> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              DebtAgingWidget(controller: widget.controller, isEmbedded: true),
+              DebtAgingWidget(
+                controller: widget.controller,
+                isEmbedded: true,
+                onRemindersSent: () => setState(() => _reminderRevision++),
+              ),
               const SizedBox(height: 16),
               CollectionsWorkspacePanel(
                 // Rebuilds the panel when a period link changes its filter; not an automation target.
                 // testid-lint: ignore
                 key: ValueKey('collections_workspace_$_workspacePeriod'),
                 initialPeriod: _workspacePeriod,
+                revision: _reminderRevision,
                 onLegalCaseSelected: () => AppFullscreenPage.push<Object?>(
                   context: context,
                   builder: (ctx) => FinanceHubPage(
