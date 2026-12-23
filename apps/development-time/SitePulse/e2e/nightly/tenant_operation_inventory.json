@@ -2287,6 +2287,14 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/public/invitations/check",
+      "applicability": "outside_scope",
+      "reason": "Public invitation check; the site is resolved from the invitation token, not site membership.",
+      "evidence": "backend/src/app.rs: handlers::check_invitation (Public)",
+      "runtime_tests": []
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/registration/submit/{slug}",
       "applicability": "outside_scope",
       "reason": "Public site registration uses the invitation flow rather than site membership.",

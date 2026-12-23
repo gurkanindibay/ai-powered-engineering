@@ -195,7 +195,7 @@ impl RegistrationApprovalService {
         if request.token.trim().is_empty() {
             return Err(invalid());
         }
-        let (site_id, unit_id) = if request.unit_id.is_some() {
+        let (site_id, unit_id) = if request.unit_invite {
             let digest = crate::auth::token_digest(request.token.trim());
             let unit_id = match self.state.db_pool() {
                 Some(pool) => crate::db::auth_repository::find_live_unit_invite(pool, &digest)

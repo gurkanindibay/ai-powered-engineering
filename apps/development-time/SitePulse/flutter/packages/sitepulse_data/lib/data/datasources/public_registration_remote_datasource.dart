@@ -25,7 +25,7 @@ class PublicRegistrationRemoteDatasource {
           body: jsonEncode({
             'token': target.token,
             'site_slug': target.siteSlug,
-            if (target.isUnitInvite) 'unit_id': target.unitId,
+            'unit_invite': target.isUnitInvite,
           }),
         )
         .timeout(_timeout);

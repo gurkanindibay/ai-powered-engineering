@@ -481,32 +481,29 @@ async fn when_checking_an_invitation_then_names_it_without_consuming_it() {
         .generate_unit_invite_link("d-14", None)
         .await
         .expect("invitation persisted");
-    let check = |token: &str, unit_id: Option<&str>| InvitationCheckRequest {
+    let check = |token: &str, unit_invite: bool| InvitationCheckRequest {
         token: token.to_string(),
         site_slug: "begonya-sitesi".to_string(),
-        unit_id: unit_id.map(str::to_string),
+        unit_invite,
     };
 
     for _ in 0..2 {
         let found = service
-            .check_invitation(check(&site.token, None))
+            .check_invitation(check(&site.token, false))
             .await
             .expect("live site invitation");
         assert_eq!(found.site_name, site.site_name);
         assert_eq!(found.unit_label, None);
 
         let found = service
-            .check_invitation(check(&unit.token, Some("d-14")))
+            .check_invitation(check(&unit.token, true))
             .await
             .expect("live unit invitation");
         assert_eq!(found.site_name, unit.site_name);
         assert_eq!(found.unit_label.as_deref(), Some("A Blok D:14"));
     }
 
-    for request in [
-        check("SP-INV-WRONG", None),
-        check(&site.token, Some("d-14")),
-    ] {
+    for request in [check("SP-INV-WRONG", false), check(&site.token, true)] {
         let error = service
             .check_invitation(request)
             .await

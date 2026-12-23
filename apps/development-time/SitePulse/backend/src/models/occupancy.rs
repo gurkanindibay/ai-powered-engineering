@@ -271,13 +271,13 @@ pub struct SiteInvitationLinkResponse {
 }
 
 /// What an applicant sends to learn whether an invitation link still works.
-/// `unit_id` marks a unit-scoped (household) invitation.
+/// `unit_invite` marks a household invitation; the flat comes from the token.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InvitationCheckRequest {
     pub token: String,
     pub site_slug: String,
     #[serde(default)]
-    pub unit_id: Option<String>,
+    pub unit_invite: bool,
 }
 
 /// The human names behind a live invitation link.
