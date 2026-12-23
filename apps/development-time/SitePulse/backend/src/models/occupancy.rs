@@ -275,6 +275,7 @@ pub struct SiteInvitationLinkResponse {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InvitationCheckRequest {
     pub token: String,
+    /// Used for site-wide invitations only; ignored when `unit_invite` is true.
     pub site_slug: String,
     #[serde(default)]
     pub unit_invite: bool,

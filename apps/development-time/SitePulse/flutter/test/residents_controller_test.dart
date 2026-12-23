@@ -552,16 +552,18 @@ void main() {
       )..pendingRegistrations = [registration];
       addTearDown(controller.dispose);
 
-      await controller.rejectRegistration(registration.id);
+      final refused = await controller.rejectRegistration(registration.id);
 
+      expect(refused.rejected, isFalse);
       expect(repository.rejectedRequestId, registration.id);
       expect(controller.pendingRegistrations.single.id, registration.id);
 
       repository.rejectResult = true;
-      await controller.rejectRegistration(
+      final accepted = await controller.rejectRegistration(
         registration.id,
         reason: 'Not a resident',
       );
+      expect(accepted.rejected, isTrue);
       expect(repository.rejectedReason, 'Not a resident');
       expect(controller.pendingRegistrations, isEmpty);
     },
@@ -601,13 +603,13 @@ void main() {
     )..pendingRegistrations = [registration];
     addTearDown(controller.dispose);
 
-    final message = await controller.rejectRegistration(
+    final result = await controller.rejectRegistration(
       registration.id,
       reason: 'x',
     );
 
-    expect(message, isNotNull);
-    expect(message, isNotEmpty);
+    expect(result.rejected, isFalse);
+    expect(result.error, isNotEmpty);
     expect(controller.pendingRegistrations.single.id, registration.id);
   });
 

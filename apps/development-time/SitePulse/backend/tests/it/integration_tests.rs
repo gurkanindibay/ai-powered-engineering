@@ -520,6 +520,15 @@ async fn when_checking_an_invitation_then_names_it_without_consuming_it() {
             "{error}"
         );
     }
+
+    // A unit link of a site that is no longer active stops working.
+    for site in state.inner.write().await.sites.iter_mut() {
+        site.status = SiteStatus::Suspended;
+    }
+    service
+        .check_invitation(check(&unit.token, true))
+        .await
+        .expect_err("suspended site");
 }
 
 #[tokio::test]
@@ -627,6 +636,17 @@ async fn when_submitting_self_registration_with_invalid_or_expired_token_then_re
         .await
         .expect("handler response");
     assert_eq!(expired_resp.status(), StatusCode::BAD_REQUEST);
+
+    // None of the rejected submissions left an application behind.
+    assert!(!state
+        .inner
+        .read()
+        .await
+        .pending_registrations
+        .iter()
+        .any(
+            |r| ["k1@example.com", "k2@example.com", "k3@example.com"].contains(&r.email.as_str())
+        ));
     let body_bytes = axum::body::to_bytes(expired_resp.into_body(), usize::MAX)
         .await
         .expect("body read");

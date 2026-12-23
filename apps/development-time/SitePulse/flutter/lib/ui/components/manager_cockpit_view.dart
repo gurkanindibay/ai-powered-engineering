@@ -712,15 +712,14 @@ class ManagerCockpitView extends StatelessWidget {
                     ),
                   );
                   if (reason == null) return;
-                  final error = await controller.rejectRegistration(
+                  final result = await controller.rejectRegistration(
                     req.id,
                     reason: reason.isEmpty ? null : reason,
                   );
+                  final error = result.error;
                   if (error != null) {
                     SpToast.showOn(messenger, error, ToastKind.error);
-                  } else if (!controller.pendingRegistrations.any(
-                    (pending) => pending.id == req.id,
-                  )) {
+                  } else if (result.rejected) {
                     SpToast.showOn(
                       messenger,
                       AppStrings.registrationRejected,

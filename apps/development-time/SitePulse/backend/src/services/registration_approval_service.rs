@@ -205,15 +205,31 @@ impl RegistrationApprovalService {
                     .await
                     .map_err(|e| RegistrationError::Unavailable(e.to_string()))?
                     .map(|id| id.to_string()),
-                None => self
-                    .state
-                    .inner
-                    .read()
-                    .await
-                    .unit_invite_tokens
-                    .get(&digest)
-                    .filter(|invite| invite.expires_at > chrono::Utc::now())
-                    .map(|invite| invite.unit_id.clone()),
+                // The same conditions as `find_live_unit_invite`; a deleted
+                // unit is simply absent from the in-memory list.
+                None => {
+                    let inner = self.state.inner.read().await;
+                    inner
+                        .unit_invite_tokens
+                        .get(&digest)
+                        .filter(|invite| invite.expires_at > chrono::Utc::now())
+                        .filter(|invite| {
+                            inner
+                                .units
+                                .iter()
+                                .find(|unit| crate::auth::same_id(&unit.id, &invite.unit_id))
+                                .and_then(|unit| {
+                                    inner
+                                        .sites
+                                        .iter()
+                                        .find(|site| crate::auth::same_id(&site.id, &unit.site_id))
+                                })
+                                .is_some_and(|site| {
+                                    site.status == crate::models::SiteStatus::Active
+                                })
+                        })
+                        .map(|invite| invite.unit_id.clone())
+                }
             }
             .ok_or_else(invalid)?;
             let site_id = self
