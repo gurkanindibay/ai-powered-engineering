@@ -33,18 +33,18 @@ const _allBlockFilter = '__all_blocks__';
 String _debtorLabel(String debtorType) =>
     debtorType == 'TENANT' ? 'Kiracı' : 'Kat Maliki';
 
-/// Collections workspace (STORY-11-15): every unit that owes money, by debt age.
-///
-/// A period answers "what did we bill?"; this list answers "who still owes what,
-/// today?" and does not depend on a period being open or closed. Each debtor row
-/// offers the four collector actions: reminder, promise to pay, installment plan
-/// and legal handover.
 /// A server day (`yyyy-MM-dd`) in the Turkish day-month-year form.
 String _dayText(String day) {
   final parsed = DateTime.tryParse(day);
   return parsed == null ? day : DateFormat('dd.MM.yyyy').format(parsed);
 }
 
+/// Collections workspace (STORY-11-15): every unit that owes money, by debt age.
+///
+/// A period answers "what did we bill?"; this list answers "who still owes what,
+/// today?" and does not depend on a period being open or closed. Each debtor row
+/// offers the four collector actions: reminder, promise to pay, installment plan
+/// and legal handover.
 class CollectionsWorkspacePanel extends StatefulWidget {
   /// Period name to filter by when the panel opens (linked from the period table).
   final String? initialPeriod;
