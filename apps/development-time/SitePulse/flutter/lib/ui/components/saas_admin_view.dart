@@ -4,7 +4,10 @@ import '../features/finance_operations/company_workflow.dart';
 import '../features/finance_operations/finance_workflow.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
 import '../../testing/test_id.dart';
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import '../navigation/sub_view.dart';
 import '../../l10n/app_strings.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
@@ -19,13 +22,17 @@ import 'saas_site_directory.dart';
 
 class SaasAdminView extends StatelessWidget {
   final DashboardController controller;
-  final VoidCallback onAddSiteTap;
-  final void Function(TenantSiteItem site)? onEditSiteTap;
+  final FutureOr<void> Function() onAddSiteTap;
+  final FutureOr<void> Function(TenantSiteItem site)? onEditSiteTap;
   final void Function(TenantSiteItem site)? onDeleteSiteTap;
   final void Function(TenantSiteItem site)? onResetPasswordTap;
 
+  /// The Sites tab: only the site directory, without the platform overview.
+  final bool directoryOnly;
+
   const SaasAdminView({
     super.key,
+    this.directoryOnly = false,
     required this.controller,
     required this.onAddSiteTap,
     this.onEditSiteTap,
@@ -55,8 +62,12 @@ class SaasAdminView extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SpPageHeader(title: 'Platform Yönetimi', icon: Icons.domain_outlined),
+        SpPageHeader(
+          title: directoryOnly ? 'Siteler' : 'Platform Yönetimi',
+          icon: Icons.domain_outlined,
+        ),
         const SizedBox(height: AppSpacing.md),
+        if (!directoryOnly) ...[
         financeActions([
           financeAction('finance_ops_companies', 'Yönetim şirketleri', () =>
             showCompanies(context, RepositoryRegistry.financeOperations(), {
@@ -180,6 +191,7 @@ class SaasAdminView extends StatelessWidget {
         ),
 
         const SizedBox(height: 24),
+        ],
 
         // 2. Siteler Listesi Header & "+ Yeni Site" Action
         Row(
@@ -200,8 +212,11 @@ class SaasAdminView extends StatelessWidget {
                   onPressed: () => controller.fetchSaasSites(),
                 ),
                 const SizedBox(width: 6),
-                testId('btn_open_add_site', ElevatedButton.icon(
-                  onPressed: onAddSiteTap,
+                SubViewPage(
+                  path: 'sites/new',
+                  open: () async => await onAddSiteTap(),
+                  builder: (context, open) => testId('btn_open_add_site', ElevatedButton.icon(
+                  onPressed: open,
                   icon: const Icon(Icons.add_business, size: 16),
                   label: const Text('Yeni Site Kaydet', style: TextStyle(fontSize: 12)),
                   style: ElevatedButton.styleFrom(
@@ -211,6 +226,7 @@ class SaasAdminView extends StatelessWidget {
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
                 )),
+                ),
               ])),
           ],
         ),
@@ -426,9 +442,12 @@ class SaasAdminView extends StatelessWidget {
                       child: const Text('Detay'),
                     )),
                     if (onEditSiteTap != null) ...[
-                      testId('btn_edit_site_${site.id}', InkWell(
+                      SubViewPage(
+                        path: 'sites/${site.id}/edit',
+                        open: () async => await onEditSiteTap!(site),
+                        builder: (context, open) => testId('btn_edit_site_${site.id}', InkWell(
                         key: Key('btn_edit_site_${site.id}'),
-                        onTap: () => onEditSiteTap!(site),
+                        onTap: open,
                         borderRadius: BorderRadius.circular(8),
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -454,6 +473,7 @@ class SaasAdminView extends StatelessWidget {
                           ),
                         ),
                       )),
+                      ),
                       const SizedBox(width: 8),
                     ],
                     if (onResetPasswordTap != null)

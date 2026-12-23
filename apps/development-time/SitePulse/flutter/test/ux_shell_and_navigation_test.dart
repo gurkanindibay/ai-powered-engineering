@@ -65,6 +65,10 @@ void main() {
       expect(AppRoutes.pathFor(manager, 1).path, '/manager/my-flat/unit');
 
       final admin = _controller(role: UserRole.saasAdmin);
+      expect(AppRoutes.adminView(Uri.parse('/admin/sites/new')), 'sites/new');
+      expect(AppRoutes.adminView(Uri.parse('/admin/sites/14/edit')), 'sites/14/edit');
+      expect(AppRoutes.adminView(Uri.parse('/admin/sites')), isNull);
+      expect(AppRoutes.resolve(admin, Uri.parse('/admin/sites/14/edit')), 1);
       expect(AppRoutes.pathFor(admin, 1).path, '/admin/sites');
 
       final signedOut = _controller(signedIn: false);

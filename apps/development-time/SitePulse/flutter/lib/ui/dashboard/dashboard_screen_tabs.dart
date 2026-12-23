@@ -231,6 +231,7 @@ extension _DashboardTabs on _DashboardScreenState {
     } else {
       return SaasAdminView(
         controller: widget.controller,
+        directoryOnly: true,
         onAddSiteTap: () => showAddSiteDialog(context, widget.controller),
         onEditSiteTap: (site) =>
             showEditSiteDialog(context, widget.controller, site),

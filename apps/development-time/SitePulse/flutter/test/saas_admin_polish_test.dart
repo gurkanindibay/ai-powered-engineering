@@ -151,7 +151,7 @@ void main() {
     expect(copied, 'SP-123-PASS');
   });
 
-  // SC-03-06-03
+  // covers: SC-03-06-03
   testWidgets('deleting a site requires typing its name', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(800, 1200);
@@ -189,13 +189,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Onaylamak için site adını yazın.'), findsOneWidget);
 
-    await tester.enterText(find.byKey(const Key('delete_site_name_field')), 'Boş');
+    await tester.enterText(find.byKey(const Key('delete_site_confirm_field')), 'Boş');
     await tester.tap(confirm);
     await tester.pumpAndSettle();
     expect(find.text('Yazdığınız ad site adıyla eşleşmiyor.'), findsOneWidget);
     expect(controller.saasSites, hasLength(1));
 
-    await tester.enterText(find.byKey(const Key('delete_site_name_field')), 'Boş Site');
+    await tester.enterText(find.byKey(const Key('delete_site_confirm_field')), 'Boş Site');
     await tester.tap(confirm);
     await tester.pumpAndSettle();
     expect(controller.saasSites, isEmpty);
@@ -239,7 +239,7 @@ void main() {
     expect(controller.provisionedCredentials, isNotNull);
   });
 
-  // SC-03-02-05
+  // covers: SC-03-02-05
   testWidgets('dashboard filters sites, flags problems and opens the detail view', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(1000, 2400);
@@ -281,6 +281,21 @@ void main() {
     await tester.tap(find.text('İris'));
     await tester.pumpAndSettle();
     expect(find.text('Site sağlık özeti'), findsOneWidget);
+  });
+
+  // covers: SC-03-02-06
+  testWidgets('the Sites tab shows the directory without platform totals', (tester) async {
+    final controller = DashboardController(isTestMode: true);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: SaasAdminView(controller: controller, directoryOnly: true, onAddSiteTap: () {}),
+        ),
+      ),
+    ));
+    expect(find.text('Siteler'), findsOneWidget);
+    expect(find.text('Toplam Tahsilat'), findsNothing);
   });
 }
 

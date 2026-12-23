@@ -9,7 +9,7 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/validation/person_validators.dart';
 import '../dashboard_controller.dart';
 
-void showAddSiteDialog(BuildContext context, DashboardController controller) {
+Future<void> showAddSiteDialog(BuildContext context, DashboardController controller) {
   final nameCtrl = TextEditingController();
   final cityCtrl = TextEditingController(text: 'İstanbul');
   final addressCtrl = TextEditingController();
@@ -98,7 +98,7 @@ void showAddSiteDialog(BuildContext context, DashboardController controller) {
     }
   }
 
-  AppFullscreenPage.push<Object?>(
+  return AppFullscreenPage.push<Object?>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialogState) => AppFullscreenPage(

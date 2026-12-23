@@ -49,8 +49,8 @@ class SaasAdmin:
     def delete_site(self, site_id: str) -> None:
         name = self.site_name(site_id)
         by_id(self.page, f"btn_delete_site_{site_id}").click()
-        by_id(self.page, "delete_site_name_field").wait_for(timeout=10_000)
-        fill(self.page, "delete_site_name_field", name)
+        by_id(self.page, "delete_site_confirm_field").wait_for(timeout=10_000)
+        fill(self.page, "delete_site_confirm_field", name)
         by_id(self.page, "btn_confirmation_confirm").click()
 
     def reset_admin_password(self, site_id: str, step_up_password: str) -> "SiteCredentials":

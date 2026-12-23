@@ -47,7 +47,7 @@ class AppRouterDelegate extends RouterDelegate<Uri>
 
   int _tab = 0;
 
-  /// The auditor's sub-view below the home tab, part of the URL.
+  /// The auditor or SaaS admin sub-view below the role path, part of the URL.
   final ValueNotifier<String?> auditorView = ValueNotifier<String?>(null);
   Uri? _pendingDeepLink;
   bool _consumedInitialBrowserRoute = false;
@@ -162,19 +162,26 @@ class AppRouterDelegate extends RouterDelegate<Uri>
 
   Uri get _signedInPath {
     final view = auditorView.value;
-    return view != null &&
-            controller.isAuthenticated &&
-            controller.userRole == UserRole.auditor
-        ? Uri(path: '/auditor/$view')
-        : AppRoutes.pathFor(controller, _tab);
+    if (view != null && controller.isAuthenticated) {
+      if (controller.userRole == UserRole.auditor) {
+        return Uri(path: '/auditor/$view');
+      }
+      if (controller.userRole == UserRole.saasAdmin) {
+        return Uri(path: '/admin/$view');
+      }
+    }
+    return AppRoutes.pathFor(controller, _tab);
   }
 
-  /// Applies the auditor sub-view [link] names, closing a page it left behind.
+  /// Applies the sub-view [link] names, closing a page it left behind.
   void _showAuditorView(Uri? link) {
-    final view =
-        link != null && controller.userRole == UserRole.auditor
-        ? AppRoutes.auditorView(link)
-        : null;
+    final view = link == null
+        ? null
+        : switch (controller.userRole) {
+            UserRole.auditor => AppRoutes.auditorView(link),
+            UserRole.saasAdmin => AppRoutes.adminView(link),
+            _ => null,
+          };
     if (view == auditorView.value) return;
     if (auditorView.value != null) {
       navigatorKey.currentState?.popUntil((route) => route.settings is Page);
@@ -296,7 +303,9 @@ class AppRouterDelegate extends RouterDelegate<Uri>
     notifyListeners();
   }
 
-  Widget _withSubViews(Widget child) => controller.userRole == UserRole.auditor
+  Widget _withSubViews(Widget child) =>
+      controller.userRole == UserRole.auditor ||
+          controller.userRole == UserRole.saasAdmin
       ? SubViewScope(view: auditorView, child: child)
       : child;
 

@@ -14,7 +14,7 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/validation/person_validators.dart';
 import '../dashboard_controller.dart';
 
-void showEditSiteDialog(
+Future<void> showEditSiteDialog(
   BuildContext context,
   DashboardController controller,
   TenantSiteItem site,
@@ -85,7 +85,7 @@ void showEditSiteDialog(
     );
   }
 
-  AppFullscreenPage.push<Object?>(
+  return AppFullscreenPage.push<Object?>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialogState) => AppFullscreenPage(
@@ -578,9 +578,9 @@ class _DeleteSitePageState extends State<_DeleteSitePage> {
           ),
           const SizedBox(height: 16),
           testId(
-            'delete_site_name_field',
+            'delete_site_confirm_field',
             TextField(
-              key: const Key('delete_site_name_field'),
+              key: const Key('delete_site_confirm_field'),
               controller: _name,
               onSubmitted: (_) => _confirm(),
               decoration: InputDecoration(

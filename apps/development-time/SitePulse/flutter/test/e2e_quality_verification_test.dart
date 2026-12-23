@@ -113,7 +113,7 @@ void main() {
       final confirmDeleteBtn = find.text('Evet, Sil');
       expect(confirmDeleteBtn, findsOneWidget);
       await tester.enterText(
-          find.byKey(const Key('delete_site_name_field')), 'Nilüfer Sitesi');
+          find.byKey(const Key('delete_site_confirm_field')), 'Nilüfer Sitesi');
       await tester.ensureVisible(confirmDeleteBtn);
       await tester.pumpAndSettle();
       await tester.tap(confirmDeleteBtn);

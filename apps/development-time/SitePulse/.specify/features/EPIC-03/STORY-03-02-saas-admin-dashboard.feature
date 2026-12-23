@@ -38,3 +38,11 @@ Feature: SaaS super admin management dashboard
     Then only matching sites are listed with warning badges
     When the administrator opens a site card
     Then the site's health summary is shown
+
+  @SC-03-02-06 @layer:flutter @linked @role_saas
+  Scenario: The Sites tab and the site forms have their own views and URLs
+    Given a user with SAAS_ADMIN role
+    When the administrator opens the Sites tab
+    Then only the site directory is shown, without the platform totals
+    When the administrator opens a site's edit form
+    Then the URL names that form
