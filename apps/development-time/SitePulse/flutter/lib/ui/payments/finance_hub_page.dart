@@ -351,6 +351,14 @@ class _FinanceHubViewState extends State<FinanceHubView> {
         const SizedBox(height: AppSpacing.md),
         LedgerWorkflowActions(repository: _repo, canManage: _manage, refreshLedger: _refresh),
         const SizedBox(height: AppSpacing.md),
+        const Text('Bütçe, yedek akçe ve KMK 35 hesap raporu genel kurulda numaralı bir karara bağlanır.'),
+        testId('finance_ledger_assembly_link', TextButton.icon(
+          key: const Key('finance_ledger_assembly_link'),
+          icon: const Icon(Icons.gavel_outlined),
+          label: const Text('Karar defteri'),
+          onPressed: () => _selectSection(FinanceSection.assembly),
+        )),
+        const SizedBox(height: AppSpacing.md),
         _trialBalanceLine(context, '', 'Hesap', ['Borç', 'Alacak', 'Bakiye']),
         for (final r in tb.rows)
           testId('trial_balance_${r.code}', InkWell(
@@ -576,7 +584,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
 
   Widget _decisionRows(List<DecisionItem> rows) {
     if (rows.isEmpty) {
-      return SpGuidanceCard(icon: Icons.gavel_outlined, title: 'Karar defteri boş', message: 'Genel kurul kararları numaralı olarak burada tutulur; bütçeye bağlı karar işletme projesini onaylar.${_manage ? '' : ' $managerAddsRecords'}');
+      return SpGuidanceCard(icon: Icons.gavel_outlined, title: 'Karar defteri boş', message: 'Genel kurul kararları numaralı olarak burada tutulur; bütçeye bağlı karar işletme projesini onaylar; mali yıl sonu tabloları (KMK 35, yedek akçe) da burada karara bağlanır.${_manage ? '' : ' $managerAddsRecords'}');
     }
     return Column(children: [
       for (final d in rows)

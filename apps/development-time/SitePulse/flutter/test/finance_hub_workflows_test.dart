@@ -256,6 +256,7 @@ void main() {
       ]);
       expect(find.text('Banka aktarımı'), findsOneWidget);
       await _tap(tester, find.byTooltip('Geri Dön'));
+      expect(_id('finance_ledger_assembly_link'), findsOneWidget);
       await _tap(tester, _id('finance_budget_report'));
       await _field(tester, 'Mali yıl', '2025');
       await _tap(tester, _id('finance_report_load'));

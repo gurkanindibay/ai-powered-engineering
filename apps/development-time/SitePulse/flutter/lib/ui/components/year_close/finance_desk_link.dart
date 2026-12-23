@@ -12,6 +12,11 @@ class FinanceDeskLink extends StatelessWidget {
       id = 'finance_desk_ledger_link',
       label = 'Ara hesap raporu (KMK 35) ve bütçe';
 
+  const FinanceDeskLink.assembly({super.key, required this.role})
+    : section = FinanceSection.assembly,
+      id = 'finance_desk_assembly_link',
+      label = 'Karar defteri';
+
   final UserRole role;
   final FinanceSection section;
   final String id;

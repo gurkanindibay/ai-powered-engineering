@@ -632,6 +632,12 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
               '${release.released ? 'İbra edildi' : 'İbra edilmedi'}',
             ),
         ],
+        const SizedBox(height: 12),
+        const Text(
+          'Mali yıl sonuçları, KMK 35 hesap raporu ve yedek akçe genel kurulda '
+          'numaralı bir karara bağlanır.',
+        ),
+        FinanceDeskLink.assembly(role: widget.role),
         if (year.isAudited && widget.canRecordAssemblyDecision) ...[
           const SizedBox(height: 24),
           Text(
