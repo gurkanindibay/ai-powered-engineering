@@ -219,6 +219,7 @@ class ReconciliationQueueItem {
       reconciliationStatus == ReconciliationStatus.pending;
   bool get isAlreadyUploaded =>
       reconciliationStatus == ReconciliationStatus.alreadyUploaded;
+  bool get isRejected => reconciliationStatus == ReconciliationStatus.rejected;
 
   factory ReconciliationQueueItem.fromJson(Map<String, dynamic> json) {
     return ReconciliationQueueItem(

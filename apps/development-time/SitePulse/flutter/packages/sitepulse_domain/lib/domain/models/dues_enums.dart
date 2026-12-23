@@ -168,7 +168,8 @@ enum ReconciliationStatus {
   approved('ONAYLANDI', 'Onaylandı'),
   unmatched('ESLESTIRILEMEDI', 'Eşleştirilemedi'),
   expense('GIDER', 'Gider'),
-  alreadyUploaded('ZATEN_YUKLENDI', 'Zaten Yüklendi');
+  alreadyUploaded('ZATEN_YUKLENDI', 'Zaten Yüklendi'),
+  rejected('REDDEDILDI', 'Reddedildi');
 
   final String code;
   final String label;
@@ -186,6 +187,9 @@ enum ReconciliationStatus {
         upper == 'ZATEN_ODENDI' ||
         upper == 'ALREADY_UPLOADED') {
       return ReconciliationStatus.alreadyUploaded;
+    }
+    if (upper == 'REDDEDILDI' || upper == 'REJECTED') {
+      return ReconciliationStatus.rejected;
     }
     return ReconciliationStatus.pending;
   }

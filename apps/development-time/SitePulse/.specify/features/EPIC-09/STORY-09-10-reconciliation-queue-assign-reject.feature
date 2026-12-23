@@ -24,3 +24,10 @@ Feature: Reconciliation queue manual assign and reject
     Given a manager uploads a bank statement with matched and unmatched lines
     When the manager opens the full-screen reconciliation detail view
     Then all matched (ONAY_BEKLIYOR) and unmatched (ESLESTIRILEMEDI) rows remain visible
+
+  @SC-09-10-04 @layer:gui @role_manager @linked
+  Scenario: Manager rejects an unmatched bank transfer with a reason
+    Given a manager uploaded a statement with a transfer that does not belong to the site
+    When the manager rejects that line and gives a reason
+    Then the line is stored as rejected with the reason
+    And it is no longer listed among the unmatched transfers
