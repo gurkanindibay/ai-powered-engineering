@@ -7,6 +7,8 @@ import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'reconciliation_approval_flows.dart';
+import 'reconciliation_reject_flow.dart';
+import '../../../../testing/test_id.dart';
 
 /// One statement line with its match and the actions available for it.
 class ReconciliationQueueItemCard extends StatelessWidget {
@@ -33,6 +35,26 @@ class ReconciliationQueueItemCard extends StatelessWidget {
     final isUnmatched = item.status == 'ESLESTIRILEMEDI';
     final isExpense = item.status == 'GIDER';
     final isAlreadyUploaded = item.isAlreadyUploaded;
+    final isRejected = item.isRejected;
+    final rejectButton = testId(
+      'btn_reject_match_${item.matchId}',
+      TextButton.icon(
+        onPressed: () async {
+          if (await rejectStatementLine(context, item, controller.rejectReconciliationMatch)) {
+            update(() => selectedMatchIds.remove(item.matchId));
+          }
+        },
+        icon: const Icon(Icons.block, size: 15),
+        label: const Text('Reddet'),
+        style: TextButton.styleFrom(
+          foregroundColor: AppColors.dangerText(context),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm,
+          ),
+        ),
+      ),
+    );
 
     return Container(
       margin: const EdgeInsets.only(bottom: AppSpacing.md),
@@ -112,14 +134,18 @@ class ReconciliationQueueItemCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                     SpStatusBadge(
-                      label: isAlreadyUploaded
+                      label: isRejected
+                          ? 'REDDEDİLDİ'
+                          : isAlreadyUploaded
                           ? 'ZATEN YÜKLENDİ'
                           : (isExpense
                                 ? 'GİDEN / MASRAF'
                                 : (isUnmatched
                                       ? 'ESLESTIRILEMEDI'
                                       : item.status)),
-                      tone: isApproved
+                      tone: isRejected
+                          ? SpTone.danger
+                          : isApproved
                           ? SpTone.success
                           : (isAlreadyUploaded
                                 ? SpTone.info
@@ -133,6 +159,7 @@ class ReconciliationQueueItemCard extends StatelessWidget {
                 ),
               ),
               if (!isApproved &&
+                  !isRejected &&
                   !isExpense &&
                   !isUnmatched &&
                   !isAlreadyUploaded)
@@ -287,7 +314,13 @@ class ReconciliationQueueItemCard extends StatelessWidget {
           ),
 
           // Action Buttons: Manual Unit Assignment & Edit
-          if (isUnmatched) ...[
+          if (isRejected) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Ret gerekçesi: ${item.notes ?? '-'}',
+              style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
+            ),
+          ] else if (isUnmatched) ...[
             const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
@@ -312,11 +345,13 @@ class ReconciliationQueueItemCard extends StatelessWidget {
                 ),
               ),
             ),
+            Align(alignment: Alignment.centerRight, child: rejectButton),
           ] else if (!isApproved && !isExpense && !isAlreadyUploaded) ...[
             const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
+            Wrap(
+              alignment: WrapAlignment.end,
               children: [
+                rejectButton,
                 if (item.matchedUnitNumber != null) ...[
                   TextButton.icon(
                     onPressed: () => showSingleItemConfirmationDialog(

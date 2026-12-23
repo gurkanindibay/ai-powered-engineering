@@ -47,6 +47,7 @@ from harness.loop.verification_gates import (  # noqa: E402
     run_gate,
 )
 from db_psql import ensure_runtime_identity  # noqa: E402
+from sandbox_env import force_log_sender  # noqa: E402
 
 # Fast Python-only gates come first so a lint violation fails in seconds, before any compile.
 ORDER = [
@@ -746,6 +747,8 @@ def main(argv=None) -> int:
                 continue
             k, v = line.split("=", 1)
             os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+    # Gates inherit this process's environment; none of them may send real notifications.
+    force_log_sender(os.environ)
 
     if args.from_dev_container:
         try:

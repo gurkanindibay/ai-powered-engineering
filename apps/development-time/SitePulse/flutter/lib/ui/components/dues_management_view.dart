@@ -1,14 +1,9 @@
-import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
-import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
-import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_semantics.dart';
-import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
-import '../../l10n/app_strings.dart';
 import '../../testing/test_id.dart';
 import '../dashboard/dashboard_controller.dart';
 import '../features/capital_projects/views/capital_projects_view.dart';
@@ -19,11 +14,11 @@ import '../payments/finance_hub_page.dart';
 import 'app_fullscreen_page.dart';
 import 'dues/dues_accrual_dialog.dart';
 import 'dues/dues_flats_section.dart';
+import 'dues/dues_month_summary_card.dart';
 import 'dues/dues_period_management_page.dart';
 import 'dues/dues_period_matrix.dart';
 import 'dues/dues_statement_import.dart';
 import 'dues/dues_unmatched_section.dart';
-import 'dues/open_receivable_banner.dart';
 
 class DuesManagementView extends StatefulWidget {
   final DashboardController controller;
@@ -124,6 +119,172 @@ class _DuesManagementViewState extends State<DuesManagementView> {
       final name = f.residentName.toLowerCase();
       return desc.contains(query) || name.contains(query);
     }).toList();
+
+    // On a phone the selected tab's list comes first; the month summaries follow.
+    final compact = MediaQuery.sizeOf(context).width < AppBreakpoints.medium;
+    final monthSelector = Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        // Month Selector Pill
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+          decoration: BoxDecoration(
+            color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.border(context)),
+          ),
+          child: Row(
+            children: [
+              IconButton(
+                tooltip: 'Önceki ay',
+                icon: const Icon(Icons.chevron_left, size: 20),
+                onPressed: _prevMonth,
+              ),
+              Expanded(
+                child: PopupMenuButton<String>(
+                  initialValue: selectedMonth.isNotEmpty ? selectedMonth : null,
+                  onSelected: (m) {
+                    if (m.isNotEmpty) {
+                      widget.controller.setSelectedDuesMonth(m);
+                    }
+                  },
+                  itemBuilder: (ctx) {
+                    if (widget.controller.availableDuesMonths.isEmpty) {
+                      return [
+                        const PopupMenuItem<String>(
+                          value: '',
+                          enabled: false,
+                          child: Text('Henüz aidat dönemi yok'),
+                        ),
+                      ];
+                    }
+                    return widget.controller.availableDuesMonths.map((m) {
+                      return PopupMenuItem<String>(
+                        value: m,
+                        child: Text(
+                          m,
+                          style: TextStyle(
+                            fontWeight: m == selectedMonth
+                                ? FontWeight.bold
+                                : FontWeight.normal,
+                          ),
+                        ),
+                      );
+                    }).toList();
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.calendar_month_outlined,
+                          size: 16,
+                          color: AppColors.accentCyan,
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            selectedMonth.isNotEmpty
+                                ? selectedMonth
+                                : 'Henüz Aidat Dönemi Yok',
+                            style: TextStyle(
+                              color: AppColors.textPrimary(context),
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        const Icon(Icons.arrow_drop_down, size: 18),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Sonraki ay',
+                icon: const Icon(Icons.chevron_right, size: 20),
+                onPressed: _nextMonth,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    final segmentContent = switch (_activeSegment) {
+      0 => DuesFlatsSection(
+        controller: widget.controller,
+        flats: flats,
+        searchController: _searchController,
+        query: _searchQuery,
+        onQueryChanged: (query) => setState(() => _searchQuery = query),
+        onChanged: () => setState(() {}),
+        onOpenResidents: widget.onOpenResidents,
+      ),
+      1 => PaymentStreamWidget(controller: widget.controller, isEmbedded: true),
+      2 => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          DebtAgingWidget(
+            controller: widget.controller,
+            isEmbedded: true,
+            onRemindersSent: () => setState(() => _reminderRevision++),
+          ),
+          const SizedBox(height: 16),
+          CollectionsWorkspacePanel(
+            // Rebuilds the panel when a period link changes its filter; not an automation target.
+            // testid-lint: ignore
+            key: ValueKey('collections_workspace_$_workspacePeriod'),
+            initialPeriod: _workspacePeriod,
+            revision: _reminderRevision,
+            onLegalCaseSelected: () => AppFullscreenPage.push<Object?>(
+              context: context,
+              builder: (ctx) => FinanceHubPage(
+                siteName: widget.controller.currentManagedSite?.name ?? '',
+                initialSection: FinanceSection.collections,
+              ),
+            ),
+          ),
+        ],
+      ),
+      3 => DuesUnmatchedSection(
+        controller: widget.controller,
+        unmatchedItems: unmatchedItems,
+      ),
+      _ => CapitalProjectsView(controller: widget.controller),
+    };
+    final summaries = [
+      if (widget.controller.duesPeriods.isNotEmpty) ...[
+        const SizedBox(height: AppSpacing.sm),
+        DuesPeriodOverview(
+          periods: widget.controller.duesPeriods,
+          selectedMonth: selectedMonth,
+          loadCollection: widget.controller.fetchDuesPeriodCollection,
+          collectionUpdates: widget.controller.paymentsController,
+          onSelectMonth: widget.controller.setSelectedDuesMonth,
+          onManage: () => DuesPeriodManagementPage.open(
+            context,
+            controller: widget.controller,
+            collectionUpdates: widget.controller.paymentsController,
+            onOpenCollections: (periodName) {
+              widget.controller.setSelectedDuesMonth(periodName);
+              _workspacePeriod = periodName;
+              _selectSegment(2);
+            },
+          ),
+        ),
+      ],
+      const SizedBox(height: 16),
+
+      const SizedBox(height: 16),
+      DuesMonthSummaryCard(summary: summary, selectedMonth: selectedMonth),
+    ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -370,264 +531,14 @@ class _DuesManagementViewState extends State<DuesManagementView> {
 
         const SizedBox(height: AppSpacing.lg),
 
-        // 1. Header: Month Selector & Upload Button
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            // Month Selector Pill
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-              decoration: BoxDecoration(
-                color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.border(context)),
-              ),
-              child: Row(
-                children: [
-                  IconButton(
-                    tooltip: 'Önceki ay',
-                    icon: const Icon(Icons.chevron_left, size: 20),
-                    onPressed: _prevMonth,
-                  ),
-                  Expanded(
-                    child: PopupMenuButton<String>(
-                      initialValue: selectedMonth.isNotEmpty
-                          ? selectedMonth
-                          : null,
-                      onSelected: (m) {
-                        if (m.isNotEmpty) {
-                          widget.controller.setSelectedDuesMonth(m);
-                        }
-                      },
-                      itemBuilder: (ctx) {
-                        if (widget.controller.availableDuesMonths.isEmpty) {
-                          return [
-                            const PopupMenuItem<String>(
-                              value: '',
-                              enabled: false,
-                              child: Text('Henüz aidat dönemi yok'),
-                            ),
-                          ];
-                        }
-                        return widget.controller.availableDuesMonths.map((m) {
-                          return PopupMenuItem<String>(
-                            value: m,
-                            child: Text(
-                              m,
-                              style: TextStyle(
-                                fontWeight: m == selectedMonth
-                                    ? FontWeight.bold
-                                    : FontWeight.normal,
-                              ),
-                            ),
-                          );
-                        }).toList();
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 6,
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.calendar_month_outlined,
-                              size: 16,
-                              color: AppColors.accentCyan,
-                            ),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                selectedMonth.isNotEmpty
-                                    ? selectedMonth
-                                    : 'Henüz Aidat Dönemi Yok',
-                                style: TextStyle(
-                                  color: AppColors.textPrimary(context),
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            const Icon(Icons.arrow_drop_down, size: 18),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Sonraki ay',
-                    icon: const Icon(Icons.chevron_right, size: 20),
-                    onPressed: _nextMonth,
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-
-        if (widget.controller.duesPeriods.isNotEmpty) ...[
-          const SizedBox(height: AppSpacing.sm),
-          DuesPeriodOverview(
-            periods: widget.controller.duesPeriods,
-            selectedMonth: selectedMonth,
-            loadCollection: widget.controller.fetchDuesPeriodCollection,
-            collectionUpdates: widget.controller.paymentsController,
-            onSelectMonth: widget.controller.setSelectedDuesMonth,
-            onManage: () => DuesPeriodManagementPage.open(
-              context,
-              controller: widget.controller,
-              collectionUpdates: widget.controller.paymentsController,
-              onOpenCollections: (periodName) {
-                widget.controller.setSelectedDuesMonth(periodName);
-                _workspacePeriod = periodName;
-                _selectSegment(2);
-              },
-            ),
-          ),
+        if (!compact || _activeSegment == 0) ...[
+          monthSelector,
+          if (compact) const SizedBox(height: AppSpacing.md),
         ],
-        const SizedBox(height: 16),
-
-        // 2. Monthly Financial KPI Summary Card
-        Container(
-          decoration: BoxDecoration(
-            color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
-            gradient: isDark
-                ? const LinearGradient(
-                    colors: [Color(0xFF1E293B), AppColors.darkBackground],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  )
-                : null,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
-              width: 1.5,
-            ),
-          ),
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                runAlignment: WrapAlignment.spaceBetween,
-                runSpacing: AppSpacing.xs,
-                children: [
-                  Text(
-                    '$selectedMonth Tahsilat Performansı',
-                    style: TextStyle(
-                      color: AppColors.textSecondary(context),
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.accentGreen.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      summary.totalExpected == Decimal.zero
-                          ? '₺0 Borç — Güncel'
-                          : AppStrings.principalCollectedRate(
-                              summary.collectionPercentage,
-                            ),
-                      style: TextStyle(
-                        color: AppColors.successText(context),
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.xs,
-                children: [
-                  Text(
-                    formatTry(summary.totalCollected),
-                    style: TextStyle(
-                      color: AppColors.textPrimary(context),
-                      fontSize: 26,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    AppStrings.principalTotal(
-                      formatTry(summary.totalExpected),
-                    ),
-                    style: TextStyle(
-                      color: AppColors.textSecondary(context),
-                      fontSize: 14,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: LinearProgressIndicator(
-                  value: summary.totalExpected == Decimal.zero
-                      ? 0.0
-                      : summary.collectionPercentage / 100.0,
-                  backgroundColor: AppColors.card(context),
-                  valueColor: const AlwaysStoppedAnimation<Color>(
-                    AppColors.accentGreen,
-                  ),
-                  minHeight: 6,
-                ),
-              ),
-              const SizedBox(height: 14),
-              // Summary metrics wrap when the available width is compact.
-              Wrap(
-                spacing: AppSpacing.xl,
-                runSpacing: AppSpacing.md,
-                children: [
-                  SpMetricValue(
-                    label: AppStrings.totalUnits,
-                    value: '${summary.totalUnitsCount}',
-                  ),
-                  SpMetricValue(
-                    label: AppStrings.periodPaidUnits,
-                    value: '${summary.paidUnitsCount} Daire',
-                    tone: SpTone.success,
-                  ),
-                  SpMetricValue(
-                    label: AppStrings.periodUnpaidUnits,
-                    value: '${summary.overdueUnitsCount} Daire',
-                    tone: SpTone.danger,
-                  ),
-                  SpMetricValue(
-                    label: AppStrings.remainingDebt,
-                    value: formatTry(summary.totalOverdueAmount),
-                    tone: SpTone.warning,
-                  ),
-                ],
-              ),
-              OpenReceivableBanner(
-                summary: summary,
-                testIdPrefix: 'dues',
-                unitsSuffix: ' Daire',
-              ),
-            ],
-          ),
-        ),
-
+        if (!compact) ...summaries,
         const SizedBox(height: 18),
 
-        // 4. Alert Banner if not in Segment 3 and Unmatched Items Exist
+        // Alert banner while unmatched transfers wait outside their segment
         if (_activeSegment != 3 && unmatchedItems.isNotEmpty) ...[
           buttonSemantics(
             child: InkWell(
@@ -677,52 +588,17 @@ class _DuesManagementViewState extends State<DuesManagementView> {
           const SizedBox(height: 14),
         ],
 
-        // 5. Segment Content
-        if (_activeSegment == 0)
-          DuesFlatsSection(
-            controller: widget.controller,
-            flats: flats,
-            searchController: _searchController,
-            query: _searchQuery,
-            onQueryChanged: (query) => setState(() => _searchQuery = query),
-            onChanged: () => setState(() {}),
-            onOpenResidents: widget.onOpenResidents,
-          )
-        else if (_activeSegment == 1)
-          PaymentStreamWidget(controller: widget.controller, isEmbedded: true)
-        else if (_activeSegment == 2)
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              DebtAgingWidget(
-                controller: widget.controller,
-                isEmbedded: true,
-                onRemindersSent: () => setState(() => _reminderRevision++),
-              ),
-              const SizedBox(height: 16),
-              CollectionsWorkspacePanel(
-                // Rebuilds the panel when a period link changes its filter; not an automation target.
-                // testid-lint: ignore
-                key: ValueKey('collections_workspace_$_workspacePeriod'),
-                initialPeriod: _workspacePeriod,
-                revision: _reminderRevision,
-                onLegalCaseSelected: () => AppFullscreenPage.push<Object?>(
-                  context: context,
-                  builder: (ctx) => FinanceHubPage(
-                    siteName: widget.controller.currentManagedSite?.name ?? '',
-                    initialSection: FinanceSection.collections,
-                  ),
-                ),
-              ),
-            ],
-          )
-        else if (_activeSegment == 3)
-          DuesUnmatchedSection(
-            controller: widget.controller,
-            unmatchedItems: unmatchedItems,
-          )
-        else
-          CapitalProjectsView(controller: widget.controller),
+        // Keyed so a segment change or a rotation keeps each block's state.
+        KeyedSubtree(
+          // testid-lint: ignore
+          key: ValueKey('dues_segment_$_activeSegment'),
+          child: segmentContent,
+        ),
+        if (compact) ...[
+          const SizedBox(height: AppSpacing.lg),
+          if (_activeSegment != 0) monthSelector,
+          ...summaries,
+        ],
       ],
     );
   }

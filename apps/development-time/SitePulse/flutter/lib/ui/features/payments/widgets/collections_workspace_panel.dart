@@ -1,5 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/ui/components/sp_dialog_pages.dart';
@@ -16,6 +17,7 @@ import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
 import '../../../../testing/test_id.dart';
+
 import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
 
 /// Aging buckets of the workspace, in the order the filter shows them.
@@ -37,6 +39,12 @@ String _debtorLabel(String debtorType) =>
 /// today?" and does not depend on a period being open or closed. Each debtor row
 /// offers the four collector actions: reminder, promise to pay, installment plan
 /// and legal handover.
+/// A server day (`yyyy-MM-dd`) in the Turkish day-month-year form.
+String _dayText(String day) {
+  final parsed = DateTime.tryParse(day);
+  return parsed == null ? day : DateFormat('dd.MM.yyyy').format(parsed);
+}
+
 class CollectionsWorkspacePanel extends StatefulWidget {
   /// Period name to filter by when the panel opens (linked from the period table).
   final String? initialPeriod;
@@ -169,10 +177,7 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
       if (!mounted) return;
       final (message, kind) = switch (status) {
         'SENT' => ('Hatırlatma gönderildi.', ToastKind.success),
-        'ALREADY_SENT' => (
-          AppStrings.reminderAlreadySentToday,
-          ToastKind.info,
-        ),
+        'ALREADY_SENT' => (AppStrings.reminderAlreadySentToday, ToastKind.info),
         _ => (
           'Hatırlatma gönderilemedi ($status). Sakinin iletişim izni olmayabilir.',
           ToastKind.warning,
@@ -367,7 +372,8 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
                 context: context,
                 title: 'Blok',
                 options: [_allBlockFilter, ..._blocks.keys],
-                labelOf: (id) => id == _allBlockFilter ? 'Tüm bloklar' : _blocks[id]!,
+                labelOf: (id) =>
+                    id == _allBlockFilter ? 'Tüm bloklar' : _blocks[id]!,
                 selected: _blockId ?? _allBlockFilter,
               );
               if (!mounted || picked == null) return;
@@ -432,7 +438,8 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
                     ),
                   if (row.caseId != null)
                     SpStatusBadge(
-                      label: 'İcra: ${CaseItem.labelForStatus(row.caseStatus ?? '')}',
+                      label:
+                          'İcra: ${CaseItem.labelForStatus(row.caseStatus ?? '')}',
                       tone: SpTone.danger,
                     ),
                 ],
@@ -440,18 +447,21 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
               const SizedBox(height: 8),
               Text(
                 row.periods
-                    .map((p) => '${DuesPeriodLifecycle.monthTitle(p.period, p.periodStatus)}: ${formatTry(p.outstanding)}')
+                    .map(
+                      (p) =>
+                          '${DuesPeriodLifecycle.monthTitle(p.period, p.periodStatus)}: ${formatTry(p.outstanding)}',
+                    )
                     .join(' | '),
                 style: muted,
               ),
               Text(
                 'Gecikme tazminatı ${formatTry(row.accruedPenalty)} · '
-                'Son hatırlatma: ${row.lastReminderOn ?? 'yok'}',
+                'Son hatırlatma: ${row.lastReminderOn == null ? 'yok' : _dayText(row.lastReminderOn!)}',
                 style: muted,
               ),
               if (row.promise != null)
                 Text(
-                  'Ödeme sözü: ${formatTry(row.promise!.amount)} · ${row.promise!.promisedOn}',
+                  'Ödeme sözü: ${formatTry(row.promise!.amount)} · ${_dayText(row.promise!.promisedOn)}',
                   style: muted,
                 ),
               const SizedBox(height: 8),
@@ -497,7 +507,8 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
                       key: Key(
                         'btn_collections_legal_${row.unitId}_${row.debtorType.toLowerCase()}',
                       ),
-                      onPressed: row.caseId != null ||
+                      onPressed:
+                          row.caseId != null ||
                               row.overdueOutstanding > Decimal.zero
                           ? () => _legal(row)
                           : null,

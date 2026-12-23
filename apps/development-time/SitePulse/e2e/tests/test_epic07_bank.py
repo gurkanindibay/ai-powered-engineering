@@ -51,6 +51,29 @@ def test_statement_upload_matches_known_sender_and_flags_unknown(login_as, page,
     assert summary.unmatched() == (1, Decimal("250.00"))
 
 
+@pytest.mark.covers("SC-09-10-04")
+@pytest.mark.role_manager
+@pytest.mark.gui_id("GUI-07-03")
+def test_rejecting_an_unmatched_transfer_stores_the_reason(login_as, page, tmp_path, october_dues, stack):
+    login_as("manager")
+    ManagerCockpit(page).wait()
+    DuesManagement(page).open().upload_statement(_statement(tmp_path))
+    page.get_by_role("button", name="Eşleşmeyenleri Gör").click()
+
+    reject = by_id_prefix(page, "btn_reject_unmatched_")
+    reject.click()
+    fill(page, "field_sp_prompt", "Not a site transfer")
+    with page.expect_response(lambda r: r.url.endswith("/reject") and r.request.method == "POST",
+                              timeout=15_000) as response:
+        by_id(page, "btn_sp_prompt_submit").click()
+    assert response.value.status == 200
+
+    expect(page.get_by_text("Banka hareketi reddedildi.").first).to_be_attached()
+    expect(reject).to_have_count(0)
+    assert stack.sql("SELECT status || '|' || notes FROM reconciliation_queue "
+                     "WHERE status = 'REJECTED';") == "REJECTED|Not a site transfer"
+
+
 @pytest.mark.smoke
 @pytest.mark.role_manager
 @pytest.mark.gui_id("GUI-07-03")
@@ -117,7 +140,7 @@ def test_period_accrual_charges_each_unit_its_house_type_tariff(login_as, page, 
 # ---------------------------------------------------------------- P1 (core)
 
 from pages import ResidentHome  # noqa: E402
-from support.flutter import by_id, by_id_prefix, text_of  # noqa: E402
+from support.flutter import by_id, by_id_prefix, fill, text_of  # noqa: E402
 from support.money import api_amount, parse_try  # noqa: E402
 
 A14_IBAN = "TR620020500009863791600001"

@@ -124,6 +124,39 @@ class ReconciliationController extends ChangeNotifier {
     return merged;
   }
 
+  /// Rejects a statement line with the manager's [reason]. Returns the line as
+  /// rejected, or null when the server did not accept it.
+  Future<ReconciliationQueueItem?> rejectMatch(
+    ReconciliationQueueItem item,
+    String reason,
+  ) async {
+    if (_isTestMode) {
+      return item.copyWith(
+        status: ReconciliationStatus.rejected.code,
+        notes: reason,
+      );
+    }
+    final siteId = siteIdProvider() ?? activeUnitSiteIdProvider();
+    if (siteId == null || siteId.isEmpty) return null;
+    // The upload may have failed to store the line; staging is idempotent.
+    if (!await persistQueue([item])) return null;
+    try {
+      return await _repository.rejectMatch(
+        siteId: siteId,
+        matchId: item.matchId,
+        reason: reason,
+      );
+    } catch (error, stackTrace) {
+      AppLogger.warn(
+        'Failed to reject a reconciliation queue row',
+        tag: 'ReconciliationController',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return null;
+    }
+  }
+
   SiteBankAccount? _accountBeforeEdit;
   ({String siteId, String bankCode, String iban, String accountHolder})? _pendingBankAccount;
   Future<void> _bankAccountSync = Future.value();

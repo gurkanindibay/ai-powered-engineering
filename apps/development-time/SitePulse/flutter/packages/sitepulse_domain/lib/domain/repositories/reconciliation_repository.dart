@@ -24,4 +24,11 @@ abstract interface class ReconciliationRepository {
     required String siteId,
     required List<ReconciliationQueueItem> items,
   });
+
+  /// Closes a staged statement line that must never be collected, keeping [reason].
+  Future<ReconciliationQueueItem> rejectMatch({
+    required String siteId,
+    required String matchId,
+    required String reason,
+  });
 }

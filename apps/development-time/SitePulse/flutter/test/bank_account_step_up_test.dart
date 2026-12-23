@@ -43,6 +43,13 @@ class _Repo implements ReconciliationRepository {
   }
 
   @override
+  Future<ReconciliationQueueItem> rejectMatch({
+    required String siteId,
+    required String matchId,
+    required String reason,
+  }) async => throw UnimplementedError();
+
+  @override
   Future<List<ReconciliationQueueItem>> stageQueue({
     required String siteId,
     required List<ReconciliationQueueItem> items,

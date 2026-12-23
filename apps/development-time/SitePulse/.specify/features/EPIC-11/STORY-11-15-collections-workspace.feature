@@ -92,3 +92,9 @@ Feature: Collections workspace for late payers
     Given a debtor card that shows no last reminder
     When the manager sends a reminder from the aging list above it
     Then the card shows the reminder date without a page reload
+
+  @SC-11-15-13 @layer:flutter @linked @core @role_manager
+  Scenario: The last reminder date is shown in the Turkish day-month-year form
+    Given a debtor who has been sent a reminder
+    When the manager views the collections workspace
+    Then the debtor card shows the reminder date as day.month.year

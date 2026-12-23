@@ -50,6 +50,8 @@ FLUTTER_DIR = SITEPULSE_ROOT / "flutter"
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
+from sandbox_env import force_log_sender  # noqa: E402
+
 try:
     from pm_scenarios.seeder import REFERENCE_CLOCKS, seed_preset
 except ImportError:
@@ -337,8 +339,13 @@ def run_up(
     ui_port: int = DEFAULT_UI_PORT,
     skip_ui: bool = False,
     base_env: dict[str, str] | None = None,
+    allow_real_notifications: bool = False,
 ) -> int:
-    """Brings up the SitePulse sandbox stack."""
+    """Brings up the SitePulse sandbox stack.
+
+    Notifications are only logged unless ``allow_real_notifications`` is set,
+    whatever the shell or ``backend/.env`` configures.
+    """
     check_production_guardrail()
     pid_path = resolve_pid_path(pid_file)
     existing = read_pidfile(pid_path)
@@ -395,6 +402,8 @@ def run_up(
 
     # Load backend/.env defaults if present (including main checkout when in a worktree)
     _load_backend_env_defaults(backend_env)
+    if not allow_real_notifications:
+        force_log_sender(backend_env)
 
     backend_env.setdefault("SITEPULSE_BOOTSTRAP_ADMIN_PASSWORD", "E2E-Bootstrap-Admin-1")
 
@@ -849,6 +858,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser_up.add_argument("--no-wait", action="store_true", help="Do not wait for health checks before returning")
     parser_up.add_argument("--ui-port", type=int, default=DEFAULT_UI_PORT, help="Workbench Web UI port")
     parser_up.add_argument("--skip-ui", action="store_true", help="Skip launching the Workbench Web UI")
+    parser_up.add_argument(
+        "--allow-real-notifications",
+        action="store_true",
+        help=(
+            "Use the notification sender from the shell or backend/.env (e.g. Gmail), so reminders and "
+            "invitations can reach real inboxes. Default: LOG only, and Gmail credentials are not passed on"
+        ),
+    )
     parser_up.add_argument("--json", action="store_true", help="Format output as JSON")
 
     # serve
@@ -938,6 +955,7 @@ def main(argv: list[str] | None = None, env: dict[str, str] | None = None) -> in
                 as_json=as_json,
                 ui_port=args.ui_port,
                 skip_ui=args.skip_ui,
+                allow_real_notifications=args.allow_real_notifications,
             )
         elif args.subcommand == "serve":
             return run_serve(

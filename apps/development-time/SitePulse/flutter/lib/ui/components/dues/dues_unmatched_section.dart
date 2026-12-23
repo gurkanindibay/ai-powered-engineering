@@ -14,6 +14,7 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 
 import '../manual_unit_assignment_page.dart';
+import '../../features/reconciliation/widgets/reconciliation_reject_flow.dart';
 
 /// Bank transfers not yet matched to a unit, with manual assignment.
 class DuesUnmatchedSection extends StatelessWidget {
@@ -198,6 +199,24 @@ class DuesUnmatchedSection extends StatelessWidget {
                     borderRadius: BorderRadius.circular(10),
                   ),
                   elevation: 0,
+                ),
+              ),
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: testId(
+              'btn_reject_unmatched_${item.matchId}',
+              TextButton.icon(
+                onPressed: () => rejectStatementLine(
+                  context,
+                  item,
+                  controller.rejectReconciliationMatch,
+                ),
+                icon: const Icon(Icons.block, size: 15),
+                label: const Text('Reddet'),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.dangerText(context),
                 ),
               ),
             ),

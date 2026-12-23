@@ -741,7 +741,7 @@ python3 -I scripts/test_strategy_scan.py --output scan.json  # every test and sc
 - **Executable Script:** [apps/development-time/SitePulse/scripts/pm_workbench.py](file:///apps/development-time/SitePulse/scripts/pm_workbench.py) (symlinked to `scripts/pm_workbench.py`)
 - **Purpose:** One-command sandbox launcher, scenario preset seeder, and deterministic E2E clock controller for Product Manager and manual verification workflows.
 - **Subcommands:**
-  - `up`: Starts local PostgreSQL database, Axum Rust backend (with `--features e2e`, `SITEPULSE_E2E=true`, `APP_ENV=development` on `:8080`), Flutter Web client on `:9090`, and the Workbench Web UI on `:9095`, recording runtime PIDs in `~/.sitepulse/workbench.pid`.
+  - `up`: Starts local PostgreSQL database, Axum Rust backend (with `--features e2e`, `SITEPULSE_E2E=true`, `APP_ENV=development` on `:8080`), Flutter Web client on `:9090`, and the Workbench Web UI on `:9095`, recording runtime PIDs in `~/.sitepulse/workbench.pid`. Notifications are only logged: the Gmail variables from the shell or `backend/.env` are not passed to the backend unless you add `--allow-real-notifications`.
   - `down`: Cleanly stops all workbench processes recorded in the pidfile, including the Workbench Web UI (`--stop-db` to also stop database containers).
   - `serve`: Runs only the Workbench Web UI in the foreground (`--ui-port`, `--api-url`, `--state-file`).
   - `seed <preset>`: Seeds any canonical preset via `pm_scenarios.seeder` — `F0`–`F7` plus `F8_CAPITAL`, `F9_RECON` and `F10_GOVERNANCE`, with `F8`/`F9`/`F10` accepted as aliases — sets the simulated clock to the preset's reference date, and outputs a formatted Cheat Sheet table or structured JSON.

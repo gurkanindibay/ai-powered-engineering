@@ -3,8 +3,9 @@ import re
 
 import pytest
 
-from pages import ManagerCockpit, ResidentHome
+from pages import ManagerCockpit, ResidentHome, Shell
 from support.flutter import by_id, fill, text_of
+from support.stack import web_base
 
 
 
@@ -27,7 +28,7 @@ def test_manager_shares_a_site_invite_link(login_as, page):
     by_id(page, "btn_invite_resident_link").click()
     by_id(page, "invite_link_text").wait_for(timeout=10_000)
     invite_link = text_of(by_id(page, "invite_link_text"))
-    assert re.fullmatch(r"https://\S+/join/\S+\?token=\S+", invite_link), invite_link
+    assert re.fullmatch(rf"{re.escape(web_base())}/#/join/[^/?]+\?token=SP-INV-[A-Za-z0-9]+", invite_link)
 
 
 @pytest.mark.core
@@ -38,7 +39,7 @@ def test_unit_invite_link_is_shown_and_copied(login_as, page, browser_name):
     login_as("homeowner")
     ResidentHome(page).wait()
     link, _ = _open_unit_invite(page)
-    assert re.fullmatch(r"https://\S+/join/\S+/units/\S+\?token=\S+", link), link
+    assert re.fullmatch(rf"{re.escape(web_base())}/#/join/[^/?]+/units/[^/?]+\?token=SP-HANE-[A-Za-z0-9]+", link)
 
     by_id(page, "btn_copy_invite_link").click()
     if browser_name == "chromium":
@@ -109,3 +110,20 @@ def test_approved_resident_first_login(login_as, page, api, registration_flats):
     login_as("manager")
     password = ManagerCockpit(page).wait().approve(request["request_id"])
     assert api.login("kerem.yilmaz@e2e.test", password).user["must_change_password"] is True
+
+
+@pytest.mark.core
+@pytest.mark.role_manager
+@pytest.mark.gui_id("GUI-04-02")
+@pytest.mark.covers("SC-04-04-03")
+def test_returning_to_the_home_tab_reloads_the_queue(login_as, page, api, registration_flats):
+    login_as("manager")
+    cockpit = ManagerCockpit(page).wait()
+    Shell(page).nav("dues")
+    by_id(page, "btn_open_unified_dues_center").wait_for(state="detached", timeout=10_000)
+    request = api.submit_registration("begonya-sitesi", "Kerem Yılmaz", "kerem.yilmaz@e2e.test", "B Blok", 18)
+
+    Shell(page).nav("home")
+
+    cockpit.pending_card(request["request_id"]).wait_for(timeout=10_000)
+    assert cockpit.pending_count() == 1
