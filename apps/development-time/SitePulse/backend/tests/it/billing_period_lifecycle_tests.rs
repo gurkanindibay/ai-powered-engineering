@@ -1012,6 +1012,14 @@ async fn resolving_a_finding_sets_finding_resolved_and_keeps_month_closed() {
     .unwrap();
     assert_eq!(resolved.status, DuesPeriodStatus::Closed);
     assert_eq!(resolved.review_status, PeriodReviewStatus::FindingResolved);
+    // The finding text stays readable on the period after it is resolved.
+    let finding = BillingPeriodService::new(&state)
+        .collection(SITE, PERIOD_ID)
+        .await
+        .unwrap()
+        .finding
+        .unwrap();
+    assert_eq!(finding.comment, "Missing invoice");
 }
 
 // covers: SC-07-25-05

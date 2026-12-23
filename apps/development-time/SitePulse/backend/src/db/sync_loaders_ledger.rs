@@ -130,7 +130,7 @@ pub(crate) async fn load_ledger_tables(
 
     // Audit events are append-only and contain the review comment and timestamp.
     for row in client.query(
-        "SELECT site_id,resource_id,changes->>'review_status',changes->>'comment',COALESCE((changes->>'reviewed_at')::timestamptz,occurred_at) FROM audit_events WHERE action='DUES_PERIOD_REVIEWED' AND outcome='SUCCESS' AND site_id IS NOT NULL AND resource_id IS NOT NULL AND changes->>'review_status' IS NOT NULL ORDER BY event_id",
+        "SELECT site_id,resource_id,changes->>'review_status',changes->>'comment',COALESCE((changes->>'reviewed_at')::timestamptz,occurred_at),actor_id FROM audit_events WHERE action='DUES_PERIOD_REVIEWED' AND outcome='SUCCESS' AND site_id IS NOT NULL AND resource_id IS NOT NULL AND changes->>'review_status' IS NOT NULL ORDER BY event_id",
         &[],
     ).await? {
         out.dues_period_reviews.push(crate::models::DuesPeriodReviewRecord {
@@ -139,6 +139,7 @@ pub(crate) async fn load_ledger_tables(
             status: row.get(2),
             comment: row.get(3),
             reviewed_at: row.get(4),
+            reviewer_id: row.get::<_, Option<String>>(5).unwrap_or_default(),
         });
     }
 

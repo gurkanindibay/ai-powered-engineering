@@ -640,7 +640,24 @@ fn collection_for(
     } else {
         Decimal::ZERO
     };
+    let finding = inner
+        .dues_period_reviews
+        .iter()
+        .rev()
+        .find(|review| {
+            crate::auth::same_id(&review.site_id, site_id)
+                && crate::auth::same_id(&review.period_id, period_id)
+                && review.status == sitepulse_domain::domain::PeriodReviewStatus::FindingRaised.as_str()
+        })
+        .and_then(|review| {
+            Some(crate::models::PeriodFinding {
+                comment: review.comment.clone()?,
+                author_name: super::finance_common::actor_display_name(inner, &review.reviewer_id),
+                recorded_at: review.reviewed_at,
+            })
+        });
     Ok(DuesPeriodCollection {
+        finding,
         period_id: period.id.clone(),
         period_key: key.key(),
         status: period.status,

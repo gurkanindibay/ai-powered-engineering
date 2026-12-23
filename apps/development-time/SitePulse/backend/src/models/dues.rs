@@ -264,6 +264,7 @@ pub struct DuesPeriodReviewRecord {
     pub site_id: String,
     pub period_id: String,
     pub status: String,
+    pub reviewer_id: String,
     pub comment: Option<String>,
     pub reviewed_at: chrono::DateTime<chrono::Utc>,
 }
@@ -303,6 +304,16 @@ pub struct DuesPeriodCollection {
     pub units_owing: u32,
     /// Share of the accrued amount collected so far, in percent (0 when nothing accrued).
     pub collected_percent: Decimal,
+    /// The latest finding an auditor raised on this period.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finding: Option<PeriodFinding>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PeriodFinding {
+    pub comment: String,
+    pub author_name: String,
+    pub recorded_at: chrono::DateTime<chrono::Utc>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

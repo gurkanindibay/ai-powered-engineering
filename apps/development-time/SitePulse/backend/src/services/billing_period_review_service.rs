@@ -207,6 +207,7 @@ pub async fn review(
                 site_id: caller.site_id.clone(),
                 period_id: period_id.to_string(),
                 status: applied.status.as_str().to_string(),
+                reviewer_id: caller.user_id.clone(),
                 comment: applied.note.clone(),
                 reviewed_at,
             });

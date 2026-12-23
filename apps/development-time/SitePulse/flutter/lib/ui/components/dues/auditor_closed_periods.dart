@@ -219,6 +219,20 @@ class _FindingPageState extends State<_FindingPage> {
     super.dispose();
   }
 
+  Future<void> _confirm() async {
+    final comment = _comment.text.trim();
+    final confirmed = await AppFullscreenPage.pushConfirmation(
+      context: context,
+      title: AppStrings.auditorFindingConfirmTitle,
+      message: AppStrings.auditorFindingConfirmMessage(
+        widget.periodName,
+        comment,
+      ),
+      confirmLabel: AppStrings.auditorFindingConfirmAction,
+    );
+    if (confirmed == true && mounted) Navigator.pop(context, comment);
+  }
+
   @override
   Widget build(BuildContext context) => AppFullscreenPage(
     title: AppStrings.auditorReviewRaiseFinding,
@@ -229,7 +243,7 @@ class _FindingPageState extends State<_FindingPage> {
         FilledButton(
           onPressed: _comment.text.trim().isEmpty
               ? null
-              : () => Navigator.pop(context, _comment.text.trim()),
+              : _confirm,
           child: const Text(AppStrings.auditorReviewSubmitFinding),
         ),
       ],

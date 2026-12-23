@@ -187,6 +187,19 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
           const SizedBox(height: 24),
           Text('İnceleme', style: Theme.of(context).textTheme.titleLarge),
           Text(_reviewLabel(widget.period.reviewStatus)),
+          if (live.finding case final finding?)
+            testId(
+              'closed_period_finding',
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Bulgu: ${finding.comment}'),
+                  Text(
+                    'Bildiren: ${finding.authorName} · ${DateFormat('dd.MM.yyyy HH:mm').format(finding.recordedAt.toLocal())}',
+                  ),
+                ],
+              ),
+            ),
           const SizedBox(height: 16),
           testId(
             'closed_period_correction_paths',

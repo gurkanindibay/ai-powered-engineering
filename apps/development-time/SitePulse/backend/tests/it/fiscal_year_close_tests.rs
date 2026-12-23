@@ -500,6 +500,7 @@ async fn year_end_pack_marks_resolved_findings_as_resolved() {
         let mut inner = state.inner.write().await;
         inner.dues_periods[0].review_status = PeriodReviewStatus::FindingResolved;
         inner.dues_period_reviews.push(DuesPeriodReviewRecord {
+            reviewer_id: "auditor".to_string(),
             site_id: SITE.to_string(),
             period_id: PERIOD_ID.to_string(),
             status: PeriodReviewStatus::FindingRaised.as_str().to_string(),
@@ -507,6 +508,7 @@ async fn year_end_pack_marks_resolved_findings_as_resolved() {
             reviewed_at: chrono::DateTime::from_timestamp(100, 0).unwrap(),
         });
         inner.dues_period_reviews.push(DuesPeriodReviewRecord {
+            reviewer_id: "auditor".to_string(),
             site_id: SITE.to_string(),
             period_id: PERIOD_ID.to_string(),
             status: PeriodReviewStatus::FindingResolved.as_str().to_string(),
