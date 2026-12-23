@@ -18,6 +18,8 @@ import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
 
+import 'package:sitepulse/ui/components/year_close/year_close_labels.dart';
+
 import '../view_models/accrual_corrections_view_model.dart';
 
 /// Full-screen form for submitting an accrual correction request
@@ -89,6 +91,7 @@ class _RequestAccrualCorrectionPageState
   DateTime? _dueDate;
   bool _loadingPicker = false;
   bool _submitting = false;
+  bool _submitAttempted = false;
   final List<_ShareDraft> _shares = [];
 
   @override
@@ -158,7 +161,10 @@ class _RequestAccrualCorrectionPageState
         context: context,
         title: 'Daire Seçin',
         options: units,
-        labelOf: (u) => '${u.block} D:${u.unitNo} · ${u.ownerFullName}',
+        labelOf: (u) => [
+          '${u.block} D:${u.unitNo}',
+          if (u.ownerFullName.trim().isNotEmpty) u.ownerFullName,
+        ].join(' · '),
         idOf: (u) => 'correction_unit_${u.unitId}',
       );
       if (unit == null || !mounted) return;
@@ -188,7 +194,8 @@ class _RequestAccrualCorrectionPageState
         options: options,
         labelOf: (o) =>
             '${o.item.period} · ${o.debtorType == 'TENANT' ? 'Kiracı' : 'Malik'} '
-            '(${o.debtorName}) · ${formatTry(o.item.principalOutstanding)} · #${o.item.dueId}',
+            '(${o.debtorName}) · ${formatTry(o.item.principalOutstanding)} · #${o.item.dueId}'
+            '${o.item.periodStatus == null ? '' : ' · ${monthStateLabel(o.item.periodStatus)}'}',
         idOf: (o) => 'correction_due_option_${o.item.dueId}',
       );
       if (selected == null || !mounted) return;
@@ -359,6 +366,8 @@ class _RequestAccrualCorrectionPageState
   }
 
   Future<void> _submit() async {
+    // After a first submit, errors follow every later value change.
+    setState(() => _submitAttempted = true);
     if (!_formKey.currentState!.validate()) return;
     if (_kind.usesReplacementShares) {
       final shareError = _validateShares();
@@ -439,6 +448,9 @@ class _RequestAccrualCorrectionPageState
       ),
       child: Form(
         key: _formKey,
+        autovalidateMode: _submitAttempted
+            ? AutovalidateMode.always
+            : AutovalidateMode.disabled,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -473,8 +485,8 @@ class _RequestAccrualCorrectionPageState
                 enabled: !_submitting,
                 onChanged: _onManualDueIdChanged,
                 decoration: const InputDecoration(
-                  labelText: 'Borç No (due_id)',
-                  hintText: 'Örn. due-101 veya listeden seçin',
+                  labelText: 'Borç No',
+                  hintText: 'Örn. 407 veya listeden seçin',
                 ),
                 validator: (v) =>
                     v == null || v.trim().isEmpty ? 'Borç no zorunludur.' : null,

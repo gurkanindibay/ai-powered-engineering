@@ -610,6 +610,46 @@ void main() {
     });
 
     // covers: SC-07-11-14, SC-07-11-15
+    testWidgets('clears accrual correction errors once the values are fixed', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: AccrualCorrectionsPage(
+            siteId: 's1',
+            siteName: 'Güneş Sitesi',
+            repository: _FakeCorrectionRepo(),
+            personRepository: _FakePersonRepo(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('btn_new_accrual_correction')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('btn_submit_correction')));
+      await tester.pumpAndSettle();
+      expect(find.text('Borç no zorunludur.'), findsOneWidget);
+      expect(find.text('Tutar zorunludur'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('btn_pick_correction_due')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('correction_unit_u1')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const Key('correction_due_option_due-picked-1')),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('correction_amount_field')),
+        '120',
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Borç no zorunludur.'), findsNothing);
+      expect(find.text('Tutar zorunludur'), findsNothing);
+    });
+
     testWidgets('requests RESPONSIBILITY_TRANSFER with replacement shares and runs bulk tariff correction', (
       tester,
     ) async {

@@ -16,6 +16,8 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/accrual_correction.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
+import 'package:sitepulse/ui/components/year_close/year_close_labels.dart';
+
 import '../view_models/accrual_corrections_view_model.dart';
 
 /// Full-screen EC-6 workflow for requesting bulk tariff corrections on a closed
@@ -104,7 +106,7 @@ class _BulkTariffCorrectionPageState extends State<BulkTariffCorrectionPage> {
       context: context,
       title: 'Kapalı Dönem Seçin',
       options: _closedPeriods,
-      labelOf: (p) => '${p.periodName} (${p.status})',
+      labelOf: (p) => '${p.periodName} (${monthStateLabel(p.status)})',
       selected: _selectedPeriod,
       idOf: (p) => 'bulk_tariff_period_${p.id}',
     );
@@ -170,7 +172,7 @@ class _BulkTariffCorrectionPageState extends State<BulkTariffCorrectionPage> {
   @override
   Widget build(BuildContext context) {
     return AppFullscreenPage(
-      title: 'Toplu Tarife Düzeltmesi (EC-6)',
+      title: 'Toplu Tarife Düzeltmesi',
       subtitle: 'Kapalı dönem borçları için açık ayda düzeltme talebi üretir',
       icon: Icon(
         Icons.auto_fix_high_outlined,
@@ -214,7 +216,7 @@ class _BulkTariffCorrectionPageState extends State<BulkTariffCorrectionPage> {
         icon: Icons.lock_clock_outlined,
         title: 'Kapalı dönem bulunamadı',
         message:
-            'Toplu tarife düzeltmesi (EC-6) yalnızca kapalı veya kilitli aidat '
+            'Toplu tarife düzeltmesi yalnızca kapalı veya kilitli aidat '
             'dönemleri için uygulanır ve karşılığı açık olan cari döneme işlenir.',
       );
     }
@@ -239,7 +241,7 @@ class _BulkTariffCorrectionPageState extends State<BulkTariffCorrectionPage> {
                   child: Text(
                     _selectedPeriod == null
                         ? 'Dönem seçin'
-                        : '${_selectedPeriod!.periodName} (${_selectedPeriod!.status})',
+                        : '${_selectedPeriod!.periodName} (${monthStateLabel(_selectedPeriod!.status)})',
                   ),
                 ),
               ),
