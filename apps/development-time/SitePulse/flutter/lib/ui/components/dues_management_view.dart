@@ -20,10 +20,8 @@ import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
 import '../features/dues_governance/widgets/dues_governance_entry.dart';
-import '../features/payments/widgets/collections_workspace_panel.dart';
-import '../payments/finance_hub_page.dart';
-import 'app_fullscreen_page.dart';
 import 'dues/dues_accrual_dialog.dart';
+import 'dues/dues_aging_section.dart';
 import 'dues/dues_flats_section.dart';
 import 'dues/dues_period_management_page.dart';
 import 'dues/dues_period_matrix.dart';
@@ -54,7 +52,6 @@ class _DuesManagementViewState extends State<DuesManagementView> {
 
   /// Period the collections workspace opens filtered to (set by the period table link).
   String? _workspacePeriod;
-  int _reminderRevision = 0;
   final TextEditingController _searchController = TextEditingController();
 
   @override
@@ -571,9 +568,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    AppStrings.principalTotal(
-                      formatTry(summary.totalExpected),
-                    ),
+                    AppStrings.principalTotal(formatTry(summary.totalExpected)),
                     style: TextStyle(
                       color: AppColors.textSecondary(context),
                       fontSize: 14,
@@ -697,30 +692,14 @@ class _DuesManagementViewState extends State<DuesManagementView> {
         else if (_activeSegment == 1)
           PaymentStreamWidget(controller: widget.controller, isEmbedded: true)
         else if (_activeSegment == 2)
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              DebtAgingWidget(
-                controller: widget.controller,
-                isEmbedded: true,
-                onRemindersSent: () => setState(() => _reminderRevision++),
-              ),
-              const SizedBox(height: 16),
-              CollectionsWorkspacePanel(
-                // Rebuilds the panel when a period link changes its filter; not an automation target.
-                // testid-lint: ignore
-                key: ValueKey('collections_workspace_$_workspacePeriod'),
-                initialPeriod: _workspacePeriod,
-                revision: _reminderRevision,
-                onLegalCaseSelected: () => AppFullscreenPage.push<Object?>(
-                  context: context,
-                  builder: (ctx) => FinanceHubPage(
-                    siteName: widget.controller.currentManagedSite?.name ?? '',
-                    initialSection: FinanceSection.collections,
-                  ),
-                ),
-              ),
-            ],
+          DuesAgingSection(
+            agingBuilder: (onRemindersSent) => DebtAgingWidget(
+              controller: widget.controller,
+              isEmbedded: true,
+              onRemindersSent: onRemindersSent,
+            ),
+            siteName: widget.controller.currentManagedSite?.name ?? '',
+            workspacePeriod: _workspacePeriod,
           )
         else if (_activeSegment == 3)
           DuesUnmatchedSection(
