@@ -16,6 +16,9 @@ class _FinanceRepository implements FinanceOperationsRepository {
   FinanceRecord? saved;
 
   @override
+  Future<List<FinanceRecord>> issueReports({String? unitId}) async => const [];
+
+  @override
   Future<List<FinanceRecord>> units() async => [
     {'id': 'unit-1', 'label': 'A Blok 1'},
   ];

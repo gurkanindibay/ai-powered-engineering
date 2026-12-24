@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:sitepulse/register_data_repositories.dart';
 import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/dashboard/dialogs/community_dialogs.dart';
@@ -143,6 +144,7 @@ void main() {
   testWidgets('the report form lists what the resident already filed', (tester) async {
     final controller = _controller();
     final unitId = controller.activeUnit.id;
+    registerDataRepositories();
     ApiClient.transport = MockClient((request) async {
       expect(request.url.path, '/api/v1/residents/$unitId/issue-reports');
       return http.Response.bytes(
