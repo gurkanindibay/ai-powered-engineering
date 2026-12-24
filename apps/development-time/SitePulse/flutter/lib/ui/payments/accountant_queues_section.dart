@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
@@ -9,7 +10,8 @@ import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
 import '../../repository_registry.dart';
 import '../../testing/test_id.dart';
 
-/// The accountant's daily queues: unmatched bank lines and overdue flats.
+/// The accountant's daily queues: recent payments, unmatched bank lines and
+/// overdue flats.
 /// Reminders, cases and plans stay with the site manager.
 class AccountantQueuesSection extends StatelessWidget {
   const AccountantQueuesSection({
@@ -18,6 +20,8 @@ class AccountantQueuesSection extends StatelessWidget {
     this.payments,
   });
 
+  static const _recentLimit = 10;
+
   final PaymentsPhase3Repository collections;
   final PaymentsRepository? payments;
 
@@ -25,6 +29,31 @@ class AccountantQueuesSection extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
+      _Queue(
+        id: 'queue_recent_payments',
+        title: 'Son ödemeler',
+        empty: 'Kayıtlı ödeme yok.',
+        load: () async {
+          final stream = await (payments ?? RepositoryRegistry.payments())
+              .paymentStream(query: const {});
+          if (stream == null) throw StateError('Payment stream unavailable');
+          final newest = [...stream.entries]
+            ..sort((a, b) => b.paymentDate.compareTo(a.paymentDate));
+          return [
+            for (final entry in newest.take(_recentLimit))
+              (
+                '${entry.unitLabel ?? entry.payerName} · '
+                    '${formatTry(entry.amount)}',
+                [
+                  DateFormat('dd.MM.yyyy').format(entry.paymentDate.toLocal()),
+                  entry.payerName,
+                  ?entry.receiptNumber,
+                ].join(' · '),
+              ),
+          ];
+        },
+      ),
+      const SizedBox(height: AppSpacing.lg),
       _Queue(
         id: 'queue_bank_exceptions',
         title: 'Banka eşleştirme istisnaları',

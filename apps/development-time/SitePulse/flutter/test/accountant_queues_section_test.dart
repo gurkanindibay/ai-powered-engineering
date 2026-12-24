@@ -11,6 +11,22 @@ class _Payments implements PaymentsRepository {
   Future<List<ReconciliationQueueItem>> openBankLines() async => const [];
 
   @override
+  Future<PaymentStreamResponseDto?> paymentStream({
+    required Map<String, String> query,
+  }) async => PaymentStreamResponseDto.fromJson({
+    'entries': [
+      {
+        'id': 1,
+        'unit_label': 'A-1',
+        'payer_name': 'Ali',
+        'amount': '750.00',
+        'receipt_number': 'MKZ-1',
+        'payment_date': '2026-11-18T09:00:00Z',
+      },
+    ],
+  });
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -54,6 +70,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.text('Son ödemeler (1)'), findsOneWidget);
+    expect(find.textContaining('Ali · MKZ-1'), findsOneWidget);
     expect(find.text('Bekleyen banka satırı yok.'), findsOneWidget);
     expect(find.text('Geciken daireler (1)'), findsOneWidget);
     expect(find.textContaining('9 gün gecikme · hatırlatma yok'), findsOneWidget);
