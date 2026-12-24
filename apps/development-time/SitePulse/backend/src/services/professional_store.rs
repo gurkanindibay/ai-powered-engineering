@@ -420,7 +420,11 @@ fn remove_in_memory(inner: &mut AppStateInner, user_id: &str, site_id: &str, rol
     let mut removed = inner.user_site_roles.len() < rows;
     // The stored role is a profile too: clearing its site ends that access.
     for user in inner.users.iter_mut().filter(|u| {
-        u.role == role && same_site(&u.site_id, site_id) && crate::auth::same_id(&u.id, user_id)
+        u.role == role
+            && same_site(&u.site_id, site_id)
+            // Persons are numbered apart from accounts (#1683).
+            && !u.id.starts_with("person-")
+            && crate::auth::same_id(&u.id, user_id)
     }) {
         user.site_id = String::new();
         removed = true;

@@ -420,7 +420,7 @@ impl PersonImportService {
                 let inner = self.state.inner.read().await;
                 let user = |id: &Option<String>| {
                     let id = id.as_deref()?;
-                    inner.users.iter().find(|u| crate::auth::same_id(&u.id, id))
+                    crate::auth::find_account(&inner.users, id)
                 };
                 let in_site = |id: &str| crate::auth::same_id(id, site_id);
                 let units = inner
