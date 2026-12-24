@@ -25,6 +25,10 @@ def local_origin(url: str) -> tuple[str, str, int]:
     raise ValueError("Journeys only support local HTTP or HTTPS Workbench URLs")
 
 
+# Flutter Web downloads its text fonts from here; without them screenshots show no text.
+FONT_ORIGIN = ("https", "fonts.gstatic.com")
+
+
 def safe_url(url: str) -> str:
     parsed = urlsplit(url)
     return redact_text(urlunsplit((parsed.scheme, parsed.hostname or "", parsed.path, "", "")))
@@ -42,6 +46,7 @@ class Browser:
         self.steps = []
         self.console = []
         self.network = []
+        self.blocked = set()
         self.context.route("**/*", self.route)
         self.context.on("response", self.response)
         self.context.on("requestfailed", self.request_failed)
@@ -50,18 +55,26 @@ class Browser:
         self.page = context.new_page()
 
     def route(self, route):
+        url = route.request.url
         try:
-            allowed = local_origin(route.request.url) in self.origins
+            allowed = local_origin(url) in self.origins
         except ValueError:
-            allowed = False
+            parsed = urlsplit(url)
+            allowed = route.request.method == "GET" and (parsed.scheme, parsed.netloc) == FONT_ORIGIN
         if allowed:
             route.continue_()
         else:
+            self.blocked.add(url)
             route.abort()
 
     def attach_page(self, page):
         page.on("pageerror", lambda error: self.console.append(redact_text(str(error))))
-        page.on("console", lambda message: self.console.append(redact_text(message.text)) if message.type == "error" else None)
+        page.on("console", self.console_message)
+
+    def console_message(self, message):
+        # Requests the runner blocked itself are not defects of the app.
+        if message.type == "error" and message.location.get("url") not in self.blocked:
+            self.console.append(redact_text(message.text))
 
     def response(self, response):
         if response.status >= 400:
@@ -72,7 +85,7 @@ class Browser:
             })
 
     def request_failed(self, request):
-        if request.failure != "net::ERR_ABORTED":
+        if request.failure != "net::ERR_ABORTED" and request.url not in self.blocked:
             self.network.append({"url": safe_url(request.url), "failure": request.failure, "request_id": None})
 
     def login(self, account: dict):
@@ -129,7 +142,18 @@ class Browser:
             else:
                 locator.fill(command["value"])
 
+    def settle(self, interval: int = 500, attempts: int = 12) -> None:
+        """Wait, within a bound, until the screen semantics stop changing."""
+        previous = None
+        for _ in range(attempts):
+            self.page.wait_for_timeout(interval)
+            current = self.page.locator("body").aria_snapshot(timeout=7000)
+            if current == previous:
+                return
+            previous = current
+
     def capture(self, narration: str) -> dict:
+        self.settle()
         number = len(self.steps) + 1
         filename = f"step-{number:03d}.png"
         self.page.screenshot(path=self.output / filename, animations="disabled")

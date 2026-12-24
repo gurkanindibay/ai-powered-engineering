@@ -298,6 +298,8 @@ before running `python3 scripts/po_journey_run.py run --journey J-MGR-01`. Use
 `--driver interactive` to open a visible Chromium window. The Claude Desktop
 Browser pane integration is pending. The runner writes its local HTML and JSON
 under `.agents/local/po-runs/<run-id>/`.
+The browser only reaches the local Workbench, plus read-only font downloads from
+`fonts.gstatic.com`, without which Flutter Web screenshots contain no text.
 
 A Claude agent plays a product owner and walks SitePulse in a real browser, one goal-based journey per persona, from a named `pm_scenarios` preset on `localhost`. It answers the question between the scripted E2E suite and human sessions: **how well does each feature work, and how good is it to use?** The plan, rubric, triggers and rollout live in [AGENTIC_PO_JOURNEY_TESTING_PLAN.md](AGENTIC_PO_JOURNEY_TESTING_PLAN.md).
 

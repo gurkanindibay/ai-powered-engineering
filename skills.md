@@ -741,7 +741,7 @@ python3 -I scripts/test_strategy_scan.py --output scan.json  # every test and sc
 `python3 scripts/po_journey_run.py lint --json` validates the journey catalogue.
 Use `run --journey J-MGR-01` against the local PM Workbench, followed by
 `report <run-id>` to regenerate the HTML. See the
-[SitePulse test strategy](apps/development-time/SitePulse/docs/testing/TEST_STRATEGY.md#agentic-product-owner-journeys-phase-1).
+[SitePulse test strategy](apps/development-time/SitePulse/docs/testing/TEST_STRATEGY.md#agentic-product-owner-journeys-proposed).
 
 ## 5b-7. Product Manager Test Workbench (`pm_workbench.py`)
 

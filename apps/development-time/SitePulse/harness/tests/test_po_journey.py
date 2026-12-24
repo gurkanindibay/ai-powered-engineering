@@ -2,12 +2,13 @@ from decimal import Decimal
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import MagicMock
 
 
 SITEPULSE = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(SITEPULSE / "scripts"))
 
-from po_journey.browser import local_origin
+from po_journey.browser import Browser, local_origin
 from po_journey.charter import load_rubric, parse_charter, read_yaml
 from po_journey.report import execution, judgments, render_report
 
@@ -72,6 +73,25 @@ class PoJourneyTests(unittest.TestCase):
         self.assertIn("J-MGR-01/step-001.png", html)
         self.assertIn("&lt;script&gt;", html)
         self.assertNotIn("<script>", html)
+
+    def test_runner_blocked_requests_are_not_app_defects(self):
+        browser = Browser(MagicMock(), "http://localhost:9090", "http://localhost:8080", None, 1)
+
+        def route(url, method="GET"):
+            entry = MagicMock()
+            entry.request.url, entry.request.method = url, method
+            browser.route(entry)
+            return entry
+
+        route("https://fonts.gstatic.com/s/roboto.woff2").continue_.assert_called_once()
+        route("https://fonts.gstatic.com/s/roboto.woff2", "POST").abort.assert_called_once()
+        blocked = "https://accounts.google.com/gsi/client"
+        route(blocked).abort.assert_called_once()
+        browser.request_failed(MagicMock(url=blocked, failure="net::ERR_FAILED"))
+        for url in (blocked, "http://localhost:8080/api"):
+            browser.console_message(MagicMock(type="error", text=url, location={"url": url}))
+        self.assertEqual(browser.network, [])
+        self.assertEqual(browser.console, ["http://localhost:8080/api"])
 
     def test_host_guards_reject_remote_origins(self):
         self.assertEqual(local_origin("http://127.0.0.1:9090"), ("http", "127.0.0.1", 9090))
