@@ -44,45 +44,40 @@ Also seen, not filed separately:
 
 Server error messages are English in the API, but the screens checked show Turkish.
 
-## Ambiguous requirements (I decided and carried on)
+## Ambiguous requirements and decisions
 
-Each line needs a product decision.
+The 28 open points were checked against master `5010196d` by reading the code (not re-run on screen). Decisions are proposals for the product owner.
 
-**Dues and status**
-- Manager home counts new charges as "Geciken 7" while the dues screen says "Geciken (0)" and the statement says "not yet due".
-- "Ödeyen / Geciken" chips and the tiles above them count differently.
-- A charge created after its due date is treated as not yet due.
-- A closed period card mixes frozen and live figures; an open overdue month shows "Otomatik kapanış 10.11.2026".
-- A new, empty site shows "₺0 Güncel" with no setup guidance.
-- A mid-year onboarded site: how its first fiscal year closes is undefined.
-- An owner's advance on a tenant-occupied flat is never used; there is no "pay N months ahead".
-
-**Residents and privacy**
-- Contact consents default to "allowed" (KVKK).
-- The owner does not see the tenant in the household list.
-- No move-in or transfer date field, and no invite step.
-- "Send message" is ticked by default.
-- A reminder for a flat with only older debt: which month should it name?
-
-**Accounts and sessions**
-- Reloading the page signs the user out.
-- Weak passwords are accepted.
-- One-time password screens do not state the expiry (the site card does).
-
-**Screens and wording**
-- Date pickers default to the device date, not the server date.
-- Flat labels vary: "A Blok 1", "A Blok D:1", "A-01".
-- Error banners and the read-only notice stay across screens; form errors stay until resubmit.
-- Several failures show only a generic message.
-- "Arsa Payı x/1000" is fixed in code while data can be 1/24; installments show 33% (99% total).
-- Capital balance is matched by the start of the period name; a heating due date before the period end is accepted.
-- No edit, cancel or date fields for a new capital project.
-- Management terms show read-only controls and an empty "Genel kurul zamanı" heading to the auditor.
-- Receipt detail lacks date, method and flat; the auditor has no bank-line view there.
-- The accountant has no per-flat history.
-- A fallback IBAN is hard-coded in the dashboard code.
-- "Test Kullanıcıları ile Hızlı Giriş" is on the login page (assumed test builds only).
-- A site with no address shows ", İstanbul".
+| # | Question | Decision | Outcome |
+|---|---|---|---|
+| 1 | Manager home says Geciken 7, dues screen says 0 | Overdue means unpaid and past due, everywhere | #1726 |
+| 2 | Chips and tiles count differently | Same rule; say which period is counted | #1726 |
+| 3 | Charge created after its due date is not yet due | Keep: late fees count from an effective due date (#206) | No issue |
+| 4 | Automatic closing date already past | Say it did not close and why | #1738 |
+| 5 | New empty site reads "Güncel" | Show setup steps | #1741 |
+| 6 | First fiscal year of a mid-year site | Short first year with explicit opening balances | #1739 |
+| 7 | Owner advance unused on tenant debt; no "pay N months" | Keep: separate debtor ledgers; advance top-up exists | No issue |
+| 8 | Contact consents default to allowed | Keep for debt and service notices; legal review advised for KVKK | No issue |
+| 9 | Owner does not see the tenant | Show name and move-in date only | #1731 |
+| 10 | No move-in date or invite step | Add the date; invite stays optional | #1730 |
+| 11 | "Send message" ticked by default | Keep: it can be unticked before sending | No issue |
+| 12 | Which month a reminder names | Keep: oldest overdue month and the total | Already behaves so |
+| 13 | Reload signs the user out | Not a product defect: the test used the E2E build, which skips session restore | Withdrawn |
+| 14 | Weak passwords accepted | Refuse repeated characters and simple sequences | #1728 |
+| 15 | One-time password screen has no expiry | Print the expiry | Already in #1708 |
+| 16 | Date pickers use the device date | Keep | No issue |
+| 17 | Flat labels vary | `A Blok D:1` everywhere | #1743 |
+| 18 | Banners and form errors persist | Not reproducible from code alone | Needs a screen retest |
+| 19 | Generic failure messages | Specific cases were filed separately | Needs a screen retest |
+| 20 | Land share fixed as x/1000; installments total 99% | Use the site's denominator; percentages already print with decimals | #1732 |
+| 21 | Capital balance matched by title; early heating due date | Link by project id; refuse due date before period end | #1734, #1735 |
+| 22 | No edit, cancel or dates for a capital project | Add them, with reversals after the first accrual | #1736 |
+| 23 | Auditor sees read-only controls and empty heading | Render values as text | #1737 |
+| 24 | Receipt detail lacks date, method, flat | The finance receipt viewer already has them | Not re-checked for the auditor |
+| 25 | Accountant has no per-flat history | Open the statement read-only | #1742 |
+| 26 | Hard-coded fallback IBAN | Never show an invented IBAN | #1727 |
+| 27 | Test-user quick login on the login page | Not a product defect: shown only in test and developer builds | Withdrawn |
+| 28 | Address shows ", İstanbul" | Join only the parts that exist | Already in #1707 |
 
 ## Not tested
 
