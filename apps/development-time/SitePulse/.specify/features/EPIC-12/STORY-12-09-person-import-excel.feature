@@ -40,3 +40,9 @@ Feature: Person import from Excel
     Given a block whose flats were created in bulk
     When the manager checks a file naming a flat number the block does not have
     Then the row carries a warning that a new flat would be added
+
+  @SC-12-09-07 @layer:flutter @linked @core
+  Scenario: The flats list reloads after an import
+    Given a manager imports people and flats from a file
+    When the import is saved and the manager returns to the directory
+    Then the flats list shows the imported flats and residents without signing in again

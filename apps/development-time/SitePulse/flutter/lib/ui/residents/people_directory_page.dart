@@ -45,6 +45,10 @@ class PeopleDirectoryPage extends StatefulWidget {
   final Future<void> Function(PersonSummary person)? onChanged;
   final ValueChanged<PersonSummary>? onPersonCreated;
 
+  /// Called after an import saved rows: it can add flats and residents, so the
+  /// owner of the flats list has to reload it.
+  final VoidCallback? onImported;
+
   const PeopleDirectoryPage({
     super.key,
     PersonDirectoryGateway? api,
@@ -58,6 +62,7 @@ class PeopleDirectoryPage extends StatefulWidget {
     this.onAssignUnit,
     this.onChanged,
     this.onPersonCreated,
+    this.onImported,
   }) : _api = api,
        _personRepository = personRepository;
 
@@ -353,7 +358,10 @@ class _PeopleDirectoryPageState extends State<PeopleDirectoryPage>
       context: context,
       builder: (_) => PersonImportPage(api: widget.api),
     );
-    if (imported == true && mounted) _reload();
+    if (imported == true && mounted) {
+      widget.onImported?.call();
+      _reload();
+    }
   }
 
   Future<void> _openCreatePerson() async {
