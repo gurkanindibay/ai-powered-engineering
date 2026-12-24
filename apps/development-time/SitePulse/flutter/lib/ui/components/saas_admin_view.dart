@@ -428,7 +428,7 @@ class SaasAdminView extends StatelessWidget {
                                 '${DateFormat('dd.MM.yyyy HH:mm').format(expiresAt.toLocal())}',
                                 style: TextStyle(
                                   color: AppColors.textSecondary(context),
-                                  fontSize: 11,
+                                  fontSize: 12,
                                 ),
                               ),
                           ],
