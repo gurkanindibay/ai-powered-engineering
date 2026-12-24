@@ -232,15 +232,23 @@ class _FinanceFormState extends State<_FinanceForm> {
     return value > Decimal.fromInt(100) ? null : value.toString();
   }
 
-  Future<void> _pickDate(TextEditingController input) async {
+  Future<void> _pickDate(
+    TextEditingController input, {
+    bool month = false,
+  }) async {
     final picked = await showDatePicker(
       context: context,
-      initialDate: _calendarDate(input.text.trim()) ?? DateTime.now(),
+      initialDate:
+          _calendarDate(
+            month ? '${input.text.trim()}-01' : input.text.trim(),
+          ) ??
+          DateTime.now(),
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
     );
     if (picked != null) {
-      input.text = picked.toIso8601String().substring(0, 10);
+      // A month field keeps only the year and month of the picked day.
+      input.text = picked.toIso8601String().substring(0, month ? 7 : 10);
       if (mounted) setState(() {});
     }
   }
@@ -350,17 +358,26 @@ class _FinanceFormState extends State<_FinanceForm> {
       obscureText: field.kind == FinanceFieldKind.password,
       autocorrect: field.kind != FinanceFieldKind.password,
       enableSuggestions: field.kind != FinanceFieldKind.password,
-      decoration: field.kind != FinanceFieldKind.date
+      decoration:
+          field.kind != FinanceFieldKind.date &&
+              field.kind != FinanceFieldKind.month
           ? decoration
           : decoration.copyWith(
-              hintText: 'YYYY-AA-GG',
+              hintText: field.kind == FinanceFieldKind.month
+                  ? 'YYYY-AA'
+                  : 'YYYY-AA-GG',
               suffixIcon: testId(
                 'finance_ops_${field.name}_calendar',
                 IconButton(
                   key: ValueKey('finance_ops_${field.name}_calendar'),
                   tooltip: 'Takvimden seç',
                   icon: const Icon(Icons.calendar_today, size: 18),
-                  onPressed: _busy ? null : () => _pickDate(input),
+                  onPressed: _busy
+                      ? null
+                      : () => _pickDate(
+                          input,
+                          month: field.kind == FinanceFieldKind.month,
+                        ),
                 ),
               ),
             ),

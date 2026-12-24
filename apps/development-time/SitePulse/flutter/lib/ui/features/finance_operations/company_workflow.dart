@@ -7,6 +7,7 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/finance_operations_repository.dart';
 
+import '../../components/tr_formats.dart';
 import 'finance_workflow.dart';
 
 Future<void> showCompanies(
@@ -260,7 +261,7 @@ Future<void> _showCompany(
               fields: const [
                 FinanceField(
                   'period',
-                  'Fatura dönemi (YYYY-AA)',
+                  'Fatura dönemi',
                   kind: FinanceFieldKind.month,
                 ),
               ],
@@ -320,18 +321,60 @@ Future<void> _showCompany(
           for (final invoice in invoices)
             ListTile(
               contentPadding: EdgeInsets.zero,
+              key: ValueKey('finance_ops_invoice_${invoice.id}'),
               title: Text(
-                '${siteNames[invoice.text('site_id')] ?? invoice.text('site_id')} · ${invoice.text('period')}',
+                '${siteNames[invoice.text('site_id')] ?? 'Site'} · ${trMonthLabel(invoice.text('period'))}',
               ),
               subtitle: Text(
-                '${invoice.text('document_type')} · ${invoice.text('status')}',
+                '${_documentLabel(invoice)} · ${_invoiceStatusLabel(invoice)}',
               ),
               trailing: Text(invoice.money('total_amount')),
+              onTap: () => _showInvoice(
+                context,
+                invoice,
+                siteNames[invoice.text('site_id')] ?? 'Site',
+              ),
             ),
         ], 'Hizmet faturası yok', emptyHint: '"Hizmet faturası düzenle" ile bir dönemi faturalayın.'),
       ],
     );
   },
+);
+
+String _documentLabel(FinanceRecord invoice) =>
+    switch (invoice.text('document_type')) {
+      'E_FATURA' => 'e-Fatura',
+      'E_ARSIV' => 'e-Arşiv',
+      _ => 'Fatura',
+    };
+
+String _invoiceStatusLabel(FinanceRecord invoice) =>
+    switch (invoice.text('status')) {
+      'ISSUED' => 'Kesildi',
+      'CANCELLED' => 'İptal edildi',
+      _ => 'Durum bilinmiyor',
+    };
+
+Future<void> _showInvoice(
+  BuildContext context,
+  FinanceRecord invoice,
+  String siteName,
+) => AppFullscreenPage.push<void>(
+  context: context,
+  builder: (_) => AppFullscreenPage(
+    title: '$siteName · ${trMonthLabel(invoice.text('period'))}',
+    subtitle: '${_documentLabel(invoice)} · ${_invoiceStatusLabel(invoice)}',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Belge numarası (ETTN): ${invoice.text('integrator_uuid')}'),
+        Text('Düzenleme tarihi: ${trDay(invoice.text('issued_at'))}'),
+        Text('Matrah: ${invoice.money('net_amount')}'),
+        Text('KDV: ${invoice.money('vat_amount')}'),
+        Text('Toplam: ${invoice.money('total_amount')}'),
+      ],
+    ),
+  ),
 );
 
 Future<void> showPortfolio(

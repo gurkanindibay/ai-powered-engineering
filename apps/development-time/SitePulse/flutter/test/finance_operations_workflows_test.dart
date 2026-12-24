@@ -159,7 +159,8 @@ class _FinanceRepository implements FinanceOperationsRepository {
   };
 
   @override
-  Future<List<FinanceRecord>> feeInvoices(int id) async => [];
+  Future<List<FinanceRecord>> feeInvoices(int id) async => invoices;
+  List<FinanceRecord> invoices = [];
 
   @override
   Future<void> issueFeeInvoices(int id, FinanceRecord body) async =>
@@ -375,6 +376,37 @@ void main() {
     await _enter(tester, 'period', '2026-01');
     await _tap(tester, 'finance_ops_save');
     expect(repo.saved, {'id': 44, 'period': '2026-01'});
+  });
+
+  // covers: SC-11-13-90
+  testWidgets('a service invoice reads in Turkish and opens with its split', (
+    tester,
+  ) async {
+    final repo = _FinanceRepository()
+      ..invoices = [
+        {
+          'id': 5,
+          'site_id': '9',
+          'period': '2026-11',
+          'net_amount': '1000.50',
+          'vat_amount': '200.10',
+          'total_amount': '1200.60',
+          'document_type': 'E_ARSIV',
+          'status': 'ISSUED',
+          'integrator_uuid': 'ettn-5',
+          'issued_at': '2026-11-19T09:00:00Z',
+        },
+      ];
+    await _open(tester, (context) => showCompanies(context, repo, const []));
+    await _tap(tester, 'finance_ops_company_44');
+    expect(find.text('e-Arşiv · Kesildi'), findsOneWidget);
+    final row = find.byKey(const ValueKey('finance_ops_invoice_5'));
+    await tester.ensureVisible(row);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('ettn-5'), findsOneWidget);
+    expect(find.textContaining('19.11.2026'), findsOneWidget);
+    expect(find.textContaining('Matrah: ₺1.000,50'), findsOneWidget);
   });
 
   testWidgets('company form checks the tax id before calling the server', (

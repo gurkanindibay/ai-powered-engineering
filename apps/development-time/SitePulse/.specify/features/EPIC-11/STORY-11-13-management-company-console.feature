@@ -26,3 +26,9 @@ Feature: Portfolio summary and fee invoices
     Given a site with a bank feed whose last synchronisation failed
     When the manager opens the bank feeds
     Then the row shows a Turkish state and a formatted date, never server codes
+
+  @SC-11-13-90 @layer:flutter @linked
+  Scenario: A service invoice reads in Turkish and can be opened
+    Given a management company with an issued service invoice
+    Then the invoice row reads "e-Arşiv · Kesildi"
+    And opening it shows the document number, date and VAT split
