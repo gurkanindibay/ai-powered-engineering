@@ -232,9 +232,8 @@ class AppStrings {
       return 'Çok fazla deneme yapıldı. Lütfen biraz bekleyip tekrar deneyin.';
     }
     if (usableFallback != null) {
-      final localized = _translateBackendMessage(usableFallback);
-      if (localized != null) return localized;
-      if (!_readsAsEnglish(usableFallback)) return usableFallback;
+      final localized = localizeBackendMessage(usableFallback);
+      if (localized != unknownErrorMessage) return localized;
     }
     if (code == null || code.isEmpty) {
       return usableFallback == null ? 'Bir hata oluştu.' : unknownErrorMessage;
@@ -366,16 +365,10 @@ class AppStrings {
   /// through and unknown English becomes [unknownErrorMessage].
   static String localizeBackendMessage(String message) {
     final text = message.replaceFirst(RegExp(r'^Exception:\s*'), '');
-    return _translateBackendMessage(text) ??
-        (_readsAsEnglish(text) ? unknownErrorMessage : text);
-  }
-
-  /// Localizes known English database and service messages.
-  static String? _translateBackendMessage(String message) {
     // Period refusals (RC-1..RC-10) always resolve through the catalogue (FB-3).
-    final refusal = PeriodRefusalCatalogue.resolve(message);
+    final refusal = PeriodRefusalCatalogue.resolve(text);
     if (refusal != null) return refusal.messageTr;
-    final normalized = message.toLowerCase();
+    final normalized = text.toLowerCase();
     final fixedSecurityMessage = switch (normalized) {
       'security context missing' =>
         'Güvenlik yapılandırması eksik. Sistem yöneticisine bildirildi.',
@@ -444,14 +437,14 @@ class AppStrings {
     if (normalized.contains('server rejected login input')) {
       return 'Girilen bilgiler geçersiz veya eksik.';
     }
-    final ownAdvance = _ownAdvanceMessagePattern.firstMatch(message);
+    final ownAdvance = _ownAdvanceMessagePattern.firstMatch(text);
     if (ownAdvance != null) {
       return 'Yalnızca size ait avans kaydını (${ownAdvance.group(1)}) taşıyabilirsiniz.';
     }
     final existingUnits = RegExp(
       r'^Units already exist in block (.+?) Blok: (.+)$',
       caseSensitive: false,
-    ).firstMatch(message);
+    ).firstMatch(text);
     if (existingUnits != null) {
       return 'Blok ${existingUnits.group(1)} içinde şu daireler zaten mevcut: ${existingUnits.group(2)}';
     }
@@ -682,6 +675,6 @@ class AppStrings {
     )) {
       return 'Yönetim dönemi başlangıç tarihinde veya öncesinde sonlandırılamaz.';
     }
-    return null;
+    return _readsAsEnglish(text) ? unknownErrorMessage : text;
   }
 }
