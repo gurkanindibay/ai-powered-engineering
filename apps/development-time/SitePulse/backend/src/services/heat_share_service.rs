@@ -16,7 +16,7 @@ use crate::services::finance_store::FinanceStore;
 use crate::state::{AppState, AppStateInner};
 
 pub const DEFAULT_CONSUMPTION_PERCENT: i64 = 70;
-pub const HEAT_NOTE: &str = "Paylaşım: toplam giderin tüketim payı ısı pay ölçer okumalarına, kalanı seçilen paylaşım anahtarına (m², arsa payı veya eşit) göre dağıtılır. Oranlar Merkezi Isıtma ve Sıhhi Sıcak Su Giderlerinin Paylaştırılmasına İlişkin Yönetmelik'e göre doğrulanmalıdır (verify).";
+pub const HEAT_NOTE: &str = "Paylaşım: toplam giderin tüketim payı ısı pay ölçer okumalarına, kalanı seçilen paylaşım anahtarına (m², arsa payı veya eşit) göre dağıtılır. Oranlar Merkezi Isıtma ve Sıhhi Sıcak Su Giderlerinin Paylaştırılmasına İlişkin Yönetmelik'e göre doğrulanmalıdır.";
 
 pub const HEAT_ALLOCATION_KEYS: [&str; 3] = ["AREA_M2", "LAND_SHARE", "EQUAL"];
 
@@ -620,5 +620,16 @@ mod unit_inventory_tests {
             missing_reading_labels(&stale_memory_units, &shares),
             vec!["A Blok D:1"]
         );
+    }
+}
+
+#[cfg(test)]
+mod note_tests {
+    use super::HEAT_NOTE;
+
+    // covers: SC-11-11-90
+    #[test]
+    fn the_heating_note_carries_no_developer_marker() {
+        assert!(!HEAT_NOTE.contains("(verify)"));
     }
 }

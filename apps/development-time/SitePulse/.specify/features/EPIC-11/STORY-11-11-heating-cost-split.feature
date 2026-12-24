@@ -32,3 +32,8 @@ Feature: Heating costs split by meter readings and area
     Given a draft heating period has readings and calculated shares
     When a finance manager approves the period
     Then the period is approved and its shares remain visible
+
+  @SC-11-11-90 @layer:backend @linked
+  Scenario: The heating explanation shows no developer note
+    Given a heating allocation period
+    Then its explanation carries no internal "(verify)" marker
