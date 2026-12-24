@@ -21,26 +21,6 @@ fn map_accrual_error(error: Box<dyn std::error::Error + Send + Sync>) -> (Status
     }
 }
 
-#[cfg(test)]
-mod accrual_error_tests {
-    use super::map_accrual_error;
-    use crate::domain::finance_error::AccrualConflict;
-    use axum::http::StatusCode;
-
-    #[test]
-    fn typed_period_conflicts_map_to_conflict_responses() {
-        let (status, message) = map_accrual_error(Box::new(AccrualConflict::ClosedPeriod));
-        assert_eq!(status, StatusCode::CONFLICT);
-        assert!(message.starts_with("RC-3 (CL-1):"));
-
-        let (status, message) =
-            map_accrual_error(Box::new(AccrualConflict::EarlierPeriodAfterClosed));
-        assert_eq!(status, StatusCode::CONFLICT);
-        assert!(message.starts_with("RC-3 (CL-1):"));
-        assert!(message.contains("earlier billing period"));
-    }
-}
-
 #[derive(Debug, Deserialize)]
 pub struct DuesPeriodsQuery {
     pub site_id: Option<String>,
@@ -792,4 +772,24 @@ pub async fn list_accrual_runs(
                 crate::error::sanitized("Database unavailable", &e),
             )
         })
+}
+
+#[cfg(test)]
+mod accrual_error_tests {
+    use super::map_accrual_error;
+    use crate::domain::finance_error::AccrualConflict;
+    use axum::http::StatusCode;
+
+    #[test]
+    fn typed_period_conflicts_map_to_conflict_responses() {
+        let (status, message) = map_accrual_error(Box::new(AccrualConflict::ClosedPeriod));
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert!(message.starts_with("RC-3 (CL-1):"));
+
+        let (status, message) =
+            map_accrual_error(Box::new(AccrualConflict::EarlierPeriodAfterClosed));
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert!(message.starts_with("RC-3 (CL-1):"));
+        assert!(message.contains("earlier billing period"));
+    }
 }
