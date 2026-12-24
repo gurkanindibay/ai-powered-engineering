@@ -384,7 +384,11 @@ pub struct TextDocument {
 
 /// `format_try` with the lira sign, for document rows.
 pub fn try_amount(amount: Decimal) -> String {
-    format!("₺{}", format_try(amount))
+    let text = format_try(amount);
+    match text.strip_prefix('-') {
+        Some(absolute) => format!("-₺{absolute}"),
+        None => format!("₺{text}"),
+    }
 }
 
 /// Renders a multi-page A4 document with the embedded DejaVu fonts.
