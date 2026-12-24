@@ -377,10 +377,7 @@ pub(crate) fn store_in_memory(inner: &mut AppStateInner, mut handover: Managemen
 
 fn view(inner: &AppStateInner, mut handover: ManagementHandover) -> ManagementHandoverView {
     for party in &mut handover.parties {
-        party.full_name = inner
-            .users
-            .iter()
-            .find(|u| crate::auth::same_id(&u.id, &party.user_id))
+        party.full_name = crate::auth::find_account(&inner.users, &party.user_id)
             .map(|u| u.full_name.clone())
             .unwrap_or_default();
     }

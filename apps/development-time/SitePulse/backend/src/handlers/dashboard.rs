@@ -345,11 +345,8 @@ pub async fn get_resident_dashboard(
 
     let today = crate::services::finance_common::site_today(&inner, &unit.site_id);
     // Every figure below is limited to what this caller may see on the unit.
-    let viewer_person_id = inner
-        .users
-        .iter()
-        .find(|user| crate::auth::same_id(&user.id, &ctx.claims.sub))
-        .and_then(|user| user.person_id);
+    let viewer_person_id =
+        crate::auth::find_account(&inner.users, &ctx.claims.sub).and_then(|user| user.person_id);
     let viewer =
         resident_statement::caller_debtor_role(&inner, &ctx.claims, &unit, viewer_person_id);
     let scope = DebtScope::for_viewer(&inner, &unit, viewer, viewer_person_id, today);

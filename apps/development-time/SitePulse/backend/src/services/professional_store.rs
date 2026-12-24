@@ -204,11 +204,7 @@ impl ProfessionalStore {
                     if !remove_in_memory(&mut inner, user_id, &actor.site_id, role) {
                         return Err(not_found());
                     }
-                    inner
-                        .users
-                        .iter()
-                        .find(|u| crate::auth::same_id(&u.id, user_id))
-                        .map(|u| u.role)
+                    crate::auth::find_account(&inner.users, user_id).map(|u| u.role)
                 };
                 let mut store = state.security.lock().await;
                 // Only the sessions acting in the removed role end.
@@ -305,11 +301,7 @@ fn list_in_memory(inner: &AppStateInner, site_id: &str) -> Vec<ProfessionalAccou
 
 /// Adds a user created by the database to the read model.
 fn remember_user(inner: &mut AppStateInner, user_id: &str, holder: &NewHolder<'_>, name: &str) {
-    if inner
-        .users
-        .iter()
-        .any(|u| crate::auth::same_id(&u.id, user_id))
-    {
+    if crate::auth::find_account(&inner.users, user_id).is_some() {
         return;
     }
     inner.users.push(new_user(user_id, holder, name));

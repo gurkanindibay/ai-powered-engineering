@@ -252,11 +252,7 @@ pub async fn statement_unit(
         .iter()
         .find(|u| same_unit(&u.id, id) && same_site(&u.site_id, &claims.site_id))
         .ok_or(SecurityError::NotFound)?;
-    let person_id = inner
-        .users
-        .iter()
-        .find(|u| crate::auth::same_id(&u.id, &claims.sub))
-        .and_then(|u| u.person_id);
+    let person_id = crate::auth::find_account(&inner.users, &claims.sub).and_then(|u| u.person_id);
     let has_history_on_unit = person_id.is_some_and(|pid| {
         inner.dues.iter().any(|due| {
             same_unit(&due.unit_id, &target.id)
@@ -447,10 +443,7 @@ pub async fn resource(
         unit(state, claims, &unit_id).await?;
         if !claims.is_site_staff() && !claims.is_saas_admin() {
             let inner = state.inner.read().await;
-            let user = inner
-                .users
-                .iter()
-                .find(|u| crate::auth::same_id(&u.id, &claims.sub))
+            let user = crate::auth::find_account(&inner.users, &claims.sub)
                 .ok_or(SecurityError::Unauthenticated)?;
             let Some(actor_person_id) = user.person_id else {
                 return Err(SecurityError::NotFound);
