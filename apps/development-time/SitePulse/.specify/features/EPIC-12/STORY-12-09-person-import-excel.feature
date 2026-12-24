@@ -53,3 +53,9 @@ Feature: Person import from Excel
     When a row names a flat number the block does not have
     Then the preview names the type and monthly dues the new flat will get
     And the import creates it with that type
+
+  @SC-12-09-09 @layer:flutter @linked @edge
+  Scenario: Turkish letters written as XML character references are read
+    Given a workbook that stores non-ASCII letters as numeric references
+    When the file is read
+    Then the names and yes-no values carry the Turkish letters

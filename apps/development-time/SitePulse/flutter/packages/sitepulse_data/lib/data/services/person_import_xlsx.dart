@@ -114,13 +114,20 @@ class PersonImportXlsx {
 
   static String _text(ArchiveFile f) => utf8.decode(f.content as List<int>, allowMalformed: true);
 
-  static String _unescape(String s) => s
-      .replaceAll('&lt;', '<')
-      .replaceAll('&gt;', '>')
-      .replaceAll('&quot;', '"')
-      .replaceAll('&apos;', "'")
-      .replaceAll('&#39;', "'")
-      .replaceAll('&amp;', '&');
+  static final _reference = RegExp(r'&(#x[0-9a-fA-F]+|#[0-9]+|lt|gt|quot|apos|amp);');
+
+  static const _namedReferences = {'lt': '<', 'gt': '>', 'quot': '"', 'apos': "'", 'amp': '&'};
+
+  /// Decodes XML entity and character references in one pass, so `&amp;#231;`
+  /// stays the literal text `&#231;`.
+  static String _unescape(String s) => s.replaceAllMapped(_reference, (m) {
+        final name = m.group(1)!;
+        if (!name.startsWith('#')) return _namedReferences[name]!;
+        final code = name.startsWith('#x')
+            ? int.tryParse(name.substring(2), radix: 16)
+            : int.tryParse(name.substring(1));
+        return code == null || code > 0x10FFFF ? m.group(0)! : String.fromCharCode(code);
+      });
 
   static String _csvCell(String v) =>
       v.contains(RegExp(r'[;"\n\r]')) ? '"${v.replaceAll('"', '""')}"' : v;
