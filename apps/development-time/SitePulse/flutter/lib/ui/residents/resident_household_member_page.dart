@@ -91,7 +91,7 @@ void showResidentHouseholdMemberPage(
             if (ctx.mounted) {
               setDialogState(() {
                 isSaving = false;
-                generalError = 'Beklenmeyen hata: $e';
+                generalError = AppStrings.userErrorMessage(e);
               });
             }
           } finally {

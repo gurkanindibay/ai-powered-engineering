@@ -12,6 +12,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../components/audit_labels.dart';
+import '../../l10n/app_strings.dart';
 
 /// Four-eyes approval queue for advance payouts and debtor transfers.
 class AdvanceExitSettlementQueuePage extends StatefulWidget {
@@ -73,7 +74,7 @@ class _AdvanceExitSettlementQueuePageState
       if (mounted) {
         // The API message includes the four-eyes distinct-person rule when the
         // requester attempts to approve their own settlement.
-        SpToast.error(context, error.toString());
+        SpToast.error(context, AppStrings.userErrorMessage(error));
       }
     } finally {
       if (mounted) setState(() => _workingId = null);
@@ -106,7 +107,7 @@ class _AdvanceExitSettlementQueuePageState
           return SpGuidanceCard(
             icon: Icons.error_outline,
             title: 'Talepler yüklenemedi',
-            message: snapshot.error.toString(),
+            message: AppStrings.userErrorMessage(snapshot.error),
             tone: SpTone.danger,
                 action: testId('advance_exit_settlement_retry', OutlinedButton.icon(
                   key: const Key('advance_exit_settlement_retry'),
@@ -235,7 +236,7 @@ class _AdvanceExitSettlementCardState
           Text('Hak sahibi: ${item.beneficiaryName}'),
           if (item.beneficiaryPersonId?.isNotEmpty == true)
             Text('Kişi kaydı: ${item.beneficiaryPersonId}'),
-          Text('Kaynak borçlu: ${item.sourceDebtor}'),
+          Text('Kaynak borçlu: ${debtorLabel(item.sourceDebtor)}'),
           if (!_isPayout) Text('Hedef borçlu: ${item.targetDebtor ?? '—'}'),
           Text('Tutar: ${formatTry(item.amount)}'),
           Text('Talep eden: ${item.requestedBy}'),

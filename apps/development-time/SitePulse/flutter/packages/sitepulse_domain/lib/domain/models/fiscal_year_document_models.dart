@@ -82,6 +82,7 @@ class FiscalYearAuditReport {
         findings: [
           for (final finding in json['findings'] as List)
             (
+              checkId: finding['check_id'] as String? ?? '',
               message: finding['message'] as String,
               blocking: finding['blocking'] as bool,
               resolved: finding['resolved'] as bool,
@@ -106,7 +107,8 @@ class FiscalYearAuditReport {
   final int snapshotVersion;
   final bool noIndependentReview;
   final String? summary;
-  final List<({String message, bool blocking, bool resolved})> findings;
+  final List<({String checkId, String message, bool blocking, bool resolved})>
+  findings;
   final List<
     ({
       String email,

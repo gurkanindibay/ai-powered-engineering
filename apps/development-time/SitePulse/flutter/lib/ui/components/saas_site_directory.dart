@@ -9,6 +9,7 @@ import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import '../../testing/test_id.dart';
 import '../design_system/sp_filter_chip.dart';
 import 'app_fullscreen_page.dart';
+import 'audit_labels.dart';
 
 /// Conditions a SaaS admin should look at on a tenant.
 List<String> siteWarnings(TenantSiteItem site) => [
@@ -30,7 +31,7 @@ String _statusLabel(String status) => switch (status) {
       'ACTIVE' => 'Aktif',
       'TRIAL' => 'Deneme',
       'SUSPENDED' => 'Askıda',
-      _ => status,
+      _ => recordStatusLabel(status),
     };
 
 String _fold(String text) =>

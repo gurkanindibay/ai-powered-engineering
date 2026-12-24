@@ -12,6 +12,7 @@ import 'package:sitepulse/platform_env.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../../testing/test_id.dart';
+import '../../l10n/app_strings.dart';
 
 /// Downloads a receipt as PDF (the backend renders it with its verification QR code).
 Future<void> downloadReceiptPdf(
@@ -31,7 +32,7 @@ Future<void> downloadReceiptPdf(
       saved ? ToastKind.success : ToastKind.warning,
     );
   } catch (e) {
-    SpToast.showOn(messenger, 'Makbuz PDF alınamadı: $e', ToastKind.error);
+    SpToast.showOn(messenger, 'Makbuz PDF alınamadı: ${AppStrings.userErrorMessage(e)}', ToastKind.error);
   }
 }
 
@@ -97,7 +98,7 @@ Future<String?> reverseReceiptWithReason(
     SpToast.showOn(messenger, '$receiptNumber iptal edildi: $number', ToastKind.success);
     return number;
   } catch (e) {
-    SpToast.showOn(messenger, 'İptal edilemedi: $e', ToastKind.error);
+    SpToast.showOn(messenger, 'İptal edilemedi: ${AppStrings.userErrorMessage(e)}', ToastKind.error);
     return null;
   }
 }

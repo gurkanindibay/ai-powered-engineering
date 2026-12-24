@@ -18,6 +18,7 @@ import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import '../../l10n/app_strings.dart';
 
 /// İşletme projesi (KMK 35/37 as amended by Law 7579): the manager drafts the
 /// yearly budget, issues it as an interim project (capped by the revaluation
@@ -75,7 +76,7 @@ class _OperatingBudgetPageState extends State<OperatingBudgetPage> {
         _error = null;
       });
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = AppStrings.userErrorMessage(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -88,7 +89,7 @@ class _OperatingBudgetPageState extends State<OperatingBudgetPage> {
       SpToast.showOn(messenger, success, ToastKind.success);
       await _load();
     } catch (e) {
-      SpToast.showOn(messenger, e.toString(), ToastKind.error);
+      SpToast.showOn(messenger, AppStrings.userErrorMessage(e), ToastKind.error);
     }
   }
 
@@ -228,7 +229,7 @@ class _OperatingBudgetPageState extends State<OperatingBudgetPage> {
             title: Text('Kalemler ve daire payları (${b.unitShares.length} daire)', style: const TextStyle(fontSize: SpFontSize.body)),
             children: [
               for (final l in b.lines)
-                _row(budgetCategories[l.category] ?? l.category,
+                _row(budgetCategories[l.category] ?? 'Diğer',
                     '${formatTry(l.annualAmount)} · ${budgetAllocationKeys[l.allocationKey] ?? l.allocationKey}'),
               const Divider(),
               for (final s in b.unitShares)
@@ -499,7 +500,7 @@ class _CreateBudgetPageState extends State<_CreateBudgetPage> {
       await _repo.createBudget(_year, lines, siteId: widget.siteId);
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
-      SpToast.showOn(messenger, e.toString(), ToastKind.error);
+      SpToast.showOn(messenger, AppStrings.userErrorMessage(e), ToastKind.error);
     } finally {
       if (mounted) setState(() => _saving = false);
     }

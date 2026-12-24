@@ -6,7 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
-import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart' show ResidentStatement;
+import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart' show ResidentStatement, budgetCategories;
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
@@ -311,7 +311,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
         FinanceHubRow(
           id: 'expense_${e.id}',
           title: '${e.vendorName} · ${e.invoiceNumber}',
-          subtitle: '${e.category} · açık ${formatTry(e.open)}${e.needsAuditor ? ' · denetçi onayı bekleniyor' : ''}',
+          subtitle: '${budgetCategories[e.category] ?? 'Diğer'} · açık ${formatTry(e.open)}${e.needsAuditor ? ' · denetçi onayı bekleniyor' : ''}',
           amount: e.total,
           badge: SpStatusBadge(label: recordStatusLabel(e.status), tone: _tone(e.status)),
           actions: [
@@ -481,7 +481,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
           FinanceHubRow(
             id: 'adjustment_${a.id}',
             title: adjustmentLabel(a),
-            subtitle: '${a.reason} · talep: ${a.requestedBy}',
+            subtitle: '${a.reason} · talep: ${accessActorLabel(a.requestedBy)}',
             amount: a.amount,
             badge: const SpStatusBadge(label: 'Onay bekliyor', tone: SpTone.warning),
             actions: [
@@ -527,7 +527,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
         for (final v in virman)
           FinanceHubRow(
             id: 'virman_request_${v.id}',
-            title: 'Daire ${v.unitId}: ${v.sourceDebtor} → ${v.targetDebtor}',
+            title: 'Daire ${v.unitId}: ${debtorLabel(v.sourceDebtor)} → ${debtorLabel(v.targetDebtor)}',
             subtitle: v.note ?? '',
             amount: v.amount,
             badge: SpStatusBadge(label: recordStatusLabel(v.status), tone: _tone(v.status)),

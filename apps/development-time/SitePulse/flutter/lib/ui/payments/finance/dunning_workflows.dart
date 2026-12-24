@@ -5,6 +5,7 @@ import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.
 
 import 'adjustment_workflows.dart';
 import 'finance_workflow.dart';
+import '../../components/audit_labels.dart';
 
 const _kinds = {
   'REMINDER': 'Hatırlatma',
@@ -73,10 +74,10 @@ class DunningWorkflowActions extends StatelessWidget {
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(
-                      '${_kinds[action.kind] ?? action.kind} · ${_channels[action.channel] ?? action.channel}',
+                      '${_kinds[action.kind] ?? 'Bildirim'} · ${_channels[action.channel] ?? 'Diğer kanal'}',
                     ),
                     subtitle: Text(
-                      '${action.date} · ${action.outcome} · Borç ${action.dueId}',
+                      '${action.date} · ${reminderOutcomeLabel(action.outcome)} · Borç ${action.dueId}',
                     ),
                     trailing: canManage
                         ? IconButton(

@@ -140,7 +140,7 @@ enum TenantPlanType {
     for (final plan in values) {
       if (plan.code == code.toUpperCase()) return plan.label;
     }
-    return code;
+    return 'Bilinmeyen paket';
   }
 
   static TenantPlanType fromCode(String? code) {

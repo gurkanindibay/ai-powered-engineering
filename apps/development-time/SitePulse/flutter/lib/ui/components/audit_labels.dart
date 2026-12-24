@@ -149,7 +149,9 @@ const Map<String, String> recordStatusLabels = {
   'ACTIVE': 'Aktif',
   'APPROVED': 'Onaylandı',
   'CANCELLED': 'İptal edildi',
+  'DELETED': 'Silindi',
   'EXPIRED': 'Süresi doldu',
+  'INACTIVE': 'Pasif',
   'OPEN': 'Açık',
   'PAID': 'Ödendi',
   'PARTIALLY_PAID': 'Kısmen ödendi',
@@ -172,6 +174,37 @@ const Map<String, String> riskTierLabels = {
 
 String riskTierLabel(String tier) => riskTierLabels[tier] ?? 'Bilinmiyor';
 
+/// Which party of a unit owes: finance rows carry OWNER or TENANT.
+String debtorLabel(String code) => switch (code) {
+  'OWNER' => 'Kat maliki',
+  'TENANT' => 'Kiracı',
+  _ => 'Bilinmiyor',
+};
+
+/// Delivery result of a reminder.
+String reminderOutcomeLabel(String code) => switch (code) {
+  'SENT' => 'Gönderildi',
+  'BLOCKED' => 'Engellendi (KVKK)',
+  'FAILED' => 'Gönderilemedi',
+  'PENDING' || 'QUEUED' => 'Sırada',
+  _ => 'Bilinmiyor',
+};
+
+const Map<String, String> yearCheckLabels = {
+  'YC1': 'Yılın bütün ayları kapalı olmalı.',
+  'YC2': 'Bekleyen yeniden açma isteği olmamalı.',
+  'YC3': 'Yıl sonu banka bakiyeleri ekstre ile tutmalı.',
+  'YC4': 'Yedek akçe ve proje bakiyeleri defterle tutmalı.',
+  'YC5': 'Her inceleme döneminin denetçi incelemesi tamamlanmalı.',
+  'YC6': 'Gelecek yılın işletme projesi hazır olmalı.',
+};
+
+/// Text of a year-end finding: year checks carry fixed server wording, other
+/// findings carry the comment the auditor typed.
+String yearFindingLabel(String checkId, String message) =>
+    yearCheckLabels[checkId] ??
+    (message.trim().isEmpty ? 'Denetim bulgusu' : message);
+
 String auditEnumLabel(String code) =>
     auditEnumLabels[code.trim().toUpperCase()] ?? code;
 
@@ -179,16 +212,6 @@ String auditFieldLabel(String field) => auditFieldLabels[field] ?? field;
 
 String _tableLabel(String table) =>
     auditTableLabels[table.trim().toLowerCase()] ?? auditTableFallback;
-
-String _sentence(String words) {
-  final cleaned = words
-      .split(RegExp(r'[_\s]+'))
-      .where((w) => w.isNotEmpty)
-      .join(' ')
-      .toLowerCase();
-  if (cleaned.isEmpty) return cleaned;
-  return cleaned[0].toUpperCase() + cleaned.substring(1);
-}
 
 /// Human label for an action code; unknown codes get a readable fallback.
 String auditActionLabel(String action) {

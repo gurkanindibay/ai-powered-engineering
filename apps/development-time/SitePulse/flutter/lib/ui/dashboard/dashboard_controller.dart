@@ -1838,7 +1838,7 @@ class DashboardController extends ChangeNotifier {
       return {
         'success': false,
         'error': 'Dönem aidatı tahakkuk ettirilemedi: $e',
-        'message': 'Sunucu bağlantı hatası: $e',
+        'message': AppStrings.userErrorMessage(e),
       };
     }
   }

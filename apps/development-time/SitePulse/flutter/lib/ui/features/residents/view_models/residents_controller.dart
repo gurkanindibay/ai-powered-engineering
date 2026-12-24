@@ -306,7 +306,7 @@ class ResidentsController extends ChangeNotifier {
         tag: 'ResidentsController',
         error: error,
       );
-      return {'success': false, 'message': error.toString()};
+      return {'success': false, 'message': AppStrings.userErrorMessage(error)};
     }
   }
 

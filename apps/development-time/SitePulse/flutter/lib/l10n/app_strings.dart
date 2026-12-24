@@ -232,12 +232,12 @@ class AppStrings {
       return 'Çok fazla deneme yapıldı. Lütfen biraz bekleyip tekrar deneyin.';
     }
     if (usableFallback != null) {
-      final localized = localizeBackendMessage(usableFallback);
-      if (localized != usableFallback) return localized;
-      return usableFallback;
+      final localized = _translateBackendMessage(usableFallback);
+      if (localized != null) return localized;
+      if (!_readsAsEnglish(usableFallback)) return usableFallback;
     }
     if (code == null || code.isEmpty) {
-      return usableFallback ?? 'Bir hata oluştu.';
+      return usableFallback == null ? 'Bir hata oluştu.' : unknownErrorMessage;
     }
     return switch (code) {
       'HTTP_400' ||
@@ -268,7 +268,7 @@ class AppStrings {
       'NETWORK_ERROR' =>
         'İnternet bağlantısı kurulamadı. Lütfen bağlantınızı kontrol edin.',
       'TIMEOUT' => 'İşlem zaman aşımına uğradı. Lütfen tekrar deneyin.',
-      _ => usableFallback ?? 'İşlem gerçekleştirilemedi ($code).',
+      _ => unknownErrorMessage,
     };
   }
 
@@ -340,8 +340,38 @@ class AppStrings {
     return 'Başvuru onaylanamadı. Lütfen tekrar deneyin.';
   }
 
-  /// Localizes known English database and service messages before they reach the UI.
+  /// Shown for a server or runtime message with no Turkish wording.
+  static const unknownErrorMessage =
+      'İşlem gerçekleştirilemedi. Bilgileri kontrol edip tekrar deneyin.';
+
+  static final _turkishLetters = RegExp('[çğışöüÇĞİŞÖÜ]');
+  static final _englishSentence = RegExp(
+    r'\b(the|is|are|not|must|cannot|be|been|already|invalid|failed)\b',
+    caseSensitive: false,
+  );
+  // Words that are not also Turkish: Turkish text must never match.
+  static final _englishWords = RegExp(
+    r'\b(of|to|for|no|only|can|and|with|found|missing|required|unknown|exists|'
+    r'does|may|has|have|denied|unavailable|offline|timeout|forbidden|'
+    r'unauthorized|conflict|violates|refused|unable|error|request)\b|'
+    r'Exception\b|Error\b',
+    caseSensitive: false,
+  );
+
+  static bool _readsAsEnglish(String message) =>
+      _englishSentence.hasMatch(message) ||
+      (!_turkishLetters.hasMatch(message) && _englishWords.hasMatch(message));
+
+  /// The Turkish wording of a server message. Text that is not English passes
+  /// through and unknown English becomes [unknownErrorMessage].
   static String localizeBackendMessage(String message) {
+    final text = message.replaceFirst(RegExp(r'^Exception:\s*'), '');
+    return _translateBackendMessage(text) ??
+        (_readsAsEnglish(text) ? unknownErrorMessage : text);
+  }
+
+  /// Localizes known English database and service messages.
+  static String? _translateBackendMessage(String message) {
     // Period refusals (RC-1..RC-10) always resolve through the catalogue (FB-3).
     final refusal = PeriodRefusalCatalogue.resolve(message);
     if (refusal != null) return refusal.messageTr;
@@ -379,12 +409,6 @@ class AppStrings {
         'Görevden ayrılan hesap devir teslim tutanaklarını okuyamaz.',
       'only an auditor can review a closed period' =>
         'Kapalı dönemi yalnızca denetçi inceleyebilir.',
-      'a tax id has 10 (vkn) or 11 (tckn) digits' =>
-        'Vergi numarası 10 (VKN) veya 11 (TCKN) haneli olmalıdır.',
-      'a tax id contains digits only' =>
-        'Vergi numarası yalnızca rakamlardan oluşmalıdır.',
-      'the check digits of the tax id do not match' =>
-        'Vergi numarasının kontrol haneleri uyuşmuyor.',
       'only the requester can withdraw a reopen request' =>
         'Yeniden açma talebini yalnızca talebi oluşturan kişi geri çekebilir.',
       'email and password are required.' => 'E-posta ve parola zorunludur.',
@@ -658,6 +682,6 @@ class AppStrings {
     )) {
       return 'Yönetim dönemi başlangıç tarihinde veya öncesinde sonlandırılamaz.';
     }
-    return message;
+    return null;
   }
 }

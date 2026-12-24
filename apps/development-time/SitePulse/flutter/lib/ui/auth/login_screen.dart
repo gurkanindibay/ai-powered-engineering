@@ -130,7 +130,7 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() => _localError = errorMsg);
     } catch (e) {
       if (mounted) {
-        final errorMsg = 'Giriş işlemi sırasında hata oluştu: $e';
+        final errorMsg = AppStrings.userErrorMessage(e);
         setState(() => _localError = errorMsg);
       }
     } finally {

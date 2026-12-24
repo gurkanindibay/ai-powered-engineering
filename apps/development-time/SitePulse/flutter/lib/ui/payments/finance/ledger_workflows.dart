@@ -457,7 +457,7 @@ String _sourceLabel(String source) => switch (source) {
   'CREDIT_NOTE' => 'Alacak dekontu',
   'PAYMENT_PLAN' => 'Ödeme planı',
   'MANUAL' => 'Elle kayıt',
-  _ => _journalKinds[source] ?? source,
+  _ => _journalKinds[source] ?? 'Diğer kayıt',
 };
 
 const _journalKinds = {

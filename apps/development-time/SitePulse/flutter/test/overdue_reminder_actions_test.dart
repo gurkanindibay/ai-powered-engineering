@@ -202,7 +202,7 @@ void main() {
       name: 'thrown error shows error toast',
       status: 'SENT',
       error: Exception('gateway offline') as Object?,
-      expectedText: 'gateway offline',
+      expectedText: AppStrings.unknownErrorMessage,
     ),
   ]) {
     testWidgets('DuesFlatsSection row reminder: ${scenario.name}', (

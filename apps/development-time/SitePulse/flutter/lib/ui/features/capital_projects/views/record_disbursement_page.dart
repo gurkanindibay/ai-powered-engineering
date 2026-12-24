@@ -13,6 +13,7 @@ import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
+import '../../../../l10n/app_strings.dart';
 
 typedef RecordCapitalDisbursementCallback =
     Future<CapitalContractorDisbursementItem?> Function(
@@ -117,7 +118,7 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
         context,
         error.message.trim().isEmpty
             ? 'Hakediş ödemesi kaydedilemedi. Tekrar deneyin.'
-            : error.message,
+            : AppStrings.userErrorMessage(error),
       );
     } catch (_) {
       if (!mounted) return;

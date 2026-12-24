@@ -87,7 +87,7 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
     } catch (e) {
       setDialogState(() {
         isSaving = false;
-        localError = 'Bir hata oluştu: $e';
+        localError = AppStrings.userErrorMessage(e);
       });
     } finally {
       if (!isClosed && ctx.mounted) {

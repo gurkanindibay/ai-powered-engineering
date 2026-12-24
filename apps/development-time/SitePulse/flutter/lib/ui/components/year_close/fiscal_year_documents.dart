@@ -19,6 +19,7 @@ import '../../../testing/test_id.dart';
 import '../../design_system/sp_feedback.dart';
 import '../app_fullscreen_page.dart';
 import '../sp_dialog_pages.dart';
+import '../audit_labels.dart';
 
 typedef FiscalYearPdfSaver = Future<void> Function(
   String filename,
@@ -405,7 +406,7 @@ class _AuditReportPageState extends State<_AuditReportPage> {
               ),
             for (final finding in report.findings)
               ListTile(
-                title: Text(finding.message),
+                title: Text(yearFindingLabel(finding.checkId, finding.message)),
                 subtitle: Text(
                   finding.resolved
                       ? 'Çözüldü'

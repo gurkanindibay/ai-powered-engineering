@@ -314,7 +314,7 @@ void main() {
     ]);
 
     await _tap(tester, _id('finance_dunning_history'));
-    expect(find.textContaining('2026-10-15 · SENT'), findsOneWidget);
+    expect(find.textContaining('2026-10-15 · Gönderildi'), findsOneWidget);
     await _tap(tester, find.byTooltip('İhtarname PDF'));
     expect(pdfId, '29');
   });
