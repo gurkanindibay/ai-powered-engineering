@@ -32,3 +32,10 @@ Feature: Canonical billing period and atomic accrual batch
     When the manager accrues period "2026-10"
     Then every other unit is charged its house-type tariff
     And the response lists unit "A-3" as skipped with the reason "no tariff"
+
+  @SC-07-08-05 @layer:backend @linked @core @role_manager
+  Scenario: A newly set up site is charged without a server restart
+    Given residents were just assigned to flats and a tenant was added by editing a flat
+    When the manager accrues period "2026-10"
+    Then every flat is charged to its own owner or tenant
+    And the server holds the same parties a restart would load
