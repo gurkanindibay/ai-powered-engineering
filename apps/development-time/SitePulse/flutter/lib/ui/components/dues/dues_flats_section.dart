@@ -452,12 +452,23 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
     final messenger = ScaffoldMessenger.of(context);
     final repo = widget.reminderRepository ?? RepositoryRegistry.paymentsPhase3();
     setState(() => _sendingReminderUnitIds.add(flat.id));
+    // Each role that owes overdue debt is reminded; a tenant's debt is never
+    // chased from the owner.
+    final debtors = flat.overdueDebtorTypes.isNotEmpty
+        ? flat.overdueDebtorTypes
+        : flat.collectableDueIds.isNotEmpty
+        ? flat.collectableDueIds.keys.toList()
+        : const ['OWNER'];
     try {
-      // FlatPaymentStatus does not carry a debtorType; row reminders target OWNER.
-      // Tenant-scoped reminders are dispatched from the debt aging report.
-      final status = await repo.sendCollectionReminder(
-        flat.id,
-        debtorType: 'OWNER',
+      final statuses = <String>[];
+      for (final debtorType in debtors) {
+        statuses.add(
+          await repo.sendCollectionReminder(flat.id, debtorType: debtorType),
+        );
+      }
+      final status = statuses.firstWhere(
+        (s) => s != 'SENT' && s != 'ALREADY_SENT',
+        orElse: () => statuses.contains('SENT') ? 'SENT' : 'ALREADY_SENT',
       );
       final (message, kind) = switch (status) {
         'SENT' => (

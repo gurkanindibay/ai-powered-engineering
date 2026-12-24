@@ -374,6 +374,8 @@ class AppStrings {
     final fixedSecurityMessage = switch (normalized) {
       'security context missing' =>
         'Güvenlik yapılandırması eksik. Sistem yöneticisine bildirildi.',
+      'the debtor has no overdue debt' =>
+        'Bu borçlunun gecikmiş borcu bulunmuyor.',
       'authentication required' =>
         'Oturum açmanız gerekiyor. Lütfen tekrar giriş yapın.',
       'permission denied' => 'Bu işlem için yetkiniz bulunmuyor.',

@@ -311,6 +311,9 @@ class FlatPaymentStatus {
   final List<String> registeredPayerNames;
   final Map<String, List<String>> collectableDueIds;
 
+  /// Debtor roles (`OWNER`, `TENANT`) with overdue debt in any period.
+  final List<String> overdueDebtorTypes;
+
   FlatPaymentStatus({
     required this.id,
     required this.block,
@@ -328,6 +331,7 @@ class FlatPaymentStatus {
     this.virtualIban,
     this.registeredPayerNames = const [],
     this.collectableDueIds = const {},
+    this.overdueDebtorTypes = const [],
   }) : billedAmount = billedAmount ?? Decimal.zero,
        collectedAmount = collectedAmount ?? Decimal.zero,
        advanceBalance = advanceBalance ?? Decimal.zero,
@@ -386,6 +390,7 @@ class FlatPaymentStatus {
       virtualIban: virtualIban ?? this.virtualIban,
       registeredPayerNames: registeredPayerNames ?? this.registeredPayerNames,
       collectableDueIds: collectableDueIds,
+      overdueDebtorTypes: overdueDebtorTypes,
     );
   }
 }

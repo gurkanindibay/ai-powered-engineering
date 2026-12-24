@@ -850,6 +850,16 @@ pub async fn get_site_overview(
                 .or_default()
                 .push(due.id.clone());
         }
+        let overdue_debtor_types: Vec<String> = inner
+            .dues
+            .iter()
+            .filter(|d| {
+                d.unit_id == unit.id && d.status.is_collectable() && d.fee_due_date() < today
+            })
+            .map(|d| d.debtor_type.as_str().to_string())
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect();
         flats.push(crate::models::SiteFlatStatusDto {
             id: unit.id.clone(),
             block: effective_block,
@@ -867,6 +877,7 @@ pub async fn get_site_overview(
                 .get(unit.id.as_str())
                 .copied()
                 .unwrap_or_default(),
+            overdue_debtor_types,
             registered_payer_names: inner
                 .unit_payer_names
                 .get(&unit.id)

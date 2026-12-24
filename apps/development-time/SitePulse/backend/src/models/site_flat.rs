@@ -20,6 +20,9 @@ pub struct SiteFlatStatusDto {
     /// Unpaid debt from periods before the selected one.
     #[serde(default)]
     pub older_debt: Decimal,
+    /// Debtor roles (`OWNER`, `TENANT`) with overdue debt in any period.
+    #[serde(default)]
+    pub overdue_debtor_types: Vec<String>,
     #[serde(default)]
     pub registered_payer_names: Vec<String>,
     #[serde(default)]

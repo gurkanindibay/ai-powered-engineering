@@ -124,6 +124,11 @@ SiteManagerOverviewSnapshot parseSiteManagerOverview(
                 .whereType<String>()
                 .toList(),
         },
+        overdueDebtorTypes:
+            (item['overdue_debtor_types'] as List<dynamic>?)
+                ?.whereType<String>()
+                .toList() ??
+            const [],
         registeredPayerNames:
             (item['registered_payer_names'] as List<dynamic>?)
                 ?.map((name) => name.toString())
