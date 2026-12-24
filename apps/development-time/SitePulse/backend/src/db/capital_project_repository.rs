@@ -588,7 +588,7 @@ pub async fn linked_unit_totals(
         .map_err(|e| capital_db_error(OP, &e))?;
     let rows = tx
         .query(
-            "SELECT unit_id::text, SUM(principal_amount), SUM(paid_amount)
+            "SELECT unit_id::text, SUM(principal_amount), SUM(paid_principal)
              FROM dues_liabilities
              WHERE capital_project_id = $1 AND status <> 'CANCELLED'
              GROUP BY unit_id",

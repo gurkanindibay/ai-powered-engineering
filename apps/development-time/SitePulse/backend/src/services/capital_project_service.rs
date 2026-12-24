@@ -754,10 +754,7 @@ impl CapitalProjectService {
                             && d.period.starts_with(&period_prefix)
                     })
                     .fold((Decimal::ZERO, Decimal::ZERO), |(billed, paid), d| {
-                        (
-                            billed + d.principal_amount,
-                            paid + d.paid_principal + d.paid_penalty,
-                        )
+                        (billed + d.principal_amount, paid + d.paid_principal)
                     }),
             };
 

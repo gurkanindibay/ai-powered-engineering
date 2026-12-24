@@ -1110,3 +1110,17 @@ async fn when_an_owner_is_registered_then_t1_records_ownership_and_the_unit_can_
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
     t.drop_db().await;
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn when_a_block_name_has_a_dotted_capital_i_then_both_spellings_are_one_block() {
+    use sitepulse_backend::db::site_admin_repository::upsert_block_in_db;
+    let t = TestDb::create("block_name_match").await;
+    let site = t.site().await;
+    let (first, _) = upsert_block_in_db(&t.pool, site, "İnci", 4).await.unwrap();
+    let (second, _) = upsert_block_in_db(&t.pool, site, "İnci Blok", 4)
+        .await
+        .unwrap();
+    assert_eq!(first, second);
+    t.drop_db().await;
+}

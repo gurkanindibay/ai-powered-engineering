@@ -188,6 +188,8 @@ async fn partial_payments_show_in_the_owner_table_and_the_audit_report() {
             .find(|d| d.period.starts_with("Audit roof: "))
             .unwrap();
         due.paid_principal = Decimal::from(25);
+        // A paid late fee does not reduce the share still owed.
+        due.paid_penalty = Decimal::from(7);
         due.unit_id.clone()
     };
 
