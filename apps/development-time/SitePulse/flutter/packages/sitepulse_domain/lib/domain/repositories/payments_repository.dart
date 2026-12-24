@@ -71,6 +71,10 @@ abstract interface class PaymentsRepository {
   /// Statement lines of the session's site that still wait for a decision.
   Future<List<ReconciliationQueueItem>> openBankLines();
 
+  /// Every uploaded bank line, settled ones included; needs the permission to
+  /// reconcile.
+  Future<List<ReconciliationQueueItem>> bankLines();
+
   /// Any receipt of the session's site, for the roles that read the books.
   Future<PaymentReceiptDto?> financeReceipt(String identifier);
 

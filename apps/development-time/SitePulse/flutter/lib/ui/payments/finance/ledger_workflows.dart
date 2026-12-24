@@ -2,8 +2,9 @@ import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:sitepulse/repository_registry.dart';
+import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
@@ -618,8 +619,13 @@ class ReceiptDrillDown extends StatelessWidget {
           Text(
             'Kanal: ${PaymentChannel.fromCode(receipt.paymentChannel).label}',
           ),
-          if (receipt.channelReference case final reference?)
+          if (receipt.channelReference case final reference?) ...[
             Text('Banka / kanal referansı: $reference'),
+            _LinkedBankLine(
+              reference: reference,
+              repository: repository ?? RepositoryRegistry.payments(),
+            ),
+          ],
           Text(
             'Ana para ${formatTry(receipt.allocatedPrincipal)} · '
             'Gecikme ${formatTry(receipt.allocatedPenalty)} · '
@@ -637,6 +643,62 @@ class ReceiptDrillDown extends StatelessWidget {
             onPressed: () => downloadReceiptPdf(context, receipt.receiptNumber),
           ),
         ],
+      );
+    },
+  );
+}
+
+/// The bank statement line a receipt settled. Shown only to the roles the
+/// server lets read the statement queue; others see the reference alone.
+class _LinkedBankLine extends StatefulWidget {
+  const _LinkedBankLine({required this.reference, required this.repository});
+
+  final String reference;
+  final PaymentsRepository repository;
+
+  @override
+  State<_LinkedBankLine> createState() => _LinkedBankLineState();
+}
+
+class _LinkedBankLineState extends State<_LinkedBankLine> {
+  late final Future<ReconciliationQueueItem?> _line = _find();
+
+  Future<ReconciliationQueueItem?> _find() async {
+    try {
+      final lines = await widget.repository.bankLines();
+      return lines
+          .where(
+            (line) =>
+                line.isApproved &&
+                (line.transaction.referenceNo == widget.reference ||
+                    line.transaction.transactionId == widget.reference),
+          )
+          .firstOrNull;
+    } catch (error, stackTrace) {
+      AppLogger.warn(
+        'Bank statement line could not be read',
+        tag: 'Ledger',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<ReconciliationQueueItem?>(
+    future: _line,
+    builder: (context, snapshot) {
+      final line = snapshot.data?.transaction;
+      if (line == null) return const SizedBox.shrink();
+      return SelectableText(
+        [
+          'Ekstre satırı: ${DateFormat('dd.MM.yyyy').format(line.date)} · ${formatTry(line.amount)}',
+          if (line.senderName case final sender?) 'Gönderen: $sender',
+          if (line.senderIban case final iban?) iban,
+          line.description,
+        ].join('\n'),
+        key: const Key('finance_receipt_bank_line'),
       );
     },
   );

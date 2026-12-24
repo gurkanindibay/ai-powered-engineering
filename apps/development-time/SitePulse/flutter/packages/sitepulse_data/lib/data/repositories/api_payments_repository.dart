@@ -254,7 +254,13 @@ class ApiPaymentsRepository implements PaymentsRepository {
   }
 
   @override
-  Future<List<ReconciliationQueueItem>> openBankLines() async {
+  Future<List<ReconciliationQueueItem>> openBankLines() async => [
+    for (final item in await bankLines())
+      if (!item.isApproved && !item.isRejected && !item.isAlreadyUploaded) item,
+  ];
+
+  @override
+  Future<List<ReconciliationQueueItem>> bankLines() async {
     final response = await _client
         .get(_client.uri('/api/v1/bank/statements/reconciliation-queue'))
         .timeout(const Duration(seconds: 5));
@@ -264,8 +270,7 @@ class ApiPaymentsRepository implements PaymentsRepository {
     return [
       for (final item in list)
         ReconciliationQueueItem.fromJson(item as Map<String, dynamic>),
-    ].where((item) => !item.isApproved && !item.isRejected && !item.isAlreadyUploaded)
-        .toList();
+    ];
   }
 
   @override

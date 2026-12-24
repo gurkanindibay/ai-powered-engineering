@@ -543,6 +543,23 @@ void main() {
     final client = SitePulseApiClient(
       baseUrlOverride: 'https://example.test',
       transport: MockClient((request) async {
+        if (request.url.path.endsWith('/reconciliation-queue')) {
+          return _json([
+            {
+              'match_id': 'MATCH-1',
+              'status_code': 'ONAYLANDI',
+              'transaction': {
+                'transaction_id': 'T-1',
+                'date': '2026-11-01',
+                'amount': '1250.00',
+                'currency': 'TRY',
+                'description': 'A6 AIDAT EKIM',
+                'sender_name': 'E AYDIN',
+                'reference_no': 'EKSTRE-77',
+              },
+            },
+          ]);
+        }
         expect(request.url.path, '/api/v1/payments/receipts/TAH-2026-000009');
         expect(request.url.queryParameters.containsKey('site_id'), isFalse);
         return _json({
@@ -584,6 +601,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('EKSTRE-77'), findsOneWidget);
+    expect(find.textContaining('A6 AIDAT EKIM'), findsOneWidget);
     expect(find.textContaining('2026-10 · ana para ₺1.200,00 · gecikme ₺50,00'), findsOneWidget);
     expect(find.textContaining('abc123'), findsOneWidget);
   });
