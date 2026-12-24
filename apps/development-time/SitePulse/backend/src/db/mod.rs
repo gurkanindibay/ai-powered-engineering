@@ -43,6 +43,7 @@ pub mod sync_loaders_ledger;
 pub mod sync_snapshot;
 pub mod system_repository;
 pub mod tenant_guard;
+pub mod unit_mirror;
 pub mod unit_repository;
 pub mod user_repository;
 

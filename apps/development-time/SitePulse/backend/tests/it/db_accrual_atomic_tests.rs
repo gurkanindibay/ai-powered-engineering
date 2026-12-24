@@ -1067,3 +1067,99 @@ async fn joint_liability_owner_intervals_do_not_overlap_on_transfer_day_and_excl
 
     env.drop_db().await;
 }
+
+// covers: SC-07-08-05
+/// Issue #1690: the flats the server holds after assigning or editing residents must name the
+/// same people a restart would load, or the first accrual violates the liable-person key.
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn accrual_right_after_assigning_residents_charges_the_persons_without_a_restart() {
+    let env = Env::new("assigned").await;
+    // Login ids and person ids are separate sequences; keep them visibly apart.
+    env.exec("SELECT setval(pg_get_serial_sequence('users', 'id'), 100000)")
+        .await;
+    let uri = format!("/api/v1/site-admin/home-owners?site_id={}", env.site);
+    let resident = |unit_no: i32, name: &str, email: &str| {
+        json!({
+            "block": "A", "unit_no": unit_no, "floor": 1, "owner_full_name": name,
+            "email": email, "phone": "05325550001", "is_resident": true,
+        })
+    };
+    let (status, body) = env
+        .call(
+            "POST",
+            &uri,
+            Some(resident(97, "Yeni Malik", "malik97@tenant.test")),
+        )
+        .await;
+    assert!(status.is_success(), "owner: {body}");
+    let mut with_tenant = resident(98, "Diger Malik", "malik98@tenant.test");
+    with_tenant["tenant_full_name"] = json!("Yeni Kiraci");
+    with_tenant["tenant_email"] = json!("kiraci98@tenant.test");
+    with_tenant["tenant_phone"] = json!("05325550002");
+    with_tenant["is_resident"] = json!(false);
+    let (status, body) = env.call("POST", &uri, Some(with_tenant)).await;
+    assert!(status.is_success(), "tenant: {body}");
+
+    // A tenant added by editing an existing flat.
+    let edited: i64 = env
+        .int(&format!(
+            "SELECT id FROM units WHERE site_id = {} AND unit_number = 97",
+            env.site
+        ))
+        .await;
+    let (status, body) = env
+        .call(
+            "PUT",
+            &format!(
+                "/api/v1/site-admin/home-owners/{edited}?site_id={}",
+                env.site
+            ),
+            Some(json!({
+                "tenant_full_name": "Sonradan Kiraci",
+                "tenant_email": "kiraci97@tenant.test",
+            })),
+        )
+        .await;
+    assert!(status.is_success(), "edit: {body}");
+
+    let parties = |inner: &sitepulse_backend::state::AppStateInner| {
+        let mut rows: Vec<_> = inner
+            .units
+            .iter()
+            .filter(|u| u.site_id == env.site.to_string())
+            .map(|u| {
+                (
+                    u.id.clone(),
+                    u.owner_user_id.clone(),
+                    u.tenant_user_id.clone(),
+                )
+            })
+            .collect();
+        rows.sort();
+        rows
+    };
+    let live = parties(&*env.state.inner.read().await);
+    let restarted = AppState::with_pool(Some(env.pool.clone()));
+    restarted.reload_from_db().await.expect("load state");
+    assert_eq!(
+        live,
+        parties(&*restarted.inner.read().await),
+        "memory must hold what a restart would load"
+    );
+
+    let (status, body) = env.accrue("2026-10", "2026-10-15").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        env.int(&format!(
+            "SELECT count(*) FROM dues_liabilities dl JOIN units u ON u.id = dl.unit_id
+             WHERE u.site_id = {} AND u.unit_number IN (97, 98) AND dl.period_key = '2026-10'
+               AND dl.liable_person_id IN (u.owner_person_id, u.tenant_person_id)",
+            env.site
+        ))
+        .await,
+        2,
+        "both flats are charged to their own party"
+    );
+    env.drop_db().await;
+}

@@ -3,6 +3,7 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use deadpool_postgres::Transaction;
 use rust_decimal::Decimal;
+use tokio_postgres::Row;
 use tracing::info;
 
 use super::base::DbResult;
@@ -155,32 +156,7 @@ pub(crate) async fn load_core_tables(
             )
             .await?;
         for row in rows {
-            let p_id: i64 = row.get(0);
-            let p_name: String = row.get(1);
-            let p_email: Option<String> = row.get(2);
-            let p_phone: Option<String> = row.get(3);
-            let p_type: String = row.get(4);
-            let role = Role::parse(&p_type)?;
-            let p_site: String = row.get(5);
-
-            // Persons live in their own id namespace (`person-<id>`) so they can
-            // never collide with, or overwrite, a real login account.
-            let user = User {
-                id: format!("person-{}", p_id),
-                // Persons belong to one site (V21); the in-memory copy keeps it.
-                site_id: p_site,
-                full_name: p_name,
-                email: p_email.unwrap_or_else(|| format!("kisi-{}@sitepulse.local", p_id)),
-                phone: p_phone.unwrap_or_default(),
-                password_hash: None,
-                role,
-                must_change_password: false,
-                auth_provider: AuthProvider::Local,
-                google_sub: None,
-                avatar_url: None,
-                created_at: Utc::now(),
-                person_id: Some(p_id),
-            };
+            let user = person_user(&row)?;
 
             upsert_by_id(&mut out.users, user, |x| &x.id);
         }
@@ -392,37 +368,9 @@ pub(crate) async fn load_core_tables(
             )
             .await?;
         for row in rows {
-            let id: i64 = row.get(0);
-            let unit_id: i64 = row.get(1);
-            let person_id: i64 = row.get(2);
-            let person_name: String = row.get(3);
-            let person_phone: Option<String> = row.get(4);
-            let person_email: Option<String> = row.get(5);
-            let role: DebtorType = row.get(6);
-            let start_date: NaiveDate = row.get(7);
-            let end_date: Option<NaiveDate> = row.get(8);
-            let is_active: bool = row.get(9);
-            let exit_balance: Decimal = row.get(10);
-            let notes: Option<String> = row.get(11);
-            let created_at: Option<DateTime<Utc>> = row.get(12);
+            let item = occupancy_item(&row);
 
-            let item = OccupancyHistoryItem {
-                id,
-                unit_id,
-                person_id,
-                person_name,
-                person_phone,
-                person_email,
-                role,
-                start_date: start_date.to_string(),
-                end_date: end_date.map(|d| d.to_string()),
-                is_active,
-                exit_balance,
-                notes,
-                created_at: created_at.unwrap_or_else(Utc::now),
-            };
-
-            let key = unit_id.to_string();
+            let key = item.unit_id.to_string();
             let history = out.unit_occupancies.entry(key).or_default();
             if !history.iter().any(|h| h.id == item.id) {
                 history.push(item);
@@ -477,4 +425,55 @@ pub(crate) async fn load_core_tables(
     }
 
     Ok(())
+}
+
+/// One person as the in-memory directory holds them. Columns: id, full_name, email,
+/// phone, derived role, site_id (as text).
+pub(super) fn person_user(row: &Row) -> DbResult<User> {
+    let p_id: i64 = row.get(0);
+    let p_email: Option<String> = row.get(2);
+    let p_phone: Option<String> = row.get(3);
+    let p_type: String = row.get(4);
+
+    // Persons live in their own id namespace (`person-<id>`) so they can
+    // never collide with, or overwrite, a real login account.
+    Ok(User {
+        id: format!("person-{}", p_id),
+        // Persons belong to one site (V21); the in-memory copy keeps it.
+        site_id: row.get(5),
+        full_name: row.get(1),
+        email: p_email.unwrap_or_else(|| format!("kisi-{}@sitepulse.local", p_id)),
+        phone: p_phone.unwrap_or_default(),
+        password_hash: None,
+        role: Role::parse(&p_type)?,
+        must_change_password: false,
+        auth_provider: AuthProvider::Local,
+        google_sub: None,
+        avatar_url: None,
+        created_at: Utc::now(),
+        person_id: Some(p_id),
+    })
+}
+
+/// One occupancy session. Columns: id, unit_id, person_id, full_name, phone, email,
+/// occupancy_type, start_date, end_date, is_active, exit_balance, notes, created_at.
+pub(super) fn occupancy_item(row: &Row) -> OccupancyHistoryItem {
+    let start_date: NaiveDate = row.get(7);
+    let end_date: Option<NaiveDate> = row.get(8);
+    let created_at: Option<DateTime<Utc>> = row.get(12);
+    OccupancyHistoryItem {
+        id: row.get(0),
+        unit_id: row.get(1),
+        person_id: row.get(2),
+        person_name: row.get(3),
+        person_phone: row.get(4),
+        person_email: row.get(5),
+        role: row.get(6),
+        start_date: start_date.to_string(),
+        end_date: end_date.map(|d| d.to_string()),
+        is_active: row.get(9),
+        exit_balance: row.get(10),
+        notes: row.get(11),
+        created_at: created_at.unwrap_or_else(Utc::now),
+    }
 }

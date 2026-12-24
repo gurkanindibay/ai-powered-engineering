@@ -327,3 +327,38 @@ async fn a_debt_notice_names_the_units_own_person_and_reaches_only_them() {
     };
     assert!(service.list(&caller("2"), 10).await.is_empty());
 }
+
+/// Issue #1683: the directory lists persons (`person-<id>`) before an account created after
+/// start-up, so an account lookup by number named whoever had that person id.
+// covers: SC-07-25-15
+#[test]
+fn an_actor_is_named_after_the_account_not_the_person_with_the_same_number() {
+    use sitepulse_backend::{auth, models::User, services::finance_common, state::AppState};
+
+    let state = AppState::new_with_test_fixtures();
+    let mut inner = state.inner.blocking_write();
+    let template: User = inner.users[0].clone();
+    let entry = |id: &str, name: &str| User {
+        id: id.to_string(),
+        full_name: name.to_string(),
+        ..template.clone()
+    };
+    inner.users = vec![
+        entry("person-54", "Elif Aydin"),
+        entry("54", "Test Denetci"),
+    ];
+
+    assert_eq!(
+        finance_common::actor_display_name(&inner, "user:54 auditor@tenant.test"),
+        "Test Denetci"
+    );
+    assert_eq!(
+        auth::find_account(&inner.users, "person-54").map(|u| u.full_name.as_str()),
+        Some("Elif Aydin")
+    );
+    inner.users.remove(1);
+    assert!(
+        auth::find_account(&inner.users, "54").is_none(),
+        "a person is never an account"
+    );
+}

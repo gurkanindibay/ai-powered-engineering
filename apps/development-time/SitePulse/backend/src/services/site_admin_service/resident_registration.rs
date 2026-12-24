@@ -484,7 +484,7 @@ impl SiteAdminService {
             };
             // An imported row for an existing flat must not list that flat twice.
             let attached = imported.is_some() && existing_unit_pos.is_some();
-            if !attached && !inner.units.iter().any(|u| u.id == legacy_unit_id) {
+            if !persisted && !attached && !inner.units.iter().any(|u| u.id == legacy_unit_id) {
                 let mut leg = unit.clone();
                 leg.id = legacy_unit_id.clone();
                 inner.units.push(leg);
@@ -561,7 +561,7 @@ impl SiteAdminService {
                 });
             }
             let cloned = history_list.clone();
-            if !number_taken {
+            if !persisted && !number_taken {
                 inner
                     .unit_occupancies
                     .insert(request.unit_no.to_string(), cloned.clone());
@@ -591,6 +591,8 @@ impl SiteAdminService {
         };
 
         drop(inner);
+        self.mirror_unit_parties(site_numeric_id, unit_numeric_id)
+            .await;
         // F4: a fallback amount is never applied silently; the response says so.
         let monthly_dues = unit_tariff_override
             .or(request.monthly_dues)
