@@ -454,7 +454,8 @@ class ApiPaymentsPhase3Repository implements PaymentsPhase3Repository {
       _datasource.decideAdjustment(id, approve);
 
   @override
-  Future<Map<String, dynamic>> runDunning() => _datasource.runDunning();
+  Future<Map<String, dynamic>> runDunning({bool preview = false}) =>
+      _datasource.runDunning(preview: preview);
 
   @override
   Future<List<DecisionItem>> decisions() => _datasource.decisions();

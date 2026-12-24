@@ -178,6 +178,9 @@ extension FinanceHubRemoteOperations on PaymentsPhase3RemoteDatasource {
             (j) => (
               id: j['id'] as int,
               dueId: j['due_id'] as String,
+              unitLabel: j['unit_label'] as String? ?? '',
+              debtorName: j['debtor_name'] as String? ?? '',
+              period: j['period'] as String? ?? '',
               date: j['executed_on'] as String,
               kind: j['kind'] as String,
               channel: j['channel'] as String,

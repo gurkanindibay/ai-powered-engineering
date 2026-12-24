@@ -743,9 +743,9 @@ fn entry_description(
 ) -> Option<String> {
     let note = note.map(str::trim).filter(|n| !n.is_empty());
     let applied = match designation {
-        Some(d) if designated_any => Some(format!("Designation (TBK 101): {}", d.describe())),
+        Some(d) if designated_any => Some(format!("Seçilen borçlar: {}", d.describe())),
         Some(d) => Some(format!(
-            "Designation (TBK 101) matched no open liability: {}",
+            "Seçilen borçlarla eşleşen açık borç yok: {}",
             d.describe()
         )),
         None => None,

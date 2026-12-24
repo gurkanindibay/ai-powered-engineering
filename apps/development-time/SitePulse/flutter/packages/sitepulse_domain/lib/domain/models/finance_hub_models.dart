@@ -68,6 +68,9 @@ typedef FinanceDunningPolicy = ({bool enabled, List<DunningStep> steps});
 typedef FinanceDunningAction = ({
   int id,
   String dueId,
+  String unitLabel,
+  String debtorName,
+  String period,
   String date,
   String kind,
   String channel,

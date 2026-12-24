@@ -381,19 +381,22 @@ pub async fn run_dunning(
     ctx: AuthzContext,
     body: Option<Json<DunningRunRequest>>,
 ) -> ApiResult<DunningRunReport> {
-    let as_of = body.and_then(|b| b.0.as_of);
-    ok(DunningService::new(&state)
-        .run(&ctx.claims.site_id, as_of)
-        .await)
+    let request = body.map(|b| b.0).unwrap_or_default();
+    let service = DunningService::new(&state);
+    ok(if request.preview {
+        service.preview(&ctx.claims.site_id, request.as_of).await
+    } else {
+        service.run(&ctx.claims.site_id, request.as_of).await
+    })
 }
 
 pub async fn dunning_actions(
     State(state): State<AppState>,
     ctx: AuthzContext,
-) -> Json<Vec<DunningAction>> {
+) -> Json<Vec<DunningActionView>> {
     Json(
         DunningService::new(&state)
-            .actions(&ctx.claims.site_id)
+            .action_views(&ctx.claims.site_id)
             .await,
     )
 }

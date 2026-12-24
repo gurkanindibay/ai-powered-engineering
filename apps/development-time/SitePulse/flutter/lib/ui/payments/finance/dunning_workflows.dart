@@ -1,4 +1,7 @@
+import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:sitepulse/ui/design_system/sp_feedback.dart';
+import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/finance_hub_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
@@ -6,6 +9,7 @@ import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.
 import 'adjustment_workflows.dart';
 import 'finance_workflow.dart';
 import '../../components/audit_labels.dart';
+import '../../components/tr_formats.dart';
 
 const _kinds = {
   'REMINDER': 'Hatırlatma',
@@ -19,6 +23,12 @@ const _channels = {
   'WHATSAPP': 'WhatsApp',
   'LETTER': 'Mektup',
 };
+
+/// One recipient of the reminder run preview.
+String plannedReminderLine(Map<String, dynamic> p) =>
+    '${p['unit_label']} · ${p['debtor_name']} · ${p['period']} · '
+    '${formatTry(Decimal.parse('${p['amount']}'))} · '
+    '${_kinds[p['kind']] ?? 'Bildirim'} (${_channels[p['channel']] ?? 'Diğer kanal'})';
 
 class DunningWorkflowActions extends StatelessWidget {
   const DunningWorkflowActions({
@@ -77,9 +87,15 @@ class DunningWorkflowActions extends StatelessWidget {
                       '${_kinds[action.kind] ?? 'Bildirim'} · ${_channels[action.channel] ?? 'Diğer kanal'}',
                     ),
                     subtitle: Text(
-                      '${action.date} · ${reminderOutcomeLabel(action.outcome)} · Borç ${action.dueId}',
+                      [
+                        trDay(action.date),
+                        reminderOutcomeLabel(action.outcome),
+                        if (action.unitLabel.isNotEmpty) action.unitLabel,
+                        if (action.debtorName.isNotEmpty) action.debtorName,
+                        if (action.period.isNotEmpty) action.period,
+                      ].join(' · '),
                     ),
-                    trailing: canManage
+                    trailing: canManage && action.kind == 'IHTARNAME'
                         ? IconButton(
                             tooltip: 'İhtarname PDF',
                             onPressed: () => downloadNotice(action.dueId),
@@ -97,13 +113,24 @@ class DunningWorkflowActions extends StatelessWidget {
           id: 'finance_dunning_notice',
           label: 'İhtarname oluştur',
           onPressed: () async {
+            var debtor = '';
             final due = await selectFinanceDue(
               context,
               repository,
               loadDues,
               eligible: (due) => due.daysOverdue > 0,
+              onPicked: (unit, name) => debtor = '$unit · $name',
             );
-            if (due != null && context.mounted) await downloadNotice(due.dueId);
+            if (due == null || !context.mounted) return;
+            final confirmed = await showSpConfirmDialog(
+              context,
+              title: 'İhtarname önizleme',
+              message:
+                  '$debtor\n${due.period} · ${expenseTypeLabel(due.expenseType)}\n'
+                  'Açık tutar: ${formatTry(due.totalOutstanding)} · ${due.daysOverdue} gün gecikmiş',
+              confirmLabel: 'PDF indir',
+            );
+            if (confirmed) await downloadNotice(due.dueId);
           },
         ),
     ],

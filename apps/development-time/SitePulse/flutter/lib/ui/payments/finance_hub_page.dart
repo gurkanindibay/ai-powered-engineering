@@ -421,6 +421,21 @@ class _FinanceHubViewState extends State<FinanceHubView> {
           label: const Text('Hatırlatma planını çalıştır'),
           onPressed: () async {
             try {
+              final plan = await _repo.runDunning(preview: true);
+              if (!mounted) return;
+              final planned = (plan['planned'] as List? ?? const []).cast<Map<String, dynamic>>();
+              if (planned.isEmpty) {
+                SpToast.info(this.context, 'Gönderilecek hatırlatma yok. ${plan['paused'] ?? 0} borç beklemede.');
+                return;
+              }
+              final confirmed = await showSpConfirmDialog(
+                this.context,
+                title: '${planned.length} hatırlatma gönderilsin mi?',
+                message: planned.map(plannedReminderLine).join('\n'),
+                confirmLabel: 'Gönder',
+                confirmKey: 'finance_run_dunning_confirm',
+              );
+              if (!confirmed) return;
               final r = await _repo.runDunning();
               if (!mounted) return;
               SpToast.info(this.context, '${r['sent']} gönderildi, ${r['blocked']} engellendi (KVKK), ${r['paused']} beklemede.');

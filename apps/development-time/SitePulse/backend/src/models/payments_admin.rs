@@ -411,17 +411,24 @@ impl PaymentDesignation {
             && self.expense_type.is_none()
     }
 
-    /// Human-readable form recorded on the ledger entry.
+    /// Turkish wording recorded on the ledger entry; debt ids are left out.
     pub fn describe(&self) -> String {
         let mut parts = Vec::new();
         if !self.periods.is_empty() {
-            parts.push(format!("periods={}", self.periods.join(",")));
+            parts.push(self.periods.join(", "));
         }
         if !self.due_ids.is_empty() {
-            parts.push(format!("dues={}", self.due_ids.join(",")));
+            parts.push(format!("{} borç kalemi", self.due_ids.len()));
         }
         if let Some(e) = &self.expense_type {
-            parts.push(format!("expense={}", e));
+            parts.push(
+                match e.as_str() {
+                    "CAPITAL_DUES" => "Demirbaş aidatı",
+                    "OPERATIONAL_DUES" => "İşletme aidatı",
+                    _ => "Aidat",
+                }
+                .to_string(),
+            );
         }
         parts.join("; ")
     }
@@ -795,4 +802,23 @@ pub struct DecidePaymentReassignmentRequest {
     pub approve: bool,
     #[serde(default)]
     pub decision_note: Option<String>,
+}
+
+#[cfg(test)]
+mod designation_wording_tests {
+    use super::PaymentDesignation;
+
+    #[test]
+    fn designation_is_described_in_turkish_without_debt_ids() {
+        let designation = PaymentDesignation {
+            due_ids: vec!["42".into()],
+            periods: vec!["Eylül 2026".into()],
+            expense_type: Some("OPERATIONAL_DUES".into()),
+            exact: false,
+        };
+        assert_eq!(
+            designation.describe(),
+            "Eylül 2026; 1 borç kalemi; İşletme aidatı"
+        );
+    }
 }

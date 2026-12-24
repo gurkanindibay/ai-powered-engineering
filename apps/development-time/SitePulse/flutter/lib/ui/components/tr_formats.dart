@@ -38,3 +38,16 @@ String sortablePeriodKey(String periodName) {
 String trPercent(Decimal? value) => value == null
     ? '—'
     : '%${value.toStringAsFixed(1).replaceAll('.', ',')}';
+
+/// The liability type code of a debt as the word shown to users.
+String expenseTypeLabel(String code) => switch (code) {
+  'CAPITAL_DUES' => 'Demirbaş aidatı',
+  'OPERATIONAL_DUES' => 'İşletme aidatı',
+  _ => 'Aidat',
+};
+
+/// An ISO day (`2026-11-19`) as `19.11.2026`; other text is returned unchanged.
+String trDay(String day) {
+  final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(day);
+  return m == null ? day : '${m[3]}.${m[2]}.${m[1]}';
+}

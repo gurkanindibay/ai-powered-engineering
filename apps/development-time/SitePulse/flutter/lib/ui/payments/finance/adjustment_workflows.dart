@@ -9,6 +9,7 @@ import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
 import '../../components/sp_dialog_pages.dart';
+import '../../components/tr_formats.dart';
 import 'finance_workflow.dart';
 
 typedef FinanceDueLookup = Future<ResidentStatement> Function(String unitId);
@@ -18,6 +19,7 @@ Future<StatementOpenItem?> selectFinanceDue(
   PaymentsPhase3Repository repository,
   FinanceDueLookup loadDues, {
   required bool Function(StatementOpenItem) eligible,
+  void Function(String unitLabel, String debtorName)? onPicked,
 }) async {
   return openFinancePage<StatementOpenItem>(
     context,
@@ -28,12 +30,29 @@ Future<StatementOpenItem?> selectFinanceDue(
         final units = <String, String>{
           for (final row in workspace.rows) row.unitId: row.unitLabel,
         };
+        String summary(String unitId) {
+          final rows = workspace.rows.where((r) => r.unitId == unitId);
+          final total = rows.fold(
+            Decimal.zero,
+            (sum, r) => sum + r.totalOutstanding,
+          );
+          final days = rows.fold(
+            0,
+            (oldest, r) => r.oldestDaysOverdue > oldest
+                ? r.oldestDaysOverdue
+                : oldest,
+          );
+          final names = rows.map((r) => r.residentName).toSet().join(', ');
+          return '$names · ${formatTry(total)}'
+              '${days > 0 ? ' · en eski $days gün gecikmiş' : ''}';
+        }
         return Column(
           children: [
             if (units.isEmpty) const Text('Açık borcu olan daire yok.'),
             for (final unit in units.entries)
               ListTile(
                 title: Text(unit.value),
+                subtitle: Text(summary(unit.key)),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () async {
                   final due = await openFinancePage<StatementOpenItem>(
@@ -55,9 +74,13 @@ Future<StatementOpenItem?> selectFinanceDue(
                               ListTile(
                                 title: Text('${item.period} · ${debtor.name}'),
                                 subtitle: Text(
-                                  '${item.expenseType} · ${formatTry(item.totalOutstanding)} · ${item.dueId}',
+                                  '${expenseTypeLabel(item.expenseType)} · ${formatTry(item.totalOutstanding)}'
+                                  '${item.daysOverdue > 0 ? ' · ${item.daysOverdue} gün gecikmiş' : ''}',
                                 ),
-                                onTap: () => Navigator.pop(context, item),
+                                onTap: () {
+                                  onPicked?.call(unit.value, debtor.name);
+                                  Navigator.pop(context, item);
+                                },
                               ),
                           ],
                         );
@@ -194,7 +217,7 @@ class _AdjustmentFormState extends State<_AdjustmentForm> {
             validator: requiredText,
           )
         else
-          Text('${due.period} · ${due.dueId} · Açık tutar ${formatTry(max!)}'),
+          Text('${due.period} · ${expenseTypeLabel(due.expenseType)} · Açık tutar ${formatTry(max!)}'),
         SpMoneyFormField(
           controller: _amount,
           required: false,
