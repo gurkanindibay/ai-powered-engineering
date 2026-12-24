@@ -23,6 +23,9 @@ class HeroBalanceCard extends StatelessWidget {
   final ValueChanged<CapitalDuesSummary>? onCapitalProjectPressed;
   final bool isLoadingCapitalProjectDetails;
 
+  /// Off for a tenant, whose dues are their own.
+  final bool showOwnerBadge;
+
   const HeroBalanceCard({
     super.key,
     required this.dues,
@@ -36,6 +39,7 @@ class HeroBalanceCard extends StatelessWidget {
     this.capitalDues = const [],
     this.onCapitalProjectPressed,
     this.isLoadingCapitalProjectDetails = false,
+    this.showOwnerBadge = true,
   });
 
   @override
@@ -129,15 +133,17 @@ class HeroBalanceCard extends StatelessWidget {
                 ),
               ]),
           ),
-          const SizedBox(height: 8),
-          testId(
-            'capital_owner_badge',
-            const SpStatusBadge(
-              label: 'Kat Maliki Sorumluluğunda',
-              tone: SpTone.info,
-              icon: Icons.home_work_outlined,
+          if (showOwnerBadge) ...[
+            const SizedBox(height: 8),
+            testId(
+              'capital_owner_badge',
+              const SpStatusBadge(
+                label: 'Kat Maliki Sorumluluğunda',
+                tone: SpTone.info,
+                icon: Icons.home_work_outlined,
+              ),
             ),
-          ),
+          ],
           const SizedBox(height: 14),
 
           // ── 2. Label ─────────────────────────────────────────────────

@@ -99,6 +99,7 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
     final primary = <Widget>[
       HeroBalanceCard(
         dues: dues,
+        showOwnerBadge: isOwner,
         siteName: unit.siteName,
         unitName: unitLabel(unit.block, unit.unitNo),
         isOffline: controller.isOffline,

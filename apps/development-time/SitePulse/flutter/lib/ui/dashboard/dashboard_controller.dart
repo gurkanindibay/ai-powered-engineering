@@ -41,6 +41,7 @@ import '../../l10n/app_strings.dart';
 import 'package:http/http.dart' as http;
 import 'role_permission_scopes.dart';
 import 'dashboard_session_helpers.dart';
+import 'outstanding_dues.dart';
 import 'audited_site_name.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 export '../features/capital_projects/view_models/capital_projects_controller.dart'
@@ -436,9 +437,11 @@ class DashboardController extends ChangeNotifier {
     }
     return _duesList;
   }
-  DuesLiability get primaryDues => duesList.isNotEmpty
-      ? duesList.first
-      : DuesLiability(
+  /// What the home card, the detail page and the payment act on: every open
+  /// month together, not one record (#1668).
+  DuesLiability get primaryDues =>
+      outstandingDues(duesList) ??
+      DuesLiability(
           id: '',
           unitId: activeUnit.id,
           period: '',

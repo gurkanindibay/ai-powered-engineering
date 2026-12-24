@@ -14,6 +14,7 @@ import '../../components/app_fullscreen_page.dart';
 import '../../components/payment_checkout_dialog.dart';
 import '../../design_system/sp_feedback.dart';
 import '../dashboard_controller.dart';
+import '../outstanding_dues.dart';
 
 void showPaymentDialog(
   BuildContext context,
@@ -387,6 +388,13 @@ void showDuesDetailDialog(
       ),
     );
   } else {
+    final open = openDues(duesList);
+    final months = open.isEmpty ? [dues] : open;
+    // The oldest late month keeps the plain automation ids.
+    final firstLate = months.firstWhere(
+      (d) => d.delayPenalty > Decimal.zero,
+      orElse: () => months.first,
+    );
     AppFullscreenPage.push<Object?>(
       context: context,
       builder: (ctx) => AppFullscreenPage(
@@ -448,7 +456,39 @@ void showDuesDetailDialog(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
+            for (final month in months) ...[
+              _duesBreakdownCard(
+                context,
+                month,
+                idSuffix: month == firstLate ? '' : '_${month.id}',
+              ),
+              const SizedBox(height: 12),
+            ],
+            if (months.length > 1)
+              testId(
+                'dues_detail_total',
+                Text(
+                  '${months.length} dönemin toplamı: ${formatTry(dues.totalAmount)}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// How one month's amount is made up, with the KMK 20 delay fee when it is late.
+Widget _duesBreakdownCard(
+  BuildContext context,
+  DuesLiability dues, {
+  required String idSuffix,
+}) {
+  return Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: AppColors.card(context),
@@ -494,7 +534,7 @@ void showDuesDetailDialog(
                   if (dues.delayPenalty > Decimal.zero) ...[
                     const SizedBox(height: 8),
                     testId(
-                      'penalty_days',
+                      'penalty_days$idSuffix',
                       Text(
                         '• Gecikme Durumu: ${dues.daysOverdue} Gün Gecikme',
                         style: TextStyle(
@@ -524,7 +564,7 @@ void showDuesDetailDialog(
                         ),
                       ),
                       child: testId(
-                        'penalty_formula',
+                        'penalty_formula$idSuffix',
                         Text(
                           '• Gecikme Tazminatı: (${formatTry(dues.principalAmount)} × %5 / 30) * ${dues.daysOverdue} = ${formatTry(dues.delayPenalty)}',
                           style: TextStyle(
@@ -565,10 +605,5 @@ void showDuesDetailDialog(
                   ),
                 ],
               ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+            );
 }
