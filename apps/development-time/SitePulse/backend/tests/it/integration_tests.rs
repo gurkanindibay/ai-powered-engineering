@@ -5952,3 +5952,47 @@ async fn when_flat_number_exists_only_in_another_block_then_that_flat_is_left_al
         ["B"]
     );
 }
+
+#[tokio::test]
+async fn when_sites_differ_in_time_zone_then_global_overdue_uses_each_sites_date() {
+    #[derive(Debug)]
+    struct FixedClock(chrono::DateTime<chrono::Utc>);
+    impl sitepulse_backend::domain::clock::Clock for FixedClock {
+        fn now(&self) -> chrono::DateTime<chrono::Utc> {
+            self.0
+        }
+    }
+    // 2026-12-01 in Istanbul, still 2026-11-30 in New York.
+    let now = "2026-11-30T22:30:00Z".parse().unwrap();
+    let state = AppState::new().with_clock(std::sync::Arc::new(FixedClock(now)));
+    {
+        let mut inner = state.inner.write().await;
+        let mut new_york = inner.sites[0].clone();
+        new_york.id = "9001".into();
+        new_york.timezone = "America/New_York".into();
+        let mut istanbul = new_york.clone();
+        istanbul.id = "9002".into();
+        istanbul.timezone = "Europe/Istanbul".into();
+        inner.sites = vec![new_york, istanbul];
+
+        let unit = inner.units[0].clone();
+        let due = inner.dues[0].clone();
+        inner.units.clear();
+        inner.dues.clear();
+        for (site, amount) in [("9001", 100), ("9002", 7)] {
+            let mut unit = unit.clone();
+            unit.id = format!("unit-{site}");
+            unit.site_id = site.into();
+            let mut due = due.clone();
+            due.unit_id = unit.id.clone();
+            due.principal_amount = Decimal::new(amount, 0);
+            due.paid_principal = Decimal::ZERO;
+            due.status = sitepulse_backend::models::DebtStatus::Pending;
+            due.due_date = chrono::NaiveDate::from_ymd_opt(2026, 11, 30).unwrap();
+            inner.units.push(unit);
+            inner.dues.push(due);
+        }
+    }
+    let stats = SaasTenantService::new(state).get_global_stats().await;
+    assert_eq!(stats.overdue_amount, Decimal::new(7, 0));
+}

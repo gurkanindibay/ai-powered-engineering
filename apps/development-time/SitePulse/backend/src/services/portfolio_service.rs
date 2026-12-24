@@ -21,6 +21,9 @@ use crate::state::{AppState, AppStateInner};
 /// Default VAT on management services (verify the current rate).
 pub const DEFAULT_VAT_PERCENT: i64 = 20;
 
+/// Upper bound of the users `GET /saas/company-options` returns.
+pub const MAX_COMPANY_OPTION_USERS: i64 = 500;
+
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
 pub struct IntegratorError(pub String);
@@ -106,6 +109,33 @@ fn site_row(inner: &AppStateInner, link: &ManagementCompanySite) -> PortfolioSit
     }
 }
 
+/// The in-memory form of the active site-manager query: login accounts only
+/// (not `person-<id>` shadow rows), of no site or an active one.
+fn memory_site_managers(inner: &AppStateInner) -> Vec<CompanyMemberCandidate> {
+    let mut users: Vec<&User> = inner
+        .users
+        .iter()
+        .filter(|u| u.role == Role::SiteManager && !u.id.starts_with("person-"))
+        .filter(|u| {
+            u.site_id.is_empty()
+                || inner.sites.iter().any(|s| {
+                    s.status == SiteStatus::Active && crate::auth::same_id(&s.id, &u.site_id)
+                })
+        })
+        .collect();
+    users.sort_by(|a, b| (&a.full_name, &a.id).cmp(&(&b.full_name, &b.id)));
+    let cap = usize::try_from(MAX_COMPANY_OPTION_USERS).unwrap_or(usize::MAX);
+    users
+        .into_iter()
+        .take(cap)
+        .map(|u| CompanyMemberCandidate {
+            id: u.id.clone(),
+            full_name: u.full_name.clone(),
+            email: u.email.clone(),
+        })
+        .collect()
+}
+
 fn check_fee(monthly_fee: Decimal, vat_rate: Decimal) -> FinanceResult<()> {
     if monthly_fee < Decimal::ZERO || monthly_fee.scale() > 2 {
         return Err(invalid(
@@ -185,31 +215,20 @@ impl PortfolioService {
     /// issued fee invoices are kept: the invoices are legal documents.
     pub async fn delete_company(&self, id: i64) -> FinanceResult<()> {
         self.company(id).await?;
-        let (invoiced, links, members) = self
+        let invoiced = self
             .store
             .read(|inner| {
-                let f = &inner.finance;
-                (
-                    f.fee_invoices.iter().any(|i| i.company_id == id),
-                    f.company_sites
-                        .iter()
-                        .filter(|l| l.company_id == id)
-                        .map(|l| l.id)
-                        .collect::<Vec<_>>(),
-                    f.company_members
-                        .iter()
-                        .filter(|m| m.company_id == id)
-                        .map(|m| m.id)
-                        .collect::<Vec<_>>(),
-                )
+                inner
+                    .finance
+                    .fee_invoices
+                    .iter()
+                    .any(|i| i.company_id == id)
             })
             .await;
         if invoiced {
             return Err(conflict("A company with fee invoices cannot be deleted"));
         }
-        self.store.delete(&links, col::company_sites).await?;
-        self.store.delete(&members, col::company_members).await?;
-        Ok(self.store.delete(&[id], col::companies).await?)
+        Ok(self.store.delete_company(id).await?)
     }
 
     async fn link(&self, company_id: i64, site_id: &str) -> FinanceResult<ManagementCompanySite> {
@@ -252,19 +271,17 @@ impl PortfolioService {
             .await
     }
 
-    pub async fn options(&self) -> CompanyOptions {
-        self.store
+    /// What the company forms offer. `users` holds active site managers only,
+    /// ordered by name and capped at [`MAX_COMPANY_OPTION_USERS`].
+    pub async fn options(&self) -> FinanceResult<CompanyOptions> {
+        let stored = self
+            .store
+            .active_site_managers(MAX_COMPANY_OPTION_USERS)
+            .await?;
+        Ok(self
+            .store
             .read(|inner| CompanyOptions {
-                users: inner
-                    .users
-                    .iter()
-                    .filter(|u| u.role == Role::SiteManager)
-                    .map(|u| CompanyMemberCandidate {
-                        id: u.id.clone(),
-                        full_name: u.full_name.clone(),
-                        email: u.email.clone(),
-                    })
-                    .collect(),
+                users: stored.unwrap_or_else(|| memory_site_managers(inner)),
                 bound_site_ids: inner
                     .finance
                     .company_sites
@@ -272,7 +289,7 @@ impl PortfolioService {
                     .map(|l| l.site_id.clone())
                     .collect(),
             })
-            .await
+            .await)
     }
 
     async fn company(&self, id: i64) -> FinanceResult<ManagementCompany> {

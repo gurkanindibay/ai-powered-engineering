@@ -10,6 +10,7 @@ use deadpool_postgres::Pool;
 use crate::db::finance_records::{self as rec, Record};
 use crate::db::{self, require_id, tenant_guard, unit_repository, DbResult};
 use crate::finance_book::FinanceBook;
+use crate::models::CompanyMemberCandidate;
 use crate::state::{AppState, AppStateInner};
 
 /// Selects the collection of a record type inside the book.
@@ -172,6 +173,40 @@ impl FinanceStore {
         let mut inner = self.state.inner.write().await;
         collection(&mut inner.finance).retain(|r| !ids.contains(&r.id()));
         Ok(())
+    }
+
+    /// Deletes a management company, its site bindings and members in one
+    /// transaction.
+    pub async fn delete_company(&self, company_id: i64) -> DbResult<()> {
+        if let Some(p) = self.pool() {
+            // tenant-guard: platform — companies span several sites.
+            let mut client = p.get().await?;
+            let tx = tenant_guard::begin_platform_tx(&mut client).await?;
+            rec::delete_management_company(&*tx, company_id).await?;
+            tx.commit().await?;
+        }
+        let mut inner = self.state.inner.write().await;
+        let book = &mut inner.finance;
+        book.company_sites.retain(|l| l.company_id != company_id);
+        book.company_members.retain(|m| m.company_id != company_id);
+        book.companies.retain(|c| c.id != company_id);
+        Ok(())
+    }
+
+    /// Active site managers from the database (`None` without one).
+    pub async fn active_site_managers(
+        &self,
+        limit: i64,
+    ) -> DbResult<Option<Vec<CompanyMemberCandidate>>> {
+        let Some(p) = self.pool() else {
+            return Ok(None);
+        };
+        // tenant-guard: platform — the company form spans every site.
+        let mut client = p.get().await?;
+        let tx = tenant_guard::begin_platform_read(&mut client).await?;
+        let users = rec::active_site_managers(&*tx, limit).await?;
+        tx.commit().await?;
+        Ok(Some(users))
     }
 
     /// Lowers what a liability owes (approved waiver or write-off) in the

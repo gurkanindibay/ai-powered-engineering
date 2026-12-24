@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use chrono::Utc;
 
 use rust_decimal::Decimal;
@@ -310,7 +312,7 @@ impl SaasTenantService {
                         .dues
                         .iter()
                         .filter(|d| site_unit_ids.contains(d.unit_id.as_str())),
-                    today,
+                    |_| today,
                 );
 
                 let site_blocks: Vec<String> = inner
@@ -369,12 +371,30 @@ impl SaasTenantService {
             .filter(|s| s.status == SiteStatus::Active)
             .count();
         let total_units = inner.units.len();
-        let today = crate::services::management_term_service::today_for(
-            &self.state,
-            &inner,
-            inner.sites.first().map_or("", |s| s.id.as_str()),
-        );
-        let totals = dues_totals(inner.dues.iter(), today);
+        // Each due is overdue by its own site's date, not one site's.
+        let day = |site_id: &str| {
+            crate::services::management_term_service::today_for(&self.state, &inner, site_id)
+        };
+        let site_days: HashMap<&str, chrono::NaiveDate> = inner
+            .sites
+            .iter()
+            .map(|s| (s.id.as_str(), day(&s.id)))
+            .collect();
+        let unit_days: HashMap<&str, chrono::NaiveDate> = inner
+            .units
+            .iter()
+            .map(|u| {
+                let today = site_days.get(u.site_id.as_str()).copied();
+                (u.id.as_str(), today.unwrap_or_else(|| day(&u.site_id)))
+            })
+            .collect();
+        let default_day = day("");
+        let totals = dues_totals(inner.dues.iter(), |d| {
+            unit_days
+                .get(d.unit_id.as_str())
+                .copied()
+                .unwrap_or(default_day)
+        });
 
         SaasGlobalStatsDto {
             total_sites,
@@ -737,16 +757,17 @@ impl SaasTenantService {
             .map(|u| u.id.as_str())
             .collect();
 
+        let today = crate::services::management_term_service::today_for(
+            &self.state,
+            &inner,
+            &actual_site_id,
+        );
         let totals = dues_totals(
             inner
                 .dues
                 .iter()
                 .filter(|d| site_unit_ids.contains(d.unit_id.as_str())),
-            crate::services::management_term_service::today_for(
-                &self.state,
-                &inner,
-                &actual_site_id,
-            ),
+            |_| today,
         );
 
         // Release the in-memory write lock before performing asynchronous database I/O
@@ -938,14 +959,14 @@ struct DuesTotals {
 /// Principal totals; a cancelled accrual owes nothing and is left out.
 fn dues_totals<'a>(
     dues: impl Iterator<Item = &'a DuesLiability>,
-    today: chrono::NaiveDate,
+    today_of: impl Fn(&DuesLiability) -> chrono::NaiveDate,
 ) -> DuesTotals {
     dues.filter(|d| d.status != DebtStatus::Cancelled).fold(
         DuesTotals::default(),
         |mut totals, d| {
             totals.accrued += d.principal_amount;
             totals.collected += d.paid_principal;
-            if d.status != DebtStatus::Paid && d.due_date < today {
+            if d.status != DebtStatus::Paid && d.due_date < today_of(d) {
                 totals.overdue += (d.principal_amount - d.paid_principal).max(Decimal::ZERO);
             }
             totals
