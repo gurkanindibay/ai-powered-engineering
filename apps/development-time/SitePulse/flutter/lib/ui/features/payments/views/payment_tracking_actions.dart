@@ -203,6 +203,28 @@ class PaymentTrackingActions {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (targetPeriod != null &&
+                        closedMonthNotice(
+                              controller.duesPeriods,
+                              targetPeriod,
+                              offerAlternative ? DateTime.now() : paymentDate,
+                            ) !=
+                            null) ...[
+                      testId(
+                        'payment_manual_closed_month',
+                        SpGuidanceCard(
+                          icon: Icons.lock_outline,
+                          tone: SpTone.warning,
+                          title: 'Kapalı dönem',
+                          message: closedMonthNotice(
+                            controller.duesPeriods,
+                            targetPeriod,
+                            offerAlternative ? DateTime.now() : paymentDate,
+                          )!,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
                     if (!targeted || initialUnitId == null) ...[
                       const Text(
                         'Daire Seçimi',

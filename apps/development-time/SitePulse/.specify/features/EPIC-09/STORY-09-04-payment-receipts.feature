@@ -107,3 +107,9 @@ Feature: Official digital payment receipt and voucher export
     And the receipt is on behalf of the tenant, without giving the sender a unit role
     And the tenant's charge is settled and the tenant still sees the receipt
 
+
+  @SC-09-04-16 @layer:flutter @linked @core @role_manager
+  Scenario: Collecting for a closed month says where the payment is booked
+    Given a closed month with an open debt
+    When the manager opens the collection form or the receipt for it
+    Then it states that the month is closed and which month receives the payment
