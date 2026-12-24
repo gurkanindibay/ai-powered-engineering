@@ -1,16 +1,18 @@
 from decimal import Decimal
 from pathlib import Path
 import sys
+import tempfile
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 
 SITEPULSE = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(SITEPULSE / "scripts"))
 
+import po_journey_run
 from po_journey.browser import Browser, local_origin
 from po_journey.charter import load_rubric, parse_charter, read_yaml
-from po_journey.report import execution, judgments, render_report
+from po_journey.report import amounts, execution, judgments, render_report
 
 
 class PoJourneyTests(unittest.TestCase):
@@ -56,11 +58,42 @@ class PoJourneyTests(unittest.TestCase):
         steps[1]["tree"] = "Finance\nDebt ₺1,234.56"
         self.assertEqual(execution(charter, steps, manifest, ledger)["score"], 100)
 
+    def test_execution_needs_a_line_holding_the_expected_amount(self):
+        self.data["success"] = [{"screen": "Overview", "text": "Total\nDebt", "amount": "12.30"}]
+        charter = parse_charter(self.data, self.scenarios)
+        steps = [{"tree": "Overview\nTotal\nDebt ₺12,30", "console": [], "network": []}]
+        result = execution(charter, steps, {}, {"status": "GREEN"})
+        self.assertTrue(result["checks"][0]["reached"])
+        self.assertFalse(result["checks"][0]["matched"])
+
+    def test_amounts_read_a_sign_before_the_currency_symbol(self):
+        self.assertEqual(amounts("Balance -₺12,30"), {Decimal("-12.30")})
+        self.assertEqual(amounts("Balance -₺12"), {Decimal("-12")})
+        self.assertEqual(amounts("Balance - ₺12,30"), {Decimal("12.30")})
+
+    def test_failed_ledger_check_stays_with_its_journey(self):
+        charter = parse_charter(self.data, self.scenarios)
+        args = MagicMock(api_url="http://localhost:8080", db_name="sitepulse")
+        manifest = {"site_id": 1, "reference_clock": "2026-01-01"}
+        with tempfile.TemporaryDirectory() as run_dir, \
+                patch.object(po_journey_run, "Claude") as claude, \
+                patch.object(po_journey_run, "workbench", side_effect=[manifest, {"date": "2026-01-01"}]), \
+                patch.object(po_journey_run, "persona_account"), \
+                patch.object(po_journey_run, "Browser"), \
+                patch.object(po_journey_run, "walk"), \
+                patch.object(po_journey_run, "score", return_value={}), \
+                patch.object(po_journey_run, "LedgerHealthChecker") as checker:
+            claude.return_value.tokens = 0
+            checker.return_value.check.side_effect = RuntimeError("database gone")
+            result = po_journey_run.run_journey(MagicMock(), args, charter, "desktop", Path(run_dir), {})
+        self.assertEqual(result["verdict"], "ERROR")
+        self.assertIn("database gone", result["detail"])
+
     def test_judgments_drop_bad_evidence_and_flag_instability(self):
         first = {"clarity": {"score": 2, "step": 1, "reason": "Unclear"}, "copy": {"score": 1, "step": 9}}
         second = {"clarity": {"score": 4, "step": 1, "reason": "Clear"}}
         result = judgments([first, second], {"clarity", "copy"}, {1})
-        self.assertEqual(result["score"], 25)
+        self.assertEqual(result["score"], 50)
         self.assertEqual(result["unstable"], ["clarity"])
         self.assertEqual(result["unscored"], ["copy"])
 

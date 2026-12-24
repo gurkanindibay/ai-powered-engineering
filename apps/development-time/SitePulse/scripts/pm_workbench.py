@@ -340,6 +340,7 @@ def run_up(
     skip_ui: bool = False,
     base_env: dict[str, str] | None = None,
     allow_real_notifications: bool = False,
+    e2e_semantics: bool = False,
 ) -> int:
     """Brings up the SitePulse sandbox stack.
 
@@ -442,7 +443,7 @@ def run_up(
             str(web_port),
             "--web-hostname",
             "0.0.0.0",
-            "--dart-define=E2E=true",
+            *(["--dart-define=E2E=true"] if e2e_semantics else []),
             f"--dart-define=SITEPULSE_API_BASE_URL=http://localhost:{api_port}",
             "--no-web-resources-cdn",
         ]
@@ -869,6 +870,11 @@ def build_parser() -> argparse.ArgumentParser:
             "invitations can reach real inboxes. Default: LOG only, and Gmail and webhook settings are not passed on"
         ),
     )
+    parser_up.add_argument(
+        "--e2e-semantics",
+        action="store_true",
+        help="Build Flutter Web with E2E semantics identifiers (needed only for product-owner journeys)",
+    )
     parser_up.add_argument("--json", action="store_true", help="Format output as JSON")
 
     # serve
@@ -959,6 +965,7 @@ def main(argv: list[str] | None = None, env: dict[str, str] | None = None) -> in
                 ui_port=args.ui_port,
                 skip_ui=args.skip_ui,
                 allow_real_notifications=args.allow_real_notifications,
+                e2e_semantics=args.e2e_semantics,
             )
         elif args.subcommand == "serve":
             return run_serve(

@@ -16,6 +16,7 @@ AMOUNT = re.compile(r"(?<![\d.,])-?(?:\d{1,3}(?:[.,\s]\d{3})+|\d+)[.,]\d{2}(?!\d
 
 
 def amounts(text: str) -> set[Decimal]:
+    text = re.sub(r"-₺\s*", "₺-", text)
     result = {Decimal(value) for value in WHOLE_CURRENCY.findall(text)}
     for value in AMOUNT.findall(text):
         whole, fraction = value[:-3], value[-2:]
@@ -33,16 +34,16 @@ def execution(charter: Charter, steps: list[dict], manifest: dict, ledger: dict)
             and check.text.casefold() in step["tree"].casefold()
         ]
         expected = Decimal(str(manifest["expected_site_totals"][check.total])) if check.total else check.amount
+        lines = [
+            line for line in candidate_steps[-1]["tree"].splitlines()
+            if check.text.casefold() in line.casefold()
+        ] if candidate_steps else []
         facts.append({
             "screen": check.screen,
             "text": check.text,
             "reached": bool(candidate_steps),
             "expected": str(expected) if expected is not None else None,
-            "matched": expected is None or bool(candidate_steps) and all(
-                expected in amounts(line)
-                for line in candidate_steps[-1]["tree"].splitlines()
-                if check.text.casefold() in line.casefold()
-            ),
+            "matched": expected is None or bool(lines) and all(expected in amounts(line) for line in lines),
         })
     completion = all(fact["reached"] for fact in facts)
     totals_match = all(fact["matched"] for fact in facts)
@@ -75,8 +76,8 @@ def judgments(passes: list[dict], dimensions: set[str], captured_steps: set[int]
         if max(review[dimension]["score"] for review in accepted)
         - min(review[dimension]["score"] for review in accepted) > 1
     )
-    first = accepted[0] if accepted else {}
-    score = round(25 * (sum(rating["score"] for rating in first.values()) / len(first) - 1)) if first else None
+    means = [sum(rating["score"] for rating in review.values()) / len(review) for review in accepted if review]
+    score = round(25 * (sum(means) / len(means) - 1)) if means else None
     return {"score": score, "passes": accepted, "unstable": unstable, "unscored": sorted(dimensions - shared)}
 
 
