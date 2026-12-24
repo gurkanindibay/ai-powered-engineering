@@ -22,3 +22,10 @@ Feature: New site onboarding and tenant provisioning workflow
     Given a PostgreSQL-backed application state has no house-type tariff cache
     When it creates a budget using HOUSE_TYPE allocation and calculates collection analytics
     Then the budget shares and forecast use the site's persisted house-type tariffs
+
+  @SC-03-03-04 @layer:flutter @linked @edge
+  Scenario: Blank manager contacts are not invented
+    Given a platform admin registers a site with only the site and manager names
+    When the site is saved
+    Then no phone number is stored for the manager
+    And the form has announced the generated login before saving
