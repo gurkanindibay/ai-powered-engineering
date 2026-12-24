@@ -8,10 +8,12 @@ import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
 import 'package:intl/intl.dart';
 
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
+import 'package:sitepulse_domain/domain/repositories/finance_operations_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase2_repository.dart';
 import 'package:sitepulse/repository_registry.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
+import '../features/finance_operations/finance_workflow.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
@@ -26,11 +28,15 @@ class OperatingBudgetPage extends StatefulWidget {
   final String siteName;
   final PaymentsPhase2Repository? repository;
 
+  /// Lists the units that `METER` and `CUSTOM` lines are weighted over.
+  final FinanceOperationsRepository? units;
+
   const OperatingBudgetPage({
     super.key,
     required this.siteId,
     required this.siteName,
     this.repository,
+    this.units,
   });
 
   @override
@@ -223,7 +229,7 @@ class _OperatingBudgetPageState extends State<OperatingBudgetPage> {
             children: [
               for (final l in b.lines)
                 _row(budgetCategories[l.category] ?? l.category,
-                    '${formatTry(l.annualAmount)} · ${l.allocationKey == 'EQUAL' ? 'eşit' : 'arsa payı'}'),
+                    '${formatTry(l.annualAmount)} · ${budgetAllocationKeys[l.allocationKey] ?? l.allocationKey}'),
               const Divider(),
               for (final s in b.unitShares)
                 _row('${s.unitLabel} (arsa payı ${s.landShare})', '${formatTry(s.monthlyAmount)} / ay',
@@ -375,7 +381,11 @@ class _OperatingBudgetPageState extends State<OperatingBudgetPage> {
   Future<void> _openCreate() async {
     final created = await AppFullscreenPage.push<bool>(
       context: context,
-      builder: (ctx) => _CreateBudgetPage(siteId: widget.siteId, repository: widget.repository),
+      builder: (ctx) => _CreateBudgetPage(
+        siteId: widget.siteId,
+        repository: widget.repository,
+        units: widget.units,
+      ),
     );
     if (created == true) await _load();
   }
@@ -385,12 +395,23 @@ class _LineDraft {
   String category = 'CLEANING';
   String allocationKey = 'LAND_SHARE';
   final TextEditingController amount = TextEditingController();
+
+  /// Typed weight per unit id, for the weighted keys.
+  final Map<String, TextEditingController> weights = {};
+
+  void dispose() {
+    amount.dispose();
+    for (final weight in weights.values) {
+      weight.dispose();
+    }
+  }
 }
 
 class _CreateBudgetPage extends StatefulWidget {
   final String? siteId;
   final PaymentsPhase2Repository? repository;
-  const _CreateBudgetPage({required this.siteId, this.repository});
+  final FinanceOperationsRepository? units;
+  const _CreateBudgetPage({required this.siteId, this.repository, this.units});
 
   @override
   State<_CreateBudgetPage> createState() => _CreateBudgetPageState();
@@ -400,6 +421,8 @@ class _CreateBudgetPageState extends State<_CreateBudgetPage> {
   int _year = DateTime.now().year;
   final List<_LineDraft> _lines = [_LineDraft()];
   bool _saving = false;
+  late final Future<List<FinanceRecord>> _units =
+      (widget.units ?? RepositoryRegistry.financeOperations()).units();
 
   PaymentsPhase2Repository get _repo =>
       widget.repository ?? RepositoryRegistry.paymentsPhase2();
@@ -407,7 +430,7 @@ class _CreateBudgetPageState extends State<_CreateBudgetPage> {
   @override
   void dispose() {
     for (final l in _lines) {
-      l.amount.dispose();
+      l.dispose();
     }
     super.dispose();
   }
@@ -419,7 +442,27 @@ class _CreateBudgetPageState extends State<_CreateBudgetPage> {
     for (final l in _lines) {
       final amount = MoneyInput.parse(l.amount.text).amount;
       if (amount == null || amount <= Decimal.zero) continue;
-      lines.add(BudgetLine(category: l.category, annualAmount: amount, allocationKey: l.allocationKey));
+      var weights = const <String, int>{};
+      if (weightedAllocationKeys.contains(l.allocationKey)) {
+        final typed = {
+          for (final entry in l.weights.entries)
+            entry.key: int.tryParse(entry.value.text.trim()),
+        };
+        if (typed.values.any((weight) => weight == null || weight < 0) ||
+            !typed.values.any((weight) => weight! > 0)) {
+          SpToast.error(context, 'Her daire için tam sayı ağırlık girin.');
+          return;
+        }
+        weights = typed.cast<String, int>();
+      }
+      lines.add(
+        BudgetLine(
+          category: l.category,
+          annualAmount: amount,
+          allocationKey: l.allocationKey,
+          unitWeights: weights,
+        ),
+      );
     }
     if (lines.isEmpty) return;
     setState(() => _saving = true);
@@ -470,13 +513,45 @@ class _CreateBudgetPageState extends State<_CreateBudgetPage> {
             label: const Text('Kalem ekle'),
           ),
           Text(
-            'Arsa payı (KMK 20) varsayılan paylaşım anahtarıdır; yönetim planı eşit paylaşım öngörüyorsa "Eşit" seçin.',
+            'Arsa payı (KMK 20) varsayılan paylaşım anahtarıdır; yönetim planı başka bir anahtar öngörüyorsa onu seçin. Daire payları taslak kaydedilince listelenir.',
             style: TextStyle(color: AppColors.textSecondary(context), fontSize: SpFontSize.caption),
           ),
         ],
       ),
     );
   }
+
+  Widget _weightFields(int i) => FutureBuilder<List<FinanceRecord>>(
+    future: _units,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) return const Text('Daireler yüklenemedi.');
+      final units = snapshot.data;
+      if (units == null) return const LinearProgressIndicator();
+      return Column(
+        children: [
+          for (final unit in units)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.sm),
+              child: testId(
+                'budget_line_weight_${i}_${unit.text('id')}',
+                TextFormField(
+                  key: Key('budget_line_weight_${i}_${unit.text('id')}'),
+                  controller: _lines[i].weights.putIfAbsent(
+                    unit.text('id'),
+                    TextEditingController.new,
+                  ),
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: '${unit.text('label')} ağırlığı',
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
 
   Widget _lineEditor(int i) {
     final l = _lines[i];
@@ -503,23 +578,23 @@ class _CreateBudgetPageState extends State<_CreateBudgetPage> {
           ),
           const SizedBox(width: 8),
           Expanded(
-            child: DropdownButtonFormField<String>(
+            child: testId('budget_line_key_$i', DropdownButtonFormField<String>(
+              key: Key('budget_line_key_$i'),
+              isExpanded: true,
               initialValue: l.allocationKey,
               decoration: const InputDecoration(labelText: 'Paylaşım', border: OutlineInputBorder()),
-              items: const [
-                DropdownMenuItem(value: 'LAND_SHARE', child: Text('Arsa payı')),
-                DropdownMenuItem(value: 'EQUAL', child: Text('Eşit')),
-              ],
+              items: [for (final e in budgetAllocationKeys.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
               onChanged: (v) => setState(() => l.allocationKey = v ?? l.allocationKey),
-            ),
+            )),
           ),
           if (_lines.length > 1)
             IconButton(
               tooltip: 'Kalemi sil',
-              onPressed: () => setState(() => _lines.removeAt(i).amount.dispose()),
+              onPressed: () => setState(() => _lines.removeAt(i).dispose()),
               icon: const Icon(SpIcons.delete),
             ),
         ]),
+        if (weightedAllocationKeys.contains(l.allocationKey)) _weightFields(i),
       ]),
     );
   }

@@ -268,6 +268,18 @@ const budgetCategories = <String, String>{
   'OTHER': 'Diğer',
 };
 
+/// Allocation keys the server accepts for a budget line.
+const budgetAllocationKeys = <String, String>{
+  'LAND_SHARE': 'Arsa payı',
+  'EQUAL': 'Eşit',
+  'HOUSE_TYPE': 'Daire tipi',
+  'METER': 'Isı pay ölçer',
+  'CUSTOM': 'm² / özel ağırlık',
+};
+
+/// The keys that are split by weights typed per unit.
+const weightedAllocationKeys = <String>{'METER', 'CUSTOM'};
+
 const budgetStatusLabels = <String, String>{
   'DRAFT': 'Taslak',
   'INTERIM': 'Geçici proje (yürürlükte)',
@@ -283,11 +295,15 @@ class BudgetLine {
   final Decimal annualAmount;
   final String allocationKey;
 
+  /// Weight per unit id; a `METER` or `CUSTOM` line needs one for every unit.
+  final Map<String, int> unitWeights;
+
   const BudgetLine({
     required this.category,
     this.description,
     required this.annualAmount,
     required this.allocationKey,
+    this.unitWeights = const {},
   });
 
   factory BudgetLine.fromJson(Map<String, dynamic> j) => BudgetLine(
@@ -303,6 +319,11 @@ class BudgetLine {
       'description': description,
     'annual_amount': annualAmount.toStringAsFixed(2),
     'allocation_key': allocationKey,
+    if (unitWeights.isNotEmpty)
+      'unit_weights': [
+        for (final entry in unitWeights.entries)
+          {'unit_id': entry.key, 'weight': entry.value},
+      ],
   };
 }
 
