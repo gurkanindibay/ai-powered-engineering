@@ -548,6 +548,19 @@ pub struct ResidentIssueReport {
     pub reported_by: String,
     pub status: String,
     pub created_at: DateTime<Utc>,
+    /// The management's answer, shown to the resident.
+    #[serde(default)]
+    pub status_note: Option<String>,
+    #[serde(default)]
+    pub status_updated_at: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub status_updated_by: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdateIssueReportRequest {
+    pub status: String,
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

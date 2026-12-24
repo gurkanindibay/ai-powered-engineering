@@ -18743,6 +18743,93 @@
         ]
       }
     },
+    "/api/v1/resident-requests/issue-reports/{id}/status": {
+      "post": {
+        "description": "POST resident-requests issue-reports {id} status\n\n**Authorization Policy**: Requires explicit permission `FinanceManage`.",
+        "parameters": [
+          {
+            "description": "Identifier parameter `id`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Resource created or action processed successfully."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid input, syntax, or validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required or JWT expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server or database error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST resident-requests issue-reports {id} status",
+        "tags": [
+          "Resident Requests"
+        ]
+      }
+    },
     "/api/v1/resident-requests/virman": {
       "get": {
         "description": "GET resident-requests virman\n\n**Authorization Policy**: Requires explicit permission `FinanceManage`.",

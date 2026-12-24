@@ -76,6 +76,11 @@ class FinanceOperationsRemoteDatasource implements FinanceOperationsRepository {
   }
 
   @override
+  Future<void> updateIssueReport(int id, FinanceRecord body) async {
+    await _post('/api/v1/resident-requests/issue-reports/$id/status', body);
+  }
+
+  @override
   Future<void> saveLease(FinanceRecord body) async {
     await _post('/api/v1/leases', body);
   }

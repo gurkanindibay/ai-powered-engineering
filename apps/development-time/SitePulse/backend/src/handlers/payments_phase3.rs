@@ -671,6 +671,17 @@ pub async fn site_issue_reports(
     )
 }
 
+pub async fn update_issue_report(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Path(id): Path<i64>,
+    Json(req): Json<UpdateIssueReportRequest>,
+) -> ApiResult<ResidentIssueReport> {
+    ok(ResidentRequestService::new(&state)
+        .update_issue_report(&caller(&ctx), id, req)
+        .await)
+}
+
 pub async fn unit_announcements(
     State(state): State<AppState>,
     ctx: AuthzContext,

@@ -279,6 +279,16 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/api/v1/resident-requests/issue-reports/{id}/status",
+      "applicability": "tenant_reference",
+      "reason": "The path names a report, which must belong to the caller's site.",
+      "evidence": "backend/src/app.rs: handlers::update_issue_report (Require(FinanceManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/v1/residents/{unit_id}/announcements",
       "applicability": "tenant_reference",

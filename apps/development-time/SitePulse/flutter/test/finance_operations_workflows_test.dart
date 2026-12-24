@@ -28,6 +28,9 @@ class _FinanceRepository implements FinanceOperationsRepository {
   Future<void> withdrawAnnouncement(int id, String siteId) async {}
 
   @override
+  Future<void> updateIssueReport(int id, FinanceRecord body) async {}
+
+  @override
   Future<List<FinanceRecord>> units() async => [
     {'id': 'unit-1', 'label': 'A Blok 1'},
   ];

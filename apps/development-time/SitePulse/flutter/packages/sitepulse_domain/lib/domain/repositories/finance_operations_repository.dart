@@ -11,6 +11,7 @@ abstract interface class FinanceOperationsRepository {
   Future<List<FinanceRecord>> announcements(String siteId);
   Future<void> updateAnnouncement(int id, FinanceRecord body);
   Future<void> withdrawAnnouncement(int id, String siteId);
+  Future<void> updateIssueReport(int id, FinanceRecord body);
   Future<void> saveLease(FinanceRecord body);
   Future<FinanceRecord> jointExposure();
   Future<List<int>> rentCertificate(String receipt);
