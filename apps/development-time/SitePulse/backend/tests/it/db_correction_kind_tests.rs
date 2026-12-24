@@ -8,15 +8,17 @@
 async fn every_correction_kind_the_check_allows_fits_the_column() {
     let db = crate::test_db::create("correction_kind").await;
     let client = db.owner.get().await.expect("test connection");
-    client
-        .batch_execute(
+    let seeded = client
+        .execute(
             "INSERT INTO dues_liabilities
                  (unit_id, period, debtor_type, principal_amount, due_date, effective_due_date, status)
              SELECT id, 'Ocak 2000', 'OWNER', 100, '2000-01-15', '2000-01-15', 'PENDING'
              FROM units WHERE deleted_at IS NULL ORDER BY id LIMIT 1",
+            &[],
         )
         .await
         .expect("seed liability");
+    assert_eq!(seeded, 1, "the seed needs one unit");
     for kind in [
         "CANCEL",
         "REISSUE",
@@ -24,7 +26,7 @@ async fn every_correction_kind_the_check_allows_fits_the_column() {
         "CREDIT_NOTE",
         "RESPONSIBILITY_TRANSFER",
     ] {
-        client
+        let inserted = client
             .execute(
                 "INSERT INTO accrual_corrections
                      (site_id, unit_id, due_id, period, debtor_type, kind, amount, reason,
@@ -37,6 +39,7 @@ async fn every_correction_kind_the_check_allows_fits_the_column() {
             )
             .await
             .unwrap_or_else(|error| panic!("{kind} cannot be stored: {error}"));
+        assert_eq!(inserted, 1, "{kind} stored once");
     }
     drop(client);
 }
