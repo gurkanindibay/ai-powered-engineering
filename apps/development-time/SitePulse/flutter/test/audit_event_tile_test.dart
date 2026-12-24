@@ -72,6 +72,15 @@ void main() {
       expect(auditFieldLabel('review_status'), 'İnceleme durumu');
       expect(auditValueText('DELETED', field: 'status'), 'Silindi');
       expect(auditValueText('DELETED', field: 'note'), 'DELETED');
+      expect(
+        auditValueText('REVIEWED', field: 'target_status'),
+        'İncelendi',
+      );
+      expect(auditValueText('2026-09', field: 'period_key'), 'Eylül 2026');
+      expect(
+        auditValueText('2026-12-23T18:26:18.30069+00:00', field: 'voted_at'),
+        matches(RegExp(r'^\d{2}\.12\.2026 \d{2}:\d{2}$')),
+      );
     });
 
     test('site status change to DELETED reads as a deletion', () {

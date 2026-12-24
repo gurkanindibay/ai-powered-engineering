@@ -81,6 +81,14 @@ const Map<String, String> auditEnumLabels = {
   'SUSPENDED': 'Askıya alındı',
   'DELETED': 'Silindi',
   'FINDING_RAISED': 'Bulgu kaydedildi',
+  'AWAITING_REVIEW': 'İnceleme bekliyor',
+  'REVIEWED': 'İncelendi',
+  'FINDING_RESOLVED': 'Bulgu çözüldü',
+  'HOME_OWNER': 'Kat maliki',
+  'HOME_RESIDENT': 'Ev sakini',
+  'SITE_MANAGER': 'Site yöneticisi',
+  'SAAS_ADMIN': 'Platform yöneticisi',
+  'ACCOUNTANT': 'Muhasebeci',
 };
 
 /// Turkish field names for the changed-field rows of the audit detail.
@@ -88,6 +96,15 @@ const Map<String, String> auditFieldLabels = {
   'status': 'Durum',
   'review_status': 'İnceleme durumu',
   'role': 'Rol',
+  'target_status': 'Hedef durum',
+  'comment': 'Açıklama',
+  'note': 'Not',
+  'reason': 'Gerekçe',
+  'reviewed_at': 'İnceleme zamanı',
+  'voted_at': 'Oy zamanı',
+  'votes': 'Oylar',
+  'period_key': 'Dönem',
+  'snapshot_version': 'Sürüm',
 };
 
 /// Turkish words for the financial data access log (action and resource codes).
@@ -341,15 +358,27 @@ List<AuditFieldChange> auditFieldChanges(Object? changes) {
 }
 
 /// Fields whose values are server enum codes; other values are free text.
-const Set<String> _auditEnumFields = {'status', 'review_status', 'role'};
+const Set<String> _auditEnumFields = {
+  'status',
+  'review_status',
+  'target_status',
+  'role',
+};
+
+final RegExp _isoTimestamp = RegExp(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}');
 
 /// Display text for a changed value; null and empty show a placeholder.
 String auditValueText(Object? value, {String? field}) {
   if (value == null) return auditDetailEmptyValue;
   if (value is String) {
     if (value.isEmpty) return auditDetailEmptyValue;
-    return _auditEnumFields.contains(field) ? auditEnumLabel(value) : value;
+    if (_auditEnumFields.contains(field)) return auditEnumLabel(value);
+    if (field == 'period_key') return trMonthLabel(value);
+    final at = _isoTimestamp.hasMatch(value) ? DateTime.tryParse(value) : null;
+    if (at != null) return DateFormat('dd.MM.yyyy HH:mm').format(at.toLocal());
+    return value;
   }
+  if (field == 'votes' && value is List) return '${value.length} oy';
   if (value is Map || value is List) return jsonEncode(value);
   return '$value';
 }
