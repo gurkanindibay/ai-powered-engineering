@@ -247,6 +247,8 @@ def site_in_state(
         manifest=manifest,
         name_suffix=name_suffix,
         reload_fn=stack.restart_backend,
+        # An assigned accountant would take period and year close away from the manager (CL-3).
+        with_accountant=False,
     )
     return res.fixture
 

@@ -1188,8 +1188,13 @@ def seed_preset(
     saas_password: str = "E2E-Bootstrap-Admin-1",
     db_name: str = "sitepulse",
     stack: Any = None,
+    with_accountant: bool = True,
 ) -> SeedResult:
-    """Seeds reference preset F0-F7 and returns a SeedResult with ScenarioManifest."""
+    """Seeds reference preset F0-F7 and returns a SeedResult with ScenarioManifest.
+
+    ``with_accountant`` gives the F5 site an assigned accountant, who then owns period and
+    year close (CL-3). Manager-close journeys turn it off.
+    """
     if preset not in EXPECTED_TOTALS:
         raise ValueError(f"Unknown Site Admin reference state: {preset!r}")
 
@@ -1399,7 +1404,7 @@ def seed_preset(
             manager_session = api_client.login(manager_email, manager_password)
 
     accountant_email = None
-    if preset == "F5":
+    if preset == "F5" and with_accountant:
         accountant_email = f"{attempt}.accountant@journey.e2e.test"
         add_accountant(api_client, sql_fn, manager_email, manager_password, accountant_email)
         manager_session = api_client.login(manager_email, manager_password)
