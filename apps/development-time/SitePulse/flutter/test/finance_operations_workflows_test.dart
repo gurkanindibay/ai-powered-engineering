@@ -269,7 +269,7 @@ void main() {
     );
     expect(_key('finance_ops_cancel'), findsOneWidget);
     expect(_key('finance_ops_period_start_calendar'), findsOneWidget);
-    // The server's per-unit split follows after a typing pause.
+    // The per-unit split from the server follows after a typing pause.
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     expect(_key('finance_ops_preview_unit-1'), findsOneWidget);

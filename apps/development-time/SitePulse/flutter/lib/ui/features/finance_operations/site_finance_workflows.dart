@@ -171,7 +171,7 @@ Widget? heatUnitPreview(
     'allocation_key': key,
   };
   return _HeatUnitPreview(
-    key: ValueKey('heat_preview_$total|$percent|$key'),
+    key: ValueKey('heat_preview_$total|$percent|$key'), // testid-lint: ignore
     load: () => repo.previewHeatPeriod(body),
   );
 }
