@@ -172,6 +172,8 @@ class TestPmScenariosF8F10SqlBuilders(unittest.TestCase):
         self.assertIn("105000.00", sql)
         self.assertIn("'TR330006100519786457841326'", sql)
         self.assertIn("INSERT INTO capital_project_installments", sql)
+        # The dashboard finds capital debt by this period label (#1672).
+        self.assertIn("cp.title || ': Taksit 1/3'", sql)
         self.assertIn("33.34", sql)
         self.assertIn("33.33", sql)
         self.assertIn("INSERT INTO dues_liabilities", sql)
