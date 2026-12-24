@@ -41,14 +41,14 @@ pub(crate) fn period_timeline(
     let mut running_balance = Decimal::ZERO;
     dues.into_iter()
         .map(|d| {
-            let outstanding = dues_ledger::outstanding(&d);
+            let outstanding = money(dues_ledger::outstanding(&d));
             running_balance += outstanding;
             StatementPeriodEntry {
                 outstanding,
-                running_balance,
-                paid: d.paid_principal + d.paid_penalty,
-                principal_charged: d.principal_amount,
-                penalty_charged: d.delay_penalty,
+                running_balance: money(running_balance),
+                paid: money(d.paid_principal + d.paid_penalty),
+                principal_charged: money(d.principal_amount),
+                penalty_charged: money(d.delay_penalty),
                 expense_type: d.expense_type.as_str().to_string(),
                 due_date: d.due_date,
                 due_id: d.id,
@@ -56,4 +56,22 @@ pub(crate) fn period_timeline(
             }
         })
         .collect()
+}
+
+/// Fixed two-decimal scale, so a ledger rebuilt from the database after a restart
+/// serialises exactly like the one held in memory ("0.00", never "0").
+fn money(mut amount: Decimal) -> Decimal {
+    amount.rescale(2);
+    amount
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn money_always_serialises_with_two_decimals() {
+        assert_eq!(money(Decimal::ZERO).to_string(), "0.00");
+        assert_eq!(money(Decimal::new(15, 1)).to_string(), "1.50");
+    }
 }
