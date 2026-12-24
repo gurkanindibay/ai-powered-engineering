@@ -834,6 +834,10 @@ pub struct SaasSiteSummaryDto {
     pub primary_manager_phone: String,
     /// True until the manager replaces the temporary password; None without a manager.
     pub primary_manager_must_change_password: Option<bool>,
+    /// Expiry of the manager's temporary password while it is still pending.
+    pub primary_manager_temporary_password_expires_at: Option<DateTime<Utc>>,
+    /// Whether that temporary password has expired; None without an expiry.
+    pub primary_manager_temporary_password_expired: Option<bool>,
     #[serde(default)]
     pub blocks: Vec<String>,
 }

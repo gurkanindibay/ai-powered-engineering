@@ -56,7 +56,8 @@ void main() {
   });
 
   testWidgets('site cards show the manager credential status', (tester) async {
-    TenantSiteItem site(String id, bool pending) => TenantSiteItem(
+    TenantSiteItem site(String id, bool pending, {bool? expired}) =>
+        TenantSiteItem(
           id: id,
           name: 'Site $id',
           city: 'İstanbul',
@@ -68,11 +69,20 @@ void main() {
           adminName: 'Yönetici',
           adminEmail: 'm$id@example.com',
           adminPhone: '',
-          adminMustChangePassword: pending,
+          adminCredential: ManagerCredential(
+            mustChangePassword: pending,
+            temporaryPasswordExpiresAt:
+                expired == null ? null : DateTime(2026, 3, 5, 9, 30),
+            temporaryPasswordExpired: expired ?? false,
+          ),
         );
     final controller = DashboardController(isTestMode: true);
     addTearDown(controller.dispose);
-    controller.setSaasSitesForTesting([site('1', true), site('2', false)]);
+    controller.setSaasSitesForTesting([
+      site('1', true, expired: false),
+      site('2', false),
+      site('3', true, expired: true),
+    ]);
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: SingleChildScrollView(
@@ -83,6 +93,11 @@ void main() {
 
     expect(find.text('İlk giriş bekliyor'), findsOneWidget);
     expect(find.text('Aktif'), findsOneWidget);
+    expect(find.text('Süresi doldu'), findsOneWidget);
+    expect(
+      find.text('Geçici şifre son geçerlilik: 05.03.2026 09:30'),
+      findsNWidgets(2),
+    );
   });
 
   testWidgets('new site form reports every invalid field inline', (tester) async {

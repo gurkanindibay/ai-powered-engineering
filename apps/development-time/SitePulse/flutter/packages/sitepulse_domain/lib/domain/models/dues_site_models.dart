@@ -1,5 +1,32 @@
 part of 'dues_models.dart';
 
+/// Sign-in state of a site manager's account, as the server reports it.
+class ManagerCredential {
+  /// The manager has not yet replaced the temporary password.
+  final bool mustChangePassword;
+  final DateTime? temporaryPasswordExpiresAt;
+  final bool temporaryPasswordExpired;
+
+  const ManagerCredential({
+    required this.mustChangePassword,
+    this.temporaryPasswordExpiresAt,
+    this.temporaryPasswordExpired = false,
+  });
+
+  /// Reads a SaaS site summary; null when the site has no manager.
+  static ManagerCredential? fromSiteJson(Map<String, dynamic> json) {
+    final pending = json['primary_manager_must_change_password'] as bool?;
+    if (pending == null) return null;
+    return ManagerCredential(
+      mustChangePassword: pending,
+      temporaryPasswordExpiresAt: DateTime.tryParse(
+          json['primary_manager_temporary_password_expires_at'] as String? ?? ''),
+      temporaryPasswordExpired:
+          json['primary_manager_temporary_password_expired'] == true,
+    );
+  }
+}
+
 class TenantSiteItem {
   final String id;
   final String name;
@@ -18,7 +45,7 @@ class TenantSiteItem {
   final String adminPhone;
 
   /// True while the manager still has a temporary password; null when unknown.
-  final bool? adminMustChangePassword;
+  final ManagerCredential? adminCredential;
   final int actionCount;
   final List<String> blocks;
 
@@ -36,7 +63,7 @@ class TenantSiteItem {
     required this.adminName,
     required this.adminEmail,
     required this.adminPhone,
-    this.adminMustChangePassword,
+    this.adminCredential,
     this.actionCount = 0,
     this.blocks = const ['A Blok', 'B Blok'],
   })  : _collectedAmount = collectedAmount,
@@ -66,7 +93,7 @@ class TenantSiteItem {
     String? adminName,
     String? adminEmail,
     String? adminPhone,
-    bool? adminMustChangePassword,
+    ManagerCredential? adminCredential,
     int? actionCount,
     List<String>? blocks,
   }) {
@@ -85,8 +112,7 @@ class TenantSiteItem {
       adminName: adminName ?? this.adminName,
       adminEmail: adminEmail ?? this.adminEmail,
       adminPhone: adminPhone ?? this.adminPhone,
-      adminMustChangePassword:
-          adminMustChangePassword ?? this.adminMustChangePassword,
+      adminCredential: adminCredential ?? this.adminCredential,
       actionCount: actionCount ?? this.actionCount,
       blocks: blocks ?? this.blocks,
     );

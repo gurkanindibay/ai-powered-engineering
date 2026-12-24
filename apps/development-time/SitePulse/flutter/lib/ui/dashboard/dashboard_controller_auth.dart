@@ -972,6 +972,7 @@ extension DashboardControllerAuth on DashboardController {
             return false;
           }
           tempPassword = issued;
+          await fetchSaasSites(); // Refreshes the card's status and expiry.
         } else {
           _siteAdminResetNeedsStepUp = isStepUpRequired(() => ApiClient.decode(response));
           // The dialog asks for the password next; a failure message would show first.

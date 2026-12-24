@@ -108,6 +108,7 @@ impl SaasTenantService {
         let password_hash = crate::auth::hash_password_async(temp_pass.clone())
             .await
             .map_err(SaasTenantError::Unavailable)?;
+        let expires_at = crate::security::temporary_password_expiry_from(self.state.now());
 
         let (site_id, user_id, block_dtos, person_id) = if let Some(ref pool) = self.state.pool {
             let reg = crate::db::create_site_with_manager_and_blocks(
@@ -121,6 +122,7 @@ impl SaasTenantService {
                 &request.site_admin_phone,
                 &email_norm,
                 &password_hash,
+                expires_at,
                 &blocks_list,
             )
             .await
@@ -204,6 +206,9 @@ impl SaasTenantService {
             let mut inner = self.state.inner.write().await;
             inner.sites.push(new_site);
             inner.users.push(admin_user.clone());
+            inner
+                .temporary_password_expiry
+                .insert(admin_user.id.clone(), expires_at);
             for b in block_dtos {
                 inner.blocks.push(b);
             }
@@ -257,6 +262,17 @@ impl SaasTenantService {
     }
 
     pub async fn get_all_sites(&self) -> Vec<SaasSiteSummaryDto> {
+        let now = self.state.now();
+        let mut sites = self.load_site_summaries().await;
+        for site in &mut sites {
+            site.primary_manager_temporary_password_expired = site
+                .primary_manager_temporary_password_expires_at
+                .map(|at| now >= at);
+        }
+        sites
+    }
+
+    async fn load_site_summaries(&self) -> Vec<SaasSiteSummaryDto> {
         if let Some(ref pool) = self.state.pool {
             if let Ok(summaries) = crate::db::fetch_all_saas_site_summaries(pool).await {
                 return summaries;
@@ -328,6 +344,10 @@ impl SaasTenantService {
                         .unwrap_or_default(),
                     primary_manager_must_change_password: primary_manager
                         .map(|m| m.must_change_password),
+                    primary_manager_temporary_password_expires_at: primary_manager
+                        .filter(|m| m.must_change_password)
+                        .and_then(|m| inner.temporary_password_expiry.get(&m.id).copied()),
+                    primary_manager_temporary_password_expired: None,
                     blocks,
                 }
             })
@@ -692,6 +712,9 @@ impl SaasTenantService {
         let primary_email = admin_info.map(|u| u.email.clone()).unwrap_or_default();
         let primary_phone = admin_info.map(|u| u.phone.clone()).unwrap_or_default();
         let primary_must_change_password = admin_info.map(|u| u.must_change_password);
+        let pending_manager_id = admin_info
+            .filter(|u| u.must_change_password)
+            .map(|u| u.id.clone());
 
         let total_units = inner
             .units
@@ -729,6 +752,17 @@ impl SaasTenantService {
         // Release the in-memory write lock before performing asynchronous database I/O
         drop(inner);
 
+        let primary_expires_at = match pending_manager_id {
+            // Display only: a failed lookup must not abort the site update.
+            Some(id) => crate::security::temporary_password_expires_at(&self.state, &id)
+                .await
+                .unwrap_or_else(|error| {
+                    tracing::warn!(user_id = %id, ?error, "Temporary password expiry unavailable");
+                    None
+                }),
+            None => None,
+        };
+
         // Synchronous PostgreSQL persistence without holding global memory locks
         if let Some(ref pool) = self.state.pool {
             crate::db::save_site(pool, &updated_site)
@@ -764,6 +798,9 @@ impl SaasTenantService {
             primary_manager_email: primary_email,
             primary_manager_phone: primary_phone,
             primary_manager_must_change_password: primary_must_change_password,
+            primary_manager_temporary_password_expires_at: primary_expires_at,
+            primary_manager_temporary_password_expired: primary_expires_at
+                .map(|at| self.state.now() >= at),
             blocks: updated_blocks,
         })
     }
@@ -776,12 +813,17 @@ impl SaasTenantService {
         let password_hash = crate::auth::hash_password_async(temp_pass.clone())
             .await
             .map_err(SaasTenantError::Unavailable)?;
+        let expires_at = crate::security::temporary_password_expiry_from(self.state.now());
 
         if let Some(ref pool) = self.state.pool {
-            let res_opt =
-                crate::db::reset_site_admin_password_by_site(pool, site_id, &password_hash)
-                    .await
-                    .map_err(|e| SaasTenantError::Unavailable(e.to_string()))?;
+            let res_opt = crate::db::reset_site_admin_password_by_site(
+                pool,
+                site_id,
+                &password_hash,
+                expires_at,
+            )
+            .await
+            .map_err(|e| SaasTenantError::Unavailable(e.to_string()))?;
 
             if let Some(res) = res_opt {
                 // Sync in-memory state
@@ -868,6 +910,9 @@ impl SaasTenantService {
             if let Some(user) = inner.users.iter_mut().find(|u| u.id == updated_user.id) {
                 *user = updated_user.clone();
             }
+            inner
+                .temporary_password_expiry
+                .insert(updated_user.id.clone(), expires_at);
         }
 
         Ok(SiteAdminPasswordResetResponse {

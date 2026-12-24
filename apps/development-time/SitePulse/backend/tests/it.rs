@@ -220,6 +220,9 @@ mod statement_access_tests;
 #[path = "it/supplementary_charge_tests.rs"]
 mod supplementary_charge_tests;
 
+#[path = "it/temporary_password_expiry_tests.rs"]
+mod temporary_password_expiry_tests;
+
 #[path = "it/test_db.rs"]
 mod test_db;
 

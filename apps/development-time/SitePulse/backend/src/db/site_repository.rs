@@ -220,6 +220,7 @@ pub async fn create_site_with_manager_and_blocks(
     admin_phone: &str,
     admin_email: &str,
     password_hash: &str,
+    temporary_password_expires_at: chrono::DateTime<chrono::Utc>,
     block_names: &[String],
 ) -> DbResult<CreatedSiteRegistration> {
     // tenant-guard: platform — SaaS admin creates a new site before its id exists.
@@ -267,11 +268,17 @@ pub async fn create_site_with_manager_and_blocks(
         .query_one(
             // person-scope: platform — SaaS admin creates a site before its id exists
             r#"
-            INSERT INTO users (site_id, email, password_hash, role, must_change_password, person_id)
-            VALUES ($1, $2, $3, 'SITE_MANAGER', true, $4)
+            INSERT INTO users (site_id, email, password_hash, role, must_change_password, person_id, temporary_password_expires_at)
+            VALUES ($1, $2, $3, 'SITE_MANAGER', true, $4, $5)
             RETURNING id
             "#,
-            &[&numeric_site, &admin_email, &password_hash, &p_id],
+            &[
+                &numeric_site,
+                &admin_email,
+                &password_hash,
+                &p_id,
+                &temporary_password_expires_at,
+            ],
         )
         .await?;
     let numeric_user: i64 = user_row.get(0);
@@ -346,7 +353,7 @@ pub async fn fetch_all_saas_site_summaries(pool: &Pool) -> DbResult<Vec<SaasSite
         // manager, rather than falling back to the stored role.
         let manager_row = client
             .query_opt(
-                "SELECT COALESCE(p.full_name, 'Site Manager'), u.email, COALESCE(p.phone, ''), u.must_change_password
+                "SELECT COALESCE(p.full_name, 'Site Manager'), u.email, COALESCE(p.phone, ''), u.must_change_password, u.temporary_password_expires_at
                  FROM users u
                  LEFT JOIN persons p ON u.person_id = p.id
                  WHERE u.is_active AND CASE
@@ -367,6 +374,10 @@ pub async fn fetch_all_saas_site_summaries(pool: &Pool) -> DbResult<Vec<SaasSite
         let primary_manager_must_change_password = manager_row
             .as_ref()
             .and_then(|m_row| m_row.get::<_, Option<bool>>(3));
+        let primary_manager_temporary_password_expires_at = manager_row
+            .as_ref()
+            .filter(|_| primary_manager_must_change_password == Some(true))
+            .and_then(|m_row| m_row.get::<_, Option<chrono::DateTime<chrono::Utc>>>(4));
         let (primary_manager_name, primary_manager_email, primary_manager_phone) = match manager_row
         {
             Some(m_row) => (
@@ -426,6 +437,8 @@ pub async fn fetch_all_saas_site_summaries(pool: &Pool) -> DbResult<Vec<SaasSite
             primary_manager_email,
             primary_manager_phone,
             primary_manager_must_change_password,
+            primary_manager_temporary_password_expires_at,
+            primary_manager_temporary_password_expired: None,
             blocks,
         });
     }
@@ -489,6 +502,7 @@ pub async fn reset_site_admin_password_by_site(
     pool: &Pool,
     site_id: &str,
     password_hash: &str,
+    temporary_password_expires_at: chrono::DateTime<chrono::Utc>,
 ) -> DbResult<Option<ResetPasswordResult>> {
     let mut conn = pool.get().await?;
     let numeric_site = require_id("site", site_id)?;
@@ -522,8 +536,8 @@ pub async fn reset_site_admin_password_by_site(
             client
                 .execute(
                     // person-scope: person — the user id is the site's SITE_MANAGER, resolved with u.site_id = $1
-                    "UPDATE users SET password_hash = $1, must_change_password = true WHERE id = $2",
-                    &[&password_hash, &u_id],
+                    "UPDATE users SET password_hash = $1, must_change_password = true, temporary_password_expires_at = $3 WHERE id = $2",
+                    &[&password_hash, &u_id, &temporary_password_expires_at],
                 )
                 .await?;
             client.commit().await?;

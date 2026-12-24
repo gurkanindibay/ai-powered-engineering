@@ -216,6 +216,7 @@ mod detach_tests {
     #[test]
     fn a_removed_auditor_is_not_counted_on_the_site_after_a_reload() {
         let mut state = AppStateInner {
+            temporary_password_expiry: Default::default(),
             users: vec![
                 user("kept", Role::Auditor),
                 user("removed", Role::Auditor),

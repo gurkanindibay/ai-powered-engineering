@@ -7,6 +7,7 @@ import '../../testing/test_id.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../navigation/sub_view.dart';
 import '../../l10n/app_strings.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
@@ -411,12 +412,25 @@ class SaasAdminView extends StatelessWidget {
                               ),
                               overflow: TextOverflow.ellipsis,
                             ),
-                          if (site.adminMustChangePassword case final pending?) ...[
+                          if (site.adminCredential case final credential?) ...[
                             const SizedBox(height: 4),
                             testId('site_manager_status_${site.id}', SpStatusBadge(
-                              label: pending ? 'İlk giriş bekliyor' : 'Aktif',
-                              tone: pending ? SpTone.warning : SpTone.success,
+                              label: credential.temporaryPasswordExpired
+                                  ? 'Süresi doldu'
+                                  : credential.mustChangePassword ? 'İlk giriş bekliyor' : 'Aktif',
+                              tone: credential.temporaryPasswordExpired
+                                  ? SpTone.danger
+                                  : credential.mustChangePassword ? SpTone.warning : SpTone.success,
                             )),
+                            if (credential.temporaryPasswordExpiresAt case final expiresAt?)
+                              Text(
+                                'Geçici şifre son geçerlilik: '
+                                '${DateFormat('dd.MM.yyyy HH:mm').format(expiresAt.toLocal())}',
+                                style: TextStyle(
+                                  color: AppColors.textSecondary(context),
+                                  fontSize: 11,
+                                ),
+                              ),
                           ],
                         ],
                       ),
