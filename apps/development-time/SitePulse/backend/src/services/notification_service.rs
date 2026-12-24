@@ -763,6 +763,18 @@ impl NotificationService {
     pub async fn list(&self, caller: &Caller, limit: usize) -> Vec<Notification> {
         self.store
             .read(|inner| {
+                // A resident without a login is addressed as `person-<id>`; that is this
+                // account only when it is linked to the same person, not the same number.
+                let own_person = crate::auth::find_account(&inner.users, &caller.user_id)
+                    .and_then(|u| u.person_id)
+                    .map(|person| format!("person-{person}"));
+                let mine = |recipient: &str| {
+                    if recipient.starts_with("person-") {
+                        own_person.as_deref() == Some(recipient) || caller.user_id == recipient
+                    } else {
+                        crate::auth::same_id(recipient, &caller.user_id)
+                    }
+                };
                 let mut rows: Vec<Notification> = inner
                     .finance
                     .notifications
@@ -771,7 +783,7 @@ impl NotificationService {
                     .filter(|n| {
                         caller.is_staff()
                             || caller.is_auditor() && n.category == "SYSTEM"
-                            || crate::auth::same_id(&n.recipient_ref, &caller.user_id)
+                            || mine(&n.recipient_ref)
                             || n.category == "ANNOUNCEMENT"
                                 && n.recipient_ref == format!("site:{}:all", caller.site_id)
                     })
