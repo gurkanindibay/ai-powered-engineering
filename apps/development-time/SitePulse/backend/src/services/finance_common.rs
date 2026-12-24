@@ -593,6 +593,7 @@ pub fn debtor_user<'a>(
         return Some(party);
     };
     let person = person.parse::<i64>().ok();
+    // A person with several logins is addressed through the first one, on purpose.
     let account = inner
         .users
         .iter()

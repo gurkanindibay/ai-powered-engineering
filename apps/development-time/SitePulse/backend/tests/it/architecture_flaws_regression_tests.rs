@@ -296,8 +296,14 @@ async fn a_debt_notice_names_the_units_own_person_and_reaches_only_them() {
     let debtor = finance_common::debtor_user(&inner, &unit, "TENANT").expect("the tenant is known");
     assert_eq!(debtor.id, "person-2");
 
-    // The message stored for person 2 is not shown to account 2.
+    // The message stored for person 2 reaches the account linked to person 2 only.
     let site = unit.site_id.clone();
+    inner.users.push(User {
+        id: "9".to_string(),
+        full_name: "Selin Demir".to_string(),
+        person_id: Some(2),
+        ..template.clone()
+    });
     drop(inner);
     let service = NotificationService::new(&state);
     let to = Recipient {
@@ -326,6 +332,7 @@ async fn a_debt_notice_names_the_units_own_person_and_reaches_only_them() {
         unit_id: None,
     };
     assert!(service.list(&caller("2"), 10).await.is_empty());
+    assert_eq!(service.list(&caller("9"), 10).await.len(), 1);
 }
 
 /// Issue #1683: the directory lists persons (`person-<id>`) before an account created after
