@@ -7,7 +7,13 @@ use crate::{
     refresh_cookie::extract_refresh_cookie,
     state::AppState,
 };
-use axum::{body::Bytes, extract::State, http::HeaderMap, Extension, Json};
+use axum::{
+    body::Bytes,
+    extract::State,
+    http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
+    Extension, Json,
+};
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -355,7 +361,7 @@ pub async fn refresh(
     State(state): State<AppState>,
     request_headers: HeaderMap,
     body: Bytes,
-) -> Result<(HeaderMap, Json<RefreshResponse>), SecurityError> {
+) -> Result<Response, SecurityError> {
     let body_token = if body.is_empty() {
         None
     } else {
@@ -365,9 +371,10 @@ pub async fn refresh(
     };
     let cookie_token = extract_refresh_cookie(&request_headers);
     let from_cookie = cookie_token.is_some();
-    let raw_token = cookie_token
-        .or(body_token)
-        .ok_or(SecurityError::Unauthenticated)?;
+    // No credential at all means there is no session to restore, not a failed one.
+    let Some(raw_token) = cookie_token.or(body_token) else {
+        return Ok(StatusCode::NO_CONTENT.into_response());
+    };
     if raw_token.len() > 256 {
         return Err(SecurityError::Unauthenticated);
     }
@@ -487,7 +494,8 @@ pub async fn refresh(
                 expires_in: auth::TOKEN_TTL_SECONDS,
                 token_type: "Bearer",
             }),
-        ));
+        )
+            .into_response());
     }
     let mut store = state.security.lock().await;
     let (sid, consumed) = store
@@ -534,7 +542,8 @@ pub async fn refresh(
             expires_in: result.expires_in,
             token_type: result.token_type,
         }),
-    ))
+    )
+        .into_response())
 }
 
 /// Apply the authenticated security operation.

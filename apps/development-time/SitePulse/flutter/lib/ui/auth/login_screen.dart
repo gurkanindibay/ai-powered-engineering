@@ -94,6 +94,8 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _submit() async {
+    // Enter and the button can both fire before the disabled state is built.
+    if (_isSubmitting) return;
     final email = _emailController.text.trim();
     final password = _passwordController.text.trim();
 
