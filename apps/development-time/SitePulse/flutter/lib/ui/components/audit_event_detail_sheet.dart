@@ -68,7 +68,8 @@ class AuditEventDetailSheet extends StatelessWidget {
           _row(context, auditDetailActorLabel, auditActorLabel(event)),
           if (role != null)
             _row(context, auditDetailRoleLabel, auditEnumLabel(role)),
-          _row(context, auditDetailResourceLabel, auditResourceLabel(event)),
+          if (auditResourceLabel(event) case final resource?)
+            _row(context, auditDetailResourceLabel, resource),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
             child: Row(

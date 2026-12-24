@@ -105,3 +105,10 @@ Feature: Auditor monthly review
     Given a resident of another site has the person number equal to the auditor's account number
     When the auditor reports a finding on a closed month
     Then the finding names the auditor
+
+  @SC-07-25-16 @layer:flutter @linked @core @role_auditor
+  Scenario: Audit records read in words and filter by picking
+    Given an auditor opens the audit records
+    When sign-ins and record changes are listed
+    Then every action has a Turkish label and no internal path or id is shown
+    And the user and record type filters are chosen from a list

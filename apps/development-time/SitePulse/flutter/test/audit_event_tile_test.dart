@@ -36,6 +36,7 @@ void main() {
       expect(auditActionLabel('units.DELETE'), 'Birim silindi');
     });
 
+    // covers: SC-07-25-16
     test('maps dues period review events and resource names', () {
       expect(
         auditActionLabel('DUES_PERIOD_REVIEWED'),
@@ -49,8 +50,18 @@ void main() {
         auditResourceLabel(
           _event({'resource_type': 'dues_period', 'resource_id': '38'}),
         ),
-        'Aidat dönemi #38',
+        'Aidat dönemi',
       );
+      expect(
+        auditResourceLabel(
+          _event({
+            'resource_type': 'http_request',
+            'resource_id': '/api/v1/auth/login',
+          }),
+        ),
+        isNull,
+      );
+      expect(auditActionLabel('AUTH_SESSION_CREATED'), 'Oturum açıldı');
       expect(
         auditResourceLabel(
           _event({
@@ -178,7 +189,7 @@ void main() {
       expect(find.text('Ödeme geri alındı'), findsOneWidget);
       expect(find.text('30 dk önce'), findsOneWidget);
       expect(find.text('Ayşe Demir'), findsOneWidget);
-      expect(find.text('Ödeme kaydı #15'), findsOneWidget);
+      expect(find.text('Ödeme kaydı'), findsOneWidget);
       expect(find.text('Reddedildi'), findsOneWidget);
       expect(find.byIcon(Icons.block), findsOneWidget);
       expect(find.text('PAYMENT_REVERSED'), findsNothing);

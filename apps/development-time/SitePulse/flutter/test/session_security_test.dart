@@ -387,10 +387,7 @@ void main() {
     await choose('security_filter_period', 'Last 7 days');
     await choose('security_filter_outcome', 'DENIED');
     await choose('security_filter_category', 'PAYMENT');
-    await tester.enterText(
-      find.byKey(const Key('security_filter_actor')),
-      ' 42 ',
-    );
+    await choose('security_filter_actor', '42');
     await tester.ensureVisible(find.byKey(const Key('security_filter_apply')));
     await tester.tap(find.byKey(const Key('security_filter_apply')));
     await tester.pumpAndSettle();
@@ -726,6 +723,8 @@ class _AuditRepo extends Fake implements AuthSecurityRepository {
             eventId: top - i,
             action: 'PAYMENT_REVERSED',
             actorKind: 'USER',
+            actorId: '42',
+            actorName: 'Ayşe Demir',
             resourceType: 'x',
             outcome: AuditOutcome.denied,
             rawOutcome: 'DENIED',
