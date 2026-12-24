@@ -277,6 +277,7 @@ routes! {
     get "/api/v1/residents/{unit_id}/payment-intents/{intent_id}" => handlers::get_payment_intent, Require(UnitPay);
     get "/api/v1/operating-budgets" => handlers::list_operating_budgets, Require(SiteManage);
     post "/api/v1/operating-budgets" => handlers::create_operating_budget, Require(SiteManage);
+    post "/api/v1/operating-budgets/preview" => handlers::preview_operating_budget, Require(SiteManage);
     get "/api/v1/operating-budgets/compliance" => handlers::get_budget_compliance, Require(SiteManage);
     put "/api/v1/operating-budgets/policy" => handlers::set_budget_policy, Require(SiteManage);
     get "/api/v1/operating-budgets/{id}" => handlers::get_operating_budget, Require(SiteManage);

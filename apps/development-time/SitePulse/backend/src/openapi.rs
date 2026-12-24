@@ -401,7 +401,7 @@ fn request_body_for_route(path: &str) -> Option<serde_json::Value> {
         "ReviewDuesPeriodRequest"
     } else if path == "/api/v1/capital-projects" {
         "CreateCapitalProjectRequest"
-    } else if path == "/api/v1/operating-budgets" {
+    } else if path == "/api/v1/operating-budgets" || path == "/api/v1/operating-budgets/preview" {
         "CreateOperatingBudgetRequest"
     } else {
         return Some(serde_json::json!({

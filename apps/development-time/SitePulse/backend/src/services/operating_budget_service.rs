@@ -289,8 +289,9 @@ impl OperatingBudgetService {
         find(&inner, site_id, budget_id).cloned()
     }
 
-    /// A DRAFT budget with its lines and the unit shares they produce.
-    pub async fn create_draft(
+    /// The draft `create_draft` would save, with its unit shares. Validates and
+    /// splits like the real save but stores nothing, so it has no ids.
+    pub async fn preview_draft(
         &self,
         site_id: &str,
         req: CreateOperatingBudgetRequest,
@@ -337,7 +338,7 @@ impl OperatingBudgetService {
                 .await
                 .map_err(storage)?;
 
-        let mut budget = {
+        let budget = {
             let inner = self.state.inner.read().await;
             if !inner
                 .sites
@@ -436,6 +437,17 @@ impl OperatingBudgetService {
                 objections: Vec::new(),
             }
         };
+        Ok(budget)
+    }
+
+    /// A DRAFT budget with its lines and the unit shares they produce.
+    pub async fn create_draft(
+        &self,
+        site_id: &str,
+        req: CreateOperatingBudgetRequest,
+        actor: &str,
+    ) -> BudgetResult<OperatingBudget> {
+        let mut budget = self.preview_draft(site_id, req, actor).await?;
 
         if let Some(ref pool) = self.state.pool {
             budget.id = crate::db::insert_operating_budget(pool, &mut budget)

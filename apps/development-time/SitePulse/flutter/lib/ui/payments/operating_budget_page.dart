@@ -437,7 +437,17 @@ class _CreateBudgetPageState extends State<_CreateBudgetPage> {
 
   Decimal get _total => _lines.fold(Decimal.zero, (sum, l) => sum + (MoneyInput.parse(l.amount.text).amount ?? Decimal.zero));
 
-  Future<void> _save() async {
+  /// The server's split of the lines as typed; dropped on any edit.
+  List<BudgetUnitShare>? _preview;
+  int _edits = 0;
+
+  void _edited() => setState(() {
+    _edits++;
+    _preview = null;
+  });
+
+  /// The typed lines, or `null` when there is nothing valid to send.
+  List<BudgetLine>? _typedLines() {
     final lines = <BudgetLine>[];
     for (final l in _lines) {
       final amount = MoneyInput.parse(l.amount.text).amount;
@@ -451,7 +461,7 @@ class _CreateBudgetPageState extends State<_CreateBudgetPage> {
         if (typed.values.any((weight) => weight == null || weight < 0) ||
             !typed.values.any((weight) => weight! > 0)) {
           SpToast.error(context, 'Her daire için tam sayı ağırlık girin.');
-          return;
+          return null;
         }
         weights = typed.cast<String, int>();
       }
@@ -464,7 +474,25 @@ class _CreateBudgetPageState extends State<_CreateBudgetPage> {
         ),
       );
     }
-    if (lines.isEmpty) return;
+    return lines.isEmpty ? null : lines;
+  }
+
+  Future<void> _showPreview() async {
+    final lines = _typedLines();
+    if (lines == null) return;
+    final edits = _edits;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final draft = await _repo.previewBudget(_year, lines, siteId: widget.siteId);
+      if (mounted && edits == _edits) setState(() => _preview = draft.unitShares);
+    } catch (e) {
+      SpToast.showOn(messenger, e.toString(), ToastKind.error);
+    }
+  }
+
+  Future<void> _save() async {
+    final lines = _typedLines();
+    if (lines == null) return;
     setState(() => _saving = true);
     final messenger = ScaffoldMessenger.of(context);
     try {
@@ -500,7 +528,10 @@ class _CreateBudgetPageState extends State<_CreateBudgetPage> {
             initialValue: _year,
             decoration: const InputDecoration(labelText: 'Bütçe yılı', border: OutlineInputBorder()),
             items: [for (final y in [DateTime.now().year, DateTime.now().year + 1]) DropdownMenuItem(value: y, child: Text('$y'))],
-            onChanged: (v) => setState(() => _year = v ?? _year),
+            onChanged: (v) {
+              _year = v ?? _year;
+              _edited();
+            },
           ),
           const SizedBox(height: 14),
           for (var i = 0; i < _lines.length; i++) ...[
@@ -508,14 +539,44 @@ class _CreateBudgetPageState extends State<_CreateBudgetPage> {
             const SizedBox(height: 10),
           ],
           TextButton.icon(
-            onPressed: () => setState(() => _lines.add(_LineDraft())),
+            onPressed: () {
+              _lines.add(_LineDraft());
+              _edited();
+            },
             icon: const Icon(Icons.add),
             label: const Text('Kalem ekle'),
           ),
           Text(
-            'Arsa payı (KMK 20) varsayılan paylaşım anahtarıdır; yönetim planı başka bir anahtar öngörüyorsa onu seçin. Daire payları taslak kaydedilince listelenir.',
+            'Arsa payı (KMK 20) varsayılan paylaşım anahtarıdır; yönetim planı başka bir anahtar öngörüyorsa onu seçin. Kaydetmeden önce daire paylarını görebilirsiniz.',
             style: TextStyle(color: AppColors.textSecondary(context), fontSize: SpFontSize.caption),
           ),
+          testId(
+            'budget_preview_button',
+            OutlinedButton(
+              key: const Key('budget_preview_button'),
+              onPressed: _showPreview,
+              child: const Text('Daire paylarını göster'),
+            ),
+          ),
+          for (final share in _preview ?? const <BudgetUnitShare>[])
+            testId(
+              'budget_preview_${share.unitId}',
+              ListTile(
+                key: Key('budget_preview_${share.unitId}'),
+                dense: true,
+                title: Text(share.unitLabel),
+                subtitle: Text('Aylık ${formatTry(share.monthlyAmount)}'),
+                trailing: Text(formatTry(share.annualAmount)),
+              ),
+            ),
+          if (_preview case final shares?)
+            testId(
+              'budget_preview_total',
+              Text(
+                'Toplam ${formatTry(shares.fold(Decimal.zero, (sum, s) => sum + s.annualAmount))}',
+                key: const Key('budget_preview_total'),
+              ),
+            ),
         ],
       ),
     );
@@ -541,6 +602,7 @@ class _CreateBudgetPageState extends State<_CreateBudgetPage> {
                     TextEditingController.new,
                   ),
                   keyboardType: TextInputType.number,
+                  onChanged: (_) => _edited(),
                   decoration: InputDecoration(
                     labelText: '${unit.text('label')} ağırlığı',
                     border: const OutlineInputBorder(),
@@ -563,7 +625,10 @@ class _CreateBudgetPageState extends State<_CreateBudgetPage> {
           initialValue: l.category,
           decoration: const InputDecoration(labelText: 'Gider kalemi', border: OutlineInputBorder()),
           items: [for (final e in budgetCategories.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
-          onChanged: (v) => setState(() => l.category = v ?? l.category),
+          onChanged: (v) {
+            l.category = v ?? l.category;
+            _edited();
+          },
         )),
         const SizedBox(height: 8),
         Row(children: [
@@ -573,7 +638,7 @@ class _CreateBudgetPageState extends State<_CreateBudgetPage> {
               controller: l.amount,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: const InputDecoration(labelText: 'Yıllık tutar (₺)', border: OutlineInputBorder()),
-              onChanged: (_) => setState(() {}),
+              onChanged: (_) => _edited(),
             )),
           ),
           const SizedBox(width: 8),
@@ -584,13 +649,19 @@ class _CreateBudgetPageState extends State<_CreateBudgetPage> {
               initialValue: l.allocationKey,
               decoration: const InputDecoration(labelText: 'Paylaşım', border: OutlineInputBorder()),
               items: [for (final e in budgetAllocationKeys.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
-              onChanged: (v) => setState(() => l.allocationKey = v ?? l.allocationKey),
+              onChanged: (v) {
+                l.allocationKey = v ?? l.allocationKey;
+                _edited();
+              },
             )),
           ),
           if (_lines.length > 1)
             IconButton(
               tooltip: 'Kalemi sil',
-              onPressed: () => setState(() => _lines.removeAt(i).dispose()),
+              onPressed: () {
+                _lines.removeAt(i).dispose();
+                _edited();
+              },
               icon: const Icon(SpIcons.delete),
             ),
         ]),

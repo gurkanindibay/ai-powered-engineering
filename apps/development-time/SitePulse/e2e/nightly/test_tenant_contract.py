@@ -727,6 +727,13 @@ def test_tenant_resources_require_membership(api, stack, two_sites, record_prope
         success={201},
     )
     assert_write_is_site_scoped(
+        api, f"/api/v1/operating-budgets/preview?{query_site}", second, first,
+        {"fiscal_year": 2027, "lines": [
+            {"category": "CLEANING", "annual_amount": "1200.00", "allocation_key": "EQUAL"},
+        ]},
+        success={200},
+    )
+    assert_write_is_site_scoped(
         api, f"/api/v1/operating-budgets/policy?{query_site}", second, first,
         {"site_id": ids["site"], "require_operating_budget": True},
         success={200}, method="PUT",

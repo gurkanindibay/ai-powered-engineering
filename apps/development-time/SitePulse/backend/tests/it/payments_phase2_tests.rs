@@ -101,6 +101,23 @@ fn when_an_amount_is_split_by_weight_then_the_parts_add_up_to_the_kurus() {
 }
 
 #[tokio::test]
+// covers: SC-11-01-03
+async fn when_a_budget_is_previewed_then_the_shares_match_the_saved_draft_and_nothing_is_stored() {
+    let service = OperatingBudgetService::new(site_with_two_units().await);
+    let request = budget_request(today().year(), vec![line("CLEANING", "1000.00", "EQUAL")]);
+    let preview = service
+        .preview_draft(SITE, request.clone(), ACTOR)
+        .await
+        .unwrap();
+    assert!(preview.id.is_empty());
+    assert!(service.list(SITE).await.is_empty());
+    let total: Decimal = preview.unit_shares.iter().map(|s| s.annual_amount).sum();
+    assert_eq!(total, d("1000.00"));
+    let saved = service.create_draft(SITE, request, ACTOR).await.unwrap();
+    assert_eq!(preview.unit_shares, saved.unit_shares);
+}
+
+#[tokio::test]
 async fn when_a_draft_budget_is_created_then_unit_shares_follow_land_share_and_equal_keys() {
     let state = site_with_two_units().await;
     let budget = OperatingBudgetService::new(state)

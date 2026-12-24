@@ -73,13 +73,13 @@ pub async fn list_operating_budgets(
     )
 }
 
-pub async fn create_operating_budget(
-    State(state): State<AppState>,
-    axum::Extension(claims): axum::Extension<Claims>,
-    scope: crate::tenancy::TenantScope,
-    Query(q): Query<SiteQuery>,
-    Json(req): Json<CreateOperatingBudgetRequest>,
-) -> Result<(StatusCode, Json<OperatingBudget>), ApiError> {
+/// The site a budget request is for: the caller's pinned scope, else its own site.
+fn budget_site(
+    claims: &Claims,
+    scope: &crate::tenancy::TenantScope,
+    req: &CreateOperatingBudgetRequest,
+    q: SiteQuery,
+) -> Result<String, ApiError> {
     let requested = req
         .site_id
         .as_deref()
@@ -93,6 +93,33 @@ pub async fn create_operating_budget(
     } else {
         pinned
     };
+    Ok(site)
+}
+
+/// The per-unit split of a draft that has not been saved.
+pub async fn preview_operating_budget(
+    State(state): State<AppState>,
+    axum::Extension(claims): axum::Extension<Claims>,
+    scope: crate::tenancy::TenantScope,
+    Query(q): Query<SiteQuery>,
+    Json(req): Json<CreateOperatingBudgetRequest>,
+) -> Result<Json<OperatingBudget>, ApiError> {
+    let site = budget_site(&claims, &scope, &req, q)?;
+    OperatingBudgetService::new(state)
+        .preview_draft(&site, req, &actor(&claims))
+        .await
+        .map(Json)
+        .map_err(budget_status)
+}
+
+pub async fn create_operating_budget(
+    State(state): State<AppState>,
+    axum::Extension(claims): axum::Extension<Claims>,
+    scope: crate::tenancy::TenantScope,
+    Query(q): Query<SiteQuery>,
+    Json(req): Json<CreateOperatingBudgetRequest>,
+) -> Result<(StatusCode, Json<OperatingBudget>), ApiError> {
+    let site = budget_site(&claims, &scope, &req, q)?;
     OperatingBudgetService::new(state)
         .create_draft(&site, req, &actor(&claims))
         .await

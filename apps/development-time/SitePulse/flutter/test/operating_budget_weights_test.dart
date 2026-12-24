@@ -19,6 +19,18 @@ class _Budgets extends Fake implements PaymentsPhase2Repository {
   Future<List<OperatingBudget>> budgets({String? siteId}) async => const [];
 
   @override
+  Future<OperatingBudget> previewBudget(
+    int fiscalYear,
+    List<BudgetLine> lines, {
+    String? siteId,
+  }) async => OperatingBudget.fromJson({
+    'unit_shares': [
+      {'unit_id': '1', 'unit_label': 'A-1', 'annual_amount': '360.00'},
+      {'unit_id': '2', 'unit_label': 'A-2', 'annual_amount': '840.00'},
+    ],
+  });
+
+  @override
   Future<OperatingBudget> createBudget(
     int fiscalYear,
     List<BudgetLine> lines, {
@@ -72,6 +84,11 @@ void main() {
       find.byKey(const Key('budget_line_weight_0_2')),
       '70',
     );
+    await tester.ensureVisible(find.byKey(const Key('budget_preview_button')));
+    await tester.tap(find.byKey(const Key('budget_preview_button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('budget_preview_2')), findsOneWidget);
+    expect(find.byKey(const Key('budget_preview_total')), findsOneWidget);
     await tester.tap(find.textContaining('Taslağı kaydet'));
     await tester.pumpAndSettle();
 

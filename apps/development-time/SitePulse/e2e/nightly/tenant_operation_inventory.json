@@ -1916,6 +1916,16 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/api/v1/operating-budgets/preview",
+      "applicability": "tenant_reference",
+      "reason": "SiteQuery accepts a site selector.",
+      "evidence": "backend/src/app.rs: handlers::preview_operating_budget (Require(SiteManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
+      ]
+    },
+    {
       "method": "PUT",
       "path": "/api/v1/operating-budgets/policy",
       "applicability": "tenant_reference",
