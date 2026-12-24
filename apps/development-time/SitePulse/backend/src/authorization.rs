@@ -561,6 +561,9 @@ pub async fn audit_events(
           WHERE u.id = CASE WHEN e.actor_id ~ '^[0-9]{{1,18}}$' THEN e.actor_id::bigint END \
           AND u.site_id IS NOT DISTINCT FROM e.site_id LIMIT 1), \
          'scope_site_id', {scope_site}, \
+         'resource_name', CASE WHEN e.resource_type='dues_period' THEN \
+          (SELECT d.period_name FROM dues_periods d WHERE d.site_id = e.site_id \
+           AND d.id = CASE WHEN e.resource_id ~ '^[0-9]{{1,18}}$' THEN e.resource_id::bigint END) END, \
          'site_name', (SELECT s.name FROM sites s WHERE s.id = {scope_site})))::text \
          FROM audit_events e WHERE site_id IS NOT DISTINCT FROM $1 AND event_id<$2 AND ($4 OR action NOT IN ('AUDIT_LOG_READ','AUDIT_LOG_EXPORTED')){predicates} ORDER BY event_id DESC LIMIT $3"
     );

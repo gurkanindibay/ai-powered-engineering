@@ -28,6 +28,9 @@ class AuditEvent {
   final String action;
   final String resourceType;
   final String? resourceId;
+
+  /// Server-resolved name of the resource (e.g. the dues period), if any.
+  final String? resourceName;
   final AuditOutcome outcome;
 
   /// Raw server outcome string, kept for display when [outcome] is unknown.
@@ -53,6 +56,7 @@ class AuditEvent {
     this.action = '',
     this.resourceType = '',
     this.resourceId,
+    this.resourceName,
     this.outcome = AuditOutcome.unknown,
     this.rawOutcome,
     this.supportGrantId,
@@ -80,6 +84,7 @@ class AuditEvent {
       action: _str(row['action']) ?? '',
       resourceType: _str(row['resource_type']) ?? '',
       resourceId: _str(row['resource_id']),
+      resourceName: _str(row['resource_name']),
       outcome: AuditOutcome.parse(row['outcome']),
       rawOutcome: _str(row['outcome']),
       supportGrantId: _str(row['support_grant_id']),
@@ -110,6 +115,7 @@ class AuditEvent {
     'action': action,
     'resource_type': resourceType,
     'resource_id': resourceId,
+    'resource_name': resourceName,
     'outcome': rawOutcome ?? outcome.name.toUpperCase(),
     'support_grant_id': supportGrantId,
     'request_id': requestId,

@@ -51,6 +51,16 @@ void main() {
         ),
         'Aidat dönemi #38',
       );
+      expect(
+        auditResourceLabel(
+          _event({
+            'resource_type': 'dues_period',
+            'resource_id': '38',
+            'resource_name': '2026-09',
+          }),
+        ),
+        'Aidat dönemi: Eylül 2026',
+      );
     });
 
     test('maps role, status and review status codes to Turkish', () {

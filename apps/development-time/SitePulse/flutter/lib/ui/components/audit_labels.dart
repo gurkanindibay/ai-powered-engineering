@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:intl/intl.dart';
 import 'package:sitepulse_domain/domain/models/audit_event.dart';
 
+import 'tr_formats.dart';
+
 /// Every user-facing string of the audit screens lives in this file (Turkish,
 /// inline like the neighbouring screens; identifiers and server codes stay English).
 
@@ -226,6 +228,8 @@ String auditActorLabel(AuditEvent event) {
 String auditResourceLabel(AuditEvent event) {
   if (event.resourceType.isEmpty) return auditResourceNone;
   final type = _tableLabel(event.resourceType);
+  final name = event.resourceName;
+  if (name != null) return '$type: ${trMonthLabel(name)}';
   final id = event.resourceId;
   return id == null ? type : '$type #$id';
 }
