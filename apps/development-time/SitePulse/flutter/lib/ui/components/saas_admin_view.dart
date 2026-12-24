@@ -434,14 +434,14 @@ class SaasAdminView extends StatelessWidget {
                           ],
                         ],
                       );
-                    final contact = SelectableText(
+                    final contact = testId('site_card_contact_${site.id}', SelectableText(
                       [site.adminPhone, site.adminEmail]
                           .where((v) => v.isNotEmpty)
                           .join(' • '),
                       key: Key('site_card_contact_${site.id}'),
                       style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
                       textAlign: narrow ? TextAlign.start : TextAlign.end,
-                    );
+                    ));
                     return narrow
                         ? Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
