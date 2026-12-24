@@ -24,7 +24,7 @@ use sitepulse_backend::services::kvkk_service::KvkkService;
 use sitepulse_backend::services::lease_service::LeaseService;
 use sitepulse_backend::services::notification_service::NotificationService;
 use sitepulse_backend::services::plan_service::PlanService;
-use sitepulse_backend::services::portfolio_service::PortfolioService;
+use sitepulse_backend::services::portfolio_service::{PortfolioService, MAX_COMPANY_OPTION_USERS};
 use sitepulse_backend::services::receipt_document::render_text_document;
 use sitepulse_backend::services::resident_request_service::{
     ResidentRequestService, ISSUE_REPORT_CATEGORIES,
@@ -2561,6 +2561,39 @@ async fn when_a_company_is_edited_unbound_and_deleted_then_invoiced_ones_are_kep
     ));
     p.delete_company(company.id).await.unwrap();
     assert!(p.companies().await.is_empty());
+}
+
+#[tokio::test]
+async fn when_company_options_are_listed_then_only_usable_accounts_appear_up_to_the_cap() {
+    let state = fixture().await;
+    {
+        let mut inner = state.inner.write().await;
+        let base = inner
+            .users
+            .iter()
+            .find(|u| u.id == "usr-site-manager-1")
+            .cloned()
+            .unwrap();
+        let mut orphan = base.clone();
+        orphan.id = "usr-gone".into();
+        orphan.site_id = "site-gone".into();
+        let mut shadow = base.clone();
+        shadow.id = "person-999".into();
+        inner.users.extend([orphan, shadow]);
+        for n in 0..MAX_COMPANY_OPTION_USERS {
+            let mut extra = base.clone();
+            extra.id = format!("usr-extra-{n}");
+            inner.users.push(extra);
+        }
+    }
+    let users = PortfolioService::new(&state).options().await.unwrap().users;
+    assert_eq!(
+        i64::try_from(users.len()).unwrap(),
+        MAX_COMPANY_OPTION_USERS
+    );
+    assert!(users
+        .iter()
+        .all(|u| u.id != "usr-gone" && u.id != "person-999"));
 }
 
 #[tokio::test]

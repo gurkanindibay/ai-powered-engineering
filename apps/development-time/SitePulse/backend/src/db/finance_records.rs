@@ -327,6 +327,51 @@ pub async fn delete<T: Record>(
     Ok(())
 }
 
+/// Deletes a management company with its site bindings and members. The caller
+/// supplies the transaction; `fee_invoices` restricts deleting an invoiced company.
+pub async fn delete_management_company(
+    client: &impl tokio_postgres::GenericClient,
+    company_id: i64,
+) -> DbResult<()> {
+    for sql in [
+        "DELETE FROM management_company_sites WHERE company_id = $1",
+        "DELETE FROM management_company_members WHERE company_id = $1",
+        "DELETE FROM management_companies WHERE id = $1",
+    ] {
+        client.execute(sql, &[&company_id]).await?;
+    }
+    Ok(())
+}
+
+/// Active site-manager accounts, by name, at most `limit`: inactive accounts and
+/// accounts of deleted or suspended sites are left out.
+pub async fn active_site_managers(
+    client: &impl tokio_postgres::GenericClient,
+    limit: i64,
+) -> DbResult<Vec<CompanyMemberCandidate>> {
+    // person-scope: platform — the company form picks from managers of every site
+    let rows = client
+        .query(
+            "SELECT u.id, COALESCE(p.full_name, ''), u.email FROM users u
+             LEFT JOIN persons p ON p.id = u.person_id
+             WHERE u.role = 'SITE_MANAGER' AND u.is_active
+               AND (u.site_id IS NULL OR EXISTS (SELECT 1 FROM sites s WHERE s.id = u.site_id
+                    AND s.deleted_at IS NULL AND s.status IN ('ACTIVE','TRIAL')))
+             ORDER BY 2, u.id LIMIT $1",
+            &[&limit],
+        )
+        .await?;
+    rows.iter()
+        .map(|row| {
+            Ok(CompanyMemberCandidate {
+                id: row.try_get::<_, i64>(0)?.to_string(),
+                full_name: row.try_get(1)?,
+                email: row.try_get(2)?,
+            })
+        })
+        .collect()
+}
+
 pub async fn load_all<T: Record>(client: &impl tokio_postgres::GenericClient) -> DbResult<Vec<T>> {
     let sql = format!(
         "SELECT id, {} FROM {} ORDER BY id",

@@ -1762,8 +1762,9 @@ pub async fn list_companies(State(state): State<AppState>) -> Json<Vec<Managemen
     Json(PortfolioService::new(&state).companies().await)
 }
 
-pub async fn company_options(State(state): State<AppState>) -> Json<CompanyOptions> {
-    Json(PortfolioService::new(&state).options().await)
+/// Active site managers (at most 500, by name) and the sites already bound.
+pub async fn company_options(State(state): State<AppState>) -> ApiResult<CompanyOptions> {
+    ok(PortfolioService::new(&state).options().await)
 }
 
 pub async fn create_company(
