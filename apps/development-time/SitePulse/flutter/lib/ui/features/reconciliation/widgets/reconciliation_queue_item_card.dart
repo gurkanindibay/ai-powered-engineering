@@ -11,6 +11,15 @@ import 'reconciliation_reject_flow.dart';
 import '../../../../testing/test_id.dart';
 
 /// One statement line with its match and the actions available for it.
+/// Turkish label of a queue row's server status code; never prints the code.
+String reconciliationStatusLabel(String status) => switch (status) {
+  'ONAY_BEKLIYOR' => 'Onay bekliyor',
+  'ONAYLANDI' => 'Onaylandı',
+  'ESLESTIRILEMEDI' => 'Eşleştirilemedi',
+  'GIDER' => 'Giden / masraf',
+  _ => 'Durum bilinmiyor',
+};
+
 class ReconciliationQueueItemCard extends StatelessWidget {
   final DashboardController controller;
   final ReconciliationQueueItem item;
@@ -144,9 +153,7 @@ class ReconciliationQueueItemCard extends StatelessWidget {
                           ? 'ZATEN YÜKLENDİ'
                           : (isExpense
                                 ? 'GİDEN / MASRAF'
-                                : (isUnmatched
-                                      ? 'ESLESTIRILEMEDI'
-                                      : item.status)),
+                                : reconciliationStatusLabel(item.status)),
                       tone: isRejected
                           ? SpTone.danger
                           : isApproved

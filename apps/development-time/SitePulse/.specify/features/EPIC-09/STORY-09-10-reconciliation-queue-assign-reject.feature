@@ -40,3 +40,9 @@ Feature: Reconciliation queue manual assign and reject
     And a late fee run after the value date does not change that figure
     And posting a transfer of 1575.00 leaves the charge fully paid
     And the flat picker and the bulk approval list show the same split before posting
+
+  @SC-09-10-06 @layer:flutter @linked @core @role_manager
+  Scenario: Queue rows show Turkish status labels
+    Given an uploaded statement with a matched row
+    When the manager views the queue and approves the row
+    Then the badge reads the Turkish state and never the server status code
