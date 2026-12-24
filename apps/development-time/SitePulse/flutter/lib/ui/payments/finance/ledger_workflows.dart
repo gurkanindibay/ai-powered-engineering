@@ -14,6 +14,7 @@ import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
 import '../../design_system/sp_filter_chip.dart';
+import '../../../testing/test_id.dart';
 import '../receipt_actions.dart';
 import 'finance_workflow.dart';
 
@@ -390,7 +391,11 @@ class _JournalPageState extends State<_JournalPage> {
               if (visible.isEmpty) const Text('Yevmiye kaydı yok.'),
               for (final entry in visible)
                 ExpansionTile(
-                  key: ValueKey((entry.source, entry.reference, entry.date)), // testid-lint: ignore
+                  key: ValueKey((
+                    entry.source,
+                    entry.reference,
+                    entry.date,
+                  )), // testid-lint: ignore
                   title: Text(entry.description),
                   subtitle: Text(
                     [
@@ -691,14 +696,17 @@ class _LinkedBankLineState extends State<_LinkedBankLine> {
     builder: (context, snapshot) {
       final line = snapshot.data?.transaction;
       if (line == null) return const SizedBox.shrink();
-      return SelectableText(
-        [
-          'Ekstre satırı: ${DateFormat('dd.MM.yyyy').format(line.date)} · ${formatTry(line.amount)}',
-          if (line.senderName case final sender?) 'Gönderen: $sender',
-          if (line.senderIban case final iban?) iban,
-          line.description,
-        ].join('\n'),
-        key: const Key('finance_receipt_bank_line'),
+      return testId(
+        'finance_receipt_bank_line',
+        SelectableText(
+          [
+            'Ekstre satırı: ${DateFormat('dd.MM.yyyy').format(line.date)} · ${formatTry(line.amount)}',
+            if (line.senderName case final sender?) 'Gönderen: $sender',
+            if (line.senderIban case final iban?) iban,
+            line.description,
+          ].join('\n'),
+          key: const Key('finance_receipt_bank_line'),
+        ),
       );
     },
   );
