@@ -471,6 +471,17 @@ class PaymentsController extends ChangeNotifier {
     );
   }
 
+  /// Reloads every figure and row that a recorded or reversed payment moves.
+  Future<void> refreshAfterLedgerChange(String siteId) async {
+    await fetchPaymentStream(siteId: siteId);
+    await fetchDebtAgingReport(siteId: siteId);
+    await refreshSiteManagerOverview(
+      siteId: siteId,
+      period: selectedMonthProvider(),
+      includeAncillaryData: false,
+    );
+  }
+
   Future<PaymentReceiptDto?> recordManualPayment({
     required String unitId,
     required Decimal amount,
@@ -504,13 +515,7 @@ class PaymentsController extends ChangeNotifier {
           settlesOwnerCapitalDues: settlesOwnerCapitalDues,
         );
         if (receipt != null) {
-          await fetchPaymentStream(siteId: effectiveSiteId);
-          await fetchDebtAgingReport(siteId: effectiveSiteId);
-          await refreshSiteManagerOverview(
-            siteId: effectiveSiteId,
-            period: selectedMonthProvider(),
-            includeAncillaryData: false,
-          );
+          await refreshAfterLedgerChange(effectiveSiteId);
           return receipt;
         }
         AppLogger.warn(

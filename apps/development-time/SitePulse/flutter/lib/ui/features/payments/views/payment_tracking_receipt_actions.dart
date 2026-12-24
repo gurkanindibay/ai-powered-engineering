@@ -73,9 +73,8 @@ class PaymentTrackingReceiptActions {
                       siteId: receipt.siteId,
                     );
                     if (reversal != null && ctx.mounted) {
-                      await controller.fetchPaymentStream(
-                        siteId: receipt.siteId,
-                      );
+                      await controller.paymentsController
+                          .refreshAfterLedgerChange(receipt.siteId);
                       if (ctx.mounted) Navigator.pop(ctx);
                     }
                   },
