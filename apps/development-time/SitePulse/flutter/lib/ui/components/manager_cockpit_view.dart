@@ -1,4 +1,5 @@
 import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
+import 'announcement_actions.dart';
 import '../../testing/test_id.dart';
 import 'package:flutter/material.dart';
 import 'package:decimal/decimal.dart';
@@ -31,6 +32,7 @@ class ManagerCockpitView extends StatelessWidget {
   final VoidCallback onAddResidentTap;
   final VoidCallback? onInviteResidentsTap;
   final VoidCallback? onCreateAnnouncementTap;
+  final VoidCallback? onManageAnnouncementsTap;
   final VoidCallback? onManageHouseTypesTap;
   final VoidCallback? onManageHomeOwnersTap;
   final VoidCallback? onNavigateToDuesTab;
@@ -41,6 +43,7 @@ class ManagerCockpitView extends StatelessWidget {
     required this.onAddResidentTap,
     this.onInviteResidentsTap,
     this.onCreateAnnouncementTap,
+    this.onManageAnnouncementsTap,
     this.onManageHouseTypesTap,
     this.onManageHomeOwnersTap,
     this.onNavigateToDuesTab,
@@ -537,16 +540,10 @@ class ManagerCockpitView extends StatelessWidget {
                         style: TextStyle(color: AppColors.warningText(context), fontSize: 12, fontWeight: FontWeight.bold),
                       ),
                     )),
-                if (onCreateAnnouncementTap != null)
-                  testId('btn_create_announcement', OutlinedButton.icon(
-                    key: const Key('btn_create_announcement'),
-                    onPressed: onCreateAnnouncementTap,
-                    icon: const Icon(Icons.campaign_outlined, size: 16, color: AppColors.accentCyan),
-                    label: Text(
-                      'Duyuru Yayınla',
-                      style: TextStyle(color: AppColors.primaryText(context), fontSize: 12, fontWeight: FontWeight.bold),
-                    ),
-                  )),
+                AnnouncementActions(
+                  onPublish: onCreateAnnouncementTap,
+                  onManage: onManageAnnouncementsTap,
+                ),
                 if (onManageHomeOwnersTap != null)
                   testId('btn_cockpit_manage_residents', TextButton.icon(
                     key: const Key('btn_cockpit_manage_residents'),

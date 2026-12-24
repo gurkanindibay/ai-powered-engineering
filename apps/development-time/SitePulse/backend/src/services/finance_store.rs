@@ -150,6 +150,33 @@ impl FinanceStore {
         Ok(record)
     }
 
+    /// Replaces a published announcement and writes its audit event in the
+    /// same transaction.
+    pub async fn change_announcement(
+        &self,
+        record: crate::models::Notification,
+        actor_id: &str,
+        action: &str,
+        changes: serde_json::Value,
+    ) -> DbResult<()> {
+        if let Some(pool) = self.pool() {
+            crate::db::announcement_repository::update_with_audit(
+                pool, &record, actor_id, action, &changes,
+            )
+            .await?;
+        }
+        let mut inner = self.state.inner.write().await;
+        if let Some(slot) = inner
+            .finance
+            .notifications
+            .iter_mut()
+            .find(|n| n.id == record.id)
+        {
+            *slot = record;
+        }
+        Ok(())
+    }
+
     /// Inserts a record with no id yet, or updates one that has an id.
     pub async fn upsert<T: Record>(&self, record: T, collection: Collection<T>) -> DbResult<T> {
         if record.id() > 0 {

@@ -14,3 +14,15 @@ Feature: Site-wide announcement broadcasting
     Given the manager published "Planlı Su Kesintisi"
     When a resident opens the announcement feed
     Then the announcement is listed
+
+  @SC-02-05-03 @layer:backend @linked @core @role_manager
+  Scenario: Manager corrects a published announcement
+    Given the manager published an announcement
+    When the manager edits its text
+    Then the announcement list shows the new text and the change is audited
+
+  @SC-02-05-04 @layer:backend @linked @core @role_manager
+  Scenario: Manager withdraws a published announcement
+    Given the manager published an announcement
+    When the manager withdraws it
+    Then residents no longer see it and the record is kept and audited

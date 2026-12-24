@@ -409,6 +409,36 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/v1/announcements",
+      "applicability": "tenant_reference",
+      "reason": "A site_id query selects the site.",
+      "evidence": "backend/src/app.rs: handlers::list_announcements (Require(AnnouncementBroadcast))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/announcements/{id}",
+      "applicability": "tenant_reference",
+      "reason": "The body supplies a site ID and the path names an announcement.",
+      "evidence": "backend/src/app.rs: handlers::update_announcement (Require(AnnouncementBroadcast))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/announcements/{id}",
+      "applicability": "tenant_reference",
+      "reason": "A site_id query selects the site and the path names an announcement.",
+      "evidence": "backend/src/app.rs: handlers::withdraw_announcement (Require(AnnouncementBroadcast))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/v1/announcements",
       "applicability": "tenant_reference",

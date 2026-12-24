@@ -55,6 +55,8 @@ fn statement(unit_id: &str, key: &str, id: i64) -> Notification {
         dedupe_key: format!("PERIOD_CLOSED_STATEMENT:{key}:v1:owner:{unit_id}"),
         created_at: sent_at(),
         sent_at: Some(sent_at()),
+        withdrawn_at: None,
+        withdrawn_by: None,
     }
 }
 

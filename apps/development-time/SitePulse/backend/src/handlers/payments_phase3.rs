@@ -41,17 +41,17 @@ use crate::services::resident_request_service::ResidentRequestService;
 use crate::services::sale_clearance_service::SaleClearanceService;
 use crate::state::AppState;
 
-type ApiError = (StatusCode, Json<serde_json::Value>);
-type ApiResult<T> = Result<Json<T>, ApiError>;
+pub(super) type ApiError = (StatusCode, Json<serde_json::Value>);
+pub(super) type ApiResult<T> = Result<Json<T>, ApiError>;
 
-fn api_error(status: StatusCode, message: String) -> ApiError {
+pub(super) fn api_error(status: StatusCode, message: String) -> ApiError {
     (
         status,
         Json(serde_json::json!({ "status": "ERROR", "message": message })),
     )
 }
 
-fn fail(e: FinanceError) -> ApiError {
+pub(super) fn fail(e: FinanceError) -> ApiError {
     if let FinanceError::StepUp(msg) = e {
         return (
             StatusCode::FORBIDDEN,
@@ -82,7 +82,7 @@ fn fail(e: FinanceError) -> ApiError {
     api_error(status, e.to_string())
 }
 
-fn ok<T>(r: Result<T, FinanceError>) -> ApiResult<T> {
+pub(super) fn ok<T>(r: Result<T, FinanceError>) -> ApiResult<T> {
     r.map(Json).map_err(fail)
 }
 
@@ -90,7 +90,7 @@ fn created<T>(r: Result<T, FinanceError>) -> Result<(StatusCode, Json<T>), ApiEr
     r.map(|v| (StatusCode::CREATED, Json(v))).map_err(fail)
 }
 
-fn caller(ctx: &AuthzContext) -> Caller {
+pub(super) fn caller(ctx: &AuthzContext) -> Caller {
     Caller::from_claims(&ctx.claims)
 }
 
@@ -308,51 +308,6 @@ pub async fn broadcast_notification(
             &req.body,
         )
         .await)
-}
-
-#[derive(Debug, Deserialize)]
-pub struct CreateAnnouncementRequest {
-    pub site_id: String,
-    pub title: String,
-    pub body: String,
-}
-
-pub async fn create_announcement(
-    State(state): State<AppState>,
-    scope: crate::tenancy::TenantScope,
-    ctx: AuthzContext,
-    Json(req): Json<CreateAnnouncementRequest>,
-) -> impl IntoResponse {
-    let site_id = match scope.pinned(Some(req.site_id)) {
-        Ok(site_id) => site_id,
-        Err(denied) => return denied.json().into_response(),
-    };
-    if req.title.trim().is_empty()
-        || req.body.trim().is_empty()
-        || req.title.chars().count() > 120
-        || req.body.chars().count() > 2_000
-    {
-        return api_error(
-            StatusCode::BAD_REQUEST,
-            "Title and body are required and must be within their length limits".to_string(),
-        )
-        .into_response();
-    }
-    let mut actor = caller(&ctx);
-    actor.site_id = site_id;
-    match NotificationService::new(&state)
-        .broadcast(
-            &actor,
-            "NOTICE_BOARD",
-            "ANNOUNCEMENT",
-            &req.title,
-            &req.body,
-        )
-        .await
-    {
-        Ok(notification) => (StatusCode::CREATED, Json(notification)).into_response(),
-        Err(error) => fail(error).into_response(),
-    }
 }
 
 pub async fn get_dunning_policy(

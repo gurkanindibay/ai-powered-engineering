@@ -7,6 +7,10 @@ abstract interface class FinanceOperationsRepository {
 
   /// The fault reports of one flat, or of the whole site when [unitId] is null.
   Future<List<FinanceRecord>> issueReports({String? unitId});
+  /// The site's published announcements, newest first.
+  Future<List<FinanceRecord>> announcements(String siteId);
+  Future<void> updateAnnouncement(int id, FinanceRecord body);
+  Future<void> withdrawAnnouncement(int id, String siteId);
   Future<void> saveLease(FinanceRecord body);
   Future<FinanceRecord> jointExposure();
   Future<List<int>> rentCertificate(String receipt);
