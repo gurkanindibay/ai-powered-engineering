@@ -19,6 +19,11 @@ abstract interface class FinanceOperationsRepository {
   Future<FinanceRecord> heatPeriod(int id);
   Future<void> recordHeatReadings(int id, FinanceRecord body);
   Future<void> approveHeatPeriod(int id);
+
+  /// The per-unit split of an unsaved heating period; stores nothing.
+  Future<FinanceRecord> previewHeatPeriod(FinanceRecord body);
+  Future<List<FinanceRecord>> unitFloorAreas();
+  Future<void> setUnitFloorArea(FinanceRecord body);
   Future<List<FinanceRecord>> meetings();
   Future<void> createMeeting(FinanceRecord body);
   Future<FinanceRecord> meeting(int id);

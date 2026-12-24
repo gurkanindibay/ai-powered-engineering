@@ -39,6 +39,26 @@ class _FinanceRepository implements FinanceOperationsRepository {
   ];
 
   @override
+  Future<FinanceRecord> previewHeatPeriod(FinanceRecord body) async => {
+    'total_amount': body['total_cost'],
+    'shares': [
+      {
+        'unit_id': 'unit-1',
+        'unit_label': 'A Blok D:1',
+        'total_amount': body['total_cost'],
+      },
+    ],
+  };
+
+  @override
+  Future<List<FinanceRecord>> unitFloorAreas() async => [
+    {'unit_id': 'unit-1', 'unit_label': 'A Blok D:1', 'floor_area_m2': null},
+  ];
+
+  @override
+  Future<void> setUnitFloorArea(FinanceRecord body) async => saved = body;
+
+  @override
   Future<FinanceRecord> heatPeriod(int id) async => {
     'id': id,
     'status': 'DRAFT',
@@ -230,6 +250,7 @@ void main() {
     });
   });
 
+  // covers: SC-11-11-05
   testWidgets('heating form rejects a share above 100 and previews the split', (
     tester,
   ) async {
@@ -248,6 +269,22 @@ void main() {
     );
     expect(_key('finance_ops_cancel'), findsOneWidget);
     expect(_key('finance_ops_period_start_calendar'), findsOneWidget);
+    // The server's per-unit split follows after a typing pause.
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(_key('finance_ops_preview_unit-1'), findsOneWidget);
+    expect(find.text('Daire payları toplamı ₺1.000,00'), findsOneWidget);
+  });
+
+  // covers: SC-11-11-05
+  testWidgets('unit floor area is saved as a decimal', (tester) async {
+    final repo = _FinanceRepository();
+    await _open(tester, (context) => showHeatPeriods(context, repo));
+    await _tap(tester, 'finance_ops_heat_areas');
+    await _tap(tester, 'finance_ops_area_unit-1');
+    await _enter(tester, 'floor_area_m2', '87,5');
+    await _tap(tester, 'finance_ops_save');
+    expect(repo.saved, {'unit_id': 'unit-1', 'floor_area_m2': '87.5'});
   });
 
   testWidgets('meeting rejects invalid local dates and missing times', (

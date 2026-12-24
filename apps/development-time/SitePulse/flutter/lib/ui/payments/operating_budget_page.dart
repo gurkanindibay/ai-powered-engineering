@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
@@ -430,6 +432,7 @@ class _CreateBudgetPageState extends State<_CreateBudgetPage> {
 
   @override
   void dispose() {
+    _debounce?.cancel();
     for (final l in _lines) {
       l.dispose();
     }
@@ -442,13 +445,23 @@ class _CreateBudgetPageState extends State<_CreateBudgetPage> {
   List<BudgetUnitShare>? _preview;
   int _edits = 0;
 
-  void _edited() => setState(() {
-    _edits++;
-    _preview = null;
-  });
+  Timer? _debounce;
+
+  void _edited() {
+    setState(() {
+      _edits++;
+      _preview = null;
+    });
+    // Refreshes the split once typing pauses; incomplete input stays silent.
+    _debounce?.cancel();
+    _debounce = Timer(
+      const Duration(milliseconds: 500),
+      () => _showPreview(quiet: true),
+    );
+  }
 
   /// The typed lines, or `null` when there is nothing valid to send.
-  List<BudgetLine>? _typedLines() {
+  List<BudgetLine>? _typedLines({bool quiet = false}) {
     final lines = <BudgetLine>[];
     for (final l in _lines) {
       final amount = MoneyInput.parse(l.amount.text).amount;
@@ -461,7 +474,9 @@ class _CreateBudgetPageState extends State<_CreateBudgetPage> {
         };
         if (typed.values.any((weight) => weight == null || weight < 0) ||
             !typed.values.any((weight) => weight! > 0)) {
-          SpToast.error(context, 'Her daire için tam sayı ağırlık girin.');
+          if (!quiet) {
+            SpToast.error(context, 'Her daire için tam sayı ağırlık girin.');
+          }
           return null;
         }
         weights = typed.cast<String, int>();
@@ -478,8 +493,9 @@ class _CreateBudgetPageState extends State<_CreateBudgetPage> {
     return lines.isEmpty ? null : lines;
   }
 
-  Future<void> _showPreview() async {
-    final lines = _typedLines();
+  Future<void> _showPreview({bool quiet = false}) async {
+    if (!mounted) return;
+    final lines = _typedLines(quiet: quiet);
     if (lines == null) return;
     final edits = _edits;
     final messenger = ScaffoldMessenger.of(context);
@@ -555,7 +571,7 @@ class _CreateBudgetPageState extends State<_CreateBudgetPage> {
             'budget_preview_button',
             OutlinedButton(
               key: const Key('budget_preview_button'),
-              onPressed: _showPreview,
+              onPressed: () => _showPreview(),
               child: const Text('Daire paylarını göster'),
             ),
           ),

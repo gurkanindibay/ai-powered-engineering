@@ -1593,6 +1593,35 @@ pub async fn list_heat_periods(
         .await)
 }
 
+pub async fn preview_heat_period(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Json(req): Json<PreviewHeatPeriodRequest>,
+) -> ApiResult<HeatPreviewView> {
+    ok(HeatShareService::new(&state)
+        .preview_period(&caller(&ctx), req)
+        .await)
+}
+
+pub async fn list_unit_floor_areas(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+) -> ApiResult<Vec<UnitFloorAreaView>> {
+    ok(HeatShareService::new(&state)
+        .unit_areas(&ctx.claims.site_id)
+        .await)
+}
+
+pub async fn set_unit_floor_area(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Json(req): Json<SetUnitFloorAreaRequest>,
+) -> ApiResult<Vec<UnitFloorAreaView>> {
+    ok(HeatShareService::new(&state)
+        .set_unit_area(&caller(&ctx), req)
+        .await)
+}
+
 pub async fn create_heat_period(
     State(state): State<AppState>,
     ctx: AuthzContext,

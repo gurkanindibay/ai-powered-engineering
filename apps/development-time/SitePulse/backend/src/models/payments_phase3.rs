@@ -1408,6 +1408,8 @@ pub struct HeatCostPeriod {
     pub period_end: NaiveDate,
     pub total_cost: Decimal,
     pub consumption_share_percent: Decimal,
+    /// Key of the non-consumption part: `AREA_M2`, `LAND_SHARE` or `EQUAL`.
+    pub allocation_key: String,
     pub due_date: NaiveDate,
     pub status: String,
     pub approved_by: Option<String>,
@@ -1445,7 +1447,47 @@ pub struct CreateHeatPeriodRequest {
     pub total_cost: Decimal,
     #[serde(default)]
     pub consumption_share_percent: Option<Decimal>,
+    /// Defaults to `AREA_M2`.
+    #[serde(default)]
+    pub allocation_key: Option<String>,
     pub due_date: NaiveDate,
+}
+
+/// Unsaved inputs of a heating period, to preview its per-unit split.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PreviewHeatPeriodRequest {
+    pub total_cost: Decimal,
+    #[serde(default)]
+    pub consumption_share_percent: Option<Decimal>,
+    #[serde(default)]
+    pub allocation_key: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HeatPreviewView {
+    pub shares: Vec<HeatShareView>,
+    pub total_amount: Decimal,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct UnitFloorArea {
+    pub id: i64,
+    pub site_id: String,
+    pub unit_id: String,
+    pub floor_area_m2: Decimal,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SetUnitFloorAreaRequest {
+    pub unit_id: String,
+    pub floor_area_m2: Decimal,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UnitFloorAreaView {
+    pub unit_id: String,
+    pub unit_label: String,
+    pub floor_area_m2: Option<Decimal>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1482,6 +1524,8 @@ pub struct HeatPeriodView {
     /// Stored shares once approved; a preview while the period is a draft.
     pub shares: Vec<HeatShareView>,
     pub legal_note: String,
+    /// Why a draft's shares cannot be computed yet.
+    pub warning: Option<String>,
 }
 
 // ---------------------------------------------------------------------------

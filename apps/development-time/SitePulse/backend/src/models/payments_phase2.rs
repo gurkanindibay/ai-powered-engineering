@@ -20,10 +20,11 @@ pub const BUDGET_LIVE_STATUSES: [&str; 4] =
     [BUDGET_DRAFT, BUDGET_INTERIM, BUDGET_APPROVED, BUDGET_FINAL];
 
 /// Budget lines' expense categories (they match the future expense module).
-pub const BUDGET_CATEGORIES: [&str; 11] = [
+pub const BUDGET_CATEGORIES: [&str; 12] = [
     "PERSONNEL",
     "CLEANING",
     "ENERGY",
+    "HEATING",
     "WATER",
     "MAINTENANCE",
     "INSURANCE",
@@ -36,7 +37,14 @@ pub const BUDGET_CATEGORIES: [&str; 11] = [
 /// `LAND_SHARE` (arsa payı, the KMK 20 default), `EQUAL` (costs the yönetim planı
 /// shares equally), and SPEC-009 R1: `HOUSE_TYPE` (weighted by the unit's house-type
 /// tariff), `METER` and `CUSTOM` (explicit per-unit weights on the line).
-pub const ALLOCATION_KEYS: [&str; 5] = ["LAND_SHARE", "EQUAL", "HOUSE_TYPE", "METER", "CUSTOM"];
+pub const ALLOCATION_KEYS: [&str; 6] = [
+    "LAND_SHARE",
+    "EQUAL",
+    "HOUSE_TYPE",
+    "METER",
+    "CUSTOM",
+    "AREA_M2",
+];
 pub const SERVICE_METHODS: [&str; 4] = [
     "IN_ASSEMBLY",
     "SIGNATURE",

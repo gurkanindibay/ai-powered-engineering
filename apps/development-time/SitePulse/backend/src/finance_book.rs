@@ -47,6 +47,7 @@ pub struct FinanceBook {
     pub heat_periods: Vec<HeatCostPeriod>,
     pub heat_readings: Vec<HeatMeterReading>,
     pub heat_shares: Vec<HeatCostShare>,
+    pub unit_floor_areas: Vec<UnitFloorArea>,
     pub meetings: Vec<AssemblyMeeting>,
     pub agenda_items: Vec<AssemblyAgendaItem>,
     pub attendance: Vec<AssemblyAttendance>,
@@ -167,6 +168,9 @@ pub mod col {
     }
     pub fn heat_readings(b: &mut FinanceBook) -> &mut Vec<HeatMeterReading> {
         &mut b.heat_readings
+    }
+    pub fn unit_floor_areas(b: &mut FinanceBook) -> &mut Vec<UnitFloorArea> {
+        &mut b.unit_floor_areas
     }
     pub fn heat_shares(b: &mut FinanceBook) -> &mut Vec<HeatCostShare> {
         &mut b.heat_shares

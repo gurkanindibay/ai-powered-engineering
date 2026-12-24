@@ -118,6 +118,15 @@ async fn when_a_budget_is_previewed_then_the_shares_match_the_saved_draft_and_no
 }
 
 #[tokio::test]
+// covers: SC-11-01-04
+async fn when_units_lack_floor_area_then_an_m2_heating_line_is_refused() {
+    let service = OperatingBudgetService::new(site_with_two_units().await);
+    let request = budget_request(today().year(), vec![line("HEATING", "1000.01", "AREA_M2")]);
+    let refused = service.preview_draft(SITE, request, ACTOR).await;
+    assert!(matches!(refused, Err(BudgetError::Conflict(m)) if m.contains("m²")));
+}
+
+#[tokio::test]
 async fn when_a_draft_budget_is_created_then_unit_shares_follow_land_share_and_equal_keys() {
     let state = site_with_two_units().await;
     let budget = OperatingBudgetService::new(state)

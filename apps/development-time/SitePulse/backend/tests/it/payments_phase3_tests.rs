@@ -2287,6 +2287,7 @@ async fn when_a_heating_period_is_approved_then_shares_add_up_and_the_occupant_i
                 period_end: days_ago(10),
                 total_cost: d("10000.00"),
                 consumption_share_percent: None,
+                allocation_key: Some("LAND_SHARE".into()),
                 due_date: today() + Days::new(15),
             },
         )
@@ -2352,6 +2353,43 @@ async fn when_a_heating_period_is_approved_then_shares_add_up_and_the_occupant_i
         .record_readings(&manager(), id, RecordReadingsRequest { readings: vec![] })
         .await
         .is_err());
+}
+
+#[tokio::test]
+// covers: SC-11-11-04
+async fn when_units_lack_floor_area_then_the_m2_split_names_them_and_otherwise_sums_exactly() {
+    let state = fixture().await;
+    let heat = HeatShareService::new(&state);
+    let request = || PreviewHeatPeriodRequest {
+        total_cost: d("100.01"),
+        consumption_share_percent: None,
+        allocation_key: None,
+    };
+    let units = heat.unit_areas(&manager().site_id).await.unwrap();
+    assert!(units.len() > 1);
+    let refused = heat.preview_period(&manager(), request()).await;
+    assert!(matches!(&refused, Err(FinanceError::Conflict(m)) if m.contains(&units[0].unit_label)));
+    for unit in &units {
+        heat.set_unit_area(
+            &manager(),
+            SetUnitFloorAreaRequest {
+                unit_id: unit.unit_id.clone(),
+                floor_area_m2: d("87.50"),
+            },
+        )
+        .await
+        .unwrap();
+    }
+    let preview = heat.preview_period(&manager(), request()).await.unwrap();
+    assert_eq!(preview.total_amount, d("100.01"));
+    assert_eq!(
+        preview
+            .shares
+            .iter()
+            .map(|s| s.total_amount)
+            .sum::<Decimal>(),
+        d("100.01")
+    );
 }
 
 // ---------------------------------------------------------------------------

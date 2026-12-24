@@ -141,6 +141,9 @@ class FinanceField {
   final String? helper;
 }
 
+/// Live detail built from the valid typed values; `null` hides it.
+typedef FinanceBreakdown = Widget? Function(FinanceRecord values);
+
 /// Live summary of the typed texts, keyed by field name; `null` hides it.
 typedef FinancePreview = String? Function(Map<String, String> texts);
 
@@ -150,6 +153,7 @@ Future<bool> showFinanceForm(
   required List<FinanceField> fields,
   required Future<void> Function(FinanceRecord) save,
   FinancePreview? preview,
+  FinanceBreakdown? breakdown,
 }) async =>
     await AppFullscreenPage.push<bool>(
       context: context,
@@ -158,6 +162,7 @@ Future<bool> showFinanceForm(
         fields: fields,
         save: save,
         preview: preview,
+        breakdown: breakdown,
       ),
     ) ??
     false;
@@ -168,8 +173,10 @@ class _FinanceForm extends StatefulWidget {
     required this.fields,
     required this.save,
     this.preview,
+    this.breakdown,
   });
 
+  final FinanceBreakdown? breakdown;
   final String title;
   final List<FinanceField> fields;
   final Future<void> Function(FinanceRecord) save;
@@ -282,7 +289,9 @@ class _FinanceFormState extends State<_FinanceForm> {
     final input = _inputs[field.name]!;
     final decoration = InputDecoration(
       labelText: field.label,
-      helperText: field.helper ?? (field.kind == FinanceFieldKind.taxId ? '10/11 hane' : null),
+      helperText:
+          field.helper ??
+          (field.kind == FinanceFieldKind.taxId ? '10/11 hane' : null),
       helperMaxLines: 3,
     );
     if (field.options.isNotEmpty || field.searchable) {
@@ -309,6 +318,9 @@ class _FinanceFormState extends State<_FinanceForm> {
                   if (choice == null || !state.mounted) return;
                   input.text = choice;
                   state.didChange(choice);
+                  if (widget.preview != null || widget.breakdown != null) {
+                    setState(() {});
+                  }
                   // Clear the "choose an option" error at once.
                   if (state.hasError) state.validate();
                 },
@@ -352,7 +364,9 @@ class _FinanceFormState extends State<_FinanceForm> {
                 ),
               ),
             ),
-      onChanged: widget.preview == null ? null : (_) => setState(() {}),
+      onChanged: widget.preview == null && widget.breakdown == null
+          ? null
+          : (_) => setState(() {}),
       validator: (value) {
         final text = value?.trim() ?? '';
         if (field.kind == FinanceFieldKind.taxId) return validateTaxId(text);
@@ -415,6 +429,13 @@ class _FinanceFormState extends State<_FinanceForm> {
                 'finance_ops_preview',
                 Text(summary, key: const ValueKey('finance_ops_preview')),
               ),
+            ?widget.breakdown?.call({
+              for (final field in widget.fields)
+                if (_value(field, _inputs[field.name]!.text.trim())
+                    case final value?
+                    when _inputs[field.name]!.text.trim().isNotEmpty)
+                  field.name: value,
+            }),
           ],
         ),
       ),
@@ -429,6 +450,7 @@ Future<void> openFinanceForm(
   required List<FinanceField> fields,
   required Future<void> Function(FinanceRecord) save,
   FinancePreview? preview,
+  FinanceBreakdown? breakdown,
 }) async {
   if (await showFinanceForm(
     context,
@@ -436,6 +458,7 @@ Future<void> openFinanceForm(
     fields: fields,
     save: save,
     preview: preview,
+    breakdown: breakdown,
   )) {
     if (context.mounted) reload();
   }

@@ -47,6 +47,7 @@ pub async fn load_finance_book(pool: &Pool) -> DbResult<FinanceBook> {
         heat_periods: rec::load_all(c).await?,
         heat_readings: rec::load_all(c).await?,
         heat_shares: rec::load_all(c).await?,
+        unit_floor_areas: rec::load_all(c).await?,
         meetings: rec::load_all(c).await?,
         agenda_items: rec::load_all(c).await?,
         attendance: rec::load_all(c).await?,

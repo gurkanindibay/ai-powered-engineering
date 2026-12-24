@@ -14,6 +14,18 @@ Feature: Heating costs split by meter readings and area
     When the manager saves a reading for a unit
     Then the full fractional reading is saved against the selected period and unit
 
+  @SC-11-11-04 @layer:backend @linked
+  Scenario: m² split names units without a floor area and otherwise sums exactly
+    Given units without a recorded floor area
+    When the heating split is previewed by m²
+    Then the units are named, and once areas are recorded the unit shares add up to the total
+
+  @SC-11-11-05 @layer:ui @linked
+  Scenario: Manager records floor areas and previews the split per unit
+    Given a manager adds a heating period
+    When the cost, consumption share and allocation key are filled in
+    Then each unit's amount is previewed and floor areas can be recorded
+
   # Pending: the browser suite needs a draft heating period with meter shares.
   @SC-11-11-03 @layer:ui @pending
   Scenario: Browser users approve a period and view posted shares
