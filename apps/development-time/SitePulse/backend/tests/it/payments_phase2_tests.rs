@@ -1492,7 +1492,10 @@ async fn when_a_receipt_pdf_is_rendered_and_verified_then_the_public_check_discl
             .to_vec(),
     )
     .unwrap();
-    assert!(html.contains("Makbuz geçerli") && html.contains("₺2.000,00"), "{html}");
+    assert!(
+        html.contains("Makbuz geçerli") && html.contains("₺2.000,00"),
+        "{html}"
+    );
     assert!(!html.contains("Ahmet"), "no payer data: {html}");
 
     let Json(bad) = sitepulse_backend::handlers::verify_receipt(

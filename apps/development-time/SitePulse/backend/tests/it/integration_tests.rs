@@ -2733,7 +2733,10 @@ async fn when_homeowner_manages_matching_criteria_then_criteria_can_be_viewed_ad
     .expect("Should retrieve matching criteria");
 
     assert_eq!(criteria.unit_id, "d-14");
-    assert_eq!(criteria.block, "A Blok", "the block name, never its database id");
+    assert_eq!(
+        criteria.block, "A Blok",
+        "the block name, never its database id"
+    );
     assert_eq!(criteria.unit_number, 14);
     assert!(criteria.virtual_iban.is_some());
     assert_eq!(criteria.recommended_description, "A Blok D:14");

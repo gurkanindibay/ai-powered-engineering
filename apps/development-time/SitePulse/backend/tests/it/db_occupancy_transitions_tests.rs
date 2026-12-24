@@ -970,7 +970,10 @@ async fn when_a_tenant_is_approved_then_their_statement_holds_nothing_of_the_own
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    let temporary = body["temporary_password"].as_str().expect("password").to_string();
+    let temporary = body["temporary_password"]
+        .as_str()
+        .expect("password")
+        .to_string();
     let email = "scope.tenant@x.test";
     let (status, body) = send(
         &app,
