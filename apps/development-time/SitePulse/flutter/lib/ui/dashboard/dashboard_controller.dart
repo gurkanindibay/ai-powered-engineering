@@ -437,21 +437,8 @@ class DashboardController extends ChangeNotifier {
     }
     return _duesList;
   }
-  /// What the home card, the detail page and the payment act on: every open
-  /// month together, not one record (#1668).
-  DuesLiability get primaryDues =>
-      outstandingDues(duesList) ??
-      DuesLiability(
-          id: '',
-          unitId: activeUnit.id,
-          period: '',
-          principalAmount: Decimal.zero,
-          delayPenalty: Decimal.zero,
-          totalAmount: Decimal.zero,
-          dueDate: DateTime.now(),
-          daysOverdue: 0,
-          status: DebtStatus.paid,
-        );
+  /// Every open month together, which the home card and payment act on (#1668).
+  DuesLiability get primaryDues => outstandingDues(duesList) ?? noDues(activeUnit.id);
 
   List<AccountTransactionItem> _accountTransactions = [];
   List<AccountTransactionItem> get accountTransactions => _accountTransactions;

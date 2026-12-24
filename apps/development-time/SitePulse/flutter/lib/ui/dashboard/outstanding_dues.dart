@@ -38,3 +38,16 @@ DuesLiability? outstandingDues(Iterable<DuesLiability> dues) {
     periodStatus: () => null,
   );
 }
+
+/// The home card's liability when [unitId] owes nothing.
+DuesLiability noDues(String unitId) => DuesLiability(
+  id: '',
+  unitId: unitId,
+  period: '',
+  principalAmount: Decimal.zero,
+  delayPenalty: Decimal.zero,
+  totalAmount: Decimal.zero,
+  dueDate: DateTime.now(),
+  daysOverdue: 0,
+  status: DebtStatus.paid,
+);
