@@ -111,8 +111,8 @@ pub fn block_name_key(name: &str) -> String {
 /// The site's block with the same [`block_name_key`] as `block_name`, an exact
 /// spelling winning over the other forms.
 pub const FIND_BLOCK_SQL: &str = "SELECT id, block_name FROM blocks WHERE site_id = $1 \
-    AND regexp_replace(LOWER(TRIM(block_name)), '\\s+blok$', '') = $2 \
-    ORDER BY (LOWER(block_name) = LOWER($3)) DESC, id LIMIT 1";
+    AND regexp_replace(LOWER(TRIM(block_name)), '\\s+blok$', '') = regexp_replace(LOWER(TRIM($2)), '\\s+blok$', '') \
+    ORDER BY (LOWER(block_name) = LOWER($2)) DESC, id LIMIT 1";
 
 /// Creates the block or updates the matching one; returns its id and stored name.
 pub async fn upsert_block_in_db(
@@ -129,10 +129,7 @@ pub async fn upsert_block_in_db(
         .await
         .map_err(|e| e.to_string())?;
     let existing = client
-        .query_opt(
-            FIND_BLOCK_SQL,
-            &[&site_numeric, &block_name_key(block_name), &block_name],
-        )
+        .query_opt(FIND_BLOCK_SQL, &[&site_numeric, &block_name])
         .await
         .map_err(|e| format!("DB query error: {}", e))?;
 

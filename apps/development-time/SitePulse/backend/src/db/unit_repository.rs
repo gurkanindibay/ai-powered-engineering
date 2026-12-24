@@ -991,11 +991,7 @@ pub async fn create_units_in_db(
     let existing_block_opt = tx
         .query_opt(
             super::site_admin_repository::FIND_BLOCK_SQL,
-            &[
-                &site_numeric,
-                &super::site_admin_repository::block_name_key(block_name_trimmed),
-                &block_name_trimmed,
-            ],
+            &[&site_numeric, &block_name_trimmed],
         )
         .await?;
 
