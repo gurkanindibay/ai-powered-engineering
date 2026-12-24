@@ -16,6 +16,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 import '../../../components/app_fullscreen_page.dart';
+import '../../../components/tr_formats.dart';
 
 class TenantCapitalProjectsGuidance extends StatelessWidget {
   final List<CapitalProjectItem> projects;
@@ -216,9 +217,7 @@ class ResidentCapitalProjectDetailsPage extends StatelessWidget {
                     ),
                     title: Text('${installment.installmentNumber}. Taksit'),
                     subtitle: Text(
-                      'Son ödeme: ${installment.dueDate.year}-'
-                      '${installment.dueDate.month.toString().padLeft(2, '0')}-'
-                      '${installment.dueDate.day.toString().padLeft(2, '0')}',
+                      'Son ödeme: ${trDay(installment.dueDate.toIso8601String())}',
                     ),
                     trailing: Text(formatTry(installment.installmentBudget)),
                   ),

@@ -5,6 +5,7 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 
 import '../../../../testing/test_id.dart';
+import '../../../components/tr_formats.dart';
 
 class CapitalProjectsSubTabContent extends StatelessWidget {
   const CapitalProjectsSubTabContent({
@@ -108,7 +109,7 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '${inst.installmentNumber}. Taksit (%${inst.percentage.toStringAsFixed(0)})',
+                            '${inst.installmentNumber}. Taksit (${trShare(inst.percentage)})',
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: Theme.of(context)
@@ -120,7 +121,7 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'Son Ödeme: ${inst.dueDate.year}-${inst.dueDate.month.toString().padLeft(2, '0')}-${inst.dueDate.day.toString().padLeft(2, '0')}',
+                            'Son Ödeme: ${trDay(inst.dueDate.toIso8601String())}',
                             style: TextStyle(
                               color: AppColors.textSecondary(context),
                               fontSize: Theme.of(context)

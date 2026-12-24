@@ -119,7 +119,7 @@ void main() {
       expect(find.text('Atlas Çatı Sistemleri'), findsOneWidget);
       expect(find.text('1. Taksit'), findsOneWidget);
       expect(find.text('30.11.2026'), findsNothing);
-      expect(find.textContaining('2026-11-30'), findsOneWidget);
+      expect(find.textContaining('30.11.2026'), findsOneWidget);
       expect(find.textContaining('21.000'), findsWidgets);
     },
   );

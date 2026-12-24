@@ -51,3 +51,7 @@ String trDay(String day) {
   final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(day);
   return m == null ? day : '${m[3]}.${m[2]}.${m[1]}';
 }
+
+/// A stored share percentage with up to two decimals, e.g. `%33,33` or `%25`.
+String trShare(Decimal value) =>
+    '%${value.toStringAsFixed(2).replaceAll('.', ',').replaceAll(RegExp(r',?0+$'), '')}';
