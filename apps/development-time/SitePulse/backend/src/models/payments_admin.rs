@@ -654,6 +654,10 @@ pub struct CapitalProjectAuditReport {
     pub project: CapitalProject,
     pub installments: Vec<CapitalProjectInstallment>,
     pub disbursements: Vec<CapitalContractorDisbursement>,
+    /// What each owner was billed and paid.
+    pub unit_shares: Vec<UnitCapitalShareSummary>,
+    /// Display name of the user who created the project, when known.
+    pub created_by_name: Option<String>,
     pub generated_at: DateTime<Utc>,
 }
 

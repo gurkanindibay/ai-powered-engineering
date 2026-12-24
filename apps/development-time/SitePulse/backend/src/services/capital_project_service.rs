@@ -732,27 +732,42 @@ impl CapitalProjectService {
 
         // Same apportionment as accrual, so the summary matches what is charged.
         let shares = Self::apportion_to_units(&project, project.total_budget, &site_units)?;
+        // With PostgreSQL the dues carry the project link. The in-memory store
+        // has none and names capital dues "<project title>: Taksit n/m".
+        let linked_totals = match &self.state.pool {
+            Some(pool) => {
+                let site_num = crate::db::require_id("site", &project.site_id)
+                    .map_err(CapitalProjectError::Invalid)?;
+                let p_id = crate::db::require_id("capital project", project_id)
+                    .map_err(CapitalProjectError::Invalid)?;
+                Some(
+                    repo::unit_totals_in_db(pool, site_num, p_id)
+                        .await
+                        .map_err(map_repo_err)?,
+                )
+            }
+            None => None,
+        };
         let period_prefix = format!("{}: ", project.title);
         let mut summaries = Vec::new();
 
         for (unit, total_share) in site_units.iter().zip(shares) {
-            // Find accrued dues for this unit belonging to this project
-            let unit_project_dues: Vec<&DuesLiability> = dues
-                .iter()
-                .filter(|d| {
-                    // Accrual names capital dues "<project title>: Taksit n/m".
-                    d.unit_id == unit.id
-                        && d.expense_type == ExpenseType::CapitalDues
-                        && d.period.starts_with(&period_prefix)
-                })
-                .collect();
-
-            let total_accrued: Decimal = unit_project_dues.iter().map(|d| d.principal_amount).sum();
-            let total_paid: Decimal = unit_project_dues
-                .iter()
-                .filter(|d| d.status == DebtStatus::Paid)
-                .map(|d| d.principal_amount)
-                .sum();
+            let (total_accrued, total_paid) = match &linked_totals {
+                Some(totals) => totals.get(&unit.id).copied().unwrap_or_default(),
+                None => dues
+                    .iter()
+                    .filter(|d| {
+                        d.unit_id == unit.id
+                            && d.expense_type == ExpenseType::CapitalDues
+                            && d.period.starts_with(&period_prefix)
+                    })
+                    .fold((Decimal::ZERO, Decimal::ZERO), |(billed, paid), d| {
+                        (
+                            billed + d.principal_amount,
+                            paid + d.paid_principal + d.paid_penalty,
+                        )
+                    }),
+            };
 
             let remaining_debt = if total_share > total_paid {
                 total_share - total_paid

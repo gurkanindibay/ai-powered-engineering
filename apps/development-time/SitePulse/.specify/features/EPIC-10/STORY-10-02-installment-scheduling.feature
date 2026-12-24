@@ -18,3 +18,9 @@ Feature: Installment scheduling and accrual
     Given a capital project has an installment whose due date has arrived
     When the daily scheduler runs twice and the manager triggers the accrual
     Then the installment is accrued exactly once
+
+  @SC-10-02-91 @layer:backend @linked @role_manager
+  Scenario: Partial payments appear in the owner table and the audit report
+    Given an accrued installment with a partial payment from one owner
+    When the manager opens the owner table and exports the audit report
+    Then the paid amount is shown for that owner in both

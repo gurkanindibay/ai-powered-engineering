@@ -1,6 +1,8 @@
 //! PostgreSQL repository helpers for capital projects, installments, and contractor disbursements.
 
 use chrono::{DateTime, NaiveDate, Utc};
+use std::collections::HashMap;
+
 use deadpool_postgres::{GenericClient, Pool};
 use rust_decimal::Decimal;
 use tokio_postgres::Row;
@@ -561,6 +563,34 @@ pub async fn record_disbursement_in_db(
         CapitalProjectDbError::Unavailable(format!("Could not commit capital disbursement: {}", e))
     })?;
     Ok((dis_id, authorized_by))
+}
+
+/// Billed and paid amounts of every unit for one project, matched by the
+/// project link like the project's collected total, so both always agree.
+pub async fn unit_totals_in_db(
+    pool: &Pool,
+    site_id: i64,
+    project_id: i64,
+) -> Result<HashMap<String, (Decimal, Decimal)>, CapitalProjectDbError> {
+    const OP: &str = "unit totals";
+    let mut client = pool.get().await.map_err(|e| capital_db_error(OP, &e))?;
+    let tx = crate::db::begin_tenant_read(&mut client, site_id)
+        .await
+        .map_err(|e| capital_db_error(OP, &e))?;
+    let rows = tx
+        .query(
+            "SELECT unit_id::text, SUM(principal_amount), SUM(paid_amount)
+             FROM dues_liabilities
+             WHERE capital_project_id = $1 AND status <> 'CANCELLED'
+             GROUP BY unit_id",
+            &[&project_id],
+        )
+        .await
+        .map_err(|e| capital_db_error(OP, &e))?;
+    Ok(rows
+        .iter()
+        .map(|r| (r.get(0), (r.get(1), r.get(2))))
+        .collect())
 }
 
 pub async fn list_disbursements_in_db(

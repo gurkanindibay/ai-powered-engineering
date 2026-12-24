@@ -2,6 +2,7 @@
 
 use super::{CapitalProjectError, CapitalProjectService};
 use crate::models::{CapitalProject, CapitalProjectStatus};
+use crate::services::receipt_document::format_try;
 
 /// Quotes one CSV cell, neutralising spreadsheet formula injection first
 /// (leading `=`, `+`, `-`, `@`, tab or carriage return, per OWASP).
@@ -65,50 +66,105 @@ impl CapitalProjectService {
     ) -> crate::models::CapitalProjectAuditReport {
         let installments = self.list_installments(&project.id).await;
         let disbursements = self.list_disbursements(&project.id).await;
+        let unit_shares = match self.get_unit_capital_shares(&project.id).await {
+            Ok(shares) => shares,
+            Err(e) => {
+                tracing::warn!(project = %project.id, "Audit report without owner lines: {}", e);
+                Vec::new()
+            }
+        };
+        let created_by_name = {
+            let inner = self.state.inner.read().await;
+            project.created_by.as_ref().and_then(|id| {
+                inner
+                    .users
+                    .iter()
+                    .find(|u| &u.id == id)
+                    .map(|u| u.full_name.clone())
+            })
+        };
         crate::models::CapitalProjectAuditReport {
             project,
             installments,
             disbursements,
+            unit_shares,
+            created_by_name,
             generated_at: crate::e2e_clock::now_utc(),
         }
     }
 
-    /// Renders the audit report as CSV (one row per record, `section` column).
+    /// Renders the audit report as a Turkish CSV (one row per record).
     pub fn audit_report_csv(report: &crate::models::CapitalProjectAuditReport) -> String {
-        let opt = |v: &Option<String>| v.clone().unwrap_or_default();
-        let mut out = String::from("section,reference,description,amount,date,actor,status\n");
+        let money = |v| csv_cell(&format_try(v));
+        let day = |d: chrono::NaiveDate| d.format("%d.%m.%Y").to_string();
+        let mut out =
+            String::from("Bölüm,Referans,Açıklama,Tutar,Ödenen,Tarih,İşlemi yapan,Durum\n");
+        let mut row = |cells: [String; 8]| {
+            out.push_str(&cells.join(","));
+            out.push('\n');
+        };
         let p = &report.project;
-        out.push_str(&format!(
-            "project,{},{},{},{},{},{}\n",
-            csv_cell(&p.id),
+        row([
+            "Proje".into(),
             csv_cell(&p.title),
-            p.total_budget,
-            p.created_at.map(|d| d.to_rfc3339()).unwrap_or_default(),
-            csv_cell(&opt(&p.created_by)),
-            p.status.as_str()
-        ));
+            csv_cell(p.description.as_deref().unwrap_or_default()),
+            money(p.total_budget),
+            money(p.collected_amount),
+            p.created_at
+                .map(|d| day(d.date_naive()))
+                .unwrap_or_default(),
+            csv_cell(report.created_by_name.as_deref().unwrap_or_default()),
+            match p.status {
+                CapitalProjectStatus::Active => "Aktif",
+                CapitalProjectStatus::Completed => "Tamamlandı",
+                CapitalProjectStatus::Cancelled => "İptal edildi",
+                CapitalProjectStatus::Draft => "Taslak",
+            }
+            .into(),
+        ]);
         for i in &report.installments {
-            out.push_str(&format!(
-                "installment,{},{},{},{},,{}\n",
-                csv_cell(&i.installment_number.to_string()),
+            row([
+                "Taksit".into(),
                 csv_cell(&format!(
-                    "Installment {}/{}",
+                    "Taksit {}/{}",
                     i.installment_number, i.total_installments
                 )),
-                i.installment_budget,
-                i.due_date,
-                if i.is_accrued { "ACCRUED" } else { "PENDING" }
-            ));
+                String::new(),
+                money(i.installment_budget),
+                String::new(),
+                day(i.due_date),
+                String::new(),
+                if i.is_accrued {
+                    "Tahakkuk edildi"
+                } else {
+                    "Bekliyor"
+                }
+                .into(),
+            ]);
+        }
+        for u in &report.unit_shares {
+            row([
+                "Kat maliki".into(),
+                csv_cell(&format!("{} D:{}", u.block, u.unit_number)),
+                csv_cell(&u.owner_name),
+                money(u.total_accrued),
+                money(u.total_paid),
+                String::new(),
+                String::new(),
+                String::new(),
+            ]);
         }
         for d in &report.disbursements {
-            out.push_str(&format!(
-                "disbursement,{},{},{},{},{},\n",
-                csv_cell(&d.id),
-                csv_cell(&format!("{} -> {}", d.milestone_name, d.recipient_name)),
-                d.amount,
-                d.disbursement_date,
-                csv_cell(&opt(&d.authorized_by))
-            ));
+            row([
+                "Ödeme".into(),
+                csv_cell(&d.milestone_name),
+                csv_cell(&d.recipient_name),
+                money(d.amount),
+                String::new(),
+                day(d.disbursement_date),
+                String::new(),
+                String::new(),
+            ]);
         }
         out
     }

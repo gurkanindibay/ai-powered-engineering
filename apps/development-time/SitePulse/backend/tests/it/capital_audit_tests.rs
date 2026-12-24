@@ -155,18 +155,55 @@ async fn the_audit_export_is_tenant_scoped_and_offers_json_and_csv() {
         call(&state, "GET", &format!("{path}?format=csv"), &own, None).await;
     assert_eq!(status, StatusCode::OK);
     assert!(content_type.starts_with("text/csv"));
-    assert!(csv.starts_with("section,reference,description,amount,date,actor,status\n"));
-    assert!(csv.contains("\nproject,"));
+    assert!(csv.starts_with("Bölüm,Referans,Açıklama,Tutar,Ödenen,Tarih,İşlemi yapan,Durum\n"));
     assert!(
         csv.lines()
-            .any(|l| l.starts_with("project,") && l.ends_with(",ACTIVE")),
-        "status uses the as_str form, not Debug: {csv}"
+            .any(|l| l.starts_with("Proje,") && l.ends_with(",Aktif")),
+        "status is shown in Turkish: {csv}"
     );
-    assert!(csv.contains("\ndisbursement,"));
+    assert!(csv.contains("\nÖdeme,"));
+    for raw in ["ACTIVE", "ACCRUED", "PENDING", "Installment"] {
+        assert!(!csv.contains(raw), "{raw} in {csv}");
+    }
 
     let (status, _, _) = call(&state, "GET", &format!("{path}?format=pdf"), &own, None).await;
     assert_ne!(status, StatusCode::OK, "unsupported formats are refused");
 
     let (status, _, _) = call(&state, "GET", path, &other, None).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "another tenant sees nothing");
+}
+
+// covers: SC-10-02-91
+#[tokio::test]
+async fn partial_payments_show_in_the_owner_table_and_the_audit_report() {
+    let state = AppState::new_with_test_fixtures();
+    let service = CapitalProjectService::new(state.clone());
+    let project = service.create_project(project_request(0)).await.unwrap();
+    service.accrue_installment(&project.id, 1).await.unwrap();
+    let unit_id = {
+        let mut inner = state.inner.write().await;
+        let due = inner
+            .dues
+            .iter_mut()
+            .find(|d| d.period.starts_with("Audit roof: "))
+            .unwrap();
+        due.paid_principal = Decimal::from(25);
+        due.unit_id.clone()
+    };
+
+    let shares = service.get_unit_capital_shares(&project.id).await.unwrap();
+    let share = shares.iter().find(|s| s.unit_id == unit_id).unwrap();
+    assert_eq!(share.total_paid, Decimal::from(25));
+    assert_eq!(
+        share.remaining_debt,
+        share.total_project_share - Decimal::from(25)
+    );
+
+    let project = service.get_project(&project.id).await.unwrap();
+    let csv = CapitalProjectService::audit_report_csv(&service.audit_report(project).await);
+    assert!(
+        csv.lines()
+            .any(|l| l.starts_with("Kat maliki,") && l.contains("\"25,00\"")),
+        "{csv}"
+    );
 }
