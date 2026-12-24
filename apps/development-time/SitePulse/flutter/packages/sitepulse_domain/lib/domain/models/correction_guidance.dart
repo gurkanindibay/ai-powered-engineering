@@ -111,7 +111,7 @@ class CorrectionPathDescriptor {
           const CorrectionPathDescriptor(
             path: CorrectionPath.cr3ResponsibilityTransfer,
             ruleCode: 'CR-3',
-            titleTr: 'Sorumluluk devri (RC-5)',
+            titleTr: 'Sorumluluk devri',
             descriptionTr:
                 'Geçmiş tarihli taşınma veya satış sonrası borç günlerini doğru kişiye aktarır.',
             approvalBadgeTr: 'Dört göz onayı',
@@ -151,3 +151,25 @@ class CorrectionPathDescriptor {
           ),
       };
 }
+
+/// Where a path without an in-app action on the correction screen is carried
+/// out; null for the paths that open their own form.
+String? correctionLocationTr(CorrectionPath path, {required bool accountant}) =>
+    switch (path) {
+      CorrectionPath.cr1DebtCorrection ||
+      CorrectionPath.cr3ResponsibilityTransfer => null,
+      CorrectionPath.cr2WaiverOrWriteOff =>
+        'Finans Masası > Tahsilat > “Yeni vazgeçme veya silme talebi” ile yapılır.',
+      CorrectionPath.cr4SupplementaryCharge =>
+        'Taşınma veya devir kaydı girildiğinde sistem kendiliğinden ekler.',
+      CorrectionPath.cr5PaymentReversal =>
+        accountant
+            ? 'Makbuzu site yöneticisi Finans Masası > Tahsilat bölümünden iptal eder.'
+            : 'Finans Masası > Tahsilat bölümünden makbuzu iptal edin.',
+      CorrectionPath.cr6PeriodReopen =>
+        accountant
+            ? 'Bu ayın ekranındaki “Yeniden açma iste” düğmesiyle istenir.'
+            : 'Aidat dönemleri ekranında bu ay için “Yeniden açma iste” ile istenir.',
+      CorrectionPath.ec6BulkTariffCorrection =>
+        accountant ? 'Toplu tarife düzeltmesini site yöneticisi başlatır.' : null,
+    };

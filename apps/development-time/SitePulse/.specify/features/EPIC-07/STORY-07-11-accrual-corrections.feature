@@ -122,3 +122,10 @@ Feature: Accrual corrections with cancel, re-issue and credit note
     Given the database accepts every accrual correction kind
     When a responsibility transfer is requested
     Then the request is stored for second approval
+
+  @SC-07-11-90 @layer:flutter @linked
+  Scenario: Correction paths are named in plain Turkish and the accountant can request a reopen
+    Given an accountant opens a closed month
+    Then the accountant can request a reopen from the month screen
+    And the correction paths show no rule codes
+    And each path without its own form says where it is carried out
