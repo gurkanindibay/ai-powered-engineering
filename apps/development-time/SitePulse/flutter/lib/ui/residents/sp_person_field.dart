@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:sitepulse_domain/domain/models/person_ref.dart';
 import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
 import '../../testing/test_id.dart';
+import '../components/app_fullscreen_page.dart';
 import 'sp_person_card.dart';
+import 'sp_person_form.dart';
 import 'sp_person_picker.dart';
 
 /// A reusable form field that chooses an existing person or creates a card.
@@ -18,6 +20,9 @@ class SpPersonField extends StatefulWidget {
   final ValueChanged<PersonSummary>? onResolved;
   final String id;
 
+  /// Asks for the e-mail of a chosen or new person that has none.
+  final bool requireEmail;
+
   const SpPersonField({
     super.key,
     required this.repository,
@@ -29,6 +34,7 @@ class SpPersonField extends StatefulWidget {
     this.onOpenPerson,
     this.onResolved,
     this.id = 'sp_person_field',
+    this.requireEmail = false,
   });
 
   @override
@@ -75,12 +81,28 @@ class _SpPersonFieldState extends State<SpPersonField> {
       repository: widget.repository,
       roleContext: widget.roleContext,
       unitId: widget.unitId,
+      requireEmail: widget.requireEmail,
     );
     if (!mounted || selected == null) return;
     setState(() => _loading = true);
     try {
-      final person = await widget.repository.getById(selected.personId!);
+      var person = await widget.repository.getById(selected.personId!);
       if (!mounted) return;
+      if (widget.requireEmail && (person?.email ?? '').trim().isEmpty) {
+        person = await AppFullscreenPage.push<PersonSummary>(
+          context: context,
+          builder: (_) => SpPersonForm(
+            repository: widget.repository,
+            person: person,
+            requireEmail: true,
+          ),
+        );
+        if (!mounted) return;
+        if (person == null) {
+          setState(() => _loading = false);
+          return;
+        }
+      }
       setState(() {
         _person = person;
         _loading = false;

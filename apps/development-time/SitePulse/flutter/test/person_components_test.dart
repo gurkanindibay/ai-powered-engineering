@@ -260,4 +260,20 @@ void main() {
     expect(find.text('Bu e-posta başka bir kişide kayıtlı. Mevcut kişiyi seçin.'), findsOneWidget);
     expect(repository.createCount, 0);
   });
+
+  // covers: SC-12-03-06
+  testWidgets('a person who will get a login cannot be saved without e-mail', (tester) async {
+    final repository = _FakePersonRepository();
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light(),
+      home: SpPersonForm(repository: repository, requireEmail: true),
+    ));
+    expect(find.text('E-posta *'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('person_form_name')), 'Ali Koç');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Kaydet'));
+    await tester.pumpAndSettle();
+    expect(find.text('Daire ataması için e-posta gerekli.'), findsOneWidget);
+    expect(repository.createCount, 0);
+  });
 }
