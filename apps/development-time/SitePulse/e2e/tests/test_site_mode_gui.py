@@ -35,6 +35,7 @@ def test_switching_to_standard_mode_removes_the_year_card(
 
         by_id(page, "btn_open_unified_dues_center").wait_for(timeout=15_000)
         by_id(page, "cockpit_year_card").wait_for(state="detached", timeout=15_000)
+        by_id(page, "cockpit_year_strip").wait_for(timeout=15_000)
         assert stack.sql(
             "SELECT changes->>'from' || '>' || (changes->>'to') FROM audit_events "
             f"WHERE site_id = {site_id} AND event_id > {seen} AND action = 'SITE_MODE_CHANGED';"

@@ -7,6 +7,7 @@ import 'package:sitepulse_domain/domain/models/finance_hub_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
+import '../../navigation/sub_view.dart';
 import 'finance_workflow.dart';
 
 class ExpenseWorkflowActions extends StatelessWidget {
@@ -26,11 +27,15 @@ class ExpenseWorkflowActions extends StatelessWidget {
     spacing: AppSpacing.sm,
     runSpacing: AppSpacing.sm,
     children: [
-      FinanceActionButton(
-        id: 'finance_vendors',
-        label: 'Tedarikçiler',
-        onPressed: () =>
+      SubViewPage(
+        path: 'vendors',
+        open: () =>
             openFinancePage<void>(context, 'Tedarikçiler', _vendors()),
+        builder: (_, trigger) => FinanceActionButton(
+          id: 'finance_vendors',
+          label: 'Tedarikçiler',
+          onPressed: trigger,
+        ),
       ),
       if (canManage)
         FinanceActionButton(
@@ -56,10 +61,9 @@ class ExpenseWorkflowActions extends StatelessWidget {
             if (saved == true && context.mounted) refreshExpenses();
           },
         ),
-      FinanceActionButton(
-        id: 'finance_expense_policy',
-        label: 'Fatura onay limiti',
-        onPressed: () => openFinancePage<void>(
+      SubViewPage(
+        path: 'invoice-limit',
+        open: () => openFinancePage<void>(
           context,
           'Fatura onay limiti',
           FinanceDataPanel(
@@ -68,6 +72,11 @@ class ExpenseWorkflowActions extends StatelessWidget {
                 ? _ApprovalLimitForm(repository: repository, limit: limit)
                 : Text(formatTry(limit)),
           ),
+        ),
+        builder: (_, trigger) => FinanceActionButton(
+          id: 'finance_expense_policy',
+          label: 'Fatura onay limiti',
+          onPressed: trigger,
         ),
       ),
     ],

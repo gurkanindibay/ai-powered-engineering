@@ -33,9 +33,11 @@ class ApiReconciliationRepository implements ReconciliationRepository {
     if (response.statusCode != 200) {
       throw StateError('Bank account request failed (${response.statusCode}).');
     }
-    return SiteBankAccount.fromJson(
-      json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>,
-    );
+    // `null` means the site has no bank account yet.
+    final data = json.decode(utf8.decode(response.bodyBytes));
+    return data == null
+        ? null
+        : SiteBankAccount.fromJson(data as Map<String, dynamic>);
   }
 
   @override

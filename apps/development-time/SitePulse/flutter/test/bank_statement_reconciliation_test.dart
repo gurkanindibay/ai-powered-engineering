@@ -2,6 +2,7 @@
 library;
 import 'dart:convert';
 import 'dart:typed_data';
+import 'package:sitepulse_data/data/repositories/api_reconciliation_repository.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -432,6 +433,16 @@ void main() {
       expect(assignmentResult!.flat.flatDesc, 'B Blok D:3');
       expect(assignmentResult!.sendOptionalMessage, true);
       expect(assignmentResult!.optionalMessageText, contains('aidat ödemeniz'));
+    });
+
+    test('a site without a bank account reads as none, not an error', () async {
+      final previous = ApiClient.transport;
+      addTearDown(() => ApiClient.transport = previous);
+      ApiClient.transport = MockClient(
+        (request) async => http.Response('null', 200),
+      );
+
+      expect(await ApiReconciliationRepository().bankAccount('site-1'), isNull);
     });
 
     test('fetchBankAccount loads site bank account from API and sets siteBankAccount', () async {

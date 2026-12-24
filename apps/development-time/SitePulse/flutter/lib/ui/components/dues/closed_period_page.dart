@@ -67,7 +67,7 @@ class ClosedPeriodController extends ChangeNotifier {
   }
 }
 
-class ClosedPeriodPage extends StatefulWidget {
+class ClosedPeriodPage extends StatelessWidget {
   const ClosedPeriodPage({
     super.key,
     required this.period,
@@ -85,10 +85,40 @@ class ClosedPeriodPage extends StatefulWidget {
   final PersonRepository? personRepository;
 
   @override
-  State<ClosedPeriodPage> createState() => _ClosedPeriodPageState();
+  Widget build(BuildContext context) => AppFullscreenPage(
+    title: 'Kapalı dönem',
+    subtitle: period.periodName,
+    child: ClosedPeriodDetails(
+      period: period,
+      repository: repository,
+      fiscalYearLocked: fiscalYearLocked,
+      accrualCorrectionRepository: accrualCorrectionRepository,
+      personRepository: personRepository,
+    ),
+  );
 }
 
-class _ClosedPeriodPageState extends State<ClosedPeriodPage> {
+/// The closing record, review state, history and closing packs of one month.
+class ClosedPeriodDetails extends StatefulWidget {
+  const ClosedPeriodDetails({
+    super.key,
+    required this.period,
+    required this.repository,
+    this.fiscalYearLocked = false,
+    this.accrualCorrectionRepository,
+    this.personRepository,
+  });
+  final DuesPeriodItem period;
+  final PaymentsPhase3Repository repository;
+  final bool fiscalYearLocked;
+  final AccrualCorrectionRepository? accrualCorrectionRepository;
+  final PersonRepository? personRepository;
+
+  @override
+  State<ClosedPeriodDetails> createState() => _ClosedPeriodDetailsState();
+}
+
+class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
   late final ClosedPeriodController controller;
 
   @override
@@ -105,82 +135,78 @@ class _ClosedPeriodPageState extends State<ClosedPeriodPage> {
   }
 
   @override
-  Widget build(BuildContext context) => AppFullscreenPage(
-    title: 'Kapalı dönem',
-    subtitle: widget.period.periodName,
-    child: ListenableBuilder(
-      listenable: controller,
-      builder: (context, _) {
-        if (controller.loading) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        if (controller.failed) {
-          return Column(
-            children: [
-              const Text('Dönem bilgileri yüklenemedi.'),
-              TextButton(
-                onPressed: controller.load,
-                child: const Text('Tekrar dene'),
-              ),
-            ],
-          );
-        }
-        final snapshots = controller.snapshots ?? [];
-        if (snapshots.isEmpty) return const Text('Kapanış kaydı bulunamadı.');
-        final latest = snapshots.last;
-        final live = controller.collection!;
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    builder: (context, _) {
+      if (controller.loading) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      if (controller.failed) {
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Kapanış kaydı · v${latest.version}',
-              style: Theme.of(context).textTheme.titleLarge,
+            const Text('Dönem bilgileri yüklenemedi.'),
+            TextButton(
+              onPressed: controller.load,
+              child: const Text('Tekrar dene'),
             ),
-            Text(
-              'Kapatan: ${latest.closedBy} · ${DateFormat('dd.MM.yyyy HH:mm').format(latest.closedAt.toLocal())}',
-            ),
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 32,
-              runSpacing: 16,
-              children: [
-                _figures('Kapanışta (sabit)', [
-                  'Tahakkuk: ${formatTry(latest.accrued)}',
-                  'Tahsil: ${formatTry(latest.collected)}',
-                  'Açık: ${formatTry(latest.outstanding)}',
-                  'Düzeltme: ${formatTry(latest.corrections)}',
-                ]),
-                _figures('Kapanıştan sonra (güncel)', [
-                  'Tahsil: ${formatTry(live.collectedAfterClose)}',
-                  'Gecikme bedeli: ${formatTry(live.lateFeesAfterClose)}',
-                  'Düzeltme: ${formatTry(live.correctionsAfterClose)}',
-                  'Bugün açık: ${formatTry(live.currentOutstanding)}',
-                ]),
-              ],
-            ),
-            const SizedBox(height: 24),
-            Text('İnceleme', style: Theme.of(context).textTheme.titleLarge),
-            Text(_reviewLabel(widget.period.reviewStatus)),
-            const SizedBox(height: 16),
-            testId(
-              'closed_period_correction_paths',
-              OutlinedButton.icon(
-                onPressed: () => _openCorrectionGuidance(context),
-                icon: const Icon(Icons.build_outlined),
-                label: const Text('Düzeltme yollarını gör'),
-              ),
-            ),
-            const SizedBox(height: 24),
-            Text(
-              'Kapanış geçmişi',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            for (var i = snapshots.length - 1; i >= 0; i--)
-              _history(snapshots[i], i > 0 ? snapshots[i - 1] : null),
           ],
         );
-      },
-    ),
+      }
+      final snapshots = controller.snapshots ?? [];
+      if (snapshots.isEmpty) return const Text('Kapanış kaydı bulunamadı.');
+      final latest = snapshots.last;
+      final live = controller.collection!;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Kapanış kaydı · v${latest.version}',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          Text(
+            'Kapatan: ${latest.closedBy} · ${DateFormat('dd.MM.yyyy HH:mm').format(latest.closedAt.toLocal())}',
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 32,
+            runSpacing: 16,
+            children: [
+              _figures('Kapanışta (sabit)', [
+                'Tahakkuk: ${formatTry(latest.accrued)}',
+                'Tahsil: ${formatTry(latest.collected)}',
+                'Açık: ${formatTry(latest.outstanding)}',
+                'Düzeltme: ${formatTry(latest.corrections)}',
+              ]),
+              _figures('Kapanıştan sonra (güncel)', [
+                'Tahsil: ${formatTry(live.collectedAfterClose)}',
+                'Gecikme bedeli: ${formatTry(live.lateFeesAfterClose)}',
+                'Düzeltme: ${formatTry(live.correctionsAfterClose)}',
+                'Bugün açık: ${formatTry(live.currentOutstanding)}',
+              ]),
+            ],
+          ),
+          const SizedBox(height: 24),
+          Text('İnceleme', style: Theme.of(context).textTheme.titleLarge),
+          Text(_reviewLabel(widget.period.reviewStatus)),
+          const SizedBox(height: 16),
+          testId(
+            'closed_period_correction_paths',
+            OutlinedButton.icon(
+              onPressed: () => _openCorrectionGuidance(context),
+              icon: const Icon(Icons.build_outlined),
+              label: const Text('Düzeltme yollarını gör'),
+            ),
+          ),
+          const SizedBox(height: 24),
+          Text(
+            'Kapanış geçmişi',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          for (var i = snapshots.length - 1; i >= 0; i--)
+            _history(snapshots[i], i > 0 ? snapshots[i - 1] : null),
+        ],
+      );
+    },
   );
 
   Widget _figures(String heading, List<String> lines) => Column(

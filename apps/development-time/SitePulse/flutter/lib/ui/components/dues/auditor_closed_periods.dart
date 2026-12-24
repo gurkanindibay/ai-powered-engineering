@@ -10,6 +10,7 @@ import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.
 import '../../../repository_registry.dart';
 import '../../../testing/test_id.dart';
 import '../../design_system/sp_feedback.dart';
+import '../../navigation/sub_view.dart';
 import '../app_fullscreen_page.dart';
 import 'closed_period_page.dart';
 
@@ -41,7 +42,16 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
         comment: comment,
       );
       if (!mounted) return;
-      setState(() => _periods = _load());
+      // A block body: setState rejects a callback that returns the future.
+      setState(() {
+        _periods = _load();
+      });
+      if (status == PeriodReviewStatus.reviewed.code) {
+        SpToast.success(
+          context,
+          AppStrings.auditorReviewMarked(period.periodName),
+        );
+      }
     } catch (_) {
       if (!mounted) return;
       SpToast.error(context, AppStrings.auditorReviewSaveFailed);
@@ -110,21 +120,25 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
                 );
                 return Wrap(
                   children: [
-                    testId(
-                      'auditor_period_${period.id}',
-                      TextButton(
-                        key: Key('auditor_period_${period.id}'),
-                        onPressed: () => AppFullscreenPage.push<void>(
-                          context: context,
-                          builder: (_) => ClosedPeriodPage(
-                            period: period,
-                            canRequestCorrections: false,
-                            repository:
-                                widget.packs ??
-                                RepositoryRegistry.paymentsPhase3(),
-                          ),
+                    SubViewPage(
+                      path: 'periods/${period.id}',
+                      open: () => AppFullscreenPage.push<void>(
+                        context: context,
+                        builder: (_) => ClosedPeriodPage(
+                          period: period,
+                          canRequestCorrections: false,
+                          repository:
+                              widget.packs ??
+                              RepositoryRegistry.paymentsPhase3(),
                         ),
-                        child: Text(period.periodName),
+                      ),
+                      builder: (_, trigger) => testId(
+                        'auditor_period_${period.id}',
+                        TextButton(
+                          key: Key('auditor_period_${period.id}'),
+                          onPressed: trigger,
+                          child: Text(period.periodName),
+                        ),
                       ),
                     ),
                     if (reviewStatus == PeriodReviewStatus.awaitingReview ||
@@ -145,15 +159,19 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
                         ),
                       ),
                     if (reviewStatus != PeriodReviewStatus.findingRaised)
-                      testId(
-                        'auditor_finding_${period.id}',
-                        TextButton(
-                          key: Key('auditor_finding_${period.id}'),
-                          onPressed: _submitting.contains(period.id)
-                              ? null
-                              : () => _finding(period),
-                          child: const Text(
-                            AppStrings.auditorReviewRaiseFinding,
+                      SubViewPage(
+                        path: 'finding/${period.id}',
+                        open: () => _finding(period),
+                        builder: (_, trigger) => testId(
+                          'auditor_finding_${period.id}',
+                          TextButton(
+                            key: Key('auditor_finding_${period.id}'),
+                            onPressed: _submitting.contains(period.id)
+                                ? null
+                                : trigger,
+                            child: const Text(
+                              AppStrings.auditorReviewRaiseFinding,
+                            ),
                           ),
                         ),
                       ),

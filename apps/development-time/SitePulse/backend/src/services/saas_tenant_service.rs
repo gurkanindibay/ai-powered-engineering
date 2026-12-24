@@ -22,6 +22,14 @@ pub enum SaasTenantError {
     Unavailable(String),
 }
 
+/// The manager phone is optional, but a supplied one must be a Turkish mobile number.
+fn check_manager_phone(phone: &str) -> Result<(), SaasTenantError> {
+    if phone.trim().is_empty() {
+        return Ok(());
+    }
+    crate::domain::validate_tr_phone(phone).map_err(SaasTenantError::Invalid)
+}
+
 pub struct SaasTenantService {
     state: AppState,
 }
@@ -50,6 +58,8 @@ impl SaasTenantService {
                 "Site manager full name cannot be empty".to_string(),
             ));
         }
+
+        check_manager_phone(&request.site_admin_phone)?;
 
         let email_norm =
             crate::domain::email::NormalizedEmail::normalize(&request.site_admin_email);
@@ -306,13 +316,13 @@ impl SaasTenantService {
                     monthly_dues_volume,
                     primary_manager_name: primary_manager
                         .map(|m| m.full_name.clone())
-                        .unwrap_or_else(|| "Unassigned".to_string()),
+                        .unwrap_or_default(),
                     primary_manager_email: primary_manager
                         .map(|m| m.email.clone())
-                        .unwrap_or_else(|| "-".to_string()),
+                        .unwrap_or_default(),
                     primary_manager_phone: primary_manager
                         .map(|m| m.phone.clone())
-                        .unwrap_or_else(|| "-".to_string()),
+                        .unwrap_or_default(),
                     blocks,
                 }
             })
@@ -450,6 +460,9 @@ impl SaasTenantService {
                 Some(if clean.is_empty() { None } else { Some(clean) })
             }
         };
+        if let Some(ref phone) = req.site_admin_phone {
+            check_manager_phone(phone)?;
+        }
         let mut inner = self.state.inner.write().await;
         let site_idx = inner
             .sites
@@ -663,15 +676,9 @@ impl SaasTenantService {
                 && is_login_account(u)
         });
 
-        let primary_name = admin_info
-            .map(|u| u.full_name.clone())
-            .unwrap_or_else(|| "Unassigned".to_string());
-        let primary_email = admin_info
-            .map(|u| u.email.clone())
-            .unwrap_or_else(|| "-".to_string());
-        let primary_phone = admin_info
-            .map(|u| u.phone.clone())
-            .unwrap_or_else(|| "-".to_string());
+        let primary_name = admin_info.map(|u| u.full_name.clone()).unwrap_or_default();
+        let primary_email = admin_info.map(|u| u.email.clone()).unwrap_or_default();
+        let primary_phone = admin_info.map(|u| u.phone.clone()).unwrap_or_default();
 
         let total_units = inner
             .units

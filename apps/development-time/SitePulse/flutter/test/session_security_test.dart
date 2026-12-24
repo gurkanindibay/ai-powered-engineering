@@ -16,6 +16,7 @@ import 'package:sitepulse_domain/domain/models/audit_export_file.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
 import 'package:sitepulse/api_client.dart';
+import 'package:sitepulse/ui/auth/login_screen.dart';
 import 'package:sitepulse/ui/components/security_center_page.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 
@@ -273,6 +274,26 @@ void main() {
     expect(controller.authMessage, 'Girilen bilgiler geçersiz veya eksik.');
     expect(controller.authMessage, isNot(contains('{')));
     controller.dispose();
+  });
+
+  testWidgets('a failed sign-in is reported once, by the inline banner', (tester) async {
+    final controller = DashboardController(startAuthenticated: false);
+    addTearDown(controller.dispose);
+    ApiClient.transport = MockClient(
+      (_) async => http.Response(
+        jsonEncode({'error': {'code': 'UNAUTHENTICATED', 'message': 'Invalid credentials'}}),
+        401,
+      ),
+    );
+    await tester.pumpWidget(MaterialApp(home: LoginScreen(controller: controller)));
+    await tester.enterText(find.byType(TextFormField).at(0), 'a@example.com');
+    await tester.enterText(find.byType(TextFormField).at(1), 'wrong-pass');
+    final submit = find.widgetWithText(ElevatedButton, 'Giriş Yap');
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('login_error_banner')), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
   });
 
   testWidgets('residents see no tenant audit access', (tester) async {

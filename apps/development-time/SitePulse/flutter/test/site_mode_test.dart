@@ -58,21 +58,24 @@ class _Repository extends Fake implements PaymentsPhase3Repository {
 }
 
 class _Years extends Fake implements FiscalYearRepository {
+  int reads = 0;
+
   @override
   Future<List<FiscalYearOverview>> fiscalYearTimeline() async => [
-    FiscalYearOverview(
-      year: 2026,
-      state: 'OPEN',
-      closedMonthCount: 9,
-      months: [
-        for (var month = 1; month <= 12; month++)
-          FiscalYearMonth(
-            periodKey: '2026-${month.toString().padLeft(2, '0')}',
-            periodId: 'm$month',
-            status: month <= 9 ? 'CLOSED' : 'ACTIVE',
-          ),
-      ],
-    ),
+    if (++reads > 0)
+      FiscalYearOverview(
+        year: 2026,
+        state: 'OPEN',
+        closedMonthCount: 9,
+        months: [
+          for (var month = 1; month <= 12; month++)
+            FiscalYearMonth(
+              periodKey: '2026-${month.toString().padLeft(2, '0')}',
+              periodId: 'm$month',
+              status: month <= 9 ? 'CLOSED' : 'ACTIVE',
+            ),
+        ],
+      ),
   ];
 }
 
@@ -165,6 +168,38 @@ void main() {
     expect(repository.evaluations, 0);
   });
 
+  testWidgets('a standard-mode strip follows months closed on the screen', (
+    tester,
+  ) async {
+    final repository = _Repository(simple: false);
+    final years = _Years();
+    var managed = 0;
+    Widget card(String status) => SimpleModeYearCard(
+      repository: repository,
+      fiscalYears: years,
+      onManagePeriods: () => managed++,
+      periods: [
+        DuesPeriodItem(
+          id: 'p1',
+          siteId: 's1',
+          periodName: 'Ekim 2026',
+          dueDate: DateTime(2026, 10, 28),
+          status: status,
+        ),
+      ],
+    );
+    await _pump(tester, card('ACTIVE'));
+    expect(find.byKey(const Key('cockpit_year_strip')), findsOneWidget);
+    expect(years.reads, 1);
+
+    await _pump(tester, card('CLOSED'));
+    expect(find.byKey(const Key('cockpit_year_strip')), findsOneWidget);
+    expect(years.reads, 2);
+
+    await tester.tap(find.byKey(const Key('cockpit_manage_periods')));
+    expect(managed, 1);
+  });
+
   // covers: SC-07-23-15
   testWidgets('PM-1 switching the mode changes what the dashboard shows', (
     tester,
@@ -190,5 +225,6 @@ void main() {
     expect(changes, 1);
     expect(repository.simple, isFalse);
     expect(find.byKey(const Key('cockpit_year_card')), findsNothing);
+    expect(find.byKey(const Key('cockpit_year_strip')), findsOneWidget);
   });
 }

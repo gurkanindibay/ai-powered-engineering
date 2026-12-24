@@ -36,7 +36,7 @@ class AuditEventTile extends StatelessWidget {
           spacing: AppSpacing.sm,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Text(auditActionLabel(event.action)),
+            Text(auditEventActionLabel(event)),
             if (event.supportGrantId != null)
               testId(
                 '${id}_support_grant',

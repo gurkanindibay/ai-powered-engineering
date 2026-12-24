@@ -294,7 +294,7 @@ class PaymentsPhase3RemoteDatasource {
 
   Future<List<int>> closingPackPdf(String periodId, int? version) => _bytes(
     '/api/v1/dues/periods/$periodId/closing-pack',
-    {'version': '$version'},
+    version == null ? null : {'version': version.toString()},
   );
 
   Future<Map<String, dynamic>> requestBillingPeriodReopen(

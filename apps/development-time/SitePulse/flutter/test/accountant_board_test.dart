@@ -4,15 +4,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/components/accountant/accountant_board_view.dart';
 import 'package:sitepulse/ui/components/accountant/accountant_site_page.dart';
 import 'package:sitepulse/ui/components/dues/dues_close_wizard.dart';
+import 'package:sitepulse/ui/components/dues/month_check_labels.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
+import 'package:sitepulse/ui/design_system/sp_filter_chip.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_screen.dart';
-import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse/ui/components/saas_admin_view.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/accountant_models.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/period_snapshot.dart';
 import 'package:sitepulse_domain/domain/repositories/accountant_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
 import 'test_fixtures.dart';
 
@@ -72,6 +75,45 @@ class _FakeAccountantRepository implements AccountantRepository {
     String status, {
     String? comment,
   }) async {}
+}
+
+class _FakePeriodRepository implements PaymentsPhase3Repository {
+  @override
+  Future<SiteModeStatus> siteMode() async => throw Exception('unused');
+
+  @override
+  Future<CloseEvaluation> billingPeriodCloseChecks(String periodId) async =>
+      CloseEvaluation(
+        periodId: periodId,
+        periodKey: '2026-11',
+        canClose: false,
+        checks: const [
+          CloseCheckResult(
+            checkId: 'C1',
+            severity: 'BLOCKING',
+            status: 'BLOCKED',
+            message: 'C1',
+            reasonRequired: false,
+          ),
+        ],
+      );
+
+  @override
+  Future<List<PeriodSnapshot>> billingPeriodSnapshots(String periodId) async =>
+      [
+        PeriodSnapshot.fromJson({
+          'snapshot_version': 1,
+          'closed_by': 'accountant',
+          'closed_at': '2026-11-02T10:00:00Z',
+        }),
+      ];
+
+  @override
+  Future<DuesPeriodCollection> billingPeriodCollection(String periodId) async =>
+      DuesPeriodCollection.fromJson({'period_id': periodId});
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void main() {
@@ -144,8 +186,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     final labels = tester
-        .widgetList<SpStatusBadge>(find.byType(SpStatusBadge))
-        .map((badge) => badge.label.split(' · ').first)
+        .widgetList<SpFilterChip>(find.byType(SpFilterChip))
+        .map((chip) => chip.label.split(' · ').first)
         .toList();
     expect(labels, [
       'Ocak 2027',
@@ -154,6 +196,47 @@ void main() {
       'Ekim 2026',
       'Eylül 2026',
     ]);
+  });
+
+  testWidgets('shows the selected month below the pills', (tester) async {
+    final repository = _FakeAccountantRepository()
+      ..sitePeriods = [
+        DuesPeriodItem(
+          id: 'nov',
+          siteId: '1',
+          periodName: 'Kasım 2026',
+          dueDate: DateTime(2026, 11, 28),
+          status: 'ACTIVE',
+        ),
+        DuesPeriodItem(
+          id: 'oct',
+          siteId: '1',
+          periodName: 'Ekim 2026',
+          dueDate: DateTime(2026, 10, 28),
+          status: 'CLOSED',
+          reviewStatus: 'FINDING_RAISED',
+        ),
+      ];
+    final site = (await repository.board()).first;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AccountantSitePage(
+          site: site,
+          repository: repository,
+          periodRepository: _FakePeriodRepository(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(monthCheckWording('C1').$2), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('accountant_period_oct')));
+    await tester.pumpAndSettle();
+    expect(find.text('Kapanış kaydı · v1'), findsOneWidget);
+    expect(find.text('Bulgu bildirildi'), findsOneWidget);
+    expect(find.text('Kapanış paketi v1 (PDF)'), findsOneWidget);
+    expect(find.text(monthCheckWording('C1').$2), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   test('the server role ACCOUNTANT signs in as an accountant', () {

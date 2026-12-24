@@ -216,6 +216,21 @@ async fn residents_cannot_reach_admin_or_other_units() {
 }
 
 #[tokio::test]
+async fn unconfigured_bank_account_reads_as_null_not_404() {
+    let state = AppState::new_with_test_fixtures();
+    let manager = support::token(&state, "usr-test", Role::SiteManager, "site-2", None).await;
+    let (status, body) = call(
+        build_router(state),
+        "GET",
+        "/api/v1/site-admin/bank-account/site-2",
+        Some(&manager),
+        None,
+    )
+    .await;
+    assert_eq!((status, body.as_str()), (StatusCode::OK, "null"));
+}
+
+#[tokio::test]
 async fn site_managers_are_confined_to_their_site() {
     let state = AppState::new_with_test_fixtures();
     let other_manager = support::token(&state, "usr-test", Role::SiteManager, "site-2", None).await;

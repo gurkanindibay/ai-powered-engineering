@@ -36,6 +36,53 @@ void main() {
       expect(auditActionLabel('units.DELETE'), 'Birim silindi');
     });
 
+    test('maps dues period review events and resource names', () {
+      expect(
+        auditActionLabel('DUES_PERIOD_REVIEWED'),
+        'Aidat dönemi incelendi',
+      );
+      expect(
+        auditActionLabel('DUES_PERIOD_REVIEW_VOTED'),
+        'Aidat dönemi incelemesine oy verildi',
+      );
+      expect(
+        auditResourceLabel(
+          _event({'resource_type': 'dues_period', 'resource_id': '38'}),
+        ),
+        'Aidat dönemi #38',
+      );
+    });
+
+    test('maps role, status and review status codes to Turkish', () {
+      expect(auditEnumLabel('AUDITOR'), 'Denetçi');
+      expect(auditEnumLabel('ACTIVE'), 'Aktif');
+      expect(auditEnumLabel('DELETED'), 'Silindi');
+      expect(auditEnumLabel('FINDING_RAISED'), 'Bulgu kaydedildi');
+      expect(auditEnumLabel('SOMETHING_NEW'), 'SOMETHING_NEW');
+      expect(auditFieldLabel('review_status'), 'İnceleme durumu');
+      expect(auditValueText('DELETED'), 'Silindi');
+    });
+
+    test('site status change to DELETED reads as a deletion', () {
+      final deleted = _event({
+        'action': 'sites.UPDATE',
+        'resource_type': 'sites',
+        'resource_id': '14',
+        'changes': {
+          'status': {'before': 'ACTIVE', 'after': 'DELETED'},
+        },
+      });
+      expect(auditEventActionLabel(deleted), 'Site silindi');
+      final renamed = _event({
+        'action': 'sites.UPDATE',
+        'resource_type': 'sites',
+        'changes': {
+          'name': {'before': 'A', 'after': 'B'},
+        },
+      });
+      expect(auditEventActionLabel(renamed), 'Site güncellendi');
+    });
+
     test('falls back to readable text for unknown codes', () {
       expect(auditActionLabel('SOMETHING_NEW_HAPPENED'), 'Bilinmeyen işlem');
       expect(auditActionLabel('units.ARCHIVE'), 'Bilinmeyen işlem');

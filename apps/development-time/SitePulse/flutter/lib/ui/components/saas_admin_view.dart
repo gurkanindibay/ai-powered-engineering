@@ -13,6 +13,7 @@ import 'package:decimal/decimal.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
 class SaasAdminView extends StatelessWidget {
@@ -345,22 +346,25 @@ class SaasAdminView extends StatelessWidget {
                             style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
                           ),
                           const SizedBox(height: 2),
-                          Text(
-                            site.adminName,
-                            style: TextStyle(
-                              color: AppColors.textPrimary(context),
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
+                          if (site.adminName.isEmpty)
+                            const SpStatusBadge(label: 'Atanmamış', tone: SpTone.warning)
+                          else
+                            Text(
+                              site.adminName,
+                              style: TextStyle(
+                                color: AppColors.textPrimary(context),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              overflow: TextOverflow.ellipsis,
                             ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
                         ],
                       ),
                     ),
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(
-                        '${site.adminPhone} • ${site.adminEmail}',
+                        [site.adminPhone, site.adminEmail].where((v) => v.isNotEmpty).join(' • '),
                         style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
                         textAlign: TextAlign.end,
                         overflow: TextOverflow.ellipsis,
