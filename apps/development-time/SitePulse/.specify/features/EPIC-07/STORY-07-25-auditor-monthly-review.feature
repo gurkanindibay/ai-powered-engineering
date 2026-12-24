@@ -99,3 +99,9 @@ Feature: Auditor monthly review
     Given a signed-out auditor follows a link to the ledger sub-view
     When the auditor signs in
     Then the ledger sub-view opens and its address is kept
+
+  @SC-07-25-15 @layer:backend @linked @edge @role_auditor
+  Scenario: A finding names the signed-in auditor, never a person with the same number
+    Given a resident of another site has the person number equal to the auditor's account number
+    When the auditor reports a finding on a closed month
+    Then the finding names the auditor

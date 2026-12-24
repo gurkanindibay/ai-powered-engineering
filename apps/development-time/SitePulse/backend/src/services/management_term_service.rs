@@ -289,10 +289,7 @@ pub async fn accountable(
                 .map_or(served.end, |end| end.min(served.end));
             Some(AccountableTerm {
                 user_id: record.user_id.clone(),
-                full_name: inner
-                    .users
-                    .iter()
-                    .find(|u| crate::auth::same_id(&u.id, &record.user_id))
+                full_name: crate::auth::find_account(&inner.users, &record.user_id)
                     .map(|u| u.full_name.clone())
                     .unwrap_or_default(),
                 role: record.role,
@@ -361,10 +358,7 @@ pub async fn describe(state: &AppState, site_id: &str) -> FinanceResult<Manageme
     let names = terms
         .iter()
         .filter_map(|t| {
-            let user = inner
-                .users
-                .iter()
-                .find(|u| crate::auth::same_id(&u.id, &t.user_id))?;
+            let user = crate::auth::find_account(&inner.users, &t.user_id)?;
             Some((t.user_id.clone(), user.full_name.clone()))
         })
         .collect();
@@ -592,11 +586,11 @@ pub(crate) fn prepare_election(
         ));
     }
     for id in managers.iter().chain(auditors) {
-        if !inner
-            .users
-            .iter()
-            .any(|u| crate::auth::same_id(&u.id, id) && belongs(inner, u, site_id))
-        {
+        if !inner.users.iter().any(|u| {
+            !u.id.starts_with("person-")
+                && crate::auth::same_id(&u.id, id)
+                && belongs(inner, u, site_id)
+        }) {
             return Err(FinanceError::NotFound(
                 "The elected person has no account on this site".to_string(),
             ));

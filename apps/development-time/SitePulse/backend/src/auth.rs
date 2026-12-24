@@ -446,6 +446,20 @@ pub fn sign_webhook_body(secret: &str, raw_body: &[u8]) -> String {
 
 pub use crate::domain::same_id;
 
+/// The login account with `id`. The directory also holds every person as `person-<id>`,
+/// numbered by its own sequence, so a number-only match must never reach one.
+pub fn find_account<'a>(
+    users: &'a [crate::models::User],
+    id: &str,
+) -> Option<&'a crate::models::User> {
+    users.iter().find(|u| u.id == id).or_else(|| {
+        let person = |id: &str| id.starts_with("person-");
+        users
+            .iter()
+            .find(|u| person(&u.id) == person(id) && same_id(&u.id, id))
+    })
+}
+
 fn error(status: StatusCode, message: &str) -> Response {
     (
         status,

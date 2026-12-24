@@ -79,12 +79,7 @@ pub async fn assign_accountant_site(
     {
         return Err(SecurityError::NotFound);
     }
-    let Some(user) = inner
-        .users
-        .iter()
-        .find(|u| crate::auth::same_id(&u.id, user_id))
-        .cloned()
-    else {
+    let Some(user) = crate::auth::find_account(&inner.users, user_id).cloned() else {
         return Err(SecurityError::NotFound);
     };
     if user.role != Role::Accountant {
@@ -159,11 +154,7 @@ pub async fn grant_case_contact_access(
         if !has_case && !has_pool {
             return Err(not_found("Collection case was not found"));
         }
-        inner
-            .users
-            .iter()
-            .find(|u| crate::auth::same_id(&u.id, accountant_id))
-            .cloned()
+        crate::auth::find_account(&inner.users, accountant_id).cloned()
     };
 
     if let Some(ref user) = accountant {
@@ -280,11 +271,7 @@ pub async fn has_active_case_contact_grant(
     let repo = AccountantRepository::for_pool(state.db_pool());
     let user = {
         let inner = state.inner.read().await;
-        inner
-            .users
-            .iter()
-            .find(|u| crate::auth::same_id(&u.id, accountant_id))
-            .cloned()
+        crate::auth::find_account(&inner.users, accountant_id).cloned()
     };
     let assigned = if let Some(ref u) = user {
         assigned_sites_for_user(state, u)

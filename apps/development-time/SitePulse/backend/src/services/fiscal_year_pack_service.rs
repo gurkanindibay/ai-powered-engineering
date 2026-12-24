@@ -561,10 +561,7 @@ pub(crate) fn build_manager_figures(
                 full_names: user_ids
                     .iter()
                     .map(|id| {
-                        inner
-                            .users
-                            .iter()
-                            .find(|u| crate::auth::same_id(&u.id, id))
+                        crate::auth::find_account(&inner.users, id)
                             .map(|u| u.full_name.clone())
                             .unwrap_or_default()
                     })

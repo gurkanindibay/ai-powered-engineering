@@ -309,10 +309,7 @@ pub fn actor_display_name(inner: &AppStateInner, actor: &str) -> String {
         .split_whitespace()
         .next()
         .unwrap_or_default();
-    inner
-        .users
-        .iter()
-        .find(|user| crate::auth::same_id(&user.id, id))
+    crate::auth::find_account(&inner.users, id)
         .map(|user| user.full_name.trim())
         .filter(|name| !name.is_empty())
         .map_or_else(|| actor.to_string(), ToString::to_string)
