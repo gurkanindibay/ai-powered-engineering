@@ -990,8 +990,12 @@ pub async fn create_units_in_db(
 
     let existing_block_opt = tx
         .query_opt(
-            "SELECT id, block_name FROM blocks WHERE site_id = $1 AND (LOWER(block_name) = LOWER($2) OR LOWER(block_name) = LOWER($3)) LIMIT 1",
-            &[&site_numeric, &block_name_trimmed, &format!("{} Blok", block_name_trimmed)],
+            super::site_admin_repository::FIND_BLOCK_SQL,
+            &[
+                &site_numeric,
+                &super::site_admin_repository::block_name_key(block_name_trimmed),
+                &block_name_trimmed,
+            ],
         )
         .await?;
 
