@@ -395,6 +395,10 @@ void showDuesDetailDialog(
       (d) => d.delayPenalty > Decimal.zero,
       orElse: () => months.first,
     );
+    final monthsTotal = months.fold<Decimal>(
+      Decimal.zero,
+      (total, d) => total + d.totalAmount,
+    );
     AppFullscreenPage.push<Object?>(
       context: context,
       builder: (ctx) => AppFullscreenPage(
@@ -468,7 +472,7 @@ void showDuesDetailDialog(
               testId(
                 'dues_detail_total',
                 Text(
-                  '${months.length} dönemin toplamı: ${formatTry(dues.totalAmount)}',
+                  '${months.length} dönemin toplamı: ${formatTry(monthsTotal)}',
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 14,
@@ -489,121 +493,112 @@ Widget _duesBreakdownCard(
   required String idSuffix,
 }) {
   return Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppColors.card(context),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.border(context)),
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: AppColors.card(context),
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: AppColors.border(context)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Kat Mülkiyeti Kanunu (KMK) Madde 20 Uyarınca:',
+          style: TextStyle(
+            color: AppColors.textSecondary(context),
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          '• Dönem: ${DuesPeriodLifecycle.monthTitle(dues.period, dues.periodStatus)}',
+          style: TextStyle(color: AppColors.textPrimary(context), fontSize: 13),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          '• Ana Para Aidat: ${formatTry(dues.principalAmount)}',
+          style: TextStyle(
+            color: AppColors.textPrimary(context),
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          '• Son Ödeme Tarihi: ${dues.dueDate.day.toString().padLeft(2, '0')}.${dues.dueDate.month.toString().padLeft(2, '0')}.${dues.dueDate.year}',
+          style: TextStyle(color: AppColors.textPrimary(context), fontSize: 13),
+        ),
+        if (dues.delayPenalty > Decimal.zero) ...[
+          const SizedBox(height: 8),
+          testId(
+            'penalty_days$idSuffix',
+            Text(
+              '• Gecikme Durumu: ${dues.daysOverdue} Gün Gecikme',
+              style: TextStyle(
+                color: AppColors.dangerText(context),
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Kat Mülkiyeti Kanunu (KMK) Madde 20 Uyarınca:',
-                    style: TextStyle(
-                      color: AppColors.textSecondary(context),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    '• Dönem: ${DuesPeriodLifecycle.monthTitle(dues.period, dues.periodStatus)}',
-                    style: TextStyle(
-                      color: AppColors.textPrimary(context),
-                      fontSize: 13,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    '• Ana Para Aidat: ${formatTry(dues.principalAmount)}',
-                    style: TextStyle(
-                      color: AppColors.textPrimary(context),
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    '• Son Ödeme Tarihi: ${dues.dueDate.day.toString().padLeft(2, '0')}.${dues.dueDate.month.toString().padLeft(2, '0')}.${dues.dueDate.year}',
-                    style: TextStyle(
-                      color: AppColors.textPrimary(context),
-                      fontSize: 13,
-                    ),
-                  ),
-                  if (dues.delayPenalty > Decimal.zero) ...[
-                    const SizedBox(height: 8),
-                    testId(
-                      'penalty_days$idSuffix',
-                      Text(
-                        '• Gecikme Durumu: ${dues.daysOverdue} Gün Gecikme',
-                        style: TextStyle(
-                          color: AppColors.dangerText(context),
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '• Aylık Yasal Gecikme Oranı: %5 (KMK Madde 20/c)',
-                      style: TextStyle(
-                        color: AppColors.textPrimary(context),
-                        fontSize: 13,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: AppColors.accentRed.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: AppColors.accentRed.withValues(alpha: 0.2),
-                        ),
-                      ),
-                      child: testId(
-                        'penalty_formula$idSuffix',
-                        Text(
-                          '• Gecikme Tazminatı: (${formatTry(dues.principalAmount)} × %5 / 30) * ${dues.daysOverdue} = ${formatTry(dues.delayPenalty)}',
-                          style: TextStyle(
-                            color: AppColors.dangerText(context),
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12.5,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 14),
-                  Divider(color: AppColors.border(context)),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Flexible(
-                        child: const Text(
-                          'Ödenecek Toplam Tutar:',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ),
-                      Flexible(
-                        child: Text(
-                          formatTry(dues.totalAmount),
-                          style: TextStyle(
-                            color: AppColors.dangerText(context),
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '• Aylık Yasal Gecikme Oranı: %5 (KMK Madde 20/c)',
+            style: TextStyle(
+              color: AppColors.textPrimary(context),
+              fontSize: 13,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.accentRed.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: AppColors.accentRed.withValues(alpha: 0.2),
               ),
-            );
+            ),
+            child: testId(
+              'penalty_formula$idSuffix',
+              Text(
+                '• Gecikme Tazminatı: (${formatTry(dues.principalAmount)} × %5 / 30) * ${dues.daysOverdue} = ${formatTry(dues.delayPenalty)}',
+                style: TextStyle(
+                  color: AppColors.dangerText(context),
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12.5,
+                ),
+              ),
+            ),
+          ),
+        ],
+        const SizedBox(height: 14),
+        Divider(color: AppColors.border(context)),
+        const SizedBox(height: 8),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Flexible(
+              child: const Text(
+                'Ödenecek Toplam Tutar:',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+              ),
+            ),
+            Flexible(
+              child: Text(
+                formatTry(dues.totalAmount),
+                style: TextStyle(
+                  color: AppColors.dangerText(context),
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
 }
