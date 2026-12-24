@@ -181,6 +181,8 @@ class AppStrings {
       'Ortak yönetim süresi seçilmediği için bu işlem mevcut yönetici yetkinizi hemen sonlandıracak ve oturumunuz yenilenecektir. Devam etmek istiyor musunuz?';
   static const selfRevocationConfirm = 'Devri onayla';
   static const refreshSession = 'Oturumu yenile';
+  static const correctionGuidanceReadOnly =
+      'Düzeltme yollarını inceleyebilirsiniz. Bu ekrandan düzeltme talebi gönderemezsiniz.';
   static const auditorClosedPeriods = 'Kapalı dönemler';
   static const auditorClosedPeriodsEmpty = 'Kapalı dönem bulunamadı.';
   static const auditorClosedPeriodsError = 'Kapalı dönemler yüklenemedi.';
