@@ -44,3 +44,9 @@ Feature: Material 3 resident dashboard screens
     When the resident opens the home screen
     Then the card shows the sum of the two overdue months with a pay button
     And a tenant sees no owner responsibility badge
+
+  @SC-01-04-08 @layer:flutter @linked @core @role_resident
+  Scenario: An unpaid charge is never shown as settled
+    Given a tenant charge that is open and has no delay fee yet
+    When the tenant opens the home screen
+    Then the card says the payment is awaited or overdue, without the owner responsibility tag
