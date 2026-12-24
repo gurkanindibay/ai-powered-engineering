@@ -102,3 +102,16 @@ Feature: Site mode
     Then the dashboard no longer shows the year card
     And the fiscal year status strip with a link to period management stays
     And the switch is in the audit log
+
+  @SC-07-23-17 @layer:backend @linked @edge @role_manager
+  Scenario: The site reports an overdue automatic closure waiting for the reminder
+    Given an enabled automatic close is due and the previous month is still open
+    When fewer than three days have elapsed since the closing reminder was sent
+    Then the site reports that the reminder wait is still preventing automatic closure
+
+  @SC-07-23-18 @layer:flutter @linked @core @role_manager
+  Scenario: The period page explains why a scheduled automatic closure did not happen
+    Given an enabled automatic close is waiting for the required reminder
+    When the manager opens the period page
+    Then the page explains the reminder wait
+    And the manager can open the closing checklist from the notice

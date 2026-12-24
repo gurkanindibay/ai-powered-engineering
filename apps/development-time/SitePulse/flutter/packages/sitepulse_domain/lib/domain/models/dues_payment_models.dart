@@ -388,12 +388,28 @@ class BillingPeriodClosePolicy {
   );
 }
 
+enum AutoCloseAttention {
+  reminderPending,
+  reopenedPeriod,
+  earlierPeriodStillOpen,
+  reviewChecks;
+
+  static AutoCloseAttention? fromCode(Object? code) => switch (code) {
+    'REMINDER_PENDING' => reminderPending,
+    'REOPENED_PERIOD' => reopenedPeriod,
+    'EARLIER_PERIOD_STILL_OPEN' => earlierPeriodStillOpen,
+    'REVIEW_CHECKS' => reviewChecks,
+    _ => null,
+  };
+}
+
 /// Simple or standard site mode (SM-1) and what it means for this viewer.
 class SiteModeStatus {
   const SiteModeStatus({
     required this.isSimple,
     this.hasAccountant = false,
     this.autoCloseEnabled = false,
+    this.autoCloseAttention,
     this.periodTaskDue = true,
     this.canSwitch = false,
   });
@@ -401,6 +417,7 @@ class SiteModeStatus {
   final bool isSimple;
   final bool hasAccountant;
   final bool autoCloseEnabled;
+  final AutoCloseAttention? autoCloseAttention;
 
   /// False only while a simple-mode site waits for its automatic close (FB-1).
   final bool periodTaskDue;
@@ -410,6 +427,9 @@ class SiteModeStatus {
     isSimple: json['mode'] == 'SIMPLE',
     hasAccountant: json['has_accountant'] == true,
     autoCloseEnabled: json['auto_close_enabled'] == true,
+    autoCloseAttention: AutoCloseAttention.fromCode(
+      json['auto_close_attention'],
+    ),
     periodTaskDue: json['period_task_due'] != false,
     canSwitch: json['can_switch'] == true,
   );
@@ -525,6 +545,7 @@ class PaymentReceiptDto {
   });
 
   DebtorType get payerType => DebtorType.fromCode(payerRole);
+
   /// The role of the debtor named in [onBehalfOfName].
   DebtorType? get onBehalfOfType {
     if (onBehalfOfRole != null) return DebtorType.fromCode(onBehalfOfRole);

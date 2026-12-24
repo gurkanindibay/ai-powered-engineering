@@ -44,8 +44,20 @@ pub struct SiteModeResponse {
     pub auto_close_enabled: bool,
     /// False only while a simple-mode site waits for its automatic close.
     pub period_task_due: bool,
+    /// Why an enabled automatic close still needs attention, if overdue.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_close_attention: Option<AutoCloseAttention>,
     /// The caller may switch the mode (PM-1).
     pub can_switch: bool,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum AutoCloseAttention {
+    ReminderPending,
+    ReopenedPeriod,
+    EarlierPeriodStillOpen,
+    ReviewChecks,
 }
 
 #[derive(Debug, Clone, Deserialize)]
