@@ -394,9 +394,10 @@ extension DashboardControllerReconciliation on DashboardController {
 
               _collectionSummary = _collectionSummary.copyWith(
                 paidUnitsCount: _collectionSummary.paidUnitsCount + 1,
-                overdueUnitsCount: _collectionSummary.overdueUnitsCount > 0
-                    ? _collectionSummary.overdueUnitsCount - 1
-                    : 0,
+                overdueUnitsCount:
+                    summarizeFlats(_flatsList).overdueUnitsCount,
+                unpaidUnitsCount:
+                    summarizeFlats(_flatsList).unpaidUnitsCount,
                 totalCollected: _collectionSummary.totalCollected + cleared,
                 totalAdvanceBalance:
                     _collectionSummary.totalAdvanceBalance + surplus,
@@ -595,9 +596,10 @@ extension DashboardControllerReconciliation on DashboardController {
           _flatsList[flatIndex] = updated;
           _collectionSummary = _collectionSummary.copyWith(
             paidUnitsCount: _collectionSummary.paidUnitsCount + 1,
-            overdueUnitsCount: _collectionSummary.overdueUnitsCount > 0
-                ? _collectionSummary.overdueUnitsCount - 1
-                : 0,
+            overdueUnitsCount:
+                summarizeFlats(_flatsList).overdueUnitsCount,
+            unpaidUnitsCount:
+                summarizeFlats(_flatsList).unpaidUnitsCount,
             totalCollected: _collectionSummary.totalCollected + clearedDebt,
             totalAdvanceBalance:
                 _collectionSummary.totalAdvanceBalance + advanceCredit,

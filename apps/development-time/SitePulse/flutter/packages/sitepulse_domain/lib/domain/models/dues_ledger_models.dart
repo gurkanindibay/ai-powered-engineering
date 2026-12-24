@@ -221,7 +221,12 @@ class ComplexCollectionSummary {
   final Decimal totalAdvanceBalance;
   final Decimal olderDebtTotal;
   final int paidUnitsCount;
+
+  /// Units past due, including debt carried from earlier periods.
   final int overdueUnitsCount;
+
+  /// Units still owing the selected period, whether or not it is due yet.
+  final int unpaidUnitsCount;
   final int totalDebtUnitsCount;
   final int totalUnitsCount;
 
@@ -233,6 +238,7 @@ class ComplexCollectionSummary {
     Decimal? olderDebtTotal,
     this.paidUnitsCount = 0,
     this.overdueUnitsCount = 0,
+    this.unpaidUnitsCount = 0,
     this.totalDebtUnitsCount = 0,
     this.totalUnitsCount = 0,
   }) : totalExpected = totalExpected ?? Decimal.zero,
@@ -273,6 +279,7 @@ class ComplexCollectionSummary {
     Decimal? olderDebtTotal,
     int? paidUnitsCount,
     int? overdueUnitsCount,
+    int? unpaidUnitsCount,
     int? totalDebtUnitsCount,
     int? totalUnitsCount,
   }) {
@@ -285,6 +292,7 @@ class ComplexCollectionSummary {
       olderDebtTotal: olderDebtTotal ?? this.olderDebtTotal,
       paidUnitsCount: paidUnitsCount ?? this.paidUnitsCount,
       overdueUnitsCount: overdueUnitsCount ?? this.overdueUnitsCount,
+      unpaidUnitsCount: unpaidUnitsCount ?? this.unpaidUnitsCount,
       totalDebtUnitsCount: totalDebtUnitsCount ?? this.totalDebtUnitsCount,
       totalUnitsCount: totalUnitsCount ?? this.totalUnitsCount,
     );
