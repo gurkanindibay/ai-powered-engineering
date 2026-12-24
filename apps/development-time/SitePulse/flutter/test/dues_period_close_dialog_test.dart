@@ -30,12 +30,17 @@ class _CloseRepository implements PaymentsPhase3Repository {
 
   final CloseEvaluation? evaluation;
   final Map<String, CloseEvaluation?>? evaluations;
+  SiteModeStatus? mode;
   final List<String> closed = [];
   List<AcceptedCloseWarning> receivedWarnings = const [];
   String? receivedChangeNote;
   Object? closeThroughError;
   Object? closeError;
   final List<(String, int?)> downloadedPacks = [];
+
+  @override
+  Future<SiteModeStatus> siteMode() async =>
+      mode ?? const SiteModeStatus(isSimple: false);
 
   @override
   Future<List<int>> closingPackPdf(String periodId, int? version) async {
@@ -45,8 +50,8 @@ class _CloseRepository implements PaymentsPhase3Repository {
 
   @override
   Future<BillingPeriodClosePolicy> billingPeriodClosePolicy() async =>
-      const BillingPeriodClosePolicy(
-        autoCloseEnabled: false,
+      BillingPeriodClosePolicy(
+        autoCloseEnabled: mode?.autoCloseEnabled ?? false,
         autoCloseDay: 10,
         maxOpenPeriods: 2,
       );
@@ -154,6 +159,45 @@ bool _enabled(WidgetTester tester, String key) =>
     tester.widget<FilledButton>(find.byKey(Key(key))).onPressed != null;
 
 void main() {
+  // covers: SC-07-23-18
+  testWidgets('the period page explains and opens a blocked automatic close', (
+    tester,
+  ) async {
+    final controller = _controller();
+    final repository = _CloseRepository(null)
+      ..mode = const SiteModeStatus(
+        isSimple: true,
+        canSwitch: true,
+        autoCloseEnabled: true,
+        autoCloseAttention: AutoCloseAttention.reminderPending,
+      );
+    await tester.binding.setSurfaceSize(const Size(1200, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DuesPeriodMatrix(
+            controller: controller,
+            repository: repository,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Otomatik kapanış tamamlanmadı'), findsOneWidget);
+    expect(
+      find.textContaining('hatırlatması gönderildikten sonra 3 gün'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Bu sınır otomatik kapanış ayarını değiştirmez'),
+      findsOneWidget,
+    );
+
+    await _tapKey(tester, 'billing_period_auto_close_review');
+    expect(find.byKey(const Key('period_close_next_p1')), findsOneWidget);
+  });
   test('close through distinguishes conflicts from other failures', () async {
     final repository = _CloseRepository(null);
     final controller = BillingPeriodCloseController(repository: repository);

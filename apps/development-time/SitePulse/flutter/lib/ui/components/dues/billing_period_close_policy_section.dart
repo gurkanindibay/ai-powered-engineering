@@ -31,8 +31,9 @@ class BillingPeriodClosePolicySection extends StatelessWidget {
             title: const Text('Önceki ayı otomatik kapat'),
             subtitle: Text(
               policy.autoCloseEnabled
-                  ? 'Her ayın ${policy.autoCloseDay}. gününde önceki ay '
-                        'kapanır. Yöneticilere 3 gün önce hatırlatma gider.'
+                  ? 'Ayın ${policy.autoCloseDay}. gününden itibaren, '
+                        'hatırlatma gönderildikten 3 gün sonra ve kontroller '
+                        'izin verirse önceki ay otomatik kapanır.'
                   : 'Kapalı: dönemleri siz kapatırsınız.',
             ),
             value: policy.autoCloseEnabled,
@@ -100,8 +101,11 @@ class BillingPeriodClosePolicySection extends StatelessWidget {
                           title: AppStrings.auditorReviewIntervalTitle,
                           options: const [1, 3, 6, 12],
                           labelOf: (value) => switch (value) {
-                            1 => AppStrings.auditorReviewIntervalMonthlyRecommended,
-                            3 => AppStrings.auditorReviewIntervalQuarterlyDefault,
+                            1 =>
+                              AppStrings
+                                  .auditorReviewIntervalMonthlyRecommended,
+                            3 =>
+                              AppStrings.auditorReviewIntervalQuarterlyDefault,
                             6 => AppStrings.auditorReviewIntervalSemiAnnual,
                             12 => AppStrings.auditorReviewIntervalAnnual,
                             _ => '$value ayda bir',
@@ -126,8 +130,8 @@ class BillingPeriodClosePolicySection extends StatelessWidget {
           ],
         ),
         Text(
-          'Uyarı sınırından fazla dönem açık kalırsa yöneticilere bildirim '
-          'gönderilir; dönemler kendiliğinden kapanmaz.',
+          'Açık dönem sayısı bu sınırı aşarsa yöneticilere bildirim gider. '
+          'Bu sınır otomatik kapanış ayarını değiştirmez.',
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ],

@@ -6,6 +6,7 @@ pub mod advance_exit_settlement_service;
 pub mod advance_offset_service;
 pub mod auth_service;
 pub mod auth_store;
+pub(crate) mod automatic_close_policy;
 pub mod bank_statement_parser;
 pub mod billing_period_review_service;
 pub mod billing_period_service;
