@@ -192,3 +192,14 @@ async fn when_a_manual_payment_is_previewed_then_it_shows_every_open_month_and_w
     let paid: Decimal = preview.items.iter().map(|i| i.applied_principal).sum();
     assert_eq!(receipt.allocated_principal, paid);
 }
+
+#[tokio::test]
+async fn when_the_payer_name_is_blank_then_the_flat_resident_in_that_role_is_named() {
+    let state = fixture().await;
+    let service = PaymentTrackingService::new(state.clone());
+    let receipt = service
+        .record_and_allocate_payment(request("  "))
+        .await
+        .expect("record");
+    assert_eq!(receipt.payer_name, TENANT);
+}

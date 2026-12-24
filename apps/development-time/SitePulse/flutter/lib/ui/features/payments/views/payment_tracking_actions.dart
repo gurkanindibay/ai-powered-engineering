@@ -67,8 +67,8 @@ class PaymentTrackingActions {
 
     selectDebtor();
 
-    String payerName() =>
-        nameCtrl.text.trim().isEmpty ? 'Daire Sakini' : nameCtrl.text.trim();
+    // Blank is filled by the server with the flat's owner or tenant.
+    String payerName() => nameCtrl.text.trim();
 
     /// The `payment_date` sent to the server; null books on today.
     DateTime? bookedOn() {
@@ -275,6 +275,9 @@ class PaymentTrackingActions {
                           labelText: 'Ödeyen Kişi Adı',
                           floatingLabelBehavior: FloatingLabelBehavior.always,
                           hintText: 'Örn: Kerem Yılmaz',
+                          helperText:
+                              'Boş bırakılırsa dairenin kayıtlı kat maliki veya kiracısı yazılır.',
+                          helperMaxLines: 2,
                           border: OutlineInputBorder(),
                         ),
                       ),

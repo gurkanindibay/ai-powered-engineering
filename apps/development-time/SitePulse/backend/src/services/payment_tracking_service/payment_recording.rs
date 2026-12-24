@@ -160,6 +160,33 @@ impl PaymentTrackingService {
                 eligible_joint_due_ids,
             )
         };
+        let mut req = req;
+        if req.payer_name.trim().is_empty() {
+            // The receipt must identify who paid: name the flat's person in that role.
+            let registered = match payer_role {
+                DebtorType::Owner => owner_name.clone(),
+                DebtorType::Tenant => tenant_name.clone(),
+            };
+            req.payer_name = match registered {
+                Some(name) => name,
+                None => self
+                    .state
+                    .inner
+                    .read()
+                    .await
+                    .unit_occupancies
+                    .get(&unit.id)
+                    .and_then(|occupancies| {
+                        occupancies
+                            .iter()
+                            .find(|item| item.is_active && item.role == payer_role)
+                    })
+                    .map(|item| item.person_name.clone())
+                    .ok_or_else(|| {
+                        PaymentError::Invalid("Ödeyen kişinin adını girin.".to_string())
+                    })?,
+            };
+        }
         let resolved_payer_person_id = if let Some(pid) = req.payer_person_id {
             Some(pid)
         } else {
