@@ -622,14 +622,3 @@ mod unit_inventory_tests {
         );
     }
 }
-
-#[cfg(test)]
-mod note_tests {
-    use super::HEAT_NOTE;
-
-    // covers: SC-11-11-90
-    #[test]
-    fn the_heating_note_carries_no_developer_marker() {
-        assert!(!HEAT_NOTE.contains("(verify)"));
-    }
-}

@@ -566,7 +566,6 @@ mod tests {
     }
 
     #[test]
-    // covers: SC-07-14-90
     fn journal_lines_and_months_read_as_turkish_without_row_ids() {
         let line = journal_line(&entry("42"));
         assert!(line.contains(" · Tahakkuk · ₺0,00"), "{line}");

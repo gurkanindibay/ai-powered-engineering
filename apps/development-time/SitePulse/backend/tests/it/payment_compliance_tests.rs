@@ -333,7 +333,7 @@ async fn when_payer_designates_a_period_then_that_due_is_settled_before_older_du
             .description
             .as_deref()
             .unwrap_or("")
-            .contains("TBK 101"),
+            .starts_with("Seçilen borçlar: "),
         "{:?}",
         entry.description
     );

@@ -658,6 +658,8 @@ pub struct CapitalProjectAuditReport {
     pub unit_shares: Vec<UnitCapitalShareSummary>,
     /// Display name of the user who created the project, when known.
     pub created_by_name: Option<String>,
+    /// The project's creation day in the site's calendar.
+    pub created_on: Option<NaiveDate>,
     pub generated_at: DateTime<Utc>,
 }
 

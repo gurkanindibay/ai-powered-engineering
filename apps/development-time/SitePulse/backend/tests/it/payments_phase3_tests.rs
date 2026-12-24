@@ -2288,7 +2288,9 @@ async fn when_a_plan_is_kept_it_completes_and_waives_the_penalty_and_when_late_i
 
 #[tokio::test]
 // covers: SC-11-11-01
+// covers: SC-11-11-90
 async fn when_a_heating_period_is_approved_then_shares_add_up_and_the_occupant_is_billed() {
+    assert!(!sitepulse_backend::services::heat_share_service::HEAT_NOTE.contains("(verify)"));
     let state = fixture().await;
     let heat = HeatShareService::new(&state);
     let period = heat

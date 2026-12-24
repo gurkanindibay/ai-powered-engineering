@@ -73,15 +73,19 @@ impl CapitalProjectService {
                 Vec::new()
             }
         };
-        let created_by_name = {
+        let (created_by_name, created_on) = {
             let inner = self.state.inner.read().await;
-            project.created_by.as_ref().and_then(|id| {
+            let name = project.created_by.as_ref().and_then(|id| {
                 inner
                     .users
                     .iter()
                     .find(|u| &u.id == id)
                     .map(|u| u.full_name.clone())
-            })
+            });
+            let day = project.created_at.map(|at| {
+                crate::services::finance_common::local_date(&inner, &project.site_id, at)
+            });
+            (name, day)
         };
         crate::models::CapitalProjectAuditReport {
             project,
@@ -89,6 +93,7 @@ impl CapitalProjectService {
             disbursements,
             unit_shares,
             created_by_name,
+            created_on,
             generated_at: crate::e2e_clock::now_utc(),
         }
     }
@@ -110,9 +115,7 @@ impl CapitalProjectService {
             csv_cell(p.description.as_deref().unwrap_or_default()),
             money(p.total_budget),
             money(p.collected_amount),
-            p.created_at
-                .map(|d| day(d.date_naive()))
-                .unwrap_or_default(),
+            report.created_on.map(day).unwrap_or_default(),
             csv_cell(report.created_by_name.as_deref().unwrap_or_default()),
             match p.status {
                 CapitalProjectStatus::Active => "Aktif",

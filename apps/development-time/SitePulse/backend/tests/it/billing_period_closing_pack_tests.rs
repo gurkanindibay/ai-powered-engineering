@@ -64,6 +64,7 @@ fn accept_dispute(reason: &str) -> ClosePeriodRequest {
 }
 
 // covers: SC-07-14-01
+// covers: SC-07-14-90
 #[tokio::test]
 async fn closing_a_month_yields_a_pack_with_the_accepted_warning_reason() {
     let state = disputed_fixture().await;

@@ -567,12 +567,21 @@ pub async fn record_disbursement_in_db(
 
 /// Billed and paid amounts of every unit for one project, matched by the
 /// project link like the project's collected total, so both always agree.
-pub async fn unit_totals_in_db(
-    pool: &Pool,
-    site_id: i64,
-    project_id: i64,
-) -> Result<HashMap<String, (Decimal, Decimal)>, CapitalProjectDbError> {
+/// `None` without PostgreSQL, where dues carry no project link.
+pub async fn linked_unit_totals(
+    pool: Option<&Pool>,
+    site_id: Option<i64>,
+    project_id: Option<i64>,
+) -> Result<Option<HashMap<String, (Decimal, Decimal)>>, CapitalProjectDbError> {
     const OP: &str = "unit totals";
+    let Some(pool) = pool else {
+        return Ok(None);
+    };
+    let (Some(site_id), Some(project_id)) = (site_id, project_id) else {
+        return Err(CapitalProjectDbError::Invalid(
+            "Geçersiz proje kimliği.".to_string(),
+        ));
+    };
     let mut client = pool.get().await.map_err(|e| capital_db_error(OP, &e))?;
     let tx = crate::db::begin_tenant_read(&mut client, site_id)
         .await
@@ -587,17 +596,22 @@ pub async fn unit_totals_in_db(
         )
         .await
         .map_err(|e| capital_db_error(OP, &e))?;
-    Ok(rows
-        .iter()
-        .map(|r| (r.get(0), (r.get(1), r.get(2))))
-        .collect())
+    Ok(Some(
+        rows.iter()
+            .map(|r| (r.get(0), (r.get(1), r.get(2))))
+            .collect(),
+    ))
 }
 
+/// Empty without PostgreSQL.
 pub async fn list_disbursements_in_db(
-    pool: &Pool,
+    pool: Option<&Pool>,
     project_id: &str,
 ) -> Vec<CapitalContractorDisbursement> {
     let mut list = Vec::new();
+    let Some(pool) = pool else {
+        return list;
+    };
     // tenant-guard: platform — project_id already verified by handler scope.
     let (Ok(mut conn), Some(p_id)) = (pool.get().await, crate::db::parse_id_to_i64(project_id))
     else {

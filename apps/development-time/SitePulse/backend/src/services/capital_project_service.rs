@@ -40,6 +40,11 @@ pub struct CapitalProjectService {
 }
 
 impl CapitalProjectService {
+    /// The PostgreSQL pool, when the service runs against a database.
+    fn db(&self) -> Option<&deadpool_postgres::Pool> {
+        self.state.pool.as_ref()
+    }
+
     pub fn new(state: AppState) -> Self {
         Self { state }
     }
@@ -675,11 +680,7 @@ impl CapitalProjectService {
 
     /// Lists disbursements for a specific project.
     pub async fn list_disbursements(&self, project_id: &str) -> Vec<CapitalContractorDisbursement> {
-        let mut list = if let Some(pool) = &self.state.pool {
-            repo::list_disbursements_in_db(pool, project_id).await
-        } else {
-            Vec::new()
-        };
+        let mut list = repo::list_disbursements_in_db(self.db(), project_id).await;
 
         if list.is_empty() {
             let inner = self.state.inner.read().await;
@@ -734,20 +735,11 @@ impl CapitalProjectService {
         let shares = Self::apportion_to_units(&project, project.total_budget, &site_units)?;
         // With PostgreSQL the dues carry the project link. The in-memory store
         // has none and names capital dues "<project title>: Taksit n/m".
-        let linked_totals = match &self.state.pool {
-            Some(pool) => {
-                let site_num = crate::db::require_id("site", &project.site_id)
-                    .map_err(CapitalProjectError::Invalid)?;
-                let p_id = crate::db::require_id("capital project", project_id)
-                    .map_err(CapitalProjectError::Invalid)?;
-                Some(
-                    repo::unit_totals_in_db(pool, site_num, p_id)
-                        .await
-                        .map_err(map_repo_err)?,
-                )
-            }
-            None => None,
-        };
+        let site_num = crate::db::parse_id_to_i64(&project.site_id);
+        let linked_totals =
+            repo::linked_unit_totals(self.db(), site_num, crate::db::parse_id_to_i64(project_id))
+                .await
+                .map_err(map_repo_err)?;
         let period_prefix = format!("{}: ", project.title);
         let mut summaries = Vec::new();
 
