@@ -1,6 +1,11 @@
+import 'dart:convert';
+
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse/ui/components/hero_balance_card.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/dashboard/dialogs/resident_dues_dialogs.dart';
@@ -44,6 +49,46 @@ void main() {
     expect(owed.daysOverdue, 70);
     expect(owed.status, DebtStatus.overdue);
     expect(owed.period, 'Ekim 2026 – Kasım 2026');
+  });
+
+  test('the card total equals the total_debt the server reports', () async {
+    const unit = ApartmentUnit(
+      id: 'unit-2', siteId: 'site-a', siteName: 'Site A', block: 'A',
+      unitNo: 2, floor: 1, landShare: 1, ownerName: 'Owner', tenantName: 'Tenant',
+    );
+    Map<String, dynamic> month(String id, String total, String status) => {
+      'id': id, 'period': id, 'principal_amount': '1600.00',
+      'delay_penalty': '0.00', 'total_amount': total,
+      'due_date': '2026-10-15', 'days_overdue': 0, 'status': status,
+    };
+    // Shaped like the dashboard response: a paid month and a partly paid one.
+    final payload = {
+      'dues': [
+        month('Eylül 2026', '0.00', 'PAID'),
+        month('Ekim 2026', '600.00', 'OVERDUE'),
+        month('Kasım 2026', '1522.50', 'OVERDUE'),
+      ],
+      'total_debt': '2122.50',
+    };
+    final transport = ApiClient.transport;
+    addTearDown(() => ApiClient.transport = transport);
+    ApiClient.transport = MockClient(
+      (request) async => http.Response.bytes(
+        utf8.encode(jsonEncode(payload)),
+        200,
+        request: request,
+      ),
+    );
+    final controller = DashboardController(isTestMode: true)
+      ..setActiveUnitForTesting(unit);
+    addTearDown(controller.dispose);
+
+    await controller.fetchResidentDashboard('unit-2');
+
+    expect(
+      controller.primaryDues.totalAmount,
+      Decimal.parse(payload['total_debt']! as String),
+    );
   });
 
   test('nothing is owed once every month is paid', () {
