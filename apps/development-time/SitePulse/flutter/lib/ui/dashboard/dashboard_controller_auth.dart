@@ -689,7 +689,7 @@ extension DashboardControllerAuth on DashboardController {
     List<String>? blocks,
   }) async {
     _lastSiteRegistrationError = null;
-    final siteBlocks = (blocks != null && blocks.isNotEmpty) ? blocks : ['A Blok', 'B Blok'];
+    final siteBlocks = blocks ?? const <String>[];
     // The placeholder is for the offline test mode only; live responses must carry the password.
     final tempPassword = 'SP-${DateTime.now().millisecondsSinceEpoch.toString().substring(9)}-PASS';
 
@@ -701,7 +701,7 @@ extension DashboardControllerAuth on DashboardController {
           headers: {'Content-Type': 'application/json'},
           body: json.encode({
             'site_name': name,
-            'address': '$address, $city',
+            'address': [address, city].where((part) => part.isNotEmpty).join(', '),
             'site_admin_full_name': adminName,
             'site_admin_email': adminEmail,
             'site_admin_phone': adminPhone,
