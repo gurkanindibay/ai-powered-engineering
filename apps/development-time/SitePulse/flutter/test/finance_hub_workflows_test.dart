@@ -455,6 +455,15 @@ void main() {
     },
   );
 
+  // covers: SC-11-07-90
+  testWidgets('the manager reaches both transfer approval queues', (
+    tester,
+  ) async {
+    await _hub(tester, FinanceSection.requests, (request) async => _json([]));
+    expect(_id('finance_seller_pays_queue'), findsOneWidget);
+    expect(_id('finance_advance_exit_queue'), findsOneWidget);
+  });
+
   testWidgets('a risky unit opens only its ledger entries, newest first', (
     tester,
   ) async {
