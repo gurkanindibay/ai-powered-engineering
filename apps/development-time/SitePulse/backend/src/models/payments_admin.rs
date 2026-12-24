@@ -389,44 +389,6 @@ pub struct RecordManualPaymentRequest {
     pub settles_unmatched_entry_id: Option<String>,
 }
 
-/// Payer's designation of the liabilities a payment settles (TBK 101).
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub struct PaymentDesignation {
-    #[serde(default)]
-    pub due_ids: Vec<String>,
-    #[serde(default)]
-    pub periods: Vec<String>,
-    #[serde(default)]
-    pub expense_type: Option<String>,
-    /// Allocate the entire payment only to the selected open debts.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub exact: bool,
-}
-
-impl PaymentDesignation {
-    pub fn is_empty(&self) -> bool {
-        !self.exact
-            && self.due_ids.is_empty()
-            && self.periods.is_empty()
-            && self.expense_type.is_none()
-    }
-
-    /// Human-readable form recorded on the ledger entry.
-    pub fn describe(&self) -> String {
-        let mut parts = Vec::new();
-        if !self.periods.is_empty() {
-            parts.push(format!("periods={}", self.periods.join(",")));
-        }
-        if !self.due_ids.is_empty() {
-            parts.push(format!("dues={}", self.due_ids.join(",")));
-        }
-        if let Some(e) = &self.expense_type {
-            parts.push(format!("expense={}", e));
-        }
-        parts.join("; ")
-    }
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TransferOwnershipRequest {
     #[serde(default)]
@@ -647,6 +609,12 @@ pub struct CapitalProjectAuditReport {
     pub project: CapitalProject,
     pub installments: Vec<CapitalProjectInstallment>,
     pub disbursements: Vec<CapitalContractorDisbursement>,
+    /// What each owner was billed and paid.
+    pub unit_shares: Vec<UnitCapitalShareSummary>,
+    /// Display name of the user who created the project, when known.
+    pub created_by_name: Option<String>,
+    /// The project's creation day in the site's calendar.
+    pub created_on: Option<NaiveDate>,
     pub generated_at: DateTime<Utc>,
 }
 

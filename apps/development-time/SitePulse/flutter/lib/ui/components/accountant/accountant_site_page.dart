@@ -230,6 +230,7 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
       return ClosedPeriodDetails(
         key: ValueKey(period.id),
         period: period,
+        accountant: true,
         repository:
             widget.periodRepository ?? RepositoryRegistry.paymentsPhase3(),
       );

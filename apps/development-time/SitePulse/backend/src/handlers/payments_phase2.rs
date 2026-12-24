@@ -552,21 +552,27 @@ pub async fn get_payment_receipt_pdf(
     crate::authorization::unit(&state, &claims, &receipt.unit_id)
         .await
         .map_err(|_| (StatusCode::NOT_FOUND, "Receipt not found".to_string()))?;
-    let unit_label = {
+    let (unit_label, cancelled) = {
         let inner = state.inner.read().await;
-        inner
+        let cancelled = inner
+            .payment_receipts
+            .iter()
+            .any(|x| x.reverses_receipt_id == Some(receipt.id));
+        let label = inner
             .units
             .iter()
             .find(|u| crate::auth::same_id(&u.id, &receipt.unit_id))
             .map(|u| inner.unit_label(&u.block_id, u.unit_number))
-            .unwrap_or_else(|| receipt.unit_id.clone())
+            .unwrap_or_else(|| receipt.unit_id.clone());
+        (label, cancelled)
     };
-    let pdf = receipt_document::render_receipt_pdf(&receipt, &unit_label).map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            crate::error::sanitized("Internal error", &e),
-        )
-    })?;
+    let pdf =
+        receipt_document::render_receipt_pdf(&receipt, &unit_label, cancelled).map_err(|e| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                crate::error::sanitized("Internal error", &e),
+            )
+        })?;
     Ok((
         [
             (header::CONTENT_TYPE, "application/pdf".to_string()),
@@ -584,6 +590,24 @@ pub async fn get_payment_receipt_pdf(
 pub struct VerifyReceiptQuery {
     pub no: String,
     pub h: String,
+}
+
+/// The QR target: a readable page for browsers, JSON for API clients.
+pub async fn verify_receipt_public(
+    state: State<AppState>,
+    headers: HeaderMap,
+    query: Query<VerifyReceiptQuery>,
+) -> Response {
+    let wants_page = headers
+        .get(header::ACCEPT)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|accept| accept.contains("text/html"));
+    let Json(check) = verify_receipt(state, query).await;
+    if wants_page {
+        Html(receipt_document::verification_page(&check)).into_response()
+    } else {
+        Json(check).into_response()
+    }
 }
 
 /// Public: confirms a receipt by number and verification code. Discloses no payer data.

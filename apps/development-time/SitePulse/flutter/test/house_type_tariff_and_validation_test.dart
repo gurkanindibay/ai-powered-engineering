@@ -384,7 +384,7 @@ void main() {
       await tester.enterText(blocksField, '1. Blok, 2. Blok, 3. Blok');
       await tester.enterText(find.widgetWithText(TextField, 'Site / Proje Adı *'), 'Çamlıca Konakları');
       await tester.enterText(find.widgetWithText(TextField, 'Yönetici Ad Soyad *'), 'Serkan Çetin');
-      await tester.enterText(find.widgetWithText(TextField, 'Yönetici E-posta'), 'serkan@camlica.com');
+      await tester.enterText(find.widgetWithText(TextField, 'Yönetici E-posta (isteğe bağlı)'), 'serkan@camlica.com');
 
       final submitBtn = find.text('Siteyi Kaydet & Yetkilendir');
       await tester.ensureVisible(submitBtn);

@@ -95,6 +95,26 @@ class _FakePersonRepository implements PersonRepository {
 }
 
 void main() {
+  // covers: SC-12-03-05
+  test('a person who cannot be picked is told why in Turkish', () {
+    for (final code in [
+      'OWNER_CANNOT_BE_TENANT',
+      'ALREADY_OWNER_OF_UNIT',
+      'ALREADY_TENANT_OF_UNIT',
+      'ALREADY_MEMBER_OF_UNIT',
+      'NOT_ON_UNIT',
+      'SOME_FUTURE_CODE',
+    ]) {
+      final message = PersonSearchResult(
+        person: _person(1, 'Ahmet Yılmaz'),
+        roles: const [],
+        unitLabels: const [],
+        eligibilityCode: code,
+      ).eligibilityMessage;
+      expect(message, isNot(contains('_')), reason: code);
+    }
+  });
+
   // covers: SC-12-03-01
   test(
     'PersonRef encodes existing and draft references in the API contract shape',

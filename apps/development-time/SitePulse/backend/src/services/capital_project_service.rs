@@ -40,6 +40,11 @@ pub struct CapitalProjectService {
 }
 
 impl CapitalProjectService {
+    /// The PostgreSQL pool, when the service runs against a database.
+    fn db(&self) -> Option<&deadpool_postgres::Pool> {
+        self.state.pool.as_ref()
+    }
+
     pub fn new(state: AppState) -> Self {
         Self { state }
     }
@@ -675,11 +680,7 @@ impl CapitalProjectService {
 
     /// Lists disbursements for a specific project.
     pub async fn list_disbursements(&self, project_id: &str) -> Vec<CapitalContractorDisbursement> {
-        let mut list = if let Some(pool) = &self.state.pool {
-            repo::list_disbursements_in_db(pool, project_id).await
-        } else {
-            Vec::new()
-        };
+        let mut list = repo::list_disbursements_in_db(self.db(), project_id).await;
 
         if list.is_empty() {
             let inner = self.state.inner.read().await;
@@ -732,27 +733,33 @@ impl CapitalProjectService {
 
         // Same apportionment as accrual, so the summary matches what is charged.
         let shares = Self::apportion_to_units(&project, project.total_budget, &site_units)?;
+        // With PostgreSQL the dues carry the project link. The in-memory store
+        // has none and names capital dues "<project title>: Taksit n/m".
+        let site_num = crate::db::parse_id_to_i64(&project.site_id);
+        let linked_totals =
+            repo::linked_unit_totals(self.db(), site_num, crate::db::parse_id_to_i64(project_id))
+                .await
+                .map_err(map_repo_err)?;
         let period_prefix = format!("{}: ", project.title);
         let mut summaries = Vec::new();
 
         for (unit, total_share) in site_units.iter().zip(shares) {
-            // Find accrued dues for this unit belonging to this project
-            let unit_project_dues: Vec<&DuesLiability> = dues
-                .iter()
-                .filter(|d| {
-                    // Accrual names capital dues "<project title>: Taksit n/m".
-                    d.unit_id == unit.id
-                        && d.expense_type == ExpenseType::CapitalDues
-                        && d.period.starts_with(&period_prefix)
-                })
-                .collect();
-
-            let total_accrued: Decimal = unit_project_dues.iter().map(|d| d.principal_amount).sum();
-            let total_paid: Decimal = unit_project_dues
-                .iter()
-                .filter(|d| d.status == DebtStatus::Paid)
-                .map(|d| d.principal_amount)
-                .sum();
+            let (total_accrued, total_paid) = match &linked_totals {
+                Some(totals) => totals.get(&unit.id).copied().unwrap_or_default(),
+                None => dues
+                    .iter()
+                    .filter(|d| {
+                        d.unit_id == unit.id
+                            && d.expense_type == ExpenseType::CapitalDues
+                            && d.period.starts_with(&period_prefix)
+                    })
+                    .fold((Decimal::ZERO, Decimal::ZERO), |(billed, paid), d| {
+                        (
+                            billed + d.principal_amount,
+                            paid + d.paid_principal + d.paid_penalty,
+                        )
+                    }),
+            };
 
             let remaining_debt = if total_share > total_paid {
                 total_share - total_paid

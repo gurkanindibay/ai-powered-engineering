@@ -281,10 +281,12 @@ pub async fn confirm_reconciliation(
             m.status = ReconciliationStatus::Approved;
             m.status_code = ReconciliationStatus::Approved.as_str().to_string();
             m.notes = Some(format!(
-                "Makbuz {}: ₺{:.2} borca, ₺{:.2} avansa işlendi",
+                "Makbuz {}: {} borca, {} avansa işlendi",
                 receipt.receipt_number,
-                receipt.allocated_principal + receipt.allocated_penalty,
-                receipt.allocated_advance
+                crate::services::receipt_document::try_amount(
+                    receipt.allocated_principal + receipt.allocated_penalty
+                ),
+                crate::services::receipt_document::try_amount(receipt.allocated_advance)
             ));
             confirmed_matches.push(m.clone());
         } else {
@@ -296,10 +298,12 @@ pub async fn confirm_reconciliation(
             m.status = ReconciliationStatus::Approved;
             m.status_code = ReconciliationStatus::Approved.as_str().to_string();
             m.notes = Some(format!(
-                "Makbuz {}: ₺{:.2} borca, ₺{:.2} avansa işlendi",
+                "Makbuz {}: {} borca, {} avansa işlendi",
                 receipt.receipt_number,
-                receipt.allocated_principal + receipt.allocated_penalty,
-                receipt.allocated_advance
+                crate::services::receipt_document::try_amount(
+                    receipt.allocated_principal + receipt.allocated_penalty
+                ),
+                crate::services::receipt_document::try_amount(receipt.allocated_advance)
             ));
             inner.reconciliation_queue.push(m.clone());
             confirmed_matches.push(m);

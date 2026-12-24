@@ -133,7 +133,8 @@ class HeroBalanceCard extends StatelessWidget {
                 ),
               ]),
           ),
-          if (showOwnerBadge) ...[
+          // Only capital items are the owner's alone; dues may be the tenant's.
+          if (showOwnerBadge && capitalDues.isNotEmpty) ...[
             const SizedBox(height: 8),
             testId(
               'capital_owner_badge',
@@ -233,7 +234,7 @@ class HeroBalanceCard extends StatelessWidget {
                 ],
               ),
             ))
-          else if (dues.period.isEmpty || debt <= Decimal.zero)
+          else if (debt <= Decimal.zero)
             Container(
               padding:
                   const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
@@ -262,26 +263,14 @@ class HeroBalanceCard extends StatelessWidget {
               ),
             )
           else
-            Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: AppColors.accentGreen.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: AppColors.accentGreen.withValues(alpha: 0.3),
-                  width: 1,
-                ),
-              ),
-              child: Text(
-                'Güncel — Borç Yok',
-                style: TextStyle(
-                  color: AppColors.successText(context),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
+            testId('hero_debt_status', SpStatusBadge(
+              label: dues.status == DebtStatus.overdue || dues.daysOverdue > 0
+                  ? 'Vadesi geçti'
+                  : 'Ödeme bekliyor',
+              tone: dues.status == DebtStatus.overdue || dues.daysOverdue > 0
+                  ? SpTone.danger
+                  : SpTone.warning,
+            )),
           if ((dues.period.isEmpty || debt <= Decimal.zero) && !hasAdvance) ...[
             const SizedBox(height: 10),
             Container(

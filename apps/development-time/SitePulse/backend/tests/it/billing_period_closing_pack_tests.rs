@@ -64,6 +64,7 @@ fn accept_dispute(reason: &str) -> ClosePeriodRequest {
 }
 
 // covers: SC-07-14-01
+// covers: SC-07-14-90
 #[tokio::test]
 async fn closing_a_month_yields_a_pack_with_the_accepted_warning_reason() {
     let state = disputed_fixture().await;
@@ -81,7 +82,7 @@ async fn closing_a_month_yields_a_pack_with_the_accepted_warning_reason() {
     let pack = service.closing_pack(SITE, PERIOD_ID, None).await.unwrap();
 
     assert_eq!(pack.filename, "kapanis-paketi-2026-10-v1");
-    assert_eq!(pack.document.title, "2026-10 AY KAPANIŞ PAKETİ");
+    assert_eq!(pack.document.title, "Ekim 2026 AY KAPANIŞ PAKETİ");
     assert!(pack.document.issuer_lines[1].contains("manager-close@begonya.com"));
     let warnings = section(&pack.document, "Kabul edilen uyarılar");
     // Plain wording: the pack prints no internal check codes.
@@ -190,7 +191,7 @@ async fn re_closing_yields_a_revised_pack_with_the_difference_from_the_previous_
         .closing_pack(SITE, PERIOD_ID, Some(1))
         .await
         .unwrap();
-    assert_eq!(original.document.title, "2026-10 AY KAPANIŞ PAKETİ");
+    assert_eq!(original.document.title, "Ekim 2026 AY KAPANIŞ PAKETİ");
     assert!(section(&original.document, "Kapanış özeti")
         .rows
         .contains(&(

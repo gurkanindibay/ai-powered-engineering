@@ -21,6 +21,16 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
   bool isSaving = false;
   String? localError;
 
+  // The login used when the e-mail field stays blank; announced on the form.
+  String generatedLogin(String siteName) {
+    if (controller.isTestMode) return 'yonetici@sitepulse.internal';
+    final tag = siteName.trim().toLowerCase().replaceAll(
+      RegExp(r'[^a-z0-9]'),
+      '',
+    );
+    return 'yonetici.${tag.isNotEmpty ? tag : "site"}@sitepulse.internal';
+  }
+
   Future<void> submitNewSite(
     BuildContext ctx,
     StateSetter setDialogState,
@@ -34,15 +44,9 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
     // Validates every field at once; each shows its own message.
     if (!(formKey.currentState?.validate() ?? false)) return;
 
-    final cleanSiteTag = siteName.toLowerCase().replaceAll(
-      RegExp(r'[^a-z0-9]'),
-      '',
-    );
     final effectiveAdminEmail = adminEmail.isNotEmpty
         ? adminEmail
-        : (controller.isTestMode
-              ? 'yonetici@sitepulse.internal'
-              : 'yonetici.${cleanSiteTag.isNotEmpty ? cleanSiteTag : "site"}@sitepulse.internal');
+        : generatedLogin(siteName);
 
     setDialogState(() {
       isSaving = true;
@@ -64,9 +68,7 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
         address: addressCtrl.text.trim(),
         adminName: adminName,
         adminEmail: effectiveAdminEmail,
-        adminPhone: adminPhoneCtrl.text.trim().isEmpty
-            ? '+90 532 000 00 00'
-            : adminPhoneCtrl.text.trim(),
+        adminPhone: adminPhoneCtrl.text.trim(),
         blocks: blocks,
       );
 
@@ -210,6 +212,8 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
               TextFormField(
                 textInputAction: TextInputAction.next,
                 controller: nameCtrl,
+                // The e-mail helper below names the login made from this.
+                onChanged: (_) => setDialogState(() {}),
                 validator: (v) => (v ?? '').trim().isEmpty ? 'Site adı zorunludur.' : null,
                 autovalidateMode: AutovalidateMode.onUserInteraction,
                 style: TextStyle(
@@ -354,8 +358,10 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
                   fontSize: 13,
                 ),
                 decoration: InputDecoration(
-                  labelText: 'Yönetici E-posta',
-                  helperText: 'Yöneticinin sisteme giriş yapacağı benzersiz e-posta adresi.',
+                  labelText: 'Yönetici E-posta (isteğe bağlı)',
+                  helperText:
+                      'Boş bırakılırsa giriş adresi ${generatedLogin(nameCtrl.text)} olur.',
+                  helperMaxLines: 3,
                   helperStyle: TextStyle(
                     color: AppColors.textSecondary(context),
                     fontSize: 12,
@@ -386,7 +392,7 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
                   fontSize: 13,
                 ),
                 decoration: InputDecoration(
-                  labelText: 'Yönetici Telefon',
+                  labelText: 'Yönetici Telefon (isteğe bağlı)',
                   labelStyle: TextStyle(
                     color: AppColors.textSecondary(context),
                   ),

@@ -7,3 +7,9 @@ Feature: Bulk block and unit creation UI
     Given the site manager opens BlockUnitsCreatePage from the units directory
     When submitting block name, starting unit number, unit count, floors, house type, and optional monthly dues
     Then POST /api/v1/site-admin/blocks creates the block and units and confirms with a toast
+
+  @SC-12-11-02 @layer:backend @linked @edge @role_manager
+  Scenario: A block name without the word Blok matches the existing block
+    Given a site with a block named "C Blok"
+    When flats are added with the block name "c"
+    Then they go into "C Blok" and no second block is created

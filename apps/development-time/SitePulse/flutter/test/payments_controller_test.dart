@@ -79,6 +79,28 @@ void main() {
     expect(controller.isPaymentStreamLoading, isFalse);
   });
 
+  // covers: SC-09-09-03
+  test('a ledger change also reloads the dues overview of the month', () async {
+    final reloaded = <(String?, String?)>[];
+    final controller = PaymentsController(
+      repository: _FakePaymentsRepository(),
+      isTestModeProvider: () => false,
+      siteIdProvider: () => 'site-1',
+      unitIdProvider: () => 'unit-1',
+      selectedMonthProvider: () => '2026-11',
+      refreshSiteManagerOverview: ({
+        siteId,
+        period,
+        includeAncillaryData = true,
+      }) async => reloaded.add((siteId, period)),
+    );
+    addTearDown(controller.dispose);
+
+    await controller.refreshAfterLedgerChange('site-1');
+
+    expect(reloaded, [('site-1', '2026-11')]);
+  });
+
   test('loads payment stream through the injected repository', () async {
     final repository = _FakePaymentsRepository();
     final controller = PaymentsController(

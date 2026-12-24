@@ -288,8 +288,11 @@ void main() {
             {
               'id': 1,
               'due_id': '29',
+              'unit_label': 'A Blok D:4',
+              'debtor_name': 'Ayşe Demir',
+              'period': 'Eylül 2026',
               'executed_on': '2026-10-15',
-              'kind': 'REMINDER',
+              'kind': 'IHTARNAME',
               'channel': 'PUSH',
               'outcome': 'SENT',
             },
@@ -314,7 +317,10 @@ void main() {
     ]);
 
     await _tap(tester, _id('finance_dunning_history'));
-    expect(find.textContaining('2026-10-15 · Gönderildi'), findsOneWidget);
+    expect(
+      find.text('15.10.2026 · Gönderildi · A Blok D:4 · Ayşe Demir · Eylül 2026'),
+      findsOneWidget,
+    );
     await _tap(tester, find.byTooltip('İhtarname PDF'));
     expect(pdfId, '29');
   });
@@ -448,6 +454,15 @@ void main() {
       );
     },
   );
+
+  // covers: SC-11-07-90
+  testWidgets('the manager reaches both transfer approval queues', (
+    tester,
+  ) async {
+    await _hub(tester, FinanceSection.requests, (request) async => _json([]));
+    expect(_id('finance_seller_pays_queue'), findsOneWidget);
+    expect(_id('finance_advance_exit_queue'), findsOneWidget);
+  });
 
   testWidgets('a risky unit opens only its ledger entries, newest first', (
     tester,

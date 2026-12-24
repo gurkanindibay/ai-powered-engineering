@@ -645,6 +645,11 @@ class ManagerCockpitView extends StatelessWidget {
   }
 
   Widget _buildPendingRequestCard(BuildContext context, RegistrationRequestItem req) {
+    final warnings = registrationQueueWarnings(
+      request: req,
+      allPending: controller.pendingRegistrations,
+      flats: controller.flatsList,
+    );
     return testId('pending_card_${req.id}', Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(16),
@@ -689,23 +694,22 @@ class ManagerCockpitView extends StatelessWidget {
           ),
           PendingRegistrationWarnings(
             requestId: req.id,
-            warnings: registrationQueueWarnings(
-              request: req,
-              allPending: controller.pendingRegistrations,
-              flats: controller.flatsList,
-            ),
+            warnings: warnings,
           ),
           const SizedBox(height: 12),
           Row(
             children: [
-              Expanded(
-                child: _ApproveRegistrationButton(
-                  key: ValueKey(req.id),
-                  controller: controller,
-                  requestId: req.id,
+              // Only actions that can succeed are offered.
+              if (!warnings.any((w) => w.code == ownerExistsWarningCode)) ...[
+                Expanded(
+                  child: _ApproveRegistrationButton(
+                    key: ValueKey(req.id),
+                    controller: controller,
+                    requestId: req.id,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
+                const SizedBox(width: 8),
+              ],
               testId('btn_reject_${req.id}', OutlinedButton(
                 onPressed: () async {
                   final messenger = ScaffoldMessenger.of(context);

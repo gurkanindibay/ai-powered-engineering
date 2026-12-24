@@ -16,3 +16,9 @@ Feature: Payment reversals, reassignments, edit validation, and value date
     Given a payment recorded with an explicit bank value_date
     When the transaction is persisted
     Then payment_receipts.value_date and payment_entries.value_date store the supplied value date
+
+  @SC-09-09-03 @layer:flutter @linked @core @role_manager
+  Scenario: Cancelling a receipt refreshes the dues figures and rows
+    Given a manager recorded a collection for a flat
+    When the manager cancels the receipt
+    Then the month's figures and flat rows are reloaded with the reversed payment

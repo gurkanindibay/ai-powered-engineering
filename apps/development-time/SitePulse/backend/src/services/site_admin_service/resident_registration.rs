@@ -1,4 +1,5 @@
 use super::memory_flats::find_unit_position;
+use super::new_flat_type::{block_house_type, DEFAULT_NEW_UNIT_HOUSE_TYPE};
 use super::*;
 use crate::db::site_admin_unit_repository::ImportedFlatValues;
 use crate::services::unit_store::UnitStore;
@@ -109,6 +110,16 @@ impl SiteAdminService {
                 }
                 other => SiteAdminError::Internal(other.to_string()),
             })?;
+        // An imported row carries no type, so its new flat takes the block's.
+        let new_unit_house_type = if imported.is_some() {
+            block_house_type(
+                &*self.state.inner.read().await,
+                site_id,
+                &formatted_block_name,
+            )
+        } else {
+            DEFAULT_NEW_UNIT_HOUSE_TYPE.to_string()
+        };
         let tariff_of = |name: Option<&str>| {
             name.and_then(|name| {
                 house_types
@@ -183,7 +194,7 @@ impl SiteAdminService {
                 &effective_clean_block,
                 effective_floor,
                 requested_house_type,
-                DEFAULT_NEW_UNIT_HOUSE_TYPE,
+                &new_unit_house_type,
                 tariff_override,
                 &viban,
                 requested_land_share,
@@ -301,7 +312,7 @@ impl SiteAdminService {
                         .or(unit.monthly_tariff_override.filter(|_| !replace));
                 }
                 None => {
-                    let name = requested_house_type.unwrap_or(DEFAULT_NEW_UNIT_HOUSE_TYPE);
+                    let name = requested_house_type.unwrap_or(&new_unit_house_type);
                     unit_house_type = Some(name.to_string());
                     unit_tariff_override = tariff_override(Some(name));
                 }
@@ -670,9 +681,6 @@ impl SiteAdminService {
         })
     }
 }
-
-/// Type given to a flat that this registration creates without one.
-const DEFAULT_NEW_UNIT_HOUSE_TYPE: &str = "2+1";
 
 /// Validates the owner phone on unit registration: existing person cards may have no
 /// phone on file, while non-empty phones and new/legacy owner registrations must be valid.

@@ -116,13 +116,49 @@ void main() {
     ));
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextField, 'Yönetici E-posta'), 'x');
+    await tester.enterText(find.widgetWithText(TextField, 'Yönetici E-posta (isteğe bağlı)'), 'x');
     await tester.tap(find.byKey(const Key('btn_save_new_site')));
     await tester.pumpAndSettle();
 
     expect(find.text('Site adı zorunludur.'), findsOneWidget);
     expect(find.text('Yönetici ad soyad zorunludur.'), findsOneWidget);
     expect(find.text('Geçerli bir e-posta adresi giriniz.'), findsOneWidget);
+  });
+
+  // covers: SC-03-03-04
+  testWidgets('blank manager contacts stay blank and the login is announced', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 1200);
+    addTearDown(tester.view.reset);
+    final controller = DashboardController(isTestMode: true);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () => showAddSiteDialog(context, controller),
+          child: const Text('open'),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('yonetici@sitepulse.internal'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Site / Proje Adı *'),
+      'Deneme Sitesi',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Yönetici Ad Soyad *'),
+      'Ayşe Demir',
+    );
+    await tester.tap(find.byKey(const Key('btn_save_new_site')));
+    await tester.pumpAndSettle();
+
+    final site = controller.saasSites.firstWhere((s) => s.name == 'Deneme Sitesi');
+    expect(site.adminPhone, isEmpty);
   });
 
   testWidgets('temporary manager password can be hidden and copied', (tester) async {

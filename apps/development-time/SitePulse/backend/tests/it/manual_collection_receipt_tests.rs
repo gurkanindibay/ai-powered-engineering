@@ -127,7 +127,7 @@ async fn when_a_receipt_is_read_then_it_carries_the_block_and_door_label() {
     let label = read.unit_label.clone().unwrap();
     assert_ne!(label, UNIT);
     assert_eq!(issued.unit_label, read.unit_label);
-    assert!(render_receipt_pdf(&read, &label).is_ok());
+    assert!(render_receipt_pdf(&read, &label, false).is_ok());
 }
 
 // covers: SC-09-04-10
@@ -191,4 +191,35 @@ async fn when_a_manual_payment_is_previewed_then_it_shows_every_open_month_and_w
     let receipt = service.record_and_allocate_payment(req).await.unwrap();
     let paid: Decimal = preview.items.iter().map(|i| i.applied_principal).sum();
     assert_eq!(receipt.allocated_principal, paid);
+}
+
+#[tokio::test]
+async fn when_the_payer_name_is_blank_then_the_flat_resident_in_that_role_is_named() {
+    let state = fixture().await;
+    let service = PaymentTrackingService::new(state.clone());
+    let receipt = service
+        .record_and_allocate_payment(request("  "))
+        .await
+        .expect("record");
+    assert_eq!(receipt.payer_name, TENANT);
+}
+
+#[tokio::test]
+async fn when_nobody_is_registered_then_a_blank_payer_can_be_previewed_but_not_recorded() {
+    let state = fixture().await;
+    for unit in state.inner.write().await.units.iter_mut() {
+        unit.tenant_user_id = None;
+    }
+    state.inner.write().await.unit_occupancies.remove(UNIT);
+    let service = PaymentTrackingService::new(state);
+
+    service.preview_manual_payment(request("")).await.unwrap();
+    let refused = service
+        .record_and_allocate_payment(request(""))
+        .await
+        .expect_err("a receipt must name its payer");
+    assert!(
+        refused.to_string().contains("Ödeyen kişinin adını girin"),
+        "{refused}"
+    );
 }

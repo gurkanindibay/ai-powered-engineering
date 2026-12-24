@@ -322,6 +322,10 @@ class AppStrings {
   static String registrationWarningOccupiedUnit(String residentName) =>
       'Bu dairede zaten kayıtlı sakin var ($residentName). Onaylamak kaydı güncelleyebilir.';
 
+  static String registrationWarningOwnerExists(String ownerName) =>
+      'Bu dairenin kayıtlı maliki var${ownerName.isEmpty ? '' : ' ($ownerName)'}. '
+      'Malik değişikliği "Mülk Devri" ile yapılır; bu başvuru onaylanamaz.';
+
   static String registrationApprovalErrorMessage(Object error) {
     if (error is ApiException) {
       if (error.code == 'REGISTRATION_INVALID_UNIT') {
@@ -374,6 +378,8 @@ class AppStrings {
     final fixedSecurityMessage = switch (normalized) {
       'security context missing' =>
         'Güvenlik yapılandırması eksik. Sistem yöneticisine bildirildi.',
+      'the debtor has no overdue debt' =>
+        'Bu borçlunun gecikmiş borcu bulunmuyor.',
       'authentication required' =>
         'Oturum açmanız gerekiyor. Lütfen tekrar giriş yapın.',
       'permission denied' => 'Bu işlem için yetkiniz bulunmuyor.',
@@ -394,6 +400,8 @@ class AppStrings {
         'Güvenlik hizmetine şu anda ulaşılamıyor.',
       'request conflicts with current state' =>
         'Bu işlem mevcut kayıtla veya durumla çakışıyor.',
+      'enter a block and flat number that identify one existing flat at this site.' =>
+        'Bu blok ve daire numarası sitede bulunamadı. Bilgileri kontrol edin.',
       'a pending registration for this email and flat already exists.' =>
         'Bu e-posta ve daire için zaten onay bekleyen bir başvuru bulunuyor.',
       'assembly_overdue' => 'Genel kurul yapılmadı',

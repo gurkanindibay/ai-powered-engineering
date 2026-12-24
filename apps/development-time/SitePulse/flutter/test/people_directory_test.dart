@@ -72,6 +72,22 @@ class _FakeApi extends PersonDirectoryApi {
 Widget _host(Widget child) => MaterialApp(theme: AppTheme.light(), home: child);
 
 void main() {
+  // covers: SC-12-09-07
+  testWidgets('a saved import tells the flats list to reload', (tester) async {
+    var reloads = 0;
+    await tester.pumpWidget(_host(PeopleDirectoryPage(
+      api: _StaticApi([]),
+      onImported: () => reloads++,
+    )));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('people_empty_import_btn')));
+    await tester.pumpAndSettle();
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop(true);
+    await tester.pumpAndSettle();
+
+    expect(reloads, 1);
+  });
+
   // covers: SC-12-04-01
   testWidgets('pages through the directory and filters people waiting for activation', (tester) async {
     final api = _FakeApi();

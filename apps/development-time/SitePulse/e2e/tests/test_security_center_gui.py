@@ -31,7 +31,8 @@ def _arrange_events(stack, site: int, manager: int, bulk: int = 0) -> str:
     """A page and a half of routine events plus a few distinctive ones, all in the manager's site.
 
     `audit_events` is append-only and survives the per-test reset, so every call tags its distinctive
-    rows with a fresh run number (used as actor id and in the resource types) that earlier rows lack.
+    rows with a fresh run number (used as actor id) that earlier rows lack. Resource types are real table
+    names, because the record-type picker only offers types it can name.
     Returns that run number.
     """
     run = str(int(time.time() * 1000) % 10**9 + 10**9)
@@ -47,10 +48,10 @@ def _arrange_events(stack, site: int, manager: int, bulk: int = 0) -> str:
         )
     stack.sql(
         insert
-        + f"VALUES ('e2e-denied-1-{run}', 'USER', '{run}-a', {site}, 'PAYMENT_REVERSED', 'payment_{run}', 'DENIED', now() - interval '2 minutes', '{{}}'::jsonb),"
-        f"('e2e-denied-2-{run}', 'USER', '{run}-a', {site}, 'PAYMENT_REVERSED', 'payment_{run}', 'DENIED', now() - interval '3 minutes', '{{}}'::jsonb),"
-        f"('e2e-failure-1-{run}', 'USER', '{run}-b', {site}, 'BANK_STATEMENT_IMPORTED', 'bank_{run}', 'FAILURE', now() - interval '4 minutes', '{{}}'::jsonb),"
-        f"('e2e-old-1-{run}', 'USER', '{run}-b', {site}, 'LEDGER_ADJUSTED', 'ledger_{run}', 'SUCCESS', now() - interval '40 days', '{{}}'::jsonb);"
+        + f"VALUES ('e2e-denied-1-{run}', 'USER', '{run}-a', {site}, 'PAYMENT_REVERSED', 'payment_receipts', 'DENIED', now() - interval '2 minutes', '{{}}'::jsonb),"
+        f"('e2e-denied-2-{run}', 'USER', '{run}-a', {site}, 'PAYMENT_REVERSED', 'payment_receipts', 'DENIED', now() - interval '3 minutes', '{{}}'::jsonb),"
+        f"('e2e-failure-1-{run}', 'USER', '{run}-b', {site}, 'BANK_STATEMENT_IMPORTED', 'bank_accounts', 'FAILURE', now() - interval '4 minutes', '{{}}'::jsonb),"
+        f"('e2e-old-1-{run}', 'USER', '{run}-b', {site}, 'LEDGER_ADJUSTED', 'dues_liabilities', 'SUCCESS', now() - interval '40 days', '{{}}'::jsonb);"
     )
     return run
 
@@ -129,22 +130,22 @@ def test_audit_outcome_category_actor_and_resource_filters_narrow_the_list(login
     assert center.wait_for_event_count(min(len(payment), PAGE_SIZE)) == payment[:PAGE_SIZE]
     center.clear()
 
-    center.type_into("actor", f"{run}-b")
+    center.choose("actor", f"{run}-b")
     assert _query(center.apply())["actor"] == f"{run}-b"
     by_actor = _db_ids(stack, site, f"actor_id = '{run}-b'")
     assert len(by_actor) == 2, "the failure and the old event belong to this actor"
     assert center.wait_for_event_count(2) == by_actor
     center.clear()
-    assert center.typed("actor") == "", "clearing empties the text filters"
+    assert center.filter_label("actor").endswith("Tümü"), "clearing resets the pickers"
 
-    center.type_into("resource_type", f"bank_{run}")
-    assert _query(center.apply())["resource_type"] == f"bank_{run}"
-    bank = _db_ids(stack, site, f"resource_type = 'bank_{run}'")
-    assert len(bank) == 1 and center.wait_for_event_count(1) == bank
+    center.choose("resource_type", "bank_accounts")
+    assert _query(center.apply())["resource_type"] == "bank_accounts"
+    bank = _db_ids(stack, site, "resource_type = 'bank_accounts'")
+    assert bank and center.wait_for_event_count(min(len(bank), PAGE_SIZE)) == bank[:PAGE_SIZE]
+    center.clear()
 
     # Filters combine: the same actor narrowed by an outcome that actor never had shows the empty state.
-    center.type_into("actor", f"{run}-a")
-    center.type_into("resource_type", "")
+    center.choose("actor", f"{run}-a")
     center.choose("outcome", "FAILURE")
     center.apply()
     assert center.wait_for_event_count(0) == []
@@ -163,7 +164,7 @@ def test_audit_period_filter_bounds_the_window(login_as, page, stack, actors):
     in_week = _db_ids(stack, site, f"actor_id = '{run}-b' AND occurred_at >= now() - interval '7 days'")
     assert len(in_week) == 1
 
-    center.type_into("actor", f"{run}-b")
+    center.choose("actor", f"{run}-b")
     center.choose("period", "Last 7 days")
     query = _query(center.apply())
     assert {"from", "to"} <= set(query), "a period always sends both ends of the range"
@@ -175,7 +176,7 @@ def test_audit_period_filter_bounds_the_window(login_as, page, stack, actors):
 
     center.clear()
     assert center.filter_label("period").endswith("Tüm zamanlar")
-    assert center.typed("actor") == ""
+    assert center.filter_label("actor").endswith("Tümü")
 
 
 @pytest.mark.role_manager
@@ -242,7 +243,7 @@ def test_audit_export_downloads_csv_of_the_active_filter(login_as, page, stack, 
     # stepped up before the page opens and the export is accepted at the first request.
     center, site, run = _open_center(login_as, page, stack, actors, api=api)
 
-    center.type_into("actor", f"{run}-a")
+    center.choose("actor", f"{run}-a")
     center.apply()
     assert center.wait_for_event_count(2)
 

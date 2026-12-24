@@ -675,6 +675,7 @@ async fn when_a_tenant_pays_owner_capital_dues_then_the_receipt_cites_kmk22_and_
 
 #[tokio::test]
 // covers: SC-11-04-01
+// covers: SC-11-04-05
 async fn when_dunning_runs_then_the_due_step_is_sent_once_and_disputed_items_are_paused() {
     let state = fixture().await;
     push_due(
@@ -715,7 +716,19 @@ async fn when_dunning_runs_then_the_due_step_is_sent_once_and_disputed_items_are
         .await
         .unwrap();
     let dunning = DunningService::new(&state);
+    let preview = dunning.preview(SITE, None).await.unwrap();
+    assert_eq!(preview.planned.len(), 1);
+    assert_eq!(preview.planned[0].period, "Ekim");
+    assert_eq!(preview.sent, 0);
+    assert!(
+        dunning.action_views(SITE).await.is_empty(),
+        "a preview sends and records nothing"
+    );
     let report = dunning.run(SITE, None).await.unwrap();
+    let history = dunning.action_views(SITE).await;
+    assert_eq!(history[0].period, "Ekim");
+    assert!(!history[0].unit_label.is_empty());
+    assert!(!history[0].debtor_name.is_empty());
     assert_eq!(report.examined, 2);
     assert_eq!(report.paused, 1);
     assert_eq!(report.actions.len(), 1);
@@ -2275,7 +2288,9 @@ async fn when_a_plan_is_kept_it_completes_and_waives_the_penalty_and_when_late_i
 
 #[tokio::test]
 // covers: SC-11-11-01
+// covers: SC-11-11-90
 async fn when_a_heating_period_is_approved_then_shares_add_up_and_the_occupant_is_billed() {
+    assert!(!sitepulse_backend::services::heat_share_service::HEAT_NOTE.contains("(verify)"));
     let state = fixture().await;
     let heat = HeatShareService::new(&state);
     let period = heat
@@ -2314,6 +2329,14 @@ async fn when_a_heating_period_is_approved_then_shares_add_up_and_the_occupant_i
             Err(FinanceError::Conflict(_))
         ),
         "a reading is missing"
+    );
+    let partial = heat.period(&manager().site_id, id).await.unwrap();
+    let unread = partial.shares.iter().find(|s| s.unit_id == "d-15").unwrap();
+    assert!(unread.reading_missing);
+    assert_eq!(unread.consumption_amount, Decimal::ZERO);
+    assert!(
+        unread.fixed_amount > Decimal::ZERO,
+        "the unread flat shows its fixed share"
     );
     let view = heat
         .record_readings(

@@ -26,3 +26,9 @@ Feature: Shared person selection components
     When the manager starts a title transfer from the unit workspace and searches the picker for that person
     Then the picker's paged search request succeeds against the running backend
     And choosing the person makes them the owner without creating a new person card
+
+  @SC-12-03-05 @layer:flutter @linked @core
+  Scenario: Say in Turkish why a person cannot be chosen
+    Given a person who is not eligible for the unit
+    When the picker lists that person
+    Then the reason is a Turkish sentence and never an internal code

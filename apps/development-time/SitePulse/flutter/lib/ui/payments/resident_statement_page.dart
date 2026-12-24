@@ -44,10 +44,29 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
   PaymentsPhase2Repository get _repo =>
       widget.repository ?? RepositoryRegistry.paymentsPhase2();
 
+  late final AppLifecycleListener _lifecycle;
+  bool _awaitingPayment = false;
+
   @override
   void initState() {
     super.initState();
     _future = _repo.statement(widget.unitId);
+    // The card is approved in another tab: reload when the resident returns.
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        if (_awaitingPayment) _reload();
+      },
+    );
+  }
+
+  void _reload() => setState(() {
+    _future = _repo.statement(widget.unitId);
+  });
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
   }
 
   /// A role can have several sections since #295 (the current holder and the
@@ -154,8 +173,8 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                 StatementSelfService(
                   unitId: widget.unitId,
                   statement: st,
-                  onChanged: () =>
-                      setState(() => _future = _repo.statement(widget.unitId)),
+                  onChanged: _reload,
+                  onCheckoutOpened: () => _awaitingPayment = true,
                 ),
               const SizedBox(height: 14),
               Text(

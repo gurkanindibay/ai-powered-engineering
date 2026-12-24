@@ -166,7 +166,7 @@ Future<void> confirmCapitalInstallmentAccrual(
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'KMK Madde 20/b uyarınca demirbaş borçları münhasıran Kat Maliklerine (Ev Sahipleri) yansıtılır. Kiracılar muaftır. Arsa payı dağılımında kuruş sapması garantilenir.',
+                    'KMK Madde 20/b uyarınca demirbaş borçları münhasıran Kat Maliklerine (Ev Sahipleri) yansıtılır. Kiracılar muaftır. Arsa payı dağılımında kuruş farkı oluşmaz.',
                     style: TextStyle(
                       color: AppColors.warningText(context),
                       fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,

@@ -106,6 +106,8 @@ SiteManagerOverviewSnapshot parseSiteManagerOverview(
         block: block,
         unitNo: unitNo,
         residentName: item['resident_name'] as String? ?? '',
+        hasOwner: item['has_owner'] as bool? ?? false,
+        ownerName: item['owner_name'] as String? ?? '',
         amountDue: readDecimal(item, 'amount_due'),
         billedAmount: readDecimal(item, 'billed_amount'),
         collectedAmount: readDecimal(item, 'collected_amount'),
@@ -124,6 +126,11 @@ SiteManagerOverviewSnapshot parseSiteManagerOverview(
                 .whereType<String>()
                 .toList(),
         },
+        overdueDebtorTypes:
+            (item['overdue_debtor_types'] as List<dynamic>?)
+                ?.whereType<String>()
+                .toList() ??
+            const [],
         registeredPayerNames:
             (item['registered_payer_names'] as List<dynamic>?)
                 ?.map((name) => name.toString())

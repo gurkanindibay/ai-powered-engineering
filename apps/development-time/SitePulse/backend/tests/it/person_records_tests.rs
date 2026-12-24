@@ -303,6 +303,7 @@ async fn a_new_flat_takes_an_explicit_floor_zero_and_derives_an_omitted_one() {
 }
 
 // covers: SC-12-09-06
+// covers: SC-12-09-08
 #[tokio::test]
 async fn a_flat_number_missing_from_an_existing_block_is_warned_before_commit() {
     let state = bulk_site().await;
@@ -311,11 +312,19 @@ async fn a_flat_number_missing_from_an_existing_block_is_warned_before_commit() 
         D,1,,Ece Kara,ece.bulk@example.com,0532 700 20 02,,,evet,,,\n";
     let dry = import(&state, rows, true).await;
     assert_eq!(dry.invalid, 0, "{:?}", dry.rows);
-    assert_eq!(
-        dry.rows[0].warnings,
-        ["B Blok: 99 numaralı daire yok; içe aktarılırsa yeni bir daire eklenir."]
+    // The new flat takes the block's type and the note says what it will owe.
+    let note = &dry.rows[0].warnings[0];
+    assert!(
+        note.starts_with("B Blok: 99 numaralı daire yok; içe aktarılırsa 3+1 tipinde"),
+        "{note}"
     );
+    assert!(note.contains("aylık aidat ₺"), "{note}");
     assert!(dry.rows[1].warnings.is_empty(), "{:?}", dry.rows[1]);
+
+    import(&state, rows, false).await;
+    let inner = state.inner.read().await;
+    let created = inner.units.iter().find(|u| u.unit_number == 99);
+    assert_eq!(created.and_then(|u| u.house_type.as_deref()), Some("3+1"));
 }
 
 /// Registers flat B 1 by hand, on a floor other than the one it already has.

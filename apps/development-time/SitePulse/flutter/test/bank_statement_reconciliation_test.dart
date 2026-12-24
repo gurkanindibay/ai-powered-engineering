@@ -185,6 +185,7 @@ void main() {
       expect(controller.unmatchedBankTransactions, [unmatched]);
     });
 
+    // covers: SC-09-10-06
     testWidgets('BankStatementReconciliationPage renders presets, parses statement, and allows batch confirmation', (tester) async {
       await tester.pumpWidget(
         ListenableBuilder(
@@ -200,7 +201,7 @@ void main() {
 
       // Verify title and subtitle
       expect(find.text('Banka Ekstresi & Eşleştirme'), findsOneWidget);
-      expect(find.text('Zero-Approval (Sıfır Onaylı) Akıllı Eşleştirici', findRichText: true).evaluate().isNotEmpty ||
+      expect(find.text('Sıfır Onaylı Akıllı Eşleştirici', findRichText: true).evaluate().isNotEmpty ||
           find.textContaining('Sıfır Onaylı').evaluate().isNotEmpty, isTrue);
 
       // Enter statement line into text field and trigger parse
@@ -216,7 +217,8 @@ void main() {
       // Verify parsed match item
       expect(find.text('A Blok D:14'), findsOneWidget);
       expect(find.text('%100 Güven'), findsOneWidget);
-      expect(find.text('ONAY_BEKLIYOR'), findsOneWidget);
+      expect(find.text('Onay bekliyor'), findsOneWidget);
+      expect(find.textContaining('ONAY_'), findsNothing);
 
       // Tap on confirmation button in bottom bar
       final confirmButton = find.textContaining('Seçilenleri Onayla');
@@ -238,8 +240,8 @@ void main() {
       await tester.tap(dialogConfirmBtn);
       await tester.pumpAndSettle();
 
-      // Verify status transitions to ONAYLANDI and host message is recorded
-      expect(find.text('ONAYLANDI'), findsOneWidget);
+      // Verify status transitions to approved and host message is recorded
+      expect(find.text('Onaylandı'), findsOneWidget);
       expect(controller.sentHostMessages.length, 1);
       expect(controller.sentHostMessages.first.residentName, 'Ahmet Yılmaz');
     });

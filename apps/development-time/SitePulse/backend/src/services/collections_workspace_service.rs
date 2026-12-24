@@ -186,7 +186,16 @@ fn last_reminder(
                     .as_deref()
                     .is_some_and(|u| crate::auth::same_id(u, unit_id))
         })
-        .map(|n| local_date(inner, site_id, n.sent_at.unwrap_or(n.created_at)))
+        .map(|n| {
+            // The reminder history shows the run's business date; use it too.
+            inner
+                .finance
+                .dunning_actions
+                .iter()
+                .find(|a| a.notification_id == Some(n.id))
+                .map(|a| a.executed_on)
+                .unwrap_or_else(|| local_date(inner, site_id, n.sent_at.unwrap_or(n.created_at)))
+        })
         .max()
 }
 

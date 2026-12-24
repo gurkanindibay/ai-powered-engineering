@@ -334,6 +334,33 @@ void main() {
     expect(packs.downloadedVersions, [2]);
   });
 
+  // covers: SC-07-11-90
+  testWidgets('the accountant can ask to reopen a closed month', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ClosedPeriodDetails(
+              period: DuesPeriodItem(
+                id: 'p1',
+                siteId: 's1',
+                periodName: '2026-01',
+                dueDate: DateTime(2026),
+                status: 'CLOSED',
+              ),
+              repository: _Repository(),
+              accountant: true,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Yeniden açma iste'), findsOneWidget);
+  });
+
   // covers: SC-07-11-17
   testWidgets('auditor reads CR-1 guidance without opening a correction form', (
     tester,
@@ -357,7 +384,7 @@ void main() {
     await tester.tap(correctionPaths);
     await tester.pumpAndSettle();
 
-    final creditNotePath = find.textContaining('CR-1 ·');
+    final creditNotePath = find.text('Alacak dekontu veya iptal-yeniden düzenleme');
     expect(creditNotePath, findsOneWidget);
     expect(
       find.textContaining('Bu ekrandan düzeltme talebi gönderemezsiniz.'),

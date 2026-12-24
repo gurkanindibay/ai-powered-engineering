@@ -1,0 +1,21 @@
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
+
+import '../../components/tr_formats.dart';
+
+/// What a manager must know before or after collecting for a closed month, or
+/// null when [periodName] is not closed.
+String? closedMonthNotice(
+  Iterable<DuesPeriodItem> periods,
+  String periodName,
+  DateTime bookedOn,
+) {
+  final status = findDuesPeriod(periods, periodName)?.periodStatus;
+  if (status != DuesPeriodStatus.closed && status != DuesPeriodStatus.locked) {
+    return null;
+  }
+  final day = bookedOn.day.toString().padLeft(2, '0');
+  final month = bookedOn.month.toString().padLeft(2, '0');
+  final booked = trMonthLabel('${bookedOn.year}-$month');
+  return '$periodName dönemi kapalı; kapanış raporu değişmez. Tahsilat '
+      '$day.$month.${bookedOn.year} tarihiyle $booked ayına kaydedilir.';
+}

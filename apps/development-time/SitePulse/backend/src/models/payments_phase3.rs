@@ -332,6 +332,28 @@ pub struct DunningAction {
     pub outcome: String,
 }
 
+/// A reminder history row with the flat, person and month it concerns, so the
+/// screen never has to show a debt id.
+#[derive(Debug, Clone, Serialize)]
+pub struct DunningActionView {
+    #[serde(flatten)]
+    pub action: DunningAction,
+    pub unit_label: String,
+    pub debtor_name: String,
+    pub period: String,
+}
+
+/// A reminder that a run would send, listed before the manager confirms it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DunningPlanned {
+    pub unit_label: String,
+    pub debtor_name: String,
+    pub period: String,
+    pub amount: Decimal,
+    pub kind: String,
+    pub channel: String,
+}
+
 /// One day of KMK 20 late fee on one liability (STORY-07-13).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct LateFeeAccrual {
@@ -375,6 +397,9 @@ pub struct LateFeeReconciliation {
 pub struct DunningRunRequest {
     #[serde(default)]
     pub as_of: Option<NaiveDate>,
+    /// Only list what the run would send; nothing is sent or recorded.
+    #[serde(default)]
+    pub preview: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -388,6 +413,9 @@ pub struct DunningRunReport {
     /// Liabilities skipped because they are disputed, in a plan or with a lawyer.
     pub paused: usize,
     pub actions: Vec<DunningAction>,
+    /// Filled by a preview only.
+    #[serde(default)]
+    pub planned: Vec<DunningPlanned>,
 }
 
 // ---------------------------------------------------------------------------
@@ -1514,6 +1542,8 @@ pub struct HeatShareView {
     pub consumption_amount: Decimal,
     pub total_amount: Decimal,
     pub due_id: Option<String>,
+    /// Draft only: the unit's meter has not been read yet.
+    pub reading_missing: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

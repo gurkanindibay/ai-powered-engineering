@@ -207,7 +207,8 @@ void main() {
       expect(find.textContaining('Yönetim tarafından adınıza tahakkuk ettirilmiş aktif bir aidat borcu bulunmamaktadır'), findsOneWidget);
       expect(find.text('Avans Yükle'), findsOneWidget);
       expect(find.text('Hesap Özeti'), findsOneWidget);
-      expect(find.text('Kat Maliki Sorumluluğunda'), findsOneWidget);
+      // The owner tag belongs to owner-only (capital) items (#1691).
+      expect(find.text('Kat Maliki Sorumluluğunda'), findsNothing);
     });
 
     testWidgets('HeroBalanceCard shows capital dues separately by project', (tester) async {

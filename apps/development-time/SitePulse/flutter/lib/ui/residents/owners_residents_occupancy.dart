@@ -33,7 +33,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setMoveOutState) => AppFullscreenPage(
-          title: 'Sakin Ayrılışı (Move-Out / Tahliye)',
+          title: 'Sakin Ayrılışı (Tahliye)',
           subtitle: '${blockLabel(ho.block)} Daire ${ho.unitNo}',
           bottomBar: AppFullscreenPage.buildBottomBar(
             context: ctx,
@@ -270,7 +270,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
     final title = switch (command) {
       OccupancyCommand.replaceTenant => 'Kiracı Değişikliği',
       OccupancyCommand.ownerRentsOut => 'Daireyi Kiraya Ver',
-      _ => 'Kiracı Girişi (Move-In)',
+      _ => 'Kiracı Girişi',
     };
     final settlementNote = switch (command) {
       OccupancyCommand.replaceTenant =>

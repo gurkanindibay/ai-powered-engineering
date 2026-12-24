@@ -381,5 +381,22 @@ async fn when_site_has_archived_unit_then_capital_accrual_excludes_it_and_shares
         "sum of shares must equal installment budget exactly"
     );
 
+    // A partial payment is counted in the owner table through the project link.
+    let paid_unit: i64 = liabilities[0].get("unit_id");
+    client
+        .execute(
+            "UPDATE dues_liabilities SET paid_amount = 10, paid_principal = 10
+             WHERE capital_project_id = $1 AND unit_id = $2",
+            &[&p_num, &paid_unit],
+        )
+        .await
+        .expect("record a partial payment");
+    let summaries = service
+        .get_unit_capital_shares(&project.id)
+        .await
+        .expect("unit shares");
+    let paid: Decimal = summaries.iter().map(|s| s.total_paid).sum();
+    assert_eq!(paid, d("10.00"));
+
     test_db.drop_db().await;
 }

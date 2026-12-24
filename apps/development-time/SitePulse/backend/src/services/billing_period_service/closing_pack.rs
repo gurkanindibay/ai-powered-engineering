@@ -147,14 +147,17 @@ fn document(
     TextDocument {
         issuer: site_name(inner, &snapshot.site_id),
         issuer_lines: vec![
-            format!("Dönem: {}", snapshot.period_key),
+            format!("Dönem: {}", month_label(&snapshot.period_key)),
             format!(
                 "Kapanış tarihi: {} · Kapatan: {}",
                 local_date(inner, &snapshot.site_id, snapshot.closed_at).format("%d.%m.%Y"),
                 actor_label(&snapshot.closed_by)
             ),
         ],
-        title: format!("{} AY KAPANIŞ PAKETİ{revision}", snapshot.period_key),
+        title: format!(
+            "{} AY KAPANIŞ PAKETİ{revision}",
+            month_label(&snapshot.period_key)
+        ),
         sections,
         footer: format!(
             "Bu paket v{version} kapanış kaydından üretilmiştir; kapanıştan sonraki işlemleri içermez."
@@ -361,14 +364,50 @@ fn take_one(counts: &mut HashMap<String, usize>, line: &str) -> bool {
 
 fn journal_line(entry: &JournalEntryView) -> String {
     let amount: Decimal = entry.lines.iter().map(|line| line.debit).sum();
+    // Accruals carry the debt's database id as reference; it means nothing to
+    // the reader, so only document numbers are printed.
+    let reference = Some(entry.reference.as_str())
+        .filter(|r| !r.chars().all(|c| c.is_ascii_digit()))
+        .map(|r| format!(" · {r}"))
+        .unwrap_or_default();
     format!(
-        "{} · {} · {} · {} · {}",
+        "{} · {}{reference} · {} · {}",
         entry.date.format("%d.%m.%Y"),
-        entry.source,
-        entry.reference,
+        source_label(&entry.source),
         try_amount(amount),
         entry.description
     )
+}
+
+/// `2026-09` as `Eylül 2026`; other text is returned unchanged.
+fn month_label(period_key: &str) -> String {
+    chrono::NaiveDate::parse_from_str(&format!("{period_key}-01"), "%Y-%m-%d")
+        .map(crate::scheduler::format_turkish_month_year)
+        .unwrap_or_else(|_| period_key.to_string())
+}
+
+fn source_label(source: &str) -> &'static str {
+    match source {
+        "ACCRUAL" => "Tahakkuk",
+        "PENALTY" => "Gecikme tazminatı",
+        "PENALTY_REVERSAL" => "Tazminat iptali",
+        "RECEIPT" => "Tahsilat",
+        "REVERSAL" => "Ters kayıt",
+        "ADVANCE_USE" => "Avans mahsubu",
+        "WAIVER" => "Af",
+        "WRITE_OFF" => "Alacak silme",
+        "EXPENSE" => "Gider",
+        "EXPENSE_PAYMENT" => "Gider ödemesi",
+        "CAPITAL_DISBURSEMENT" => "Yatırım ödemesi",
+        "CANCELLATION" => "İptal",
+        "CREDIT_NOTE" => "Alacak dekontu",
+        "OPENING" => "Açılış",
+        "RESERVE_ALLOCATION" => "Yedek akçe ayırma",
+        "RESERVE_USE" => "Yedek akçe kullanımı",
+        "BANK_FEE" => "Banka masrafı",
+        "MANUAL" => "Elle kayıt",
+        _ => "Diğer kayıt",
+    }
 }
 
 /// CL-8: every accepted warning is printed with its written reason.
@@ -524,6 +563,15 @@ mod tests {
             accepted_warnings: Vec::new(),
             change_note: None,
         }
+    }
+
+    #[test]
+    fn journal_lines_and_months_read_as_turkish_without_row_ids() {
+        let line = journal_line(&entry("42"));
+        assert!(line.contains(" · Tahakkuk · ₺0,00"), "{line}");
+        assert!(!line.contains("ACCRUAL") && !line.contains("42"), "{line}");
+        assert_eq!(month_label("2026-09"), "Eylül 2026");
+        assert_eq!(try_amount(Decimal::from(-1500)), "-₺1.500,00");
     }
 
     #[test]

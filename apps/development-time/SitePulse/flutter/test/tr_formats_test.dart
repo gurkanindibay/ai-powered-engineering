@@ -10,4 +10,11 @@ void main() {
     expect(trPercent(Decimal.parse('69.2')), '%69,2');
     expect(trPercent(null), '—');
   });
+
+  test('expense types, days and installment shares read as Turkish', () {
+    expect(expenseTypeLabel('OPERATIONAL_DUES'), 'İşletme aidatı');
+    expect(trDay('2026-11-19'), '19.11.2026');
+    expect(trShare(Decimal.parse('33.33')), '%33,33');
+    expect(trShare(Decimal.parse('25.00')), '%25');
+  });
 }

@@ -41,3 +41,14 @@ Feature: Vendors, invoices, ledger and yearly account report
   @SC-11-07-07 @layer:flutter @linked @core @role_accountant
   Scenario: The accountant sees daily queues on the finance desk
     Then recent payments, unmatched bank lines and overdue flats are listed
+
+  @SC-11-07-90 @layer:flutter @linked
+  Scenario: The manager reaches the transfer approval queues from the finance desk
+    Given a manager opens the finance desk requests
+    Then the seller-pays and exit-advance approval queues can be opened
+
+  @SC-11-07-91 @layer:flutter @linked
+  Scenario: A cancelled payment and its reversal are marked in the payment lists
+    Given a manual collection that has been cancelled
+    Then the original payment reads "İptal edildi"
+    And the reversal reads "İptal (iade) kaydı" with a negative amount

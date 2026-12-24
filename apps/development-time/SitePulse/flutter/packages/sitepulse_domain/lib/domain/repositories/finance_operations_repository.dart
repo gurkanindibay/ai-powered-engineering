@@ -4,6 +4,9 @@ typedef FinanceRecord = Map<String, dynamic>;
 abstract interface class FinanceOperationsRepository {
   Future<List<FinanceRecord>> units();
   Future<List<FinanceRecord>> leases();
+
+  /// The fault reports of one flat, or of the whole site when [unitId] is null.
+  Future<List<FinanceRecord>> issueReports({String? unitId});
   Future<void> saveLease(FinanceRecord body);
   Future<FinanceRecord> jointExposure();
   Future<List<int>> rentCertificate(String receipt);

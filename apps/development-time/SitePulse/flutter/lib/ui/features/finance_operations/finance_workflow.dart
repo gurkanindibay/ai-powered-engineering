@@ -22,7 +22,7 @@ extension FinanceRecordPresentation on FinanceRecord {
       (this[key] as List).cast<FinanceRecord>();
 }
 
-Widget financeAction(String id, String label, VoidCallback onPressed) => testId(
+Widget financeAction(String id, String label, VoidCallback? onPressed) => testId(
   id,
   OutlinedButton(key: ValueKey(id), onPressed: onPressed, child: Text(label)),
 );
@@ -126,6 +126,8 @@ class FinanceField {
     this.subtitles = const {},
     this.searchable = false,
     this.helper,
+    this.atLeast,
+    this.atLeastMessage,
   });
 
   final String name;
@@ -139,6 +141,10 @@ class FinanceField {
   /// A choice field with a search box, even when [options] is empty.
   final bool searchable;
   final String? helper;
+
+  /// Name of a decimal field whose value this one must not be lower than.
+  final String? atLeast;
+  final String? atLeastMessage;
 }
 
 /// Live detail built from the valid typed values; `null` hides it.
@@ -232,15 +238,23 @@ class _FinanceFormState extends State<_FinanceForm> {
     return value > Decimal.fromInt(100) ? null : value.toString();
   }
 
-  Future<void> _pickDate(TextEditingController input) async {
+  Future<void> _pickDate(
+    TextEditingController input, {
+    bool month = false,
+  }) async {
     final picked = await showDatePicker(
       context: context,
-      initialDate: _calendarDate(input.text.trim()) ?? DateTime.now(),
+      initialDate:
+          _calendarDate(
+            month ? '${input.text.trim()}-01' : input.text.trim(),
+          ) ??
+          DateTime.now(),
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
     );
     if (picked != null) {
-      input.text = picked.toIso8601String().substring(0, 10);
+      // A month field keeps only the year and month of the picked day.
+      input.text = picked.toIso8601String().substring(0, month ? 7 : 10);
       if (mounted) setState(() {});
     }
   }
@@ -283,6 +297,17 @@ class _FinanceFormState extends State<_FinanceForm> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  String? _belowFloor(FinanceField field, String text) {
+    final floor = _inputs[field.atLeast]?.text.trim();
+    if (floor == null) return null;
+    final min = _value(field, floor) as String?;
+    final value = _value(field, text) as String?;
+    if (min == null || value == null) return null;
+    return Decimal.parse(value) < Decimal.parse(min)
+        ? field.atLeastMessage
+        : null;
   }
 
   Widget _buildInput(FinanceField field) {
@@ -350,17 +375,26 @@ class _FinanceFormState extends State<_FinanceForm> {
       obscureText: field.kind == FinanceFieldKind.password,
       autocorrect: field.kind != FinanceFieldKind.password,
       enableSuggestions: field.kind != FinanceFieldKind.password,
-      decoration: field.kind != FinanceFieldKind.date
+      decoration:
+          field.kind != FinanceFieldKind.date &&
+              field.kind != FinanceFieldKind.month
           ? decoration
           : decoration.copyWith(
-              hintText: 'YYYY-AA-GG',
+              hintText: field.kind == FinanceFieldKind.month
+                  ? 'YYYY-AA'
+                  : 'YYYY-AA-GG',
               suffixIcon: testId(
                 'finance_ops_${field.name}_calendar',
                 IconButton(
                   key: ValueKey('finance_ops_${field.name}_calendar'),
                   tooltip: 'Takvimden seç',
                   icon: const Icon(Icons.calendar_today, size: 18),
-                  onPressed: _busy ? null : () => _pickDate(input),
+                  onPressed: _busy
+                      ? null
+                      : () => _pickDate(
+                          input,
+                          month: field.kind == FinanceFieldKind.month,
+                        ),
                 ),
               ),
             ),
@@ -371,7 +405,7 @@ class _FinanceFormState extends State<_FinanceForm> {
         final text = value?.trim() ?? '';
         if (field.kind == FinanceFieldKind.taxId) return validateTaxId(text);
         if (text.isEmpty) return field.optional ? null : 'Bu alan zorunludur.';
-        if (_value(field, text) != null) return null;
+        if (_value(field, text) != null) return _belowFloor(field, text);
         return field.kind == FinanceFieldKind.percent
             ? '0 ile 100 arasında bir değer girin.'
             : 'Geçerli bir değer girin.';

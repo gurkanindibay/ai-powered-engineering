@@ -7,6 +7,8 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/finance_operations_repository.dart';
 
+import '../../../testing/test_id.dart';
+import '../../components/tr_formats.dart';
 import 'finance_workflow.dart';
 
 Future<void> showCompanies(
@@ -41,31 +43,35 @@ Future<void> showCompanies(
           save: repo.createCompany,
         ),
       ),
-      financeRows([
-        for (final company in companies)
-          ListTile(
-            title: Text(company.text('name')),
-            subtitle: Text(
-              'Şirket no ${company.id} · ${company.text('tax_office')}',
-            ),
-            trailing: _withView(
-              view,
-              SubViewPage(
-                path: 'companies/${company.id}',
-                fallback: 'companies',
-                open: () async {
-                  await _showCompany(context, repo, company, sites);
-                  reload();
-                },
-                builder: (context, open) => financeAction(
-                  'finance_ops_company_${company.id}',
-                  'Aç',
-                  open,
+      financeRows(
+        [
+          for (final company in companies)
+            ListTile(
+              title: Text(company.text('name')),
+              subtitle: Text(
+                'Şirket no ${company.id} · ${company.text('tax_office')}',
+              ),
+              trailing: _withView(
+                view,
+                SubViewPage(
+                  path: 'companies/${company.id}',
+                  fallback: 'companies',
+                  open: () async {
+                    await _showCompany(context, repo, company, sites);
+                    reload();
+                  },
+                  builder: (context, open) => financeAction(
+                    'finance_ops_company_${company.id}',
+                    'Aç',
+                    open,
+                  ),
                 ),
               ),
             ),
-          ),
-      ], 'Yönetim şirketi yok', emptyHint: '"Şirket ekle" ile ilk yönetim şirketini kaydedin.'),
+        ],
+        'Yönetim şirketi yok',
+        emptyHint: '"Şirket ekle" ile ilk yönetim şirketini kaydedin.',
+      ),
     ],
   ),
 );
@@ -136,8 +142,7 @@ Future<void> _showSite(
                     initial: site.text('vat_rate'),
                   ),
                 ],
-                save: (body) =>
-                    repo.updateCompanySite(companyId, siteId, body),
+                save: (body) => repo.updateCompanySite(companyId, siteId, body),
               ),
             ),
             financeAction('finance_ops_detach_site', 'Bağlantıyı kaldır', () async {
@@ -185,7 +190,10 @@ Future<void> _showCompany(
     final bound = {
       for (final id in options['bound_site_ids'] as List) id.toString(),
     };
-    final free = [for (final s in sites) if (!bound.contains(s.id)) s];
+    final free = [
+      for (final s in sites)
+        if (!bound.contains(s.id)) s,
+    ];
     final users = options.rows('users');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -241,8 +249,7 @@ Future<void> _showCompany(
                       u['id'].toString(): u.text('full_name'),
                   },
                   subtitles: {
-                    for (final u in users)
-                      u['id'].toString(): u.text('email'),
+                    for (final u in users) u['id'].toString(): u.text('email'),
                   },
                   searchable: true,
                 ),
@@ -260,7 +267,7 @@ Future<void> _showCompany(
               fields: const [
                 FinanceField(
                   'period',
-                  'Fatura dönemi (YYYY-AA)',
+                  'Fatura dönemi',
                   kind: FinanceFieldKind.month,
                 ),
               ],
@@ -316,22 +323,71 @@ Future<void> _showCompany(
           'Hizmet faturaları',
           style: Theme.of(context).textTheme.titleMedium,
         ),
-        financeRows([
-          for (final invoice in invoices)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(
-                '${siteNames[invoice.text('site_id')] ?? invoice.text('site_id')} · ${invoice.text('period')}',
+        financeRows(
+          [
+            for (final invoice in invoices)
+              testId(
+                'finance_ops_invoice_${invoice.id}',
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  key: ValueKey('finance_ops_invoice_${invoice.id}'),
+                  title: Text(
+                    '${siteNames[invoice.text('site_id')] ?? 'Site'} · ${trMonthLabel(invoice.text('period'))}',
+                  ),
+                  subtitle: Text(
+                    '${_documentLabel(invoice)} · ${_invoiceStatusLabel(invoice)}',
+                  ),
+                  trailing: Text(invoice.money('total_amount')),
+                  onTap: () => _showInvoice(
+                    context,
+                    invoice,
+                    siteNames[invoice.text('site_id')] ?? 'Site',
+                  ),
+                ),
               ),
-              subtitle: Text(
-                '${invoice.text('document_type')} · ${invoice.text('status')}',
-              ),
-              trailing: Text(invoice.money('total_amount')),
-            ),
-        ], 'Hizmet faturası yok', emptyHint: '"Hizmet faturası düzenle" ile bir dönemi faturalayın.'),
+          ],
+          'Hizmet faturası yok',
+          emptyHint: '"Hizmet faturası düzenle" ile bir dönemi faturalayın.',
+        ),
       ],
     );
   },
+);
+
+String _documentLabel(FinanceRecord invoice) =>
+    switch (invoice.text('document_type')) {
+      'E_FATURA' => 'e-Fatura',
+      'E_ARSIV' => 'e-Arşiv',
+      _ => 'Fatura',
+    };
+
+String _invoiceStatusLabel(FinanceRecord invoice) =>
+    switch (invoice.text('status')) {
+      'ISSUED' => 'Kesildi',
+      'CANCELLED' => 'İptal edildi',
+      _ => 'Durum bilinmiyor',
+    };
+
+Future<void> _showInvoice(
+  BuildContext context,
+  FinanceRecord invoice,
+  String siteName,
+) => AppFullscreenPage.push<void>(
+  context: context,
+  builder: (_) => AppFullscreenPage(
+    title: '$siteName · ${trMonthLabel(invoice.text('period'))}',
+    subtitle: '${_documentLabel(invoice)} · ${_invoiceStatusLabel(invoice)}',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Belge numarası (ETTN): ${invoice.text('integrator_uuid')}'),
+        Text('Düzenleme tarihi: ${trDay(invoice.text('issued_at'))}'),
+        Text('Matrah: ${invoice.money('net_amount')}'),
+        Text('KDV: ${invoice.money('vat_amount')}'),
+        Text('Toplam: ${invoice.money('total_amount')}'),
+      ],
+    ),
+  ),
 );
 
 Future<void> showPortfolio(
@@ -423,7 +479,9 @@ class _PortfolioSummary extends StatelessWidget {
                 ),
                 trailing: Text(
                   site.money('open_receivables'),
-                  style: text.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                  style: text.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
           ],

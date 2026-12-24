@@ -268,6 +268,15 @@ HomeOwnerItem _homeOwner({String block = 'A', int unitNo = 1}) => HomeOwnerItem(
 );
 
 void main() {
+  // covers: SC-12-02-10
+  test('a vacant flat names its owner as the responsible party', () {
+    final vacant = _homeOwner().copyWith(occupancyStatus: 'VACANT');
+
+    expect(vacant.isVacant, isTrue);
+    expect(vacant.activeResponsibleResidentName, 'Ada Lovelace');
+    expect(vacant.activeResponsibleRoleLabel, 'Kat Maliki (Aktif Sorumlu)');
+  });
+
   test('loads the site directory through its repository', () async {
     final repository = _FakeResidentsRepository()..directory = [_homeOwner()];
     final controller = ResidentsController(

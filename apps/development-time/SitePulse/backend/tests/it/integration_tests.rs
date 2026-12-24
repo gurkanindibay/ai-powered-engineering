@@ -2733,7 +2733,10 @@ async fn when_homeowner_manages_matching_criteria_then_criteria_can_be_viewed_ad
     .expect("Should retrieve matching criteria");
 
     assert_eq!(criteria.unit_id, "d-14");
-    assert_eq!(criteria.block, "A");
+    assert_eq!(
+        criteria.block, "A Blok",
+        "the block name, never its database id"
+    );
     assert_eq!(criteria.unit_number, 14);
     assert!(criteria.virtual_iban.is_some());
     assert_eq!(criteria.recommended_description, "A Blok D:14");
@@ -3346,6 +3349,22 @@ async fn when_managing_blocks_then_can_list_and_create() {
     // Verify it is listed
     let after_create = service.get_blocks_for_site("site-1").await.unwrap();
     assert!(after_create.iter().any(|b| b.block_name == "C Blok"));
+
+    // covers: SC-12-11-02
+    // The short name is the same block, not a second one.
+    let short = service
+        .create_or_update_block(
+            "site-1",
+            sitepulse_backend::models::CreateBlockRequest {
+                block_name: "c".to_string(),
+                total_floors: Some(12),
+            },
+        )
+        .await
+        .expect("Short name should match the existing block");
+    assert_eq!(short.block_name, "C Blok");
+    let after_short = service.get_blocks_for_site("site-1").await.unwrap();
+    assert_eq!(after_short.len(), after_create.len());
 }
 
 #[tokio::test]

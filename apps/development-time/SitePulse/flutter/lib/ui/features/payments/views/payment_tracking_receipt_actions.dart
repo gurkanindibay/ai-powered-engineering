@@ -73,9 +73,8 @@ class PaymentTrackingReceiptActions {
                       siteId: receipt.siteId,
                     );
                     if (reversal != null && ctx.mounted) {
-                      await controller.fetchPaymentStream(
-                        siteId: receipt.siteId,
-                      );
+                      await controller.paymentsController
+                          .refreshAfterLedgerChange(receipt.siteId);
                       if (ctx.mounted) Navigator.pop(ctx);
                     }
                   },
@@ -262,6 +261,25 @@ class PaymentTrackingReceiptActions {
                         formatTry(receipt.allocatedPenalty),
                       ),
                     ),
+                    for (final notice in byPeriod.keys
+                        .map(
+                          (period) => closedMonthNotice(
+                            controller.duesPeriods,
+                            trMonthLabel(period),
+                            receipt.issuedAt.toLocal(),
+                          ),
+                        )
+                        .nonNulls)
+                      testId(
+                        'receipt_closed_month',
+                        Text(
+                          notice,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.warningText(ctx),
+                          ),
+                        ),
+                      ),
                     for (final period in byPeriod.entries)
                       _buildReceiptRowStatic(
                         ctx,

@@ -13,6 +13,7 @@ import 'tr_formats.dart';
 const Map<String, String> auditActionLabels = {
   'AUTH_LOGIN_SUCCEEDED': 'Giriş yapıldı',
   'AUTH_LOGIN_FAILED': 'Giriş başarısız',
+  'AUTH_SESSION_CREATED': 'Oturum açıldı',
   'AUTH_SESSION_REVOKED': 'Oturum sonlandırıldı',
   'AUTH_PASSWORD_CHANGED': 'Şifre değiştirildi',
   'AUTH_PASSWORD_RESET_BY_ADMIN': 'Şifre yönetici tarafından sıfırlandı',
@@ -44,6 +45,35 @@ const Map<String, String> auditActionLabels = {
   'AUDIT_LOG_EXPORTED': 'Denetim kaydı dışa aktarıldı',
   'DUES_PERIOD_REVIEWED': 'Aidat dönemi incelendi',
   'DUES_PERIOD_REVIEW_VOTED': 'Aidat dönemi incelemesine oy verildi',
+  'DUES_PERIOD_OPENED': 'Aidat dönemi açıldı',
+  'DUES_PERIOD_CLOSED': 'Aidat dönemi kapatıldı',
+  'DUES_PERIOD_CLOSE_BLOCKED': 'Aidat dönemi kapatma engellendi',
+  'DUES_PERIOD_LOCKED': 'Aidat dönemi kilitlendi',
+  'DUES_PERIOD_REOPEN_REQUESTED': 'Aidat dönemini yeniden açma istendi',
+  'DUES_PERIOD_REOPEN_WITHDRAWN': 'Yeniden açma isteği geri çekildi',
+  'DUES_PERIOD_REOPEN_DECIDED': 'Yeniden açma isteği karara bağlandı',
+  'DUES_PERIOD_REOPENED': 'Aidat dönemi yeniden açıldı',
+  'DUES_DEFAULTED': 'Aidat gecikmeye düştü',
+  'FISCAL_YEAR_CLOSING_STARTED': 'Yıl kapanışı başlatıldı',
+  'FISCAL_YEAR_AUDITED': 'Mali yıl denetlendi',
+  'FISCAL_YEAR_CLOSED': 'Mali yıl kapatıldı',
+  'FISCAL_YEAR_LOCKED': 'Mali yıl kilitlendi',
+  'FISCAL_YEAR_REJECTED': 'Mali yıl reddedildi',
+  'FISCAL_YEAR_ASSEMBLY_REJECTED': 'Mali yıl genel kurulda reddedildi',
+  'FISCAL_YEAR_REOPENED': 'Mali yıl yeniden açıldı',
+  'AUDIT_BOARD_SETTINGS_UPDATED': 'Denetim kurulu ayarları güncellendi',
+  'AUDIT_LOG_EXPORT': 'Denetim kaydı dışa aktarıldı',
+  'SITE_MODE_CHANGED': 'Site çalışma biçimi değiştirildi',
+  'SUPPORT_GRANT_APPROVED': 'Destek erişimi onaylandı',
+  'PERSON_DIRECTORY_EXPORTED': 'Kişi listesi dışa aktarıldı',
+  'PERSON_IMPORT_COMMITTED': 'Kişiler içe aktarıldı',
+  'PERSON_MERGED': 'Kişi kayıtları birleştirildi',
+  'PERSON_NATIONAL_ID_SET': 'Kimlik numarası kaydedildi',
+  'PERSON_NATIONAL_ID_CLEARED': 'Kimlik numarası silindi',
+  'ACCOUNTANT_AGREEMENT_RECORDED': 'Muhasebeci sözleşmesi kaydedildi',
+  'ACCOUNTANT_CONTACT_ACCESS_GRANTED': 'Muhasebeciye iletişim erişimi verildi',
+  'ACCOUNTANT_CONTACT_ACCESS_REVOKED': 'Muhasebeci iletişim erişimi kaldırıldı',
+  'ACCOUNTANT_SITE_SWITCHED': 'Muhasebeci site değiştirdi',
 };
 
 /// Past-tense wording for the `table.OPERATION` secondary actions.
@@ -57,7 +87,6 @@ const Map<String, String> auditOperationLabels = {
 const String auditActorSystem = 'Sistem';
 const String auditActorUnknown = 'Bilinmeyen kullanıcı';
 const String auditTimeUnknown = 'Zaman bilinmiyor';
-const String auditResourceNone = 'Kaynak yok';
 const String auditOutcomePrefix = 'Sonuç';
 
 /// Turkish names for the audited tables; unmapped tables get a neutral word.
@@ -69,6 +98,16 @@ const Map<String, String> auditTableLabels = {
   'users': 'Kullanıcı',
   'bank_accounts': 'Banka hesabı',
   'dues_period': 'Aidat dönemi',
+  'dues_periods': 'Aidat dönemi',
+  'dues_liabilities': 'Borç kaydı',
+  'payment_receipts': 'Makbuz',
+  'site_bank_accounts': 'Banka hesabı',
+  'auth_sessions': 'Oturum',
+  'persons': 'Kişi',
+  'unit_occupancies': 'İkamet kaydı',
+  'unit_ownerships': 'Mülkiyet kaydı',
+  'registration_requests': 'Kayıt başvurusu',
+  'support_grants': 'Destek yetkisi',
 };
 
 const String auditTableFallback = 'Kayıt';
@@ -264,14 +303,16 @@ String auditActorLabel(AuditEvent event) {
   return auditActorUnknown;
 }
 
-/// Resource type in words plus the resource id when the server sent one.
-String auditResourceLabel(AuditEvent event) {
-  if (event.resourceType.isEmpty) return auditResourceNone;
-  final type = _tableLabel(event.resourceType);
+/// The record as the user knows it: type and server-resolved name. Internal
+/// ids and request paths are never shown; null when nothing readable is left.
+String? auditResourceLabel(AuditEvent event) {
+  if (event.resourceType.isEmpty) return null;
+  final type = auditTableLabels[event.resourceType.trim().toLowerCase()];
   final name = event.resourceName;
-  if (name != null) return '$type: ${trMonthLabel(name)}';
-  final id = event.resourceId;
-  return id == null ? type : '$type #$id';
+  if (name != null) {
+    return '${type ?? auditTableFallback}: ${trMonthLabel(name)}';
+  }
+  return type;
 }
 
 /// `Site adı (#ID)` for a site-scoped event, null otherwise.

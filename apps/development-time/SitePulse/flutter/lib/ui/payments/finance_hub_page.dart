@@ -12,6 +12,7 @@ import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/platform_env.dart';
+import '../components/issue_report_list.dart';
 import '../components/audit_labels.dart';
 import '../components/tr_formats.dart';
 import '../features/dues_governance/views/accrual_corrections_page.dart';
@@ -42,6 +43,8 @@ import '../features/finance_operations/finance_workflow.dart';
 import '../features/finance_operations/site_finance_workflows.dart';
 
 import 'accountant_queues_section.dart';
+import 'advance_exit_settlement_queue.dart';
+import 'seller_pays_override_queue.dart';
 import 'payment_trace_section.dart';
 import 'widgets/finance_hub_collections_cards.dart';
 import 'widgets/finance_hub_widgets.dart';
@@ -421,6 +424,21 @@ class _FinanceHubViewState extends State<FinanceHubView> {
           label: const Text('Hatırlatma planını çalıştır'),
           onPressed: () async {
             try {
+              final plan = await _repo.runDunning(preview: true);
+              if (!mounted) return;
+              final planned = (plan['planned'] as List? ?? const []).cast<Map<String, dynamic>>();
+              if (planned.isEmpty) {
+                SpToast.info(this.context, 'Gönderilecek hatırlatma yok. ${plan['paused'] ?? 0} borç beklemede.');
+                return;
+              }
+              final confirmed = await showSpConfirmDialog(
+                this.context,
+                title: '${planned.length} hatırlatma gönderilsin mi?',
+                message: planned.map(plannedReminderLine).join('\n'),
+                confirmLabel: 'Gönder',
+                confirmKey: 'finance_run_dunning_confirm',
+              );
+              if (!confirmed) return;
               final r = await _repo.runDunning();
               if (!mounted) return;
               SpToast.info(this.context, '${r['sent']} gönderildi, ${r['blocked']} engellendi (KVKK), ${r['paused']} beklemede.');
@@ -500,6 +518,16 @@ class _FinanceHubViewState extends State<FinanceHubView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // The second approver of these requests needs FinanceManage.
+        if (_manage) ...[
+          _heading(context, 'İkinci onay bekleyen devir talepleri'),
+          financeActions([
+            financeAction('finance_seller_pays_queue', 'Satıcı öder talepleri', () =>
+              SellerPaysOverrideQueuePage.open(this.context)),
+            financeAction('finance_advance_exit_queue', 'Çıkış avans talepleri', () =>
+              AdvanceExitSettlementQueuePage.open(this.context)),
+          ]),
+        ],
         _heading(context, 'Dönem yeniden açma talepleri'),
         if (reopens.isEmpty) _empty(context, 'Bekleyen yeniden açma talebi yok.'),
         for (final r in reopens)
@@ -521,6 +549,9 @@ class _FinanceHubViewState extends State<FinanceHubView> {
             ],
           ),
         if (_manage) ...[
+        const SizedBox(height: AppSpacing.lg),
+        _heading(context, 'Talep / arıza bildirimleri'),
+        const IssueReportList(),
         const SizedBox(height: AppSpacing.lg),
         _heading(context, 'Virman talepleri'),
         if (virman.isEmpty) _empty(context, 'Virman talebi yok.'),

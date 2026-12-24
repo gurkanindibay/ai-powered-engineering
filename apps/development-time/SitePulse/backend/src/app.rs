@@ -267,7 +267,7 @@ routes! {
     post "/api/v1/support/grants/approve" => authorization::approve_grant, Require(SupportAccess);
     post "/api/v1/support/grants/revoke" => authorization::revoke_grant, Require(SupportAccess);
     get "/api/v1/payments/receipts/{id}/pdf" => handlers::get_payment_receipt_pdf_logged, Require(UnitRead);
-    get "/api/v1/public/receipts/verify" => handlers::verify_receipt, Public;
+    get "/api/v1/public/receipts/verify" => handlers::verify_receipt_public, Public;
     post "/api/v1/payments/provider/webhook" => handlers::provider_webhook_v2, Public;
     get "/api/v1/payment-provider/sandbox/checkout/{reference}" => handlers::sandbox_checkout_page, Public;
     post "/api/v1/payment-provider/sandbox/checkout/{reference}/complete" => handlers::sandbox_checkout_complete, Public;
@@ -299,7 +299,7 @@ routes! {
     post "/api/v1/kvkk/me/acknowledge" => handlers::kvkk_acknowledge, SelfOnly;
     put "/api/v1/kvkk/me/consents" => handlers::kvkk_update_consents, SelfOnly;
     post "/api/v1/kvkk/privacy-notices" => handlers::publish_privacy_notice, Require(FinanceManage);
-    get "/api/v1/kvkk/debtor-export" => handlers::debtor_export, RequireAny(&[FinanceManage, FinanceRead, UnitRead]);
+    get "/api/v1/kvkk/debtor-export" => handlers::debtor_export, RequireAny(&[FinanceManage, FinanceRead]);
     get "/api/v1/kvkk/access-log" => handlers::financial_access_log, Require(AuditLogRead);
     get "/api/v1/kvkk/retention" => handlers::retention_review, Require(FinanceManage);
     put "/api/v1/kvkk/retention" => handlers::set_retention_policy, Require(FinanceManage);

@@ -90,3 +90,10 @@ Feature: Monthly closing pack
     Given a month closed twice with a note on the second close
     When an auditor opens the month
     Then the history lists the note under the second version
+
+  @SC-07-14-90 @layer:backend @linked @core @role_auditor
+  Scenario: The closing pack reads as Turkish without codes or database ids
+    Given a closed month with accruals
+    When the closing pack is rendered
+    Then journal rows say "Tahakkuk" and "Tahsilat" without database ids
+    And the month reads as "Eylül 2026" and a negative balance as "-₺1.500,00"

@@ -89,3 +89,16 @@ Feature: Targeted payment reminder and resident direct messaging
     Given account and person numbers differ for the residents of a site
     When a reminder is addressed to the tenant of a flat
     Then it names that tenant and only that tenant can read it
+
+  @SC-02-04-15 @layer:flutter @linked @core @role_manager
+  Scenario: A dues row reminder is addressed to the role that owes the debt
+    Given a flat whose overdue debt belongs to its tenant
+    When the manager confirms the reminder on the flat's row
+    Then the reminder is sent for the tenant, not the owner
+
+  @SC-02-04-16 @layer:flutter @linked @core @role_manager
+  Scenario: A flat with only older-month debt can be reminded and collected
+    Given a flat that owes nothing for the selected month but has debt from earlier months
+    When the manager views the overdue list
+    Then the flat offers both the reminder and the collection actions
+    And its status does not show it as paid

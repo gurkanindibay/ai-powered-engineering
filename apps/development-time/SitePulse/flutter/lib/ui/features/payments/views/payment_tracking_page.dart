@@ -41,6 +41,10 @@ import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_semantics.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
+
+import '../../../components/tr_formats.dart';
+import '../closed_month_notice.dart';
 
 import '../widgets/manual_payment_preview_panel.dart';
 

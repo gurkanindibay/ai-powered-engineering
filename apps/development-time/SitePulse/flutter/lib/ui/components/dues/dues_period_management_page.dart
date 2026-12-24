@@ -232,6 +232,19 @@ class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
                     figures.collectedByClose + figures.collectedAfterClose,
                   ),
                 ),
+                // A closed month's frozen figure is told apart from the live one.
+                if (period.periodStatus.hasCloseHistory) ...[
+                  _figure(
+                    context,
+                    'Bunun kapanışa kadarı (sabit)',
+                    formatTry(figures.collectedByClose),
+                  ),
+                  _figure(
+                    context,
+                    'Bunun kapanıştan sonrası (güncel)',
+                    formatTry(figures.collectedAfterClose),
+                  ),
+                ],
                 _figure(
                   context,
                   'Bugün açık (kayıtlı zam dahil)',

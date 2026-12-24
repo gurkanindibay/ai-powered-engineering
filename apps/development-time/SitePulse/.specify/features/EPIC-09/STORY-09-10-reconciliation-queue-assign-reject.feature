@@ -40,3 +40,27 @@ Feature: Reconciliation queue manual assign and reject
     And a late fee run after the value date does not change that figure
     And posting a transfer of 1575.00 leaves the charge fully paid
     And the flat picker and the bulk approval list show the same split before posting
+
+  @SC-09-10-06 @layer:flutter @linked @core @role_manager
+  Scenario: Queue rows show Turkish status labels
+    Given an uploaded statement with a matched row
+    When the manager views the queue and approves the row
+    Then the badge reads the Turkish state and never the server status code
+
+  @SC-09-10-07 @layer:flutter @linked @core @role_manager
+  Scenario: Earlier unmatched rows survive a new import
+    Given the server queue holds an unmatched row from an earlier statement
+    When the manager imports another statement
+    Then the unmatched tab still lists the earlier row
+
+  @SC-09-10-08 @layer:flutter @linked @core @role_manager
+  Scenario: A statement row without a sender field still names who sent the money
+    Given a statement row whose description starts with a person's name
+    When the row is parsed for approval
+    Then that name is recorded as the sender, not the flat's tenant
+
+  @SC-09-10-09 @layer:flutter @linked @core @role_manager
+  Scenario: The full-screen queue counts the late fee before calling a match exact
+    Given a transfer equal to the principal of a flat that also owes a late fee
+    When the manager opens the full-screen queue
+    Then the row warns how much stays unpaid and does not say the amount matches exactly

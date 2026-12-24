@@ -12,11 +12,13 @@ class CorrectionGuidanceSheet extends StatelessWidget {
     required this.periodName,
     required this.debtContext,
     this.onSelectPath,
+    this.accountant = false,
   });
 
   final String periodName;
   final ClosedDebtContext debtContext;
   final ValueChanged<CorrectionPath>? onSelectPath;
+  final bool accountant;
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +42,7 @@ class CorrectionGuidanceSheet extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: Text(
-                  'CR-7: Mali yıl kilitli olduğu için dönem yeniden açılamaz; düzeltmeler açık aya işlenir ve sonraki yıl sonu dosyasında listelenir.',
+                  'Mali yıl kilitli olduğu için dönem yeniden açılamaz; düzeltmeler açık aya işlenir ve sonraki yıl sonu dosyasında listelenir.',
                   style: theme.textTheme.bodySmall,
                 ),
               ),
@@ -55,15 +57,20 @@ class CorrectionGuidanceSheet extends StatelessWidget {
                   itemBuilder: (context, index) {
                     final path = paths[index];
                     final descriptor = CorrectionPathDescriptor.describe(path);
+                    final location = onSelectPath == null
+                        ? null
+                        : correctionLocationTr(path, accountant: accountant);
                     return testId(
                       'correction_path_${descriptor.ruleCode}',
                       ListTile(
-                        title: Text(
-                          '${descriptor.ruleCode} · ${descriptor.titleTr}',
+                        title: Text(descriptor.titleTr),
+                        subtitle: Text(
+                          location == null
+                              ? descriptor.descriptionTr
+                              : '${descriptor.descriptionTr}\n$location',
                         ),
-                        subtitle: Text(descriptor.descriptionTr),
                         trailing: Chip(label: Text(descriptor.approvalBadgeTr)),
-                        onTap: onSelectPath == null
+                        onTap: onSelectPath == null || location != null
                             ? null
                             : () => onSelectPath!(path),
                       ),

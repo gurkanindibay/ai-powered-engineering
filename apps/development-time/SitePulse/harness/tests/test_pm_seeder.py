@@ -210,6 +210,8 @@ class TestPmSeederSqlBuilders(unittest.TestCase):
         self.assertIn("'Kasım 2026'", sql)
         self.assertIn("INSERT INTO advance_balances", sql)
         self.assertIn("TAH-2026-000009", sql)
+        # Owners open their own receipts, so every seeded receipt names its payer (#1672).
+        self.assertEqual(sql.count("INSERT INTO payment_receipts"), sql.count("payer_role, payer_person_id"))
 
     def test_close_september_sql(self) -> None:
         sql = close_september_sql(40)

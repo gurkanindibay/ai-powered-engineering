@@ -13,6 +13,7 @@ import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.
 
 class _FakeReminderRepo implements PaymentsPhase3Repository {
   final List<String> sentUnits = [];
+  final List<String> sentRoles = [];
   String nextStatus = 'SENT';
   Object? nextError;
 
@@ -22,6 +23,7 @@ class _FakeReminderRepo implements PaymentsPhase3Repository {
     required String debtorType,
   }) async {
     sentUnits.add(unitId);
+    sentRoles.add(debtorType);
     final err = nextError;
     if (err != null) throw err;
     return nextStatus;
@@ -52,6 +54,7 @@ FlatPaymentStatus _flat({
   required int daysOverdue,
   required bool isPaid,
   required String amountDue,
+  List<String> overdueDebtorTypes = const [],
 }) => FlatPaymentStatus(
   id: id,
   block: block,
@@ -62,6 +65,7 @@ FlatPaymentStatus _flat({
   collectedAmount: isPaid ? Decimal.parse(amountDue) : Decimal.zero,
   daysOverdue: daysOverdue,
   isPaid: isPaid,
+  overdueDebtorTypes: overdueDebtorTypes,
 );
 
 void main() {
@@ -184,6 +188,88 @@ void main() {
       );
     },
   );
+
+  // covers: SC-02-04-16
+  testWidgets('a flat with only older debt can be reminded and collected', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: DuesFlatsSection(
+              controller: DashboardController(),
+              flats: [
+                FlatPaymentStatus(
+                  id: 'u-old',
+                  block: 'A Blok',
+                  unitNo: 3,
+                  residentName: 'Sakin 3',
+                  amountDue: Decimal.zero,
+                  olderDebt: Decimal.parse('1675.00'),
+                  daysOverdue: 0,
+                  isPaid: true,
+                ),
+              ],
+              searchController: TextEditingController(),
+              query: '',
+              onQueryChanged: (_) {},
+              onChanged: () {},
+              reminderRepository: _FakeReminderRepo(),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byKey(const Key('dues_remind_u-old')), findsOneWidget);
+    expect(find.byKey(const Key('dues_collect_u-old')), findsOneWidget);
+    expect(find.text('ESKİ BORÇ VAR'), findsOneWidget);
+  });
+
+  // covers: SC-02-04-15
+  testWidgets('a row reminder targets the tenant who owes the debt', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final repo = _FakeReminderRepo();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: DuesFlatsSection(
+              controller: DashboardController(),
+              flats: [
+                _flat(
+                  id: 'u-late',
+                  block: 'A Blok',
+                  unitNo: 2,
+                  daysOverdue: 9,
+                  isPaid: false,
+                  amountDue: '1522.50',
+                  overdueDebtorTypes: const ['TENANT'],
+                ),
+              ],
+              searchController: TextEditingController(),
+              query: '',
+              onQueryChanged: (_) {},
+              onChanged: () {},
+              reminderRepository: repo,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text(AppStrings.reminderActionLabel));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('btn_confirm_remind_u-late')));
+    await tester.pumpAndSettle();
+
+    expect(repo.sentRoles, ['TENANT']);
+  });
 
   for (final scenario in [
     (

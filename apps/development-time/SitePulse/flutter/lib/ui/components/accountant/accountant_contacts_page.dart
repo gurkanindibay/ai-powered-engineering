@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 
@@ -81,14 +82,17 @@ class _AccountantContactsPageState extends State<AccountantContactsPage> {
   ) => ListTile(
     contentPadding: EdgeInsets.zero,
     title: Text(
-      '${unit.block}-${unit.unitNo} · ${name.isEmpty ? 'Kayıtlı kişi yok' : name}',
+      '${unitLabel(unit.block, unit.unitNo)} · ${name.isEmpty ? 'Kayıtlı kişi yok' : name}',
     ),
-    subtitle: Text(
-      [
-        role,
-        if (phone != null && phone.isNotEmpty) phone,
-        if (email != null && email.isNotEmpty) email,
-      ].join(' · '),
-    ),
+    // An empty flat has nobody to give a role to.
+    subtitle: name.isEmpty
+        ? null
+        : Text(
+            [
+              role,
+              if (phone != null && phone.isNotEmpty) phone,
+              if (email != null && email.isNotEmpty) email,
+            ].join(' · '),
+          ),
   );
 }

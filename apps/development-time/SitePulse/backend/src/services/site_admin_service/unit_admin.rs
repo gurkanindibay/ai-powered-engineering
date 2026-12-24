@@ -254,7 +254,8 @@ impl SiteAdminService {
         let site_numeric =
             crate::db::require_id("entity", site_id).map_err(SiteAdminError::Invalid)?;
 
-        let id_str = if let Some(ref pool) = self.state.pool {
+        let key = crate::db::site_admin_repository::block_name_key(block_name);
+        let (id_str, stored_name) = if let Some(ref pool) = self.state.pool {
             crate::db::site_admin_repository::upsert_block_in_db(
                 pool,
                 site_numeric,
@@ -265,19 +266,28 @@ impl SiteAdminService {
             .map_err(SiteAdminError::Internal)?
         } else {
             let inner = self.state.inner.read().await;
-            let max_id = inner
-                .blocks
-                .iter()
-                .filter_map(|b| crate::db::parse_id_to_i64(&b.id))
-                .max()
-                .unwrap_or(0);
-            (max_id + 1).to_string()
+            let existing = inner.blocks.iter().find(|b| {
+                crate::db::parse_id_to_i64(&b.site_id) == Some(site_numeric)
+                    && crate::db::site_admin_repository::block_name_key(&b.block_name) == key
+            });
+            match existing {
+                Some(b) => (b.id.clone(), b.block_name.clone()),
+                None => {
+                    let max_id = inner
+                        .blocks
+                        .iter()
+                        .filter_map(|b| crate::db::parse_id_to_i64(&b.id))
+                        .max()
+                        .unwrap_or(0);
+                    ((max_id + 1).to_string(), block_name.to_string())
+                }
+            }
         };
 
         let block = crate::models::BlockDto {
             id: id_str,
             site_id: site_id.to_string(),
-            block_name: block_name.to_string(),
+            block_name: stored_name,
             total_floors,
         };
 
@@ -444,9 +454,8 @@ impl SiteAdminService {
             .find(|b| {
                 (b.site_id == site_id
                     || crate::db::parse_id_to_i64(&b.site_id) == Some(site_numeric))
-                    && (b.block_name.eq_ignore_ascii_case(block_name_trimmed)
-                        || b.block_name
-                            .eq_ignore_ascii_case(&format!("{} Blok", block_name_trimmed)))
+                    && crate::db::site_admin_repository::block_name_key(&b.block_name)
+                        == crate::db::site_admin_repository::block_name_key(block_name_trimmed)
             })
             .cloned();
 

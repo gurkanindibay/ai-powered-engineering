@@ -1428,6 +1428,7 @@ fn when_amounts_are_formatted_then_turkish_grouping_is_used() {
     assert_eq!(receipt_document::format_try(d("999")), "999,00");
 }
 
+// covers: SC-09-04-17
 #[tokio::test]
 async fn when_a_receipt_pdf_is_rendered_and_verified_then_the_public_check_discloses_no_payer() {
     let state = owner_owing("1800.00").await;
@@ -1443,7 +1444,7 @@ async fn when_a_receipt_pdf_is_rendered_and_verified_then_the_public_check_discl
         })
         .await
         .unwrap();
-    let pdf = receipt_document::render_receipt_pdf(&receipt, "A Blok D:14").unwrap();
+    let pdf = receipt_document::render_receipt_pdf(&receipt, "A Blok D:14", false).unwrap();
     assert!(pdf.starts_with(b"%PDF"));
     assert!(
         pdf.len() < 400_000,
@@ -1463,6 +1464,39 @@ async fn when_a_receipt_pdf_is_rendered_and_verified_then_the_public_check_discl
     assert_eq!(ok.total_amount, Some(d("2000.00")));
     let json = serde_json::to_string(&ok).unwrap();
     assert!(!json.contains("Ahmet"), "no payer data: {}", json);
+
+    // A browser scanning the QR code gets a readable Turkish page.
+    let app = sitepulse_backend::app::build_router(state.clone());
+    let uri = format!(
+        "/api/v1/public/receipts/verify?no={}&h={}",
+        receipt.receipt_number, receipt.verification_hash
+    );
+    let page = tower::ServiceExt::oneshot(
+        app,
+        axum::http::Request::builder()
+            .uri(uri)
+            .header("accept", "text/html,application/xhtml+xml")
+            .body(axum::body::Body::empty())
+            .unwrap(),
+    )
+    .await
+    .unwrap();
+    assert!(page.headers()["content-type"]
+        .to_str()
+        .unwrap()
+        .starts_with("text/html"));
+    let html = String::from_utf8(
+        axum::body::to_bytes(page.into_body(), 1 << 16)
+            .await
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap();
+    assert!(
+        html.contains("Makbuz geçerli") && html.contains("₺2.000,00"),
+        "{html}"
+    );
+    assert!(!html.contains("Ahmet"), "no payer data: {html}");
 
     let Json(bad) = sitepulse_backend::handlers::verify_receipt(
         State(state),

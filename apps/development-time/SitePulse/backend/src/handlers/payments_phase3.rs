@@ -381,19 +381,22 @@ pub async fn run_dunning(
     ctx: AuthzContext,
     body: Option<Json<DunningRunRequest>>,
 ) -> ApiResult<DunningRunReport> {
-    let as_of = body.and_then(|b| b.0.as_of);
-    ok(DunningService::new(&state)
-        .run(&ctx.claims.site_id, as_of)
-        .await)
+    let request = body.map(|b| b.0).unwrap_or_default();
+    let service = DunningService::new(&state);
+    ok(if request.preview {
+        service.preview(&ctx.claims.site_id, request.as_of).await
+    } else {
+        service.run(&ctx.claims.site_id, request.as_of).await
+    })
 }
 
 pub async fn dunning_actions(
     State(state): State<AppState>,
     ctx: AuthzContext,
-) -> Json<Vec<DunningAction>> {
+) -> Json<Vec<DunningActionView>> {
     Json(
         DunningService::new(&state)
-            .actions(&ctx.claims.site_id)
+            .action_views(&ctx.claims.site_id)
             .await,
     )
 }
@@ -686,14 +689,30 @@ pub async fn unit_issue_reports(
     )
 }
 
+/// A report as the manager reads it: the flat is named, not just its id.
+#[derive(Debug, serde::Serialize)]
+pub struct SiteIssueReport {
+    #[serde(flatten)]
+    pub report: ResidentIssueReport,
+    pub unit_label: String,
+}
+
 pub async fn site_issue_reports(
     State(state): State<AppState>,
     ctx: AuthzContext,
-) -> Json<Vec<ResidentIssueReport>> {
+) -> Json<Vec<SiteIssueReport>> {
+    let reports = ResidentRequestService::new(&state)
+        .issue_reports(&caller(&ctx), None)
+        .await;
+    let inner = state.inner.read().await;
     Json(
-        ResidentRequestService::new(&state)
-            .issue_reports(&caller(&ctx), None)
-            .await,
+        reports
+            .into_iter()
+            .map(|report| SiteIssueReport {
+                unit_label: crate::services::finance_common::label_of(&inner, &report.unit_id),
+                report,
+            })
+            .collect(),
     )
 }
 

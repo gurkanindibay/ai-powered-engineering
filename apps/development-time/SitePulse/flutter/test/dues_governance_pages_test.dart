@@ -908,7 +908,7 @@ void main() {
         await tester.tap(find.text('Düzeltme yollarını gör'));
         await tester.pumpAndSettle();
 
-        await tester.tap(find.textContaining('CR-3 ·'));
+        await tester.tap(find.text('Sorumluluk devri'));
         await tester.pumpAndSettle();
 
         expect(

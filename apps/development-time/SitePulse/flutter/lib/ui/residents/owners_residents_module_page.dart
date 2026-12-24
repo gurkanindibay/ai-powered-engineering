@@ -510,6 +510,10 @@ class _OwnersResidentsModulePageState extends State<OwnersResidentsModulePage>
                 onGiveRole: _giveRole,
                 onAssignUnit: _assignUnitToPerson,
                 onChanged: _refreshPeople,
+                onImported: () {
+                  widget.controller.fetchHomeOwners();
+                  widget.controller.fetchSiteManagerOverview();
+                },
                 onPersonCreated: (p) =>
                     setState(() => _highlightedPersonId = p.personId),
               )

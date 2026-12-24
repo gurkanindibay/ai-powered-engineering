@@ -16,6 +16,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 import '../../../components/app_fullscreen_page.dart';
+import '../../../components/tr_formats.dart';
 
 class TenantCapitalProjectsGuidance extends StatelessWidget {
   final List<CapitalProjectItem> projects;
@@ -102,11 +103,69 @@ class ResidentCapitalProjectDetailsPage extends StatelessWidget {
   final ResidentCapitalProjectDetails details;
   final Decimal outstandingBalance;
 
+  /// This flat's liabilities; the schedule shows its shares, never the site's.
+  final List<DuesLiability> flatDues;
+
+  /// Opens the screen where the resident picks the open installments to pay.
+  final VoidCallback? onPay;
+
   const ResidentCapitalProjectDetailsPage({
     super.key,
     required this.details,
     required this.outstandingBalance,
+    this.flatDues = const [],
+    this.onPay,
   });
+
+  /// Accrual names capital dues `<project title>: Taksit n/m`.
+  DuesLiability? _dueFor(int installmentNumber) {
+    final prefix = '${details.project.title}: Taksit $installmentNumber/';
+    for (final due in flatDues) {
+      if (due.period.startsWith(prefix)) return due;
+    }
+    return null;
+  }
+
+  Widget _installmentTile(
+    BuildContext context,
+    CapitalProjectInstallmentItem installment,
+  ) {
+    final due = _dueFor(installment.installmentNumber);
+    final (label, tone, icon) = switch (due?.status) {
+      DebtStatus.paid => ('Ödendi', SpTone.success, Icons.check_circle_outline),
+      DebtStatus.overdue => (
+        'Vadesi geçti',
+        SpTone.danger,
+        Icons.error_outline,
+      ),
+      null when !installment.isAccrued => (
+        'Henüz tahakkuk etmedi',
+        SpTone.neutral,
+        Icons.schedule,
+      ),
+      null => ('Dairenize borç yok', SpTone.neutral, Icons.remove_circle_outline),
+      _ => ('Ödeme bekliyor', SpTone.warning, Icons.schedule),
+    };
+    return ListTile(
+      key: Key(
+        'resident_capital_installment_${installment.installmentNumber}',
+      ),
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(icon, color: tone.accent(context)),
+      title: Text('${installment.installmentNumber}. Taksit'),
+      subtitle: Text(
+        'Son ödeme: ${trDay(installment.dueDate.toIso8601String())}',
+      ),
+      trailing: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          if (due != null) Text(formatTry(due.totalAmount)),
+          SpStatusBadge(label: label, tone: tone),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -201,32 +260,24 @@ class ResidentCapitalProjectDetailsPage extends StatelessWidget {
             Column(
               children: [
                 for (final installment in details.installments)
-                  ListTile(
-                    key: Key(
-                      'resident_capital_installment_${installment.installmentNumber}',
-                    ),
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      installment.isAccrued
-                          ? Icons.check_circle_outline
-                          : Icons.schedule,
-                      color: installment.isAccrued
-                          ? SpTone.success.accent(context)
-                          : SpTone.warning.accent(context),
-                    ),
-                    title: Text('${installment.installmentNumber}. Taksit'),
-                    subtitle: Text(
-                      'Son ödeme: ${installment.dueDate.year}-'
-                      '${installment.dueDate.month.toString().padLeft(2, '0')}-'
-                      '${installment.dueDate.day.toString().padLeft(2, '0')}',
-                    ),
-                    trailing: Text(formatTry(installment.installmentBudget)),
-                  ),
+                  _installmentTile(context, installment),
                 if (details.installments.isEmpty)
                   const Text('Henüz taksit takvimi tanımlanmamış.'),
               ],
             ),
           ),
+          if (onPay != null && outstandingBalance > Decimal.zero) ...[
+            const SizedBox(height: 16),
+            testId(
+              'resident_capital_project_pay',
+              FilledButton.icon(
+                key: const Key('resident_capital_project_pay'),
+                onPressed: onPay,
+                icon: const Icon(Icons.credit_card),
+                label: const Text('Ödeme Yap'),
+              ),
+            ),
+          ],
         ],
       ),
     );

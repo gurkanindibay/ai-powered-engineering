@@ -160,6 +160,10 @@ impl PaymentTrackingService {
                 eligible_joint_due_ids,
             )
         };
+        let mut req = req;
+        let names = (&owner_name, &tenant_name);
+        self.fill_blank_payer(&mut req, names, &unit.id, payer_role, preview.is_some())
+            .await?;
         let resolved_payer_person_id = if let Some(pid) = req.payer_person_id {
             Some(pid)
         } else {

@@ -286,7 +286,8 @@ class PaymentsPhase3Api {
   static Future<void> decideAdjustment(int id, bool approve) =>
       _ds.decideAdjustment(id, approve);
 
-  static Future<Map<String, dynamic>> runDunning() => _ds.runDunning();
+  static Future<Map<String, dynamic>> runDunning({bool preview = false}) =>
+      _ds.runDunning(preview: preview);
 
   static Future<List<DecisionItem>> decisions() => _ds.decisions();
 

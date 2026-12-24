@@ -22,7 +22,11 @@ class PersonSearchResult {
     'ALREADY_OWNER_OF_UNIT' => 'Bu kişi bu dairenin maliki.',
     'ALREADY_TENANT_OF_UNIT' => 'Bu kişi bu dairenin kiracısı.',
     'RELATIONSHIP_EXISTS' => 'Bu kişiyle ilişki zaten kayıtlı.',
-    _ => eligibilityCode ?? 'Bu işlem için uygun değil.',
+    'OWNER_CANNOT_BE_TENANT' =>
+      'Bu kişi bu dairenin maliki; kiracı olarak eklenemez.',
+    'ALREADY_MEMBER_OF_UNIT' => 'Bu kişi bu dairenin hane üyesi.',
+    'NOT_ON_UNIT' => 'Bu kişinin bu daireyle ilişkisi yok.',
+    _ => 'Bu işlem için uygun değil.',
   };
 
   static String roleLabel(String role) => switch (role) {

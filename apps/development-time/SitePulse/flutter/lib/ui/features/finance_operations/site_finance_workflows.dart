@@ -7,17 +7,22 @@ import 'package:sitepulse/testing/test_id.dart';
 import 'package:sitepulse/platform_env.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:sitepulse_domain/domain/formatting/json_decimal.dart';
 import 'package:sitepulse_domain/domain/repositories/finance_operations_repository.dart';
 
 import 'finance_workflow.dart';
+
+String _unitName(FinanceRecord unit) => unit.text('block_name').isEmpty
+    ? unit.text('label')
+    : unitLabel(unit.text('block_name'), unit.text('unit_number'));
 
 FinanceField unitField(List<FinanceRecord> units, [String initial = '']) =>
     FinanceField(
       'unit_id',
       'Bağımsız bölüm',
       initial: initial,
-      options: {for (final unit in units) unit.text('id'): unit.text('label')},
+      options: {for (final unit in units) unit.text('id'): _unitName(unit)},
     );
 
 Future<void> showLeases(
@@ -391,6 +396,20 @@ Future<void> showHeatPeriods(
   ),
 );
 
+/// What approval will charge, shown before it is confirmed.
+Widget _heatCharges(FinanceRecord detail) => Column(
+  crossAxisAlignment: CrossAxisAlignment.stretch,
+  children: [
+    Text('Son ödeme günü · ${detail.text('due_date')}'),
+    for (final share in detail.rows('shares'))
+      ListTile(
+        title: Text(share.text('unit_label')),
+        trailing: Text(share.money('total_amount')),
+      ),
+    Text('Toplam · ${detail.money('total_cost')}'),
+  ],
+);
+
 Future<void> _showHeatPeriod(
   BuildContext outer,
   FinanceOperationsRepository repo,
@@ -402,6 +421,11 @@ Future<void> _showHeatPeriod(
   build: (context, data, reload) {
     final (detail, units) = data;
     final draft = detail.text('status') == 'DRAFT';
+    final shares = detail.rows('shares');
+    final unread = [
+      for (final share in shares)
+        if (share['reading_missing'] == true) share.text('unit_label'),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -429,6 +453,9 @@ Future<void> _showHeatPeriod(
                     'current_reading',
                     'Güncel endeks',
                     kind: FinanceFieldKind.decimal,
+                    atLeast: 'previous_reading',
+                    atLeastMessage:
+                        'Güncel endeks önceki endeksten küçük olamaz.',
                   ),
                   const FinanceField(
                     'area_weight',
@@ -442,27 +469,38 @@ Future<void> _showHeatPeriod(
                 }),
               ),
             ),
-          if (draft && detail.rows('shares').isNotEmpty)
+          if (draft && shares.isNotEmpty)
             financeAction(
               'finance_ops_heat_approve',
               'Isınma giderini onayla',
-              () => openFinanceForm(
-                context,
-                reload,
-                title: 'Isınma giderini tahakkuk ettir',
-                fields: const [],
-                save: (_) => repo.approveHeatPeriod(period.id),
-              ),
+              unread.isNotEmpty
+                  ? null
+                  : () => openFinanceForm(
+                      context,
+                      reload,
+                      title: 'Isınma giderini tahakkuk ettir',
+                      fields: const [],
+                      breakdown: (_) => _heatCharges(detail),
+                      save: (_) => repo.approveHeatPeriod(period.id),
+                    ),
             ),
         ]),
+        if (draft && unread.isNotEmpty)
+          Text('Onay için okuması eksik daireler: ${unread.join(', ')}'),
         financeRows([
-          for (final share in detail.rows('shares'))
+          for (final share in shares)
             ListTile(
               title: Text(share.text('unit_label')),
               subtitle: Text(
-                'Sabit ${share.money('fixed_amount')} · Tüketim ${share.money('consumption_amount')}',
+                share['reading_missing'] == true
+                    ? 'Okuma bekliyor · Sabit ${share.money('fixed_amount')}'
+                    : unread.isNotEmpty
+                    ? 'Sabit ${share.money('fixed_amount')} · Tüketim tüm okumalar girilince hesaplanır'
+                    : 'Sabit ${share.money('fixed_amount')} · Tüketim ${share.money('consumption_amount')}',
               ),
-              trailing: Text(share.money('total_amount')),
+              trailing: unread.isEmpty
+                  ? Text(share.money('total_amount'))
+                  : null,
             ),
         ], 'Hesaplanan pay yok'),
       ],

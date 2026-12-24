@@ -539,8 +539,8 @@ def build_f4_sql(site_id: str | int, unit_ids: tuple[str, ...]) -> str:
         f"INSERT INTO late_fee_accruals (site_id, due_id, accrual_date, outstanding_principal, segment_start, segment_base, cumulative_fee, daily_amount) "
         f"SELECT {site}, d.id, DATE '2026-11-19', 2250.00, DATE '2026-10-10', 0.00, 150.00, 3.75 "
         f"FROM dues_liabilities d WHERE d.unit_id = {u6} AND d.period = 'Ekim 2026'; "
-        f"INSERT INTO payment_receipts (site_id, unit_id, receipt_number, sequence_number, payer_name, payer_role, total_amount, payment_channel, allocated_principal, allocated_penalty, allocated_advance, verification_hash, issued_at) "
-        f"VALUES ({site}, {u1}, 'TAH-2026-000001', 1, 'Ayşe Kaya', 'OWNER', 1500.00, 'BANK_STATEMENT', 1500.00, 0.00, 0.00, encode(sha256(('receipt-' || {site} || '-1')::bytea), 'hex'), TIMESTAMPTZ '2026-10-10 10:00:00+03'); "
+        f"INSERT INTO payment_receipts (site_id, unit_id, receipt_number, sequence_number, payer_name, payer_role, payer_person_id, total_amount, payment_channel, allocated_principal, allocated_penalty, allocated_advance, verification_hash, issued_at) "
+        f"VALUES ({site}, {u1}, 'TAH-2026-000001', 1, 'Ayşe Kaya', 'OWNER', (SELECT owner_person_id FROM units WHERE id = {u1}), 1500.00, 'BANK_STATEMENT', 1500.00, 0.00, 0.00, encode(sha256(('receipt-' || {site} || '-1')::bytea), 'hex'), TIMESTAMPTZ '2026-10-10 10:00:00+03'); "
         f"INSERT INTO receipt_counters (site_id, receipt_type, last_sequence) VALUES ({site}, 'COLLECTION', 1) ON CONFLICT (site_id, receipt_type) DO UPDATE SET last_sequence = EXCLUDED.last_sequence; "
         f"INSERT INTO payment_entries (site_id, unit_id, payer_name, payer_role, receipt_id, amount, payment_channel, settlement_status, description, payment_date, created_at) "
         f"SELECT {site}, {u1}, 'Ayşe Kaya', 'OWNER', r.id, 1500.00, 'BANK_STATEMENT', 'SETTLED', 'Ekim 2026 aidat ödemesi', TIMESTAMPTZ '2026-10-10 10:00:00+03', TIMESTAMPTZ '2026-10-10 10:00:00+03' "
@@ -628,8 +628,8 @@ def build_f5_sql(site_id: str | int, unit_ids: tuple[str, ...]) -> str:
     ]
     for seq, uid, period, payer, role, amount, pdate in receipt_data:
         statements.append(
-            f"INSERT INTO payment_receipts (site_id, unit_id, receipt_number, sequence_number, payer_name, payer_role, total_amount, payment_channel, allocated_principal, allocated_penalty, allocated_advance, verification_hash, issued_at) "
-            f"VALUES ({site}, {uid}, 'TAH-2026-00000{seq}', {seq}, '{payer}', '{role}', {amount}, 'BANK_STATEMENT', {amount}, 0.00, 0.00, encode(sha256(('receipt-' || {site} || '-{seq}')::bytea), 'hex'), TIMESTAMPTZ '{pdate} 10:00:00+03'); "
+            f"INSERT INTO payment_receipts (site_id, unit_id, receipt_number, sequence_number, payer_name, payer_role, payer_person_id, total_amount, payment_channel, allocated_principal, allocated_penalty, allocated_advance, verification_hash, issued_at) "
+            f"VALUES ({site}, {uid}, 'TAH-2026-00000{seq}', {seq}, '{payer}', '{role}', (SELECT {'tenant_person_id' if role == 'TENANT' else 'owner_person_id'} FROM units WHERE id = {uid}), {amount}, 'BANK_STATEMENT', {amount}, 0.00, 0.00, encode(sha256(('receipt-' || {site} || '-{seq}')::bytea), 'hex'), TIMESTAMPTZ '{pdate} 10:00:00+03'); "
             f"INSERT INTO payment_entries (site_id, unit_id, payer_name, payer_role, receipt_id, amount, payment_channel, settlement_status, description, payment_date, created_at) "
             f"SELECT {site}, {uid}, '{payer}', '{role}', r.id, {amount}, 'BANK_STATEMENT', 'SETTLED', '{period} aidat ödemesi', TIMESTAMPTZ '{pdate} 10:00:00+03', TIMESTAMPTZ '{pdate} 10:00:00+03' "
             f"FROM payment_receipts r WHERE r.site_id = {site} AND r.sequence_number = {seq}; "
@@ -640,8 +640,8 @@ def build_f5_sql(site_id: str | int, unit_ids: tuple[str, ...]) -> str:
         )
 
     statements.append(
-        f"INSERT INTO payment_receipts (site_id, unit_id, receipt_number, sequence_number, payer_name, payer_role, advance_debtor_type, total_amount, payment_channel, allocated_principal, allocated_penalty, allocated_advance, verification_hash, issued_at) "
-        f"VALUES ({site}, {u6}, 'TAH-2026-000009', 9, 'Elif Aydın', 'OWNER', 'OWNER', 8000.00, 'BANK_STATEMENT', 6750.00, 0.00, 1250.00, encode(sha256(('receipt-' || {site} || '-9')::bytea), 'hex'), TIMESTAMPTZ '2026-09-01 10:00:00+03'); "
+        f"INSERT INTO payment_receipts (site_id, unit_id, receipt_number, sequence_number, payer_name, payer_role, payer_person_id, advance_debtor_type, total_amount, payment_channel, allocated_principal, allocated_penalty, allocated_advance, verification_hash, issued_at) "
+        f"VALUES ({site}, {u6}, 'TAH-2026-000009', 9, 'Elif Aydın', 'OWNER', (SELECT owner_person_id FROM units WHERE id = {u6}), 'OWNER', 8000.00, 'BANK_STATEMENT', 6750.00, 0.00, 1250.00, encode(sha256(('receipt-' || {site} || '-9')::bytea), 'hex'), TIMESTAMPTZ '2026-09-01 10:00:00+03'); "
         f"INSERT INTO payment_entries (site_id, unit_id, payer_name, payer_role, receipt_id, amount, payment_channel, settlement_status, description, payment_date, created_at) "
         f"SELECT {site}, {u6}, 'Elif Aydın', 'OWNER', r.id, 8000.00, 'BANK_STATEMENT', 'SETTLED', 'Eylül, Ekim, Kasım aidatı ve avans', TIMESTAMPTZ '2026-09-01 10:00:00+03', TIMESTAMPTZ '2026-09-01 10:00:00+03' "
         f"FROM payment_receipts r WHERE r.site_id = {site} AND r.sequence_number = 9; "
@@ -710,7 +710,7 @@ def build_f8_sql(site_id: str | int, unit_ids: tuple[str, ...]) -> str:
     for uid in u_ids:
         statements.append(
             f"INSERT INTO dues_liabilities (unit_id, period, debtor_type, expense_type, liable_person_id, principal_amount, due_date, effective_due_date, status, delay_penalty, paid_principal, paid_penalty, paid_amount, capital_project_id, installment_number, created_at) "
-            f"SELECT {uid}, 'Kasım 2026', 'OWNER', 'CAPITAL_DUES', COALESCE(u.owner_person_id, (SELECT owner_person_id FROM units WHERE site_id = {site} AND owner_person_id IS NOT NULL ORDER BY unit_number LIMIT 1)), 5000.00, DATE '2026-11-30', DATE '2026-11-30', 'PENDING', 0.00, 0.00, 0.00, 0.00, cp.id, 1, TIMESTAMPTZ '2026-11-19 10:00:00+03' "
+            f"SELECT {uid}, cp.title || ': Taksit 1/3', 'OWNER', 'CAPITAL_DUES', COALESCE(u.owner_person_id, (SELECT owner_person_id FROM units WHERE site_id = {site} AND owner_person_id IS NOT NULL ORDER BY unit_number LIMIT 1)), 5000.00, DATE '2026-11-30', DATE '2026-11-30', 'PENDING', 0.00, 0.00, 0.00, 0.00, cp.id, 1, TIMESTAMPTZ '2026-11-19 10:00:00+03' "
             f"FROM units u, capital_projects cp WHERE u.id = {uid} AND cp.site_id = {site} AND cp.title = 'Exterior Facade Insulation';"
         )
     statements.append("COMMIT;")

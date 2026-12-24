@@ -140,12 +140,7 @@ class BankFileParser {
         // Extract sender name from Turkish bank format:
         // e.g. "Para Transferi, Gönderen: ALAETTİN ÇELİK  , Alıcı: GÜRKAN İNDİBAY..."
         // e.g. "sait - Gönderen:SAİT ŞENER, Alıcı:gürkan indibay, FAST..."
-        String? sender;
-        final senderMatch = RegExp(r'Gönderen:\s*([A-ZÇĞİÖŞÜa-zçğıöşü\s]+?)(?:,|\*|Alıcı:|$)', caseSensitive: false)
-            .firstMatch(desc);
-        if (senderMatch != null) {
-          sender = senderMatch.group(1)!.trim();
-        }
+        final sender = senderOf(desc);
 
         // Extract payment note
         String? note;
@@ -170,6 +165,42 @@ class BankFileParser {
     }
 
     return results;
+  }
+
+  static final _senderMarker = RegExp(
+    r'Gönderen:\s*([A-ZÇĞİÖŞÜa-zçğıöşü\s]+?)(?:,|\*|Alıcı:|$)',
+    caseSensitive: false,
+  );
+  static final _nameWord = RegExp(r'^[A-Za-zÇĞİÖŞÜçğıöşü]{2,}$');
+
+  /// Transfer words in front of the name, which are not part of it.
+  static const _channelWords = {'havale', 'eft', 'fast', 'gelen', 'giden'};
+
+  /// Words that end the name part of a statement description.
+  static const _nonNameWords = {
+    'aidat', 'aidati', 'daire', 'blok', 'no', 'kira', 'odeme', 'odemesi',
+    'aciklama', 'aciklamasi', 'transfer', 'transferi', 'para', 'site', 'apt',
+    'apartman', 'apartmani', 'yonetimi', 'demirbas', 'avans', 'ucret', 'ucreti',
+    'banka', 'masraf', 'masrafi', 'fatura', 'faturasi', 'elektrik', 'asansor',
+    'ocak', 'subat', 'mart', 'nisan', 'mayis', 'haziran', 'temmuz', 'agustos',
+    'eylul', 'ekim', 'kasim', 'aralik',
+  };
+
+  /// Who sent the money: the bank's "Gönderen:" field, or else the name (two to
+  /// four words) the description starts with. Null when it starts with no name.
+  static String? senderOf(String description) {
+    final marked = _senderMarker.firstMatch(description)?.group(1)?.trim();
+    if (marked != null && marked.isNotEmpty) return marked;
+
+    final name = <String>[];
+    for (final word in description.split(RegExp(r'[\s\-/*]+'))) {
+      if (word.isEmpty) continue;
+      final folded = _normalizeHeader(word);
+      if (name.isEmpty && _channelWords.contains(folded)) continue;
+      if (!_nameWord.hasMatch(word) || _nonNameWords.contains(folded)) break;
+      name.add(word);
+    }
+    return name.length >= 2 && name.length <= 4 ? name.join(' ') : null;
   }
 
   /// Normalises a statement amount (`1.423,33`, `1423,33`, `1423.33`,
@@ -213,10 +244,7 @@ class BankFileParser {
       final year = 2000 + int.parse(m61.group(1)!);
       final date = DateTime(year, int.parse(m61.group(2)!), int.parse(m61.group(3)!));
 
-      String? sender;
-      final senderMatch = RegExp(r'Gönderen:\s*([A-ZÇĞİÖŞÜa-zçğıöşü\s]+?)(?:,|\*|Alıcı:|$)', caseSensitive: false)
-          .firstMatch(narrative);
-      if (senderMatch != null) sender = senderMatch.group(1)!.trim();
+      final sender = senderOf(narrative);
 
       results.add(ParsedBankRow(
         rawId: reference.isNotEmpty ? reference : 'TXN-MT940-${(i + 1).toString().padLeft(3, '0')}',
@@ -334,12 +362,7 @@ class BankFileParser {
             final effectiveRef = ref.isNotEmpty
                 ? ref
                 : _nextFallbackId(fallbackCounts, '$rawDateStr|${foundAmt.abs()}|$desc');
-            String? sender;
-            final senderMatch = RegExp(r'Gönderen:\s*([A-ZÇĞİÖŞÜa-zçğıöşü\s]+?)(?:,|\*|Alıcı:|$)', caseSensitive: false)
-                .firstMatch(desc);
-            if (senderMatch != null) {
-              sender = senderMatch.group(1)!.trim();
-            }
+            final sender = senderOf(desc);
 
             results.add(ParsedBankRow(
               rawId: effectiveRef,
@@ -361,12 +384,7 @@ class BankFileParser {
         final amt = parseAmount(amtMatch.group(1)!);
         if (amt == null) continue;
 
-        String? sender;
-        final senderMatch = RegExp(r'Gönderen:\s*([A-ZÇĞİÖŞÜa-zçğıöşü\s]+?)(?:,|\*|Alıcı:|$)', caseSensitive: false)
-            .firstMatch(line);
-        if (senderMatch != null) {
-          sender = senderMatch.group(1)!.trim();
-        }
+        final sender = senderOf(line);
 
         results.add(ParsedBankRow(
           rawId: _nextFallbackId(fallbackCounts, line),

@@ -6,8 +6,10 @@ import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/accrual_correction.dart';
+import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 import 'package:sitepulse_domain/domain/models/correction_guidance.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart' show ReopenImpact;
 import 'package:sitepulse_domain/domain/models/period_snapshot.dart';
 import 'package:sitepulse_domain/domain/repositories/accountant_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/accrual_correction_repository.dart';
@@ -21,6 +23,9 @@ import '../../features/dues_governance/views/bulk_tariff_correction_page.dart';
 import '../../features/dues_governance/views/request_accrual_correction_page.dart';
 import '../app_fullscreen_page.dart';
 import '../audit_labels.dart';
+import '../sp_dialog_pages.dart';
+import 'dues_period_pages.dart';
+import 'dues_reopen_refusal.dart';
 import 'auditor_finding_page.dart';
 import 'closing_pack_download.dart';
 import 'correction_guidance_sheet.dart';
@@ -119,6 +124,7 @@ class ClosedPeriodDetails extends StatefulWidget {
     required this.repository,
     this.fiscalYearLocked = false,
     this.canRequestCorrections = true,
+    this.accountant = false,
     this.accrualCorrectionRepository,
     this.personRepository,
     this.reviewRepository,
@@ -128,6 +134,9 @@ class ClosedPeriodDetails extends StatefulWidget {
   final PaymentsPhase3Repository repository;
   final bool fiscalYearLocked;
   final bool canRequestCorrections;
+
+  /// The accountant may ask for a reopen (PeriodClose) from this screen.
+  final bool accountant;
   final AccrualCorrectionRepository? accrualCorrectionRepository;
   final PersonRepository? personRepository;
 
@@ -330,6 +339,19 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
               label: const Text('Düzeltme yollarını gör'),
             ),
           ),
+          if (widget.accountant &&
+              widget.period.status == 'CLOSED' &&
+              !widget.fiscalYearLocked) ...[
+            const SizedBox(height: 8),
+            testId(
+              'closed_period_request_reopen',
+              OutlinedButton.icon(
+                onPressed: _requestReopen,
+                icon: const Icon(Icons.lock_open_outlined),
+                label: const Text('Yeniden açma iste'),
+              ),
+            ),
+          ],
           const SizedBox(height: 24),
           Text(
             'Kapanış geçmişi',
@@ -406,6 +428,7 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
         child: CorrectionGuidanceSheet(
           periodName: widget.period.periodName,
           debtContext: ctx,
+          accountant: widget.accountant,
           onSelectPath: widget.canRequestCorrections
               ? (path) => _selectCorrectionPath(context, path)
               : null,
@@ -452,8 +475,77 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
       ).whenComplete(vm.dispose);
       return;
     }
-    final descriptor = CorrectionPathDescriptor.describe(path);
-    SpToast.info(context, '${descriptor.ruleCode}: ${descriptor.titleTr}');
+  }
+
+  Future<void> _requestReopen() async {
+    ReopenImpact? impact;
+    try {
+      impact = await widget.repository.reopenImpact(
+        widget.period.id,
+        includeLaterMonths: true,
+      );
+    } catch (error, stackTrace) {
+      // The request form still works without the preview.
+      AppLogger.warn(
+        'Reopen impact preview failed',
+        tag: 'DuesPeriods',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+    if (!mounted) return;
+    final choice = await showSpPage<DuesReopenChoice>(
+      context: context,
+      builder: (_) =>
+          DuesReopenReasonPage(periodId: widget.period.id, impact: impact),
+    );
+    if (choice == null || !mounted) return;
+    Future<RefusableResult> send(bool together) async {
+      try {
+        if (together) {
+          await widget.repository.requestBillingPeriodReopenWithLaterMonths(
+            widget.period.id,
+            choice.reason,
+          );
+        } else {
+          await widget.repository.requestBillingPeriodReopen(
+            widget.period.id,
+            choice.reason,
+          );
+        }
+        return (ok: true, refusal: null);
+      } catch (error, stackTrace) {
+        AppLogger.warn(
+          'Accountant reopen request failed',
+          tag: 'DuesPeriods',
+          error: error,
+          stackTrace: stackTrace,
+        );
+        return (
+          ok: false,
+          // period-refusal: shown by dues_reopen_refusal.dart
+          refusal: PeriodRefusalCatalogue.parseCode(error.toString()),
+        );
+      }
+    }
+
+    Future<void> sent() async {
+      if (!mounted) return;
+      SpToast.success(
+        context,
+        'Yeniden açma isteği gönderildi; site yöneticisi veya denetçi karar verir.',
+      );
+    }
+
+    final result = await send(choice.includeLaterMonths);
+    if (!mounted) return;
+    if (result.ok) return sent();
+    showReopenRefusal(
+      context,
+      code: result.refusal,
+      requestTogether: () => send(true),
+      onTogetherSucceeded: sent,
+    );
   }
 
   PersonRepository? _resolvePersonRepository() {

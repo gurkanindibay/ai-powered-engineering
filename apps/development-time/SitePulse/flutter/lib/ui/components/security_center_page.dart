@@ -127,8 +127,11 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
   String? _siteId;
   // Sites seen in loaded events, so a filtered list keeps every choice.
   final Map<String, String> _sites = {};
-  final _actor = TextEditingController();
-  final _resourceType = TextEditingController();
+  String? _actorId;
+  String? _resourceType;
+  // Actors and record types seen in loaded events, for the filter pickers.
+  final Map<String, String> _actors = {};
+  final Map<String, String> _resourceTypes = {};
   AuditEventFilter _filter = const AuditEventFilter();
 
   AuthSecurityRepository get _repo =>
@@ -140,13 +143,6 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
     if (widget.session.hasPermission('AUDIT_LOG_READ')) {
       _load();
     }
-  }
-
-  @override
-  void dispose() {
-    _actor.dispose();
-    _resourceType.dispose();
-    super.dispose();
   }
 
   Future<void> _toggleAccessEvents(bool value) {
@@ -161,11 +157,6 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
     return _load();
   }
 
-  static String? _textOrNull(TextEditingController controller) {
-    final text = controller.text.trim();
-    return text.isEmpty ? null : text;
-  }
-
   Future<void> _applyFilters() {
     final window = _auditPeriods[_periodLabel];
     final now = DateTime.now().toUtc();
@@ -174,9 +165,9 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
         from: window == null ? null : now.subtract(window),
         to: window == null ? null : now,
         actionCategory: _category,
-        actor: _textOrNull(_actor),
+        actor: _actorId,
         outcome: _outcome,
-        resourceType: _textOrNull(_resourceType),
+        resourceType: _resourceType,
         siteId: _siteId,
       );
       _events = const [];
@@ -194,8 +185,8 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
       _outcome = null;
       _category = null;
       _siteId = null;
-      _actor.clear();
-      _resourceType.clear();
+      _actorId = null;
+      _resourceType = null;
     });
     return _applyFilters();
   }
@@ -219,18 +210,37 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
     setState(() => assign(choice == _anyOption ? null : choice));
   }
 
-  Future<void> _pickSite() async {
-    final choice = await showSpSelection<String>(
-      context: context,
-      title: 'Site',
-      options: [_anyOption, ..._sites.keys],
-      labelOf: (id) => _sites[id] ?? _optionTitle(id),
-      selected: _siteId ?? _anyOption,
-      idOf: (o) => 'security_filter_site_option_$o',
-    );
-    if (choice == null || !mounted) return;
-    setState(() => _siteId = choice == _anyOption ? null : choice);
-  }
+  /// A picker over values seen in the loaded events, keyed by server code.
+  Widget _seenPicker({
+    required String id,
+    required String title,
+    required Map<String, String> seen,
+    required String? selected,
+    required void Function(String?) assign,
+  }) => Align(
+    alignment: Alignment.centerLeft,
+    child: testId(
+      id,
+      OutlinedButton(
+        key: Key(id),
+        onPressed: _listLoading
+            ? null
+            : () async {
+                final choice = await showSpSelection<String>(
+                  context: context,
+                  title: title,
+                  options: [_anyOption, ...seen.keys],
+                  labelOf: (o) => seen[o] ?? _optionTitle(o),
+                  selected: selected ?? _anyOption,
+                  idOf: (o) => '${id}_option_$o',
+                );
+                if (choice == null || !mounted) return;
+                setState(() => assign(choice == _anyOption ? null : choice));
+              },
+        child: Text('$title: ${seen[selected] ?? _optionTitle(_anyOption)}'),
+      ),
+    ),
+  );
 
   Widget _buildFilters() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -294,39 +304,35 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
           ),
         ],
       ),
-      if (_sites.isNotEmpty) ...[
+      for (final picker in [
+        if (_sites.isNotEmpty)
+          _seenPicker(
+            id: 'security_filter_site',
+            title: 'Site',
+            seen: _sites,
+            selected: _siteId,
+            assign: (v) => _siteId = v,
+          ),
+        if (_actors.isNotEmpty)
+          _seenPicker(
+            id: 'security_filter_actor',
+            title: 'Kullanıcı',
+            seen: _actors,
+            selected: _actorId,
+            assign: (v) => _actorId = v,
+          ),
+        if (_resourceTypes.isNotEmpty)
+          _seenPicker(
+            id: 'security_filter_resource_type',
+            title: 'Kayıt türü',
+            seen: _resourceTypes,
+            selected: _resourceType,
+            assign: (v) => _resourceType = v,
+          ),
+      ]) ...[
         const SizedBox(height: AppSpacing.sm),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: testId(
-            'security_filter_site',
-            OutlinedButton(
-              key: const Key('security_filter_site'),
-              onPressed: _listLoading ? null : _pickSite,
-              child: Text('Site: ${_sites[_siteId] ?? _optionTitle(_anyOption)}'),
-            ),
-          ),
-        ),
+        picker,
       ],
-      const SizedBox(height: AppSpacing.sm),
-      testId(
-        'security_filter_actor',
-        TextFormField(
-          key: const Key('security_filter_actor'),
-          controller: _actor,
-          decoration: const InputDecoration(
-            labelText: 'Kullanıcı kimliği',
-          ),
-        ),
-      ),
-      testId(
-        'security_filter_resource_type',
-        TextFormField(
-          key: const Key('security_filter_resource_type'),
-          controller: _resourceType,
-          decoration: const InputDecoration(labelText: 'Kaynak türü'),
-        ),
-      ),
       const SizedBox(height: AppSpacing.sm),
       Row(
         children: [
@@ -371,6 +377,11 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
         _events = [..._events, ...rows];
         for (final row in rows) {
           if (row.siteId case final id?) _sites[id] = auditSiteLabel(row)!;
+          if (row.actorId case final id?) _actors[id] = auditActorLabel(row);
+          if (auditTableLabels[row.resourceType.toLowerCase()]
+              case final label?) {
+            _resourceTypes[row.resourceType] = label;
+          }
         }
         _before = rows.isEmpty ? _before : rows.last.eventId;
         _more = rows.length == 100;

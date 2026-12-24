@@ -9,6 +9,12 @@ pub struct SiteFlatStatusDto {
     pub block: String,
     pub unit_no: i32,
     pub resident_name: String,
+    /// The flat already has an owner on record, so an owner application for it
+    /// is refused; `owner_name` is empty when that owner has no login.
+    #[serde(default)]
+    pub has_owner: bool,
+    #[serde(default)]
+    pub owner_name: String,
     pub amount_due: Decimal,
     pub billed_amount: Decimal,
     pub collected_amount: Decimal,
@@ -20,6 +26,9 @@ pub struct SiteFlatStatusDto {
     /// Unpaid debt from periods before the selected one.
     #[serde(default)]
     pub older_debt: Decimal,
+    /// Debtor roles (`OWNER`, `TENANT`) with overdue debt in any period.
+    #[serde(default)]
+    pub overdue_debtor_types: Vec<String>,
     #[serde(default)]
     pub registered_payer_names: Vec<String>,
     #[serde(default)]

@@ -27,6 +27,7 @@ use crate::domain::email::NormalizedEmail;
 use crate::domain::text::fold_turkish;
 use crate::models::RegisterHomeOwnerRequest;
 use crate::services::person_record_service::{match_reasons, PersonKeys};
+use crate::services::receipt_document::format_try;
 use crate::services::site_admin_service::{
     block_code, parse_land_share, validate_email, validate_phone,
 };
@@ -509,8 +510,20 @@ impl PersonImportService {
             }
             if flats.is_empty() {
                 if let Some(block) = facts.blocks.iter().find(|b| block_code(b) == code) {
+                    let (house_type, tariff) = SiteAdminService::new(self.state.clone())
+                        .imported_flat_terms(site_id, block)
+                        .await
+                        .map_err(storage)?;
+                    let dues = req
+                        .monthly_dues
+                        .filter(|d| *d > Decimal::ZERO)
+                        .or(tariff)
+                        .map_or_else(
+                            || "bu tip için aidat tanımlı değil".to_string(),
+                            |d| format!("aylık aidat ₺{}", format_try(d)),
+                        );
                     c.row.warnings.push(format!(
-                        "{block}: {} numaralı daire yok; içe aktarılırsa yeni bir daire eklenir.",
+                        "{block}: {} numaralı daire yok; içe aktarılırsa {house_type} tipinde yeni bir daire eklenir ({dues}).",
                         req.unit_no
                     ));
                 }

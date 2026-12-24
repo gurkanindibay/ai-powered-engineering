@@ -139,11 +139,60 @@ impl DunningService {
             .await
     }
 
+    /// The history with the flat, person and month of each debt.
+    pub async fn action_views(&self, site_id: &str) -> Vec<DunningActionView> {
+        let actions = self.actions(site_id).await;
+        self.store
+            .read(|inner| {
+                actions
+                    .into_iter()
+                    .map(|action| {
+                        let due = find_due(inner, site_id, &action.due_id).ok();
+                        let unit = due
+                            .as_ref()
+                            .and_then(|d| find_unit(inner, site_id, &d.unit_id).ok());
+                        DunningActionView {
+                            unit_label: unit
+                                .as_ref()
+                                .map(|u| unit_label(inner, u))
+                                .unwrap_or_default(),
+                            debtor_name: unit
+                                .as_ref()
+                                .zip(due.as_ref())
+                                .map(|(u, d)| debtor_name(inner, u, d.debtor_type.as_str()))
+                                .unwrap_or_default(),
+                            period: due.as_ref().map(|d| d.period.clone()).unwrap_or_default(),
+                            action,
+                        }
+                    })
+                    .collect()
+            })
+            .await
+    }
+
     /// Executes the due step of every overdue liability of the site, once.
     pub async fn run(
         &self,
         site_id: &str,
         as_of: Option<NaiveDate>,
+    ) -> FinanceResult<DunningRunReport> {
+        self.execute(site_id, as_of, false).await
+    }
+
+    /// What `run` would send now, without sending or recording anything.
+    pub async fn preview(
+        &self,
+        site_id: &str,
+        as_of: Option<NaiveDate>,
+    ) -> FinanceResult<DunningRunReport> {
+        self.execute(site_id, as_of, true).await
+    }
+
+    async fn execute(
+        &self,
+        site_id: &str,
+        as_of: Option<NaiveDate>,
+        preview: bool,
     ) -> FinanceResult<DunningRunReport> {
         let policy = self.policy(site_id).await;
         let as_of = match as_of {
@@ -193,6 +242,24 @@ impl DunningService {
                 work
             })
             .await;
+        if preview {
+            report.planned = self
+                .store
+                .read(|inner| {
+                    work.iter()
+                        .map(|(due, unit, index, label)| DunningPlanned {
+                            unit_label: label.clone(),
+                            debtor_name: debtor_name(inner, unit, due.debtor_type.as_str()),
+                            period: due.period.clone(),
+                            amount: dues_ledger::outstanding(due),
+                            kind: steps[*index].kind.as_str().to_string(),
+                            channel: steps[*index].channel.as_str().to_string(),
+                        })
+                        .collect()
+                })
+                .await;
+            return Ok(report);
+        }
         let notifier = NotificationService::new(&self.state);
         for (due, unit, index, label) in work {
             let step = steps[index];

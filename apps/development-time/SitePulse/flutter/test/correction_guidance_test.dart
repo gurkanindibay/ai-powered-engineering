@@ -100,9 +100,10 @@ void main() {
           ),
         );
 
-        expect(find.textContaining('CR-7'), findsOneWidget);
-        expect(find.textContaining('CR-1 ·'), findsOneWidget);
-        expect(find.textContaining('CR-6 ·'), findsNothing);
+        expect(find.textContaining('Mali yıl kilitli'), findsOneWidget);
+        expect(find.text('Alacak dekontu veya iptal-yeniden düzenleme'), findsOneWidget);
+        expect(find.textContaining('CR-'), findsNothing);
+        expect(find.textContaining('Dönemi yeniden aç'), findsNothing);
       },
     );
   });

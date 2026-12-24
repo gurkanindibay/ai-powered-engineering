@@ -87,6 +87,7 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
   });
 
+  // covers: SC-10-06-05
   testWidgets(
     'owner project detail shows contractor and installment schedule',
     (tester) async {
@@ -111,16 +112,35 @@ void main() {
         MaterialApp(
           home: ResidentCapitalProjectDetailsPage(
             details: details,
-            outstandingBalance: Decimal.parse('21000.00'),
+            outstandingBalance: Decimal.parse('5000.00'),
+            flatDues: [
+              DuesLiability(
+                id: 'due-1',
+                unitId: 'unit-1',
+                period: '${current.title}: Taksit 1/2',
+                principalAmount: Decimal.parse('5000.00'),
+                delayPenalty: Decimal.zero,
+                totalAmount: Decimal.parse('5000.00'),
+                dueDate: DateTime(2026, 11, 30),
+                status: DebtStatus.overdue,
+              ),
+            ],
+            onPay: () {},
           ),
         ),
       );
 
       expect(find.text('Atlas Çatı Sistemleri'), findsOneWidget);
       expect(find.text('1. Taksit'), findsOneWidget);
-      expect(find.text('30.11.2026'), findsNothing);
-      expect(find.textContaining('2026-11-30'), findsOneWidget);
-      expect(find.textContaining('21.000'), findsWidgets);
+      // The flat's own share and status, never the site-wide installment.
+      expect(find.textContaining('30.11.2026'), findsOneWidget);
+      expect(find.textContaining('5.000'), findsWidgets);
+      expect(find.textContaining('21.000'), findsNothing);
+      expect(find.text('Vadesi geçti'), findsOneWidget);
+      expect(
+        find.byKey(const Key('resident_capital_project_pay')),
+        findsOneWidget,
+      );
     },
   );
 }

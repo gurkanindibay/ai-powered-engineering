@@ -16,6 +16,9 @@ class _FinanceRepository implements FinanceOperationsRepository {
   FinanceRecord? saved;
 
   @override
+  Future<List<FinanceRecord>> issueReports({String? unitId}) async => const [];
+
+  @override
   Future<List<FinanceRecord>> units() async => [
     {'id': 'unit-1', 'label': 'A Blok 1'},
   ];
@@ -63,8 +66,11 @@ class _FinanceRepository implements FinanceOperationsRepository {
     'id': id,
     'status': 'DRAFT',
     'total_cost': '10.99',
-    'shares': <FinanceRecord>[],
+    'due_date': '2026-02-01',
+    'shares': heatShares,
   };
+
+  List<FinanceRecord> heatShares = [];
 
   @override
   Future<void> recordHeatReadings(int id, FinanceRecord body) async =>
@@ -103,7 +109,12 @@ class _FinanceRepository implements FinanceOperationsRepository {
 
   @override
   Future<List<FinanceRecord>> feeds() async => [
-    {'id': 33, 'provider': 'SANDBOX', 'status': 'ACTIVE'},
+    {
+      'id': 33,
+      'provider': 'SANDBOX',
+      'status': 'ERROR',
+      'last_synced_at': '2026-11-19T08:30:00',
+    },
   ];
 
   @override
@@ -154,7 +165,8 @@ class _FinanceRepository implements FinanceOperationsRepository {
   };
 
   @override
-  Future<List<FinanceRecord>> feeInvoices(int id) async => [];
+  Future<List<FinanceRecord>> feeInvoices(int id) async => invoices;
+  List<FinanceRecord> invoices = [];
 
   @override
   Future<void> issueFeeInvoices(int id, FinanceRecord body) async =>
@@ -250,6 +262,65 @@ void main() {
     });
   });
 
+  // covers: SC-11-11-06
+  testWidgets('a current reading below the previous one is named on the field', (
+    tester,
+  ) async {
+    final repo = _FinanceRepository();
+    await _open(tester, (context) => showHeatPeriods(context, repo));
+    await _tap(tester, 'finance_ops_heat_11');
+    await _tap(tester, 'finance_ops_heat_reading');
+    await _selectUnit(tester);
+    await _enter(tester, 'previous_reading', '200');
+    await _enter(tester, 'current_reading', '100');
+    await _tap(tester, 'finance_ops_save');
+    expect(
+      find.text('Güncel endeks önceki endeksten küçük olamaz.'),
+      findsOneWidget,
+    );
+    expect(repo.saved, isNull);
+  });
+
+  // covers: SC-11-11-07
+  testWidgets('approval waits for every reading, then lists the charges', (
+    tester,
+  ) async {
+    FinanceRecord share(String unit, bool missing) => {
+      'unit_id': unit,
+      'unit_label': unit,
+      'fixed_amount': '2.00',
+      'consumption_amount': '3.00',
+      'total_amount': '5.00',
+      'reading_missing': missing,
+    };
+    final repo = _FinanceRepository()
+      ..heatShares = [share('A Blok D:1', false), share('A Blok D:2', true)];
+    await _open(tester, (context) => showHeatPeriods(context, repo));
+    await _tap(tester, 'finance_ops_heat_11');
+
+    expect(
+      find.text('Onay için okuması eksik daireler: A Blok D:2'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Okuma bekliyor'), findsOneWidget);
+    expect(
+      tester
+          .widget<OutlinedButton>(
+            find.byKey(const ValueKey('finance_ops_heat_approve')),
+          )
+          .onPressed,
+      isNull,
+    );
+
+    repo.heatShares = [share('A Blok D:1', false), share('A Blok D:2', false)];
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await tester.pumpAndSettle();
+    await _tap(tester, 'finance_ops_heat_11');
+    await _tap(tester, 'finance_ops_heat_approve');
+    expect(find.text('Son ödeme günü · 2026-02-01'), findsOneWidget);
+    expect(find.text('A Blok D:2'), findsWidgets);
+  });
+
   // covers: SC-11-11-05
   testWidgets('heating form rejects a share above 100 and previews the split', (
     tester,
@@ -336,6 +407,21 @@ void main() {
   });
 
   // covers: SC-11-09-03
+  // covers: SC-11-13-04
+  testWidgets('bank feed rows show Turkish state and date', (tester) async {
+    await _open(
+      tester,
+      (context) => showBankFeeds(context, _FinanceRepository()),
+    );
+
+    expect(find.text('Test ortamı'), findsOneWidget);
+    expect(
+      find.textContaining('Hata · Son eşitleme: 19.11.2026 08:30'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('ERROR'), findsNothing);
+  });
+
   testWidgets('bank sync submits the selected feed', (tester) async {
     final repo = _FinanceRepository();
     await _open(tester, (context) => showBankFeeds(context, repo));
@@ -355,6 +441,37 @@ void main() {
     await _enter(tester, 'period', '2026-01');
     await _tap(tester, 'finance_ops_save');
     expect(repo.saved, {'id': 44, 'period': '2026-01'});
+  });
+
+  // covers: SC-11-13-90
+  testWidgets('a service invoice reads in Turkish and opens with its split', (
+    tester,
+  ) async {
+    final repo = _FinanceRepository()
+      ..invoices = [
+        {
+          'id': 5,
+          'site_id': '9',
+          'period': '2026-11',
+          'net_amount': '1000.50',
+          'vat_amount': '200.10',
+          'total_amount': '1200.60',
+          'document_type': 'E_ARSIV',
+          'status': 'ISSUED',
+          'integrator_uuid': 'ettn-5',
+          'issued_at': '2026-11-19T09:00:00Z',
+        },
+      ];
+    await _open(tester, (context) => showCompanies(context, repo, const []));
+    await _tap(tester, 'finance_ops_company_44');
+    expect(find.text('e-Arşiv · Kesildi'), findsOneWidget);
+    final row = find.byKey(const ValueKey('finance_ops_invoice_5'));
+    await tester.ensureVisible(row);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('ettn-5'), findsOneWidget);
+    expect(find.textContaining('19.11.2026'), findsOneWidget);
+    expect(find.textContaining('Matrah: ₺1.000,50'), findsOneWidget);
   });
 
   testWidgets('company form checks the tax id before calling the server', (

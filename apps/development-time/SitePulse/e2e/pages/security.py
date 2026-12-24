@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from playwright.sync_api import Page, Response
 
-from support.flutter import by_id, fill, input_value, text_of, wait_for_frames
+from support.flutter import by_id, text_of, wait_for_frames
 from pages.shell import Shell
 
 AUDIT_EVENTS_PATH = "/api/v1/audit/events"
@@ -63,13 +63,6 @@ class SecurityCenter:
         by_id(self.page, f"security_filter_{key}_option_{option}").click()
         by_id(self.page, f"security_filter_{key}_option_{option}").wait_for(state="detached", timeout=10_000)
         return self
-
-    def type_into(self, key: str, value: str) -> "SecurityCenter":
-        fill(self.page, f"security_filter_{key}", value)
-        return self
-
-    def typed(self, key: str) -> str:
-        return input_value(self.page, f"security_filter_{key}")
 
     def apply(self) -> Response:
         """Press 'Apply filters'; returns the list response so a test can read the query it sent."""

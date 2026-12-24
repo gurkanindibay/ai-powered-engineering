@@ -76,4 +76,24 @@ void main() {
     expect(find.text('Geciken daireler (1)'), findsOneWidget);
     expect(find.textContaining('9 gün gecikme · hatırlatma yok'), findsOneWidget);
   });
+
+  // covers: SC-11-07-91
+  test('a cancelled payment and its reversal are told apart', () {
+    final entries = PaymentStreamResponseDto.fromJson({
+      'entries': [
+        {'id': 1, 'amount': '1522.50'},
+        {
+          'id': 2,
+          'amount': '1522.50',
+          'entry_type': 'REVERSAL',
+          'reverses_entry_id': 1,
+        },
+        {'id': 3, 'amount': '100.00'},
+      ],
+    }).entries;
+    expect(
+      [for (final e in entries) paymentCancellationLabel(e, entries)],
+      ['İptal edildi', 'İptal (iade) kaydı', null],
+    );
+  });
 }

@@ -217,6 +217,27 @@ async fn residents_cannot_reach_admin_or_other_units() {
 }
 
 #[tokio::test]
+// covers: SC-11-02-06
+async fn residents_cannot_read_the_site_debtor_list() {
+    let state = AppState::new_with_test_fixtures();
+    for (role, unit) in [
+        (Role::HomeOwner, Some("d-14")),
+        (Role::HomeResident, Some("d-14")),
+    ] {
+        let resident = support::token(&state, "usr-test", role, "site-1", unit).await;
+        let (status, _) = call(
+            build_router(state.clone()),
+            "GET",
+            "/api/v1/kvkk/debtor-export",
+            Some(&resident),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+}
+
+#[tokio::test]
 async fn unconfigured_bank_account_reads_as_null_not_404() {
     let state = AppState::new_with_test_fixtures();
     let manager = support::token(&state, "usr-test", Role::SiteManager, "site-2", None).await;

@@ -107,3 +107,15 @@ Feature: Official digital payment receipt and voucher export
     And the receipt is on behalf of the tenant, without giving the sender a unit role
     And the tenant's charge is settled and the tenant still sees the receipt
 
+
+  @SC-09-04-16 @layer:flutter @linked @core @role_manager
+  Scenario: Collecting for a closed month says where the payment is booked
+    Given a closed month with an open debt
+    When the manager opens the collection form or the receipt for it
+    Then it states that the month is closed and which month receives the payment
+
+  @SC-09-04-17 @layer:backend @linked
+  Scenario: Scanning a receipt QR code shows a readable Turkish page
+    Given an issued receipt
+    When a browser opens its verification address
+    Then a Turkish page states whether the receipt is valid or cancelled, without payer data

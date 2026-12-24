@@ -46,6 +46,16 @@ class FinanceOperationsRemoteDatasource implements FinanceOperationsRepository {
       (await _get('/api/v1/leases') as List).cast<FinanceRecord>();
 
   @override
+  Future<List<FinanceRecord>> issueReports({String? unitId}) async =>
+      (await _get(
+                unitId == null
+                    ? '/api/v1/resident-requests/issue-reports'
+                    : '/api/v1/residents/$unitId/issue-reports',
+              )
+              as List)
+          .cast<FinanceRecord>();
+
+  @override
   Future<void> saveLease(FinanceRecord body) async {
     await _post('/api/v1/leases', body);
   }

@@ -55,3 +55,9 @@ Feature: Compact unit directory
     Given the manager has entered a unit search query
     When the directory is restored
     Then the query remains in the search field
+
+  @SC-12-02-10 @layer:flutter @linked @core
+  Scenario: A vacant flat names its owner as the responsible party
+    Given a vacant flat whose owner is on record
+    When the manager reads the flat card
+    Then the owner is shown as the responsible party

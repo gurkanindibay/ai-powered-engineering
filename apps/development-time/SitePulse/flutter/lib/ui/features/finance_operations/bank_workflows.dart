@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import 'package:sitepulse/ui/components/app_fullscreen_page.dart';
 import 'package:sitepulse/ui/components/step_up_prompt.dart';
@@ -8,6 +9,25 @@ import 'package:sitepulse_domain/domain/repositories/finance_operations_reposito
 import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
 
 import 'finance_workflow.dart';
+
+const _feedProviders = {
+  'KUVEYT_TURK': 'Kuveyt Türk',
+  'STATEMENT_FILE': 'Ekstre dosyası',
+  'SANDBOX': 'Test ortamı',
+};
+
+String _feedStatusLabel(String status) => switch (status) {
+  'ACTIVE' => 'Etkin',
+  'ERROR' => 'Hata',
+  _ => 'Durum bilinmiyor',
+};
+
+String _formatSyncTime(String raw) {
+  final time = DateTime.tryParse(raw);
+  return time == null
+      ? 'bilinmiyor'
+      : DateFormat('dd.MM.yyyy HH:mm').format(time.toLocal());
+}
 
 Future<void> showBankFeeds(
   BuildContext context,
@@ -32,11 +52,7 @@ Future<void> showBankFeeds(
               FinanceField(
                 'provider',
                 'Sağlayıcı',
-                options: {
-                  'KUVEYT_TURK': 'Kuveyt Türk',
-                  'STATEMENT_FILE': 'Ekstre dosyası',
-                  'SANDBOX': 'Test ortamı',
-                },
+                options: _feedProviders,
               ),
               FinanceField('account_iban', 'Hesap IBAN'),
               FinanceField(
@@ -88,12 +104,15 @@ Future<void> showBankFeeds(
       financeRows([
         for (final feed in feeds)
           ListTile(
-            title: Text(feed.text('provider')),
+            title: Text(
+              _feedProviders[feed.text('provider')] ?? 'Diğer sağlayıcı',
+            ),
             subtitle: Text(
               [
                 feed.text('account_iban'),
-                feed.text('status'),
-                if (feed['last_synced_at'] != null) feed.text('last_synced_at'),
+                _feedStatusLabel(feed.text('status')),
+                if (feed['last_synced_at'] != null)
+                  'Son eşitleme: ${_formatSyncTime(feed.text('last_synced_at'))}',
                 if (feed['last_error'] != null) 'Son eşitlemede hata oluştu.',
               ].join(' · '),
             ),
@@ -287,7 +306,6 @@ Future<void> showBankConfiguration(
                     ? 'Bağlantı başarılı'
                     : 'Bağlantı başarısız',
               ),
-              Text('HTTP ${result.text('http_status')}'),
               financeAction('finance_ops_retest_bank', 'Tekrar dene', retry),
             ],
           ),

@@ -11,7 +11,6 @@ import '../../../testing/test_id.dart';
 import '../../dashboard/dashboard_controller.dart';
 import '../../dashboard/dashboard_session_helpers.dart';
 import '../../design_system/sp_feedback.dart';
-import '../sp_dialog_pages.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 
@@ -28,6 +27,7 @@ import '../../features/payments/views/payment_tracking_page.dart';
 import '../../payments/resident_statement_page.dart';
 import '../app_fullscreen_page.dart';
 import 'dues_accrual_dialog.dart';
+import 'flat_reminders.dart';
 
 /// Per-unit dues status for the selected month, with search and status filter.
 class DuesFlatsSection extends StatefulWidget {
@@ -321,16 +321,18 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
   }
 
   SpTone _toneForFlat(FlatPaymentStatus flat) {
-    if (flat.isPaid) return SpTone.success;
+    if (flat.isPaid) return flat.hasOlderDebt ? SpTone.danger : SpTone.success;
     if (flat.daysOverdue > 0) return SpTone.danger;
     return SpTone.warning;
   }
 
   Widget _buildStatusIcon(BuildContext context, FlatPaymentStatus flat) {
     final tone = _toneForFlat(flat);
-    final icon = flat.isPaid
+    final icon = flat.isPaid && !flat.hasOlderDebt
         ? Icons.check
-        : (flat.daysOverdue > 0 ? Icons.priority_high : Icons.schedule);
+        : (flat.isPaid || flat.daysOverdue > 0
+              ? Icons.priority_high
+              : Icons.schedule);
     return Container(
       width: 32,
       height: 32,
@@ -344,16 +346,20 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
 
   Widget _buildStatusBadge(FlatPaymentStatus flat) {
     final tone = _toneForFlat(flat);
-    final label = flat.isPaid
+    final label = flat.isPaid && flat.hasOlderDebt
+        ? 'ESKİ BORÇ VAR'
+        : flat.isPaid
         ? (flat.amountDue == Decimal.zero
-              ? (flat.hasOlderDebt ? 'DÖNEM BORCU YOK' : 'BORÇ YOK')
+              ? 'BORÇ YOK'
               : 'ÖDENDİ (${flat.paidDateStr ?? "Banka"})')
         : (flat.daysOverdue > 0
               ? '${flat.daysOverdue} Gün Gecikti'
               : 'Ödeme Bekliyor');
-    final icon = flat.isPaid
+    final icon = flat.isPaid && !flat.hasOlderDebt
         ? Icons.check_circle_outline
-        : (flat.daysOverdue > 0 ? Icons.warning_amber_rounded : Icons.schedule);
+        : (flat.isPaid || flat.daysOverdue > 0
+              ? Icons.warning_amber_rounded
+              : Icons.schedule);
 
     return testId(
       'dues_status_badge_${flat.id}',
@@ -414,7 +420,8 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
   }
 
   Widget _buildRemindAction(BuildContext context, FlatPaymentStatus flat) {
-    if (flat.isPaid || flat.daysOverdue <= 0) return const SizedBox.shrink();
+    final currentOverdue = !flat.isPaid && flat.daysOverdue > 0;
+    if (!currentOverdue && !flat.hasOlderDebt) return const SizedBox.shrink();
     return SpTonalButton(
       id: 'dues_remind_${flat.id}',
       tone: SpTone.warning,
@@ -453,12 +460,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
     final repo = widget.reminderRepository ?? RepositoryRegistry.paymentsPhase3();
     setState(() => _sendingReminderUnitIds.add(flat.id));
     try {
-      // FlatPaymentStatus does not carry a debtorType; row reminders target OWNER.
-      // Tenant-scoped reminders are dispatched from the debt aging report.
-      final status = await repo.sendCollectionReminder(
-        flat.id,
-        debtorType: 'OWNER',
-      );
+      final status = await sendFlatReminders(repo, flat);
       final (message, kind) = switch (status) {
         'SENT' => (
           AppStrings.reminderSentMessage(flat.flatDesc),
@@ -486,7 +488,8 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
   }
 
   Widget _buildCollectAction(BuildContext context, FlatPaymentStatus flat) {
-    if (flat.isPaid) return const SizedBox.shrink();
+    if (flat.isPaid && !flat.hasOlderDebt) return const SizedBox.shrink();
+    final olderOnly = flat.isPaid;
     return SpTonalButton(
       id: 'dues_collect_${flat.id}',
       tone: SpTone.success,
@@ -501,7 +504,11 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
           context,
           controller: widget.controller,
           initialUnitId: flat.id,
-          targetPeriod: widget.controller.selectedDuesMonth,
+          initialRole: olderOnly && flat.overdueDebtorTypes.length == 1
+              ? flat.overdueDebtorTypes.single
+              : null,
+          initialAmount: olderOnly ? flat.olderDebt : null,
+          targetPeriod: olderOnly ? null : widget.controller.selectedDuesMonth,
           periodFlats: [flat],
           onSaved: () => widget.onChanged(),
         );

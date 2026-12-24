@@ -13,6 +13,7 @@ Feature: Resident view separates operational and capital dues
 
   @SC-10-06-02 @GUI-10-11 @layer:gui @core @role_homeowner
   Scenario: Capital project is marked as the responsibility of the owner
+    Given capital project "Çatı Yalıtımı" with budget 42000.00 has installment 1 accrued
     When the home owner signs in
     Then the owner responsibility capital badge is shown
 
@@ -28,3 +29,10 @@ Feature: Resident view separates operational and capital dues
     When the tenant views the dues breakdown
     Then the capital project is listed with badge "Kat Maliki Sorumluluğunda"
     And a banner states "Demirbaş giderleri yasal olarak ev sahibinize aittir. Ödemeniz halinde kiradan düşebilirsiniz."
+
+  @SC-10-06-05 @layer:flutter @core @linked @role_homeowner
+  Scenario: The installment schedule shows the flat's own shares
+    Given an owner with one accrued and one not yet accrued installment
+    When the owner opens the project detail
+    Then each row shows the flat's own amount and status, and a payment action is offered while debt remains
+

@@ -98,12 +98,29 @@ pub async fn delete_house_type_in_db(
     Ok(())
 }
 
+/// Block names are the same block with or without the trailing word "Blok",
+/// in any letter case: "A" and "A Blok" must not become two blocks.
+pub fn block_name_key(name: &str) -> String {
+    let lower = name.trim().to_lowercase();
+    match lower.strip_suffix(" blok") {
+        Some(short) => short.trim_end().to_string(),
+        None => lower,
+    }
+}
+
+/// The site's block with the same [`block_name_key`] as `block_name`, an exact
+/// spelling winning over the other forms.
+pub const FIND_BLOCK_SQL: &str = "SELECT id, block_name FROM blocks WHERE site_id = $1 \
+    AND regexp_replace(LOWER(TRIM(block_name)), '\\s+blok$', '') = $2 \
+    ORDER BY (LOWER(block_name) = LOWER($3)) DESC, id LIMIT 1";
+
+/// Creates the block or updates the matching one; returns its id and stored name.
 pub async fn upsert_block_in_db(
     pool: &Pool,
     site_numeric: i64,
     block_name: &str,
     total_floors: i32,
-) -> Result<String, String> {
+) -> Result<(String, String), String> {
     let mut conn = pool
         .get()
         .await
@@ -113,13 +130,13 @@ pub async fn upsert_block_in_db(
         .map_err(|e| e.to_string())?;
     let existing = client
         .query_opt(
-            "SELECT id FROM blocks WHERE site_id = $1 AND LOWER(block_name) = LOWER($2)",
-            &[&site_numeric, &block_name],
+            FIND_BLOCK_SQL,
+            &[&site_numeric, &block_name_key(block_name), &block_name],
         )
         .await
         .map_err(|e| format!("DB query error: {}", e))?;
 
-    let id = if let Some(row) = existing {
+    let block = if let Some(row) = existing {
         let db_id: i64 = row.get(0);
         client
             .execute(
@@ -128,7 +145,7 @@ pub async fn upsert_block_in_db(
             )
             .await
             .map_err(|e| e.to_string())?;
-        db_id.to_string()
+        (db_id.to_string(), row.get(1))
     } else {
         let row = client
             .query_one(
@@ -138,10 +155,10 @@ pub async fn upsert_block_in_db(
             .await
             .map_err(|e| format!("DB insert error: {}", e))?;
         let db_id: i64 = row.get(0);
-        db_id.to_string()
+        (db_id.to_string(), block_name.to_string())
     };
     client.commit().await.map_err(|e| e.to_string())?;
-    Ok(id)
+    Ok(block)
 }
 
 pub async fn load_home_owners_in_db(
@@ -217,8 +234,8 @@ pub async fn load_home_owners_in_db(
             pt.phone as tenant_phone,
             u.owner_person_id as owner_person_id,
             u.tenant_person_id as tenant_person_id,
-            COALESCE((SELECT SUM(principal_amount + delay_penalty - paid_amount) FROM dues_liabilities WHERE unit_id = u.id AND status != 'PAID' AND (expense_type = 'OPERATIONAL_DUES' OR debtor_type = 'TENANT')), 0.00) as operational_dues_balance,
-            COALESCE((SELECT SUM(principal_amount + delay_penalty - paid_amount) FROM dues_liabilities WHERE unit_id = u.id AND status != 'PAID' AND (expense_type = 'CAPITAL_DUES' OR debtor_type = 'OWNER')), 0.00) as capital_dues_balance,
+            COALESCE((SELECT SUM(principal_amount + delay_penalty - paid_amount) FROM dues_liabilities WHERE unit_id = u.id AND status NOT IN ('PAID', 'CANCELLED') AND expense_type IS DISTINCT FROM 'CAPITAL_DUES'), 0.00) as operational_dues_balance,
+            COALESCE((SELECT SUM(principal_amount + delay_penalty - paid_amount) FROM dues_liabilities WHERE unit_id = u.id AND status NOT IN ('PAID', 'CANCELLED') AND expense_type = 'CAPITAL_DUES'), 0.00) as capital_dues_balance,
             CASE
                 WHEN u.tenant_person_id IS NOT NULL THEN false
                 ELSE true
@@ -358,4 +375,16 @@ pub async fn get_unit_occupancy_history_in_db(
         })
         .collect();
     (!items.is_empty()).then_some(items)
+}
+
+#[cfg(test)]
+mod block_name_tests {
+    use super::block_name_key;
+
+    #[test]
+    fn a_block_is_the_same_with_or_without_the_word_blok() {
+        assert_eq!(block_name_key("A"), block_name_key(" a BLOK "));
+        assert_ne!(block_name_key("A"), block_name_key("B Blok"));
+        assert_eq!(block_name_key("Blok"), "blok");
+    }
 }

@@ -1,6 +1,8 @@
 //! PostgreSQL repository helpers for capital projects, installments, and contractor disbursements.
 
 use chrono::{DateTime, NaiveDate, Utc};
+use std::collections::HashMap;
+
 use deadpool_postgres::{GenericClient, Pool};
 use rust_decimal::Decimal;
 use tokio_postgres::Row;
@@ -563,11 +565,53 @@ pub async fn record_disbursement_in_db(
     Ok((dis_id, authorized_by))
 }
 
+/// Billed and paid amounts of every unit for one project, matched by the
+/// project link like the project's collected total, so both always agree.
+/// `None` without PostgreSQL, where dues carry no project link.
+pub async fn linked_unit_totals(
+    pool: Option<&Pool>,
+    site_id: Option<i64>,
+    project_id: Option<i64>,
+) -> Result<Option<HashMap<String, (Decimal, Decimal)>>, CapitalProjectDbError> {
+    const OP: &str = "unit totals";
+    let Some(pool) = pool else {
+        return Ok(None);
+    };
+    let (Some(site_id), Some(project_id)) = (site_id, project_id) else {
+        return Err(CapitalProjectDbError::Invalid(
+            "Geçersiz proje kimliği.".to_string(),
+        ));
+    };
+    let mut client = pool.get().await.map_err(|e| capital_db_error(OP, &e))?;
+    let tx = crate::db::begin_tenant_read(&mut client, site_id)
+        .await
+        .map_err(|e| capital_db_error(OP, &e))?;
+    let rows = tx
+        .query(
+            "SELECT unit_id::text, SUM(principal_amount), SUM(paid_amount)
+             FROM dues_liabilities
+             WHERE capital_project_id = $1 AND status <> 'CANCELLED'
+             GROUP BY unit_id",
+            &[&project_id],
+        )
+        .await
+        .map_err(|e| capital_db_error(OP, &e))?;
+    Ok(Some(
+        rows.iter()
+            .map(|r| (r.get(0), (r.get(1), r.get(2))))
+            .collect(),
+    ))
+}
+
+/// Empty without PostgreSQL.
 pub async fn list_disbursements_in_db(
-    pool: &Pool,
+    pool: Option<&Pool>,
     project_id: &str,
 ) -> Vec<CapitalContractorDisbursement> {
     let mut list = Vec::new();
+    let Some(pool) = pool else {
+        return list;
+    };
     // tenant-guard: platform — project_id already verified by handler scope.
     let (Ok(mut conn), Some(p_id)) = (pool.get().await, crate::db::parse_id_to_i64(project_id))
     else {

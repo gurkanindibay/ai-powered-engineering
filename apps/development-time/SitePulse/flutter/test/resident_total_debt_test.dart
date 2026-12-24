@@ -129,6 +129,46 @@ void main() {
     expect(find.text('Kat Maliki Sorumluluğunda'), findsNothing);
   });
 
+  // covers: SC-01-04-08
+  testWidgets('an unpaid charge without a late fee is never shown as settled', (
+    tester,
+  ) async {
+    for (final entry in {
+      DebtStatus.pending: 'Ödeme bekliyor',
+      DebtStatus.overdue: 'Vadesi geçti',
+    }.entries) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: HeroBalanceCard(
+                dues: DuesLiability(
+                  id: 'd1',
+                  unitId: 'u1',
+                  period: '2026-12',
+                  principalAmount: Decimal.parse('1500.50'),
+                  delayPenalty: Decimal.zero,
+                  totalAmount: Decimal.parse('1500.50'),
+                  dueDate: DateTime(2026, 12, 15),
+                  status: entry.key,
+                ),
+                siteName: 'Begonya Sitesi',
+                unitName: 'A Blok D:4',
+                isOffline: false,
+                onPayPressed: () {},
+                onDetailPressed: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(entry.value), findsOneWidget);
+      expect(find.text('Güncel — Borç Yok'), findsNothing);
+      expect(find.text('Kat Maliki Sorumluluğunda'), findsNothing);
+    }
+  });
+
   testWidgets('the debt detail lists each unpaid month and their total', (tester) async {
     tester.view.physicalSize = const Size(1280, 2400);
     tester.view.devicePixelRatio = 1;

@@ -34,6 +34,9 @@ class StatementSelfService extends StatefulWidget {
   final String unitId;
   final ResidentStatement statement;
   final VoidCallback onChanged;
+
+  /// A card checkout was opened, so the debts shown may soon be paid.
+  final VoidCallback? onCheckoutOpened;
   final PaymentsPhase3Repository? repository;
 
   const StatementSelfService({
@@ -41,6 +44,7 @@ class StatementSelfService extends StatefulWidget {
     required this.unitId,
     required this.statement,
     required this.onChanged,
+    this.onCheckoutOpened,
     this.repository,
   });
 
@@ -109,6 +113,9 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
       );
       final url = intent.checkoutUrl;
       if (url != null) openUrlInNewTab(url);
+      // Unticked, so the same debts cannot be sent to checkout twice.
+      if (mounted) setState(_selected.clear);
+      widget.onCheckoutOpened?.call();
       if (mounted)
         SpToast.info(
           context,

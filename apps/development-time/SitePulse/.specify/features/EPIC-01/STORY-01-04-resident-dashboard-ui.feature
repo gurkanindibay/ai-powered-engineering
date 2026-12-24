@@ -44,3 +44,15 @@ Feature: Material 3 resident dashboard screens
     When the resident opens the home screen
     Then the card shows the sum of the two overdue months with a pay button
     And a tenant sees no owner responsibility badge
+
+  @SC-01-04-08 @layer:flutter @linked @core @role_resident
+  Scenario: An unpaid charge is never shown as settled
+    Given a tenant charge that is open and has no delay fee yet
+    When the tenant opens the home screen
+    Then the card says the payment is awaited or overdue, without the owner responsibility tag
+
+  @SC-01-04-09 @layer:flutter @linked @core @role_resident
+  Scenario: Filed fault reports can be read back
+    Given a resident has filed a fault report
+    When the resident opens the report form, or the manager opens the requests section
+    Then the report is listed with its category, description and reference

@@ -26,3 +26,10 @@ Feature: Dunning schedule and lawful channels
     When the manager edits the schedule and requests a notice from the action history
     Then the changed schedule is saved and the selected due's notice PDF is requested
     And a newly added step starts with a blank day
+
+  @SC-11-04-05 @layer:backend @linked
+  Scenario: A reminder run is previewed before anything is sent
+    Given a liability is due for a dunning step
+    When the manager previews the reminder run
+    Then the flat, person, month and amount are listed and nothing is sent or recorded
+    And the reminder history later names the flat, person and month instead of a debt id

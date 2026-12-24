@@ -552,6 +552,7 @@ mod tests {
 }
 
 mod memory_flats;
+mod new_flat_type;
 mod occupancy_admin;
 mod resident_directory;
 mod resident_registration;

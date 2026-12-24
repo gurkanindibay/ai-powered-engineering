@@ -674,6 +674,12 @@ class PaymentEntryDto {
   final DateTime paymentDate;
   final DateTime createdAt;
 
+  /// `COLLECTION`, or `REVERSAL` for the contra entry of a cancelled payment.
+  final String entryType;
+  final int? reversesEntryId;
+
+  bool get isReversal => entryType == 'REVERSAL';
+
   DebtorType get payerType => DebtorType.fromCode(payerRole);
   PaymentChannel get channel => PaymentChannel.fromCode(paymentChannel);
   SettlementStatus get settlement =>
@@ -696,6 +702,8 @@ class PaymentEntryDto {
     this.externalReference,
     required this.paymentDate,
     required this.createdAt,
+    this.entryType = 'COLLECTION',
+    this.reversesEntryId,
   });
 
   factory PaymentEntryDto.fromJson(Map<String, dynamic> json) {
@@ -722,8 +730,22 @@ class PaymentEntryDto {
       createdAt: json['created_at'] != null
           ? DateTime.tryParse(json['created_at'].toString()) ?? DateTime.now()
           : DateTime.now(),
+      entryType: json['entry_type']?.toString() ?? 'COLLECTION',
+      reversesEntryId: (json['reverses_entry_id'] as num?)?.toInt(),
     );
   }
+}
+
+/// Wording of a stream row's cancellation: the cancelled original or the
+/// reversal that cancels it; null for an ordinary payment.
+String? paymentCancellationLabel(
+  PaymentEntryDto entry,
+  Iterable<PaymentEntryDto> entries,
+) {
+  if (entry.isReversal) return 'İptal (iade) kaydı';
+  return entries.any((other) => other.reversesEntryId == entry.id)
+      ? 'İptal edildi'
+      : null;
 }
 
 class PaymentStreamResponseDto {

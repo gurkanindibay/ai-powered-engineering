@@ -5,6 +5,8 @@ class PaymentTrackingActions {
     BuildContext context, {
     required DashboardController controller,
     String? initialUnitId,
+    String? initialRole,
+    Decimal? initialAmount,
     String? targetPeriod,
     List<FlatPaymentStatus> periodFlats = const [],
     VoidCallback? onSaved,
@@ -66,9 +68,15 @@ class PaymentTrackingActions {
     }
 
     selectDebtor();
+    if (!targeted) {
+      role = initialRole ?? role;
+      if (initialAmount != null) {
+        amountCtrl.text = initialAmount.toStringAsFixed(2).replaceAll('.', ',');
+      }
+    }
 
-    String payerName() =>
-        nameCtrl.text.trim().isEmpty ? 'Daire Sakini' : nameCtrl.text.trim();
+    // Blank is filled by the server with the flat's owner or tenant.
+    String payerName() => nameCtrl.text.trim();
 
     /// The `payment_date` sent to the server; null books on today.
     DateTime? bookedOn() {
@@ -195,6 +203,28 @@ class PaymentTrackingActions {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (targetPeriod != null &&
+                        closedMonthNotice(
+                              controller.duesPeriods,
+                              targetPeriod,
+                              offerAlternative ? DateTime.now() : paymentDate,
+                            ) !=
+                            null) ...[
+                      testId(
+                        'payment_manual_closed_month',
+                        SpGuidanceCard(
+                          icon: Icons.lock_outline,
+                          tone: SpTone.warning,
+                          title: 'Kapalı dönem',
+                          message: closedMonthNotice(
+                            controller.duesPeriods,
+                            targetPeriod,
+                            offerAlternative ? DateTime.now() : paymentDate,
+                          )!,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
                     if (!targeted || initialUnitId == null) ...[
                       const Text(
                         'Daire Seçimi',
@@ -275,6 +305,9 @@ class PaymentTrackingActions {
                           labelText: 'Ödeyen Kişi Adı',
                           floatingLabelBehavior: FloatingLabelBehavior.always,
                           hintText: 'Örn: Kerem Yılmaz',
+                          helperText:
+                              'Boş bırakılırsa dairenin kayıtlı kat maliki veya kiracısı yazılır.',
+                          helperMaxLines: 2,
                           border: OutlineInputBorder(),
                         ),
                       ),

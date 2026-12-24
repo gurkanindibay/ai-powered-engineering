@@ -39,6 +39,16 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
   final Set<String> _selectedMatchIds = {};
   String _filterStatus = 'ALL'; // 'ALL', 'MATCHED', 'UNMATCHED', 'GIDER'
 
+  /// One quote per value date in the queue.
+  final Map<DateTime, Future<ReconciliationDebtQuote?>> _quotes = {};
+
+  Future<ReconciliationDebtQuote?> _quoteFor(DateTime date) =>
+      _quotes.putIfAbsent(
+        date,
+        () => widget.controller.reconciliationController.debtQuote(date)
+          ..ignore(),
+      );
+
   @override
   void initState() {
     super.initState();
@@ -223,6 +233,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
               (item) => ReconciliationQueueItemCard(
                 controller: widget.controller,
                 item: item,
+                quote: _quoteFor(item.transaction.date),
                 selectedMatchIds: _selectedMatchIds,
                 update: setState,
               ),

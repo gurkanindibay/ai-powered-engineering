@@ -43,3 +43,9 @@ Feature: Site manager real-time approval queue
     And an application was submitted in the meantime
     When the site manager returns to the app
     Then the queue shows the new application
+
+  @SC-04-04-07 @layer:flutter @linked
+  Scenario: An owner application for an owned flat is not offered for approval
+    Given a pending owner application for a flat that already has an owner
+    When the manager looks at the approval queue
+    Then the card points to the title transfer and offers only rejection

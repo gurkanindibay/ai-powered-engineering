@@ -103,7 +103,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .await
         .map_err(|e| format!("failed to record payment: {e:?}"))?;
 
-    let pdf = receipt_document::render_receipt_pdf(&receipt, "A Blok D:14")
+    let pdf = receipt_document::render_receipt_pdf(&receipt, "A Blok D:14", false)
         .map_err(|e| format!("failed to render pdf: {e:?}"))?;
 
     std::fs::write(&target_path, pdf)?;
