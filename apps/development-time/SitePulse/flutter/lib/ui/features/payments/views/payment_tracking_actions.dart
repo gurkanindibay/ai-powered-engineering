@@ -5,6 +5,8 @@ class PaymentTrackingActions {
     BuildContext context, {
     required DashboardController controller,
     String? initialUnitId,
+    String? initialRole,
+    Decimal? initialAmount,
     String? targetPeriod,
     List<FlatPaymentStatus> periodFlats = const [],
     VoidCallback? onSaved,
@@ -66,6 +68,12 @@ class PaymentTrackingActions {
     }
 
     selectDebtor();
+    if (!targeted) {
+      role = initialRole ?? role;
+      if (initialAmount != null) {
+        amountCtrl.text = initialAmount.toStringAsFixed(2).replaceAll('.', ',');
+      }
+    }
 
     // Blank is filled by the server with the flat's owner or tenant.
     String payerName() => nameCtrl.text.trim();

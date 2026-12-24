@@ -189,6 +189,46 @@ void main() {
     },
   );
 
+  // covers: SC-02-04-16
+  testWidgets('a flat with only older debt can be reminded and collected', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: DuesFlatsSection(
+              controller: DashboardController(),
+              flats: [
+                FlatPaymentStatus(
+                  id: 'u-old',
+                  block: 'A Blok',
+                  unitNo: 3,
+                  residentName: 'Sakin 3',
+                  amountDue: Decimal.zero,
+                  olderDebt: Decimal.parse('1675.00'),
+                  daysOverdue: 0,
+                  isPaid: true,
+                ),
+              ],
+              searchController: TextEditingController(),
+              query: '',
+              onQueryChanged: (_) {},
+              onChanged: () {},
+              reminderRepository: _FakeReminderRepo(),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byKey(const Key('dues_remind_u-old')), findsOneWidget);
+    expect(find.byKey(const Key('dues_collect_u-old')), findsOneWidget);
+    expect(find.text('ESKİ BORÇ VAR'), findsOneWidget);
+  });
+
   // covers: SC-02-04-15
   testWidgets('a row reminder targets the tenant who owes the debt', (
     tester,

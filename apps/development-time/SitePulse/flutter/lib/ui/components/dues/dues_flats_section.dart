@@ -321,16 +321,19 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
   }
 
   SpTone _toneForFlat(FlatPaymentStatus flat) {
-    if (flat.isPaid) return SpTone.success;
+    if (flat.isPaid && !flat.hasOlderDebt) return SpTone.success;
+    if (flat.isPaid) return SpTone.danger;
     if (flat.daysOverdue > 0) return SpTone.danger;
     return SpTone.warning;
   }
 
   Widget _buildStatusIcon(BuildContext context, FlatPaymentStatus flat) {
     final tone = _toneForFlat(flat);
-    final icon = flat.isPaid
+    final icon = flat.isPaid && !flat.hasOlderDebt
         ? Icons.check
-        : (flat.daysOverdue > 0 ? Icons.priority_high : Icons.schedule);
+        : (flat.isPaid || flat.daysOverdue > 0
+              ? Icons.priority_high
+              : Icons.schedule);
     return Container(
       width: 32,
       height: 32,
@@ -344,16 +347,20 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
 
   Widget _buildStatusBadge(FlatPaymentStatus flat) {
     final tone = _toneForFlat(flat);
-    final label = flat.isPaid
+    final label = flat.isPaid && flat.hasOlderDebt
+        ? 'ESKİ BORÇ VAR'
+        : flat.isPaid
         ? (flat.amountDue == Decimal.zero
-              ? (flat.hasOlderDebt ? 'DÖNEM BORCU YOK' : 'BORÇ YOK')
+              ? 'BORÇ YOK'
               : 'ÖDENDİ (${flat.paidDateStr ?? "Banka"})')
         : (flat.daysOverdue > 0
               ? '${flat.daysOverdue} Gün Gecikti'
               : 'Ödeme Bekliyor');
-    final icon = flat.isPaid
+    final icon = flat.isPaid && !flat.hasOlderDebt
         ? Icons.check_circle_outline
-        : (flat.daysOverdue > 0 ? Icons.warning_amber_rounded : Icons.schedule);
+        : (flat.isPaid || flat.daysOverdue > 0
+              ? Icons.warning_amber_rounded
+              : Icons.schedule);
 
     return testId(
       'dues_status_badge_${flat.id}',
@@ -414,7 +421,8 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
   }
 
   Widget _buildRemindAction(BuildContext context, FlatPaymentStatus flat) {
-    if (flat.isPaid || flat.daysOverdue <= 0) return const SizedBox.shrink();
+    final currentOverdue = !flat.isPaid && flat.daysOverdue > 0;
+    if (!currentOverdue && !flat.hasOlderDebt) return const SizedBox.shrink();
     return SpTonalButton(
       id: 'dues_remind_${flat.id}',
       tone: SpTone.warning,
@@ -497,7 +505,9 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
   }
 
   Widget _buildCollectAction(BuildContext context, FlatPaymentStatus flat) {
-    if (flat.isPaid) return const SizedBox.shrink();
+    if (flat.isPaid && !flat.hasOlderDebt) return const SizedBox.shrink();
+    // With nothing left in the selected month, the money goes to the open debts.
+    final olderOnly = flat.isPaid;
     return SpTonalButton(
       id: 'dues_collect_${flat.id}',
       tone: SpTone.success,
@@ -512,7 +522,11 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
           context,
           controller: widget.controller,
           initialUnitId: flat.id,
-          targetPeriod: widget.controller.selectedDuesMonth,
+          initialRole: olderOnly && flat.overdueDebtorTypes.length == 1
+              ? flat.overdueDebtorTypes.single
+              : null,
+          initialAmount: olderOnly ? flat.olderDebt : null,
+          targetPeriod: olderOnly ? null : widget.controller.selectedDuesMonth,
           periodFlats: [flat],
           onSaved: () => widget.onChanged(),
         );
