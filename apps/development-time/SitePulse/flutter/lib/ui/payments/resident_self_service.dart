@@ -162,6 +162,101 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
     }
   }
 
+  void _toggleSelected(String dueId) {
+    setState(() {
+      if (_selected.contains(dueId)) {
+        _selected.remove(dueId);
+        return;
+      }
+      final isJointLiability = _jointDueIds.contains(dueId);
+      _selected.removeWhere(
+        (selectedId) => _jointDueIds.contains(selectedId) != isJointLiability,
+      );
+      _selected.add(dueId);
+    });
+  }
+
+  Widget _buildOpenItemRow(BuildContext context, StatementOpenItem i) {
+    final isSelected = _selected.contains(i.dueId);
+    final isJoint = _jointDueIds.contains(i.dueId);
+    final titleText =
+        '${DuesPeriodLifecycle.monthTitle(i.period, i.periodStatus)} · ${formatTry(i.totalOutstanding)}${isJoint ? ' · müşterek sorumluluk' : ''}';
+    final selectable = testId(
+      'designate_${i.dueId}',
+      Semantics(
+        checked: isSelected,
+        child: InkWell(
+          key: Key('designate_${i.dueId}'),
+          borderRadius: BorderRadius.circular(AppRadius.control),
+          onTap: () => _toggleSelected(i.dueId),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: kMinTouchTarget),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+              child: Row(
+                children: [
+                  ExcludeSemantics(
+                    child: Checkbox(
+                      value: isSelected,
+                      onChanged: (_) => _toggleSelected(i.dueId),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  Expanded(
+                    child: Text(
+                      titleText,
+                      style: TextStyle(
+                        color: AppColors.textPrimary(context),
+                        fontSize: SpFontSize.body,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (isJoint) return selectable;
+    final disputeButton = testId(
+      'dispute_${i.dueId}',
+      TextButton.icon(
+        key: Key('dispute_${i.dueId}'),
+        style: TextButton.styleFrom(
+          minimumSize: const Size(kMinTouchTarget, kMinTouchTarget),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+        ),
+        icon: const Icon(Icons.report_problem_outlined, size: 18),
+        label: const Text('İtiraz et'),
+        onPressed: () => _dispute(i),
+      ),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 480) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              selectable,
+              Padding(
+                padding: const EdgeInsets.only(left: 44),
+                child: disputeButton,
+              ),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: selectable),
+            const SizedBox(width: AppSpacing.sm),
+            disputeButton,
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final total = designatedTotal(_items, _selected);
@@ -185,46 +280,7 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
               fontSize: SpFontSize.body,
             ),
           ),
-        for (final i in _items)
-          testId(
-            'designate_${i.dueId}',
-            CheckboxListTile(
-              key: Key('designate_${i.dueId}'),
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              value: _selected.contains(i.dueId),
-              onChanged: (v) => setState(() {
-                if (v != true) {
-                  _selected.remove(i.dueId);
-                  return;
-                }
-                final isJointLiability = _jointDueIds.contains(i.dueId);
-                _selected.removeWhere(
-                  (selectedId) =>
-                      _jointDueIds.contains(selectedId) != isJointLiability,
-                );
-                _selected.add(i.dueId);
-              }),
-              title: Text(
-                '${DuesPeriodLifecycle.monthTitle(i.period, i.periodStatus)} · ${formatTry(i.totalOutstanding)}${_jointDueIds.contains(i.dueId) ? ' · müşterek sorumluluk' : ''}',
-                style: TextStyle(
-                  color: AppColors.textPrimary(context),
-                  fontSize: SpFontSize.body,
-                ),
-              ),
-              secondary: _jointDueIds.contains(i.dueId)
-                  ? null
-                  : testId(
-                      'dispute_${i.dueId}',
-                      IconButton(
-                        key: Key('dispute_${i.dueId}'),
-                        tooltip: 'İtiraz et',
-                        icon: const Icon(Icons.report_problem_outlined),
-                        onPressed: () => _dispute(i),
-                      ),
-                    ),
-            ),
-          ),
+        for (final i in _items) _buildOpenItemRow(context, i),
         if (_items.isNotEmpty) ...[
           testId(
             'designate_save_card',

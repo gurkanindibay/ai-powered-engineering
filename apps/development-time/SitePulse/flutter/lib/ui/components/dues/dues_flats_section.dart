@@ -373,6 +373,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
           builder: (_) => ResidentStatementPage(
             unitId: flat.id,
             subtitle: flat.flatDesc,
+            managerView: true,
           ),
         ),
         style: TextButton.styleFrom(

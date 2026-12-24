@@ -41,6 +41,16 @@ class TenantSiteItem {
       totalUnits > 0 ||
       monthlyCollectionVolume > Decimal.zero;
 
+  /// True when the site has a real manager account assigned (not blank or "Unassigned").
+  bool get hasAssignedManager {
+    final email = adminEmail.trim();
+    final name = adminName.trim();
+    return email.isNotEmpty &&
+        email.toLowerCase() != 'unassigned' &&
+        name.isNotEmpty &&
+        name.toLowerCase() != 'unassigned';
+  }
+
   TenantSiteItem copyWith({
     String? id,
     String? name,

@@ -16,6 +16,7 @@ import 'sp_dialog_pages.dart';
 import 'dues/close_month_card.dart';
 import 'management/management_terms_card.dart';
 import 'dues/dues_period_matrix.dart';
+import 'year_close/fiscal_year_page.dart';
 import 'year_close/simple_mode_year_card.dart';
 import 'dues/dues_close_wizard.dart';
 import 'dues/open_receivable_banner.dart';
@@ -61,6 +62,7 @@ class ManagerCockpitView extends StatelessWidget {
           subtitle:
               '${controller.userSession.siteName} • ${controller.currentManagedSite?.totalUnits ?? controller.flatsList.length} Daire',
           actions: [
+            FiscalYearPage.entryButton(context, id: 'manager_cockpit_fiscal_year_open'),
             if (controller.managedSitesList.length > 1)
               PopupMenuButton<String>(
                 tooltip: 'Site Değiştir',

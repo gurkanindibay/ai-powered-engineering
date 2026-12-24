@@ -7,6 +7,7 @@ import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart' show ResidentStatement;
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
+import 'package:sitepulse_domain/domain/models/period_reopen_request_presentation.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/platform_env.dart';
@@ -46,27 +47,55 @@ class FinanceHubPage extends StatelessWidget {
   final PaymentsPhase3Repository? repository;
   final FinanceSection initialSection;
   final bool accountant;
-  const FinanceHubPage({super.key, required this.siteName, this.repository, this.initialSection = FinanceSection.expenses, this.accountant = false});
+  final String? currentUserId;
+  final String? currentUserEmail;
+  const FinanceHubPage({
+    super.key,
+    required this.siteName,
+    this.repository,
+    this.initialSection = FinanceSection.expenses,
+    this.accountant = false,
+    this.currentUserId,
+    this.currentUserEmail,
+  });
 
   @override
   Widget build(BuildContext context) => AppFullscreenPage(
         title: 'Finans Masası',
         subtitle: siteName,
         icon: const Icon(Icons.account_balance_outlined, color: AppColors.accentCyan),
-        child: FinanceHubView(repository: repository, initialSection: initialSection, accountant: accountant),
+        child: FinanceHubView(
+          repository: repository,
+          initialSection: initialSection,
+          accountant: accountant,
+          currentUserId: currentUserId,
+          currentUserEmail: currentUserEmail,
+        ),
       );
 }
 
 /// The finance desk's content. [readOnly] is the auditor's (denetçi) view: the
-/// books, collections, decisions, analytics and the access log, with expense
-/// approval but no other changes and no resident requests.
+/// books, collections, period reopen approvals, decisions, analytics and the
+/// access log, with expense approval and period reopen decisions but no other
+/// management changes.
 class FinanceHubView extends StatefulWidget {
   final bool readOnly;
   final bool accountant;
   final FinanceDueLookup? loadDues;
   final PaymentsPhase3Repository? repository;
   final FinanceSection initialSection;
-  const FinanceHubView({super.key, this.readOnly = false, this.accountant = false, this.loadDues, this.repository, this.initialSection = FinanceSection.expenses});
+  final String? currentUserId;
+  final String? currentUserEmail;
+  const FinanceHubView({
+    super.key,
+    this.readOnly = false,
+    this.accountant = false,
+    this.loadDues,
+    this.repository,
+    this.initialSection = FinanceSection.expenses,
+    this.currentUserId,
+    this.currentUserEmail,
+  });
 
   @override
   State<FinanceHubView> createState() => _FinanceHubViewState();
@@ -193,7 +222,8 @@ class _FinanceHubViewState extends State<FinanceHubView> {
   bool get _adjustments => _manage || widget.accountant;
 
   bool _canOpen(FinanceSection section) => switch (section) {
-    FinanceSection.requests || FinanceSection.operations => _manage,
+    FinanceSection.requests => _manage || widget.readOnly,
+    FinanceSection.operations => _manage,
     FinanceSection.kvkk || FinanceSection.corrections => !widget.accountant,
     _ => true,
   };
@@ -246,8 +276,8 @@ class _FinanceHubViewState extends State<FinanceHubView> {
           ),
         FinanceSection.requests => _Loader<(List<VirmanRequestItem>, List<DisputeItem>, List<PeriodReopenRequest>)>(
             load: () async => (
-              await _repo.siteVirmanRequests(),
-              await _repo.siteDisputes(),
+              _manage ? await _repo.siteVirmanRequests() : const <VirmanRequestItem>[],
+              _manage ? await _repo.siteDisputes() : const <DisputeItem>[],
               await _repo.periodReopenRequests(status: 'PENDING'),
             ),
             build: _requests,
@@ -437,6 +467,63 @@ class _FinanceHubViewState extends State<FinanceHubView> {
 
   // ---- requests ----------------------------------------------------------
 
+  String _reopenStatusLabel(String status) => switch (status) {
+        'PENDING' => 'Onay bekliyor',
+        'APPROVED' => 'Onaylandı',
+        'REJECTED' => 'Reddedildi',
+        'WITHDRAWN' => 'Geri çekildi',
+        _ => status,
+      };
+
+  Widget _reopenRow(PeriodReopenRequest r) {
+    final isOwn = r.isRequestedBy(
+      userId: widget.currentUserId,
+      email: widget.currentUserEmail,
+    );
+    return _Row(
+      id: 'reopen_request_${r.id}',
+      title: 'Dönem ${r.periodName ?? r.periodId} · ${r.displayRequestedBy}',
+      subtitle: r.isPending && isOwn
+          ? '${r.reason} · Onay bekleniyor (Denetçi veya ikinci yönetici)'
+          : r.reason,
+      badge: SpStatusBadge(
+        label: _reopenStatusLabel(r.status),
+        tone: _tone(r.status),
+      ),
+      actions: [
+        if (r.isPending && isOwn) ...[
+          if (_manage)
+            _Action(
+              'reopen_withdraw_${r.id}',
+              'Geri çek',
+              () => _run(
+                () => _repo.withdrawBillingPeriodReopen(r.id),
+                'Yeniden açma talebi geri çekildi.',
+              ),
+            ),
+        ] else if (r.isPending) ...[
+          _Action(
+            'reopen_approve_${r.id}',
+            'Onayla',
+            () => _run(
+              () => _repo.decideBillingPeriodReopen(r.id, true),
+              'Dönem yeniden açıldı.',
+              stepUpReason: 'Tek yönetici onayı için şifrenizi doğrulayın.',
+            ),
+          ),
+          _Action(
+            'reopen_reject_${r.id}',
+            'Reddet',
+            () => _run(
+              () => _repo.decideBillingPeriodReopen(r.id, false),
+              'Talep reddedildi.',
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
   Widget _requests(BuildContext context, (List<VirmanRequestItem>, List<DisputeItem>, List<PeriodReopenRequest>) data) {
     final (virman, disputes, reopens) = data;
     return Column(
@@ -444,55 +531,45 @@ class _FinanceHubViewState extends State<FinanceHubView> {
       children: [
         _heading(context, 'Dönem yeniden açma talepleri'),
         if (reopens.isEmpty) _empty(context, 'Bekleyen yeniden açma talebi yok.'),
-        for (final r in reopens)
-          _Row(
-            id: 'reopen_request_${r.id}',
-            title: 'Dönem ${r.periodName ?? r.periodId} · ${r.requestedBy}',
-            subtitle: r.reason,
-            badge: SpStatusBadge(label: r.status, tone: _tone(r.status)),
-            actions: [
-              if (r.isPending) ...[
-                _Action('reopen_approve_${r.id}', 'Onayla', () => _run(() => _repo.decideBillingPeriodReopen(r.id, true), 'Dönem yeniden açıldı.', stepUpReason: 'Tek yönetici onayı için şifrenizi doğrulayın.')),
-                _Action('reopen_reject_${r.id}', 'Reddet', () => _run(() => _repo.decideBillingPeriodReopen(r.id, false), 'Talep reddedildi.')),
+        for (final r in reopens) _reopenRow(r),
+        if (_manage) ...[
+          const SizedBox(height: AppSpacing.lg),
+          _heading(context, 'Virman talepleri'),
+          if (virman.isEmpty) _empty(context, 'Virman talebi yok.'),
+          for (final v in virman)
+            _Row(
+              id: 'virman_request_${v.id}',
+              title: 'Daire ${v.unitId}: ${v.sourceDebtor} → ${v.targetDebtor}',
+              subtitle: v.note ?? '',
+              amount: v.amount,
+              badge: SpStatusBadge(label: v.status, tone: _tone(v.status)),
+              actions: [
+                if (v.status == 'PENDING') ...[
+                  _Action('virman_approve_${v.id}', 'Onayla', () => _run(() => _repo.decideVirman(v.id, true), 'Virman yapıldı.')),
+                  _Action('virman_reject_${v.id}', 'Reddet', () => _run(() => _repo.decideVirman(v.id, false), 'Talep reddedildi.')),
+                ],
               ],
-            ],
-          ),
-        const SizedBox(height: AppSpacing.lg),
-        _heading(context, 'Virman talepleri'),
-        if (virman.isEmpty) _empty(context, 'Virman talebi yok.'),
-        for (final v in virman)
-          _Row(
-            id: 'virman_request_${v.id}',
-            title: 'Daire ${v.unitId}: ${v.sourceDebtor} → ${v.targetDebtor}',
-            subtitle: v.note ?? '',
-            amount: v.amount,
-            badge: SpStatusBadge(label: v.status, tone: _tone(v.status)),
-            actions: [
-              if (v.status == 'PENDING') ...[
-                _Action('virman_approve_${v.id}', 'Onayla', () => _run(() => _repo.decideVirman(v.id, true), 'Virman yapıldı.')),
-                _Action('virman_reject_${v.id}', 'Reddet', () => _run(() => _repo.decideVirman(v.id, false), 'Talep reddedildi.')),
+            ),
+          const SizedBox(height: AppSpacing.lg),
+          _heading(context, 'İtirazlar'),
+          if (disputes.isEmpty) _empty(context, 'İtiraz yok.'),
+          for (final d in disputes)
+            _Row(
+              id: 'dispute_${d.id}',
+              title: 'Daire ${d.unitId} · borç #${d.dueId}',
+              subtitle: d.resolutionNote ?? d.reason,
+              badge: SpStatusBadge(label: d.status, tone: _tone(d.status)),
+              actions: [
+                if (d.status == 'OPEN') ...[
+                  for (final accept in [true, false])
+                    _Action('dispute_${accept ? 'accept' : 'reject'}_${d.id}', accept ? 'Kabul et' : 'Reddet', () async {
+                      final note = await showSpTextPrompt(context: context, title: 'İtirazı sonuçlandır', label: 'Açıklama');
+                      if (note != null) await _run(() => _repo.resolveDispute(d.id, accept, note), 'İtiraz sonuçlandı.');
+                    }),
+                ],
               ],
-            ],
-          ),
-        const SizedBox(height: AppSpacing.lg),
-        _heading(context, 'İtirazlar'),
-        if (disputes.isEmpty) _empty(context, 'İtiraz yok.'),
-        for (final d in disputes)
-          _Row(
-            id: 'dispute_${d.id}',
-            title: 'Daire ${d.unitId} · borç #${d.dueId}',
-            subtitle: d.resolutionNote ?? d.reason,
-            badge: SpStatusBadge(label: d.status, tone: _tone(d.status)),
-            actions: [
-              if (d.status == 'OPEN') ...[
-                for (final accept in [true, false])
-                  _Action('dispute_${accept ? 'accept' : 'reject'}_${d.id}', accept ? 'Kabul et' : 'Reddet', () async {
-                    final note = await showSpTextPrompt(context: context, title: 'İtirazı sonuçlandır', label: 'Açıklama');
-                    if (note != null) await _run(() => _repo.resolveDispute(d.id, accept, note), 'İtiraz sonuçlandı.');
-                  }),
-              ],
-            ],
-          ),
+            ),
+        ],
       ],
     );
   }

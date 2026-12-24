@@ -49,6 +49,8 @@ Accountant dashboard widget coverage also checks that an outdated tab selection 
 
 Password recovery is covered by backend token, pending account and identity-change tests, throttling, and PostgreSQL recovery and concurrency tests, plus a Flutter reset form test; the end-to-end email-link journey remains tracked as a pending EPIC-06 scenario.
 
+Flutter widget tests also cover auditor `Talepler` access to pending period reopen requests without manager-only queues and requester withdrawal with localized status/requester labels (`period_reopen_inbox_test.dart`), open fiscal-year timeline loading with prerequisites and dashboard header entry (`fiscal_year_open_prerequisites_test.dart`), manager-perspective unit statement guidance plus visible resident `İtiraz et` buttons at mobile and desktop widths (`resident_statement_manager_view_test.dart`), and SaaS unassigned-manager password-reset guards plus route-redirect stack unwinding (`saas_admin_reset_password_and_redirect_test.dart`).
+
 ## Executive summary
 
 This is SitePulse's single test strategy and its current-state report. It replaces 15 separate testing documents (see Governance). The strategy sections come first; the assessment that justifies them follows.

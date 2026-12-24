@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
@@ -57,10 +59,11 @@ class FiscalYearPage extends StatefulWidget {
     BuildContext context, {
     UserRole role = UserRole.siteManager,
     bool canRecordAssemblyDecision = true,
+    String id = 'fiscal_year_open',
   }) => testId(
-    'fiscal_year_open',
+    id,
     TextButton(
-      key: const Key('fiscal_year_open'),
+      key: Key(id),
       onPressed: () => AppFullscreenPage.push<void>(
         context: context,
         builder: (_) => FiscalYearPage(
@@ -136,7 +139,7 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
       _permissionDenied = false;
     });
     try {
-      final years = await _repository.fiscalYears();
+      final years = await _repository.fiscalYearTimeline();
       final selected = year ?? _selected ?? years.firstOrNull?.year;
       final current = years.where((item) => item.year == selected).firstOrNull;
       final checks =
@@ -497,6 +500,20 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
               ),
           ],
         ),
+        if (year.state == 'OPEN') ...[
+          const SizedBox(height: AppSpacing.lg),
+          testId(
+            'fiscal_year_open_prerequisites',
+            SpGuidanceCard(
+              key: const Key('fiscal_year_open_prerequisites'),
+              icon: Icons.checklist_outlined,
+              tone: SpTone.info,
+              title: '${year.year} yılı yıl sonu kapanış koşulları',
+              message:
+                  'Yıl sonu kapanışı başlatılabilmesi için tüm ayların kapanmış olması (${year.closedMonthCount}/${year.months.length} ay kapalı), mali yıl sonunun (31 Aralık ${year.year}) tamamlanması, yıl sonu kontrollerinin (YC1–YC6) geçilmesi, denetçi raporunun imzalanması ve genel kurul onayının kaydedilmesi gerekir.',
+            ),
+          ),
+        ],
         if (_checks != null) ...[
           const SizedBox(height: 24),
           Text('Kontroller', style: Theme.of(context).textTheme.titleMedium),

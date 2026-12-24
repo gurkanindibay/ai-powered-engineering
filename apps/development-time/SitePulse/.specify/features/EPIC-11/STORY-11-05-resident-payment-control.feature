@@ -31,3 +31,10 @@ Feature: Selecting debts, disputes and virman requests
     Given a statement with a former tenant and one person who is both tenant and owner
     When the statement is rendered
     Then every holder section is visible and the shared due is shown once for that person
+
+  @SC-11-05-06 @layer:flutter @linked @core
+  Scenario: Manager statement view hides resident self-service and resident dispute actions carry a visible label
+    Given a unit statement opened in manager view or resident view
+    When the manager views the statement
+    Then resident self-service payment, card, virman, and privacy controls are replaced with manager guidance
+    And in resident view each open item displays a visible İtiraz et button without overflowing at mobile width

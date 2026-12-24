@@ -113,6 +113,7 @@ extension _UnitWorkspace on _OwnersResidentsModulePageState {
           builder: (_) => ResidentStatementPage(
             unitId: unit.unitId,
             subtitle: unitLabel(unit.block, unit.unitNo),
+            managerView: true,
           ),
         ),
         delete: _openDeleteUnit,

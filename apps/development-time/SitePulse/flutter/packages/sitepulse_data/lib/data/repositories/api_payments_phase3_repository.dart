@@ -197,6 +197,10 @@ class ApiPaymentsPhase3Repository implements PaymentsPhase3Repository {
   }) => _datasource.decideBillingPeriodReopen(requestId, approve, note: note);
 
   @override
+  Future<void> withdrawBillingPeriodReopen(String requestId) =>
+      _datasource.withdrawBillingPeriodReopen(requestId);
+
+  @override
   Future<PrivacyStatus> privacyStatus() => _datasource.privacyStatus();
 
   @override

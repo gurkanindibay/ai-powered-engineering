@@ -340,6 +340,10 @@ class PaymentsPhase3RemoteDatasource {
     'decision_note': ?note,
   });
 
+  Future<void> withdrawBillingPeriodReopen(String requestId) async {
+    await _post('/api/v1/dues/period-reopen-requests/$requestId/withdraw', {});
+  }
+
   Future<PrivacyStatus> privacyStatus() async =>
       PrivacyStatus.fromJson(await _get('/api/v1/kvkk/me'));
 

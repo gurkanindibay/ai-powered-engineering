@@ -349,7 +349,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Temiz A.Ş. · F-1'), findsOneWidget);
     expect(find.byKey(const Key('expense_pay_1')), findsNothing);
-    expect(find.byKey(const Key('finance_tab_requests')), findsNothing);
+    expect(find.byKey(const Key('finance_tab_requests')), findsOneWidget);
     expect(find.byKey(const Key('finance_tab_operations')), findsNothing);
   });
 

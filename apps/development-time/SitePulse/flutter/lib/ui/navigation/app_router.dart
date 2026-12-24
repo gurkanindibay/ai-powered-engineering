@@ -260,6 +260,7 @@ class AppRouterDelegate extends RouterDelegate<Uri>
     _tab = AppRoutes.resolve(controller, effective) ?? 0;
     _showAuditorView(effective);
     _sessionIdentity = (controller.userRole, controller.siteAdminPath);
+    navigatorKey.currentState?.popUntil((route) => route.isFirst);
     notifyListeners();
   }
 

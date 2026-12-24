@@ -235,6 +235,7 @@ class SaasAdminView extends StatelessWidget {
   }
 
   Widget _buildTenantSiteCard(BuildContext context, TenantSiteItem site) {
+    final canResetPassword = site.hasAssignedManager;
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
@@ -411,38 +412,77 @@ class SaasAdminView extends StatelessWidget {
                       const SizedBox(width: 8),
                     ],
                     if (onResetPasswordTap != null)
-                      testId('btn_reset_admin_password_${site.id}', InkWell(
-                        onTap: () => onResetPasswordTap!(site),
-                        borderRadius: BorderRadius.circular(8),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                          decoration: BoxDecoration(
-                            color: AppColors.accentCyan.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: AppColors.accentCyan.withValues(alpha: 0.4)),
-                          ),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 160),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(SpIcons.accessKey, size: 13, color: AppColors.accentCyan),
-                              SizedBox(width: 4),
-                              Flexible(child: Text(
-                                'Şifre Yenile',
-                                style: TextStyle(
-                                  color: AppColors.primaryText(context),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
+                      Tooltip(
+                        message: canResetPassword
+                            ? 'Yönetici geçici şifresini yenile'
+                            : 'Bu siteye henüz yönetici atanmamış.',
+                        child: testId(
+                          'btn_reset_admin_password_${site.id}',
+                          Semantics(
+                            container: true,
+                            button: true,
+                            enabled: canResetPassword,
+                            child: InkWell(
+                              key: Key('btn_reset_admin_password_${site.id}'),
+                              onTap: canResetPassword
+                                  ? () => onResetPasswordTap!(site)
+                                  : null,
+                              borderRadius: BorderRadius.circular(8),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 5),
+                                decoration: BoxDecoration(
+                                  color: canResetPassword
+                                      ? AppColors.accentCyan
+                                          .withValues(alpha: 0.12)
+                                      : AppColors.surface(context),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: canResetPassword
+                                        ? AppColors.accentCyan
+                                            .withValues(alpha: 0.4)
+                                        : AppColors.border(context),
+                                  ),
                                 ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              )),
-                            ],
+                                child: ConstrainedBox(
+                                  constraints:
+                                      const BoxConstraints(maxWidth: 160),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        SpIcons.accessKey,
+                                        size: 13,
+                                        color: canResetPassword
+                                            ? AppColors.accentCyan
+                                            : AppColors.textSecondary(context),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Flexible(
+                                        child: Text(
+                                          'Şifre Yenile',
+                                          style: TextStyle(
+                                            color: canResetPassword
+                                                ? AppColors.primaryText(context)
+                                                : AppColors.textSecondary(
+                                                    context),
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
-                          ),
+                          button: true,
+                          enabled: canResetPassword,
                         ),
-                      )),
+                      ),
                     if (onDeleteSiteTap != null) ...[
                       const SizedBox(width: 8),
                       if (!site.hasActions)

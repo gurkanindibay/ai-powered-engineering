@@ -78,7 +78,10 @@ extension _DashboardTabs on _DashboardScreenState {
       } else if (selectedTabIndex == 2) {
         return _buildSecondaryTabContent(isHomeRole);
       } else if (selectedTabIndex == 3) {
-        return const FinanceHubView();
+        return FinanceHubView(
+          currentUserId: widget.controller.userSession.id,
+          currentUserEmail: widget.controller.userSession.email,
+        );
       }
     } else {
       if (selectedTabIndex == 1) {
@@ -148,7 +151,11 @@ extension _DashboardTabs on _DashboardScreenState {
             const ManagementTermsCard(),
             const AuditorClosedPeriods(),
             const SizedBox(height: AppSpacing.lg),
-            const FinanceHubView(readOnly: true),
+            FinanceHubView(
+              readOnly: true,
+              currentUserId: widget.controller.userSession.id,
+              currentUserEmail: widget.controller.userSession.email,
+            ),
           ],
         );
       case UserRole.saasAdmin:

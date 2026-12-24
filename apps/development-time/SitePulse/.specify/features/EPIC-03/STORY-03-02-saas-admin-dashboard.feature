@@ -22,6 +22,13 @@ Feature: SaaS super admin management dashboard
     Then the site, unit and monthly dues totals are zero
     And no hardcoded uptime or platform volume figure is shown
 
+  @SC-03-02-05 @layer:flutter @linked @core @role_saas
+  Scenario: Unassigned sites disable password reset with guidance and route redirects unwind pushed pages
+    Given a SaaS admin viewing a site without an assigned manager and an open imperative subpage
+    When checking the Şifre Yenile action
+    Then it is disabled with an explanatory tooltip and ignores taps
+    And navigating to a restricted route redirects home and unwinds the pushed subpage stack
+
   @SC-03-02-04 @layer:flutter @linked @role_saas
   Scenario: The site edit form starts with the site's saved plan
     Given a SaaS administrator manages a site on the STANDARD plan

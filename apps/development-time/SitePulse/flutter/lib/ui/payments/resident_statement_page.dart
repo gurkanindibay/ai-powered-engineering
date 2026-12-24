@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
@@ -20,12 +22,14 @@ class ResidentStatementPage extends StatefulWidget {
   final String unitId;
   final String subtitle;
   final PaymentsPhase2Repository? repository;
+  final bool managerView;
 
   const ResidentStatementPage({
     super.key,
     required this.unitId,
     required this.subtitle,
     this.repository,
+    this.managerView = false,
   });
 
   @override
@@ -86,6 +90,24 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
     return cards;
   }
 
+  Widget _buildManagerSummary(ResidentStatement st) {
+    final hasOpenItems = st.debtors.any(
+      (d) => d.openItems.isNotEmpty || d.jointlyLiableOpenItems.isNotEmpty,
+    );
+    return testId(
+      'statement_manager_summary',
+      SpGuidanceCard(
+        key: const Key('statement_manager_summary'),
+        icon: hasOpenItems ? Icons.info_outline : Icons.check_circle_outline,
+        tone: hasOpenItems ? SpTone.info : SpTone.success,
+        title: hasOpenItems ? 'Yönetici görünümü' : 'Açık borç yok',
+        message: hasOpenItems
+            ? 'Bu ekstre yönetici incelemesi içindir. Tahsilat kaydetmek için Aidat Yönetimi veya Ödeme Takibi ekranını; itiraz ve virman talepleri için Finans Masası > Talepler bölümünü kullanın.'
+            : 'Bu daire için açık borç bulunmuyor.',
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return AppFullscreenPage(
@@ -132,12 +154,15 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                 card,
                 const SizedBox(height: 14),
               ],
-              StatementSelfService(
-                unitId: widget.unitId,
-                statement: st,
-                onChanged: () =>
-                    setState(() => _future = _repo.statement(widget.unitId)),
-              ),
+              if (widget.managerView)
+                _buildManagerSummary(st)
+              else
+                StatementSelfService(
+                  unitId: widget.unitId,
+                  statement: st,
+                  onChanged: () =>
+                      setState(() => _future = _repo.statement(widget.unitId)),
+                ),
               const SizedBox(height: 14),
               Text(
                 'Makbuzlar',

@@ -73,3 +73,17 @@ Feature: Period reopen approvals and auditor precedence
     Given a closed billing period on the period management page
     When the manager sends a reason shorter than twenty characters
     Then the form shows the length message and no request is stored
+
+  @SC-07-19-11 @layer:flutter @linked @core @role_auditor
+  Scenario: Auditor opens Talepler to approve or reject pending reopen requests without manager-only queues
+    Given an auditor viewing the finance hub with a pending period reopen request
+    When the auditor opens the Talepler tab
+    Then only period reopen requests are fetched without virman or dispute queues
+    And the auditor can approve or reject the pending request
+
+  @SC-07-19-12 @layer:flutter @linked @core @role_manager
+  Scenario: Requester sees Geri çek instead of approve or reject on their own pending reopen request
+    Given a manager who filed a pending period reopen request
+    When the requester views the Talepler tab
+    Then the requester label omits raw user id prefixes and the status is shown in Turkish
+    And approve and reject actions are hidden while Geri çek withdraws the request

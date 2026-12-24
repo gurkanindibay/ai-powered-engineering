@@ -130,3 +130,9 @@ Feature: Fiscal year close
     When the scheduler runs
     Then the year is closing
     And its snapshot and audit signature stay void
+
+  @SC-07-17-22 @layer:flutter @linked @core @role_manager
+  Scenario: Fiscal year screen loads the running year with prerequisites and is reachable from the manager dashboard
+    Given an active running fiscal year with some months closed
+    When the manager opens Mali yıl from the dashboard header
+    Then the screen fetches the timeline including open years and displays year-close prerequisites
