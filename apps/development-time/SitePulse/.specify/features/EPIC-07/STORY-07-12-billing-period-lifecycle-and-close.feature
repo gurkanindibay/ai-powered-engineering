@@ -147,6 +147,8 @@ Feature: Billing period lifecycle and close
     Given periods "2026-11" and "2026-12" are open
     When the manager views period "2026-12"
     Then its close action closes "2026-11" first and says so before confirming
+    And the confirmation shows each period's accrued, collected and outstanding amounts
+    And it explains the reopening request, approval and ordering rules
 
   @SC-07-12-37 @layer:flutter @linked @core @role_manager
   Scenario: The period overview follows the selected month and summarises every period

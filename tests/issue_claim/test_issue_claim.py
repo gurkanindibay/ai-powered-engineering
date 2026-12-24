@@ -2,6 +2,7 @@ import io
 import itertools
 import json
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -50,10 +51,13 @@ class FakeGh:
 
     def __call__(self, args):
         joined = " ".join(args)
-        if args[0] == "repo":
-            return "o/r\n"
+        assert args[0] == "api", f"only REST calls are allowed: {args}"
+        page = int(match.group(1)) if (match := re.search(r"[?&]page=(\d+)", joined)) else 1
+        if "/pulls?" in joined:
+            return "[]"
         if "issues?state=open" in joined:
-            return "\n".join(json.dumps(labels) for labels in self.other_open)
+            items = [{"labels": [{"name": n} for n in labels]} for labels in self.other_open]
+            return json.dumps(items[(page - 1) * 100:page * 100])
         if args[-1] == ".title":
             return TITLE + "\n"
         if "issues?state=all" in joined:
@@ -61,7 +65,8 @@ class FakeGh:
         if "/events" in joined:
             self.event_reads += 1
             visible = self.events[: max(0, len(self.events) - self.lag.pop(0))] if self.lag else self.events
-            return "\n".join(f"{i} {n}" for i, n in visible)
+            events = [{"id": i, "event": "labeled", "label": {"name": n}} for i, n in visible]
+            return json.dumps(events[(page - 1) * 100:page * 100])
         if "--jq" in args and "/issues/" in joined:
             return json.dumps(self.labels)
         if "-X" in args and args[args.index("-X") + 1] == "DELETE":
@@ -105,6 +110,7 @@ def run_cli(fake, *argv, model="claude-sonnet-5-5", state=None):
         state = fake.state_path
     env = {
         "AGENT_NAMES_STATE": str(state),
+        "GH_REPO": "o/r",
         claim_guards.SKIP_GIT_ENV: "1",
         **({"AGENT_MODEL": model} if model else {}),
     }
@@ -556,7 +562,7 @@ class ClaimWorktreeGuardsTests(unittest.TestCase):
         ).stdout.strip()
 
     def _run_guarded(self, fake, *argv, worktree: Path | None = None):
-        env = {"AGENT_NAMES_STATE": str(self.state), "AGENT_MODEL": "claude-sonnet-5-5"}
+        env = {"AGENT_NAMES_STATE": str(self.state), "AGENT_MODEL": "claude-sonnet-5-5", "GH_REPO": "o/r"}
         out = io.StringIO()
         with redirect_stdout(out), redirect_stderr(io.StringIO()):
             code = ic.main([*argv, "--json"], run=fake, env=env, cwd=worktree or self.wt)
@@ -615,8 +621,8 @@ class ClaimWorktreeGuardsTests(unittest.TestCase):
     def test_release_after_squash_merge_with_pruned_upstream_succeeds(self):
         class MergedFake(FakeGh):
             def __call__(self, args):
-                if args[:2] == ["pr", "list"]:
-                    return json.dumps([{"number": 91, "state": "MERGED"}])
+                if "/pulls?" in args[-1]:
+                    return json.dumps([{"number": 91, "state": "closed", "merged_at": "2026-01-01T00:00:00Z"}])
                 return super().__call__(args)
 
         fake = MergedFake()
@@ -693,8 +699,8 @@ class ClaimWorktreeGuardsTests(unittest.TestCase):
 
             def __call__(self, args):
                 fake_gh_calls.append(list(args))
-                if args[:2] == ["pr", "list"]:
-                    return json.dumps([{"number": 99, "state": "OPEN"}] if self.has_pr else [])
+                if "/pulls?" in args[-1]:
+                    return json.dumps([{"number": 99, "state": "open"}] if self.has_pr else [])
                 return super().__call__(args)
 
         fake = PrAwareFake(has_pr=False)
@@ -768,10 +774,10 @@ class ClaimWorktreeGuardsTests(unittest.TestCase):
                 self.fail_pr_list = fail_pr_list
 
             def __call__(self, args):
-                if args[:2] == ["pr", "list"]:
+                if "/pulls?" in args[-1]:
                     if self.fail_pr_list:
                         raise RuntimeError("gh unavailable")
-                    return json.dumps([{"number": 92, "state": "OPEN"}])
+                    return json.dumps([{"number": 92, "state": "open"}])
                 return super().__call__(args)
 
         gh_ok = FlakyPrGh(fail_pr_list=False)
@@ -790,6 +796,35 @@ class ClaimWorktreeGuardsTests(unittest.TestCase):
         # When gh pr list confirms the OPEN PR, origin/feat/issue-101 avoids a false unpushed refusal.
         c_ok, out_ok = self._run_guarded(gh_ok, "release", "101", "--harness", "claude", "--session", "s1")
         self.assertEqual(c_ok, 0, out_ok)
+
+
+class RestApiTests(unittest.TestCase):
+    def test_repo_comes_from_gh_repo_or_the_last_two_remote_segments(self):
+        for value in ("o/r", "github.com/o/r", "https://github.com/o/r.git", "git@github.com:o/r.git",
+                      "http://local_proxy@127.0.0.1:1234/git/o/r/"):
+            with self.subTest(value=value):
+                self.assertEqual(claim_guards.repo_from_remote({"GH_REPO": value}), "o/r")
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertIsNone(claim_guards.repo_from_remote({}, tmp))
+            subprocess.run(["git", "init", "-q", tmp], check=True)
+            subprocess.run(["git", "-C", tmp, "remote", "add", "origin", "http://proxy/git/a/b.git"], check=True)
+            self.assertEqual(claim_guards.repo_from_remote({}, tmp), "a/b")
+
+    def test_lists_are_paged_past_100_items(self):
+        fake = FakeGh()
+        fake.other_open = [["in progress"]] * 100 + [["in progress", "agent:Alparslan"]]
+        self.assertEqual(ic.names_used_by_others(fake, "o/r", "claim:claude/me"), {"Alparslan"})
+
+    def test_pr_states_use_owner_qualified_head_and_report_merged(self):
+        calls = []
+
+        def run(args):
+            calls.append(args)
+            return json.dumps([{"state": "closed", "merged_at": "x"}, {"state": "closed", "merged_at": None},
+                               {"state": "open"}])
+
+        self.assertEqual(claim_guards.pr_states_for_branch(run, "feat/a b", "o/r"), ["MERGED", "CLOSED", "OPEN"])
+        self.assertEqual(calls, [["api", "repos/o/r/pulls?state=all&head=o%3Afeat%2Fa%20b&per_page=100&page=1"]])
 
 
 if __name__ == "__main__":

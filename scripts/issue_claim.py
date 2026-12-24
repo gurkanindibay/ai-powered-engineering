@@ -46,8 +46,9 @@ then a generated id that is printed. Keep it: `release` needs the same id
 (the harness variables may not be set by every harness).
 
 Exit codes: 0 ok, 1 claim refused (owned by someone else), 2 usage/gh error.
-Uses the REST API: `gh issue edit --add-label` fails on the classic-Projects
-GraphQL error in this repository.
+Uses only the REST API (`gh api`): GraphQL, behind `gh repo view`, `gh issue`
+and `gh pr`, returns 403 in cloud sessions. The repository is --repo, else
+$GH_REPO, else the origin remote.
 """
 
 from __future__ import annotations
@@ -147,8 +148,24 @@ def gh(args: list[str]) -> str:
     return done.stdout
 
 
-def repo_slug(run: Runner) -> str:
-    return run(["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"]).strip()
+def repo_slug(env: dict[str, str]) -> str:
+    repo = claim_guards.repo_from_remote(env)
+    if not repo:
+        raise ClaimError("cannot determine the repository; pass --repo OWNER/NAME or set $GH_REPO")
+    return repo
+
+
+def paged(run: Runner, path: str) -> list[dict]:
+    """All items of a REST list. Explicit pages: no dependence on `Link` URLs."""
+    items: list[dict] = []
+    page = 1
+    while True:
+        sep = "&" if "?" in path else "?"
+        batch = json.loads(run(["api", f"{path}{sep}per_page=100&page={page}"]) or "[]")
+        items += batch
+        if len(batch) < 100:
+            return items
+        page += 1
 
 
 def read_labels(run: Runner, repo: str, number: int) -> list[str]:
@@ -204,11 +221,10 @@ def claim_order(run: Runner, repo: str, number: int, labels: list[str], own: str
     """
     order: list[str] = []
     for attempt in range(EVENT_RETRIES):
-        out = run(["api", "--paginate", f"repos/{repo}/issues/{number}/events",
-                   "--jq", r'.[] | select(.event=="labeled") | "\(.id) \(.label.name)"'])
+        events = [e for e in paged(run, f"repos/{repo}/issues/{number}/events") if e.get("event") == "labeled"]
         order = []
-        for line in sorted((l for l in out.splitlines() if l.strip()), key=lambda l: int(l.split(" ", 1)[0])):
-            name = line.split(" ", 1)[1]
+        for event in sorted(events, key=lambda e: int(e["id"])):
+            name = event["label"]["name"]
             if name.startswith(CLAIM_PREFIX) and name in labels and name not in order:
                 order.append(name)
         if own in order:
@@ -252,12 +268,9 @@ def claim(run: Runner, repo: str, number: int, harness: str, session: str, force
 def names_used_by_others(run: Runner, repo: str, own: str) -> set[str]:
     """Agent names on open in-progress issues/PRs owned by another session: the
     only view of agents that do not share this machine's reservation file."""
-    out = run(["api", "--paginate",
-               f"repos/{repo}/issues?state=open&per_page=100&labels={urllib.parse.quote(IN_PROGRESS)}",
-               "--jq", ".[] | [.labels[].name] | @json"])
     taken: set[str] = set()
-    for line in filter(str.strip, out.splitlines()):
-        labels = json.loads(line)
+    for item in paged(run, f"repos/{repo}/issues?state=open&labels={urllib.parse.quote(IN_PROGRESS)}"):
+        labels = [label["name"] for label in item.get("labels", [])]
         if own not in labels:
             taken.update(l[len(AGENT_PREFIX):] for l in labels if l.startswith(AGENT_PREFIX))
     return taken
@@ -454,12 +467,13 @@ def main(argv: list[str] | None = None, run: Runner = gh, env: dict[str, str] | 
         if args.action == "doctor":
             state = agent_names.default_state_path(env)
             reservations = [e for e in agent_names.read_state(state) if agent_names.alive(e, agent_names.now_utc())]
-            report = claim_guards.run_doctor(state, target_cwd, run, reservations)
+            report = claim_guards.run_doctor(state, target_cwd, run, reservations,
+                                             repo=args.repo or claim_guards.repo_from_remote(env))
             print(json.dumps(report, ensure_ascii=False) if args.json else _format_doctor_text(report))
             return 0 if report["ok"] else 1
         if args.number is None:
             raise ClaimError(f"issue/PR number is required for {args.action}")
-        repo = args.repo or repo_slug(run)
+        repo = args.repo or repo_slug(env)
         if args.action == "mark-review-skip":
             add_labels(run, repo, args.number, [REVIEW_SKIP_LABEL])
             message = f"Applied {REVIEW_SKIP_LABEL} to issue #{args.number}"
@@ -555,6 +569,7 @@ def main(argv: list[str] | None = None, run: Runner = gh, env: dict[str, str] | 
                     explicit_worktree=args.worktree,
                     discard_wip=args.discard_wip,
                     handoff=args.handoff,
+                    repo=repo,
                 )
             if ok:
                 owners = claims_in(read_labels(run, repo, args.number)) or [(harness, session)]

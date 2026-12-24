@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse_domain/domain/models/correction_guidance.dart';
 
 import '../../../testing/test_id.dart';
@@ -33,6 +34,8 @@ class CorrectionGuidanceSheet extends StatelessWidget {
               style: theme.textTheme.titleLarge,
             ),
             const SizedBox(height: 8),
+            if (onSelectPath == null)
+              const Text(AppStrings.correctionGuidanceReadOnly),
             if (debtContext.fiscalYearLocked)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),

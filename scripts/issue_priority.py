@@ -12,6 +12,8 @@ import uuid
 from dataclasses import dataclass
 from typing import Callable, Sequence
 
+import claim_guards
+
 PRIORITY_PREFIX = "priority:"
 PRIORITY_LABELS = {"priority:P1", "priority:P2", "priority:P3"}
 GRADING_LOCK_PREFIX = "priority-grade:"
@@ -77,13 +79,29 @@ def gh_text(args: Sequence[str], *, run: Runner = subprocess.run, input_text: st
     return result.stdout
 
 
-def resolve_repo(repo: str | None, *, run: Runner = subprocess.run) -> str:
-    if repo:
-        return repo
-    value = gh_json(["repo", "view", "--json", "nameWithOwner"], run=run)
-    if not isinstance(value, dict) or not value.get("nameWithOwner"):
+def resolve_repo(repo: str | None) -> str:
+    value = repo or claim_guards.repo_from_remote()
+    if not value:
         raise IssuePriorityError("could not determine repository; pass --repo OWNER/REPO")
-    return str(value["nameWithOwner"])
+    return value
+
+
+def list_open_issues(repo: str, *, limit: int = 1000, run: Runner = subprocess.run) -> list[dict[str, object]]:
+    """Open issues (not PRs) over REST, shaped like `gh issue list --json`."""
+    issues: list[dict[str, object]] = []
+    page = 1
+    while len(issues) < limit:
+        batch = gh_json(["api", f"repos/{repo}/issues?state=open&per_page=100&page={page}"], run=run)
+        if not isinstance(batch, list):
+            raise IssuePriorityError("GitHub returned an unexpected issue list")
+        issues += [{"number": item.get("number"), "title": item.get("title"), "body": item.get("body"),
+                    "labels": item.get("labels", []), "url": item.get("html_url"),
+                    "createdAt": item.get("created_at")}
+                   for item in batch if "pull_request" not in item]
+        if len(batch) < 100:
+            break
+        page += 1
+    return issues[:limit]
 
 
 def issue_endpoint(repo: str, number: int) -> str:

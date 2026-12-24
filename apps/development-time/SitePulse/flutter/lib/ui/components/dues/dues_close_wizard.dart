@@ -593,18 +593,13 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
               ?.copyWith(fontWeight: FontWeight.w600),
         ),
         for (final period in widget.periodsToClose) ...[
-          const SizedBox(height: AppSpacing.xs),
-          testId(
-            'period_close_totals_${period.id}',
-            Text(switch (widget.summaries[period.id]) {
-              null => '${period.periodName} · Dönem özeti şu an yüklenemedi.',
-              final figures =>
-                '${period.periodName} · '
-                    'Tahakkuk ${formatTry(figures.accrued)} · '
-                    'Tahsil edilen ${formatTry(figures.collected)} · '
-                    'Kalan borç ${formatTry(figures.outstanding)}',
-            }),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            period.periodName,
+            style: Theme.of(context).textTheme.titleSmall,
           ),
+          const SizedBox(height: AppSpacing.xs),
+          _figures(context, period),
         ],
         if (accepted.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.sm),
@@ -623,9 +618,10 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
           Text(
             'Ödenmemiş aidatlar sonraki döneme devredilir. Geç ödemeler '
             'kabul edilir ve açık ayda kaydedilir. Kapanış yalnızca bu '
-            'dönemin raporunu sabitler. Kapalı bir ayı yeniden açmak için '
-            'talep ve onay gerekir; aylar sondan başa açılır, yani sonraki '
-            'kapalı aylar da aynı talebe dahil edilir.',
+            'dönemin raporunu sabitler. Yeniden açma için gerekçeli istek '
+            've onay gerekir. Daha yeni kapalı dönemler, koşullar uygunsa '
+            'aynı istekle birlikte yeniden açılır; kilitli mali yıllar '
+            'yeniden açılamaz.',
             style: Theme.of(context).textTheme.bodySmall
                 ?.copyWith(color: AppColors.textSecondary(context)),
           ),

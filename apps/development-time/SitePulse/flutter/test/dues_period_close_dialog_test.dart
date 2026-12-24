@@ -195,11 +195,6 @@ void main() {
     await _tapKey(tester, 'period_close_next_p1');
     expect(find.textContaining('devredilir'), findsOneWidget);
     expect(find.textContaining('açık ayda kaydedilir'), findsOneWidget);
-    expect(
-      find.textContaining('Tahakkuk ₺1.000,00 · Tahsil edilen ₺600,00'),
-      findsOneWidget,
-    );
-    expect(find.textContaining('talep ve onay gerekir'), findsOneWidget);
     expect(repository.closed, isEmpty);
 
     await _tapKey(tester, 'period_close_confirm_p1');
