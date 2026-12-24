@@ -217,8 +217,8 @@ pub async fn load_home_owners_in_db(
             pt.phone as tenant_phone,
             u.owner_person_id as owner_person_id,
             u.tenant_person_id as tenant_person_id,
-            COALESCE((SELECT SUM(principal_amount + delay_penalty - paid_amount) FROM dues_liabilities WHERE unit_id = u.id AND status != 'PAID' AND (expense_type = 'OPERATIONAL_DUES' OR debtor_type = 'TENANT')), 0.00) as operational_dues_balance,
-            COALESCE((SELECT SUM(principal_amount + delay_penalty - paid_amount) FROM dues_liabilities WHERE unit_id = u.id AND status != 'PAID' AND (expense_type = 'CAPITAL_DUES' OR debtor_type = 'OWNER')), 0.00) as capital_dues_balance,
+            COALESCE((SELECT SUM(principal_amount + delay_penalty - paid_amount) FROM dues_liabilities WHERE unit_id = u.id AND status NOT IN ('PAID', 'CANCELLED') AND expense_type IS DISTINCT FROM 'CAPITAL_DUES'), 0.00) as operational_dues_balance,
+            COALESCE((SELECT SUM(principal_amount + delay_penalty - paid_amount) FROM dues_liabilities WHERE unit_id = u.id AND status NOT IN ('PAID', 'CANCELLED') AND expense_type = 'CAPITAL_DUES'), 0.00) as capital_dues_balance,
             CASE
                 WHEN u.tenant_person_id IS NOT NULL THEN false
                 ELSE true

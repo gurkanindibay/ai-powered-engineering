@@ -896,6 +896,65 @@ async fn when_unit_has_no_owner_then_home_owners_endpoint_returns_empty_owner_fu
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn owner_operating_debt_is_not_counted_as_capital_debt() {
+    const UNIT_NO: i64 = 9902;
+
+    let t = TestDb::create("balance_split").await;
+    let site = t.site_id("begonya-sitesi").await;
+    let app = build_router(t.state().await);
+    let token = manager_token(&app, site).await;
+    let block_id = t
+        .scalar_i64(&format!(
+            "SELECT id FROM blocks WHERE site_id = {site} ORDER BY id LIMIT 1"
+        ))
+        .await;
+    t.exec(&format!(
+        "INSERT INTO units (block_id, site_id, unit_number, floor, occupancy_status) \
+         VALUES ({block_id}, {site}, {UNIT_NO}, 1, 'OWNER_OCCUPIED')"
+    ))
+    .await;
+    t.exec(&format!(
+        "INSERT INTO dues_liabilities (unit_id, period, principal_amount, due_date, status, debtor_type, expense_type) \
+         SELECT id, 'Ocak 2026', 1675.00, '2026-01-10', 'PENDING', 'OWNER', 'OPERATIONAL_DUES' \
+         FROM units WHERE site_id = {site} AND unit_number = {UNIT_NO}"
+    ))
+    .await;
+
+    let (status, body) = call(
+        &app,
+        "GET",
+        &format!("/api/v1/site-admin/home-owners?site_id={site}"),
+        &token,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let unit = body
+        .as_array()
+        .expect("home-owners array")
+        .iter()
+        .find(|u| u["unit_no"].as_i64() == Some(UNIT_NO))
+        .expect("test unit in response");
+    let amount = |field: &str| {
+        unit[field]
+            .as_str()
+            .and_then(|v| v.parse::<rust_decimal::Decimal>().ok())
+    };
+    assert_eq!(
+        amount("operational_dues_balance"),
+        Some(rust_decimal::Decimal::new(1675, 0)),
+        "{unit}"
+    );
+    assert_eq!(
+        amount("capital_dues_balance"),
+        Some(rust_decimal::Decimal::ZERO),
+        "{unit}"
+    );
+    t.drop_db().await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn add_unit_member_returns_404_when_unit_does_not_exist() {
     let t = TestDb::create("unit_member_404").await;
     let site = t.site_id("begonya-sitesi").await;
