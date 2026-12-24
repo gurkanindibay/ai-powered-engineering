@@ -47,7 +47,7 @@ class AppRouterDelegate extends RouterDelegate<Uri>
 
   int _tab = 0;
 
-  /// The auditor or SaaS admin sub-view below the role path, part of the URL.
+  /// The auditor, accountant or SaaS admin sub-view below the role path, part of the URL.
   final ValueNotifier<String?> auditorView = ValueNotifier<String?>(null);
   Uri? _pendingDeepLink;
   bool _consumedInitialBrowserRoute = false;
@@ -169,6 +169,9 @@ class AppRouterDelegate extends RouterDelegate<Uri>
       if (controller.userRole == UserRole.saasAdmin) {
         return Uri(path: '/admin/$view');
       }
+      if (controller.userRole == UserRole.accountant) {
+        return Uri(path: '/accountant/$view');
+      }
     }
     return AppRoutes.pathFor(controller, _tab);
   }
@@ -180,6 +183,7 @@ class AppRouterDelegate extends RouterDelegate<Uri>
         : switch (controller.userRole) {
             UserRole.auditor => AppRoutes.auditorView(link),
             UserRole.saasAdmin => AppRoutes.adminView(link),
+            UserRole.accountant => AppRoutes.accountantView(link),
             _ => null,
           };
     final old = auditorView.value;
@@ -316,7 +320,8 @@ class AppRouterDelegate extends RouterDelegate<Uri>
 
   Widget _withSubViews(Widget child) =>
       controller.userRole == UserRole.auditor ||
-          controller.userRole == UserRole.saasAdmin
+          controller.userRole == UserRole.saasAdmin ||
+          controller.userRole == UserRole.accountant
       ? SubViewScope(view: auditorView, child: child)
       : child;
 

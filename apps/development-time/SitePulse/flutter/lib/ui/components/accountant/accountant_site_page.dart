@@ -11,6 +11,7 @@ import '../../../l10n/app_strings.dart';
 import '../../../repository_registry.dart';
 import '../../../testing/test_id.dart';
 import '../../design_system/sp_filter_chip.dart';
+import '../../navigation/sub_view.dart';
 import '../../payments/finance_hub_page.dart';
 import '../app_fullscreen_page.dart';
 import 'accountant_contacts_page.dart';
@@ -95,25 +96,44 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
     subtitle: 'Ay ve yıl kapanışı',
     maxWidth: 960,
     actions: [
-      FiscalYearPage.entryButton(
-        context,
-        role: UserRole.accountant,
-        canRecordAssemblyDecision: false,
+      SubViewPage(
+        path: 'sites/${widget.site.siteId}/year',
+        fallback: 'sites/${widget.site.siteId}',
+        open: () => AppFullscreenPage.push<void>(
+          context: context,
+          builder: (_) => const FiscalYearPage(
+            role: UserRole.accountant,
+            canRecordAssemblyDecision: false,
+          ),
+        ),
+        builder: (context, open) => testId(
+          'fiscal_year_open',
+          TextButton(
+            key: const Key('fiscal_year_open'),
+            onPressed: open,
+            child: const Text('Mali yıl'),
+          ),
+        ),
       ),
-      testId(
-        'accountant_finance_hub',
-        TextButton.icon(
-          key: const Key('accountant_finance_hub'),
-          icon: const Icon(Icons.account_balance_outlined),
-          label: const Text('Finans Masası'),
-          onPressed: () => AppFullscreenPage.push<void>(
-            context: context,
-            builder: (_) => FinanceHubPage(
-              siteName: widget.site.siteName,
-              repository: widget.periodRepository,
-              initialSection: FinanceSection.collections,
-              accountant: true,
-            ),
+      SubViewPage(
+        path: 'sites/${widget.site.siteId}/finance',
+        fallback: 'sites/${widget.site.siteId}',
+        open: () => AppFullscreenPage.push<void>(
+          context: context,
+          builder: (_) => FinanceHubPage(
+            siteName: widget.site.siteName,
+            repository: widget.periodRepository,
+            initialSection: FinanceSection.collections,
+            accountant: true,
+          ),
+        ),
+        builder: (context, open) => testId(
+          'accountant_finance_hub',
+          TextButton.icon(
+            key: const Key('accountant_finance_hub'),
+            icon: const Icon(Icons.account_balance_outlined),
+            label: const Text('Finans Masası'),
+            onPressed: open,
           ),
         ),
       ),
@@ -121,21 +141,26 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        testId(
-          'accountant_contacts',
-          TextButton.icon(
-            key: const Key('accountant_contacts'),
-            icon: const Icon(Icons.group_outlined),
-            label: const Text('Malikler ve sakinler'),
-            onPressed: () => AppFullscreenPage.push<void>(
-              context: context,
-              builder: (_) => AccountantContactsPage(
-                siteId: widget.site.siteId,
-                siteName: widget.site.siteName,
-                repository:
-                    widget.residentsRepository ??
-                    RepositoryRegistry.residents(),
-              ),
+        SubViewPage(
+          path: 'sites/${widget.site.siteId}/contacts',
+          fallback: 'sites/${widget.site.siteId}',
+          open: () => AppFullscreenPage.push<void>(
+            context: context,
+            builder: (_) => AccountantContactsPage(
+              siteId: widget.site.siteId,
+              siteName: widget.site.siteName,
+              repository:
+                  widget.residentsRepository ??
+                  RepositoryRegistry.residents(),
+            ),
+          ),
+          builder: (context, open) => testId(
+            'accountant_contacts',
+            TextButton.icon(
+              key: const Key('accountant_contacts'),
+              icon: const Icon(Icons.group_outlined),
+              label: const Text('Malikler ve sakinler'),
+              onPressed: open,
             ),
           ),
         ),
