@@ -895,19 +895,44 @@ pub async fn get_units_for_site_from_db(
     Ok(list)
 }
 
-/// Reads active unit IDs and labels using the same tenant-scoped DB inventory
-/// used by unit-facing APIs.
-pub async fn heat_share_inventory_from_db(
+/// One active unit of the tenant-scoped database inventory. Its `id` is the only
+/// unit id that may be stored; in-memory unit ids can differ.
+#[derive(Debug, Clone)]
+pub struct InventoryUnit {
+    pub id: String,
+    pub block_id: String,
+    pub block_name: String,
+    pub unit_number: i32,
+    pub floor: i32,
+    pub land_share: i32,
+}
+
+impl InventoryUnit {
+    pub fn label(&self) -> String {
+        let block_name = self
+            .block_name
+            .trim()
+            .trim_end_matches(" Blok")
+            .trim_end_matches(" blok")
+            .trim_end_matches(" BLOK")
+            .trim();
+        format!("{block_name} Blok D:{}", self.unit_number)
+    }
+}
+
+/// Reads the active units using the same tenant-scoped DB inventory used by
+/// unit-facing APIs.
+pub async fn site_unit_inventory_from_db(
     pool: &Pool,
     site_id: &str,
-) -> DbResult<Vec<(String, String)>> {
+) -> DbResult<Vec<InventoryUnit>> {
     let site_num = crate::db::require_id("site", site_id)?;
     let mut client = pool.get().await?;
     let tx = crate::db::tenant_guard::begin_tenant_read(&mut client, site_num).await?;
     let rows = tx
         .query(
             r#"
-            SELECT u.id, b.block_name, u.unit_number
+            SELECT u.id, u.block_id, b.block_name, u.unit_number, u.floor, u.land_share
             FROM units u
             JOIN blocks b ON b.id = u.block_id
             WHERE u.site_id = $1 AND u.deleted_at IS NULL
@@ -918,17 +943,13 @@ pub async fn heat_share_inventory_from_db(
         .await?;
     let units = rows
         .iter()
-        .map(|row| {
-            let id: i64 = row.get("id");
-            let block_name: String = row.get("block_name");
-            let unit_number: i32 = row.get("unit_number");
-            let block_name = block_name
-                .trim()
-                .trim_end_matches(" Blok")
-                .trim_end_matches(" blok")
-                .trim_end_matches(" BLOK")
-                .trim();
-            (id.to_string(), format!("{block_name} Blok D:{unit_number}"))
+        .map(|row| InventoryUnit {
+            id: row.get::<_, i64>("id").to_string(),
+            block_id: row.get::<_, i64>("block_id").to_string(),
+            block_name: row.get("block_name"),
+            unit_number: row.get("unit_number"),
+            floor: row.get("floor"),
+            land_share: row.get("land_share"),
         })
         .collect();
     tx.commit().await?;
@@ -943,10 +964,10 @@ pub async fn canonical_unit_ids(
 ) -> DbResult<Option<std::collections::HashSet<String>>> {
     match pool {
         Some(pool) => Ok(Some(
-            heat_share_inventory_from_db(pool, site_id)
+            site_unit_inventory_from_db(pool, site_id)
                 .await?
                 .into_iter()
-                .map(|(id, _label)| id)
+                .map(|unit| unit.id)
                 .collect(),
         )),
         None => Ok(None),

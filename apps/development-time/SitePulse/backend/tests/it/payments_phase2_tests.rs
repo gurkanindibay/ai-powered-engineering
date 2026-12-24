@@ -9,6 +9,8 @@ use chrono::{Datelike, Days, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use sitepulse_backend::models::*;
 use sitepulse_backend::services::card_payment_service::{self, CardPaymentError};
+use sitepulse_backend::services::finance_common::Caller;
+use sitepulse_backend::services::heat_share_service::HeatShareService;
 use sitepulse_backend::services::operating_budget_service::{allocate_by_weight, BudgetError};
 use sitepulse_backend::services::*;
 use sitepulse_backend::state::AppState;
@@ -1471,4 +1473,116 @@ async fn when_a_receipt_pdf_is_rendered_and_verified_then_the_public_check_discl
     )
     .await;
     assert!(!bad.valid);
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL; run by the rust-db-test gate"]
+async fn when_memory_unit_ids_differ_from_database_ids_then_area_and_land_share_lines_use_database_ids(
+) {
+    let database = crate::test_db::create("budget_unit_ids").await;
+    let client = database.owner.get().await.expect("owner connection");
+    let site: i64 = client
+        .query_one(
+            "INSERT INTO sites (name, slug) VALUES ('Ids', 'budget-unit-ids') RETURNING id",
+            &[],
+        )
+        .await
+        .expect("site")
+        .get(0);
+    let block: i64 = client
+        .query_one(
+            "INSERT INTO blocks (site_id, block_name, total_floors) VALUES ($1, 'A', 2) RETURNING id",
+            &[&site],
+        )
+        .await
+        .expect("block")
+        .get(0);
+    let mut ids = Vec::new();
+    for (number, land_share) in [(1_i32, 3_i32), (2, 1)] {
+        let id: i64 = client
+            .query_one(
+                "INSERT INTO units (block_id, site_id, unit_number, floor, land_share) \
+                 VALUES ($1, $2, $3, 1, $4) RETURNING id",
+                &[&block, &site, &number, &land_share],
+            )
+            .await
+            .expect("unit")
+            .get(0);
+        ids.push(id.to_string());
+    }
+    let site_id = site.to_string();
+
+    // The in-memory mirror knows the same flats under other ids, with stale shares.
+    let state = AppState::with_pool(Some(database.pool.clone()));
+    {
+        let fixture = AppState::new_with_test_fixtures();
+        let mut mirror_site = fixture.inner.read().await.sites[0].clone();
+        mirror_site.id = site_id.clone();
+        let mut inner = state.inner.write().await;
+        inner.sites.push(mirror_site);
+        inner.blocks.push(BlockDto {
+            id: "blk-memory".into(),
+            site_id: site_id.clone(),
+            block_name: "A Blok".into(),
+            total_floors: 2,
+        });
+        for number in [1, 2] {
+            inner.units.push(IndependentUnit {
+                id: format!("u-memory-{number}"),
+                site_id: site_id.clone(),
+                block_id: "blk-memory".into(),
+                unit_number: number,
+                floor: 1,
+                land_share: 1,
+                owner_user_id: None,
+                tenant_user_id: None,
+                virtual_iban: None,
+                house_type: None,
+                monthly_tariff_override: None,
+                created_on: None,
+            });
+        }
+    }
+    let heat = HeatShareService::new(&state);
+    for (unit_id, area) in ids.iter().zip(["75.00", "25.00"]) {
+        heat.set_unit_area(
+            &Caller {
+                user_id: ACTOR.into(),
+                email: "manager@example.com".into(),
+                role: Role::SiteManager,
+                site_id: site_id.clone(),
+                unit_id: None,
+            },
+            SetUnitFloorAreaRequest {
+                unit_id: unit_id.clone(),
+                floor_area_m2: d(area),
+            },
+        )
+        .await
+        .expect("floor area");
+    }
+
+    let service = OperatingBudgetService::new(state);
+    for key in ["AREA_M2", "LAND_SHARE"] {
+        let budget = service
+            .preview_draft(
+                &site_id,
+                budget_request(today().year(), vec![line("HEATING", "1000.00", key)]),
+                ACTOR,
+            )
+            .await
+            .expect("preview");
+        let shares: Vec<(String, Decimal)> = budget
+            .unit_shares
+            .iter()
+            .map(|s| (s.unit_id.clone(), s.annual_amount))
+            .collect();
+        assert_eq!(
+            shares,
+            vec![(ids[0].clone(), d("750.00")), (ids[1].clone(), d("250.00"))],
+            "{key}"
+        );
+    }
+
+    database.drop_db().await;
 }

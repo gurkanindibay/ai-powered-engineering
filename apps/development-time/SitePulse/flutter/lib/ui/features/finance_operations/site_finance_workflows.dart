@@ -7,6 +7,7 @@ import 'package:sitepulse/testing/test_id.dart';
 import 'package:sitepulse/platform_env.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
+import 'package:sitepulse_domain/domain/formatting/json_decimal.dart';
 import 'package:sitepulse_domain/domain/repositories/finance_operations_repository.dart';
 
 import 'finance_workflow.dart';
@@ -164,7 +165,8 @@ Widget? heatUnitPreview(
   final percent = values['consumption_share_percent'] as String?;
   final key = values['allocation_key'] as String?;
   if (total == null || percent == null || key == null) return null;
-  if (Decimal.parse(total) <= Decimal.zero) return null;
+  final amount = readDecimalOrNull(values, 'total_cost');
+  if (amount == null || amount <= Decimal.zero) return null;
   final body = {
     'total_cost': total,
     'consumption_share_percent': percent,

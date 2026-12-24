@@ -4,6 +4,7 @@
 use chrono::{Datelike, NaiveDate, Utc};
 use rust_decimal::Decimal;
 
+use crate::db::unit_repository::InventoryUnit;
 use crate::domain::billing_period::BillingPeriod;
 use crate::models::{DuesLiability, DuesPeriodStatus, IndependentUnit, Role, User};
 use crate::services::dues_ledger::{self, DEBTOR_OWNER, DEBTOR_TENANT};
@@ -496,6 +497,61 @@ pub fn site_units<'a>(
         .units
         .iter()
         .filter(move |u| crate::auth::same_id(&u.site_id, site_id))
+}
+
+/// The site's units keyed by the ids the database knows them by.
+///
+/// Without a database (`inventory` is `None`) these are the in-memory units. With
+/// one, every inventory unit is returned once, with its database id and land share;
+/// the other attributes come from the in-memory unit of the same block and number,
+/// whose id can differ.
+pub fn canonical_site_units(
+    inner: &AppStateInner,
+    site_id: &str,
+    inventory: Option<&[InventoryUnit]>,
+) -> Vec<IndependentUnit> {
+    let Some(inventory) = inventory else {
+        return site_units(inner, site_id).cloned().collect();
+    };
+    let block_key = |name: &str| {
+        let name = name.trim().to_lowercase();
+        name.trim_end_matches(" blok").trim().to_string()
+    };
+    let memory: Vec<(&IndependentUnit, String)> = site_units(inner, site_id)
+        .map(|u| (u, block_key(&inner.block_label(&u.block_id))))
+        .collect();
+    inventory
+        .iter()
+        .map(|row| {
+            let key = block_key(&row.block_name);
+            let same_flat = || {
+                memory
+                    .iter()
+                    .filter(|(u, k)| u.unit_number == row.unit_number && *k == key)
+            };
+            let found = same_flat()
+                .find(|(u, _)| crate::auth::same_id(&u.id, &row.id))
+                .or_else(|| same_flat().next())
+                .map(|(u, _)| (*u).clone());
+            let mut unit = found.unwrap_or_else(|| IndependentUnit {
+                id: String::new(),
+                site_id: site_id.to_string(),
+                block_id: row.block_id.clone(),
+                unit_number: row.unit_number,
+                floor: row.floor,
+                land_share: row.land_share,
+                owner_user_id: None,
+                tenant_user_id: None,
+                virtual_iban: None,
+                house_type: None,
+                monthly_tariff_override: None,
+                created_on: None,
+            });
+            unit.id = row.id.clone();
+            unit.land_share = row.land_share;
+            unit
+        })
+        .collect()
 }
 
 /// The unit, if it belongs to the site.

@@ -59,38 +59,54 @@ pub fn missing_area_message(labels: &[String]) -> String {
     )
 }
 
-/// The weight of each `(unit id, label)` under `key`.
-fn key_weights(
-    inner: &AppStateInner,
-    key: &str,
-    units: &[(String, String)],
-) -> FinanceResult<Vec<u64>> {
+/// A unit as the split sees it: its database id and what the keys weigh it by.
+struct HeatUnit {
+    id: String,
+    label: String,
+    land_share: Option<i32>,
+}
+
+pub fn missing_land_share_message(labels: &[String]) -> String {
+    format!(
+        "Arsa payı paylaşımı için arsa payı eksik daireler: {}",
+        labels.join(", ")
+    )
+}
+
+/// The weight of each unit under `key`.
+fn key_weights(inner: &AppStateInner, key: &str, units: &[HeatUnit]) -> FinanceResult<Vec<u64>> {
     match key {
         "EQUAL" => Ok(vec![1; units.len()]),
         "AREA_M2" => {
             let missing: Vec<String> = units
                 .iter()
-                .filter(|(id, _)| area_weight_m2(inner, id).is_none())
-                .map(|(_, label)| label.clone())
+                .filter(|u| area_weight_m2(inner, &u.id).is_none())
+                .map(|u| u.label.clone())
                 .collect();
             if !missing.is_empty() {
                 return Err(conflict(missing_area_message(&missing)));
             }
             Ok(units
                 .iter()
-                .filter_map(|(id, _)| area_weight_m2(inner, id))
+                .filter_map(|u| area_weight_m2(inner, &u.id))
                 .collect())
         }
-        _ => Ok(units
-            .iter()
-            .map(|(id, _)| {
-                inner
-                    .units
-                    .iter()
-                    .find(|u| crate::auth::same_id(&u.id, id))
-                    .map_or(1, |u| u64::try_from(u.land_share.max(1)).unwrap_or(1))
-            })
-            .collect()),
+        _ => {
+            let weights: Vec<Option<u64>> = units
+                .iter()
+                .map(|u| u.land_share.and_then(|s| u64::try_from(s).ok()))
+                .collect();
+            let missing: Vec<String> = units
+                .iter()
+                .zip(&weights)
+                .filter(|(_, weight)| weight.is_none())
+                .map(|(u, _)| u.label.clone())
+                .collect();
+            if !missing.is_empty() {
+                return Err(conflict(missing_land_share_message(&missing)));
+            }
+            Ok(weights.into_iter().flatten().collect())
+        }
     }
 }
 
@@ -126,9 +142,13 @@ fn preview(inner: &AppStateInner, period: &HeatCostPeriod) -> FinanceResult<Vec<
     if readings.is_empty() {
         return Ok(Vec::new());
     }
-    let units: Vec<(String, String)> = readings
+    let units: Vec<HeatUnit> = readings
         .iter()
-        .map(|r| (r.unit_id.clone(), label_of(inner, &r.unit_id)))
+        .map(|r| HeatUnit {
+            id: r.unit_id.clone(),
+            label: label_of(inner, &r.unit_id),
+            land_share: None,
+        })
         .collect();
     // LAND_SHARE keeps the weight stored with each reading (it can be typed).
     let weights = if period.allocation_key == "LAND_SHARE" {
@@ -266,25 +286,33 @@ impl HeatShareService {
         self.store.read(|inner| view(inner, &saved)).await
     }
 
-    /// The site's unit ids and labels, from the database when there is one.
-    async fn units_of(&self, site_id: &str) -> FinanceResult<Vec<(String, String)>> {
-        let canonical = self
+    /// The site's units, keyed by the database ids when there is a database.
+    async fn units_of(&self, site_id: &str) -> FinanceResult<Vec<HeatUnit>> {
+        let inventory = self
             .store
-            .heat_share_inventory(site_id)
+            .unit_inventory(site_id)
             .await
             .map_err(FinanceError::from)?;
-        Ok(match canonical {
-            Some(units) => units,
-            None => {
-                self.store
-                    .read(|inner| {
-                        site_units(inner, site_id)
-                            .map(|unit| (unit.id.clone(), unit_label(inner, unit)))
-                            .collect()
+        Ok(self
+            .store
+            .read(|inner| match &inventory {
+                Some(rows) => rows
+                    .iter()
+                    .map(|row| HeatUnit {
+                        id: row.id.clone(),
+                        label: row.label(),
+                        land_share: Some(row.land_share),
                     })
-                    .await
-            }
-        })
+                    .collect(),
+                None => site_units(inner, site_id)
+                    .map(|unit| HeatUnit {
+                        id: unit.id.clone(),
+                        label: unit_label(inner, unit),
+                        land_share: Some(unit.land_share.max(1)),
+                    })
+                    .collect(),
+            })
+            .await)
     }
 
     /// The per-unit split of an unsaved period. No readings exist yet, so the
@@ -313,9 +341,9 @@ impl HeatShareService {
         let shares: Vec<HeatShareView> = units
             .into_iter()
             .zip(split(req.total_cost, percent, &inputs).map_err(|e| invalid(e.to_string()))?)
-            .map(|((unit_id, unit_label), share)| HeatShareView {
-                unit_id,
-                unit_label,
+            .map(|(unit, share)| HeatShareView {
+                unit_id: unit.id,
+                unit_label: unit.label,
                 consumption: Decimal::ZERO,
                 fixed_amount: share.fixed,
                 consumption_amount: share.consumption,
@@ -336,16 +364,22 @@ impl HeatShareService {
             .read(|inner| {
                 units
                     .into_iter()
-                    .map(|(unit_id, unit_label)| UnitFloorAreaView {
-                        floor_area_m2: inner
-                            .finance
-                            .unit_floor_areas
-                            .iter()
-                            .find(|a| crate::auth::same_id(&a.unit_id, &unit_id))
-                            .map(|a| a.floor_area_m2),
-                        unit_id,
-                        unit_label,
-                    })
+                    .map(
+                        |HeatUnit {
+                             id: unit_id,
+                             label: unit_label,
+                             ..
+                         }| UnitFloorAreaView {
+                            floor_area_m2: inner
+                                .finance
+                                .unit_floor_areas
+                                .iter()
+                                .find(|a| crate::auth::same_id(&a.unit_id, &unit_id))
+                                .map(|a| a.floor_area_m2),
+                            unit_id,
+                            unit_label,
+                        },
+                    )
                     .collect()
             })
             .await)
@@ -368,7 +402,7 @@ impl HeatShareService {
             .units_of(&caller.site_id)
             .await?
             .into_iter()
-            .map(|(unit_id, _)| unit_id)
+            .map(|unit| unit.id)
             .find(|unit_id| crate::auth::same_id(unit_id, &req.unit_id))
             .ok_or_else(|| not_found(format!("Unit {} not found in this site", req.unit_id)))?;
         let id = self
@@ -436,6 +470,7 @@ impl HeatShareService {
         if period.status != "DRAFT" {
             return Err(conflict("Readings of an approved period cannot change"));
         }
+        let units = self.units_of(&caller.site_id).await?;
         for input in req.readings {
             if input.current_reading < input.previous_reading
                 || input.previous_reading < Decimal::ZERO
@@ -445,20 +480,31 @@ impl HeatShareService {
                     input.unit_id
                 )));
             }
-            let (unit, existing) = self
+            let unit = units
+                .iter()
+                .find(|u| crate::auth::same_id(&u.id, &input.unit_id))
+                .ok_or_else(|| {
+                    not_found(format!("Unit {} not found in this site", input.unit_id))
+                })?;
+            let existing = self
                 .store
                 .read(|inner| {
-                    let unit = find_unit(inner, &caller.site_id, &input.unit_id)?;
-                    let existing = inner
+                    inner
                         .finance
                         .heat_readings
                         .iter()
                         .find(|r| r.period_id == id && crate::auth::same_id(&r.unit_id, &unit.id))
-                        .map(|r| r.id);
-                    Ok::<_, FinanceError>((unit, existing))
+                        .map(|r| r.id)
                 })
-                .await?;
-            let weight = input.area_weight.unwrap_or(unit.land_share.max(1));
+                .await;
+            let weight = match input.area_weight.or(unit.land_share) {
+                Some(weight) => weight,
+                None => {
+                    return Err(conflict(missing_land_share_message(std::slice::from_ref(
+                        &unit.label,
+                    ))))
+                }
+            };
             if weight < 0 {
                 return Err(invalid("area_weight must not be negative"));
             }
@@ -481,26 +527,15 @@ impl HeatShareService {
         if period.status != "DRAFT" {
             return Err(conflict("The period is already approved"));
         }
-        // Keep approval's required unit set aligned with the database-backed
-        // unit list accepted by record_readings. The cached in-memory snapshot
-        // can contain stale units after site provisioning or tenant changes.
-        let canonical_units = self
-            .store
-            .heat_share_inventory(&caller.site_id)
-            .await
-            .map_err(FinanceError::from)?;
-        let (shares, memory_units) = self
-            .store
-            .read(|inner| {
-                let shares = preview(inner, &period)?;
-                let units: Vec<(String, String)> = site_units(inner, &caller.site_id)
-                    .map(|unit| (unit.id.clone(), unit_label(inner, unit)))
-                    .collect();
-                Ok::<_, FinanceError>((shares, units))
-            })
-            .await?;
-        let required_units = canonical_units.as_ref().unwrap_or(&memory_units);
-        let missing = missing_reading_labels(required_units, &shares);
+        // Approval requires the same unit set record_readings accepts.
+        let required_units: Vec<(String, String)> = self
+            .units_of(&caller.site_id)
+            .await?
+            .into_iter()
+            .map(|unit| (unit.id, unit.label))
+            .collect();
+        let shares = self.store.read(|inner| preview(inner, &period)).await?;
+        let missing = missing_reading_labels(&required_units, &shares);
         if shares.is_empty() {
             return Err(conflict("Record the meter readings first"));
         }
