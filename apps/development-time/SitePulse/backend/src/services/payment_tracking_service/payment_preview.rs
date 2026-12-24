@@ -29,6 +29,36 @@ impl PaymentTrackingService {
         Ok(receipt)
     }
 
+    /// The receipt must identify who paid: the flat's person in `role`, used
+    /// when the payer name was left blank.
+    pub(super) async fn default_payer_name(
+        &self,
+        (owner, tenant): (&Option<String>, &Option<String>),
+        unit_id: &str,
+        role: DebtorType,
+    ) -> PaymentResult<String> {
+        let registered = match role {
+            DebtorType::Owner => owner,
+            DebtorType::Tenant => tenant,
+        };
+        if let Some(name) = registered {
+            return Ok(name.clone());
+        }
+        self.state
+            .inner
+            .read()
+            .await
+            .unit_occupancies
+            .get(unit_id)
+            .and_then(|occupancies| {
+                occupancies
+                    .iter()
+                    .find(|item| item.is_active && item.role == role)
+            })
+            .map(|item| item.person_name.clone())
+            .ok_or_else(|| PaymentError::Invalid("Ödeyen kişinin adını girin.".to_string()))
+    }
+
     /// Runs the recording path for `req` up to the allocation and reports where
     /// the money would go. Nothing is written.
     pub async fn preview_manual_payment(

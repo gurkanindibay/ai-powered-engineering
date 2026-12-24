@@ -11,7 +11,6 @@ import '../../../testing/test_id.dart';
 import '../../dashboard/dashboard_controller.dart';
 import '../../dashboard/dashboard_session_helpers.dart';
 import '../../design_system/sp_feedback.dart';
-import '../sp_dialog_pages.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 
@@ -28,6 +27,7 @@ import '../../features/payments/views/payment_tracking_page.dart';
 import '../../payments/resident_statement_page.dart';
 import '../app_fullscreen_page.dart';
 import 'dues_accrual_dialog.dart';
+import 'flat_reminders.dart';
 
 /// Per-unit dues status for the selected month, with search and status filter.
 class DuesFlatsSection extends StatefulWidget {
@@ -321,8 +321,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
   }
 
   SpTone _toneForFlat(FlatPaymentStatus flat) {
-    if (flat.isPaid && !flat.hasOlderDebt) return SpTone.success;
-    if (flat.isPaid) return SpTone.danger;
+    if (flat.isPaid) return flat.hasOlderDebt ? SpTone.danger : SpTone.success;
     if (flat.daysOverdue > 0) return SpTone.danger;
     return SpTone.warning;
   }
@@ -460,24 +459,8 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
     final messenger = ScaffoldMessenger.of(context);
     final repo = widget.reminderRepository ?? RepositoryRegistry.paymentsPhase3();
     setState(() => _sendingReminderUnitIds.add(flat.id));
-    // Each role that owes overdue debt is reminded; a tenant's debt is never
-    // chased from the owner.
-    final debtors = flat.overdueDebtorTypes.isNotEmpty
-        ? flat.overdueDebtorTypes
-        : flat.collectableDueIds.isNotEmpty
-        ? flat.collectableDueIds.keys.toList()
-        : const ['OWNER'];
     try {
-      final statuses = <String>[];
-      for (final debtorType in debtors) {
-        statuses.add(
-          await repo.sendCollectionReminder(flat.id, debtorType: debtorType),
-        );
-      }
-      final status = statuses.firstWhere(
-        (s) => s != 'SENT' && s != 'ALREADY_SENT',
-        orElse: () => statuses.contains('SENT') ? 'SENT' : 'ALREADY_SENT',
-      );
+      final status = await sendFlatReminders(repo, flat);
       final (message, kind) = switch (status) {
         'SENT' => (
           AppStrings.reminderSentMessage(flat.flatDesc),
@@ -506,7 +489,6 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
 
   Widget _buildCollectAction(BuildContext context, FlatPaymentStatus flat) {
     if (flat.isPaid && !flat.hasOlderDebt) return const SizedBox.shrink();
-    // With nothing left in the selected month, the money goes to the open debts.
     final olderOnly = flat.isPaid;
     return SpTonalButton(
       id: 'dues_collect_${flat.id}',

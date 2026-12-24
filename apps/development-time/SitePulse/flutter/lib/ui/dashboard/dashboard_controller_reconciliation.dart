@@ -27,9 +27,8 @@ extension DashboardControllerReconciliation on DashboardController {
   Future<void> fetchBankAccount([String? siteId, int? requestGeneration]) =>
       reconciliationController.fetchBankAccount(siteId, requestGeneration);
 
-  /// Stores the just parsed rows, then reloads the server queue: parsing keeps
-  /// only the new file's rows, so earlier unmatched ones come back from the
-  /// server. Returns the imported rows for the import summary.
+  /// Stores the parsed rows and reloads the server queue (parsing keeps only the
+  /// new file's rows). Returns the imported rows for the summary.
   Future<({bool persisted, List<ReconciliationQueueItem> imported})>
   stageImportedQueue() async {
     final imported = List.of(reconciliationQueue);
