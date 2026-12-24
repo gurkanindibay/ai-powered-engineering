@@ -333,10 +333,14 @@ impl OperatingBudgetService {
             .get_house_types_for_site(site_id)
             .await
             .map_err(|error| BudgetError::Storage(error.to_string()))?;
-        let canonical_units =
-            crate::db::unit_repository::canonical_unit_ids(self.state.db_pool(), site_id)
-                .await
-                .map_err(storage)?;
+        let inventory = match self.state.db_pool() {
+            Some(pool) => Some(
+                crate::db::unit_repository::site_unit_inventory_from_db(pool, site_id)
+                    .await
+                    .map_err(storage)?,
+            ),
+            None => None,
+        };
 
         let budget = {
             let inner = self.state.inner.read().await;
@@ -350,25 +354,12 @@ impl OperatingBudgetService {
                     site_id
                 )));
             }
-            let mut units: Vec<IndependentUnit> = Vec::new();
-            for u in inner
-                .units
-                .iter()
-                .filter(|u| crate::auth::same_id(&u.site_id, site_id))
-            {
-                if canonical_units
-                    .as_ref()
-                    .is_none_or(|ids| ids.contains(&u.id))
-                {
-                    units.push(u.clone());
-                } else {
-                    tracing::warn!(
-                        site_id = %site_id,
-                        unit_id = %u.id,
-                        "Unit is outside the canonical database inventory; excluded from budget share calculation"
-                    );
-                }
-            }
+            // Same id resolution as the floor areas: database ids when there is one.
+            let mut units = crate::services::finance_common::canonical_site_units(
+                &inner,
+                site_id,
+                inventory.as_deref(),
+            );
             if units.is_empty() {
                 return Err(BudgetError::Conflict(
                     "The site has no units to share the budget".into(),

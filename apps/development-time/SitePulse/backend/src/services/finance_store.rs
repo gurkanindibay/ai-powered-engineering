@@ -45,13 +45,13 @@ impl FinanceStore {
     }
 
     /// Returns the canonical active unit inventory when PostgreSQL is enabled.
-    pub async fn heat_share_inventory(
+    pub async fn unit_inventory(
         &self,
         site_id: &str,
-    ) -> DbResult<Option<Vec<(String, String)>>> {
+    ) -> DbResult<Option<Vec<unit_repository::InventoryUnit>>> {
         match self.pool() {
             Some(pool) => Ok(Some(
-                unit_repository::heat_share_inventory_from_db(pool, site_id).await?,
+                unit_repository::site_unit_inventory_from_db(pool, site_id).await?,
             )),
             None => Ok(None),
         }
