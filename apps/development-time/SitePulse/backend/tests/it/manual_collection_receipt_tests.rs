@@ -214,8 +214,12 @@ async fn when_nobody_is_registered_then_a_blank_payer_can_be_previewed_but_not_r
     let service = PaymentTrackingService::new(state);
 
     service.preview_manual_payment(request("")).await.unwrap();
-    assert!(service
+    let refused = service
         .record_and_allocate_payment(request(""))
         .await
-        .is_err());
+        .expect_err("a receipt must name its payer");
+    assert!(
+        refused.to_string().contains("Ödeyen kişinin adını girin"),
+        "{refused}"
+    );
 }

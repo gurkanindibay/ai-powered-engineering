@@ -13,6 +13,7 @@ Feature: Resident view separates operational and capital dues
 
   @SC-10-06-02 @GUI-10-11 @layer:gui @core @role_homeowner
   Scenario: Capital project is marked as the responsibility of the owner
+    Given capital project "Çatı Yalıtımı" with budget 42000.00 has installment 1 accrued
     When the home owner signs in
     Then the owner responsibility capital badge is shown
 
