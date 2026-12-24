@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'package:sitepulse/bank_file_picker.dart';
@@ -124,6 +125,7 @@ class _StatementUploadSectionState extends State<StatementUploadSection> {
                           '${picked.name} yüklendi (${widget.controller.reconciliationQueue.length} hareket ayrıştırıldı)';
                       widget.onSelectAllPending();
                     });
+                    unawaited(widget.controller.fetchReconciliationQueue());
                     if (context.mounted) {
                       if (persisted) {
                         SpToast.success(
@@ -227,6 +229,7 @@ class _StatementUploadSectionState extends State<StatementUploadSection> {
               widget.update(() {
                 widget.onSelectAllPending();
               });
+              unawaited(widget.controller.fetchReconciliationQueue());
             },
             icon: const Icon(Icons.sync_alt, size: 16),
             label: const Text('Ekstre Ayrıştır & Daireleri Eşleştir'),

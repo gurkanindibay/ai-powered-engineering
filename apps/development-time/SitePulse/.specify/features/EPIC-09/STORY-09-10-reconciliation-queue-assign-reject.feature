@@ -46,3 +46,9 @@ Feature: Reconciliation queue manual assign and reject
     Given an uploaded statement with a matched row
     When the manager views the queue and approves the row
     Then the badge reads the Turkish state and never the server status code
+
+  @SC-09-10-07 @layer:flutter @linked @core @role_manager
+  Scenario: Earlier unmatched rows survive a new import
+    Given the server queue holds an unmatched row from an earlier statement
+    When the manager imports another statement
+    Then the unmatched tab still lists the earlier row

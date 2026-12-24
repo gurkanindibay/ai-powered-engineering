@@ -55,9 +55,7 @@ Future<void> handleStatementFileUpload(
       }
       return;
     }
-    final persisted = await controller.reconciliationController.persistQueue(
-      controller.reconciliationQueue,
-    );
+    final (:persisted, :imported) = await controller.stageImportedQueue();
     if (!persisted && context.mounted) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
@@ -76,6 +74,7 @@ Future<void> handleStatementFileUpload(
         controller,
         onShowUnmatched,
         picked.name,
+        imported,
       );
     }
   }
@@ -230,11 +229,12 @@ void _showImportSummaryModal(
   DashboardController controller,
   VoidCallback onShowUnmatched,
   String fileName,
+  List<ReconciliationQueueItem> imported,
 ) {
   showSpPage<Object?>(
     context: context,
     builder: (_) => ImportSummaryReviewDialog(
-      queue: controller.reconciliationQueue,
+      queue: imported,
       fileName: fileName,
       onConfirm: controller.confirmReconciliation,
       loadDebtQuote: controller.reconciliationController.debtQuote,
