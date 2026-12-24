@@ -47,7 +47,14 @@ def test_auditor_journey(journey, first_sign_in, sign_in_again, page, api, stack
         assert by_id_prefix(page, "trial_balance_").count() == len(rows)
 
     with j.step("the desk is read-only: no resident requests, dunning or notice publishing"):
-        assert by_id(page, "finance_tab_requests").count() == 0
+        assert by_id(page, "finance_tab_operations").count() == 0
+        assert by_id(page, "finance_tab_requests").count() == 1
+        by_id(page, "finance_tab_requests").click()
+        page.wait_for_load_state("networkidle")
+        page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+        assert by_id(page, "finance_section_error").count() == 0
+        assert by_id_prefix(page, "virman_request_").count() == 0
+        assert by_id_prefix(page, "dispute_").count() == 0
         by_id(page, "finance_tab_collections").click()
         page.wait_for_load_state("networkidle")
         page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")

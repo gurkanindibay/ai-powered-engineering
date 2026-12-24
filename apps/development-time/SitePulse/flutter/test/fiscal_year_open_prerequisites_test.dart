@@ -46,6 +46,46 @@ class _TimelineYears extends Fake implements FiscalYearRepository {
   }
 }
 
+class _MixedYears extends Fake implements FiscalYearRepository {
+  @override
+  Future<List<FiscalYearOverview>> fiscalYearTimeline() async => [
+    FiscalYearOverview(
+      year: 2026,
+      state: 'OPEN',
+      closedMonthCount: 1,
+      months: [
+        for (var month = 1; month <= 12; month++)
+          FiscalYearMonth(
+            periodKey: '2026-${month.toString().padLeft(2, '0')}',
+            periodId: 'p26-$month',
+            status: month == 9 ? 'CLOSED' : 'ACTIVE',
+          ),
+      ],
+    ),
+    FiscalYearOverview(
+      year: 2025,
+      state: 'CLOSING',
+      closedMonthCount: 12,
+      months: [
+        for (var month = 1; month <= 12; month++)
+          FiscalYearMonth(
+            periodKey: '2025-${month.toString().padLeft(2, '0')}',
+            periodId: 'p25-$month',
+            status: 'CLOSED',
+          ),
+      ],
+    ),
+  ];
+
+  @override
+  Future<CloseEvaluation> yearCloseChecks(int year) async => CloseEvaluation(
+    periodId: '$year',
+    periodKey: '$year',
+    canClose: true,
+    checks: const [],
+  );
+}
+
 class _FakePhase3 extends Fake implements PaymentsPhase3Repository {
   _FakePhase3({this.isSimple = true});
 
@@ -151,6 +191,37 @@ void main() {
       await tester.tap(headerEntry);
       await tester.pumpAndSettle();
 
+      expect(
+        find.byKey(const Key('fiscal_year_open_prerequisites')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'FiscalYearPage defaults to CLOSING year ahead of OPEN year and switches on chip tap',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: FiscalYearPage(
+            repository: _MixedYears(),
+            periods: _FakePeriods(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('2025 · Yıl sonu kapanışı'), findsOneWidget);
+      expect(find.byKey(const Key('year_close_start')), findsOneWidget);
+      expect(
+        find.byKey(const Key('fiscal_year_open_prerequisites')),
+        findsNothing,
+      );
+
+      await tester.tap(find.widgetWithText(ChoiceChip, '2026'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('2026 · Açık'), findsOneWidget);
       expect(
         find.byKey(const Key('fiscal_year_open_prerequisites')),
         findsOneWidget,

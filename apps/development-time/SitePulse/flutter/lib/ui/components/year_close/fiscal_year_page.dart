@@ -140,7 +140,16 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
     });
     try {
       final years = await _repository.fiscalYearTimeline();
-      final selected = year ?? _selected ?? years.firstOrNull?.year;
+      final defaultYear =
+          years
+              .where(
+                (item) =>
+                    item.isClosing || item.state == 'CLOSED' || item.isAudited,
+              )
+              .firstOrNull
+              ?.year ??
+          years.firstOrNull?.year;
+      final selected = year ?? _selected ?? defaultYear;
       final current = years.where((item) => item.year == selected).firstOrNull;
       final checks =
           current == null ||

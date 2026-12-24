@@ -159,6 +159,8 @@ void main() {
         expect(find.byKey(const Key('designate_42')), findsNothing);
         expect(find.byKey(const Key('dispute_42')), findsNothing);
         expect(find.byKey(const Key('virman_request_owner')), findsNothing);
+        expect(find.text('Avans bakiyesi'), findsOneWidget);
+        expect(find.text('₺300,00'), findsOneWidget);
         expect(find.textContaining('TAH-2026-000555'), findsOneWidget);
       },
     );

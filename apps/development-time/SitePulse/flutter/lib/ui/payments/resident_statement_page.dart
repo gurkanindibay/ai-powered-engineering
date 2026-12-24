@@ -290,12 +290,18 @@ class _DebtorCard extends StatelessWidget {
               id: 'statement_total_$roleKey$idSuffix',
             ),
             if (debtor.advanceBalance > Decimal.zero)
-              _line(context, 'Avans bakiyesi', debtor.advanceBalance),
+              _line(
+                context,
+                'Avans bakiyesi',
+                debtor.advanceBalance,
+                id: 'statement_advance_$roleKey$idSuffix',
+              ),
             if (debtor.heldAdvanceBalance > Decimal.zero)
               _line(
                 context,
                 'Bu bölümde tutulan avans · $unitLabel',
                 debtor.heldAdvanceBalance,
+                id: 'statement_held_advance_$roleKey$idSuffix',
               ),
             if (debtor.openItems.isNotEmpty) ...[
               const Divider(height: 20),
