@@ -22,6 +22,16 @@ class _Residents implements ResidentsRepository {
       'tenant_phone': '+905551112233',
       'created_at': '2026-01-01T00:00:00Z',
     }),
+    HomeOwnerItem.fromJson({
+      'unit_id': '7',
+      'site_id': siteId,
+      'block': 'A Blok',
+      'unit_no': 7,
+      'owner_full_name': '',
+      'email': '',
+      'phone': '',
+      'created_at': '2026-01-01T00:00:00Z',
+    }),
   ];
 
   @override
@@ -43,7 +53,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('A-5 · Deniz Yılmaz'), findsOneWidget);
+    expect(find.text('A Blok D:5 · Deniz Yılmaz'), findsOneWidget);
+    // The empty flat has a label but no role line.
+    expect(find.text('A Blok D:7 · Kayıtlı kişi yok'), findsOneWidget);
     expect(find.text('Malik'), findsOneWidget);
     expect(find.text('Kiracı · +905551112233'), findsOneWidget);
   });
