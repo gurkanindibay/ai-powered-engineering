@@ -944,6 +944,82 @@ async fn when_a_tenant_registration_has_no_unit_owner_then_approval_returns_the_
     t.drop_db().await;
 }
 
+// covers: SC-08-07-13
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn when_a_tenant_is_approved_then_their_statement_holds_nothing_of_the_owners() {
+    let t = TestDb::create("approval_tenant_scope").await;
+    let site = t.site().await;
+    let (unit, owner) = t.unit_and_owner().await;
+    let (app, token) = t.app().await;
+    vacate(&app, &token, site, unit).await;
+    t.exec(&format!(
+        "INSERT INTO dues_liabilities
+             (unit_id, period, debtor_type, expense_type, liable_person_id, principal_amount, due_date, status)
+         VALUES ({unit}, 'Owner only debt', 'OWNER', 'OPERATIONAL_DUES', {owner}, 1500, CURRENT_DATE - 40, 'PENDING');
+         INSERT INTO pending_registrations (request_id, site_id, block, unit_no, floor, full_name, email, phone, is_resident, status)
+         VALUES ('approval-scope', {site}, 'A Blok', 14, 4, 'New Tenant', 'scope.tenant@x.test', '05321112255', TRUE, 'PENDING')"
+    ))
+    .await;
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/api/v1/registration/approve/approval-scope",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let temporary = body["temporary_password"].as_str().expect("password").to_string();
+    let email = "scope.tenant@x.test";
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/api/v1/auth/login",
+        None,
+        Some(json!({ "email": email, "password": temporary })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let first = body["access_token"].as_str().expect("token").to_string();
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/api/v1/auth/change-password",
+        Some(&first),
+        Some(json!({ "email": email, "current_password": temporary, "new_password": "Tenant-Pass-2026!" })),
+    )
+    .await;
+    assert!(status.is_success(), "{body}");
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/api/v1/auth/login",
+        None,
+        Some(json!({ "email": email, "password": "Tenant-Pass-2026!" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let tenant = body["access_token"].as_str().expect("token").to_string();
+    let (status, body) = send(
+        &app,
+        "GET",
+        &format!("/api/v1/residents/{unit}/statement"),
+        Some(&tenant),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(
+        !body.to_string().contains("Owner only debt"),
+        "the owner's charge is not shown to the tenant: {body}"
+    );
+    assert!(body["debtors"]
+        .as_array()
+        .is_some_and(|rows| rows.iter().all(|row| row["debtor_type"] == "TENANT")));
+    t.drop_db().await;
+}
+
 // covers: SC-04-06-02
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]

@@ -468,13 +468,22 @@ impl RegistrationApprovalService {
             .await
             .map_err(map_registration_db_error)?
             {
-                let mut inner = self.state.inner.write().await;
-                if let Some(item) = inner
-                    .pending_registrations
-                    .iter_mut()
-                    .find(|r| r.request_id == request_id)
-                {
-                    item.status = RegistrationStatus::Approved;
+                // The new login, its person and the unit's occupancy exist only in
+                // the database so far. A resident signing in against the stale read
+                // model would be taken for the owner and shown the owner's debt.
+                if let Err(e) = self.state.reload_from_db().await {
+                    tracing::error!(error = %e, "Read model refresh failed after registration approval");
+                    if let Some(item) = self
+                        .state
+                        .inner
+                        .write()
+                        .await
+                        .pending_registrations
+                        .iter_mut()
+                        .find(|r| r.request_id == request_id)
+                    {
+                        item.status = RegistrationStatus::Approved;
+                    }
                 }
                 return Ok(ApprovalResultResponse {
                     request_id: request_id.to_string(),

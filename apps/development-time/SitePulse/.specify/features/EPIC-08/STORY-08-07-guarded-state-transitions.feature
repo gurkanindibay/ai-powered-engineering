@@ -96,3 +96,9 @@ Feature: Guarded state transitions
     When the manager tries to approve it
     Then the API returns a conflict with code REGISTRATION_OWNER_REQUIRED
     And the application remains pending
+
+  @SC-08-07-13 @layer:backend @linked
+  Scenario: A newly approved tenant sees none of the owner's debt
+    Given a vacant flat whose owner still owes dues
+    When the manager approves a tenant for the flat and the tenant opens the statement
+    Then only the tenant's own section is returned
