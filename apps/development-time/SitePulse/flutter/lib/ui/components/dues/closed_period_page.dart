@@ -92,6 +92,7 @@ class ClosedPeriodPage extends StatelessWidget {
       period: period,
       repository: repository,
       fiscalYearLocked: fiscalYearLocked,
+      canRequestCorrections: canRequestCorrections,
       accrualCorrectionRepository: accrualCorrectionRepository,
       personRepository: personRepository,
     ),
@@ -105,12 +106,14 @@ class ClosedPeriodDetails extends StatefulWidget {
     required this.period,
     required this.repository,
     this.fiscalYearLocked = false,
+    this.canRequestCorrections = true,
     this.accrualCorrectionRepository,
     this.personRepository,
   });
   final DuesPeriodItem period;
   final PaymentsPhase3Repository repository;
   final bool fiscalYearLocked;
+  final bool canRequestCorrections;
   final AccrualCorrectionRepository? accrualCorrectionRepository;
   final PersonRepository? personRepository;
 
