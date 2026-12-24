@@ -487,7 +487,7 @@ class _CreateBudgetPageState extends State<_CreateBudgetPage> {
       final draft = await _repo.previewBudget(_year, lines, siteId: widget.siteId);
       if (mounted && edits == _edits) setState(() => _preview = draft.unitShares);
     } catch (e) {
-      SpToast.showOn(messenger, e.toString(), ToastKind.error);
+      SpToast.showOn(messenger, AppStrings.userErrorMessage(e), ToastKind.error);
     }
   }
 
