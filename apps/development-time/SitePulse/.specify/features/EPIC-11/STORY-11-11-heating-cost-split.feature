@@ -50,3 +50,9 @@ Feature: Heating costs split by meter readings and area
     When the manager opens the period
     Then the unread flat shows as waiting with its fixed share and approval is disabled
     And once every flat is read the confirmation lists each charge before approval
+
+  @SC-11-11-08 @layer:backend @linked @edge
+  Scenario: A payment due date before the period ends is refused
+    Given a heating period that ends on a given day
+    When the manager enters an earlier payment due date
+    Then the period is refused with a Turkish message

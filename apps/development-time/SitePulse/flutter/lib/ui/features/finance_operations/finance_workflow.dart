@@ -142,7 +142,7 @@ class FinanceField {
   final bool searchable;
   final String? helper;
 
-  /// Name of a decimal field whose value this one must not be lower than.
+  /// Name of a decimal or date field whose value this one must not be lower than.
   final String? atLeast;
   final String? atLeastMessage;
 }
@@ -305,9 +305,11 @@ class _FinanceFormState extends State<_FinanceForm> {
     final min = _value(field, floor) as String?;
     final value = _value(field, text) as String?;
     if (min == null || value == null) return null;
-    return Decimal.parse(value) < Decimal.parse(min)
-        ? field.atLeastMessage
-        : null;
+    // Validated dates are `YYYY-MM-DD`, which orders as text.
+    final below = field.kind == FinanceFieldKind.date
+        ? value.compareTo(min) < 0
+        : Decimal.parse(value) < Decimal.parse(min);
+    return below ? field.atLeastMessage : null;
   }
 
   Widget _buildInput(FinanceField field) {
