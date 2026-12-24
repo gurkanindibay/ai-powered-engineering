@@ -50,7 +50,7 @@ void main() {
                 accrued: amounts[i].$1,
                 collected: amounts[i].$2,
                 outstanding: amounts[i].$3,
-                unitsOwing: 1,
+                unitsOwing: i + 1,
               ),
           },
           evaluations: {
@@ -83,6 +83,7 @@ void main() {
         find.text('Kalan borç: ${formatTry(amounts[i].$3)}'),
         findsOneWidget,
       );
+      expect(find.text('Borcu olan daire sayısı: ${i + 1}'), findsOneWidget);
     }
     expect(find.text('November 2026'), findsOneWidget);
     expect(find.text('Dönem özeti şu an yüklenemedi.'), findsOneWidget);
@@ -96,5 +97,50 @@ void main() {
     );
     expect(find.textContaining('kilitli mali yıllar'), findsOneWidget);
     expect(find.byKey(const Key('period_close_confirm_p3')), findsOneWidget);
+  });
+
+  testWidgets('single-period confirmation does not repeat the period heading', (
+    tester,
+  ) async {
+    final period = DuesPeriodItem(
+      id: 'p1',
+      siteId: 's1',
+      periodName: 'September 2026',
+      dueDate: DateTime(2026, 9, 28),
+      status: 'ACTIVE',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DuesCloseWizardPage(
+          period: period,
+          periodsToClose: [period],
+          summaries: {
+            period.id: DuesPeriodSummary(
+              periodId: period.id,
+              accrued: Decimal.parse('1000'),
+              collected: Decimal.parse('400'),
+              outstanding: Decimal.parse('600'),
+              unitsOwing: 3,
+            ),
+          },
+          evaluations: {
+            period.id: CloseEvaluation(
+              periodId: period.id,
+              periodKey: '2026-09',
+              canClose: true,
+              checks: const [],
+            ),
+          },
+          onClose: (_, _) async => const CloseWizardResult.closed('Done'),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('period_close_next_p1')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kapatılacak: September 2026'), findsOneWidget);
+    expect(find.text('September 2026'), findsNothing);
+    expect(find.text('Borcu olan daire sayısı: 3'), findsOneWidget);
+    expect(find.byKey(const Key('period_close_confirm_p1')), findsOneWidget);
   });
 }

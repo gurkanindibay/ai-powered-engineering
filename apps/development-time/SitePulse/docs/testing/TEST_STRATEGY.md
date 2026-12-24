@@ -39,7 +39,7 @@ The finance test area includes the accountant site and contact access policy, th
 
 Closing-pack datasource tests cover the month-close wizard's request for the latest PDF and preserve requests for an explicitly selected closing-record version.
 
-Month-close confirmation widget coverage checks each period's decimal totals, an unavailable summary, and reopening guidance.
+Month-close confirmation widget coverage checks each period's decimal totals and units owing, an unavailable summary, reopening guidance, and the single-period heading.
 
 Automatic close coverage verifies the overdue reminder status from the site-mode endpoint and the period page's explanation and shortcut to the month-close checklist.
 
