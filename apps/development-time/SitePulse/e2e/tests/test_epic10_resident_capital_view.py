@@ -58,8 +58,10 @@ def test_owner_opens_capital_project_details(login_as, page, api, actors, stack)
     assert "Atlas Çatı Sistemleri" in text_of(by_id(page, "resident_capital_project_contractor"))
     schedule = text_of(by_id(page, "resident_capital_project_installments"))
     assert "1. Taksit" in schedule and "2. Taksit" in schedule
-    assert "2026-11-30" in schedule and "2026-12-30" in schedule
-    assert "21.000" in schedule
+    assert "30.11.2026" in schedule and "30.12.2026" in schedule
+    # The flat's own share and status, never the site-wide installment (#1671).
+    assert "21.000" not in schedule
+    assert "Henüz tahakkuk etmedi" in schedule
 
 
 @pytest.mark.core

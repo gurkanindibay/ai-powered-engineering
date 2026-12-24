@@ -28,3 +28,10 @@ Feature: Resident view separates operational and capital dues
     When the tenant views the dues breakdown
     Then the capital project is listed with badge "Kat Maliki Sorumluluğunda"
     And a banner states "Demirbaş giderleri yasal olarak ev sahibinize aittir. Ödemeniz halinde kiradan düşebilirsiniz."
+
+  @SC-10-06-05 @layer:flutter @core @linked @role_homeowner
+  Scenario: The installment schedule shows the flat's own shares
+    Given an owner with one accrued and one not yet accrued installment
+    When the owner opens the project detail
+    Then each row shows the flat's own amount and status, and a payment action is offered while debt remains
+

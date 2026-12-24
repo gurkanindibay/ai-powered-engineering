@@ -65,11 +65,25 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
         builder: (_) => ResidentCapitalProjectDetailsPage(
           details: details,
           outstandingBalance: summary.outstandingBalance,
+          flatDues: widget.controller.duesList,
+          onPay: _openStatementToPay,
         ),
       );
     } finally {
       if (mounted) setState(() => _isLoadingCapitalProjectDetails = false);
     }
+  }
+
+  Future<void> _openStatementToPay() async {
+    final unit = widget.controller.activeUnit;
+    await AppFullscreenPage.push<Object?>(
+      context: context,
+      builder: (_) => ResidentStatementPage(
+        unitId: unit.id,
+        subtitle: unitLabel(unit.block, unit.unitNo),
+      ),
+    );
+    await widget.controller.fetchResidentDashboard(unit.id);
   }
 
   /// Wide screens (>= 840 dp) use two columns so the page is not one stretched phone column.
