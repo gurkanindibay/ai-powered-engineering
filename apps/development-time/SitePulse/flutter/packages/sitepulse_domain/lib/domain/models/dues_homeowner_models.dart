@@ -61,7 +61,8 @@ class HomeOwnerItem {
       return tenantFullName ?? 'Kiracı';
     }
     if (isVacant) {
-      return 'Boş Daire';
+      // Nobody lives there, so the owner answers for the flat.
+      return ownerFullName.isNotEmpty ? ownerFullName : 'Boş Daire';
     }
     return ownerFullName.isNotEmpty ? ownerFullName : 'Kat Maliki';
   }
@@ -82,7 +83,7 @@ class HomeOwnerItem {
     if (isTenantOccupied) {
       return 'Kiracı (Aktif Sorumlu)';
     }
-    if (isVacant) {
+    if (isVacant && ownerFullName.isEmpty) {
       return 'Boş Daire';
     }
     return 'Kat Maliki (Aktif Sorumlu)';
