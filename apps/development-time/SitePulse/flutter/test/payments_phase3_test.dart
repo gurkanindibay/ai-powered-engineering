@@ -1,6 +1,7 @@
 @Tags(['ui'])
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:decimal/decimal.dart';
@@ -262,6 +263,31 @@ void main() {
       expect(designatedTotal(items, {'a', 'c'}), d('107.10'));
       expect(designatedTotal(items, {}), Decimal.zero);
     });
+  });
+
+  test('collection reads of one period share the running request', () async {
+    var requests = 0;
+    final release = Completer<void>();
+    ApiClient.transport = MockClient((request) async {
+      requests++;
+      await release.future;
+      return http.Response('{}', 500);
+    });
+
+    final first = PaymentsPhase3Api.billingPeriodCollectionOrNull('p1');
+    final second = PaymentsPhase3Api.billingPeriodCollectionOrNull('p1');
+    expect(identical(first, second), isTrue);
+
+    PaymentsPhase3Api.forgetCollectionRequests();
+    final afterChange = PaymentsPhase3Api.billingPeriodCollectionOrNull('p1');
+    expect(identical(first, afterChange), isFalse);
+
+    release.complete();
+    await Future.wait([first, second, afterChange]);
+    expect(requests, 2);
+
+    await PaymentsPhase3Api.billingPeriodCollectionOrNull('p1');
+    expect(requests, 3);
   });
 
   test('advance exit settlement request sends the named beneficiary and debtor disposition', () async {

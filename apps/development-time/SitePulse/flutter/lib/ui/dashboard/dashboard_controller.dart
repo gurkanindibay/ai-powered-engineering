@@ -136,7 +136,8 @@ class DashboardController extends ChangeNotifier {
               period: period,
               includeAncillaryData: includeAncillaryData,
             ),
-      )..addListener(notifyListeners);
+      )..addListener(PaymentsPhase3Api.forgetCollectionRequests)
+        ..addListener(notifyListeners);
   ResidentsController get residentsController => _residentsController ??=
       ResidentsController(
         repository: _resolveResidentsRepository(),
