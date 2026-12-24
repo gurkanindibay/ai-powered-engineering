@@ -58,3 +58,9 @@ Feature: Reconciliation queue manual assign and reject
     Given a statement row whose description starts with a person's name
     When the row is parsed for approval
     Then that name is recorded as the sender, not the flat's tenant
+
+  @SC-09-10-09 @layer:flutter @linked @core @role_manager
+  Scenario: The full-screen queue counts the late fee before calling a match exact
+    Given a transfer equal to the principal of a flat that also owes a late fee
+    When the manager opens the full-screen queue
+    Then the row warns how much stays unpaid and does not say the amount matches exactly

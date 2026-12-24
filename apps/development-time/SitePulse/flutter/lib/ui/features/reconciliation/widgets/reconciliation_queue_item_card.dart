@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'reconciliation_debt_view.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import '../../../dashboard/dashboard_controller.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
@@ -11,6 +12,9 @@ import 'reconciliation_reject_flow.dart';
 import '../../../../testing/test_id.dart';
 
 /// One statement line with its match and the actions available for it.
+/// The matcher's note for a transfer equal to the listed balance.
+const exactAmountMatchNote = 'Tutar, listelenen borçla birebir eşleşti';
+
 /// Turkish label of a queue row's server status code; never prints the code.
 String reconciliationStatusLabel(String status) => switch (status) {
   'ONAY_BEKLIYOR' => 'Onay bekliyor',
@@ -28,8 +32,12 @@ class ReconciliationQueueItemCard extends StatelessWidget {
   /// The page's `setState`: selection changes also redraw its bottom bar.
   final void Function(VoidCallback) update;
 
+  /// The debt on the transfer's value date, late fee included.
+  final Future<ReconciliationDebtQuote?>? quote;
+
   const ReconciliationQueueItemCard({
     super.key,
+    this.quote,
     required this.controller,
     required this.item,
     required this.selectedMatchIds,
@@ -39,6 +47,7 @@ class ReconciliationQueueItemCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = AppColors.isDark(context);
+    final txn = item.transaction;
     final isSelected = selectedMatchIds.contains(item.matchId);
     final isApproved = item.isApproved;
     final isUnmatched = item.status == 'ESLESTIRILEMEDI';
@@ -68,6 +77,13 @@ class ReconciliationQueueItemCard extends StatelessWidget {
         ),
       ),
     );
+
+    // A row still waiting for approval is checked against the quoted debt.
+    final quotedUnitId =
+        isApproved || isRejected || isExpense || isUnmatched || isAlreadyUploaded
+        ? null
+        : item.matchedUnitId;
+    final debtQuote = quotedUnitId == null ? null : quote;
 
     return Container(
       margin: const EdgeInsets.only(bottom: AppSpacing.md),
@@ -288,9 +304,24 @@ class ReconciliationQueueItemCard extends StatelessWidget {
                         ],
                       ],
                     ),
-                    if (item.notes != null) ...[
-                      const SizedBox(height: 2),
-                      Text(
+                    if (item.notes != null)
+                      FutureBuilder<ReconciliationDebtQuote?>(
+                        future: debtQuote,
+                        builder: (context, snapshot) {
+                          final debtors =
+                              snapshot.data?.forUnit(quotedUnitId ?? '') ??
+                              const [];
+                          // The listed balance can leave out a late fee.
+                          if (item.notes == exactAmountMatchNote &&
+                              debtors.isNotEmpty &&
+                              !debtors.any(
+                                (debtor) => debtor.total == txn.amount,
+                              )) {
+                            return const SizedBox.shrink();
+                          }
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
                         item.notes!,
                         style: TextStyle(
                           color: isAlreadyUploaded
@@ -304,7 +335,15 @@ class ReconciliationQueueItemCard extends StatelessWidget {
                               .fontSize,
                         ),
                       ),
-                    ],
+                          );
+                        },
+                      ),
+                    if (debtQuote != null)
+                      MatchedDebtPanel(
+                        quote: debtQuote,
+                        unitId: quotedUnitId!,
+                        paying: txn.amount,
+                      ),
                   ],
                 ),
               ),

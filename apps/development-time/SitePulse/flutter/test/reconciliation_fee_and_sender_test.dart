@@ -4,7 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse/ui/components/dues/import_summary_review_dialog.dart';
 import 'package:sitepulse/ui/components/manual_unit_assignment_page.dart';
+import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/features/reconciliation/widgets/reconciliation_debt_view.dart';
+import 'package:sitepulse/ui/features/reconciliation/widgets/reconciliation_queue_item_card.dart';
 import 'package:sitepulse/ui/features/reconciliation/view_models/reconciliation_controller.dart';
 
 FlatPaymentStatus _flat() => FlatPaymentStatus(
@@ -179,5 +181,42 @@ void main() {
     expect(find.textContaining('Kiracı · Mevcut Borç'), findsOneWidget);
     expect(find.textContaining('Kat Maliki · Mevcut Borç'), findsOneWidget);
   });
-}
 
+  // covers: SC-09-10-09
+  testWidgets('the full-screen row warns about an unpaid late fee', (
+    tester,
+  ) async {
+    final row = _row().copyWith(notes: exactAmountMatchNote);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ReconciliationQueueItemCard(
+              controller: DashboardController(),
+              item: row,
+              selectedMatchIds: {},
+              update: (fn) => fn(),
+              quote: Future.value(
+                ReconciliationDebtQuote(
+                  items: [
+                    UnitDebtQuote(
+                      unitId: '3',
+                      debtorType: 'TENANT',
+                      principal: Decimal.parse('1500.00'),
+                      delayFee: Decimal.parse('20.00'),
+                      total: Decimal.parse('1520.00'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text(exactAmountMatchNote), findsNothing);
+    expect(find.textContaining('₺20,00 eksik kalır'), findsOneWidget);
+  });
+}
