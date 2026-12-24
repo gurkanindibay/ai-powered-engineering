@@ -435,7 +435,14 @@ pub async fn accrue_monthly_dues(
             .as_ref()
             .map(|o| o.contains(&unit.id))
             .unwrap_or(unit.owner_user_id.is_some());
-        if proration_enabled && !is_owned {
+        let is_tenant = tenanted
+            .as_ref()
+            .map(|t| t.contains(&unit.id))
+            .unwrap_or(unit.tenant_user_id.is_some());
+        // Proration charges the uncovered days to the owner, so it needs a title.
+        let debtor = crate::services::dues_accrual_service::primary_debtor(is_owned, is_tenant)
+            .filter(|_| is_owned || !proration_enabled);
+        let Some(debtor) = debtor else {
             let unit_code = {
                 let inner = state.inner.read().await;
                 let block_name = inner
@@ -454,12 +461,7 @@ pub async fn accrue_monthly_dues(
             };
             units_without_owner.push(unit_code);
             continue;
-        }
-
-        let is_tenant = tenanted
-            .as_ref()
-            .map(|t| t.contains(&unit.id))
-            .unwrap_or(unit.tenant_user_id.is_some());
+        };
         if proration_enabled && history.is_empty() && is_tenant {
             history.push(OccupancyHistoryItem {
                 id: 0,
@@ -487,15 +489,7 @@ pub async fn accrue_monthly_dues(
                 accrued_on,
             )
         } else {
-            vec![(
-                if is_tenant {
-                    DebtorType::Tenant
-                } else {
-                    DebtorType::Owner
-                },
-                amount,
-                None,
-            )]
+            vec![(debtor, amount, None)]
         };
         if existing_units.contains(&unit.id) {
             continue;
