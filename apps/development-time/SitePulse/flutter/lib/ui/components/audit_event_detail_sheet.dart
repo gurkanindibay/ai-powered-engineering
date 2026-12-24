@@ -170,8 +170,8 @@ class AuditEventDetailSheet extends StatelessWidget {
 
   Widget _changeRow(BuildContext context, AuditFieldChange c, int index) {
     final id = 'audit_detail_change_$index';
-    final after = auditValueText(c.after);
-    final before = auditValueText(c.before);
+    final after = auditValueText(c.after, field: c.field);
+    final before = auditValueText(c.before, field: c.field);
     final summary = c.hasBefore
         ? '${auditFieldLabel(c.field)}: $auditDetailBefore $before, $auditDetailAfter $after'
         : '${auditFieldLabel(c.field)}: $after';

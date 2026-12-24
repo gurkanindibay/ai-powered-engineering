@@ -60,7 +60,8 @@ void main() {
       expect(auditEnumLabel('FINDING_RAISED'), 'Bulgu kaydedildi');
       expect(auditEnumLabel('SOMETHING_NEW'), 'SOMETHING_NEW');
       expect(auditFieldLabel('review_status'), 'İnceleme durumu');
-      expect(auditValueText('DELETED'), 'Silindi');
+      expect(auditValueText('DELETED', field: 'status'), 'Silindi');
+      expect(auditValueText('DELETED', field: 'note'), 'DELETED');
     });
 
     test('site status change to DELETED reads as a deletion', () {

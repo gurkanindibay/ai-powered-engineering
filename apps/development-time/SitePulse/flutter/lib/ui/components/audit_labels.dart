@@ -336,11 +336,15 @@ List<AuditFieldChange> auditFieldChanges(Object? changes) {
   return rows;
 }
 
+/// Fields whose values are server enum codes; other values are free text.
+const Set<String> _auditEnumFields = {'status', 'review_status', 'role'};
+
 /// Display text for a changed value; null and empty show a placeholder.
-String auditValueText(Object? value) {
+String auditValueText(Object? value, {String? field}) {
   if (value == null) return auditDetailEmptyValue;
   if (value is String) {
-    return value.isEmpty ? auditDetailEmptyValue : auditEnumLabel(value);
+    if (value.isEmpty) return auditDetailEmptyValue;
+    return _auditEnumFields.contains(field) ? auditEnumLabel(value) : value;
   }
   if (value is Map || value is List) return jsonEncode(value);
   return '$value';

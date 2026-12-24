@@ -8,6 +8,7 @@ import 'package:sitepulse_domain/domain/models/fiscal_year_models.dart';
 import 'package:sitepulse_domain/domain/repositories/fiscal_year_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
+import '../../../l10n/app_strings.dart';
 import '../../../repository_registry.dart';
 import '../../../testing/test_id.dart';
 import '../dues/billing_period_close_controller.dart';
@@ -128,7 +129,7 @@ class _SimpleModeYearCardState extends State<SimpleModeYearCard> {
                     TextButton(
                       key: const Key('cockpit_manage_periods'),
                       onPressed: widget.onManagePeriods,
-                      child: const Text('Dönemleri yönet'),
+                      child: const Text(AppStrings.managePeriods),
                     ),
                   ),
               ],

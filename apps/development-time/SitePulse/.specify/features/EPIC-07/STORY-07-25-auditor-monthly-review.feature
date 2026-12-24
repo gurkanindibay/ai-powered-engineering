@@ -92,3 +92,10 @@ Feature: Auditor monthly review
     Given a closed month awaiting review is open in detail
     When the auditor marks it reviewed there
     Then the month shows as reviewed
+
+  # Pending: not automated yet; specified from PR review notes.
+  @SC-07-25-14 @pending @role_auditor
+  Scenario: Auditor sub-view deep links open the same view after sign-in
+    Given a signed-out auditor follows a link to the ledger sub-view
+    When the auditor signs in
+    Then the ledger sub-view opens and its address is kept

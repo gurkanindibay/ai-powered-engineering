@@ -5,13 +5,16 @@ import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
+
 import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 import '../../components/app_fullscreen_page.dart';
 import '../../components/step_up_prompt.dart';
 import '../../design_system/sp_feedback.dart';
+
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/validation/person_validators.dart';
+
 import '../dashboard_controller.dart';
 
 Future<void> showEditSiteDialog(
@@ -65,7 +68,9 @@ Future<void> showEditSiteDialog(
         .where((s) => s.isNotEmpty)
         .toList();
     final blocks = rawBlocks.isNotEmpty ? rawBlocks : site.blocks;
-    final city = cityCtrl.text.trim().isEmpty ? site.city : cityCtrl.text.trim();
+    final city = cityCtrl.text.trim().isEmpty
+        ? site.city
+        : cityCtrl.text.trim();
     var address = addressCtrl.text.trim();
     if ((addressHasCity || city != site.city) && !address.endsWith(', $city')) {
       address = address.isEmpty ? city : '$address, $city';
@@ -183,14 +188,8 @@ Future<void> showEditSiteDialog(
                         ? selectedStatus
                         : 'ACTIVE',
                     items: const [
-                      DropdownMenuItem(
-                        value: 'ACTIVE',
-                        child: Text('Aktif'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'TRIAL',
-                        child: Text('Deneme'),
-                      ),
+                      DropdownMenuItem(value: 'ACTIVE', child: Text('Aktif')),
+                      DropdownMenuItem(value: 'TRIAL', child: Text('Deneme')),
                       DropdownMenuItem(
                         value: 'SUSPENDED',
                         child: Text('Askıda'),
@@ -224,7 +223,10 @@ Future<void> showEditSiteDialog(
                     initialValue: selectedPlanType,
                     items: [
                       for (final code in planCodes)
-                        DropdownMenuItem(value: code, child: Text(TenantPlanType.labelFor(code))),
+                        DropdownMenuItem(
+                          value: code,
+                          child: Text(TenantPlanType.labelFor(code)),
+                        ),
                     ],
                     onChanged: (val) {
                       if (val != null)
@@ -346,7 +348,7 @@ Future<void> showEditSiteDialog(
                 ),
                 decoration: InputDecoration(
                   labelText: 'Yönetici Ad Soyad',
-                  hintText: 'Yönetici adı soyadı girin',
+                  hintText: AppStrings.managerNameHint,
                   floatingLabelBehavior: FloatingLabelBehavior.always,
                   labelStyle: TextStyle(
                     color: AppColors.textSecondary(context),
@@ -373,7 +375,7 @@ Future<void> showEditSiteDialog(
                 ),
                 decoration: InputDecoration(
                   labelText: 'Yönetici E-posta',
-                  hintText: 'ornek@alanadi.com',
+                  hintText: AppStrings.emailHint,
                   floatingLabelBehavior: FloatingLabelBehavior.always,
                   labelStyle: TextStyle(
                     color: AppColors.textSecondary(context),
@@ -403,7 +405,7 @@ Future<void> showEditSiteDialog(
                 ),
                 decoration: InputDecoration(
                   labelText: 'Yönetici Telefon',
-                  hintText: '05XX XXX XX XX',
+                  hintText: AppStrings.phoneHint,
                   floatingLabelBehavior: FloatingLabelBehavior.always,
                   labelStyle: TextStyle(
                     color: AppColors.textSecondary(context),
@@ -625,7 +627,8 @@ void confirmResetAdminPassword(
       if (!await verify() || !context.mounted) return;
     }
     final reset = await controller.resetSiteManagerPassword(site.id);
-    if (reset || !controller.siteAdminResetNeedsStepUp || !context.mounted) return;
+    if (reset || !controller.siteAdminResetNeedsStepUp || !context.mounted)
+      return;
     // The verification can expire between the prompt and the request.
     if (await verify()) await controller.resetSiteManagerPassword(site.id);
   });

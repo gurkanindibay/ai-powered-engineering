@@ -44,3 +44,10 @@ Feature: Site bank account configuration and statement format enforcement
     When the active bank account is requested for a configured site
     Then the account is read from PostgreSQL
     And the application state retains no bank account copy
+
+  # Pending: not automated yet; specified from PR review notes.
+  @SC-07-06-06 @pending @role_manager
+  Scenario: A site without a bank account reads as empty
+    Given a site has no configured bank account
+    When the active bank account is requested
+    Then the response is 200 with a null body

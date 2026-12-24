@@ -77,3 +77,11 @@ Feature: Accountant board across sites
   Scenario: UX-7 The board marks sites with an open auditor finding
     Given the auditor raised a finding on a closed month
     Then the site row names that month and the board can filter on it
+
+  # Pending: not automated yet; specified from PR review notes.
+  @SC-07-18-14 @pending @role_accountant
+  Scenario: The accountant sees the details of the selected month
+    Given an accountant opened an assigned site with several months
+    When the accountant selects a month
+    Then that month's details and closing checks are shown
+    And a failed check load offers a retry

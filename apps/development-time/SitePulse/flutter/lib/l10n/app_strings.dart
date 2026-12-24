@@ -10,6 +10,15 @@ import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 class AppStrings {
   const AppStrings._();
 
+  static const closingChecks = 'Kapanış kontrolleri';
+  static const checksLoadFailed = 'Kontroller yüklenemedi.';
+  static const retryAction = 'Tekrar dene';
+  static const managePeriods = 'Dönemleri yönet';
+  static const unassigned = 'Atanmamış';
+  static const managerNameHint = 'Yönetici adı soyadı girin';
+  static const emailHint = 'ornek@alanadi.com';
+  static const phoneHint = '05XX XXX XX XX';
+
   // Two collection rates can show for one month, so each label names its basis.
   static String principalCollectedRate(int percent) =>
       '%$percent Anapara Tahsil Edildi';

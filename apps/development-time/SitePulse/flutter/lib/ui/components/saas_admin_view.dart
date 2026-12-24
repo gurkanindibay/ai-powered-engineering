@@ -400,7 +400,7 @@ class SaasAdminView extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           if (site.adminName.isEmpty)
-                            const SpStatusBadge(label: 'Atanmamış', tone: SpTone.warning)
+                            const SpStatusBadge(label: AppStrings.unassigned, tone: SpTone.warning)
                           else
                             Text(
                               site.adminName,

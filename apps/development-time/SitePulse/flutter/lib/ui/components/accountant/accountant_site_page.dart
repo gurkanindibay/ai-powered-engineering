@@ -7,6 +7,7 @@ import 'package:sitepulse_domain/domain/repositories/accountant_repository.dart'
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 
+import '../../../l10n/app_strings.dart';
 import '../../../repository_registry.dart';
 import '../../../testing/test_id.dart';
 import '../../design_system/sp_filter_chip.dart';
@@ -132,7 +133,8 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
                 siteId: widget.site.siteId,
                 siteName: widget.site.siteName,
                 repository:
-                    widget.residentsRepository ?? RepositoryRegistry.residents(),
+                    widget.residentsRepository ??
+                    RepositoryRegistry.residents(),
               ),
             ),
           ),
@@ -148,7 +150,10 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
       return Column(
         children: [
           const Text('Dönemler yüklenemedi.'),
-          TextButton(onPressed: _load, child: const Text('Tekrar dene')),
+          TextButton(
+            onPressed: _load,
+            child: const Text(AppStrings.retryAction),
+          ),
         ],
       );
     }
@@ -215,12 +220,12 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
         if (evaluation == null) {
           return Column(
             children: [
-              const Text('Kontroller yüklenemedi.'),
+              const Text(AppStrings.checksLoadFailed),
               TextButton(
                 onPressed: () => setState(() {
                   _checks.remove(period.id);
                 }),
-                child: const Text('Tekrar dene'),
+                child: const Text(AppStrings.retryAction),
               ),
             ],
           );
@@ -229,7 +234,7 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Kapanış kontrolleri',
+              AppStrings.closingChecks,
               style: Theme.of(context).textTheme.titleLarge,
             ),
             for (final check in evaluation.checks)
