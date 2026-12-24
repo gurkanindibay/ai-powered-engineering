@@ -50,3 +50,9 @@ Feature: Heating costs split by meter readings and area
     When the manager opens the period
     Then the unread flat shows as waiting with its fixed share and approval is disabled
     And once every flat is read the confirmation lists each charge before approval
+
+  @SC-11-11-08 @layer:backend @linked @edge
+  Scenario: A flat with nobody registered blocks heating approval
+    Given a draft heating period includes a flat with no owner and no tenant
+    When the manager approves the period
+    Then the approval is refused naming the flat and no charge is posted

@@ -417,6 +417,25 @@ impl FinanceStore {
         }
     }
 
+    /// Units with a titled owner.
+    pub async fn owned_units(&self, site_id: &str) -> DbResult<std::collections::HashSet<String>> {
+        match self.pool() {
+            Some(pool) => db::owned_unit_ids(pool, site_id).await,
+            None => Ok(self
+                .state
+                .inner
+                .read()
+                .await
+                .units
+                .iter()
+                .filter(|u| {
+                    crate::domain::same_id(&u.site_id, site_id) && u.owner_user_id.is_some()
+                })
+                .map(|u| u.id.clone())
+                .collect()),
+        }
+    }
+
     pub async fn set_budget_decision(&self, budget_id: &str, decision_id: i64) -> DbResult<()> {
         if let Some(p) = self.pool() {
             // tenant-guard: platform — FinanceStore callers pin site_id; Record covers both tenant and platform tables.
