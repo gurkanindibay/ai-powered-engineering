@@ -69,23 +69,28 @@ class _PaymentTraceSectionState extends State<PaymentTraceSection> {
           else if (entries.isEmpty)
             const Text('Kayıtlı ödeme yok.'),
           for (final entry in entries ?? const <PaymentEntryDto>[])
-            _row(context, entry),
+            _row(context, entry, paymentCancellationLabel(entry, entries!)),
         ],
       );
     },
   );
 
-  Widget _row(BuildContext context, PaymentEntryDto entry) => testId(
+  Widget _row(
+    BuildContext context,
+    PaymentEntryDto entry,
+    String? cancellation,
+  ) => testId(
     'payment_trace_${entry.id}',
     Card(
       margin: const EdgeInsets.only(bottom: AppSpacing.sm),
       child: ListTile(
         title: Text(
           '${entry.unitLabel ?? entry.unitId} · ${entry.payerName} · '
-          '${formatTry(entry.amount)}',
+          '${formatTry(entry.isReversal ? -entry.amount : entry.amount)}',
         ),
         subtitle: Text(
           [
+            ?cancellation,
             DateFormat('dd.MM.yyyy').format(entry.paymentDate.toLocal()),
             entry.channel.label,
             if (entry.externalReference case final reference?)
@@ -100,7 +105,8 @@ class _PaymentTraceSectionState extends State<PaymentTraceSection> {
                 'payment_receipt_${entry.id}',
                 TextButton(
                   key: Key('payment_receipt_${entry.id}'),
-                  onPressed: () => _openReceipt(entry.receiptNumber!),
+                  onPressed: () =>
+                      _openReceipt(entry.receiptNumber!, cancellation),
                   child: Text(entry.receiptNumber!),
                 ),
               ),
@@ -108,7 +114,8 @@ class _PaymentTraceSectionState extends State<PaymentTraceSection> {
     ),
   );
 
-  Future<void> _openReceipt(String number) => AppFullscreenPage.push<void>(
+  Future<void> _openReceipt(String number, String? cancellation) =>
+      AppFullscreenPage.push<void>(
     context: context,
     builder: (_) => AppFullscreenPage(
       title: 'Makbuz',
@@ -124,6 +131,11 @@ class _PaymentTraceSectionState extends State<PaymentTraceSection> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (cancellation != null)
+                Text(
+                  cancellation,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
               Text('${receipt.payerName} · ${formatTry(receipt.totalAmount)}'),
               if (receipt.channelReference case final reference?)
                 Text('Banka referansı: $reference'),

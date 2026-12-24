@@ -127,7 +127,7 @@ async fn when_a_receipt_is_read_then_it_carries_the_block_and_door_label() {
     let label = read.unit_label.clone().unwrap();
     assert_ne!(label, UNIT);
     assert_eq!(issued.unit_label, read.unit_label);
-    assert!(render_receipt_pdf(&read, &label).is_ok());
+    assert!(render_receipt_pdf(&read, &label, false).is_ok());
 }
 
 // covers: SC-09-04-10

@@ -135,11 +135,14 @@ impl Pen<'_> {
 pub fn render_receipt_pdf(
     receipt: &PaymentReceipt,
     unit_label: &str,
+    cancelled: bool,
 ) -> Result<Vec<u8>, DocumentError> {
     let err = |e: &dyn std::fmt::Display| DocumentError(e.to_string());
     let reversal = receipt.receipt_type == LEDGER_KIND_REVERSAL;
     let title = if reversal {
         "İPTAL / İADE MAKBUZU"
+    } else if cancelled {
+        "TAHSİLAT MAKBUZU - İPTAL EDİLDİ"
     } else {
         "TAHSİLAT MAKBUZU"
     };

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
@@ -43,8 +44,9 @@ class AccountantQueuesSection extends StatelessWidget {
             for (final entry in newest.take(_recentLimit))
               (
                 '${entry.unitLabel ?? entry.payerName} · '
-                    '${formatTry(entry.amount)}',
+                    '${formatTry(entry.isReversal ? -entry.amount : entry.amount)}',
                 [
+                  ?paymentCancellationLabel(entry, stream.entries),
                   DateFormat('dd.MM.yyyy').format(entry.paymentDate.toLocal()),
                   entry.payerName,
                   ?entry.receiptNumber,

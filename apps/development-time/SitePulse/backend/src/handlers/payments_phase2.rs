@@ -552,21 +552,27 @@ pub async fn get_payment_receipt_pdf(
     crate::authorization::unit(&state, &claims, &receipt.unit_id)
         .await
         .map_err(|_| (StatusCode::NOT_FOUND, "Receipt not found".to_string()))?;
-    let unit_label = {
+    let (unit_label, cancelled) = {
         let inner = state.inner.read().await;
-        inner
+        let cancelled = inner
+            .payment_receipts
+            .iter()
+            .any(|x| x.reverses_receipt_id == Some(receipt.id));
+        let label = inner
             .units
             .iter()
             .find(|u| crate::auth::same_id(&u.id, &receipt.unit_id))
             .map(|u| inner.unit_label(&u.block_id, u.unit_number))
-            .unwrap_or_else(|| receipt.unit_id.clone())
+            .unwrap_or_else(|| receipt.unit_id.clone());
+        (label, cancelled)
     };
-    let pdf = receipt_document::render_receipt_pdf(&receipt, &unit_label).map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            crate::error::sanitized("Internal error", &e),
-        )
-    })?;
+    let pdf =
+        receipt_document::render_receipt_pdf(&receipt, &unit_label, cancelled).map_err(|e| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                crate::error::sanitized("Internal error", &e),
+            )
+        })?;
     Ok((
         [
             (header::CONTENT_TYPE, "application/pdf".to_string()),

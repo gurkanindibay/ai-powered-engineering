@@ -1443,7 +1443,7 @@ async fn when_a_receipt_pdf_is_rendered_and_verified_then_the_public_check_discl
         })
         .await
         .unwrap();
-    let pdf = receipt_document::render_receipt_pdf(&receipt, "A Blok D:14").unwrap();
+    let pdf = receipt_document::render_receipt_pdf(&receipt, "A Blok D:14", false).unwrap();
     assert!(pdf.starts_with(b"%PDF"));
     assert!(
         pdf.len() < 400_000,
