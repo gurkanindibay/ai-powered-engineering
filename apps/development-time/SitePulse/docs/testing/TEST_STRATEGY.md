@@ -238,7 +238,7 @@ Targeted PR lanes trade early cross-epic coverage for speed: a regression outsid
 | Merge to master | Push to master | Everything in PR plus the full E2E suite and Python harness/scripts coverage (`coverage.py`); records evidence and updates traceability | Reverts on red | As today |
 | Nightly | 03:30 UTC | Full mutation catalogue; E2E `edge`; mobile viewport; calendar matrix; volume and tenancy fuzz; flake report | Opens issues | Under 45 min |
 | Release candidate | Tag | Full suite on a clean environment, cross-browser smoke, accessibility smoke | Yes | n/a |
-| Agentic PO journeys (proposed) | On demand, PR label `po-review`, weekly, release-candidate tag | A Claude agent walks goal-based user journeys per persona and scores execution and experience ([AGENTIC_PO_JOURNEY_TESTING_PLAN.md](AGENTIC_PO_JOURNEY_TESTING_PLAN.md)) | No; RC report needs sign-off | Weekly full catalogue within the token budget |
+| Agentic PO journeys (phase 1 in progress) | On demand, later phases add automated triggers | A Claude agent walks goal-based user journeys per persona and scores execution and experience ([AGENTIC_PO_JOURNEY_TESTING_PLAN.md](AGENTIC_PO_JOURNEY_TESTING_PLAN.md)) | No; RC report needs sign-off | Weekly full catalogue within the token budget |
 
 | # | Area | Today | Change | Expected effect |
 | --- | --- | --- | --- | --- |
@@ -292,6 +292,15 @@ The nightly dues checkout click-budget test seeds an overdue charge before login
 
 ### Agentic product-owner journeys (proposed)
 
+Run `python3 scripts/po_journey_run.py lint`, then start a local PM Workbench with
+`python3 scripts/pm_workbench.py up`. Install the E2E dependencies and Chromium
+before running `python3 scripts/po_journey_run.py run --journey J-MGR-01`. Use
+`--driver interactive` to open a visible Chromium window. The Claude Desktop
+Browser pane integration is pending. The runner writes its local HTML and JSON
+under `.agents/local/po-runs/<run-id>/`.
+The browser only reaches the local Workbench, plus read-only font downloads from
+`fonts.gstatic.com`, without which Flutter Web screenshots contain no text.
+
 A Claude agent plays a product owner and walks SitePulse in a real browser, one goal-based journey per persona, from a named `pm_scenarios` preset on `localhost`. It answers the question between the scripted E2E suite and human sessions: **how well does each feature work, and how good is it to use?** The plan, rubric, triggers and rollout live in [AGENTIC_PO_JOURNEY_TESTING_PLAN.md](AGENTIC_PO_JOURNEY_TESTING_PLAN.md).
 
 | Concern | Rule |
@@ -300,7 +309,7 @@ A Claude agent plays a product owner and walks SitePulse in a real browser, one 
 | Execution score | Mostly facts: goal completed, on-screen numbers equal expected `Decimal` totals, `pm_ledger_health.py` invariants hold, no console or unexpected network errors |
 | Experience score | Rubric per UX standard (UX-01–UX-12); every score below 4 cites a step screenshot, or it is dropped; facts and judgments are labelled separately |
 | Decision view | Feature quality matrix: ship-ready, works but painful, looks fine but broken, rework, with a trend across runs |
-| Triggers | On demand (interactive in the Claude Browser pane, or headless), PR label `po-review` on affected journeys, weekly on master, release-candidate sign-off; never every push |
+| Triggers | On demand in headless or visible Chromium; PR, weekly and release-candidate triggers are planned |
 | What it cannot prove | That a rule holds. Like the PM lane, an agent pass never marks a scenario verified (principle 1); only execution facts may later become blocking (plan phase 4) |
 | Closing the loop | A confirmed defect becomes an issue, a Gherkin scenario and a deterministic test in the cheapest layer; a UX finding becomes an issue tagged with its `UX-xx` rule |
 | Relation to human lanes | It runs before PM walkthroughs and UT sessions to remove obvious blockers; human results calibrate its rubric |
