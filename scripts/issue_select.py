@@ -8,8 +8,8 @@ import json
 import sys
 from typing import Any
 
-from issue_priority import (IssuePriorityError, gh_json, readiness_from_body, recorded_grade_matches_priority,
-                            resolve_repo, score_from_body)
+from issue_priority import (IssuePriorityError, list_open_issues, readiness_from_body,
+                            recorded_grade_matches_priority, resolve_repo, score_from_body)
 
 PRIORITY_ORDER = {"P1": 0, "P2": 1, "P3": 2}
 
@@ -71,10 +71,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         repo = resolve_repo(args.repo)
-        issues = gh_json(["issue", "list", "--repo", repo, "--state", "open", "--limit", "1000",
-                          "--json", "number,title,body,labels,url,createdAt" ])
-        if not isinstance(issues, list):
-            raise IssuePriorityError("GitHub returned an unexpected issue list")
+        issues = list_open_issues(repo)
         candidates, counts = select_candidates(issues, include_ungraded=not args.only_graded)
         counts["truncated"] = len(issues) == 1000
         selected = candidates[:args.limit]

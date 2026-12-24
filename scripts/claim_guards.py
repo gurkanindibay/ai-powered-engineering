@@ -12,6 +12,7 @@ import os
 import re
 import subprocess
 import sys
+import urllib.parse
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
@@ -159,27 +160,53 @@ def ahead_of_base_count(path: Path, branch: str | None) -> int:
     return 0
 
 
-def pr_states_for_branch(run_gh: Callable[[list[str]], str], branch: str) -> list[str] | None:
-    """Return uppercase PR states (`OPEN`, `MERGED`, `CLOSED`) for `branch`, or None."""
-    try:
-        out = run_gh(["pr", "list", "--head", branch, "--state", "all", "--json", "number,state"])
-    except Exception:
-        return None
-    stripped = (out or "").strip()
-    if not stripped:
-        return None
-    try:
-        parsed = json.loads(stripped)
-    except ValueError:
-        return None
-    if not isinstance(parsed, list):
-        return None
-    return [str(item.get("state") or "OPEN").upper() for item in parsed if isinstance(item, dict)]
+def repo_from_remote(env: dict[str, str] | None = None, cwd: str | Path | None = None) -> str | None:
+    """`owner/repo` from $GH_REPO, else the origin URL; None if unknown.
+
+    `gh repo view` is GraphQL (403 in cloud sessions). The remote may be a proxy
+    URL, so only its last two path segments count.
+    """
+    value = (os.environ if env is None else env).get("GH_REPO", "").strip()
+    if not value:
+        try:
+            done = git_run(Path(cwd or os.getcwd()), "remote", "get-url", "origin")
+        except OSError:
+            return None
+        value = done.stdout.strip() if done.returncode == 0 else ""
+    parts = [p for p in re.split(r"[/:]", value.rstrip("/").removesuffix(".git")) if p]
+    return "/".join(parts[-2:]) if len(parts) >= 2 else None
 
 
-def has_pr_for_branch(run_gh: Callable[[list[str]], str], branch: str) -> bool | None:
+def pr_states_for_branch(run_gh: Callable[[list[str]], str], branch: str,
+                         repo: str | None = None) -> list[str] | None:
+    """Return uppercase PR states (`OPEN`, `MERGED`, `CLOSED`) for `branch`, or None.
+
+    REST `head=` filters by `owner:branch`, so PRs opened from a fork are not listed.
+    """
+    repo = repo or repo_from_remote()
+    if not repo:
+        return None
+    head = urllib.parse.quote(f"{repo.split('/')[0]}:{branch}", safe="")
+    states: list[str] = []
+    page = 1
+    while True:
+        try:
+            out = run_gh(["api", f"repos/{repo}/pulls?state=all&head={head}&per_page=100&page={page}"])
+            parsed = json.loads((out or "").strip())
+        except Exception:
+            return None
+        if not isinstance(parsed, list):
+            return None
+        states += ["MERGED" if item.get("merged_at") else str(item.get("state") or "open").upper()
+                   for item in parsed if isinstance(item, dict)]
+        if len(parsed) < 100:
+            return states
+        page += 1
+
+
+def has_pr_for_branch(run_gh: Callable[[list[str]], str], branch: str, repo: str | None = None) -> bool | None:
     """Return True if any PR exists for `branch`, False if none, None if indeterminate."""
-    states = pr_states_for_branch(run_gh, branch)
+    states = pr_states_for_branch(run_gh, branch, repo)
     return None if states is None else len(states) > 0
 
 
@@ -454,11 +481,11 @@ def _check_pr_presence(
     ahead: int,
     pr_states: list[str] | None,
 ) -> tuple[bool, str]:
-    """Fail safe when `gh pr list` fails or reports no PR for ahead commits."""
+    """Fail safe when the PR lookup fails or reports no PR for ahead commits."""
     if pr_states is None:
         return False, (
             f"refusing to release #{issue}: branch '{branch}' in {wt_root} has {ahead} commit(s) ahead of "
-            "master and GitHub PR state could not be verified (`gh pr list` failed or unavailable). "
+            "master and GitHub PR state could not be verified (the pulls API call failed or is unavailable). "
             "Verify the PR is merged/open or pass --discard-wip."
         )
     if not pr_states:
@@ -479,6 +506,7 @@ def check_release_preconditions(
     discard_wip: bool = False,
     handoff: bool = False,
     offline_only: bool = False,
+    repo: str | None = None,
 ) -> tuple[bool, str]:
     """Prevent releasing an issue claim while dirty/unpushed/non-PR WIP remains."""
     if discard_wip or handoff:
@@ -507,7 +535,7 @@ def check_release_preconditions(
             if not offline_only:
                 ahead = ahead_of_base_count(wt_path, branch)
                 if ahead > 0:
-                    ok, msg = _check_pr_presence(issue, wt_root, branch, ahead, pr_states_for_branch(run_gh, branch))
+                    ok, msg = _check_pr_presence(issue, wt_root, branch, ahead, pr_states_for_branch(run_gh, branch, repo))
                     if not ok:
                         return False, msg
             continue
@@ -515,7 +543,7 @@ def check_release_preconditions(
         if offline_only:
             continue
 
-        pr_states = pr_states_for_branch(run_gh, branch)
+        pr_states = pr_states_for_branch(run_gh, branch, repo)
         if pr_states and any(state in ("MERGED", "CLOSED") for state in pr_states):
             continue  # Remote branch deleted after PR merge/close (Rule 15 squash-merge flow).
 
@@ -542,6 +570,7 @@ def run_doctor(
     repo_cwd: Path,
     run_gh: Callable[[list[str]], str],
     reservations: list[dict[str, Any]],
+    repo: str | None = None,
 ) -> dict[str, Any]:
     """Detect orphaned dirty worktrees, un-PR'd branches, and stale claim records."""
     info = worktree_root_and_branch(repo_cwd)
@@ -562,7 +591,7 @@ def run_doctor(
             bound_issue = claimed_worktrees.get(wt_path)
             linked = is_linked_worktree(p)
             ahead = ahead_of_base_count(p, branch) if branch and branch not in DEFAULT_BRANCHES else 0
-            pr_states = pr_states_for_branch(run_gh, branch) if (ahead > 0 and branch) else None
+            pr_states = pr_states_for_branch(run_gh, branch, repo) if (ahead > 0 and branch) else None
             merged_or_closed = bool(pr_states and any(s in ("MERGED", "CLOSED") for s in pr_states))
             unpushed = 0 if (not has_upstream_ref(p, branch) and merged_or_closed) else (
                 unpushed_commit_count(p, branch) if branch and branch not in DEFAULT_BRANCHES else 0
