@@ -201,4 +201,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(PermissionsPage), findsOneWidget);
   });
+
+  // covers: SC-03-02-91
+  testWidgets('the platform admin sign-out question is Turkish', (
+    tester,
+  ) async {
+    final controller = DashboardController(isTestMode: true);
+    addTearDown(controller.dispose);
+    await controller.loginWithPassword(
+      'admin@sitepulse.test',
+      'password',
+      targetRole: UserRole.saasAdmin,
+    );
+    await _pump(tester, ProfileRoleSheet(controller: controller));
+    final logout = find.byKey(const Key('btn_logout'));
+    await tester.ensureVisible(logout);
+    await tester.pumpAndSettle();
+    await tester.tap(logout);
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Platform yöneticisi oturumu kapatılacak'),
+      findsOneWidget,
+    );
+  });
 }

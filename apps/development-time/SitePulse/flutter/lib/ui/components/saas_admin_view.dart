@@ -388,11 +388,11 @@ class SaasAdminView extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Column(
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    // On a phone the contact line goes under the name and wraps.
+                    final narrow = constraints.maxWidth < 420;
+                    final manager = Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
@@ -433,18 +433,28 @@ class SaasAdminView extends StatelessWidget {
                               ),
                           ],
                         ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        [site.adminPhone, site.adminEmail].where((v) => v.isNotEmpty).join(' • '),
-                        style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
-                        textAlign: TextAlign.end,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
+                      );
+                    final contact = SelectableText(
+                      [site.adminPhone, site.adminEmail]
+                          .where((v) => v.isNotEmpty)
+                          .join(' • '),
+                      key: Key('site_card_contact_${site.id}'),
+                      style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
+                      textAlign: narrow ? TextAlign.start : TextAlign.end,
+                    );
+                    return narrow
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [manager, const SizedBox(height: 4), contact],
+                          )
+                        : Row(
+                            children: [
+                              Expanded(child: manager),
+                              const SizedBox(width: 8),
+                              Flexible(child: contact),
+                            ],
+                          );
+                  },
                 ),
                 const SizedBox(height: 10),
                 testId('site_card_finance_${site.id}', Text(

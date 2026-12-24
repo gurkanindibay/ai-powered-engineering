@@ -402,7 +402,11 @@ void main() {
           isTestMode: true,
         );
         addTearDown(controller.dispose);
-        final repo = _SpyPublicRegistrationRepository();
+        final repo = _SpyPublicRegistrationRepository()
+          ..previewResult = const InvitationPreview(
+            siteName: 'Begonya Sitesi',
+            unitLabel: 'A Blok D:1',
+          );
         final delegate = AppRouterDelegate(
           controller,
           publicRegistrationRepository: repo,
@@ -449,6 +453,16 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('SP-TEMP-2026'), findsOneWidget);
+        // The internal scope code never reaches the applicant.
+        expect(find.textContaining('UNIT_ONLY'), findsNothing);
+        expect(
+          find.textContaining('Yetki: yalnızca A Blok D:1'),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('Bu şifre yalnızca şimdi gösterilir'),
+          findsOneWidget,
+        );
       },
     );
 

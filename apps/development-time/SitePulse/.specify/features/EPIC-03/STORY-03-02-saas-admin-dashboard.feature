@@ -46,3 +46,15 @@ Feature: SaaS super admin management dashboard
     Then only the site directory is shown, without the platform totals
     When the administrator opens a site's edit form
     Then the URL names that form
+
+  @SC-03-02-90 @layer:flutter @linked @core @role_saasAdmin
+  Scenario: The site card shows the whole manager contact on a phone
+    Given a phone-width screen
+    When the admin reads a site card
+    Then the manager phone and e-mail wrap under the name
+
+  @SC-03-02-91 @layer:flutter @linked @core @role_saasAdmin
+  Scenario: The sign-out question names the platform admin in Turkish
+    Given the platform admin is signed in
+    When they choose to sign out
+    Then the question uses the Turkish role name

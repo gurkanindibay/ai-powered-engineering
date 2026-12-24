@@ -84,7 +84,8 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
     final closed = periods
         .where((period) => period.periodStatus == DuesPeriodStatus.closed)
         .toList();
-    closed.sort((a, b) => a.periodName.compareTo(b.periodName));
+    // Newest month first; names would sort alphabetically.
+    closed.sort((a, b) => b.dueDate.compareTo(a.dueDate));
     return closed;
   }
 

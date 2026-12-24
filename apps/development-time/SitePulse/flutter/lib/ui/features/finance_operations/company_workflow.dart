@@ -4,6 +4,7 @@ import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse/ui/navigation/sub_view.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/finance_operations_repository.dart';
 
@@ -30,14 +31,16 @@ Future<void> showCompanies(
           context,
           reload,
           title: 'Yönetim şirketi ekle',
+          submitLabel: 'Kaydet',
+          fieldErrors: _companyFieldErrors,
           fields: const [
-            FinanceField('name', 'Şirket adı'),
+            FinanceField('name', 'Şirket adı *'),
             FinanceField(
               'tax_id',
-              'Vergi numarası',
+              'Vergi numarası *',
               kind: FinanceFieldKind.taxId,
             ),
-            FinanceField('tax_office', 'Vergi dairesi'),
+            FinanceField('tax_office', 'Vergi dairesi *'),
             FinanceField('address', 'Adres', optional: true),
           ],
           save: repo.createCompany,
@@ -83,24 +86,41 @@ Widget _withView(ValueNotifier<String?>? view, Widget child) =>
 Future<void> _deleteCompany(
   BuildContext context,
   FinanceOperationsRepository repo,
-  int id,
+  FinanceRecord company,
 ) async {
   final confirmed = await showSpConfirmDialog(
     context,
     title: 'Şirket silinsin mi?',
-    message: 'Site bağlantıları ve üyelikler de kaldırılır. Geri alınamaz.',
+    message:
+        '${company.text('name')} silinecek. Site bağlantıları ve üyelikler de kaldırılır. Geri alınamaz.',
     confirmLabel: 'Şirketi sil',
     destructive: true,
     confirmKey: 'btn_confirm_delete_company',
   );
   if (!confirmed || !context.mounted) return;
   try {
-    await repo.deleteCompany(id);
+    await repo.deleteCompany(company.id);
     if (context.mounted) Navigator.pop(context);
   } catch (error) {
-    if (context.mounted) SpToast.exception(context, error);
+    if (!context.mounted) return;
+    // An invoice may have been issued since the page was loaded.
+    if (error is ApiException && error.isConflict) {
+      SpToast.error(context, _invoicedCompanyMessage);
+    } else {
+      SpToast.exception(context, error);
+    }
   }
 }
+
+const _invoicedCompanyMessage =
+    'Hizmet faturası kesilmiş bir şirket silinemez.';
+
+Map<String, String> _companyFieldErrors(Object error) =>
+    error is ApiException &&
+        error.isConflict &&
+        error.message.contains('tax id')
+    ? const {'tax_id': 'Bu vergi numarasıyla kayıtlı bir şirket var.'}
+    : const {};
 
 Future<void> _showSite(
   BuildContext context,
@@ -138,7 +158,7 @@ Future<void> _showSite(
                   FinanceField(
                     'vat_rate',
                     'KDV oranı (%)',
-                    kind: FinanceFieldKind.decimal,
+                    kind: FinanceFieldKind.percent,
                     initial: site.text('vat_rate'),
                   ),
                 ],
@@ -226,7 +246,7 @@ Future<void> _showCompany(
                   const FinanceField(
                     'vat_rate',
                     'KDV oranı (%)',
-                    kind: FinanceFieldKind.decimal,
+                    kind: FinanceFieldKind.percent,
                     optional: true,
                   ),
                 ],
@@ -280,21 +300,23 @@ Future<void> _showCompany(
               context,
               reload,
               title: 'Yönetim şirketini düzenle',
+              submitLabel: 'Kaydet',
+              fieldErrors: _companyFieldErrors,
               fields: [
                 FinanceField(
                   'name',
-                  'Şirket adı',
+                  'Şirket adı *',
                   initial: current.text('name'),
                 ),
                 FinanceField(
                   'tax_id',
-                  'Vergi numarası',
+                  'Vergi numarası *',
                   kind: FinanceFieldKind.taxId,
                   initial: current.text('tax_id'),
                 ),
                 FinanceField(
                   'tax_office',
-                  'Vergi dairesi',
+                  'Vergi dairesi *',
                   initial: current.text('tax_office'),
                 ),
                 FinanceField(
@@ -310,9 +332,12 @@ Future<void> _showCompany(
           financeAction(
             'finance_ops_delete_company',
             'Şirketi sil',
-            () => _deleteCompany(context, repo, company.id),
+            invoices.isEmpty
+                ? () => _deleteCompany(context, repo, company)
+                : null,
           ),
         ]),
+        if (invoices.isNotEmpty) const Text(_invoicedCompanyMessage),
         const SizedBox(height: AppSpacing.md),
         _PortfolioSummary(
           summary,

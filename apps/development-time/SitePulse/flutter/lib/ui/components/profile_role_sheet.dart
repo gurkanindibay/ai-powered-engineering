@@ -401,7 +401,8 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
       context,
       title: 'Çıkış yapılsın mı?',
       message:
-          '${widget.controller.userSession.fullName} oturumu kapatılacak ve giriş ekranına döneceksiniz.',
+          // The seeded platform account has an English name (#1724).
+          '${widget.controller.userSession.role == UserRole.saasAdmin ? 'Platform yöneticisi' : widget.controller.userSession.fullName} oturumu kapatılacak ve giriş ekranına döneceksiniz.',
       confirmLabel: 'Çıkış Yap',
       destructive: true,
       confirmKey: 'btn_confirm_logout',

@@ -143,17 +143,22 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (error != null) ...[
-            testId('${widget.idPrefix}_error', SpGuidanceCard(
-              key: Key('${widget.idPrefix}_error'),
-              icon: Icons.error_outline,
-              title: 'Şifre güncellenemedi',
-              message: error,
-              tone: SpTone.danger,
-              tonedBorder: true,
-            )),
-            const SizedBox(height: AppSpacing.md),
-          ],
+          // Always one child, so removing the banner does not shift the fields'
+          // positions in the list and recreate them while the user types.
+          if (error == null)
+            const SizedBox.shrink()
+          else
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.md),
+              child: testId('${widget.idPrefix}_error', SpGuidanceCard(
+                key: Key('${widget.idPrefix}_error'),
+                icon: Icons.error_outline,
+                title: 'Şifre güncellenemedi',
+                message: error,
+                tone: SpTone.danger,
+                tonedBorder: true,
+              )),
+            ),
           _field('${widget.idPrefix}_current', _current, widget.currentLabel,
               action: TextInputAction.next, validator: _validateCurrent),
           const SizedBox(height: AppSpacing.md),

@@ -54,3 +54,9 @@ Feature: Zero-approval bank statement parser
     Given a flat has an assigned virtual IBAN in the site overview
     When a statement line carries that virtual IBAN with no sender name or flat number
     Then the line is matched to that flat and marked pending approval
+
+  @SC-07-02-90 @layer:flutter @linked @core @role_manager
+  Scenario: The import result rows scroll above the actions
+    Given a statement with more matches than fit the screen
+    When the manager reads the import result
+    Then the rows scroll in their own area and the actions stay visible
