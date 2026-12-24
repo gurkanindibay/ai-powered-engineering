@@ -28,12 +28,19 @@ class AuditEvent {
   final String action;
   final String resourceType;
   final String? resourceId;
+
+  /// Server-resolved name of the resource (e.g. the dues period), if any.
+  final String? resourceName;
   final AuditOutcome outcome;
 
   /// Raw server outcome string, kept for display when [outcome] is unknown.
   final String? rawOutcome;
   final String? supportGrantId;
   final String? requestId;
+
+  /// Site the event belongs to, when it is site scoped.
+  final String? siteId;
+  final String? siteName;
   final Map<String, dynamic> changes;
 
   /// Unmodified server row, used for export so no fields are dropped.
@@ -49,10 +56,13 @@ class AuditEvent {
     this.action = '',
     this.resourceType = '',
     this.resourceId,
+    this.resourceName,
     this.outcome = AuditOutcome.unknown,
     this.rawOutcome,
     this.supportGrantId,
     this.requestId,
+    this.siteId,
+    this.siteName,
     this.changes = const {},
     this.raw = const {},
   });
@@ -74,10 +84,13 @@ class AuditEvent {
       action: _str(row['action']) ?? '',
       resourceType: _str(row['resource_type']) ?? '',
       resourceId: _str(row['resource_id']),
+      resourceName: _str(row['resource_name']),
       outcome: AuditOutcome.parse(row['outcome']),
       rawOutcome: _str(row['outcome']),
       supportGrantId: _str(row['support_grant_id']),
       requestId: _str(row['request_id']),
+      siteId: _str(row['scope_site_id']) ?? _str(row['site_id']),
+      siteName: _str(row['site_name']),
       changes: rawChanges is Map
           ? Map<String, dynamic>.from(rawChanges)
           : const {},
@@ -102,9 +115,12 @@ class AuditEvent {
     'action': action,
     'resource_type': resourceType,
     'resource_id': resourceId,
+    'resource_name': resourceName,
     'outcome': rawOutcome ?? outcome.name.toUpperCase(),
     'support_grant_id': supportGrantId,
     'request_id': requestId,
+    'scope_site_id': siteId,
+    'site_name': siteName,
     'changes': changes,
   };
 

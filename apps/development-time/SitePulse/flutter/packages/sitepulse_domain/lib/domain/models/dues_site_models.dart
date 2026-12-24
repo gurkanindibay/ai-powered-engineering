@@ -1,5 +1,32 @@
 part of 'dues_models.dart';
 
+/// Sign-in state of a site manager's account, as the server reports it.
+class ManagerCredential {
+  /// The manager has not yet replaced the temporary password.
+  final bool mustChangePassword;
+  final DateTime? temporaryPasswordExpiresAt;
+  final bool temporaryPasswordExpired;
+
+  const ManagerCredential({
+    required this.mustChangePassword,
+    this.temporaryPasswordExpiresAt,
+    this.temporaryPasswordExpired = false,
+  });
+
+  /// Reads a SaaS site summary; null when the site has no manager.
+  static ManagerCredential? fromSiteJson(Map<String, dynamic> json) {
+    final pending = json['primary_manager_must_change_password'] as bool?;
+    if (pending == null) return null;
+    return ManagerCredential(
+      mustChangePassword: pending,
+      temporaryPasswordExpiresAt: DateTime.tryParse(
+          json['primary_manager_temporary_password_expires_at'] as String? ?? ''),
+      temporaryPasswordExpired:
+          json['primary_manager_temporary_password_expired'] == true,
+    );
+  }
+}
+
 class TenantSiteItem {
   final String id;
   final String name;
@@ -9,9 +36,16 @@ class TenantSiteItem {
   final String planType;
   final int totalUnits;
   final Decimal monthlyCollectionVolume;
+  final Decimal? _collectedAmount;
+  final Decimal? _overdueAmount;
+  Decimal get collectedAmount => _collectedAmount ?? Decimal.zero;
+  Decimal get overdueAmount => _overdueAmount ?? Decimal.zero;
   final String adminName;
   final String adminEmail;
   final String adminPhone;
+
+  /// True while the manager still has a temporary password; null when unknown.
+  final ManagerCredential? adminCredential;
   final int actionCount;
   final List<String> blocks;
 
@@ -24,12 +58,16 @@ class TenantSiteItem {
     required this.planType,
     required this.totalUnits,
     required this.monthlyCollectionVolume,
+    Decimal? collectedAmount,
+    Decimal? overdueAmount,
     required this.adminName,
     required this.adminEmail,
     required this.adminPhone,
+    this.adminCredential,
     this.actionCount = 0,
     this.blocks = const ['A Blok', 'B Blok'],
-  });
+  })  : _collectedAmount = collectedAmount,
+        _overdueAmount = overdueAmount;
 
   TenantSiteStatus get siteStatus => TenantSiteStatus.fromCode(status);
   TenantPlanType get plan => TenantPlanType.fromCode(planType);
@@ -50,9 +88,12 @@ class TenantSiteItem {
     String? planType,
     int? totalUnits,
     Decimal? monthlyCollectionVolume,
+    Decimal? collectedAmount,
+    Decimal? overdueAmount,
     String? adminName,
     String? adminEmail,
     String? adminPhone,
+    ManagerCredential? adminCredential,
     int? actionCount,
     List<String>? blocks,
   }) {
@@ -66,9 +107,12 @@ class TenantSiteItem {
       totalUnits: totalUnits ?? this.totalUnits,
       monthlyCollectionVolume:
           monthlyCollectionVolume ?? this.monthlyCollectionVolume,
+      collectedAmount: collectedAmount ?? this.collectedAmount,
+      overdueAmount: overdueAmount ?? this.overdueAmount,
       adminName: adminName ?? this.adminName,
       adminEmail: adminEmail ?? this.adminEmail,
       adminPhone: adminPhone ?? this.adminPhone,
+      adminCredential: adminCredential ?? this.adminCredential,
       actionCount: actionCount ?? this.actionCount,
       blocks: blocks ?? this.blocks,
     );
@@ -81,13 +125,20 @@ class SaasGlobalStats {
   final int activeSites;
   final int totalUnits;
   final Decimal monthlyCollectionVolume;
+  final Decimal? _collectedAmount;
+  final Decimal? _overdueAmount;
+  Decimal get collectedAmount => _collectedAmount ?? Decimal.zero;
+  Decimal get overdueAmount => _overdueAmount ?? Decimal.zero;
 
   const SaasGlobalStats({
     required this.totalSites,
     required this.activeSites,
     required this.totalUnits,
     required this.monthlyCollectionVolume,
-  });
+    Decimal? collectedAmount,
+    Decimal? overdueAmount,
+  })  : _collectedAmount = collectedAmount,
+        _overdueAmount = overdueAmount;
 
   factory SaasGlobalStats.fromJson(Map<String, dynamic> json) {
     return SaasGlobalStats(
@@ -95,6 +146,8 @@ class SaasGlobalStats {
       activeSites: (json['active_sites'] as num?)?.toInt() ?? 0,
       totalUnits: (json['total_units'] as num?)?.toInt() ?? 0,
       monthlyCollectionVolume: readDecimal(json, 'monthly_collection_volume'),
+      collectedAmount: readDecimal(json, 'collected_amount'),
+      overdueAmount: readDecimal(json, 'overdue_amount'),
     );
   }
 }

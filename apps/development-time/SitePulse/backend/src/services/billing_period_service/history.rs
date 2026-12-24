@@ -5,7 +5,7 @@ use super::{
     FinanceResult,
 };
 
-use crate::models::PeriodSnapshotHistory;
+use crate::{models::PeriodSnapshotHistory, services::finance_common::actor_display_name};
 
 impl BillingPeriodService<'_> {
     /// Live collection figures; the close snapshot itself is never changed.
@@ -36,7 +36,7 @@ impl BillingPeriodService<'_> {
             })
             .map(|snapshot| PeriodSnapshotHistory {
                 snapshot_version: snapshot.snapshot_version,
-                closed_by: snapshot.closed_by.clone(),
+                closed_by: actor_display_name(&inner, &snapshot.closed_by),
                 closed_at: snapshot.closed_at,
                 accrued: snapshot.accrued,
                 collected: snapshot.collected,

@@ -9,6 +9,7 @@ import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.
 import '../../../repository_registry.dart';
 import '../../../testing/test_id.dart';
 import '../../design_system/sp_feedback.dart';
+import '../../navigation/sub_view.dart';
 import '../app_fullscreen_page.dart';
 import '../dues/billing_period_close_controller.dart';
 import '../dues/dues_close_wizard.dart';
@@ -22,6 +23,7 @@ enum AccountantBoardFilter {
   all('Tümü'),
   blocked('Engelli'),
   ready('Kapatılabilir'),
+  finding('Bulgu'),
   waitingForAuditor('Denetçi bekliyor'),
   yearEndDue('Yıl sonu');
 
@@ -35,6 +37,7 @@ enum AccountantBoardFilter {
       row.checklistStatus == AccountantChecklistStatus.blocked,
     AccountantBoardFilter.ready =>
       row.checklistStatus == AccountantChecklistStatus.ready,
+    AccountantBoardFilter.finding => row.openFindings.isNotEmpty,
     AccountantBoardFilter.waitingForAuditor => row.waitingForAuditor,
     AccountantBoardFilter.yearEndDue => row.yearEndDue != null,
   };
@@ -102,13 +105,18 @@ class _AccountantBoardViewState extends State<AccountantBoardView> {
     try {
       await _repository.openSite(row.siteId);
       if (!mounted) return;
+      // Pushed pages are outside the dashboard's [SubViewScope]; hand it on.
+      final view = SubViewScope.maybeOf(context);
       await AppFullscreenPage.push<void>(
         context: context,
-        builder: (_) => AccountantSitePage(
-          site: row,
-          repository: _repository,
-          periodRepository: widget.periodRepository,
-        ),
+        builder: (_) {
+          final page = AccountantSitePage(
+            site: row,
+            repository: _repository,
+            periodRepository: widget.periodRepository,
+          );
+          return view == null ? page : SubViewScope(view: view, child: page);
+        },
       );
       if (mounted) await _load();
     } catch (error, stackTrace) {
@@ -134,6 +142,16 @@ class _AccountantBoardViewState extends State<AccountantBoardView> {
       ..._body(),
     ],
   );
+
+  /// Opens a site through its URL, `sites/<id>`, when there is one.
+  void _select(AccountantBoardRow row) {
+    final view = SubViewScope.maybeOf(context);
+    if (view == null) {
+      _open(row);
+    } else if (!_opening) {
+      view.value = 'sites/${row.siteId}';
+    }
+  }
 
   Future<void> _close(AccountantBoardRow row) async {
     if (_opening) return;
@@ -186,6 +204,15 @@ class _AccountantBoardViewState extends State<AccountantBoardView> {
     }
     final visible = _rows.where(_filter.matches).toList();
     return [
+      // Opens the site a deep link or browser navigation names.
+      for (final row in _rows)
+        SubViewPage(
+          key: ValueKey(row.siteId), // testid-lint: ignore
+          path: 'sites/${row.siteId}',
+          nested: true,
+          open: () => _open(row),
+          builder: (_, _) => const SizedBox.shrink(),
+        ),
       AccountantBoardSummary(rows: _rows),
       const SizedBox(height: AppSpacing.lg),
       Wrap(
@@ -213,7 +240,7 @@ class _AccountantBoardViewState extends State<AccountantBoardView> {
           rows: visible,
           // Many sites are compared in a table where the width allows it.
           compare: _rows.length >= _compareFrom,
-          onOpen: _opening ? null : _open,
+          onOpen: _opening ? null : _select,
           onClose: _opening ? null : _close,
         ),
     ];

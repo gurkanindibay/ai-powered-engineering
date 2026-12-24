@@ -140,6 +140,12 @@ fn add_figures(inner: &AppStateInner, row: &mut AccountantBoardRow) -> FinanceRe
             owing.insert(due.unit_id.as_str());
         }
     }
+    row.advance_balance = inner
+        .advance_balances
+        .iter()
+        .filter(|(unit_id, _)| units.contains(&id_key(unit_id)))
+        .map(|(_, advance)| advance.total())
+        .sum();
     row.units_in_debt = u32::try_from(owing.len()).unwrap_or(u32::MAX);
     if let Some(period_id) = row.period_id.as_deref() {
         let month = summary_for(inner, &row.site_id, period_id)?;
@@ -199,6 +205,21 @@ fn site_row(
             PeriodReviewStatus::AwaitingReview | PeriodReviewStatus::FindingResolved
         )
     });
+    let mut finding_periods: Vec<(NaiveDate, String)> = periods
+        .clone()
+        .filter(|period| {
+            matches!(
+                period.status,
+                DuesPeriodStatus::Closed | DuesPeriodStatus::Locked
+            ) && period.review_status == PeriodReviewStatus::FindingRaised
+        })
+        .filter_map(|period| {
+            BillingPeriod::parse(&period.period_name)
+                .ok()
+                .map(|month| (month.first_day(), period.period_name.clone()))
+        })
+        .collect();
+    finding_periods.sort();
     let years = inner
         .fiscal_years
         .iter()
@@ -234,12 +255,14 @@ fn site_row(
         days_overdue: deadline.map_or(0, |deadline| (today - deadline).num_days().max(0)),
         waiting_for_auditor: has_auditor(inner, site_id)
             && (closed_awaiting_review || year_awaiting_signature),
+        open_findings: finding_periods.into_iter().map(|(_, name)| name).collect(),
         year_end_due,
         outstanding: Decimal::ZERO,
         units_in_debt: 0,
         month_accrued: None,
         month_collected: None,
         month_outstanding: None,
+        advance_balance: Decimal::ZERO,
         months_awaiting_close: u32::try_from(months_awaiting_close).unwrap_or(u32::MAX),
         close_due_date: deadline,
         close_available: false,

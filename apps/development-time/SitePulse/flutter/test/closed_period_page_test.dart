@@ -47,6 +47,19 @@ class _Repository implements PaymentsPhase3Repository {
         currentOutstanding: Decimal.parse('88'),
         unitsOwing: 1,
         collectedPercent: Decimal.zero,
+        perUnit: [
+          PeriodUnitCollection(
+            unitLabel: 'A-1',
+            accrued: Decimal.parse('125'),
+            collected: Decimal.parse('37'),
+            outstanding: Decimal.parse('88'),
+          ),
+        ],
+        finding: PeriodFinding(
+          comment: 'Missing invoice',
+          authorName: 'Ayşe Yılmaz',
+          recordedAt: DateTime.utc(2026, 3),
+        ),
       );
 
   final List<int?> downloadedVersions = [];
@@ -139,6 +152,30 @@ class _InboxOrderingRepository extends _PeriodRepository {
 }
 
 void main() {
+  // covers: SC-07-25-13
+  testWidgets('auditor reviews from the closed month detail', (tester) async {
+    final periods = _PeriodRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ClosedPeriodPage(
+          period: (await periods.periods(null)).firstWhere(
+            (item) => item.periodStatus == DuesPeriodStatus.closed,
+          ),
+          repository: _Repository(),
+          reviewRepository: periods,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final review = find.byKey(const Key('closed_period_review'));
+    await tester.ensureVisible(review);
+    await tester.tap(review);
+    await tester.pumpAndSettle();
+
+    expect(periods.reviews, isNotEmpty);
+    expect(review, findsNothing);
+  });
+
   // covers: SC-07-25-01
   testWidgets(
     'auditor inbox lists closed months oldest first and excludes open months',
@@ -206,16 +243,46 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // The row shows the status, the month totals and a pack shortcut.
+    expect(find.textContaining('Tahsil:'), findsOneWidget);
+    expect(find.byKey(const Key('auditor_pack_p1')), findsOneWidget);
     await tester.tap(find.byKey(const Key('auditor_finding_p1')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Missing invoice');
     await tester.pump();
     await tester.tap(find.text('Bildir'));
     await tester.pumpAndSettle();
+    // Nothing is written until the confirmation that names the month.
+    expect(periods.reviews, isEmpty);
+    expect(find.textContaining('2026-01 dönemi için'), findsOneWidget);
+    await tester.tap(find.text(AppStrings.auditorFindingConfirmAction));
+    await tester.pumpAndSettle();
     expect(periods.reviews, ['p1:FINDING_RAISED']);
     await tester.tap(find.byKey(const Key('auditor_resolve_p1')));
     await tester.pumpAndSettle();
     expect(periods.reviews, ['p1:FINDING_RAISED', 'p1:FINDING_RESOLVED']);
+  });
+
+  testWidgets('the month page shows the recorded finding', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ClosedPeriodPage(
+          period: DuesPeriodItem(
+            id: 'p1',
+            siteId: 's1',
+            periodName: '2026-01',
+            dueDate: DateTime(2026),
+            status: 'CLOSED',
+            reviewStatus: 'FINDING_RAISED',
+          ),
+          repository: _Repository(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Bulgu: Missing invoice'), findsOneWidget);
+    expect(find.textContaining('A-1 · Tahakkuk:'), findsOneWidget);
+    expect(find.textContaining('Bildiren: Ayşe Yılmaz'), findsOneWidget);
   });
 
   // covers: SC-07-14-14

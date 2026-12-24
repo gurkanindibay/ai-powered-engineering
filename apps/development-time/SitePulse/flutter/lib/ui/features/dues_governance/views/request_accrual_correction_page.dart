@@ -15,9 +15,12 @@ import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/accrual_correction.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
-import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
 
+import 'package:sitepulse/ui/components/year_close/year_close_labels.dart';
+
+import 'correction_impact.dart';
+import 'correction_due_options.dart';
 import '../view_models/accrual_corrections_view_model.dart';
 
 /// Full-screen form for submitting an accrual correction request
@@ -60,20 +63,6 @@ class _ShareDraft {
   void dispose() => amountCtrl.dispose();
 }
 
-class _DueOption {
-  final String unitLabel;
-  final String debtorType;
-  final String debtorName;
-  final StatementOpenItem item;
-
-  const _DueOption({
-    required this.unitLabel,
-    required this.debtorType,
-    required this.debtorName,
-    required this.item,
-  });
-}
-
 class _RequestAccrualCorrectionPageState
     extends State<RequestAccrualCorrectionPage> {
   final _formKey = GlobalKey<FormState>();
@@ -85,10 +74,12 @@ class _RequestAccrualCorrectionPageState
   Decimal? _maxOriginalPrincipal;
   String? _selectedUnitId;
   String? _selectedDueSummary;
+  Decimal? _selectedOutstanding;
   String? _newDebtorType;
   DateTime? _dueDate;
   bool _loadingPicker = false;
   bool _submitting = false;
+  bool _submitAttempted = false;
   final List<_ShareDraft> _shares = [];
 
   @override
@@ -158,47 +149,43 @@ class _RequestAccrualCorrectionPageState
         context: context,
         title: 'Daire Seçin',
         options: units,
-        labelOf: (u) => '${u.block} D:${u.unitNo} · ${u.ownerFullName}',
+        labelOf: (u) => [
+          '${u.block} D:${u.unitNo}',
+          if (u.ownerFullName.trim().isNotEmpty) u.ownerFullName,
+        ].join(' · '),
         idOf: (u) => 'correction_unit_${u.unitId}',
       );
       if (unit == null || !mounted) return;
 
       final statement = await widget.viewModel.loadUnitStatement(unit.unitId);
       if (!mounted) return;
-      final options = <_DueOption>[
-        for (final debtor in statement.debtors)
-          for (final item in debtor.openItems)
-            _DueOption(
-              unitLabel: statement.unitLabel,
-              debtorType: debtor.debtorType,
-              debtorName: debtor.name,
-              item: item,
-            ),
-      ];
+      final options = dueOptionsOf(statement);
       if (options.isEmpty) {
         SpToast.info(
           context,
-          '${statement.unitLabel} için açık borç bulunamadı. Ödenmiş borçlar için borç no alanını kullanabilirsiniz.',
+          '${statement.unitLabel} için borç kaydı bulunamadı.',
         );
         return;
       }
-      final selected = await showSpSelection<_DueOption>(
+      final selected = await showSpSelection<DueOption>(
         context: context,
         title: '${statement.unitLabel} · Borç Seçin',
         options: options,
         labelOf: (o) =>
-            '${o.item.period} · ${o.debtorType == 'TENANT' ? 'Kiracı' : 'Malik'} '
-            '(${o.debtorName}) · ${formatTry(o.item.principalOutstanding)} · #${o.item.dueId}',
-        idOf: (o) => 'correction_due_option_${o.item.dueId}',
+            '${o.period} · ${o.debtorType == 'TENANT' ? 'Kiracı' : 'Malik'} '
+            '(${o.debtorName}) · ${o.outstanding == null ? 'Ödendi' : formatTry(o.outstanding!)} · #${o.dueId}'
+            '${o.periodStatus == null ? '' : ' · ${monthStateLabel(o.periodStatus)}'}',
+        idOf: (o) => 'correction_due_option_${o.dueId}',
       );
       if (selected == null || !mounted) return;
       setState(() {
         _selectedUnitId = unit.unitId;
-        _dueIdCtrl.text = selected.item.dueId;
+        _dueIdCtrl.text = selected.dueId;
         _maxOriginalPrincipal = null;
+        _selectedOutstanding = selected.outstanding;
         _selectedDueSummary =
-            '${selected.unitLabel} · ${selected.item.period} · '
-            'Kalan anapara ${formatTry(selected.item.principalOutstanding)}';
+            '${selected.unitLabel} · ${selected.period} · '
+            '${selected.outstanding == null ? 'Ödendi' : 'Kalan anapara ${formatTry(selected.outstanding!)}'}';
         _clearSharePersonSelections();
       });
     } catch (error) {
@@ -266,6 +253,7 @@ class _RequestAccrualCorrectionPageState
     setState(() {
       _selectedUnitId = null;
       _selectedDueSummary = null;
+      _selectedOutstanding = null;
       _maxOriginalPrincipal = null;
       _clearSharePersonSelections();
     });
@@ -359,6 +347,8 @@ class _RequestAccrualCorrectionPageState
   }
 
   Future<void> _submit() async {
+    // After a first submit, errors follow every later value change.
+    setState(() => _submitAttempted = true);
     if (!_formKey.currentState!.validate()) return;
     if (_kind.usesReplacementShares) {
       final shareError = _validateShares();
@@ -439,6 +429,9 @@ class _RequestAccrualCorrectionPageState
       ),
       child: Form(
         key: _formKey,
+        autovalidateMode: _submitAttempted
+            ? AutovalidateMode.always
+            : AutovalidateMode.disabled,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -473,8 +466,8 @@ class _RequestAccrualCorrectionPageState
                 enabled: !_submitting,
                 onChanged: _onManualDueIdChanged,
                 decoration: const InputDecoration(
-                  labelText: 'Borç No (due_id)',
-                  hintText: 'Örn. due-101 veya listeden seçin',
+                  labelText: 'Borç No',
+                  hintText: 'Örn. 407 veya listeden seçin',
                 ),
                 validator: (v) =>
                     v == null || v.trim().isEmpty ? 'Borç no zorunludur.' : null,
@@ -505,6 +498,7 @@ class _RequestAccrualCorrectionPageState
                   key: const Key('correction_amount_field'),
                   controller: _amountCtrl,
                   enabled: !_submitting,
+                  onAmountChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
                     labelText: _kind == AccrualCorrectionKind.creditNote
                         ? 'Alacak Dekontu Tutarı (₺)'
@@ -635,6 +629,24 @@ class _RequestAccrualCorrectionPageState
                 },
               ),
             ),
+            if (correctionImpactText(
+              kind: _kind,
+              before: _selectedOutstanding,
+              entered: MoneyInput.parse(_amountCtrl.text).amount,
+              sharesTotal: _sharesTotal,
+            )
+                case final impact?) ...[
+              const SizedBox(height: AppSpacing.md),
+              testId(
+                'correction_impact_preview',
+                SpGuidanceCard(
+                  key: const Key('correction_impact_preview'),
+                  icon: Icons.compare_arrows_outlined,
+                  title: 'Etki Önizlemesi',
+                  message: impact,
+                ),
+              ),
+            ],
             const SizedBox(height: AppSpacing.lg),
             const SpGuidanceCard(
               icon: Icons.rule_outlined,

@@ -30,6 +30,7 @@ class AccountantBoardRow {
     this.autoCloseDate,
     this.daysOverdue = 0,
     this.waitingForAuditor = false,
+    this.openFindings = const [],
     this.yearEndDue,
     this.periodId,
     Decimal? outstanding,
@@ -37,10 +38,12 @@ class AccountantBoardRow {
     this.monthAccrued,
     this.monthCollected,
     this.monthOutstanding,
+    Decimal? advanceBalance,
     this.monthsAwaitingClose = 0,
     this.closeDueDate,
     this.closeAvailable = false,
-  }) : outstanding = outstanding ?? Decimal.zero;
+  }) : outstanding = outstanding ?? Decimal.zero,
+       advanceBalance = advanceBalance ?? Decimal.zero;
 
   factory AccountantBoardRow.fromJson(
     Map<String, dynamic> json,
@@ -59,6 +62,10 @@ class AccountantBoardRow {
     autoCloseDate: DateTime.tryParse(json['auto_close_date']?.toString() ?? ''),
     daysOverdue: json['days_overdue'] as int? ?? 0,
     waitingForAuditor: json['waiting_for_auditor'] == true,
+    openFindings: [
+      for (final name in json['open_findings'] as List<dynamic>? ?? [])
+        name.toString(),
+    ],
     yearEndDue: json['year_end_due'] as int?,
     periodId: json['period_id']?.toString(),
     outstanding: readDecimal(json, 'outstanding'),
@@ -66,6 +73,7 @@ class AccountantBoardRow {
     monthAccrued: readDecimalOrNull(json, 'month_accrued'),
     monthCollected: readDecimalOrNull(json, 'month_collected'),
     monthOutstanding: readDecimalOrNull(json, 'month_outstanding'),
+    advanceBalance: readDecimal(json, 'advance_balance'),
     monthsAwaitingClose: json['months_awaiting_close'] as int? ?? 0,
     closeDueDate: DateTime.tryParse(json['close_due_date']?.toString() ?? ''),
     closeAvailable: json['close_available'] == true,
@@ -82,6 +90,9 @@ class AccountantBoardRow {
   final DateTime? autoCloseDate;
   final int daysOverdue;
   final bool waitingForAuditor;
+
+  /// Closed months with a finding the auditor raised and has not resolved.
+  final List<String> openFindings;
   final int? yearEndDue;
   final String? periodId;
 
@@ -93,6 +104,9 @@ class AccountantBoardRow {
   final Decimal? monthAccrued;
   final Decimal? monthCollected;
   final Decimal? monthOutstanding;
+
+  /// Advance money held across the site's units.
+  final Decimal advanceBalance;
   final int monthsAwaitingClose;
   final DateTime? closeDueDate;
   final bool closeAvailable;

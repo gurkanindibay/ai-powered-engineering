@@ -175,30 +175,62 @@ class SpAlertPage extends StatelessWidget {
 }
 
 /// Full-screen single-choice list (replaces `SimpleDialog`).
-class SpSelectionPage extends StatelessWidget {
+class SpSelectionPage extends StatefulWidget {
   final Widget? title;
   final List<Widget> children;
 
-  const SpSelectionPage({super.key, this.title, required this.children});
+  /// One text per child; when given, a search box filters the list by it.
+  final List<String>? searchTexts;
+
+  const SpSelectionPage({super.key, this.title, required this.children, this.searchTexts});
+
+  @override
+  State<SpSelectionPage> createState() => _SpSelectionPageState();
+}
+
+class _SpSelectionPageState extends State<SpSelectionPage> {
+  String _query = '';
 
   @override
   Widget build(BuildContext context) {
+    final texts = widget.searchTexts;
+    final children = [
+      for (var i = 0; i < widget.children.length; i++)
+        if (texts == null || texts[i].toLowerCase().contains(_query)) widget.children[i],
+    ];
+    final list = ListView.separated(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      itemCount: children.length,
+      separatorBuilder: (_, _) => Divider(height: 1, color: AppColors.border(context)),
+      itemBuilder: (_, i) => DefaultTextStyle.merge(
+        style: Theme.of(context).textTheme.bodyLarge!.copyWith(color: AppColors.textPrimary(context)),
+        child: children[i],
+      ),
+    );
     return Scaffold(
       backgroundColor: AppColors.background(context),
-      appBar: _spAppBar(context, title: title),
+      appBar: _spAppBar(context, title: widget.title),
       body: SafeArea(
         child: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560),
-            child: ListView.separated(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              itemCount: children.length,
-              separatorBuilder: (_, _) => Divider(height: 1, color: AppColors.border(context)),
-              itemBuilder: (_, i) => DefaultTextStyle.merge(
-                style: Theme.of(context).textTheme.bodyLarge!.copyWith(color: AppColors.textPrimary(context)),
-                child: children[i],
-              ),
+            child: Column(
+              children: [
+                if (texts != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                    child: testId(
+                      'field_sp_selection_search',
+                      TextField(
+                        key: const Key('field_sp_selection_search'),
+                        decoration: const InputDecoration(labelText: 'Ara', prefixIcon: Icon(Icons.search)),
+                        onChanged: (value) => setState(() => _query = value.trim().toLowerCase()),
+                      ),
+                    ),
+                  ),
+                Expanded(child: list),
+              ],
             ),
           ),
         ),
@@ -220,11 +252,16 @@ Future<T?> showSpSelection<T>({
   required String Function(T option) labelOf,
   T? selected,
   String Function(T option)? idOf,
+  String Function(T option)? subtitleOf,
+  bool searchable = false,
 }) {
   return showSpPage<T>(
     context: context,
     builder: (ctx) => SpSelectionPage(
       title: Text(title),
+      searchTexts: searchable
+          ? [for (final o in options) '${labelOf(o)} ${subtitleOf?.call(o) ?? ''}']
+          : null,
       children: options.map((option) {
         final isSelected = option == selected;
         final id = idOf?.call(option);
@@ -234,6 +271,7 @@ Future<T?> showSpSelection<T>({
           child: ListTile(
             key: id == null ? null : Key(id),
             title: Text(labelOf(option)),
+            subtitle: subtitleOf == null ? null : Text(subtitleOf(option)),
             trailing: isSelected ? Icon(Icons.check_rounded, color: AppColors.primaryText(ctx)) : null,
             onTap: () => Navigator.pop(ctx, option),
           ),

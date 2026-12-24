@@ -10379,6 +10379,83 @@
         ]
       }
     },
+    "/api/v1/finance/receipts/{id}": {
+      "get": {
+        "description": "GET finance receipts {id}\n\n**Authorization Policy**: Requires explicit permission `FinanceRead`.",
+        "parameters": [
+          {
+            "description": "Identifier parameter `id`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentReceipt"
+                }
+              }
+            },
+            "description": "Successful request."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid input, syntax, or validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required or JWT expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server or database error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "GET finance receipts {id}",
+        "tags": [
+          "System & Diagnostics"
+        ]
+      }
+    },
     "/api/v1/fiscal-year-settings": {
       "get": {
         "description": "GET fiscal-year-settings\n\n**Authorization Policy**: Requires explicit permission `FinanceRead`.",
@@ -14683,6 +14760,83 @@
         ]
       }
     },
+    "/api/v1/operating-budgets/preview": {
+      "post": {
+        "description": "POST operating-budgets preview\n\n**Authorization Policy**: Requires explicit permission `SiteManage`.",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOperatingBudgetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Resource created or action processed successfully."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid input, syntax, or validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required or JWT expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server or database error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST operating-budgets preview",
+        "tags": [
+          "Operating Budgets"
+        ]
+      }
+    },
     "/api/v1/operating-budgets/transition": {
       "put": {
         "description": "PUT operating-budgets transition\n\n**Authorization Policy**: Requires explicit permission `SiteManage`.",
@@ -17227,7 +17381,7 @@
     },
     "/api/v1/payments/stream": {
       "get": {
-        "description": "GET payments stream\n\n**Authorization Policy**: Requires explicit permission `LedgerManageAll`.",
+        "description": "GET payments stream\n\n**Authorization Policy**: Requires any of the permissions: `LedgerManageAll, FinanceRead`.",
         "parameters": [],
         "responses": {
           "200": {
@@ -20364,6 +20518,168 @@
         ]
       }
     },
+    "/api/v1/saas/companies/{id}": {
+      "delete": {
+        "description": "DELETE saas companies {id}\n\n**Authorization Policy**: Requires explicit permission `TenantManage`.",
+        "parameters": [
+          {
+            "description": "Identifier parameter `id`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Resource deleted or removed successfully."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid input, syntax, or validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required or JWT expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server or database error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "DELETE saas companies {id}",
+        "tags": [
+          "SaaS Administration"
+        ]
+      },
+      "put": {
+        "description": "PUT saas companies {id}\n\n**Authorization Policy**: Requires explicit permission `TenantManage`.",
+        "parameters": [
+          {
+            "description": "Identifier parameter `id`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful request."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid input, syntax, or validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required or JWT expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server or database error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "PUT saas companies {id}",
+        "tags": [
+          "SaaS Administration"
+        ]
+      }
+    },
     "/api/v1/saas/companies/{id}/fee-invoices": {
       "get": {
         "description": "GET saas companies {id} fee-invoices\n\n**Authorization Policy**: Requires explicit permission `TenantManage`.",
@@ -20700,6 +21016,186 @@
         ]
       }
     },
+    "/api/v1/saas/companies/{id}/sites/{site_id}": {
+      "delete": {
+        "description": "DELETE saas companies {id} sites {site_id}\n\n**Authorization Policy**: Requires explicit permission `TenantManage`.",
+        "parameters": [
+          {
+            "description": "Identifier parameter `id`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Identifier parameter `site_id`",
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Resource deleted or removed successfully."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid input, syntax, or validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required or JWT expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server or database error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "DELETE saas companies {id} sites {site_id}",
+        "tags": [
+          "SaaS Administration"
+        ]
+      },
+      "put": {
+        "description": "PUT saas companies {id} sites {site_id}\n\n**Authorization Policy**: Requires explicit permission `TenantManage`.",
+        "parameters": [
+          {
+            "description": "Identifier parameter `id`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Identifier parameter `site_id`",
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful request."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid input, syntax, or validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required or JWT expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server or database error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "PUT saas companies {id} sites {site_id}",
+        "tags": [
+          "SaaS Administration"
+        ]
+      }
+    },
     "/api/v1/saas/companies/{id}/summary": {
       "get": {
         "description": "GET saas companies {id} summary\n\n**Authorization Policy**: Requires explicit permission `TenantManage`.",
@@ -20772,6 +21268,73 @@
           }
         ],
         "summary": "GET saas companies {id} summary",
+        "tags": [
+          "SaaS Administration"
+        ]
+      }
+    },
+    "/api/v1/saas/company-options": {
+      "get": {
+        "description": "GET saas company-options\n\n**Authorization Policy**: Requires explicit permission `TenantManage`.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful request."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid input, syntax, or validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required or JWT expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server or database error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "GET saas company-options",
         "tags": [
           "SaaS Administration"
         ]

@@ -148,6 +148,8 @@ pub struct AppState {
 
 #[derive(Clone)]
 pub struct AppStateInner {
+    /// Temporary-password expiry by user id, for the in-memory store (#1590).
+    pub temporary_password_expiry: HashMap<String, chrono::DateTime<Utc>>,
     pub sites: Vec<Site>,
     pub users: Vec<User>,
     pub units: Vec<IndependentUnit>,
@@ -258,6 +260,7 @@ impl AppStateInner {
     /// An empty state with no seeded lookups (no password hashing, no fixtures).
     pub fn blank() -> Self {
         AppStateInner {
+            temporary_password_expiry: HashMap::new(),
             sites: Vec::new(),
             users: Vec::new(),
             units: Vec::new(),

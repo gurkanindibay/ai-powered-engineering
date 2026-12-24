@@ -40,6 +40,8 @@ typedef FinanceJournalEntry = ({
   String reference,
   String source,
   String description,
+  String? unitId,
+  String? unitLabel,
   List<FinanceJournalLine> lines,
 });
 typedef FinanceBudgetRow = ({

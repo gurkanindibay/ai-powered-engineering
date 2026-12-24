@@ -78,7 +78,13 @@ extension _DashboardTabs on _DashboardScreenState {
       } else if (selectedTabIndex == 2) {
         return _buildSecondaryTabContent(isHomeRole);
       } else if (selectedTabIndex == 3) {
-        return const FinanceHubView();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            FiscalYearPage.entryButton(context),
+            const FinanceHubView(),
+          ],
+        );
       }
     } else {
       if (selectedTabIndex == 1) {
@@ -139,13 +145,23 @@ extension _DashboardTabs on _DashboardScreenState {
           children: [
             SpPageHeader(
               title: 'Finans Masası',
+              subtitle: widget.controller.userSession.siteName.isEmpty
+                  ? null
+                  : widget.controller.userSession.siteName,
               icon: Icons.account_balance_outlined,
-              actions: [
+            ),
+            const SizedBox(height: AppSpacing.md),
+            // One navigation row on the same gutter as the sections below.
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
                 FiscalYearPage.entryButton(context, role: UserRole.auditor),
+                const ManagementTermsCard(),
               ],
             ),
             const SizedBox(height: AppSpacing.lg),
-            const ManagementTermsCard(),
             const AuditorClosedPeriods(),
             const SizedBox(height: AppSpacing.lg),
             const FinanceHubView(readOnly: true),
@@ -228,6 +244,7 @@ extension _DashboardTabs on _DashboardScreenState {
     } else {
       return SaasAdminView(
         controller: widget.controller,
+        directoryOnly: true,
         onAddSiteTap: () => showAddSiteDialog(context, widget.controller),
         onEditSiteTap: (site) =>
             showEditSiteDialog(context, widget.controller, site),

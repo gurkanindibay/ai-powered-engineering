@@ -1,6 +1,7 @@
 @Tags(['ui'])
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:decimal/decimal.dart';
@@ -264,6 +265,31 @@ void main() {
     });
   });
 
+  test('collection reads of one period share the running request', () async {
+    var requests = 0;
+    final release = Completer<void>();
+    ApiClient.transport = MockClient((request) async {
+      requests++;
+      await release.future;
+      return http.Response('{}', 500);
+    });
+
+    final first = PaymentsPhase3Api.billingPeriodCollectionOrNull('p1');
+    final second = PaymentsPhase3Api.billingPeriodCollectionOrNull('p1');
+    expect(identical(first, second), isTrue);
+
+    PaymentsPhase3Api.forgetCollectionRequests();
+    final afterChange = PaymentsPhase3Api.billingPeriodCollectionOrNull('p1');
+    expect(identical(first, afterChange), isFalse);
+
+    release.complete();
+    await Future.wait([first, second, afterChange]);
+    expect(requests, 2);
+
+    await PaymentsPhase3Api.billingPeriodCollectionOrNull('p1');
+    expect(requests, 3);
+  });
+
   test('advance exit settlement request sends the named beneficiary and debtor disposition', () async {
     Map<String, dynamic>? sent;
     String? path;
@@ -349,7 +375,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Temiz A.Ş. · F-1'), findsOneWidget);
     expect(find.byKey(const Key('expense_pay_1')), findsNothing);
-    expect(find.byKey(const Key('finance_tab_requests')), findsNothing);
+    expect(find.byKey(const Key('finance_tab_requests')), findsOneWidget);
     expect(find.byKey(const Key('finance_tab_operations')), findsNothing);
   });
 
@@ -772,6 +798,46 @@ void main() {
     expect(tester.widget<OutlinedButton>(find.byKey(const Key('btn_collections_legal_21_tenant'))).onPressed, isNull);
     expect(find.text('İcra sürecini yönet'), findsOneWidget);
     expect(tester.widget<OutlinedButton>(find.byKey(const Key('btn_collections_legal_22_tenant'))).onPressed, isNotNull);
+  });
+
+  testWidgets('staff statement offers no resident self-service actions', (
+    tester,
+  ) async {
+    ApiClient.transport = MockClient(
+      (request) async => _json({
+        'unit_id': '14',
+        'unit_label': 'A Blok D:14',
+        'as_of': '2026-11-19',
+        'debtors': [
+          {
+            'debtor_type': 'OWNER',
+            'name': 'Kat Maliki',
+            'timeline': [
+              {
+                'due_id': '7',
+                'period': 'Eylül 2026',
+                'principal_charged': '1500.00',
+                'paid': '1500.00',
+              },
+            ],
+          },
+        ],
+        'receipts': <dynamic>[],
+      }),
+    );
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: ResidentStatementPage(
+          unitId: '14',
+          subtitle: 'A Blok D:14',
+          staffView: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Yönetim görünümü'), findsOneWidget);
+    expect(find.text('Eylül 2026'), findsOneWidget);
+    expect(find.text('Ödeme ve talepler'), findsNothing);
   });
 
   testWidgets('selecting open items enables a designated card payment', (tester) async {

@@ -1,6 +1,8 @@
+import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse/platform_env.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
+import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_domain/domain/repositories/finance_operations_repository.dart';
 
 import 'finance_workflow.dart';
@@ -143,6 +145,26 @@ Future<void> showLeases(
   },
 );
 
+/// How the typed total splits into the consumption and fixed parts.
+String? heatSplitPreview(Map<String, String> texts) {
+  final total = MoneyFormatter.tryParse(texts['total_cost'] ?? '');
+  final typed = (texts['consumption_share_percent'] ?? '').replaceAll(',', '.');
+  final percent = typed.isEmpty
+      ? Decimal.fromInt(70)
+      : RegExp(r'^\d+(?:\.\d+)?$').hasMatch(typed)
+      ? Decimal.parse(typed)
+      : null;
+  if (total == null ||
+      total <= Decimal.zero ||
+      percent == null ||
+      percent > Decimal.fromInt(100)) {
+    return null;
+  }
+  final consumption = (total * percent * Decimal.parse('0.01')).round(scale: 2);
+  return 'Toplam ${formatTry(total)} = Tüketim ${formatTry(consumption)} + '
+      'Sabit ${formatTry(total - consumption)}';
+}
+
 Future<void> showHeatPeriods(
   BuildContext context,
   FinanceOperationsRepository repo,
@@ -165,12 +187,12 @@ Future<void> showHeatPeriods(
               FinanceField('label', 'Dönem adı'),
               FinanceField(
                 'period_start',
-                'Başlangıç (YYYY-AA-GG)',
+                'Başlangıç',
                 kind: FinanceFieldKind.date,
               ),
               FinanceField(
                 'period_end',
-                'Bitiş (YYYY-AA-GG)',
+                'Bitiş',
                 kind: FinanceFieldKind.date,
               ),
               FinanceField(
@@ -181,15 +203,19 @@ Future<void> showHeatPeriods(
               FinanceField(
                 'consumption_share_percent',
                 'Tüketim payı (%)',
-                kind: FinanceFieldKind.decimal,
+                kind: FinanceFieldKind.percent,
                 optional: true,
+                helper:
+                    'Boş bırakılırsa %70 uygulanır. Tüketim payı sayaç '
+                    'okumalarına, kalanı arsa payı ağırlığına göre dağıtılır.',
               ),
               FinanceField(
                 'due_date',
-                'Son ödeme günü (YYYY-AA-GG)',
+                'Son ödeme günü',
                 kind: FinanceFieldKind.date,
               ),
             ],
+            preview: heatSplitPreview,
             save: repo.createHeatPeriod,
           ),
         ),

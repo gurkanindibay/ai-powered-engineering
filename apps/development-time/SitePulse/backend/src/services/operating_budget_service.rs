@@ -289,8 +289,9 @@ impl OperatingBudgetService {
         find(&inner, site_id, budget_id).cloned()
     }
 
-    /// A DRAFT budget with its lines and the unit shares they produce.
-    pub async fn create_draft(
+    /// The draft `create_draft` would save, with its unit shares. Validates and
+    /// splits like the real save but stores nothing, so it has no ids.
+    pub async fn preview_draft(
         &self,
         site_id: &str,
         req: CreateOperatingBudgetRequest,
@@ -337,7 +338,7 @@ impl OperatingBudgetService {
                 .await
                 .map_err(storage)?;
 
-        let mut budget = {
+        let budget = {
             let inner = self.state.inner.read().await;
             if !inner
                 .sites
@@ -436,6 +437,17 @@ impl OperatingBudgetService {
                 objections: Vec::new(),
             }
         };
+        Ok(budget)
+    }
+
+    /// A DRAFT budget with its lines and the unit shares they produce.
+    pub async fn create_draft(
+        &self,
+        site_id: &str,
+        req: CreateOperatingBudgetRequest,
+        actor: &str,
+    ) -> BudgetResult<OperatingBudget> {
+        let mut budget = self.preview_draft(site_id, req, actor).await?;
 
         if let Some(ref pool) = self.state.pool {
             budget.id = crate::db::insert_operating_budget(pool, &mut budget)
@@ -929,27 +941,27 @@ impl OperatingBudgetService {
         let mut warnings = Vec::new();
         match in_force {
             None => warnings.push(format!(
-                "No işletme projesi is in force on {}. KMK 37 (Law 7579): dues need an assembly-approved budget or the manager's interim budget",
+                "{} tarihinde yürürlükte işletme projesi yok. KMK 37 (7579 sayılı Kanun): aidat için genel kurulca onaylanmış bütçe veya yöneticinin geçici bütçesi gerekir",
                 today
             )),
             Some(ref b) => {
                 if b.status == BUDGET_INTERIM {
                     if let Some(deadline) = b.interim_deadline {
                         if today > deadline {
-                            warnings.push(format!("The interim budget's 3-month deadline to reach the assembly passed on {}", deadline));
+                            warnings.push(format!("Geçici bütçenin genel kurula sunulması için tanınan 3 aylık süre {} tarihinde doldu", deadline));
                         } else {
-                            warnings.push(format!("Interim budget: put it to the assembly by {}", deadline));
+                            warnings.push(format!("Geçici bütçe: en geç {} tarihinde genel kurula sunun", deadline));
                         }
                     }
                 }
                 if b.status == BUDGET_APPROVED {
                     let open = b.objections.iter().filter(|o| o.status == "OPEN").count();
                     if open > 0 {
-                        warnings.push(format!("{} objection(s) to the approved budget are open", open));
+                        warnings.push(format!("Onaylanan bütçeye {} açık itiraz var", open));
                     }
                     let unserved = b.unit_shares.len().saturating_sub(b.service_records.len());
                     if unserved > 0 {
-                        warnings.push(format!("{} owner(s) have not been served the approved budget", unserved));
+                        warnings.push(format!("{} kat malikine onaylanan bütçe henüz tebliğ edilmedi", unserved));
                     }
                 }
             }

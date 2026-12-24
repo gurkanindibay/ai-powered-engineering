@@ -5,12 +5,16 @@ import 'package:sitepulse_domain/domain/models/accountant_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/accountant_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 
+import '../../../l10n/app_strings.dart';
 import '../../../repository_registry.dart';
 import '../../../testing/test_id.dart';
 import '../../design_system/sp_filter_chip.dart';
+import '../../navigation/sub_view.dart';
 import '../../payments/finance_hub_page.dart';
 import '../app_fullscreen_page.dart';
+import 'accountant_contacts_page.dart';
 import '../dues/billing_period_close_controller.dart';
 import '../dues/close_month_card.dart';
 import '../dues/closed_period_page.dart';
@@ -27,11 +31,13 @@ class AccountantSitePage extends StatefulWidget {
     required this.site,
     required this.repository,
     this.periodRepository,
+    this.residentsRepository,
   });
 
   final AccountantBoardRow site;
   final AccountantRepository repository;
   final PaymentsPhase3Repository? periodRepository;
+  final ResidentsRepository? residentsRepository;
 
   @override
   State<AccountantSitePage> createState() => _AccountantSitePageState();
@@ -90,30 +96,77 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
     subtitle: 'Ay ve yıl kapanışı',
     maxWidth: 960,
     actions: [
-      FiscalYearPage.entryButton(
-        context,
-        role: UserRole.accountant,
-        canRecordAssemblyDecision: false,
+      SubViewPage(
+        path: 'sites/${widget.site.siteId}/year',
+        fallback: 'sites/${widget.site.siteId}',
+        open: () => AppFullscreenPage.push<void>(
+          context: context,
+          builder: (_) => const FiscalYearPage(
+            role: UserRole.accountant,
+            canRecordAssemblyDecision: false,
+          ),
+        ),
+        builder: (context, open) => testId(
+          'fiscal_year_open',
+          TextButton(
+            key: const Key('fiscal_year_open'),
+            onPressed: open,
+            child: const Text('Mali yıl'),
+          ),
+        ),
       ),
-      testId(
-        'accountant_finance_hub',
-        IconButton(
-          key: const Key('accountant_finance_hub'),
-          tooltip: 'Finans Masası',
-          icon: const Icon(Icons.account_balance_outlined),
-          onPressed: () => AppFullscreenPage.push<void>(
-            context: context,
-            builder: (_) => FinanceHubPage(
-              siteName: widget.site.siteName,
-              repository: widget.periodRepository,
-              initialSection: FinanceSection.collections,
-              accountant: true,
-            ),
+      SubViewPage(
+        path: 'sites/${widget.site.siteId}/finance',
+        fallback: 'sites/${widget.site.siteId}',
+        open: () => AppFullscreenPage.push<void>(
+          context: context,
+          builder: (_) => FinanceHubPage(
+            siteName: widget.site.siteName,
+            repository: widget.periodRepository,
+            initialSection: FinanceSection.collections,
+            accountant: true,
+          ),
+        ),
+        builder: (context, open) => testId(
+          'accountant_finance_hub',
+          TextButton.icon(
+            key: const Key('accountant_finance_hub'),
+            icon: const Icon(Icons.account_balance_outlined),
+            label: const Text('Finans Masası'),
+            onPressed: open,
           ),
         ),
       ),
     ],
-    child: _body(),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SubViewPage(
+          path: 'sites/${widget.site.siteId}/contacts',
+          fallback: 'sites/${widget.site.siteId}',
+          open: () => AppFullscreenPage.push<void>(
+            context: context,
+            builder: (_) => AccountantContactsPage(
+              siteId: widget.site.siteId,
+              siteName: widget.site.siteName,
+              repository:
+                  widget.residentsRepository ??
+                  RepositoryRegistry.residents(),
+            ),
+          ),
+          builder: (context, open) => testId(
+            'accountant_contacts',
+            TextButton.icon(
+              key: const Key('accountant_contacts'),
+              icon: const Icon(Icons.group_outlined),
+              label: const Text('Malikler ve sakinler'),
+              onPressed: open,
+            ),
+          ),
+        ),
+        _body(),
+      ],
+    ),
   );
 
   Widget _body() {
@@ -122,7 +175,10 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
       return Column(
         children: [
           const Text('Dönemler yüklenemedi.'),
-          TextButton(onPressed: _load, child: const Text('Tekrar dene')),
+          TextButton(
+            onPressed: _load,
+            child: const Text(AppStrings.retryAction),
+          ),
         ],
       );
     }
@@ -189,12 +245,12 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
         if (evaluation == null) {
           return Column(
             children: [
-              const Text('Kontroller yüklenemedi.'),
+              const Text(AppStrings.checksLoadFailed),
               TextButton(
                 onPressed: () => setState(() {
                   _checks.remove(period.id);
                 }),
-                child: const Text('Tekrar dene'),
+                child: const Text(AppStrings.retryAction),
               ),
             ],
           );
@@ -203,7 +259,7 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Kapanış kontrolleri',
+              AppStrings.closingChecks,
               style: Theme.of(context).textTheme.titleLarge,
             ),
             for (final check in evaluation.checks)

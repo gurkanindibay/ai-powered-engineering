@@ -85,7 +85,7 @@ void main() {
     expect(find.byKey(const Key('sale_clearance_advance')), findsOneWidget);
     expect(find.textContaining('Cephe 2/3'), findsOneWidget);
     expect(find.textContaining('Cephe 3/3'), findsOneWidget);
-    expect(find.text('PENDING'), findsOneWidget);
+    expect(find.text('Onay bekliyor'), findsOneWidget);
   });
 
   testWidgets('the download button asks the downloader for this unit', (tester) async {

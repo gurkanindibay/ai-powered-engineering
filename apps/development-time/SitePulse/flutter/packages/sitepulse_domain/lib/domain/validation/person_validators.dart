@@ -90,3 +90,29 @@ String? validateTckn(String? value) {
       ? null
       : 'Kimlik numarası geçerli değil.';
 }
+
+/// VKN (10 digits) or TCKN (11 digits) with check digits, mirroring the
+/// server's `TaxId::parse`.
+String? validateTaxId(String? value) {
+  final v = (value ?? '').replaceAll(RegExp(r'\s'), '');
+  if (v.isEmpty) return 'Vergi numarası gerekli.';
+  if (!RegExp(r'^\d+$').hasMatch(v)) {
+    return 'Vergi numarası yalnızca rakam içermelidir.';
+  }
+  if (v.length == 11) {
+    return validateTckn(v) == null ? null : 'Vergi numarası geçerli değil.';
+  }
+  if (v.length != 10) {
+    return 'Vergi numarası 10 (VKN) veya 11 (TCKN) haneli olmalıdır.';
+  }
+  final d = v.split('').map(int.parse).toList();
+  var sum = 0;
+  for (var i = 0; i < 9; i++) {
+    final position = 9 - i;
+    final tmp = (d[i] + position) % 10;
+    if (tmp == 0) continue;
+    final rest = (tmp * (1 << position)) % 9;
+    sum += rest == 0 ? 9 : rest;
+  }
+  return d[9] == (10 - sum % 10) % 10 ? null : 'Vergi numarası geçerli değil.';
+}

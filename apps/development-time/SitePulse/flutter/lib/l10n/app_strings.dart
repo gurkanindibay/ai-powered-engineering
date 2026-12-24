@@ -10,6 +10,15 @@ import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 class AppStrings {
   const AppStrings._();
 
+  static const closingChecks = 'Kapanış kontrolleri';
+  static const checksLoadFailed = 'Kontroller yüklenemedi.';
+  static const retryAction = 'Tekrar dene';
+  static const managePeriods = 'Dönemleri yönet';
+  static const unassigned = 'Atanmamış';
+  static const managerNameHint = 'Yönetici adı soyadı girin';
+  static const emailHint = 'ornek@alanadi.com';
+  static const phoneHint = '05XX XXX XX XX';
+
   // Two collection rates can show for one month, so each label names its basis.
   static String principalCollectedRate(int percent) =>
       '%$percent Anapara Tahsil Edildi';
@@ -65,7 +74,6 @@ class AppStrings {
   static const platformAdmin = 'Platform Yöneticisi';
   static const platformAdministration = 'Platform Yönetimi';
   static const enterPlatformPanel = 'Platform Paneline Gir';
-  static const signInOptions = 'Çoklu Giriş Seçenekleri';
   static const cancel = 'Vazgeç';
   static const close = 'Kapat';
   static const receiptDownloadPdf = 'PDF İndir';
@@ -182,8 +190,14 @@ class AppStrings {
   static const auditorReviewMarkReviewed = 'İncelendi olarak işaretle';
   static String auditorReviewMarked(String periodName) =>
       '$periodName incelendi olarak işaretlendi.';
+  static const auditorRestrictedPage =
+      'Bu sayfa yalnızca yöneticilere açıktır. Salt okunur denetçi görünümüne döndünüz.';
   static const auditorReviewRaiseFinding = 'Bulgu bildir';
-  static const auditorReviewResolveFinding = 'Bulgu çözüldü';
+  static const auditorReviewResolveFinding = 'Bulguyu çözüldü işaretle';
+  static const auditorFindingConfirmTitle = 'Bulguyu onayla';
+  static const auditorFindingConfirmAction = 'Denetim kaydına yaz';
+  static String auditorFindingConfirmMessage(String period, String comment) =>
+      '$period dönemi için şu bulgu denetim kaydına yazılacak ve geri alınamaz: “$comment”';
   static const auditorReviewSubmitFinding = 'Bildir';
   static const auditorReviewFindingCommentLabel = 'Bulgu açıklaması';
   static const auditorReviewSaveFailed =
@@ -221,11 +235,10 @@ class AppStrings {
     }
     if (usableFallback != null) {
       final localized = localizeBackendMessage(usableFallback);
-      if (localized != usableFallback) return localized;
-      return usableFallback;
+      if (localized != unknownErrorMessage) return localized;
     }
     if (code == null || code.isEmpty) {
-      return usableFallback ?? 'Bir hata oluştu.';
+      return usableFallback == null ? 'Bir hata oluştu.' : unknownErrorMessage;
     }
     return switch (code) {
       'HTTP_400' ||
@@ -256,7 +269,7 @@ class AppStrings {
       'NETWORK_ERROR' =>
         'İnternet bağlantısı kurulamadı. Lütfen bağlantınızı kontrol edin.',
       'TIMEOUT' => 'İşlem zaman aşımına uğradı. Lütfen tekrar deneyin.',
-      _ => usableFallback ?? 'İşlem gerçekleştirilemedi ($code).',
+      _ => unknownErrorMessage,
     };
   }
 
@@ -328,12 +341,36 @@ class AppStrings {
     return 'Başvuru onaylanamadı. Lütfen tekrar deneyin.';
   }
 
-  /// Localizes known English database and service messages before they reach the UI.
+  /// Shown for a server or runtime message with no Turkish wording.
+  static const unknownErrorMessage =
+      'İşlem gerçekleştirilemedi. Bilgileri kontrol edip tekrar deneyin.';
+
+  static final _turkishLetters = RegExp('[çğışöüÇĞİŞÖÜ]');
+  static final _englishSentence = RegExp(
+    r'\b(the|is|are|not|must|cannot|be|been|already|invalid|failed)\b',
+    caseSensitive: false,
+  );
+  // Words that are not also Turkish: Turkish text must never match.
+  static final _englishWords = RegExp(
+    r'\b(of|to|for|no|only|can|and|with|found|missing|required|unknown|exists|'
+    r'does|may|has|have|denied|unavailable|offline|timeout|forbidden|'
+    r'unauthorized|conflict|violates|refused|unable|error|request)\b|'
+    r'Exception\b|Error\b',
+    caseSensitive: false,
+  );
+
+  static bool _readsAsEnglish(String message) =>
+      _englishSentence.hasMatch(message) ||
+      (!_turkishLetters.hasMatch(message) && _englishWords.hasMatch(message));
+
+  /// The Turkish wording of a server message. Text that is not English passes
+  /// through and unknown English becomes [unknownErrorMessage].
   static String localizeBackendMessage(String message) {
+    final text = message.replaceFirst(RegExp(r'^Exception:\s*'), '');
     // Period refusals (RC-1..RC-10) always resolve through the catalogue (FB-3).
-    final refusal = PeriodRefusalCatalogue.resolve(message);
+    final refusal = PeriodRefusalCatalogue.resolve(text);
     if (refusal != null) return refusal.messageTr;
-    final normalized = message.toLowerCase();
+    final normalized = text.toLowerCase();
     final fixedSecurityMessage = switch (normalized) {
       'security context missing' =>
         'Güvenlik yapılandırması eksik. Sistem yöneticisine bildirildi.',
@@ -341,6 +378,12 @@ class AppStrings {
         'Oturum açmanız gerekiyor. Lütfen tekrar giriş yapın.',
       'permission denied' => 'Bu işlem için yetkiniz bulunmuyor.',
       'resource not found' => 'İstenen kayıt veya kaynak bulunamadı.',
+      'a tax id contains digits only' =>
+        'Vergi numarası yalnızca rakam içermelidir.',
+      'a tax id has 10 (vkn) or 11 (tckn) digits' =>
+        'Vergi numarası 10 (VKN) veya 11 (TCKN) haneli olmalıdır.',
+      'the check digits of the tax id do not match' =>
+        'Vergi numarasının kontrol hanesi hatalı.',
       'invalid identifier or request' => 'İstek veya kimlik bilgisi geçersiz.',
       'password change required' =>
         'Devam etmek için şifrenizi değiştirmeniz gerekiyor.',
@@ -396,14 +439,14 @@ class AppStrings {
     if (normalized.contains('server rejected login input')) {
       return 'Girilen bilgiler geçersiz veya eksik.';
     }
-    final ownAdvance = _ownAdvanceMessagePattern.firstMatch(message);
+    final ownAdvance = _ownAdvanceMessagePattern.firstMatch(text);
     if (ownAdvance != null) {
       return 'Yalnızca size ait avans kaydını (${ownAdvance.group(1)}) taşıyabilirsiniz.';
     }
     final existingUnits = RegExp(
       r'^Units already exist in block (.+?) Blok: (.+)$',
       caseSensitive: false,
-    ).firstMatch(message);
+    ).firstMatch(text);
     if (existingUnits != null) {
       return 'Blok ${existingUnits.group(1)} içinde şu daireler zaten mevcut: ${existingUnits.group(2)}';
     }
@@ -634,6 +677,6 @@ class AppStrings {
     )) {
       return 'Yönetim dönemi başlangıç tarihinde veya öncesinde sonlandırılamaz.';
     }
-    return message;
+    return _readsAsEnglish(text) ? unknownErrorMessage : text;
   }
 }

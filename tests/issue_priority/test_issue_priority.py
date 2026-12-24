@@ -201,18 +201,34 @@ class IssuePriorityTests(unittest.TestCase):
         items = [issue(1, "priority:P1", "2026-01-01T00:00:00Z", 80), issue(2, None, "2026-01-01T00:00:00Z")]
         output = StringIO()
         with patch.object(issue_select, "resolve_repo", return_value="acme/project"), \
-             patch.object(issue_select, "gh_json", return_value=items), redirect_stdout(output):
+             patch.object(issue_select, "list_open_issues", return_value=items), redirect_stdout(output):
             exit_code = issue_select.main(["--only-graded", "--json"])
         payload = json.loads(output.getvalue())
         self.assertEqual(exit_code, 0)
         self.assertEqual([row["number"] for row in payload["candidates"]], [1])
         self.assertEqual(payload["counts"]["ungraded"], 1)
 
+    def test_open_issues_are_paged_over_rest_without_pull_requests(self) -> None:
+        item = {"title": "t", "body": "", "labels": [], "html_url": "u", "created_at": "2026-01-01"}
+        pages = [[{**item, "number": n} for n in range(99)] + [{**item, "number": 99, "pull_request": {}}],
+                 [{**item, "number": 100}]]
+        calls = []
+
+        def run(args, **kwargs):
+            calls.append(args)
+            return subprocess.CompletedProcess(args, 0, json.dumps(pages[len(calls) - 1]), "")
+
+        issues = priority.list_open_issues("o/r", run=run)
+        self.assertEqual(len(issues), 100)
+        self.assertEqual(issues[-1], {"number": 100, "title": "t", "body": "", "labels": [], "url": "u",
+                                      "createdAt": "2026-01-01"})
+        self.assertEqual(calls[1], ["gh", "api", "repos/o/r/issues?state=open&per_page=100&page=2"])
+
     def test_selector_reports_1000_issue_truncation(self) -> None:
         items = [issue(number, None, "2026-01-01T00:00:00Z") for number in range(1, 1001)]
         output = StringIO()
         with patch.object(issue_select, "resolve_repo", return_value="acme/project"), \
-             patch.object(issue_select, "gh_json", return_value=items), redirect_stdout(output):
+             patch.object(issue_select, "list_open_issues", return_value=items), redirect_stdout(output):
             exit_code = issue_select.main(["--repo", "acme/project", "--json"])
         self.assertEqual(exit_code, 0)
         self.assertTrue(json.loads(output.getvalue())["counts"]["truncated"])

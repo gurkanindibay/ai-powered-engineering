@@ -238,6 +238,29 @@ async fn snapshot_history_is_ordered_immutable_and_scoped_to_the_site() {
         (history[1].snapshot_version, history[1].accrued),
         (2, d("125.00"))
     );
+    // The stored actor string is shown as the person's name.
+    state
+        .inner
+        .write()
+        .await
+        .users
+        .push(sitepulse_backend::models::User {
+            id: "closer".to_string(),
+            site_id: SITE.to_string(),
+            full_name: "Ayşe Yılmaz".to_string(),
+            email: "closer@site.test".to_string(),
+            phone: String::new(),
+            password_hash: None,
+            role: sitepulse_backend::models::Role::SiteManager,
+            must_change_password: false,
+            auth_provider: Default::default(),
+            google_sub: None,
+            avatar_url: None,
+            created_at: chrono::DateTime::UNIX_EPOCH,
+            person_id: None,
+        });
+    let named = service.snapshots(SITE, PERIOD_ID).await.unwrap();
+    assert_eq!(named[0].closed_by, "Ayşe Yılmaz");
     assert!(matches!(
         service.snapshots("other-site", PERIOD_ID).await,
         Err(FinanceError::NotFound(_))
@@ -994,6 +1017,14 @@ async fn resolving_a_finding_sets_finding_resolved_and_keeps_month_closed() {
     .unwrap();
     assert_eq!(resolved.status, DuesPeriodStatus::Closed);
     assert_eq!(resolved.review_status, PeriodReviewStatus::FindingResolved);
+    // The finding text stays readable on the period after it is resolved.
+    let finding = BillingPeriodService::new(&state)
+        .collection(SITE, PERIOD_ID)
+        .await
+        .unwrap()
+        .finding
+        .unwrap();
+    assert_eq!(finding.comment, "Missing invoice");
 }
 
 // covers: SC-07-25-05
@@ -1466,6 +1497,19 @@ async fn auditor_approves_reopen_and_manager_cannot_bypass_the_auditor() {
         )
         .await
         .unwrap();
+    // The list tells each caller whether to offer a decision.
+    let own = service
+        .list_reopen_requests(&manager("requester"), None)
+        .await
+        .unwrap();
+    assert_eq!(own[0].requested_by_caller, Some(true));
+    assert_eq!(own[0].caller_can_decide, Some(false));
+    let seen = service
+        .list_reopen_requests(&auditor("auditor"), None)
+        .await
+        .unwrap();
+    assert_eq!(seen[0].requested_by_caller, Some(false));
+    assert_eq!(seen[0].caller_can_decide, Some(true));
     let decision = DecidePeriodReopen {
         approve: true,
         decision_note: None,

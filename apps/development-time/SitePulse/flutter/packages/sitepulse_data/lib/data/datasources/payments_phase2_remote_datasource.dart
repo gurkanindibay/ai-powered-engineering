@@ -138,6 +138,24 @@ class PaymentsPhase2RemoteDatasource {
     return OperatingBudget.fromJson(_decode(r) as Map<String, dynamic>);
   }
 
+  Future<OperatingBudget> previewBudget(
+    int fiscalYear,
+    List<BudgetLine> lines, {
+    String? siteId,
+  }) async {
+    final r = await _client
+        .post(
+          _client.uri('/api/v1/operating-budgets/preview', _site(siteId)),
+          headers: _json,
+          body: json.encode({
+            'fiscal_year': fiscalYear,
+            'lines': lines.map((l) => l.toJson()).toList(),
+          }),
+        )
+        .timeout(_timeout);
+    return OperatingBudget.fromJson(_decode(r) as Map<String, dynamic>);
+  }
+
   Future<OperatingBudget> _action(
     String budgetId,
     String action,

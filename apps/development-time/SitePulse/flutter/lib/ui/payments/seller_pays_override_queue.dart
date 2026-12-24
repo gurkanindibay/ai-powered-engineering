@@ -11,6 +11,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import '../components/audit_labels.dart';
 
 /// Four-eyes approval queue for "seller pays the remaining capital installments" requests.
 /// A request changes who is billed only after a different manager approves it.
@@ -157,7 +158,7 @@ class _SellerPaysOverrideQueuePageState extends State<SellerPaysOverrideQueuePag
                   Expanded(
                     child: Text('Daire ${item.unitId}', style: Theme.of(context).textTheme.titleMedium),
                   ),
-                  SpStatusBadge(label: item.status, tone: SpTone.warning),
+                  SpStatusBadge(label: recordStatusLabel(item.status), tone: SpTone.warning),
                 ],
               ),
               const SizedBox(height: AppSpacing.xs),

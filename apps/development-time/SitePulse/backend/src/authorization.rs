@@ -494,6 +494,8 @@ pub struct AuditQuery {
     pub outcome: Option<String>,
     pub resource_type: Option<String>,
     pub resource_id: Option<String>,
+    /// Site an event belongs to; only narrows the caller's own scope.
+    pub scope_site_id: Option<String>,
     /// Export only: `json` (default) or `csv`.
     pub format: Option<String>,
     /// Export only: include `source_ip`, `user_agent` and `session_reference`.
@@ -518,8 +520,9 @@ pub async fn audit_events(
         return Err(SecurityError::Forbidden);
     }
     let pool = state.db_pool().ok_or(SecurityError::Unavailable)?;
-    let client = pool.get().await.map_err(|_| SecurityError::Unavailable)?;
-    let site = if ctx.claims.site_id.is_empty() {
+    let mut conn = pool.get().await.map_err(|_| SecurityError::Unavailable)?;
+    // Only a platform administrator may read without a site (platform events).
+    let site = if ctx.claims.site_id.is_empty() && ctx.claims.is_saas_admin() {
         None
     } else {
         Some(SiteId::parse(&ctx.claims.site_id)?.0)
@@ -544,17 +547,24 @@ pub async fn audit_events(
         outcome: query.outcome,
         resource_type: query.resource_type,
         resource_id: query.resource_id,
+        scope_site_id: query.scope_site_id,
     })
     .map_err(|_| SecurityError::BadRequest)?;
     let (predicates, bound) = filter.predicates(5);
     // `actor_name` is the historical person name of the actor inside the event's own tenant;
     // deactivated users keep their name because an audit trail must stay attributable.
     // Only the full name is read, never the email.
+    let scope_site = crate::audit_filter::SCOPE_SITE_SQL;
     let sql = format!(
         "SELECT (row_to_json(e)::jsonb || jsonb_build_object('actor_name', \
          (SELECT p.full_name FROM users u JOIN persons p ON p.id = u.person_id \
           WHERE u.id = CASE WHEN e.actor_id ~ '^[0-9]{{1,18}}$' THEN e.actor_id::bigint END \
-          AND u.site_id IS NOT DISTINCT FROM e.site_id LIMIT 1)))::text \
+          AND u.site_id IS NOT DISTINCT FROM e.site_id LIMIT 1), \
+         'scope_site_id', {scope_site}, \
+         'resource_name', CASE WHEN e.resource_type='dues_period' THEN \
+          (SELECT d.period_name FROM dues_periods d WHERE d.site_id = e.site_id \
+           AND d.id = CASE WHEN e.resource_id ~ '^[0-9]{{1,18}}$' THEN e.resource_id::bigint END) END, \
+         'site_name', (SELECT s.name FROM sites s WHERE s.id = {scope_site})))::text \
          FROM audit_events e WHERE site_id IS NOT DISTINCT FROM $1 AND event_id<$2 AND ($4 OR action NOT IN ('AUDIT_LOG_READ','AUDIT_LOG_EXPORTED')){predicates} ORDER BY event_id DESC LIMIT $3"
     );
     let mut params: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> =
@@ -562,6 +572,12 @@ pub async fn audit_events(
     for value in &bound {
         params.push(value.as_ref());
     }
+    let client = match site {
+        Some(site_id) => crate::db::tenant_guard::begin_tenant_tx(&mut conn, site_id).await,
+        // tenant-guard: platform — platform events may name any site.
+        None => crate::db::tenant_guard::begin_platform_tx(&mut conn).await,
+    }
+    .map_err(|_| SecurityError::Unavailable)?;
     let rows = client.query(&sql, &params).await.map_err(|error| {
         tracing::error!(%error, "audit event query failed");
         SecurityError::Unavailable
@@ -585,6 +601,10 @@ pub async fn audit_events(
         "include_sensitive": include_sensitive,
     });
     client.execute("INSERT INTO audit_events(request_id,actor_kind,actor_id,site_id,action,resource_type,outcome,changes) VALUES ($1,'USER',$2,$3,$4,'audit_events','SUCCESS',$5)",&[&ctx.request_id,&ctx.claims.sub,&site,&action,&changes]).await.map_err(|_|SecurityError::Unavailable)?;
+    client
+        .commit()
+        .await
+        .map_err(|_| SecurityError::Unavailable)?;
     if !is_export {
         return Ok(Json(serde_json::json!({"events":events})).into_response());
     }

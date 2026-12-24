@@ -24,3 +24,10 @@ Feature: Automated site manager account creation and credential provisioning
     Given a user with email "murat@palmiyesitesi.com" already exists
     When a new site is registered with admin email "murat@palmiyesitesi.com"
     Then the registration is rejected and no site is created
+
+  # Pending: not automated yet; specified from PR review notes.
+  @SC-03-04-05 @pending @role_saas
+  Scenario: Invalid manager phone is refused on the site form
+    Given the site administration form is open
+    When an invalid mobile number is entered as the manager phone
+    Then a validation message is shown and the site is not saved

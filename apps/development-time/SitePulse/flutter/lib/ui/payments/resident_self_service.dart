@@ -17,6 +17,8 @@ import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
+import '../components/audit_labels.dart';
+import '../../l10n/app_strings.dart';
 
 /// The sum of the selected open items (the designated payment amount).
 Decimal designatedTotal(
@@ -113,7 +115,7 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
           'Ödeme sayfası açıldı. Ödeme onaylanınca seçtiğiniz borçlar kapanır.',
         );
     } catch (e) {
-      if (mounted) SpToast.error(context, e.toString());
+      if (mounted) SpToast.error(context, AppStrings.userErrorMessage(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -134,7 +136,7 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
       if (mounted) SpToast.success(context, 'İtirazınız yönetime iletildi.');
       widget.onChanged();
     } catch (e) {
-      if (mounted) SpToast.error(context, e.toString());
+      if (mounted) SpToast.error(context, AppStrings.userErrorMessage(e));
     }
   }
 
@@ -158,7 +160,7 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
       if (mounted) SpToast.success(context, 'Virman talebi gönderildi.');
       widget.onChanged();
     } catch (e) {
-      if (mounted) SpToast.error(context, e.toString());
+      if (mounted) SpToast.error(context, AppStrings.userErrorMessage(e));
     }
   }
 
@@ -216,10 +218,10 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
                   ? null
                   : testId(
                       'dispute_${i.dueId}',
-                      IconButton(
+                      TextButton.icon(
                         key: Key('dispute_${i.dueId}'),
-                        tooltip: 'İtiraz et',
                         icon: const Icon(Icons.report_problem_outlined),
+                        label: const Text('İtiraz et'),
                         onPressed: () => _dispute(i),
                       ),
                     ),
@@ -342,7 +344,7 @@ class _ResidentAutopayPageState extends State<ResidentAutopayPage> {
       if (mounted) SpToast.success(context, ok);
       _reload();
     } catch (e) {
-      if (mounted) SpToast.error(context, e.toString());
+      if (mounted) SpToast.error(context, AppStrings.userErrorMessage(e));
     }
   }
 
@@ -360,7 +362,7 @@ class _ResidentAutopayPageState extends State<ResidentAutopayPage> {
             return SpGuidanceCard(
               icon: Icons.error_outline,
               title: 'Bilgi alınamadı',
-              message: snap.error.toString(),
+              message: AppStrings.userErrorMessage(snap.error),
               tone: SpTone.danger,
             );
           }
@@ -404,7 +406,7 @@ class _ResidentAutopayPageState extends State<ResidentAutopayPage> {
                             ),
                           )
                         : SpStatusBadge(
-                            label: c.status,
+                            label: recordStatusLabel(c.status),
                             tone: c.status == 'ACTIVE'
                                 ? SpTone.success
                                 : SpTone.warning,
@@ -438,7 +440,7 @@ class _ResidentAutopayPageState extends State<ResidentAutopayPage> {
                               child: const Text('İptal'),
                             ),
                           )
-                        : SpStatusBadge(label: m.status, tone: SpTone.neutral),
+                        : SpStatusBadge(label: recordStatusLabel(m.status), tone: SpTone.neutral),
                   ),
                 ),
             ],
@@ -469,7 +471,7 @@ class _ResidentPrivacyPageState extends State<ResidentPrivacyPage> {
       final status = await action();
       if (mounted) setState(() => _future = Future.value(status));
     } catch (e) {
-      if (mounted) SpToast.error(context, e.toString());
+      if (mounted) SpToast.error(context, AppStrings.userErrorMessage(e));
     }
   }
 
@@ -494,7 +496,7 @@ class _ResidentPrivacyPageState extends State<ResidentPrivacyPage> {
             return SpGuidanceCard(
               icon: Icons.error_outline,
               title: 'Bilgi alınamadı',
-              message: snap.error.toString(),
+              message: AppStrings.userErrorMessage(snap.error),
               tone: SpTone.danger,
             );
           }

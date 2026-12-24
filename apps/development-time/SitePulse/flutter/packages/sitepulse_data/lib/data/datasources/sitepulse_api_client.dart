@@ -253,7 +253,8 @@ class SitePulseApiClient {
       if (response.statusCode != 200) {
         // Only a definitive rejection ends the hint; a transient 5xx keeps it so
         // the next start can still recover from the valid refresh cookie.
-        if (response.statusCode == 401) {
+        // 204: the browser sent no refresh cookie at all.
+        if (response.statusCode == 401 || response.statusCode == 204) {
           writePreference(sessionHintPreferenceKey, null);
           writePreference(sessionHintMigratedKey, '1');
         }

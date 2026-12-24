@@ -4,6 +4,8 @@ library;
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:sitepulse/ui/payments/finance/ledger_workflows.dart';
+import 'package:sitepulse_data/data/repositories/api_payments_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -129,6 +131,8 @@ Map<String, dynamic> _body(http.Request request) =>
     jsonDecode(request.body) as Map<String, dynamic>;
 
 void main() {
+  _assemblyCta();
+
   // covers: SC-11-07-04
   testWidgets('creates a vendor and an expense and edits the approval limit', (
     tester,
@@ -252,6 +256,7 @@ void main() {
       ]);
       expect(find.text('Banka aktarımı'), findsOneWidget);
       await _tap(tester, find.byTooltip('Geri Dön'));
+      expect(_id('finance_ledger_assembly_link'), findsOneWidget);
       await _tap(tester, _id('finance_budget_report'));
       await _field(tester, 'Mali yıl', '2025');
       await _tap(tester, _id('finance_report_load'));
@@ -309,7 +314,7 @@ void main() {
     ]);
 
     await _tap(tester, _id('finance_dunning_history'));
-    expect(find.textContaining('2026-10-15 · SENT'), findsOneWidget);
+    expect(find.textContaining('2026-10-15 · Gönderildi'), findsOneWidget);
     await _tap(tester, find.byTooltip('İhtarname PDF'));
     expect(pdfId, '29');
   });
@@ -435,7 +440,177 @@ void main() {
       expect(_id('finance_dunning_notice'), findsNothing);
       expect(_id('finance_request_adjustment'), findsNothing);
       await _tap(tester, _id('finance_dunning_history'));
-      expect(find.text('Hatırlatma kaydı yok.'), findsOneWidget);
+      expect(
+        find.text(
+          'Hatırlatma kaydı yok. Bu kayıtlar site yöneticisi tarafından eklenir.',
+        ),
+        findsOneWidget,
+      );
     },
   );
+
+  testWidgets('a risky unit opens only its ledger entries, newest first', (
+    tester,
+  ) async {
+    Map<String, Object> entry(String date, String unit, String text) => {
+      'date': date,
+      'source': 'ACCRUAL',
+      'reference': 'R-$date',
+      'description': text,
+      'unit_id': unit,
+      'unit_label': 'A-$unit',
+      'lines': <Object>[],
+    };
+    await _hub(tester, FinanceSection.analytics, (request) async {
+      if (request.url.path == '/api/v1/accounting/journal') {
+        return _json([
+          entry('2026-09-01', '5', 'Eylül'),
+          entry('2026-11-01', '5', 'Kasım'),
+          entry('2026-11-02', '6', 'Başka daire'),
+        ]);
+      }
+      return _json({
+        'months': <Object>[],
+        'at_risk_units': [
+          {
+            'unit_id': '5',
+            'unit_label': 'A-5',
+            'score': 40,
+            'tier': 'HIGH',
+            'overdue_amount': '100.00',
+          },
+        ],
+      });
+    });
+    await _tap(tester, _id('risk_A-5'));
+    expect(find.text('Başka daire'), findsNothing);
+    expect(
+      tester.getTopLeft(find.text('Kasım')).dy,
+      lessThan(tester.getTopLeft(find.text('Eylül')).dy),
+    );
+    expect(find.textContaining('Tahakkuk'), findsWidgets);
+  });
+
+  testWidgets('analytics shows the bank statement channel and explains the shares', (
+    tester,
+  ) async {
+    await _hub(tester, FinanceSection.analytics, (request) async => _json({
+      'months': <Object>[],
+      'at_risk_units': <Object>[],
+      'digital_share_percent': '0.0',
+      'zero_touch_share_percent': '0.0',
+      'channels': [
+        {'channel': 'BANK_STATEMENT', 'amount': '20000.00', 'share_percent': '100.0'},
+      ],
+    }));
+    expect(find.textContaining('Banka Ekstresi · ₺20.000,00 (%100,0)'), findsOneWidget);
+    expect(find.textContaining('onayla eşleştirildiği'), findsOneWidget);
+  });
+
+  testWidgets('a trial balance row opens the movements of that account', (
+    tester,
+  ) async {
+    Map<String, Object> entry(String code, String text) => {
+      'date': '2026-11-01',
+      'source': 'ACCRUAL',
+      'reference': 'R-$code',
+      'description': text,
+      'lines': [
+        {'account_code': code, 'account_name': 'x', 'debit': '5.00', 'credit': '0'},
+      ],
+    };
+    await _hub(tester, FinanceSection.ledger, (request) async {
+      if (request.url.path == '/api/v1/accounting/journal') {
+        return _json([entry('102', 'Banka hareketi'), entry('120', 'Diğer hesap')]);
+      }
+      return _json({
+        'rows': [
+          {'account_code': '102', 'account_name': 'Bankalar', 'debit': '5.00', 'credit': '0', 'balance': '5.00'},
+        ],
+        'total_debit': '5.00',
+        'total_credit': '5.00',
+        'balanced': true,
+      });
+    });
+    await _tap(tester, _id('trial_balance_102'));
+    expect(find.text('Banka hareketi'), findsOneWidget);
+    expect(find.text('Diğer hesap'), findsNothing);
+  });
+
+  testWidgets('a receipt drill-down shows allocation, channel and verification', (
+    tester,
+  ) async {
+    final client = SitePulseApiClient(
+      baseUrlOverride: 'https://example.test',
+      transport: MockClient((request) async {
+        if (request.url.path.endsWith('/reconciliation-queue')) {
+          return _json([
+            {
+              'match_id': 'MATCH-1',
+              'status_code': 'ONAYLANDI',
+              'transaction': {
+                'transaction_id': 'T-1',
+                'date': '2026-11-01',
+                'amount': '1250.00',
+                'currency': 'TRY',
+                'description': 'A6 AIDAT EKIM',
+                'sender_name': 'E AYDIN',
+                'reference_no': 'EKSTRE-77',
+              },
+            },
+          ]);
+        }
+        expect(request.url.path, '/api/v1/payments/receipts/TAH-2026-000009');
+        expect(request.url.queryParameters.containsKey('site_id'), isFalse);
+        return _json({
+          'id': 9,
+          'site_id': 13,
+          'unit_id': 4,
+          'receipt_number': 'TAH-2026-000009',
+          'sequence_number': 9,
+          'payer_name': 'Elif Aydın',
+          'payer_role': 'OWNER',
+          'total_amount': '1250.00',
+          'payment_channel': 'BANK_STATEMENT',
+          'channel_reference': 'EKSTRE-77',
+          'allocated_principal': '1200.00',
+          'allocated_penalty': '50.00',
+          'allocated_advance': '0',
+          'allocation_breakdown': [
+            {'period': '2026-10', 'expense_type': 'OPERATIONAL_DUES', 'principal_paid': '1200.00', 'penalty_paid': '50.00'},
+          ],
+          'verification_hash': 'abc123',
+          'issued_at': '2026-11-01T10:00:00Z',
+        });
+      }),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ReceiptDrillDown(
+              receiptNumber: 'TAH-2026-000009',
+              repository: ApiPaymentsRepository(
+                client: client,
+                paymentsPhase3Repository: ApiPaymentsPhase3Repository(client: client),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('EKSTRE-77'), findsOneWidget);
+    expect(find.textContaining('A6 AIDAT EKIM'), findsOneWidget);
+    expect(find.textContaining('2026-10 · ana para ₺1.200,00 · gecikme ₺50,00'), findsOneWidget);
+    expect(find.textContaining('abc123'), findsOneWidget);
+  });
+}
+
+void _assemblyCta() {
+  testWidgets('empty decisions book links to meeting creation', (tester) async {
+    await _hub(tester, FinanceSection.assembly, (request) async => _json([]));
+    expect(_id('finance_decision_add'), findsOneWidget);
+    expect(find.text('Karar defteri boş'), findsOneWidget);
+  });
 }

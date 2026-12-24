@@ -906,6 +906,21 @@ pub async fn get_payment_receipt(
     Ok(Json(receipt))
 }
 
+/// Any receipt of the session's site, for roles that read the books.
+pub async fn get_finance_receipt(
+    State(state): State<AppState>,
+    ctx: crate::authorization::AuthzContext,
+    Path(id): Path<String>,
+) -> Result<Json<crate::models::PaymentReceipt>, crate::authorization::SecurityError> {
+    // An empty site would search every tenant's receipts, so it is refused.
+    crate::authorization::SiteId::parse(&ctx.claims.site_id)?;
+    crate::services::PaymentTrackingService::new(state)
+        .get_receipt(&ctx.claims.site_id, &id)
+        .await
+        .map(Json)
+        .map_err(|_| crate::authorization::SecurityError::NotFound)
+}
+
 pub async fn transfer_unit_ownership(
     State(state): State<AppState>,
     ctx: crate::authorization::AuthzContext,

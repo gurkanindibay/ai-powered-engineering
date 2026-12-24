@@ -78,9 +78,32 @@ class PaymentsPhase3Api {
   }
 
   /// Live collection figures of a period, or `null` when they cannot be loaded.
+  ///
+  /// Screens asking for the same period while a request is running share it, so
+  /// switching tabs does not repeat a fetch that is already on the way (#1563).
   static Future<DuesPeriodCollection?> billingPeriodCollectionOrNull(
     String periodId,
-  ) async {
+  ) {
+    final running = _collectionRequests[periodId];
+    if (running != null) return running;
+    late final Future<DuesPeriodCollection?> request;
+    request = _loadCollection(periodId).whenComplete(() {
+      // Not ours once the figures were forgotten and asked for again.
+      if (identical(_collectionRequests[periodId], request)) {
+        _collectionRequests.remove(periodId)?.ignore();
+      }
+    });
+    return _collectionRequests[periodId] = request;
+  }
+
+  static final Map<String, Future<DuesPeriodCollection?>> _collectionRequests =
+      {};
+
+  /// Call when a payment changed the figures: the next read asks the server
+  /// again instead of joining a request that started before the change.
+  static void forgetCollectionRequests() => _collectionRequests.clear();
+
+  static Future<DuesPeriodCollection?> _loadCollection(String periodId) async {
     try {
       return await _ds.billingPeriodCollection(periodId);
     } catch (error, stackTrace) {

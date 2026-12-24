@@ -340,12 +340,8 @@ def test_f5_multiple_periods_add_up_per_unit_and_per_site(request, api, actors, 
         Shell(page).nav("residents")
         unit = fixture.unit_ids[5]
         UnitWorkspace(page).open(unit).action(unit, "statement")
-        page.wait_for_load_state("networkidle")
-        page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
-        # The statement body can paint a frame or a fetch after the page settles, which WebKit
-        # exposes: wait for the amount instead of reading one snapshot.
-        lines = page_lines_until(page, re.compile(r"1\.250,00"))
-        assert any("1.250,00" in line for line in lines), "A-6 advance balance 1250.00 not shown"
+        by_id(page, "statement_advance_owner").wait_for(timeout=15_000)
+        assert amount_of(page, "statement_advance_owner") == Decimal("1250.00")
 
 
 @pytest.mark.smoke

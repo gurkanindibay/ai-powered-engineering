@@ -477,6 +477,8 @@ mod tests {
 
     fn entry(reference: &str) -> JournalEntryView {
         JournalEntryView {
+            unit_id: None,
+            unit_label: None,
             date: chrono::NaiveDate::default(),
             source: "ACCRUAL".to_string(),
             reference: reference.to_string(),

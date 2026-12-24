@@ -309,6 +309,46 @@
       ]
     },
     {
+      "method": "DELETE",
+      "path": "/api/v1/saas/companies/{id}",
+      "applicability": "outside_scope",
+      "reason": "Platform administration is governed by TenantManage permissions.",
+      "evidence": "backend/src/app.rs: handlers::delete_company (Require(TenantManage))",
+      "runtime_tests": []
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/saas/companies/{id}",
+      "applicability": "outside_scope",
+      "reason": "Platform administration is governed by TenantManage permissions.",
+      "evidence": "backend/src/app.rs: handlers::update_company (Require(TenantManage))",
+      "runtime_tests": []
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/saas/companies/{id}/sites/{site_id}",
+      "applicability": "outside_scope",
+      "reason": "Platform administration is governed by TenantManage permissions.",
+      "evidence": "backend/src/app.rs: handlers::detach_company_site (Require(TenantManage))",
+      "runtime_tests": []
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/saas/companies/{id}/sites/{site_id}",
+      "applicability": "outside_scope",
+      "reason": "Platform administration is governed by TenantManage permissions.",
+      "evidence": "backend/src/app.rs: handlers::update_company_site (Require(TenantManage))",
+      "runtime_tests": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/saas/company-options",
+      "applicability": "outside_scope",
+      "reason": "Platform administration is governed by TenantManage permissions.",
+      "evidence": "backend/src/app.rs: handlers::company_options (Require(TenantManage))",
+      "runtime_tests": []
+    },
+    {
       "method": "GET",
       "path": "/api/v1/site-mode",
       "applicability": "implicit_tenant_scope",
@@ -1876,6 +1916,16 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/api/v1/operating-budgets/preview",
+      "applicability": "tenant_reference",
+      "reason": "SiteQuery accepts a site selector.",
+      "evidence": "backend/src/app.rs: handlers::preview_operating_budget (Require(SiteManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
+      ]
+    },
+    {
       "method": "PUT",
       "path": "/api/v1/operating-budgets/policy",
       "applicability": "tenant_reference",
@@ -2100,6 +2150,16 @@
       "reason": "Provider webhook with a separate caller model.",
       "evidence": "backend/src/app.rs: handlers::provider_webhook_v2 (Public)",
       "runtime_tests": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/finance/receipts/{id}",
+      "applicability": "tenant_reference",
+      "reason": "Receipt is looked up only within the session site.",
+      "evidence": "backend/src/app.rs: handlers::get_finance_receipt (Require(FinanceRead))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
+      ]
     },
     {
       "method": "GET",

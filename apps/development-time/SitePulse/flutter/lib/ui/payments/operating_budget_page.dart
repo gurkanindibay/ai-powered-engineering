@@ -8,14 +8,17 @@ import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
 import 'package:intl/intl.dart';
 
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
+import 'package:sitepulse_domain/domain/repositories/finance_operations_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase2_repository.dart';
 import 'package:sitepulse/repository_registry.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
+import '../features/finance_operations/finance_workflow.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import '../../l10n/app_strings.dart';
 
 /// İşletme projesi (KMK 35/37 as amended by Law 7579): the manager drafts the
 /// yearly budget, issues it as an interim project (capped by the revaluation
@@ -26,11 +29,15 @@ class OperatingBudgetPage extends StatefulWidget {
   final String siteName;
   final PaymentsPhase2Repository? repository;
 
+  /// Lists the units that `METER` and `CUSTOM` lines are weighted over.
+  final FinanceOperationsRepository? units;
+
   const OperatingBudgetPage({
     super.key,
     required this.siteId,
     required this.siteName,
     this.repository,
+    this.units,
   });
 
   @override
@@ -69,7 +76,7 @@ class _OperatingBudgetPageState extends State<OperatingBudgetPage> {
         _error = null;
       });
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = AppStrings.userErrorMessage(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -82,7 +89,7 @@ class _OperatingBudgetPageState extends State<OperatingBudgetPage> {
       SpToast.showOn(messenger, success, ToastKind.success);
       await _load();
     } catch (e) {
-      SpToast.showOn(messenger, e.toString(), ToastKind.error);
+      SpToast.showOn(messenger, AppStrings.userErrorMessage(e), ToastKind.error);
     }
   }
 
@@ -133,7 +140,10 @@ class _OperatingBudgetPageState extends State<OperatingBudgetPage> {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: ok ? AppColors.border(context) : AppColors.accentOrange),
       ),
-      child: Column(
+      // ListTiles paint ink on the nearest Material, not the coloured box.
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
@@ -176,7 +186,7 @@ class _OperatingBudgetPageState extends State<OperatingBudgetPage> {
             }, v ? 'İşgal süresiyle orantılı tahakkuk açıldı' : 'İşgal süresiyle orantılı tahakkuk kapatıldı'),
           )),
         ],
-      ),
+      )),
     ));
   }
 
@@ -219,8 +229,8 @@ class _OperatingBudgetPageState extends State<OperatingBudgetPage> {
             title: Text('Kalemler ve daire payları (${b.unitShares.length} daire)', style: const TextStyle(fontSize: SpFontSize.body)),
             children: [
               for (final l in b.lines)
-                _row(budgetCategories[l.category] ?? l.category,
-                    '${formatTry(l.annualAmount)} · ${l.allocationKey == 'EQUAL' ? 'eşit' : 'arsa payı'}'),
+                _row(budgetCategories[l.category] ?? 'Diğer',
+                    '${formatTry(l.annualAmount)} · ${budgetAllocationKeys[l.allocationKey] ?? l.allocationKey}'),
               const Divider(),
               for (final s in b.unitShares)
                 _row('${s.unitLabel} (arsa payı ${s.landShare})', '${formatTry(s.monthlyAmount)} / ay',
@@ -372,7 +382,11 @@ class _OperatingBudgetPageState extends State<OperatingBudgetPage> {
   Future<void> _openCreate() async {
     final created = await AppFullscreenPage.push<bool>(
       context: context,
-      builder: (ctx) => _CreateBudgetPage(siteId: widget.siteId, repository: widget.repository),
+      builder: (ctx) => _CreateBudgetPage(
+        siteId: widget.siteId,
+        repository: widget.repository,
+        units: widget.units,
+      ),
     );
     if (created == true) await _load();
   }
@@ -382,12 +396,23 @@ class _LineDraft {
   String category = 'CLEANING';
   String allocationKey = 'LAND_SHARE';
   final TextEditingController amount = TextEditingController();
+
+  /// Typed weight per unit id, for the weighted keys.
+  final Map<String, TextEditingController> weights = {};
+
+  void dispose() {
+    amount.dispose();
+    for (final weight in weights.values) {
+      weight.dispose();
+    }
+  }
 }
 
 class _CreateBudgetPage extends StatefulWidget {
   final String? siteId;
   final PaymentsPhase2Repository? repository;
-  const _CreateBudgetPage({required this.siteId, this.repository});
+  final FinanceOperationsRepository? units;
+  const _CreateBudgetPage({required this.siteId, this.repository, this.units});
 
   @override
   State<_CreateBudgetPage> createState() => _CreateBudgetPageState();
@@ -397,6 +422,8 @@ class _CreateBudgetPageState extends State<_CreateBudgetPage> {
   int _year = DateTime.now().year;
   final List<_LineDraft> _lines = [_LineDraft()];
   bool _saving = false;
+  late final Future<List<FinanceRecord>> _units =
+      (widget.units ?? RepositoryRegistry.financeOperations()).units();
 
   PaymentsPhase2Repository get _repo =>
       widget.repository ?? RepositoryRegistry.paymentsPhase2();
@@ -404,28 +431,76 @@ class _CreateBudgetPageState extends State<_CreateBudgetPage> {
   @override
   void dispose() {
     for (final l in _lines) {
-      l.amount.dispose();
+      l.dispose();
     }
     super.dispose();
   }
 
   Decimal get _total => _lines.fold(Decimal.zero, (sum, l) => sum + (MoneyInput.parse(l.amount.text).amount ?? Decimal.zero));
 
-  Future<void> _save() async {
+  /// The server's split of the lines as typed; dropped on any edit.
+  List<BudgetUnitShare>? _preview;
+  int _edits = 0;
+
+  void _edited() => setState(() {
+    _edits++;
+    _preview = null;
+  });
+
+  /// The typed lines, or `null` when there is nothing valid to send.
+  List<BudgetLine>? _typedLines() {
     final lines = <BudgetLine>[];
     for (final l in _lines) {
       final amount = MoneyInput.parse(l.amount.text).amount;
       if (amount == null || amount <= Decimal.zero) continue;
-      lines.add(BudgetLine(category: l.category, annualAmount: amount, allocationKey: l.allocationKey));
+      var weights = const <String, int>{};
+      if (weightedAllocationKeys.contains(l.allocationKey)) {
+        final typed = {
+          for (final entry in l.weights.entries)
+            entry.key: int.tryParse(entry.value.text.trim()),
+        };
+        if (typed.values.any((weight) => weight == null || weight < 0) ||
+            !typed.values.any((weight) => weight! > 0)) {
+          SpToast.error(context, 'Her daire için tam sayı ağırlık girin.');
+          return null;
+        }
+        weights = typed.cast<String, int>();
+      }
+      lines.add(
+        BudgetLine(
+          category: l.category,
+          annualAmount: amount,
+          allocationKey: l.allocationKey,
+          unitWeights: weights,
+        ),
+      );
     }
-    if (lines.isEmpty) return;
+    return lines.isEmpty ? null : lines;
+  }
+
+  Future<void> _showPreview() async {
+    final lines = _typedLines();
+    if (lines == null) return;
+    final edits = _edits;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final draft = await _repo.previewBudget(_year, lines, siteId: widget.siteId);
+      if (mounted && edits == _edits) setState(() => _preview = draft.unitShares);
+    } catch (e) {
+      SpToast.showOn(messenger, AppStrings.userErrorMessage(e), ToastKind.error);
+    }
+  }
+
+  Future<void> _save() async {
+    final lines = _typedLines();
+    if (lines == null) return;
     setState(() => _saving = true);
     final messenger = ScaffoldMessenger.of(context);
     try {
       await _repo.createBudget(_year, lines, siteId: widget.siteId);
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
-      SpToast.showOn(messenger, e.toString(), ToastKind.error);
+      SpToast.showOn(messenger, AppStrings.userErrorMessage(e), ToastKind.error);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -454,7 +529,10 @@ class _CreateBudgetPageState extends State<_CreateBudgetPage> {
             initialValue: _year,
             decoration: const InputDecoration(labelText: 'Bütçe yılı', border: OutlineInputBorder()),
             items: [for (final y in [DateTime.now().year, DateTime.now().year + 1]) DropdownMenuItem(value: y, child: Text('$y'))],
-            onChanged: (v) => setState(() => _year = v ?? _year),
+            onChanged: (v) {
+              _year = v ?? _year;
+              _edited();
+            },
           ),
           const SizedBox(height: 14),
           for (var i = 0; i < _lines.length; i++) ...[
@@ -462,18 +540,81 @@ class _CreateBudgetPageState extends State<_CreateBudgetPage> {
             const SizedBox(height: 10),
           ],
           TextButton.icon(
-            onPressed: () => setState(() => _lines.add(_LineDraft())),
+            onPressed: () {
+              _lines.add(_LineDraft());
+              _edited();
+            },
             icon: const Icon(Icons.add),
             label: const Text('Kalem ekle'),
           ),
           Text(
-            'Arsa payı (KMK 20) varsayılan paylaşım anahtarıdır; yönetim planı eşit paylaşım öngörüyorsa "Eşit" seçin.',
+            'Arsa payı (KMK 20) varsayılan paylaşım anahtarıdır; yönetim planı başka bir anahtar öngörüyorsa onu seçin. Kaydetmeden önce daire paylarını görebilirsiniz.',
             style: TextStyle(color: AppColors.textSecondary(context), fontSize: SpFontSize.caption),
           ),
+          testId(
+            'budget_preview_button',
+            OutlinedButton(
+              key: const Key('budget_preview_button'),
+              onPressed: _showPreview,
+              child: const Text('Daire paylarını göster'),
+            ),
+          ),
+          for (final share in _preview ?? const <BudgetUnitShare>[])
+            testId(
+              'budget_preview_${share.unitId}',
+              ListTile(
+                key: Key('budget_preview_${share.unitId}'),
+                dense: true,
+                title: Text(share.unitLabel),
+                subtitle: Text('Aylık ${formatTry(share.monthlyAmount)}'),
+                trailing: Text(formatTry(share.annualAmount)),
+              ),
+            ),
+          if (_preview case final shares?)
+            testId(
+              'budget_preview_total',
+              Text(
+                'Toplam ${formatTry(shares.fold(Decimal.zero, (sum, s) => sum + s.annualAmount))}',
+                key: const Key('budget_preview_total'),
+              ),
+            ),
         ],
       ),
     );
   }
+
+  Widget _weightFields(int i) => FutureBuilder<List<FinanceRecord>>(
+    future: _units,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) return const Text('Daireler yüklenemedi.');
+      final units = snapshot.data;
+      if (units == null) return const LinearProgressIndicator();
+      return Column(
+        children: [
+          for (final unit in units)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.sm),
+              child: testId(
+                'budget_line_weight_${i}_${unit.text('id')}',
+                TextFormField(
+                  key: Key('budget_line_weight_${i}_${unit.text('id')}'),
+                  controller: _lines[i].weights.putIfAbsent(
+                    unit.text('id'),
+                    TextEditingController.new,
+                  ),
+                  keyboardType: TextInputType.number,
+                  onChanged: (_) => _edited(),
+                  decoration: InputDecoration(
+                    labelText: '${unit.text('label')} ağırlığı',
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
 
   Widget _lineEditor(int i) {
     final l = _lines[i];
@@ -485,7 +626,10 @@ class _CreateBudgetPageState extends State<_CreateBudgetPage> {
           initialValue: l.category,
           decoration: const InputDecoration(labelText: 'Gider kalemi', border: OutlineInputBorder()),
           items: [for (final e in budgetCategories.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
-          onChanged: (v) => setState(() => l.category = v ?? l.category),
+          onChanged: (v) {
+            l.category = v ?? l.category;
+            _edited();
+          },
         )),
         const SizedBox(height: 8),
         Row(children: [
@@ -495,28 +639,34 @@ class _CreateBudgetPageState extends State<_CreateBudgetPage> {
               controller: l.amount,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: const InputDecoration(labelText: 'Yıllık tutar (₺)', border: OutlineInputBorder()),
-              onChanged: (_) => setState(() {}),
+              onChanged: (_) => _edited(),
             )),
           ),
           const SizedBox(width: 8),
           Expanded(
-            child: DropdownButtonFormField<String>(
+            child: testId('budget_line_key_$i', DropdownButtonFormField<String>(
+              key: Key('budget_line_key_$i'),
+              isExpanded: true,
               initialValue: l.allocationKey,
               decoration: const InputDecoration(labelText: 'Paylaşım', border: OutlineInputBorder()),
-              items: const [
-                DropdownMenuItem(value: 'LAND_SHARE', child: Text('Arsa payı')),
-                DropdownMenuItem(value: 'EQUAL', child: Text('Eşit')),
-              ],
-              onChanged: (v) => setState(() => l.allocationKey = v ?? l.allocationKey),
-            ),
+              items: [for (final e in budgetAllocationKeys.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+              onChanged: (v) {
+                l.allocationKey = v ?? l.allocationKey;
+                _edited();
+              },
+            )),
           ),
           if (_lines.length > 1)
             IconButton(
               tooltip: 'Kalemi sil',
-              onPressed: () => setState(() => _lines.removeAt(i).amount.dispose()),
+              onPressed: () {
+                _lines.removeAt(i).dispose();
+                _edited();
+              },
               icon: const Icon(SpIcons.delete),
             ),
         ]),
+        if (weightedAllocationKeys.contains(l.allocationKey)) _weightFields(i),
       ]),
     );
   }

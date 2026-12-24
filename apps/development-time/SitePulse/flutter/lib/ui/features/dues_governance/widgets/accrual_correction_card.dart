@@ -7,6 +7,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_tonal_button.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/accrual_correction.dart';
+import '../../../components/audit_labels.dart';
 
 /// Card presenting one [AccrualCorrection] request, its replacement shares
 /// (when applicable), approval audit details, and manager decision actions.
@@ -172,7 +173,7 @@ class AccrualCorrectionCard extends StatelessWidget {
               const SizedBox(height: AppSpacing.sm),
               Text(
                 [
-                  'Talep: ${correction.requestedBy}',
+                  'Talep: ${accessActorLabel(correction.requestedBy)}',
                   if (correction.requestedAt != null)
                     dateFmt.format(correction.requestedAt!.toLocal()),
                 ].join(' · '),
@@ -182,7 +183,7 @@ class AccrualCorrectionCard extends StatelessWidget {
                 const SizedBox(height: AppSpacing.xs),
                 Text(
                   [
-                    'Karar: ${correction.decidedBy}',
+                    'Karar: ${accessActorLabel(correction.decidedBy!)}',
                     if (correction.decidedAt != null)
                       dateFmt.format(correction.decidedAt!.toLocal()),
                     if (correction.decisionNote != null &&

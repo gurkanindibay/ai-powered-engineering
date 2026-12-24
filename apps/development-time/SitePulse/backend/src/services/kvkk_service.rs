@@ -74,6 +74,10 @@ impl KvkkService {
                 rows.sort_by_key(|a| std::cmp::Reverse(a.occurred_at));
 
                 rows.truncate(limit.clamp(1, 1000));
+                for row in &mut rows {
+                    row.actor =
+                        crate::services::finance_common::actor_display_name(inner, &row.actor);
+                }
                 rows
             })
             .await

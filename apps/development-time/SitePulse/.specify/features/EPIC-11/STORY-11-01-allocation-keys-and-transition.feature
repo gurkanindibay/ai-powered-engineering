@@ -13,3 +13,9 @@ Feature: Allocation keys and the 90-day transition
     Given a site that requires a budget but is still within the 90-day transition
     When dues are accrued from the tariff
     Then the accrual is reported as without a budget basis
+
+  @SC-11-01-03 @layer:backend @linked
+  Scenario: Per-unit split previewed before the draft is saved
+    Given the typed lines of a draft budget
+    When the split is previewed
+    Then each unit share matches the saved draft, the shares add up to the total and nothing is stored

@@ -1,0 +1,320 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:decimal/decimal.dart';
+import 'package:sitepulse/l10n/app_strings.dart';
+import 'package:sitepulse/ui/components/app_fullscreen_page.dart';
+import 'package:sitepulse/ui/components/saas_admin_view.dart';
+import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
+import 'package:sitepulse/ui/dashboard/dialogs/add_site_dialog.dart';
+import 'package:sitepulse/ui/dashboard/dialogs/provisioning_dialogs.dart';
+import 'package:sitepulse/ui/dashboard/dialogs/site_admin_dialogs.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
+
+void main() {
+  for (final width in [400.0, 1280.0]) {
+    testWidgets('confirmation actions fit the layout at width $width', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width, 800);
+      addTearDown(tester.view.reset);
+      bool? result;
+      await tester.pumpWidget(MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async => result = await AppFullscreenPage.pushConfirmation(
+              context: context,
+              title: 'Siteyi Sil',
+              message: 'Emin misiniz?',
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      final confirm = find.byKey(const Key('btn_confirmation_confirm'));
+      if (width >= 600) {
+        expect(tester.getSize(confirm).width, lessThan(260));
+        expect(tester.getCenter(confirm).dy, lessThan(500));
+      } else {
+        expect(tester.getCenter(confirm).dy, greaterThan(700));
+      }
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+      expect(result, isTrue);
+    });
+  }
+
+  test('concurrent initial loads of the site list share one request', () async {
+    final controller = DashboardController(isTestMode: true);
+    addTearDown(controller.dispose);
+    final first = controller.loadSaasSites();
+    expect(identical(first, controller.loadSaasSites()), isTrue);
+    await first;
+    expect(identical(first, controller.loadSaasSites()), isFalse);
+  });
+
+  testWidgets('site cards show the manager credential status', (tester) async {
+    TenantSiteItem site(String id, bool pending, {bool? expired}) =>
+        TenantSiteItem(
+          id: id,
+          name: 'Site $id',
+          city: 'İstanbul',
+          address: '',
+          status: 'ACTIVE',
+          planType: 'STANDARD',
+          totalUnits: 0,
+          monthlyCollectionVolume: Decimal.zero,
+          adminName: 'Yönetici',
+          adminEmail: 'm$id@example.com',
+          adminPhone: '',
+          adminCredential: ManagerCredential(
+            mustChangePassword: pending,
+            temporaryPasswordExpiresAt:
+                expired == null ? null : DateTime(2026, 3, 5, 9, 30),
+            temporaryPasswordExpired: expired ?? false,
+          ),
+        );
+    final controller = DashboardController(isTestMode: true);
+    addTearDown(controller.dispose);
+    controller.setSaasSitesForTesting([
+      site('1', true, expired: false),
+      site('2', false),
+      site('3', true, expired: true),
+    ]);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: SaasAdminView(controller: controller, onAddSiteTap: () {}),
+        ),
+      ),
+    ));
+
+    expect(find.text('İlk giriş bekliyor'), findsOneWidget);
+    expect(find.text('Aktif'), findsOneWidget);
+    expect(find.text('Süresi doldu'), findsOneWidget);
+    expect(
+      find.text('Geçici şifre son geçerlilik: 05.03.2026 09:30'),
+      findsNWidgets(2),
+    );
+  });
+
+  testWidgets('new site form reports every invalid field inline', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 1200);
+    addTearDown(tester.view.reset);
+    final controller = DashboardController(isTestMode: true);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () => showAddSiteDialog(context, controller),
+          child: const Text('open'),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Yönetici E-posta'), 'x');
+    await tester.tap(find.byKey(const Key('btn_save_new_site')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Site adı zorunludur.'), findsOneWidget);
+    expect(find.text('Yönetici ad soyad zorunludur.'), findsOneWidget);
+    expect(find.text('Geçerli bir e-posta adresi giriniz.'), findsOneWidget);
+  });
+
+  testWidgets('temporary manager password can be hidden and copied', (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map<Object?, Object?>)['text'] as String?;
+      }
+      return null;
+    });
+    final controller = DashboardController(isTestMode: true);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () => showSiteProvisionedDialog(
+            context,
+            controller,
+            const ProvisionedSiteCredentials(
+              siteId: '1',
+              siteName: 'Site',
+              planType: 'STANDARD',
+              adminName: 'Yönetici',
+              adminEmail: 'm@example.com',
+              temporaryPassword: 'SP-123-PASS',
+            ),
+          ),
+          child: const Text('open'),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Bu şifre yalnızca bir kez gösterilir'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('btn_toggle_site_password')));
+    await tester.pump();
+    expect(find.text('SP-123-PASS'), findsNothing);
+    await tester.tap(find.text(AppStrings.registrationCopyPassword));
+    await tester.pumpAndSettle(const Duration(seconds: 5));
+    expect(copied, 'SP-123-PASS');
+  });
+
+  // covers: SC-03-06-03
+  testWidgets('deleting a site requires typing its name', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 1200);
+    addTearDown(tester.view.reset);
+    final controller = DashboardController(isTestMode: true);
+    addTearDown(controller.dispose);
+    final site = TenantSiteItem(
+      id: '9',
+      name: 'Boş Site',
+      city: 'İzmir',
+      address: 'Bornova, İzmir',
+      status: 'ACTIVE',
+      planType: 'STANDARD',
+      totalUnits: 0,
+      monthlyCollectionVolume: Decimal.zero,
+      adminName: 'Deniz Arslan',
+      adminEmail: 'd@example.com',
+      adminPhone: '',
+    );
+    controller.setSaasSitesForTesting([site]);
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () => confirmDeleteSite(context, controller, site),
+          child: const Text('open'),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Yönetici hesabı devre dışı bırakılır: Deniz Arslan'), findsOneWidget);
+
+    final confirm = find.byKey(const Key('btn_confirmation_confirm'));
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(find.text('Onaylamak için site adını yazın.'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('delete_site_confirm_field')), 'Boş');
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(find.text('Yazdığınız ad site adıyla eşleşmiyor.'), findsOneWidget);
+    expect(controller.saasSites, hasLength(1));
+
+    await tester.enterText(find.byKey(const Key('delete_site_confirm_field')), 'Boş Site');
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(controller.saasSites, isEmpty);
+  });
+
+  testWidgets('password reset asks for the step-up password before any request', (tester) async {
+    final controller = DashboardController(isTestMode: true);
+    addTearDown(controller.dispose);
+    final site = TenantSiteItem(
+      id: '9',
+      name: 'Site',
+      city: 'İzmir',
+      address: '',
+      status: 'ACTIVE',
+      planType: 'STANDARD',
+      totalUnits: 0,
+      monthlyCollectionVolume: Decimal.zero,
+      adminName: 'Deniz',
+      adminEmail: 'd@example.com',
+      adminPhone: '',
+    );
+    controller.setSaasSitesForTesting([site]);
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () => confirmResetAdminPassword(context, controller, site, stepUpRepository: _FakeSecurity()),
+          child: const Text('open'),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Şifreyi Yenile'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('step_up_password')), findsOneWidget);
+    expect(controller.provisionedCredentials, isNull);
+    await tester.enterText(find.byKey(const Key('step_up_password')), 'correct');
+    await tester.tap(find.byKey(const Key('btn_step_up_verify')));
+    await tester.pumpAndSettle();
+    expect(controller.provisionedCredentials, isNotNull);
+  });
+
+  // covers: SC-03-02-05
+  testWidgets('dashboard filters sites, flags problems and opens the detail view', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1000, 2400);
+    addTearDown(tester.view.reset);
+    TenantSiteItem site(String id, String name, {int units = 4}) => TenantSiteItem(
+          id: id,
+          name: name,
+          city: 'İzmir',
+          address: '',
+          status: 'ACTIVE',
+          planType: 'STANDARD',
+          totalUnits: units,
+          monthlyCollectionVolume: Decimal.zero,
+          adminName: 'Deniz',
+          adminEmail: 'd@example.com',
+          adminPhone: '',
+        );
+    final controller = DashboardController(isTestMode: true);
+    addTearDown(controller.dispose);
+    controller.setSaasSitesForTesting([site('1', 'Papatya'), site('2', 'İris', units: 0)]);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(child: SaasAdminView(controller: controller, onAddSiteTap: () {})),
+      ),
+    ));
+    expect(find.text('Dairesi yok'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('saas_site_search')), 'iris');
+    await tester.pumpAndSettle();
+    expect(find.text('Papatya'), findsNothing);
+    await tester.enterText(find.byKey(const Key('saas_site_search')), '');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('saas_site_attention_filter')));
+    await tester.pumpAndSettle();
+    expect(find.text('Papatya'), findsNothing);
+    expect(find.text('İris'), findsOneWidget);
+
+    await tester.tap(find.text('İris'));
+    await tester.pumpAndSettle();
+    expect(find.text('Site sağlık özeti'), findsOneWidget);
+  });
+
+  // covers: SC-03-02-06
+  testWidgets('the Sites tab shows the directory without platform totals', (tester) async {
+    final controller = DashboardController(isTestMode: true);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: SaasAdminView(controller: controller, directoryOnly: true, onAddSiteTap: () {}),
+        ),
+      ),
+    ));
+    expect(find.text('Siteler'), findsOneWidget);
+    expect(find.text('Toplam Tahsilat'), findsNothing);
+  });
+}
+
+class _FakeSecurity extends Fake implements AuthSecurityRepository {
+  @override
+  Future<bool> verifyStepUpPassword(String password) async => password == 'correct';
+}

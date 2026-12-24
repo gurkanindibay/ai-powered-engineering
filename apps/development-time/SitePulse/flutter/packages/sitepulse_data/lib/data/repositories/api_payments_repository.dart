@@ -254,6 +254,40 @@ class ApiPaymentsRepository implements PaymentsRepository {
   }
 
   @override
+  Future<List<ReconciliationQueueItem>> openBankLines() async => [
+    for (final item in await bankLines())
+      if (!item.isApproved && !item.isRejected && !item.isAlreadyUploaded) item,
+  ];
+
+  @override
+  Future<List<ReconciliationQueueItem>> bankLines() async {
+    final response = await _client
+        .get(_client.uri('/api/v1/bank/statements/reconciliation-queue'))
+        .timeout(const Duration(seconds: 5));
+    _throwApiError(response);
+    if (response.statusCode != 200) return const [];
+    final list = jsonDecode(utf8.decode(response.bodyBytes)) as List<dynamic>;
+    return [
+      for (final item in list)
+        ReconciliationQueueItem.fromJson(item as Map<String, dynamic>),
+    ];
+  }
+
+  @override
+  Future<PaymentReceiptDto?> financeReceipt(String identifier) async {
+    final response = await _client
+        .get(
+          _client.uri(
+            '/api/v1/finance/receipts/${Uri.encodeComponent(identifier)}',
+          ),
+        )
+        .timeout(const Duration(seconds: 4));
+    _throwApiError(response);
+    if (response.statusCode != 200) return null;
+    return PaymentReceiptDto.fromJson(_client.decodeMap(response));
+  }
+
+  @override
   Future<PaymentReceiptDto?> receipt({
     required String identifier,
     required String siteId,
@@ -261,7 +295,7 @@ class ApiPaymentsRepository implements PaymentsRepository {
     final response = await _client
         .get(
           _client.uri('/api/v1/payments/receipts/$identifier', {
-            'site_id': siteId,
+            if (siteId.isNotEmpty) 'site_id': siteId,
           }),
         )
         .timeout(const Duration(seconds: 4));

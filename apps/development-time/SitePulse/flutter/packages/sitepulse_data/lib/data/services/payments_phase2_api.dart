@@ -50,6 +50,12 @@ class PaymentsPhase2Api {
     String? notes,
   }) => _ds.createBudget(fiscalYear, lines, siteId: siteId, notes: notes);
 
+  static Future<OperatingBudget> previewBudget(
+    int fiscalYear,
+    List<BudgetLine> lines, {
+    String? siteId,
+  }) => _ds.previewBudget(fiscalYear, lines, siteId: siteId);
+
   static Future<OperatingBudget> issueInterim(String id, {String? siteId}) =>
       _ds.issueInterim(id, siteId: siteId);
 

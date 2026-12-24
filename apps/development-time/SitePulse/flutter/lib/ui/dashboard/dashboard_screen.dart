@@ -12,6 +12,7 @@ import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import '../components/year_close/fiscal_year_page.dart';
 import '../components/management/management_terms_card.dart';
 import '../components/accountant/accountant_board_view.dart';
+import '../navigation/sub_view.dart';
 import '../components/app_fullscreen_page.dart';
 import '../components/dues/auditor_closed_periods.dart';
 import '../components/dues_management_view.dart';
@@ -92,15 +93,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
     RepositoryRegistry.registerSessionRefresh(widget.controller.refreshSession);
     widget.controller.addListener(_onControllerUpdate);
     if (widget.controller.userRole == UserRole.saasAdmin) {
-      widget.controller.fetchSaasSites();
+      widget.controller.loadSaasSites();
     } else {
       widget.controller.fetchResidentDashboard();
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        if (widget.controller.userRole == UserRole.saasAdmin) {
-          widget.controller.fetchSaasSites();
-        } else {
+        if (widget.controller.userRole != UserRole.saasAdmin) {
           widget.controller.fetchHomeOwners();
         }
       }
@@ -387,11 +386,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
       actions: [
         Padding(
           padding: const EdgeInsets.only(right: AppSpacing.sm),
-          child: testId(
+          child: _profileRoute((open) => testId(
             'btn_open_profile',
             IconButton(
               tooltip: 'Profil, tema ve çıkış',
-              onPressed: () => _openProfileSheet(context),
+              onPressed: open,
               icon: CircleAvatar(
                 radius: 16,
                 backgroundColor: AppColors.primaryFill,
@@ -405,7 +404,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               ),
             ),
-          ),
+          )),
         ),
       ],
     );
@@ -513,6 +512,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       body: SafeArea(
         child: wide && destinations.length > 1
             ? Row(
+                // Without this a short tab is centered vertically.
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   NavigationRail(
                     selectedIndex: safeIndex,
@@ -589,8 +590,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  void _openProfileSheet(BuildContext context) {
-    AppFullscreenPage.push<Object?>(
+  /// The accountant's profile sheet has its own URL, `/accountant/profile`.
+  Widget _profileRoute(Widget Function(VoidCallback open) button) =>
+      widget.controller.userRole == UserRole.accountant
+      ? SubViewPage(
+          path: 'profile',
+          open: () => _openProfileSheet(context),
+          builder: (_, open) => button(open),
+        )
+      : button(() => _openProfileSheet(context));
+
+  Future<void> _openProfileSheet(BuildContext context) async {
+    await AppFullscreenPage.push<Object?>(
       context: context,
       builder: (ctx) => ProfileRoleSheet(controller: widget.controller),
     );

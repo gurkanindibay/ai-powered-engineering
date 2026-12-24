@@ -1,5 +1,11 @@
+import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:sitepulse_data/logging/app_logger.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse/repository_registry.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
@@ -7,6 +13,9 @@ import 'package:sitepulse_domain/domain/models/finance_hub_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
+import '../../design_system/sp_filter_chip.dart';
+import '../../../testing/test_id.dart';
+import '../receipt_actions.dart';
 import 'finance_workflow.dart';
 
 class LedgerWorkflowActions extends StatelessWidget {
@@ -50,10 +59,20 @@ class LedgerWorkflowActions extends StatelessWidget {
           _AnnualReport<FinanceBudgetReport>(
             load: repository.financeBudgetReport,
             summary: (report) => [
-              Text(
-                '${report.year} · Toplam bütçe ${formatTry(report.totalBudgeted)}',
+              _KpiCard([
+                SpMetricValue(
+                  label: '${report.year} · Toplam bütçe',
+                  value: formatTry(report.totalBudgeted),
+                ),
+                SpMetricValue(
+                  label: 'Toplam gerçekleşen',
+                  value: formatTry(report.totalActual),
+                ),
+              ]),
+              const Text(
+                'Gerçekleşen yalnızca gider bütçelerini izler; aidat '
+                'tahsilatları bu toplama girmez.',
               ),
-              Text('Toplam gerçekleşen ${formatTry(report.totalActual)}'),
               if (report.rows.isEmpty)
                 const Text('Bu yıl için bütçe veya gider yok.'),
               for (final row in report.rows)
@@ -78,15 +97,54 @@ class LedgerWorkflowActions extends StatelessWidget {
           _AnnualReport<FinanceReserveReport>(
             load: repository.financeReserveReport,
             summary: (report) => [
-              Text('${report.year} · Hedef ${formatTry(report.target)}'),
-              Text('Ayrılan ${formatTry(report.allocated)}'),
-              Text('Kullanılan ${formatTry(report.used)}'),
-              Text('Bakiye ${formatTry(report.balance)}'),
+              _KpiCard([
+                SpMetricValue(
+                  label: '${report.year} · Hedef',
+                  value: formatTry(report.target),
+                ),
+                SpMetricValue(
+                  label: 'Ayrılan',
+                  value: formatTry(report.allocated),
+                ),
+                SpMetricValue(
+                  label: 'Kullanılan',
+                  value: formatTry(report.used),
+                ),
+                SpMetricValue(
+                  label: 'Bakiye',
+                  value: formatTry(report.balance),
+                ),
+              ]),
+              if (report.target == Decimal.zero &&
+                  report.allocated == Decimal.zero &&
+                  report.used == Decimal.zero)
+                const Text(
+                  'Bu yıl için yedek akçe hedefi veya hareketi yok. Yedek '
+                  'akçe ayırdığınızda tutarlar burada görünür.',
+                ),
             ],
           ),
         ),
       ),
     ],
+  );
+}
+
+/// Headline figures of one report, side by side in a card.
+class _KpiCard extends StatelessWidget {
+  const _KpiCard(this.figures);
+  final List<Widget> figures;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Wrap(
+        spacing: AppSpacing.xl,
+        runSpacing: AppSpacing.md,
+        children: figures,
+      ),
+    ),
   );
 }
 
@@ -151,16 +209,58 @@ class _AnnualReportState<T> extends State<_AnnualReport<T>> {
   );
 }
 
+/// The ledger entries of one unit.
+Future<void> openUnitJournal(
+  BuildContext context, {
+  required PaymentsPhase3Repository repository,
+  required String unitId,
+  required String unitLabel,
+}) => openFinancePage<void>(
+  context,
+  '$unitLabel yevmiye kayıtları',
+  _JournalPage(
+    repository: repository,
+    canManage: false,
+    onChanged: () {},
+    unitId: unitId,
+  ),
+);
+
+/// The ledger movements (muavin) of one account.
+Future<void> openAccountJournal(
+  BuildContext context, {
+  required PaymentsPhase3Repository repository,
+  required String code,
+  required String name,
+}) => openFinancePage<void>(
+  context,
+  '$code $name muavin',
+  _JournalPage(
+    repository: repository,
+    canManage: false,
+    onChanged: () {},
+    accountCode: code,
+  ),
+);
+
 class _JournalPage extends StatefulWidget {
   const _JournalPage({
     required this.repository,
     required this.canManage,
     required this.onChanged,
+    this.unitId,
+    this.accountCode,
   });
 
   final PaymentsPhase3Repository repository;
   final bool canManage;
   final VoidCallback onChanged;
+
+  /// Only this unit's entries when set.
+  final String? unitId;
+
+  /// Only entries with a line on this account when set.
+  final String? accountCode;
 
   @override
   State<_JournalPage> createState() => _JournalPageState();
@@ -174,6 +274,7 @@ class _JournalPageState extends State<_JournalPage> {
   DateTime? _end;
   bool _changed = false;
   bool _invalidRange = false;
+  String? _source;
 
   @override
   void dispose() {
@@ -214,8 +315,16 @@ class _JournalPageState extends State<_JournalPage> {
         child: Column(
           spacing: AppSpacing.md,
           children: [
-            FinanceDateField(controller: _from, label: 'Başlangıç tarihi'),
-            FinanceDateField(controller: _to, label: 'Bitiş tarihi'),
+            FinanceDateField(
+              controller: _from,
+              label: 'Başlangıç tarihi',
+              showFormat: true,
+            ),
+            FinanceDateField(
+              controller: _to,
+              label: 'Bitiş tarihi',
+              showFormat: true,
+            ),
           ],
         ),
       ),
@@ -241,32 +350,115 @@ class _JournalPageState extends State<_JournalPage> {
       FinanceDataPanel(
         key: ValueKey((_start, _end, _changed)), // testid-lint: ignore
         load: () => widget.repository.journalEntries(from: _start, to: _end),
-        builder: (_, rows, __) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (rows.isEmpty) const Text('Yevmiye kaydı yok.'),
-            for (final entry in rows)
-              ExpansionTile(
-                title: Text(entry.description),
-                subtitle: Text(
-                  '${entry.date} · ${entry.reference} · ${entry.source}',
+        builder: (_, loaded, __) {
+          // ISO dates sort as text; newest first.
+          final rows =
+              loaded
+                  .where(
+                    (entry) =>
+                        widget.unitId == null || entry.unitId == widget.unitId,
+                  )
+                  .where(
+                    (entry) =>
+                        widget.accountCode == null ||
+                        entry.lines.any(
+                          (line) => line.code == widget.accountCode,
+                        ),
+                  )
+                  .toList()
+                ..sort((a, b) => b.date.compareTo(a.date));
+          final sources = {for (final entry in rows) entry.source}.toList();
+          final visible = rows.where(
+            (entry) => _source == null || entry.source == _source,
+          );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (sources.length > 1)
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: [
+                    for (final source in [null, ...sources])
+                      SpFilterChip(
+                        id: 'finance_journal_type_${source ?? 'all'}',
+                        label: source == null ? 'Tümü' : _sourceLabel(source),
+                        selected: _source == source,
+                        onSelected: () => setState(() => _source = source),
+                      ),
+                  ],
                 ),
-                children: [
-                  for (final line in entry.lines)
-                    ListTile(
-                      title: Text('${line.code} · ${line.name}'),
-                      subtitle: Text(
-                        'Borç ${formatTry(line.debit)} · Alacak ${formatTry(line.credit)}',
+              if (visible.isEmpty) const Text('Yevmiye kaydı yok.'),
+              for (final entry in visible)
+                ExpansionTile(
+                  key: ValueKey((
+                    entry.source,
+                    entry.reference,
+                    entry.date,
+                  )), // testid-lint: ignore
+                  title: Text(entry.description),
+                  subtitle: Text(
+                    [
+                      entry.date,
+                      if (entry.unitLabel case final unit?) unit,
+                      _sourceLabel(entry.source),
+                      entry.reference,
+                    ].join(' · '),
+                  ),
+                  trailing: Text(
+                    formatTry(
+                      entry.lines.fold(
+                        Decimal.zero,
+                        (sum, line) => sum + line.debit,
                       ),
                     ),
-                ],
-              ),
-          ],
-        ),
+                  ),
+                  children: [
+                    if (entry.source == 'RECEIPT' || entry.source == 'REVERSAL')
+                      FinanceActionButton(
+                        id: 'finance_receipt_${entry.reference}',
+                        label: '${entry.reference} makbuz detayı',
+                        onPressed: () => openFinancePage<void>(
+                          context,
+                          entry.reference,
+                          ReceiptDrillDown(receiptNumber: entry.reference),
+                        ),
+                      ),
+                    for (final line in entry.lines)
+                      ListTile(
+                        title: Text('${line.code} · ${line.name}'),
+                        subtitle: Text(
+                          'Borç ${formatTry(line.debit)} · Alacak ${formatTry(line.credit)}',
+                        ),
+                      ),
+                  ],
+                ),
+            ],
+          );
+        },
       ),
     ],
   );
 }
+
+String _sourceLabel(String source) => switch (source) {
+  'ACCRUAL' => 'Tahakkuk',
+  'PENALTY' => 'Gecikme tazminatı',
+  'PENALTY_REVERSAL' => 'Tazminat iptali',
+  'RECEIPT' => 'Tahsilat',
+  'REVERSAL' => 'Ters kayıt',
+  'ADVANCE_USE' => 'Avans mahsubu',
+  'WAIVER' => 'Af',
+  'WRITE_OFF' => 'Alacak silme',
+  'EXPENSE' => 'Gider',
+  'EXPENSE_PAYMENT' => 'Gider ödemesi',
+  'CAPITAL_DISBURSEMENT' => 'Yatırım ödemesi',
+  'CANCELLATION' => 'İptal',
+  'CREDIT_NOTE' => 'Alacak dekontu',
+  'PAYMENT_PLAN' => 'Ödeme planı',
+  'MANUAL' => 'Elle kayıt',
+  _ => _journalKinds[source] ?? 'Diğer kayıt',
+};
 
 const _journalKinds = {
   'GENERAL': 'Genel',
@@ -397,5 +589,125 @@ class _JournalFormState extends State<_JournalForm> {
         onPressed: () => setState(() => _lines.add(_PostingInput(debit: true))),
       ),
     ],
+  );
+}
+
+/// One receipt behind a ledger entry: who paid, through which channel, how it
+/// was allocated, its verification code and the PDF.
+class ReceiptDrillDown extends StatelessWidget {
+  const ReceiptDrillDown({
+    super.key,
+    required this.receiptNumber,
+    this.repository,
+  });
+
+  final String receiptNumber;
+  final PaymentsRepository? repository;
+
+  @override
+  Widget build(BuildContext context) => FinanceDataPanel<PaymentReceiptDto?>(
+    load: () => (repository ?? RepositoryRegistry.payments()).receipt(
+      identifier: receiptNumber,
+      // The server falls back to the signed-in site.
+      siteId: '',
+    ),
+    builder: (context, receipt, _) {
+      if (receipt == null) return const Text('Makbuz bulunamadı.');
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: AppSpacing.sm,
+        children: [
+          Text('${receipt.payerName} · ${formatTry(receipt.totalAmount)}'),
+          Text(
+            'Düzenlenme: ${DateFormat('dd.MM.yyyy HH:mm').format(receipt.issuedAt.toLocal())}',
+          ),
+          Text(
+            'Kanal: ${PaymentChannel.fromCode(receipt.paymentChannel).label}',
+          ),
+          if (receipt.channelReference case final reference?) ...[
+            Text('Banka / kanal referansı: $reference'),
+            _LinkedBankLine(
+              reference: reference,
+              repository: repository ?? RepositoryRegistry.payments(),
+            ),
+          ],
+          Text(
+            'Ana para ${formatTry(receipt.allocatedPrincipal)} · '
+            'Gecikme ${formatTry(receipt.allocatedPenalty)} · '
+            'Avans ${formatTry(receipt.allocatedAdvance)}',
+          ),
+          for (final item in receipt.allocationBreakdown)
+            Text(
+              '${item.period} · ana para ${formatTry(item.principalPaid)} · '
+              'gecikme ${formatTry(item.penaltyPaid)}',
+            ),
+          SelectableText('Doğrulama kodu: ${receipt.verificationHash}'),
+          FinanceActionButton(
+            id: 'finance_receipt_pdf',
+            label: 'PDF indir',
+            onPressed: () => downloadReceiptPdf(context, receipt.receiptNumber),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+/// The bank statement line a receipt settled. Shown only to the roles the
+/// server lets read the statement queue; others see the reference alone.
+class _LinkedBankLine extends StatefulWidget {
+  const _LinkedBankLine({required this.reference, required this.repository});
+
+  final String reference;
+  final PaymentsRepository repository;
+
+  @override
+  State<_LinkedBankLine> createState() => _LinkedBankLineState();
+}
+
+class _LinkedBankLineState extends State<_LinkedBankLine> {
+  late final Future<ReconciliationQueueItem?> _line = _find();
+
+  Future<ReconciliationQueueItem?> _find() async {
+    try {
+      final lines = await widget.repository.bankLines();
+      return lines
+          .where(
+            (line) =>
+                line.isApproved &&
+                (line.transaction.referenceNo == widget.reference ||
+                    line.transaction.transactionId == widget.reference),
+          )
+          .firstOrNull;
+    } catch (error, stackTrace) {
+      AppLogger.warn(
+        'Bank statement line could not be read',
+        tag: 'Ledger',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<ReconciliationQueueItem?>(
+    future: _line,
+    builder: (context, snapshot) {
+      final line = snapshot.data?.transaction;
+      if (line == null) return const SizedBox.shrink();
+      return testId(
+        'finance_receipt_bank_line',
+        SelectableText(
+          [
+            'Ekstre satırı: ${DateFormat('dd.MM.yyyy').format(line.date)} · ${formatTry(line.amount)}',
+            if (line.senderName case final sender?) 'Gönderen: $sender',
+            if (line.senderIban case final iban?) iban,
+            line.description,
+          ].join('\n'),
+          key: const Key('finance_receipt_bank_line'),
+        ),
+      );
+    },
   );
 }

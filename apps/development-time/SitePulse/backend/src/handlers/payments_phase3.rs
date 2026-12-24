@@ -1762,6 +1762,10 @@ pub async fn list_companies(State(state): State<AppState>) -> Json<Vec<Managemen
     Json(PortfolioService::new(&state).companies().await)
 }
 
+pub async fn company_options(State(state): State<AppState>) -> Json<CompanyOptions> {
+    Json(PortfolioService::new(&state).options().await)
+}
+
 pub async fn create_company(
     State(state): State<AppState>,
     Json(req): Json<CreateCompanyRequest>,
@@ -1780,6 +1784,54 @@ pub async fn attach_company_site(
         .ensure(&req.site_id)
         .map_err(crate::tenancy::TenantDenied::json)?;
     created(PortfolioService::new(&state).attach_site(id, req).await)
+}
+
+pub async fn update_company(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    Json(req): Json<CreateCompanyRequest>,
+) -> ApiResult<ManagementCompany> {
+    ok(PortfolioService::new(&state).update_company(id, req).await)
+}
+
+pub async fn delete_company(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    PortfolioService::new(&state)
+        .delete_company(id)
+        .await
+        .map_err(fail)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn update_company_site(
+    State(state): State<AppState>,
+    scope: crate::tenancy::TenantScope,
+    Path((id, site_id)): Path<(i64, String)>,
+    Json(req): Json<UpdateCompanySiteRequest>,
+) -> ApiResult<ManagementCompanySite> {
+    scope
+        .ensure(&site_id)
+        .map_err(crate::tenancy::TenantDenied::json)?;
+    ok(PortfolioService::new(&state)
+        .update_site(id, &site_id, req)
+        .await)
+}
+
+pub async fn detach_company_site(
+    State(state): State<AppState>,
+    scope: crate::tenancy::TenantScope,
+    Path((id, site_id)): Path<(i64, String)>,
+) -> Result<StatusCode, ApiError> {
+    scope
+        .ensure(&site_id)
+        .map_err(crate::tenancy::TenantDenied::json)?;
+    PortfolioService::new(&state)
+        .detach_site(id, &site_id)
+        .await
+        .map_err(fail)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn add_company_member(

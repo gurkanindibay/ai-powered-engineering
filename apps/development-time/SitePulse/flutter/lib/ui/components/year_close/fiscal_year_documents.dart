@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:intl/intl.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_skeleton.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
@@ -18,6 +19,7 @@ import '../../../testing/test_id.dart';
 import '../../design_system/sp_feedback.dart';
 import '../app_fullscreen_page.dart';
 import '../sp_dialog_pages.dart';
+import '../audit_labels.dart';
 
 typedef FiscalYearPdfSaver = Future<void> Function(
   String filename,
@@ -404,7 +406,7 @@ class _AuditReportPageState extends State<_AuditReportPage> {
               ),
             for (final finding in report.findings)
               ListTile(
-                title: Text(finding.message),
+                title: Text(yearFindingLabel(finding.checkId, finding.message)),
                 subtitle: Text(
                   finding.resolved
                       ? 'Çözüldü'
@@ -417,9 +419,14 @@ class _AuditReportPageState extends State<_AuditReportPage> {
               ListTile(
                 title: Text(signature.email),
                 subtitle: Text(
-                  signature.vote == FiscalYearAuditVote.approve
-                      ? 'Onay'
-                      : 'Karşı oy · ${signature.dissentNote ?? ''}',
+                  [
+                    'Denetçi',
+                    signature.vote == FiscalYearAuditVote.approve
+                        ? 'Onay'
+                        : 'Karşı oy · ${signature.dissentNote ?? ''}',
+                    if (signature.signedAt case final signedAt?)
+                      DateFormat('dd.MM.yyyy HH:mm').format(signedAt.toLocal()),
+                  ].join(' · '),
                 ),
               ),
             const SizedBox(height: AppSpacing.md),

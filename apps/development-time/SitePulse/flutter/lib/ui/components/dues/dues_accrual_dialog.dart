@@ -1,4 +1,6 @@
+import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
@@ -33,6 +35,38 @@ DateTime _parseTurkishMonth(String period) {
   final year = parts.length > 1 ? int.tryParse(parts.last) : null;
   if (monthIndex < 0 || year == null) return DateTime.now();
   return DateTime(year, monthIndex + 1);
+}
+
+/// Unit counts per tariff, and how many units [period] still has to accrue.
+String accrualTariffSummary(
+  List<HomeOwnerItem> units,
+  List<HouseTypeTariff> houseTypes,
+  DuesPeriodItem? period,
+) {
+  final counts = <(String, Decimal), int>{};
+  for (final unit in units) {
+    final type = houseTypes
+        .where(
+          (t) => t.typeName.toLowerCase() == unit.houseType?.toLowerCase(),
+        )
+        .firstOrNull;
+    final key = (
+      type?.typeName ?? 'Tipsiz daire',
+      type?.duesAmount ?? unit.monthlyDues,
+    );
+    counts[key] = (counts[key] ?? 0) + 1;
+  }
+  final remaining = period == null
+      ? 0
+      : period.totalUnitsCount - period.accruedUnitsCount;
+  return [
+    if (counts.isEmpty) 'Tarifeler daire tipine göre uygulanır.',
+    for (final entry in counts.entries)
+      '${entry.key.$1}: ${formatTry(entry.key.$2)} × ${entry.value} daire',
+    if (remaining > 0 && period!.accruedUnitsCount > 0)
+      'Tahakkuk edilmemiş: $remaining / ${period.totalUnitsCount} daire',
+    'Yürürlükte işletme projesi varsa tutarlar projedeki paylardan hesaplanır.',
+  ].join('\n');
 }
 
 Future<void> showAccrueDuesDialog(
@@ -175,29 +209,23 @@ Future<void> showAccrueDuesDialog(
                         ],
                       ),
                       const SizedBox(height: 8),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              'Daire Başı Aidat:',
-                              style: TextStyle(
-                                color: AppColors.textSecondary(context),
-                                fontSize: 13,
-                              ),
+                      testId(
+                        'accrual_dialog_tariffs',
+                        Text(
+                          accrualTariffSummary(
+                            controller.homeOwners,
+                            controller.houseTypes,
+                            findDuesPeriod(
+                              controller.duesPeriods,
+                              selectedMonth,
                             ),
                           ),
-                          Flexible(
-                            child: Text(
-                              '₺1.400,00',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.successText(context),
-                                fontSize: 13,
-                              ),
-                            ),
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.textPrimary(context),
+                            fontSize: 13,
                           ),
-                        ],
+                        ),
                       ),
                       const SizedBox(height: 8),
                       Row(

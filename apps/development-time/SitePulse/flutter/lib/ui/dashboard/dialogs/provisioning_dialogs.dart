@@ -136,6 +136,8 @@ void showSiteProvisionedDialog(
       : '${creds.siteName} başarıyla platforma kaydedildi.';
   final icon = creds.isRenewal ? SpIcons.accessKey : Icons.apartment;
 
+  var masked = false;
+
   AppFullscreenPage.push<Object?>(
     context: context,
     builder: (ctx) => AppFullscreenPage(
@@ -202,19 +204,61 @@ void showSiteProvisionedDialog(
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: AppColors.accentCyan),
             ),
-            child: testId(
-              'site_credentials_password',
-              SelectableText(
-                creds.temporaryPassword,
-                style: TextStyle(
-                  color: AppColors.primaryText(context),
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  fontFamily: 'monospace',
-                ),
-              ),
-              label: creds.temporaryPassword,
+            child: StatefulBuilder(
+              builder: (_, setState) {
+                final shown = masked ? '••••••••••••' : creds.temporaryPassword;
+                return Row(
+                  children: [
+                    Expanded(
+                      child: testId(
+                        'site_credentials_password',
+                        SelectableText(
+                          shown,
+                          style: TextStyle(
+                            color: AppColors.primaryText(context),
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            fontFamily: 'monospace',
+                          ),
+                        ),
+                        label: shown,
+                      ),
+                    ),
+                    testId(
+                      'btn_toggle_site_password',
+                      IconButton(
+                        key: const Key('btn_toggle_site_password'),
+                        tooltip: masked ? 'Şifreyi göster' : 'Şifreyi gizle',
+                        icon: Icon(masked ? Icons.visibility : Icons.visibility_off),
+                        onPressed: () => setState(() => masked = !masked),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          SpTonalButton(
+            id: 'btn_copy_site_password',
+            label: AppStrings.registrationCopyPassword,
+            icon: Icons.copy,
+            onPressed: () async {
+              await spCopyToClipboard(
+                ctx,
+                creds.temporaryPassword,
+                successMessage: AppStrings.registrationPasswordCopied,
+              );
+            },
+          ),
+          const SizedBox(height: AppSpacing.md),
+          const SpGuidanceCard(
+            icon: SpIcons.info,
+            title: 'Bu şifre yalnızca bir kez gösterilir',
+            message:
+                'Ekranı kapatmadan şifreyi kopyalayıp yöneticiye güvenli bir kanaldan iletin. '
+                'Yönetici e-posta adresi ve bu şifreyle giriş yapar, ilk girişte yeni şifre belirler.',
+            tone: SpTone.warning,
           ),
         ],
       ),

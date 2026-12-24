@@ -299,6 +299,23 @@ class TestPmSeederExecution(unittest.TestCase):
         self.assertEqual(res.manifest.expected_site_totals["overdue"], Decimal("4567.50"))
         self.assertEqual(res.manifest.expected_site_totals["advance"], Decimal("1250.00"))
         self.assertTrue(any("Kasım 2026" in s for s in self.stack.statements))
+        self.assertIn("ACCOUNTANT", [persona["role"] for persona in res.manifest.personas])
+        paths = [call.args[1] for call in self.api.call.call_args_list]
+        self.assertIn("/api/v1/site-admin/professionals", paths)
+        self.assertIn("/api/v1/auth/activate", paths)
+
+    def test_seed_f5_without_accountant_leaves_close_with_the_manager(self) -> None:
+        res = seed_preset(
+            preset="F5",
+            api=self.api,
+            stack=self.stack,
+            saas=MagicMock(),
+            manifest=self.manifest,
+            with_accountant=False,
+        )
+        self.assertNotIn("ACCOUNTANT", [persona["role"] for persona in res.manifest.personas])
+        paths = [call.args[1] for call in self.api.call.call_args_list]
+        self.assertNotIn("/api/v1/site-admin/professionals", paths)
 
     def test_seed_f7_closes_september(self) -> None:
         res = seed_preset(

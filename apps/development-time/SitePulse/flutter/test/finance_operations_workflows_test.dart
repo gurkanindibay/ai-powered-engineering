@@ -5,9 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/features/finance_operations/assembly_workflow.dart';
 import 'package:sitepulse/ui/features/finance_operations/bank_workflows.dart';
+import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/ui/features/finance_operations/company_workflow.dart';
+import 'package:sitepulse/ui/navigation/app_routes.dart';
 import 'package:sitepulse/ui/features/finance_operations/site_finance_workflows.dart';
 import 'package:sitepulse_domain/domain/repositories/finance_operations_repository.dart';
+import 'package:sitepulse_domain/domain/validation/person_validators.dart';
 
 class _FinanceRepository implements FinanceOperationsRepository {
   FinanceRecord? saved;
@@ -95,9 +98,37 @@ class _FinanceRepository implements FinanceOperationsRepository {
   ];
 
   @override
+  Future<FinanceRecord> companyOptions() async => {
+    'users': [
+      {'id': 'u-7', 'full_name': 'Ayşe Yılmaz', 'email': 'ayse@example.test'},
+      {'id': 'u-8', 'full_name': 'Mehmet Kaya', 'email': 'mk@example.test'},
+    ],
+    'bound_site_ids': <String>[],
+  };
+
+  @override
+  Future<void> addCompanyMember(int id, FinanceRecord body) async =>
+      saved = {'id': id, ...body};
+
+  @override
+  Future<void> detachCompanySite(int id, String siteId) async =>
+      saved = {'id': id, 'site_id': siteId};
+
+  @override
   Future<FinanceRecord> companySummary(int id) async => {
     'company': {'id': id, 'name': 'Yönetim şirketi'},
-    'sites': <FinanceRecord>[],
+    'sites': <FinanceRecord>[
+      {
+        'site_id': '9',
+        'site_name': 'Kardelen',
+        'units': 4,
+        'overdue_items': 0,
+        'open_cases': 0,
+        'open_receivables': '0',
+        'monthly_fee': '100.00',
+        'vat_rate': '20',
+      },
+    ],
     'total_receivables': '0',
     'total_monthly_fees': '0',
   };
@@ -199,6 +230,26 @@ void main() {
     });
   });
 
+  testWidgets('heating form rejects a share above 100 and previews the split', (
+    tester,
+  ) async {
+    final repo = _FinanceRepository();
+    await _open(tester, (context) => showHeatPeriods(context, repo));
+    await _tap(tester, 'finance_ops_new_heat');
+    await _enter(tester, 'total_cost', '1000,00');
+    await _enter(tester, 'consumption_share_percent', '150');
+    await _tap(tester, 'finance_ops_save');
+    expect(find.text('0 ile 100 arasında bir değer girin.'), findsOneWidget);
+    await _enter(tester, 'consumption_share_percent', '60');
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Toplam ₺1.000,00 = Tüketim ₺600,00 + Sabit ₺400,00'),
+      findsOneWidget,
+    );
+    expect(_key('finance_ops_cancel'), findsOneWidget);
+    expect(_key('finance_ops_period_start_calendar'), findsOneWidget);
+  });
+
   testWidgets('meeting rejects invalid local dates and missing times', (
     tester,
   ) async {
@@ -261,11 +312,80 @@ void main() {
     tester,
   ) async {
     final repo = _FinanceRepository();
-    await _open(tester, (context) => showCompanies(context, repo, const {}));
+    await _open(tester, (context) => showCompanies(context, repo, const []));
     await _tap(tester, 'finance_ops_company_44');
     await _tap(tester, 'finance_ops_issue_fees');
     await _enter(tester, 'period', '2026-01');
     await _tap(tester, 'finance_ops_save');
     expect(repo.saved, {'id': 44, 'period': '2026-01'});
+  });
+
+  testWidgets('company form checks the tax id before calling the server', (
+    tester,
+  ) async {
+    final repo = _FinanceRepository();
+    await _open(tester, (context) => showCompanies(context, repo, const []));
+    await _tap(tester, 'finance_ops_create_company');
+    expect(find.text('10/11 hane'), findsOneWidget);
+    for (final entry in {
+      'abc': 'Vergi numarası yalnızca rakam içermelidir.',
+      '12345': 'Vergi numarası 10 (VKN) veya 11 (TCKN) haneli olmalıdır.',
+      '9042187365': 'Vergi numarası geçerli değil.',
+    }.entries) {
+      await _enter(tester, 'tax_id', entry.key);
+      await _tap(tester, 'finance_ops_save');
+      expect(find.text(entry.value), findsOneWidget);
+    }
+    expect(validateTaxId('0010180009'), isNull);
+    expect(validateTaxId('10000000146'), isNull);
+    expect(
+      AppStrings.localizeBackendMessage(
+        'the check digits of the tax id do not match',
+      ),
+      'Vergi numarasının kontrol hanesi hatalı.',
+    );
+  });
+
+  testWidgets('a member is found by search and the field error clears', (
+    tester,
+  ) async {
+    final repo = _FinanceRepository();
+    await _open(tester, (context) => showCompanies(context, repo, const []));
+    await _tap(tester, 'finance_ops_company_44');
+    await _tap(tester, 'finance_ops_add_member');
+    await _tap(tester, 'finance_ops_save');
+    expect(find.text('Bir seçenek seçin.'), findsOneWidget);
+    await _tap(tester, 'finance_ops_user_ref');
+    await tester.enterText(_key('field_sp_selection_search'), 'mehmet');
+    await tester.pumpAndSettle();
+    expect(find.text('Ayşe Yılmaz'), findsNothing);
+    await _tap(tester, 'finance_ops_user_ref_u-8');
+    expect(find.text('Bir seçenek seçin.'), findsNothing);
+    await _tap(tester, 'finance_ops_save');
+    expect(repo.saved, {'id': 44, 'user_ref': 'u-8'});
+  });
+
+  testWidgets('company URL opens the console and unbinding is confirmed', (
+    tester,
+  ) async {
+    final repo = _FinanceRepository();
+    final view = ValueNotifier<String?>('companies/44');
+    addTearDown(view.dispose);
+    await _open(
+      tester,
+      (context) => showCompanies(context, repo, const [], view: view),
+    );
+    expect(find.text('Toplam açık alacak'), findsOneWidget);
+    expect(find.text('Bağımsız bölüm'), findsOneWidget);
+    expect(find.textContaining('Bu ay tahsilat —'), findsOneWidget);
+    await _tap(tester, 'finance_ops_site_9');
+    await _tap(tester, 'finance_ops_detach_site');
+    expect(repo.saved, isNull);
+    await _tap(tester, 'btn_confirm_detach_site');
+    expect(repo.saved, {'id': 44, 'site_id': '9'});
+    Navigator.pop(tester.element(_key('finance_ops_edit_company')));
+    await tester.pumpAndSettle();
+    expect(view.value, 'companies');
+    expect(AppRoutes.adminView(Uri.parse('/admin/companies/44')), 'companies/44');
   });
 }

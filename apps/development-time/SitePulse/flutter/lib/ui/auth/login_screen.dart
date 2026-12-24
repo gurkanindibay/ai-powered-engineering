@@ -94,6 +94,8 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _submit() async {
+    // Enter and the button can both fire before the disabled state is built.
+    if (_isSubmitting) return;
     final email = _emailController.text.trim();
     final password = _passwordController.text.trim();
 
@@ -128,7 +130,7 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() => _localError = errorMsg);
     } catch (e) {
       if (mounted) {
-        final errorMsg = 'Giriş işlemi sırasında hata oluştu: $e';
+        final errorMsg = AppStrings.userErrorMessage(e);
         setState(() => _localError = errorMsg);
       }
     } finally {

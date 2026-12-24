@@ -41,12 +41,12 @@ def test_manager_pays_an_approved_expense_and_the_ledger_stays_balanced(login_as
     by_id(page, "cockpit_finance_hub").click()
     row = by_id(page, f"expense_{invoice_id}")
     row.wait_for(timeout=20_000)
-    assert "APPROVED" in text_of(row)
+    assert "Onaylandı" in text_of(row)
     assert "1.200,00" in text_of(row)
 
     by_id(page, f"expense_pay_{invoice_id}").click()
     by_id(page, f"expense_pay_{invoice_id}").wait_for(state="detached", timeout=20_000)
-    assert "PAID" in text_of(by_id(page, f"expense_{invoice_id}"))
+    assert "Ödendi" in text_of(by_id(page, f"expense_{invoice_id}"))
 
     assert stack.sql(f"SELECT status FROM expense_invoices WHERE id = {invoice_id};") == "PAID"
     assert D(stack.sql(f"SELECT sum(amount) FROM expense_payments WHERE invoice_id = {invoice_id};")) == NET + VAT

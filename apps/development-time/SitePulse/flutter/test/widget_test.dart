@@ -1,6 +1,7 @@
 @Tags(['ui'])
 library;
 import 'package:decimal/decimal.dart';
+import 'package:sitepulse/ui/navigation/app_router.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
@@ -454,7 +455,8 @@ void main() {
 
     // Verify confirmation dialog
     expect(find.text('Siteyi Sil'), findsOneWidget);
-    expect(find.textContaining('Zambak Konutları sitesini platformdan tamamen silmek istediğinize emin misiniz?'), findsOneWidget);
+    expect(find.textContaining('Zambak Konutları sitesi platformdan silinecek.'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('delete_site_confirm_field')), 'Zambak Konutları');
 
     // Tap "Evet, Sil"
     final confirmBtn = find.text('Evet, Sil');
@@ -516,6 +518,7 @@ void main() {
   });
 
   // covers: SC-03-02-04
+  // covers: SC-03-02-06
   testWidgets('SitePulseApp allows editing site information from SaaS Admin view', (WidgetTester tester) async {
     final controller = _createTestController(startAuthenticated: true);
     await tester.pumpWidget(SitePulseApp(controller: controller));
@@ -535,6 +538,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('${targetSite.name} Bilgilerini Düzenle'), findsOneWidget);
+    final router = Router.of(tester.element(find.byKey(const Key('edit_site_name_field'))));
+    expect(
+      (router.routerDelegate as AppRouterDelegate).currentConfiguration.path,
+      '/admin/sites/${targetSite.id}/edit',
+    );
 
     final nameField = find.byKey(const Key('edit_site_name_field'));
     expect(nameField, findsOneWidget);
@@ -545,14 +553,19 @@ void main() {
     final siteStatus = find.byWidgetPredicate((widget) => widget is DropdownButtonFormField<String> && widget.decoration.labelText == 'Durum');
     await tester.tap(siteStatus);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('SUSPENDED (Askıda)').last);
+    await tester.tap(find.text('Askıda').last);
     await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<TextFormField>(find.byKey(const Key('edit_site_address_field'))).controller!.text,
+      isNot(endsWith(', ${targetSite.city}')),
+    );
 
     final sitePlan = find.byWidgetPredicate((widget) => widget is DropdownButtonFormField<String> && widget.decoration.labelText == 'Paket / Plan');
     expect(tester.state<FormFieldState<String>>(sitePlan).value, 'STANDARD');
     await tester.tap(sitePlan);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('PREMIUM').last);
+    await tester.tap(find.text('Premium').last);
     await tester.pumpAndSettle();
 
     final saveBtn = find.byKey(const Key('btn_save_site_edit'));

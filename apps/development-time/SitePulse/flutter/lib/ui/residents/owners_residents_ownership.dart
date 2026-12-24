@@ -125,7 +125,7 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                                 }
                                 transferCompleted = true;
                                 transferMessage =
-                                    res['message']?.toString() ??
+                                    (res['message'] == null ? null : AppStrings.localizeBackendMessage(res['message'].toString())) ??
                                     'Mülk tapu devri başarıyla tamamlandı.';
                                 if (res['seller_pays_override'] != null) {
                                   transferMessage += ' Satıcı öder talebi ikinci yetkili onayına gönderildi.';
@@ -197,7 +197,7 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                               );
                             } catch (e) {
                               if (ctx.mounted) {
-                                SpToast.error(ctx, 'Hata: $e');
+                                SpToast.error(ctx, AppStrings.userErrorMessage(e));
                               }
                             } finally {
                               if (ctx.mounted) {

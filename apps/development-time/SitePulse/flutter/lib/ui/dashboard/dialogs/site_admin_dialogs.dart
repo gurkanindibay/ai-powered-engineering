@@ -4,23 +4,34 @@ import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
+
 import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 import '../../components/app_fullscreen_page.dart';
 import '../../components/step_up_prompt.dart';
 import '../../design_system/sp_feedback.dart';
+
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/validation/person_validators.dart';
+
 import '../dashboard_controller.dart';
 
-void showEditSiteDialog(
+Future<void> showEditSiteDialog(
   BuildContext context,
   DashboardController controller,
   TenantSiteItem site,
 ) {
   final nameCtrl = TextEditingController(text: site.name);
   final cityCtrl = TextEditingController(text: site.city);
-  final addressCtrl = TextEditingController(text: site.address);
+  // The stored address ends with the city; show it only in its own field.
+  final citySuffix = ', ${site.city}';
+  final addressHasCity = site.address.endsWith(citySuffix);
+  final addressCtrl = TextEditingController(
+    text: addressHasCity
+        ? site.address.substring(0, site.address.length - citySuffix.length)
+        : site.address,
+  );
   final adminNameCtrl = TextEditingController(text: site.adminName);
   final adminEmailCtrl = TextEditingController(text: site.adminEmail);
   final adminPhoneCtrl = TextEditingController(text: site.adminPhone);
@@ -57,12 +68,19 @@ void showEditSiteDialog(
         .where((s) => s.isNotEmpty)
         .toList();
     final blocks = rawBlocks.isNotEmpty ? rawBlocks : site.blocks;
+    final city = cityCtrl.text.trim().isEmpty
+        ? site.city
+        : cityCtrl.text.trim();
+    var address = addressCtrl.text.trim();
+    if ((addressHasCity || city != site.city) && !address.endsWith(', $city')) {
+      address = address.isEmpty ? city : '$address, $city';
+    }
     Navigator.pop(ctx);
     await controller.updateSite(
       siteId: site.id,
       name: siteName,
-      city: cityCtrl.text.trim().isEmpty ? site.city : cityCtrl.text.trim(),
-      address: addressCtrl.text.trim(),
+      city: city,
+      address: address,
       adminName: adminName,
       adminEmail: adminEmailCtrl.text.trim(),
       adminPhone: adminPhoneCtrl.text.trim(),
@@ -72,7 +90,7 @@ void showEditSiteDialog(
     );
   }
 
-  AppFullscreenPage.push<Object?>(
+  return AppFullscreenPage.push<Object?>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialogState) => AppFullscreenPage(
@@ -170,17 +188,11 @@ void showEditSiteDialog(
                         ? selectedStatus
                         : 'ACTIVE',
                     items: const [
-                      DropdownMenuItem(
-                        value: 'ACTIVE',
-                        child: Text('ACTIVE (Aktif)'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'TRIAL',
-                        child: Text('TRIAL (Deneme)'),
-                      ),
+                      DropdownMenuItem(value: 'ACTIVE', child: Text('Aktif')),
+                      DropdownMenuItem(value: 'TRIAL', child: Text('Deneme')),
                       DropdownMenuItem(
                         value: 'SUSPENDED',
-                        child: Text('SUSPENDED (Askıda)'),
+                        child: Text('Askıda'),
                       ),
                     ],
                     onChanged: (val) {
@@ -211,7 +223,10 @@ void showEditSiteDialog(
                     initialValue: selectedPlanType,
                     items: [
                       for (final code in planCodes)
-                        DropdownMenuItem(value: code, child: Text(code)),
+                        DropdownMenuItem(
+                          value: code,
+                          child: Text(TenantPlanType.labelFor(code)),
+                        ),
                     ],
                     onChanged: (val) {
                       if (val != null)
@@ -333,7 +348,7 @@ void showEditSiteDialog(
                 ),
                 decoration: InputDecoration(
                   labelText: 'Yönetici Ad Soyad',
-                  hintText: 'Yönetici adı soyadı girin',
+                  hintText: AppStrings.managerNameHint,
                   floatingLabelBehavior: FloatingLabelBehavior.always,
                   labelStyle: TextStyle(
                     color: AppColors.textSecondary(context),
@@ -360,7 +375,7 @@ void showEditSiteDialog(
                 ),
                 decoration: InputDecoration(
                   labelText: 'Yönetici E-posta',
-                  hintText: 'ornek@alanadi.com',
+                  hintText: AppStrings.emailHint,
                   floatingLabelBehavior: FloatingLabelBehavior.always,
                   labelStyle: TextStyle(
                     color: AppColors.textSecondary(context),
@@ -390,7 +405,7 @@ void showEditSiteDialog(
                 ),
                 decoration: InputDecoration(
                   labelText: 'Yönetici Telefon',
-                  hintText: '05XX XXX XX XX',
+                  hintText: AppStrings.phoneHint,
                   floatingLabelBehavior: FloatingLabelBehavior.always,
                   labelStyle: TextStyle(
                     color: AppColors.textSecondary(context),
@@ -469,16 +484,9 @@ void confirmDeleteSite(
     return;
   }
 
-  AppFullscreenPage.pushConfirmation(
+  AppFullscreenPage.push<bool>(
     context: context,
-    title: 'Siteyi Sil',
-    message:
-        '${site.name} sitesini platformdan tamamen silmek istediğinize emin misiniz?\n\nBu sitede henüz herhangi bir daire veya finansal hareket bulunmamaktadır. Bu işlem geri alınamaz.',
-    confirmLabel: 'Evet, Sil',
-    cancelLabel: AppStrings.cancel,
-    confirmColor: AppColors.dangerFill,
-    icon: SpIcons.deleteForever,
-    iconColor: AppColors.accentRed,
+    builder: (_) => _DeleteSitePage(site: site),
   ).then((confirmed) {
     if (confirmed == true && context.mounted) {
       controller.deleteSite(site.id);
@@ -486,11 +494,116 @@ void confirmDeleteSite(
   });
 }
 
+/// Irreversible deletion: the administrator types the site name to confirm.
+class _DeleteSitePage extends StatefulWidget {
+  final TenantSiteItem site;
+
+  const _DeleteSitePage({required this.site});
+
+  @override
+  State<_DeleteSitePage> createState() => _DeleteSitePageState();
+}
+
+class _DeleteSitePageState extends State<_DeleteSitePage> {
+  final _name = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _confirm() {
+    final typed = _name.text.trim();
+    if (typed == widget.site.name.trim()) {
+      Navigator.pop(context, true);
+      return;
+    }
+    setState(() {
+      _error = typed.isEmpty
+          ? 'Onaylamak için site adını yazın.'
+          : 'Yazdığınız ad site adıyla eşleşmiyor.';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final site = widget.site;
+    final manager = site.adminName.isEmpty ? site.adminEmail : site.adminName;
+    final blocks = site.blocks.isEmpty ? '' : ' (${site.blocks.join(', ')})';
+    final affected = [
+      '• Site kaydı: ${site.name}',
+      '• Bloklar ve site ayarları$blocks',
+      if (manager.isNotEmpty)
+        '• Yönetici hesabı devre dışı bırakılır: $manager'
+      else
+        '• Bu siteye bağlı kullanıcı hesapları devre dışı bırakılır',
+    ].join('\n');
+    return AppFullscreenPage(
+      title: 'Siteyi Sil',
+      icon: const Icon(SpIcons.deleteForever, color: AppColors.accentRed),
+      bottomBar: AppFullscreenPage.buildBottomBar(
+        context: context,
+        children: [
+          testId(
+            'btn_confirmation_cancel',
+            OutlinedButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text(AppStrings.cancel),
+            ),
+          ),
+          testId(
+            'btn_confirmation_confirm',
+            ElevatedButton(
+              key: const Key('btn_confirmation_confirm'),
+              onPressed: _confirm,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.dangerFill,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Evet, Sil'),
+            ),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${site.name} sitesi platformdan silinecek. Bu işlem geri alınamaz.\n\nEtkilenecekler:\n$affected',
+            style: TextStyle(
+              color: AppColors.textSecondary(context),
+              fontSize: 13,
+              height: 1.5,
+            ),
+          ),
+          const SizedBox(height: 16),
+          testId(
+            'delete_site_confirm_field',
+            TextField(
+              key: const Key('delete_site_confirm_field'),
+              controller: _name,
+              onSubmitted: (_) => _confirm(),
+              decoration: InputDecoration(
+                labelText: 'Onay için site adını yazın: ${site.name}',
+                errorText: _error,
+                border: const OutlineInputBorder(),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 void confirmResetAdminPassword(
   BuildContext context,
   DashboardController controller,
-  TenantSiteItem site,
-) {
+  TenantSiteItem site, {
+  AuthSecurityRepository? stepUpRepository,
+}) {
   AppFullscreenPage.pushConfirmation(
     context: context,
     title: 'Geçici Şifre Yenile',
@@ -503,12 +616,20 @@ void confirmResetAdminPassword(
     iconColor: AppColors.accentCyan,
   ).then((confirmed) async {
     if (confirmed != true || !context.mounted) return;
-    final reset = await controller.resetSiteManagerPassword(site.id);
-    if (reset || !controller.siteAdminResetNeedsStepUp || !context.mounted) return;
-    final verified = await showStepUpPrompt(
+    Future<bool> verify() => showStepUpPrompt(
       context,
       reason: 'Yönetici şifresini yenilemek için şifrenizi doğrulayın.',
+      repository: stepUpRepository,
     );
-    if (verified) await controller.resetSiteManagerPassword(site.id);
+    // The server always demands step-up here: ask first instead of collecting a 403.
+    // Offline test mode has no server to verify against.
+    if (!controller.isTestMode || stepUpRepository != null) {
+      if (!await verify() || !context.mounted) return;
+    }
+    final reset = await controller.resetSiteManagerPassword(site.id);
+    if (reset || !controller.siteAdminResetNeedsStepUp || !context.mounted)
+      return;
+    // The verification can expire between the prompt and the request.
+    if (await verify()) await controller.resetSiteManagerPassword(site.id);
   });
 }

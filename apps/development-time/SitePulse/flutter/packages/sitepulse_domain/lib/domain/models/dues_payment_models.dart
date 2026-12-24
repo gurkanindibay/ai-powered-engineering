@@ -15,6 +15,9 @@ class DuesPeriodItem {
   final int totalUnitsCount;
   final int skippedUnitsCount;
 
+  /// Units without an occupant that month and without an accrual.
+  final int vacantUnaccruedUnitsCount;
+
   const DuesPeriodItem({
     required this.id,
     required this.siteId,
@@ -27,6 +30,7 @@ class DuesPeriodItem {
     this.accountantCloses = false,
     this.totalUnitsCount = 0,
     this.skippedUnitsCount = 0,
+    this.vacantUnaccruedUnitsCount = 0,
   });
 
   DuesPeriodStatus get periodStatus => DuesPeriodStatus.fromCode(status);
@@ -52,11 +56,22 @@ class DuesPeriodItem {
     if (periodStatus == DuesPeriodStatus.unknown) return 'Durum bilinmiyor';
     if (isFullyAccrued) return 'Tüm daireler tahakkuk edildi';
     if (hasNoChargeableUnits) return 'Tahakkuk yapılamadı';
+    if (onlyVacantUnaccrued) return 'Boş daireleri tahakkuk et';
     if (isPartiallyAccrued) return 'Eksik tahakkuku tamamla';
     return 'Tahakkuk et';
   }
 
+  /// The only units still without an accrual have no occupant.
+  bool get onlyVacantUnaccrued =>
+      vacantUnaccruedUnitsCount > 0 &&
+      accruedUnitsCount > 0 &&
+      accruedUnitsCount + skippedUnitsCount + vacantUnaccruedUnitsCount >=
+          totalUnitsCount;
+
   String get accrualProgressLabel {
+    if (onlyVacantUnaccrued) {
+      return 'Aktif daireler tahakkuk edildi · $accruedUnitsCount/${totalUnitsCount - skippedUnitsCount - vacantUnaccruedUnitsCount} aktif daire · $vacantUnaccruedUnitsCount boş daire tahakkuksuz${_skippedLabel}';
+    }
     if (hasNoChargeableUnits) {
       return 'Tahakkuk yapılamadı · $skippedUnitsCount daire atlandı';
     }
@@ -91,6 +106,11 @@ class DuesPeriodItem {
           int.tryParse(json['total_units_count']?.toString() ?? '') ?? 0,
       skippedUnitsCount:
           int.tryParse(json['skipped_units_count']?.toString() ?? '') ?? 0,
+      vacantUnaccruedUnitsCount:
+          int.tryParse(
+            json['vacant_unaccrued_units_count']?.toString() ?? '',
+          ) ??
+          0,
       accountantCloses: json['accountant_closes'] == true,
     );
   }
@@ -103,6 +123,7 @@ class DuesPeriodItem {
     'status': status,
     'review_status': reviewStatus,
     'skipped_units_count': skippedUnitsCount,
+    'vacant_unaccrued_units_count': vacantUnaccruedUnitsCount,
     'accountant_closes': accountantCloses,
   };
 }
@@ -147,6 +168,48 @@ class DuesPeriodSummary {
 /// Live collection figures of a billing period, as returned by
 /// `GET /api/v1/dues/periods/{id}/collection`. They keep moving after a period
 /// is closed; the close snapshot itself never changes.
+/// The latest finding an auditor raised on a period.
+class PeriodFinding {
+  final String comment;
+  final String authorName;
+  final DateTime recordedAt;
+
+  const PeriodFinding({
+    required this.comment,
+    required this.authorName,
+    required this.recordedAt,
+  });
+
+  factory PeriodFinding.fromJson(Map<String, dynamic> json) => PeriodFinding(
+    comment: (json['comment'] ?? '').toString(),
+    authorName: (json['author_name'] ?? '').toString(),
+    recordedAt: DateTime.parse(json['recorded_at'] as String),
+  );
+}
+
+/// One unit's billed, paid and open amounts of a period.
+class PeriodUnitCollection {
+  final String unitLabel;
+  final Decimal accrued;
+  final Decimal collected;
+  final Decimal outstanding;
+
+  const PeriodUnitCollection({
+    required this.unitLabel,
+    required this.accrued,
+    required this.collected,
+    required this.outstanding,
+  });
+
+  factory PeriodUnitCollection.fromJson(Map<String, dynamic> json) =>
+      PeriodUnitCollection(
+        unitLabel: (json['unit_label'] ?? '').toString(),
+        accrued: readDecimal(json, 'accrued'),
+        collected: readDecimal(json, 'collected'),
+        outstanding: readDecimal(json, 'outstanding'),
+      );
+}
+
 class DuesPeriodCollection {
   final String periodId;
   final Decimal accrued;
@@ -170,7 +233,17 @@ class DuesPeriodCollection {
     required this.currentOutstanding,
     required this.unitsOwing,
     required this.collectedPercent,
+    this.accruedLateFees,
+    this.finding,
+    this.perUnit = const [],
   });
+
+  final List<PeriodUnitCollection> perUnit;
+
+  /// Late fees inside [accrued]; null or zero when there is no split to show.
+  final Decimal? accruedLateFees;
+
+  final PeriodFinding? finding;
 
   factory DuesPeriodCollection.fromJson(Map<String, dynamic> json) =>
       DuesPeriodCollection(
@@ -183,6 +256,14 @@ class DuesPeriodCollection {
         currentOutstanding: readDecimal(json, 'current_outstanding'),
         unitsOwing: (json['units_owing'] as num?)?.toInt() ?? 0,
         collectedPercent: readDecimal(json, 'collected_percent'),
+        accruedLateFees: readDecimalOrNull(json, 'accrued_late_fees'),
+        finding: json['finding'] == null
+            ? null
+            : PeriodFinding.fromJson(json['finding'] as Map<String, dynamic>),
+        perUnit: [
+          for (final row in json['per_unit'] as List<dynamic>? ?? const [])
+            PeriodUnitCollection.fromJson(row as Map<String, dynamic>),
+        ],
       );
 }
 
@@ -657,93 +738,3 @@ class PaymentStreamResponseDto {
     );
   }
 }
-
-class DebtAgingBracketDto {
-  final String unitId;
-  final String unitLabel;
-  final String residentName;
-  final String debtorType;
-  final Decimal currentDue;
-  final Decimal overdue1to30Days;
-  final Decimal overdue31to60Days;
-  final Decimal overdue60PlusDays;
-  final Decimal accruedDelayPenalty;
-  final Decimal totalOutstanding;
-
-  const DebtAgingBracketDto({
-    required this.unitId,
-    required this.unitLabel,
-    required this.residentName,
-    required this.debtorType,
-    required this.currentDue,
-    required this.overdue1to30Days,
-    required this.overdue31to60Days,
-    required this.overdue60PlusDays,
-    required this.accruedDelayPenalty,
-    required this.totalOutstanding,
-  });
-
-  factory DebtAgingBracketDto.fromJson(Map<String, dynamic> json) {
-    return DebtAgingBracketDto(
-      unitId: json['unit_id']?.toString() ?? '',
-      unitLabel: json['unit_label']?.toString() ?? '',
-      residentName: json['resident_name']?.toString() ?? '',
-      debtorType: json['debtor_type']?.toString() ?? 'TENANT',
-      currentDue: readDecimal(json, 'current_due'),
-      overdue1to30Days: readDecimal(json, 'overdue_1_30_days'),
-      overdue31to60Days: readDecimal(json, 'overdue_31_60_days'),
-      overdue60PlusDays: readDecimal(json, 'overdue_60_plus_days'),
-      accruedDelayPenalty: readDecimal(json, 'accrued_delay_penalty'),
-      totalOutstanding: readDecimal(json, 'total_outstanding'),
-    );
-  }
-}
-
-class DebtAgingReportDto {
-  final DateTime asOfDate;
-  final Decimal totalCurrent;
-  final Decimal total1to30Days;
-  final Decimal total31to60Days;
-  final Decimal total60PlusDays;
-  final Decimal totalPenalty;
-  final Decimal grandTotal;
-  final List<DebtAgingBracketDto> brackets;
-
-  const DebtAgingReportDto({
-    required this.asOfDate,
-    required this.totalCurrent,
-    required this.total1to30Days,
-    required this.total31to60Days,
-    required this.total60PlusDays,
-    required this.totalPenalty,
-    required this.grandTotal,
-    required this.brackets,
-  });
-
-  factory DebtAgingReportDto.fromJson(Map<String, dynamic> json) {
-    var rawBrackets = json['brackets'];
-    List<DebtAgingBracketDto> list = [];
-    if (rawBrackets is List) {
-      list = rawBrackets
-          .map((b) => DebtAgingBracketDto.fromJson(b as Map<String, dynamic>))
-          .toList();
-    }
-
-    return DebtAgingReportDto(
-      asOfDate: json['as_of_date'] != null
-          ? DateTime.tryParse(json['as_of_date'].toString()) ?? DateTime.now()
-          : DateTime.now(),
-      totalCurrent: readDecimal(json, 'total_current'),
-      total1to30Days: readDecimal(json, 'total_1_30_days'),
-      total31to60Days: readDecimal(json, 'total_31_60_days'),
-      total60PlusDays: readDecimal(json, 'total_60_plus_days'),
-      totalPenalty: readDecimal(json, 'total_penalty'),
-      grandTotal: readDecimal(json, 'grand_total'),
-      brackets: list,
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// EPIC-10: Capital Expenditure & Fixtures (Demirbaş Yönetimi) Models
-// ---------------------------------------------------------------------------

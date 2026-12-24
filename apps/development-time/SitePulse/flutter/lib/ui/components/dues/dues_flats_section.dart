@@ -361,6 +361,36 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
     );
   }
 
+  void _openStatement(BuildContext context, FlatPaymentStatus flat) {
+    AppFullscreenPage.push<void>(
+      context: context,
+      builder: (_) => ResidentStatementPage(
+        unitId: flat.id,
+        subtitle: flat.flatDesc,
+        staffView: true,
+      ),
+    );
+  }
+
+  /// A unit row or card opens the unit's statement.
+  Widget _openable(BuildContext context, FlatPaymentStatus flat, Widget child) =>
+      testId(
+        'dues_flat_open_${flat.id}',
+        InkWell(
+          key: Key('dues_flat_open_${flat.id}'),
+          onTap: () => _openStatement(context, flat),
+          child: child,
+        ),
+      );
+
+  Widget _buildAdvance(FlatPaymentStatus flat) => testId(
+    'dues_advance_${flat.id}',
+    SpStatusBadge(
+      label: 'Avans ${formatTry(flat.advanceBalance)}',
+      tone: SpTone.info,
+    ),
+  );
+
   /// Arrears from earlier periods, which the selected month's amount leaves out.
   Widget _buildOlderDebt(BuildContext context, FlatPaymentStatus flat) {
     final color = SpTone.danger.accent(context);
@@ -368,13 +398,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
       'dues_older_debt_${flat.id}',
       TextButton.icon(
         key: Key('dues_older_debt_${flat.id}'),
-        onPressed: () => AppFullscreenPage.push<void>(
-          context: context,
-          builder: (_) => ResidentStatementPage(
-            unitId: flat.id,
-            subtitle: flat.flatDesc,
-          ),
-        ),
+        onPressed: () => _openStatement(context, flat),
         style: TextButton.styleFrom(
           foregroundColor: color,
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
@@ -605,7 +629,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
   }
 
   Widget _buildDesktopFlatRow(BuildContext context, FlatPaymentStatus flat) {
-    return Padding(
+    return _openable(context, flat, Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       child: Row(
         children: [
@@ -643,6 +667,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
               children: [
                 _buildStatusBadge(flat),
                 if (flat.hasOlderDebt) _buildOlderDebt(context, flat),
+                if (flat.advanceBalance > Decimal.zero) _buildAdvance(flat),
               ],
             ),
           ),
@@ -678,13 +703,13 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
           ),
         ],
       ),
-    );
+    ));
   }
 
   Widget _buildMobileFlatCard(BuildContext context, FlatPaymentStatus flat) {
     final tone = _toneForFlat(flat);
 
-    return Container(
+    return _openable(context, flat, Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(12),
@@ -749,6 +774,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
             children: [
               _buildStatusBadge(flat),
               if (flat.hasOlderDebt) _buildOlderDebt(context, flat),
+              if (flat.advanceBalance > Decimal.zero) _buildAdvance(flat),
               Wrap(
                 crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: AppSpacing.xs,
@@ -762,6 +788,6 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
           ),
         ],
       ),
-    );
+    ));
   }
 }

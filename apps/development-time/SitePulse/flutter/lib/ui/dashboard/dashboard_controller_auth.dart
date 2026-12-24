@@ -12,7 +12,7 @@ extension DashboardControllerAuth on DashboardController {
     _isAuthenticated = true;
     _authMessage = '${role.displayName} olarak giriş yapıldı.';
     if (role == UserRole.saasAdmin) {
-      fetchSaasSites();
+      loadSaasSites();
     }
     notify();
   }
@@ -636,7 +636,7 @@ extension DashboardControllerAuth on DashboardController {
     }
 
     if (role == UserRole.saasAdmin) {
-      fetchSaasSites();
+      loadSaasSites();
     } else if (role == UserRole.siteManager) {
       attachCurrentManagedSiteForUser(email: trimmedEmail);
       fetchSiteManagerOverview(siteId: _currentManagedSite?.id, period: _selectedDuesMonth);
@@ -972,6 +972,7 @@ extension DashboardControllerAuth on DashboardController {
             return false;
           }
           tempPassword = issued;
+          await fetchSaasSites(); // Refreshes the card's status and expiry.
         } else {
           _siteAdminResetNeedsStepUp = isStepUpRequired(() => ApiClient.decode(response));
           // The dialog asks for the password next; a failure message would show first.
@@ -1096,6 +1097,8 @@ extension DashboardControllerAuth on DashboardController {
       case UserRole.auditor:
         attachActiveUnitForUser(email: email, siteId: siteId, unitId: unitId, fetchDashboard: false);
         if (_activeUnit.id.isNotEmpty) await fetchResidentDashboard(_activeUnit.id);
+        final audited = role == UserRole.auditor && !isTestMode ? await auditedSiteName(siteId) : null;
+        if (audited != null) _userSession = _userSession.copyWith(siteName: audited);
       case UserRole.accountant:
         break; // The board loads its own rows across the assigned sites.
     }
@@ -1150,7 +1153,7 @@ extension DashboardControllerAuth on DashboardController {
       siteName: resolvedSiteName,
       unitName: (role == UserRole.homeOwner || role == UserRole.homeResident)
           ? (_activeUnit.displayLabel.isNotEmpty ? _activeUnit.displayLabel : 'Bağımsız Bölüm')
-          : 'Tüm Kompleks',
+          : (role == UserRole.accountant ? 'Görevli olduğunuz site' : 'Tüm Kompleks'),
       authProvider: provider,
       avatarUrl: avatarUrl,
       permissions: permissions,

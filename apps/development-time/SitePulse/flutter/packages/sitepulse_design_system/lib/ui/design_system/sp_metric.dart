@@ -35,7 +35,11 @@ class SpMetricValue extends StatelessWidget {
         Text(
           value,
           style: (large ? text.headlineSmall : text.titleSmall)
-              ?.copyWith(color: tone.foreground(context), fontWeight: FontWeight.bold),
+              ?.copyWith(
+                color: tone.foreground(context),
+                fontWeight: FontWeight.bold,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
         ),
       ],
     );

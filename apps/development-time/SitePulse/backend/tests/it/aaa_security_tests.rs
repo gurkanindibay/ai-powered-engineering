@@ -193,6 +193,13 @@ async fn refresh_reuse_revokes_the_entire_session() {
     );
 }
 #[tokio::test]
+async fn refresh_without_any_token_reports_no_session() {
+    let state = AppState::new_with_test_fixtures();
+    let empty = serde_json::json!({});
+    let (status, _) = call(&state, "POST", "/api/v1/auth/refresh", None, empty).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+}
+#[tokio::test]
 async fn suspension_and_role_changes_invalidate_access() {
     let state = AppState::new_with_test_fixtures();
     let token = support::token(&state, "manager", Role::SiteManager, "site-1", None).await;

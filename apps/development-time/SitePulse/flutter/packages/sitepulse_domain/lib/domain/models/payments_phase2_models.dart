@@ -63,6 +63,38 @@ class StatementOpenItem {
       );
 }
 
+/// One liability of a debtor, open or settled, with the balance running after it.
+class StatementPeriodEntry {
+  final String dueId;
+  final String period;
+  final Decimal principalCharged;
+  final Decimal penaltyCharged;
+  final Decimal paid;
+  final Decimal outstanding;
+  final Decimal runningBalance;
+
+  const StatementPeriodEntry({
+    required this.dueId,
+    required this.period,
+    required this.principalCharged,
+    required this.penaltyCharged,
+    required this.paid,
+    required this.outstanding,
+    required this.runningBalance,
+  });
+
+  factory StatementPeriodEntry.fromJson(Map<String, dynamic> j) =>
+      StatementPeriodEntry(
+        dueId: j['due_id']?.toString() ?? '',
+        period: j['period']?.toString() ?? '',
+        principalCharged: _dec(j['principal_charged']),
+        penaltyCharged: _dec(j['penalty_charged']),
+        paid: _dec(j['paid']),
+        outstanding: _dec(j['outstanding']),
+        runningBalance: _dec(j['running_balance']),
+      );
+}
+
 class StatementDebtor {
   final String debtorType;
   final String name;
@@ -82,6 +114,9 @@ class StatementDebtor {
   final Decimal jointlyLiableTotal;
   final List<StatementOpenItem> jointlyLiableOpenItems;
 
+  /// Own liabilities in month order, including settled ones.
+  final List<StatementPeriodEntry> timeline;
+
   const StatementDebtor({
     required this.debtorType,
     required this.name,
@@ -100,6 +135,7 @@ class StatementDebtor {
     required this.openItems,
     required this.jointlyLiableTotal,
     required this.jointlyLiableOpenItems,
+    this.timeline = const [],
   });
 
   factory StatementDebtor.fromJson(Map<String, dynamic> j) => StatementDebtor(
@@ -122,6 +158,7 @@ class StatementDebtor {
     jointlyLiableOpenItems: _list(j['jointly_liable_open_items'])
         .map(StatementOpenItem.fromJson)
         .toList(),
+    timeline: _list(j['timeline']).map(StatementPeriodEntry.fromJson).toList(),
   );
 }
 
@@ -231,6 +268,18 @@ const budgetCategories = <String, String>{
   'OTHER': 'Diğer',
 };
 
+/// Allocation keys the server accepts for a budget line.
+const budgetAllocationKeys = <String, String>{
+  'LAND_SHARE': 'Arsa payı',
+  'EQUAL': 'Eşit',
+  'HOUSE_TYPE': 'Daire tipi',
+  'METER': 'Isı pay ölçer',
+  'CUSTOM': 'm² / özel ağırlık',
+};
+
+/// The keys that are split by weights typed per unit.
+const weightedAllocationKeys = <String>{'METER', 'CUSTOM'};
+
 const budgetStatusLabels = <String, String>{
   'DRAFT': 'Taslak',
   'INTERIM': 'Geçici proje (yürürlükte)',
@@ -246,11 +295,15 @@ class BudgetLine {
   final Decimal annualAmount;
   final String allocationKey;
 
+  /// Weight per unit id; a `METER` or `CUSTOM` line needs one for every unit.
+  final Map<String, int> unitWeights;
+
   const BudgetLine({
     required this.category,
     this.description,
     required this.annualAmount,
     required this.allocationKey,
+    this.unitWeights = const {},
   });
 
   factory BudgetLine.fromJson(Map<String, dynamic> j) => BudgetLine(
@@ -266,6 +319,11 @@ class BudgetLine {
       'description': description,
     'annual_amount': annualAmount.toStringAsFixed(2),
     'allocation_key': allocationKey,
+    if (unitWeights.isNotEmpty)
+      'unit_weights': [
+        for (final entry in unitWeights.entries)
+          {'unit_id': entry.key, 'weight': entry.value},
+      ],
   };
 }
 

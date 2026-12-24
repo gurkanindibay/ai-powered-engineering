@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:intl/intl.dart';
 import 'package:sitepulse_domain/domain/models/audit_event.dart';
 
+import 'tr_formats.dart';
+
 /// Every user-facing string of the audit screens lives in this file (Turkish,
 /// inline like the neighbouring screens; identifiers and server codes stay English).
 
@@ -79,6 +81,14 @@ const Map<String, String> auditEnumLabels = {
   'SUSPENDED': 'Askıya alındı',
   'DELETED': 'Silindi',
   'FINDING_RAISED': 'Bulgu kaydedildi',
+  'AWAITING_REVIEW': 'İnceleme bekliyor',
+  'REVIEWED': 'İncelendi',
+  'FINDING_RESOLVED': 'Bulgu çözüldü',
+  'HOME_OWNER': 'Kat maliki',
+  'HOME_RESIDENT': 'Ev sakini',
+  'SITE_MANAGER': 'Site yöneticisi',
+  'SAAS_ADMIN': 'Platform yöneticisi',
+  'ACCOUNTANT': 'Muhasebeci',
 };
 
 /// Turkish field names for the changed-field rows of the audit detail.
@@ -86,7 +96,114 @@ const Map<String, String> auditFieldLabels = {
   'status': 'Durum',
   'review_status': 'İnceleme durumu',
   'role': 'Rol',
+  'target_status': 'Hedef durum',
+  'comment': 'Açıklama',
+  'note': 'Not',
+  'reason': 'Gerekçe',
+  'reviewed_at': 'İnceleme zamanı',
+  'voted_at': 'Oy zamanı',
+  'votes': 'Oylar',
+  'period_key': 'Dönem',
+  'snapshot_version': 'Sürüm',
 };
+
+/// Turkish words for the financial data access log (action and resource codes).
+const Map<String, String> accessActionLabels = {
+  'VIEW': 'Görüntüleme',
+  'EXPORT': 'Dışa aktarma',
+  'BLOCKED': 'Engellendi',
+};
+
+const Map<String, String> accessResourceLabels = {
+  'ACCOUNT_REPORT': 'Hesap raporu',
+  'CLOSING_PACK': 'Kapanış paketi',
+  'DEBTOR_EXPORT': 'Borçlu listesi',
+  'EVIDENCE_PACK': 'Delil paketi',
+  'GENERAL_LEDGER': 'Genel defter',
+  'IHTARNAME': 'İhtarname',
+  'RECEIPT_PDF': 'Makbuz (PDF)',
+  'RENT_CERTIFICATE': 'Kira belgesi',
+  'STATEMENT': 'Hesap ekstresi',
+  'YEAR_AUDIT_REPORT': 'Yıllık denetim raporu',
+  'YEAR_END_PACK': 'Yıl sonu paketi',
+  'YEAR_UNIT_STATEMENT': 'Daire yıllık ekstresi',
+  'YEAR_UNIT_STATEMENTS': 'Daire yıllık ekstreleri',
+};
+
+String accessActionLabel(String code) => accessActionLabels[code] ?? 'İşlem';
+
+String accessResourceLabel(String code) =>
+    accessResourceLabels[code] ?? auditTableFallback;
+
+/// A server-resolved actor name, with the system actor in words.
+String accessActorLabel(String actor) {
+  if (actor == 'system') return auditActorSystem;
+  // Finance records name the actor as `user:<id> <email>`; show the email only.
+  final match = RegExp(r'^user:\S+ <(.*)>$').firstMatch(actor);
+  return match?.group(1) ?? actor;
+}
+
+/// Turkish words for the record status and outcome codes of finance lists.
+const Map<String, String> recordStatusLabels = {
+  'ACCEPTED': 'Kabul edildi',
+  'ACTIVE': 'Aktif',
+  'APPROVED': 'Onaylandı',
+  'CANCELLED': 'İptal edildi',
+  'DELETED': 'Silindi',
+  'EXPIRED': 'Süresi doldu',
+  'INACTIVE': 'Pasif',
+  'OPEN': 'Açık',
+  'PAID': 'Ödendi',
+  'PARTIALLY_PAID': 'Kısmen ödendi',
+  'PENDING': 'Onay bekliyor',
+  'PENDING_APPROVAL': 'Onay bekliyor',
+  'REJECTED': 'Reddedildi',
+  'REVOKED': 'İptal edildi',
+  'SUSPENDED': 'Askıda',
+  'WITHDRAWN': 'Geri çekildi',
+};
+
+String recordStatusLabel(String code) =>
+    recordStatusLabels[code] ?? 'Bilinmiyor';
+
+const Map<String, String> riskTierLabels = {
+  'HIGH': 'Yüksek',
+  'MEDIUM': 'Orta',
+  'LOW': 'Düşük',
+};
+
+String riskTierLabel(String tier) => riskTierLabels[tier] ?? 'Bilinmiyor';
+
+/// Which party of a unit owes: finance rows carry OWNER or TENANT.
+String debtorLabel(String code) => switch (code) {
+  'OWNER' => 'Kat maliki',
+  'TENANT' => 'Kiracı',
+  _ => 'Bilinmiyor',
+};
+
+/// Delivery result of a reminder.
+String reminderOutcomeLabel(String code) => switch (code) {
+  'SENT' => 'Gönderildi',
+  'BLOCKED' => 'Engellendi (KVKK)',
+  'FAILED' => 'Gönderilemedi',
+  'PENDING' || 'QUEUED' => 'Sırada',
+  _ => 'Bilinmiyor',
+};
+
+const Map<String, String> yearCheckLabels = {
+  'YC1': 'Yılın bütün ayları kapalı olmalı.',
+  'YC2': 'Bekleyen yeniden açma isteği olmamalı.',
+  'YC3': 'Yıl sonu banka bakiyeleri ekstre ile tutmalı.',
+  'YC4': 'Yedek akçe ve proje bakiyeleri defterle tutmalı.',
+  'YC5': 'Her inceleme döneminin denetçi incelemesi tamamlanmalı.',
+  'YC6': 'Gelecek yılın işletme projesi hazır olmalı.',
+};
+
+/// Text of a year-end finding: year checks carry fixed server wording, other
+/// findings carry the comment the auditor typed.
+String yearFindingLabel(String checkId, String message) =>
+    yearCheckLabels[checkId] ??
+    (message.trim().isEmpty ? 'Denetim bulgusu' : message);
 
 String auditEnumLabel(String code) =>
     auditEnumLabels[code.trim().toUpperCase()] ?? code;
@@ -95,16 +212,6 @@ String auditFieldLabel(String field) => auditFieldLabels[field] ?? field;
 
 String _tableLabel(String table) =>
     auditTableLabels[table.trim().toLowerCase()] ?? auditTableFallback;
-
-String _sentence(String words) {
-  final cleaned = words
-      .split(RegExp(r'[_\s]+'))
-      .where((w) => w.isNotEmpty)
-      .join(' ')
-      .toLowerCase();
-  if (cleaned.isEmpty) return cleaned;
-  return cleaned[0].toUpperCase() + cleaned.substring(1);
-}
 
 /// Human label for an action code; unknown codes get a readable fallback.
 String auditActionLabel(String action) {
@@ -161,8 +268,17 @@ String auditActorLabel(AuditEvent event) {
 String auditResourceLabel(AuditEvent event) {
   if (event.resourceType.isEmpty) return auditResourceNone;
   final type = _tableLabel(event.resourceType);
+  final name = event.resourceName;
+  if (name != null) return '$type: ${trMonthLabel(name)}';
   final id = event.resourceId;
   return id == null ? type : '$type #$id';
+}
+
+/// `Site adı (#ID)` for a site-scoped event, null otherwise.
+String? auditSiteLabel(AuditEvent event) {
+  final id = event.siteId;
+  if (id == null) return null;
+  return '${event.siteName ?? 'Site'} (#$id)';
 }
 
 /// Outcome wording; unknown server values keep their raw text.
@@ -264,12 +380,28 @@ List<AuditFieldChange> auditFieldChanges(Object? changes) {
   return rows;
 }
 
+/// Fields whose values are server enum codes; other values are free text.
+const Set<String> _auditEnumFields = {
+  'status',
+  'review_status',
+  'target_status',
+  'role',
+};
+
+final RegExp _isoTimestamp = RegExp(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}');
+
 /// Display text for a changed value; null and empty show a placeholder.
-String auditValueText(Object? value) {
+String auditValueText(Object? value, {String? field}) {
   if (value == null) return auditDetailEmptyValue;
   if (value is String) {
-    return value.isEmpty ? auditDetailEmptyValue : auditEnumLabel(value);
+    if (value.isEmpty) return auditDetailEmptyValue;
+    if (_auditEnumFields.contains(field)) return auditEnumLabel(value);
+    if (field == 'period_key') return trMonthLabel(value);
+    final at = _isoTimestamp.hasMatch(value) ? DateTime.tryParse(value) : null;
+    if (at != null) return DateFormat('dd.MM.yyyy HH:mm').format(at.toLocal());
+    return value;
   }
+  if (field == 'votes' && value is List) return '${value.length} oy';
   if (value is Map || value is List) return jsonEncode(value);
   return '$value';
 }

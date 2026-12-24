@@ -63,6 +63,13 @@ class ApiPaymentsPhase2Repository implements PaymentsPhase2Repository {
   );
 
   @override
+  Future<OperatingBudget> previewBudget(
+    int fiscalYear,
+    List<BudgetLine> lines, {
+    String? siteId,
+  }) => _datasource.previewBudget(fiscalYear, lines, siteId: siteId);
+
+  @override
   Future<OperatingBudget> issueInterim(String id, {String? siteId}) =>
       _datasource.issueInterim(id, siteId: siteId);
 

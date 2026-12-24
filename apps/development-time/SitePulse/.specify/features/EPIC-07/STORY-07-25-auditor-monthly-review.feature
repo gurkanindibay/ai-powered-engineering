@@ -86,3 +86,16 @@ Feature: Auditor monthly review
     When two members vote from two application instances at the same time
     Then exactly one call sees the majority and the month is reviewed
     And both votes are stored and the applied round is over after a reload
+
+  @SC-07-25-13 @layer:flutter @linked @core @role_auditor
+  Scenario: UX-6 The auditor reviews a month from its detail screen
+    Given a closed month awaiting review is open in detail
+    When the auditor marks it reviewed there
+    Then the month shows as reviewed
+
+  # Pending: not automated yet; specified from PR review notes.
+  @SC-07-25-14 @pending @role_auditor
+  Scenario: Auditor sub-view deep links open the same view after sign-in
+    Given a signed-out auditor follows a link to the ledger sub-view
+    When the auditor signs in
+    Then the ledger sub-view opens and its address is kept

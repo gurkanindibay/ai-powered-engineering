@@ -7,13 +7,71 @@ use crate::{
     refresh_cookie::extract_refresh_cookie,
     state::AppState,
 };
-use axum::{body::Bytes, extract::State, http::HeaderMap, Extension, Json};
+use axum::{
+    body::Bytes,
+    extract::State,
+    http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
+    Extension, Json,
+};
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use uuid::Uuid;
 
 const REFRESH_SECONDS: i64 = 7 * 24 * 3600;
+const TEMPORARY_PASSWORD_HOURS: i64 = 72;
+
+/// Expiry of a manager's temporary password issued at `issued_at` (#1590).
+pub(crate) fn temporary_password_expiry_from(issued_at: DateTime<Utc>) -> DateTime<Utc> {
+    issued_at + Duration::hours(TEMPORARY_PASSWORD_HOURS)
+}
+
+/// True when `user` is a site manager still on a temporary password past its expiry.
+///
+/// # Errors
+/// Fails closed on an unavailable dependency.
+pub(crate) async fn temporary_password_expired(
+    state: &AppState,
+    user: &User,
+) -> Result<bool, SecurityError> {
+    if !user.must_change_password || user.role != Role::SiteManager {
+        return Ok(false);
+    }
+    let expires_at = temporary_password_expires_at(state, &user.id).await?;
+    Ok(expires_at.is_some_and(|at| state.now() >= at))
+}
+
+/// Stored expiry of the account's temporary password, if it has one.
+///
+/// # Errors
+/// Fails closed on an unavailable dependency or unknown user.
+pub(crate) async fn temporary_password_expires_at(
+    state: &AppState,
+    user_id: &str,
+) -> Result<Option<DateTime<Utc>>, SecurityError> {
+    if let Some(client) = crate::db::security_connection(state.db_pool()).await? {
+        let id =
+            crate::db::require_id("user", user_id).map_err(|_| SecurityError::Unauthenticated)?;
+        let row = client
+            .query_opt(
+                // person-scope: identity — credential check by the authenticated user id
+                "SELECT temporary_password_expires_at FROM users WHERE id=$1",
+                &[&id],
+            )
+            .await
+            .map_err(|_| SecurityError::Unavailable)?
+            .ok_or(SecurityError::Unauthenticated)?;
+        return Ok(row.get(0));
+    }
+    Ok(state
+        .inner
+        .read()
+        .await
+        .temporary_password_expiry
+        .get(user_id)
+        .copied())
+}
 
 #[derive(Clone)]
 pub struct Session {
@@ -158,6 +216,9 @@ pub async fn create(
     user: &User,
     unit_id: Option<&str>,
 ) -> Result<Credentials, SecurityError> {
+    if temporary_password_expired(state, user).await? {
+        return Err(SecurityError::Unauthenticated);
+    }
     // A new session starts in the stored profile, or the first one still usable.
     let acting = if user.role == Role::SaasAdmin {
         user.clone()
@@ -286,6 +347,9 @@ pub async fn validate(
     mut claims: Claims,
 ) -> Result<(Claims, bool, bool, Option<Vec<i32>>), SecurityError> {
     let user = user(state, &claims.sub).await?;
+    if temporary_password_expired(state, &user).await? {
+        return Err(SecurityError::Unauthenticated);
+    }
     let current_version = version(state, &user).await?;
     let (step_up, session_site_id, active_role) = if let Some(client) =
         crate::db::security_connection(state.db_pool()).await?
@@ -355,7 +419,7 @@ pub async fn refresh(
     State(state): State<AppState>,
     request_headers: HeaderMap,
     body: Bytes,
-) -> Result<(HeaderMap, Json<RefreshResponse>), SecurityError> {
+) -> Result<Response, SecurityError> {
     let body_token = if body.is_empty() {
         None
     } else {
@@ -365,9 +429,10 @@ pub async fn refresh(
     };
     let cookie_token = extract_refresh_cookie(&request_headers);
     let from_cookie = cookie_token.is_some();
-    let raw_token = cookie_token
-        .or(body_token)
-        .ok_or(SecurityError::Unauthenticated)?;
+    // No credential at all means there is no session to restore, not a failed one.
+    let Some(raw_token) = cookie_token.or(body_token) else {
+        return Ok(StatusCode::NO_CONTENT.into_response());
+    };
     if raw_token.len() > 256 {
         return Err(SecurityError::Unauthenticated);
     }
@@ -382,7 +447,7 @@ pub async fn refresh(
             .await
             .map_err(|_| SecurityError::Unavailable)?;
         // person-scope: identity — refresh token validation by session user id
-        let row=tx.query_opt("SELECT s.id,s.user_id,s.auth_version,s.expires_at,s.revoked_at,t.consumed_at,u.auth_version,u.is_active,s.site_id::text,s.active_role FROM auth_refresh_tokens t JOIN auth_sessions s ON s.id=t.session_id JOIN users u ON u.id=s.user_id WHERE t.digest=$1 AND t.expires_at>now() FOR UPDATE OF s,t",&[&digest]).await.map_err(|_|SecurityError::Unavailable)?.ok_or(SecurityError::Unauthenticated)?;
+        let row=tx.query_opt("SELECT s.id,s.user_id,s.auth_version,s.expires_at,s.revoked_at,t.consumed_at,u.auth_version,u.is_active,s.site_id::text,s.active_role,u.role,u.must_change_password,u.temporary_password_expires_at FROM auth_refresh_tokens t JOIN auth_sessions s ON s.id=t.session_id JOIN users u ON u.id=s.user_id WHERE t.digest=$1 AND t.expires_at>now() FOR UPDATE OF s,t",&[&digest]).await.map_err(|_|SecurityError::Unavailable)?.ok_or(SecurityError::Unauthenticated)?;
         let sid: String = row.get(0);
         // Accepted risk: if two browser tabs refresh at the exact same instant using the
         // same cookie, single-use rotation treats the second arrival as reuse and revokes
@@ -401,6 +466,11 @@ pub async fn refresh(
             || row.get::<_, i64>(2) != row.get::<_, i64>(6)
             || !row.get::<_, bool>(7)
             || row.get::<_, DateTime<Utc>>(3) <= Utc::now()
+            || (row.get::<_, String>(10) == Role::SiteManager.as_str()
+                && row.get::<_, bool>(11)
+                && row
+                    .get::<_, Option<DateTime<Utc>>>(12)
+                    .is_some_and(|at| state.now() >= at))
         {
             return Err(SecurityError::Unauthenticated);
         }
@@ -487,7 +557,8 @@ pub async fn refresh(
                 expires_in: auth::TOKEN_TTL_SECONDS,
                 token_type: "Bearer",
             }),
-        ));
+        )
+            .into_response());
     }
     let mut store = state.security.lock().await;
     let (sid, consumed) = store
@@ -509,7 +580,9 @@ pub async fn refresh(
         .filter(|s| !s.revoked && s.expires_at > Utc::now())
         .ok_or(SecurityError::Unauthenticated)?;
     let user = user(&state, &session.user_id).await?;
-    if session.fingerprint != fingerprint(&user) {
+    if session.fingerprint != fingerprint(&user)
+        || temporary_password_expired(&state, &user).await?
+    {
         return Err(SecurityError::Unauthenticated);
     }
     let mut acting = user.clone();
@@ -534,7 +607,8 @@ pub async fn refresh(
             expires_in: result.expires_in,
             token_type: result.token_type,
         }),
-    ))
+    )
+        .into_response())
 }
 
 /// Apply the authenticated security operation.

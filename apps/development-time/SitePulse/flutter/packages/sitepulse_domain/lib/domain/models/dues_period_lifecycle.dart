@@ -27,6 +27,33 @@ PeriodNextStep fiscalYearNextStep(
   };
 }
 
+const _monthNames = [
+  'Ocak',
+  'Şubat',
+  'Mart',
+  'Nisan',
+  'Mayıs',
+  'Haziran',
+  'Temmuz',
+  'Ağustos',
+  'Eylül',
+  'Ekim',
+  'Kasım',
+  'Aralık',
+];
+
+/// Calendar order for period labels such as "Ekim 2026".
+int comparePeriodLabels(String a, String b) {
+  int key(String label) {
+    final parts = label.split(' ');
+    return (int.tryParse(parts.last) ?? 0) * 12 +
+        _monthNames.indexOf(parts.first);
+  }
+
+  final order = key(a).compareTo(key(b));
+  return order != 0 ? order : a.compareTo(b);
+}
+
 /// Close / reopen rules for a site's billing periods, mirroring the backend:
 /// months close oldest first and reopen newest first.
 ///

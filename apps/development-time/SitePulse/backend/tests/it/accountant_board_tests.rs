@@ -190,7 +190,7 @@ async fn the_oldest_open_month_shows_its_checklist_and_deadlines() {
     assert_eq!(board[0].site_id, "71", "the most overdue site comes first");
 }
 
-// covers: SC-07-18-03
+// covers: SC-07-18-03, SC-07-18-13
 #[tokio::test]
 async fn a_site_waits_for_the_auditor_only_when_it_has_one() {
     let (state, accountant) = board_state().await;
@@ -228,6 +228,17 @@ async fn a_site_waits_for_the_auditor_only_when_it_has_one() {
         .for_each(|period| period.review_status = PeriodReviewStatus::Reviewed);
     let reviewed = rows(&state, &accountant).await;
     assert!(!row(&reviewed, "71").waiting_for_auditor);
+    assert!(row(&reviewed, "71").open_findings.is_empty());
+
+    state
+        .inner
+        .write()
+        .await
+        .dues_periods
+        .iter_mut()
+        .for_each(|period| period.review_status = PeriodReviewStatus::FindingRaised);
+    let flagged = rows(&state, &accountant).await;
+    assert_eq!(row(&flagged, "71").open_findings, ["2026-10"]);
 }
 
 // covers: SC-07-18-04
@@ -275,6 +286,73 @@ async fn the_board_route_answers_the_accountant_and_refuses_the_manager() {
             .unwrap();
         let response = build_router(state.clone()).oneshot(request).await.unwrap();
         assert_eq!(response.status(), expected);
+    }
+}
+
+// covers: SC-09-01-12
+#[tokio::test]
+async fn readers_of_the_books_trace_payments_and_receipts_without_writing() {
+    let (state, accountant) = board_state().await;
+    let auditor = user("usr-trace-aud", Role::Auditor, "71");
+    let resident = user("usr-trace-res", Role::HomeResident, "71");
+    state
+        .inner
+        .write()
+        .await
+        .users
+        .extend([auditor.clone(), resident.clone()]);
+
+    for (caller, method, uri, expected) in [
+        (&auditor, "GET", "/api/v1/payments/stream", StatusCode::OK),
+        (
+            &accountant,
+            "GET",
+            "/api/v1/payments/stream",
+            StatusCode::OK,
+        ),
+        (
+            &resident,
+            "GET",
+            "/api/v1/payments/stream",
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            &auditor,
+            "GET",
+            "/api/v1/finance/receipts/999",
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            &resident,
+            "GET",
+            "/api/v1/finance/receipts/999",
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            &auditor,
+            "POST",
+            "/api/v1/payments/record-manual",
+            StatusCode::FORBIDDEN,
+        ),
+    ] {
+        let credentials = security::create(&state, caller, None).await.unwrap();
+        let request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(
+                "authorization",
+                format!("Bearer {}", credentials.access_token),
+            )
+            .header("content-type", "application/json")
+            .body(Body::from("{}"))
+            .unwrap();
+        let response = build_router(state.clone()).oneshot(request).await.unwrap();
+        assert_eq!(
+            response.status(),
+            expected,
+            "{:?} {method} {uri}",
+            caller.role
+        );
     }
 }
 
@@ -367,6 +445,7 @@ async fn the_board_shows_the_money_of_assigned_sites_only() {
         .await
         .unwrap();
     assert_eq!(akasya.month_outstanding, Some(summary.outstanding));
+    assert_eq!(akasya.advance_balance, Decimal::ZERO);
     let begonya = row(&board, "72");
     assert_eq!(begonya.outstanding, Decimal::ZERO);
     assert_eq!(begonya.month_accrued, None);

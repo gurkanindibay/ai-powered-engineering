@@ -13,7 +13,9 @@ import '../dashboard/dashboard_controller.dart';
 /// | SaaS admin                  | 0 `/admin/home`, 1 `/admin/sites`                       |
 /// | Auditor (denetçi)           | 0 `/auditor/home`                                       |
 ///
-/// Auditor sub-views have their own URL below `/auditor`, see [auditorView].
+/// Auditor sub-views have their own URL below `/auditor`, see [auditorView];
+/// the SaaS admin site forms have one below `/admin`, see [adminView]; the
+/// accountant's pages have one below `/accountant`, see [accountantView].
 ///
 /// Signed-out users are always on `/login`. A signed-in user who still has a
 /// temporary password is always on `/change-password`, whatever the role.
@@ -120,6 +122,38 @@ class AppRoutes {
     final isPeriodPage =
         parts.length == 3 && (parts[1] == 'periods' || parts[1] == 'finding');
     return isPeriodPage || _auditorViews.contains(view) ? view : null;
+  }
+
+  /// The accountant sub-view [uri] names (`profile`, `sites/<id>` or
+  /// `sites/<id>/finance|year|contacts`), or null for the board.
+  static String? accountantView(Uri uri) {
+    final parts = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+    if (parts.length < 2 || parts.first != 'accountant') return null;
+    final view = parts.skip(1).join('/');
+    if (view == 'profile') return view;
+    final isSite = (parts.length == 3 || parts.length == 4) &&
+        parts[1] == 'sites' &&
+        int.tryParse(parts[2]) != null &&
+        (parts.length == 3 ||
+            const {'finance', 'year', 'contacts'}.contains(parts[3]));
+    return isSite ? view : null;
+  }
+
+  /// The sub-view [uri] names: a site form (`sites/new`, `sites/<id>/edit`) or
+  /// the management companies (`companies`, `companies/<id>`), or null.
+  static String? adminView(Uri uri) {
+    final parts = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+    if (parts.length >= 2 && parts[0] == 'admin' && parts[1] == 'companies') {
+      final known = parts.length == 2 ||
+          (parts.length == 3 && int.tryParse(parts[2]) != null);
+      return known ? parts.skip(1).join('/') : null;
+    }
+    if (parts.length < 3 || parts[0] != 'admin' || parts[1] != 'sites') {
+      return null;
+    }
+    final isForm = (parts.length == 3 && parts[2] == 'new') ||
+        (parts.length == 4 && parts[3] == 'edit');
+    return isForm ? parts.skip(1).join('/') : null;
   }
 
   /// Resolves [uri] for the signed-in user: applies the manager path it names

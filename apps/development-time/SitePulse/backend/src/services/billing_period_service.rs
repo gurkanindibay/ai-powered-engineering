@@ -3,6 +3,9 @@
 #[path = "billing_period_close_evaluation.rs"]
 mod close_evaluation;
 mod closing_pack;
+mod collection;
+use collection::collection_for;
+pub(crate) use collection::{accrued_units_by_period, vacant_unaccrued_count};
 mod history;
 mod ledger_tieout;
 mod reopen_impact;
@@ -198,6 +201,8 @@ impl<'a> BillingPeriodService<'a> {
             decided_at: None,
             decision_note: None,
             self_approved: false,
+            requested_by_caller: None,
+            caller_can_decide: None,
         };
         let mut inner = self.state.inner.write().await;
         let period = find_period(&inner, &caller.site_id, period_id)
@@ -279,7 +284,15 @@ impl<'a> BillingPeriodService<'a> {
             })
             .cloned()
             .collect();
+        let today = super::management_term_service::today_for(self.state, &inner, &caller.site_id);
         for request in &mut requests {
+            // Same rule `decide_reopen` applies, so the client offers only what would pass.
+            let own = requested_by(request, caller);
+            request.requested_by_caller = Some(own);
+            request.caller_can_decide = Some(
+                request.status == "PENDING"
+                    && authorize_reopen(caller, &inner, today, own, true).is_ok(),
+            );
             request.period_name = inner
                 .dues_periods
                 .iter()
@@ -317,13 +330,7 @@ impl<'a> BillingPeriodService<'a> {
             return Err(conflict("The reopen request has already been decided"));
         }
         // Four-eyes approval permits self-approval only for a sole manager.
-        let self_decided = current
-            .requested_by_user_id
-            .as_deref()
-            .map(|requester_id| crate::auth::same_id(requester_id, &caller.user_id))
-            .unwrap_or_else(|| {
-                crate::services::finance_common::same_actor(&current.requested_by, &caller.actor())
-            });
+        let self_decided = requested_by(&current, caller);
         if req.approve && self.state.pool.is_none() {
             let inner = self.state.inner.read().await;
             let period = find_period(&inner, &caller.site_id, &current.period_id)
@@ -564,97 +571,6 @@ fn summary_for_live(
     })
 }
 
-fn collection_for(
-    inner: &AppStateInner,
-    site_id: &str,
-    period_id: &str,
-) -> FinanceResult<DuesPeriodCollection> {
-    use rust_decimal::Decimal;
-    let period = find_period(inner, site_id, period_id)
-        .ok_or_else(|| not_found("Billing period was not found"))?;
-    let key = BillingPeriod::parse(&period.period_name)
-        .map_err(|_| invalid("The billing period does not have a valid month key"))?;
-    let live = summary_for_live(inner, site_id, &period.id, key, period.status)?;
-    let snapshot = (period.status == DuesPeriodStatus::Closed)
-        .then(|| {
-            inner
-                .dues_period_snapshots
-                .iter()
-                .filter(|snapshot| {
-                    crate::auth::same_id(&snapshot.site_id, site_id)
-                        && crate::auth::same_id(&snapshot.period_id, period_id)
-                })
-                .max_by_key(|snapshot| snapshot.snapshot_version)
-        })
-        .flatten();
-    let (accrued, collected_by_close) = snapshot
-        .map(|snapshot| (snapshot.accrued, snapshot.collected))
-        .unwrap_or((live.accrued, live.collected));
-    let mut collected_after_close = Decimal::ZERO;
-    let mut late_fees_after_close = Decimal::ZERO;
-    let mut corrections_after_close = Decimal::ZERO;
-    if let Some(snapshot) = snapshot {
-        for receipt in inner.payment_receipts.iter().filter(|receipt| {
-            crate::auth::same_id(&receipt.site_id, site_id)
-                && receipt.issued_at > snapshot.closed_at
-        }) {
-            let sign = if receipt.receipt_type == crate::models::LEDGER_KIND_REVERSAL {
-                -Decimal::ONE
-            } else {
-                Decimal::ONE
-            };
-            for item in receipt
-                .allocation_breakdown
-                .iter()
-                .filter(|item| BillingPeriod::parse(&item.period).ok() == Some(key))
-            {
-                collected_after_close += sign * (item.principal_paid + item.penalty_paid);
-                late_fees_after_close += sign * item.penalty_paid;
-            }
-        }
-        corrections_after_close = inner
-            .finance
-            .corrections
-            .iter()
-            .filter(|correction| {
-                correction.status == crate::models::REQUEST_APPROVED
-                    && crate::auth::same_id(&correction.site_id, site_id)
-                    && BillingPeriod::parse(&correction.period).ok() == Some(key)
-                    && correction
-                        .decided_at
-                        .is_some_and(|decided_at| decided_at > snapshot.closed_at)
-            })
-            .map(|correction| correction.amount)
-            .sum();
-    }
-    let units_owing = u32::try_from(
-        live.per_unit
-            .iter()
-            .filter(|unit| unit.outstanding > Decimal::ZERO)
-            .count(),
-    )
-    .unwrap_or(u32::MAX);
-    let collected_percent = if accrued > Decimal::ZERO {
-        ((collected_by_close + collected_after_close) * Decimal::from(100) / accrued)
-            .round_dp_with_strategy(1, rust_decimal::RoundingStrategy::MidpointNearestEven)
-    } else {
-        Decimal::ZERO
-    };
-    Ok(DuesPeriodCollection {
-        period_id: period.id.clone(),
-        period_key: key.key(),
-        status: period.status,
-        accrued,
-        collected_by_close,
-        collected_after_close,
-        late_fees_after_close,
-        corrections_after_close,
-        current_outstanding: live.outstanding,
-        units_owing,
-        collected_percent,
-    })
-}
-
 fn find_period<'a>(
     inner: &'a AppStateInner,
     site_id: &str,
@@ -696,6 +612,16 @@ pub(crate) fn later_closed_periods<'a>(
 }
 
 /// Enforces the reopen approval policy against the site's in-memory roster.
+fn requested_by(request: &DuesPeriodReopenRequest, caller: &Caller) -> bool {
+    request
+        .requested_by_user_id
+        .as_deref()
+        .map(|requester_id| crate::auth::same_id(requester_id, &caller.user_id))
+        .unwrap_or_else(|| {
+            crate::services::finance_common::same_actor(&request.requested_by, &caller.actor())
+        })
+}
+
 fn authorize_reopen(
     caller: &Caller,
     inner: &AppStateInner,

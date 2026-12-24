@@ -401,7 +401,7 @@ fn request_body_for_route(path: &str) -> Option<serde_json::Value> {
         "ReviewDuesPeriodRequest"
     } else if path == "/api/v1/capital-projects" {
         "CreateCapitalProjectRequest"
-    } else if path == "/api/v1/operating-budgets" {
+    } else if path == "/api/v1/operating-budgets" || path == "/api/v1/operating-budgets/preview" {
         "CreateOperatingBudgetRequest"
     } else {
         return Some(serde_json::json!({
@@ -447,7 +447,9 @@ fn success_schema_for_route(path: &str) -> Option<&'static str> {
         Some("BankStatementParseResponse")
     } else if path == "/api/v1/bank/statements/reconciliation-queue/{match_id}/assign" {
         Some("ReconciliationMatch")
-    } else if path.starts_with("/api/v1/payments/receipts/") && !path.ends_with("/pdf") {
+    } else if (path.starts_with("/api/v1/payments/receipts/") && !path.ends_with("/pdf"))
+        || path.starts_with("/api/v1/finance/receipts/")
+    {
         Some("PaymentReceipt")
     } else if path == "/api/v1/payments/debt-aging" {
         Some("DebtAgingReport")

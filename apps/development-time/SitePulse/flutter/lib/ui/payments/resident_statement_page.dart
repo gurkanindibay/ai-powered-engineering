@@ -1,3 +1,4 @@
+import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -21,11 +22,16 @@ class ResidentStatementPage extends StatefulWidget {
   final String subtitle;
   final PaymentsPhase2Repository? repository;
 
+  /// Site staff read the statement; paying, disputing and virman requests are
+  /// the resident's own actions and are not offered to them.
+  final bool staffView;
+
   const ResidentStatementPage({
     super.key,
     required this.unitId,
     required this.subtitle,
     this.repository,
+    this.staffView = false,
   });
 
   @override
@@ -132,12 +138,25 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                 card,
                 const SizedBox(height: 14),
               ],
-              StatementSelfService(
-                unitId: widget.unitId,
-                statement: st,
-                onChanged: () =>
-                    setState(() => _future = _repo.statement(widget.unitId)),
-              ),
+              if (widget.staffView)
+                testId(
+                  'statement_staff_note',
+                  const SpGuidanceCard(
+                    icon: Icons.visibility_outlined,
+                    title: 'Yönetim görünümü',
+                    message:
+                        'Ödeme, itiraz ve virman talebini sakin kendi '
+                        'hesabından yapar. Elden alınan ödemeyi Aidat '
+                        'Yönetimi ekranındaki "Tahsilat Gir" ile kaydedin.',
+                  ),
+                )
+              else
+                StatementSelfService(
+                  unitId: widget.unitId,
+                  statement: st,
+                  onChanged: () =>
+                      setState(() => _future = _repo.statement(widget.unitId)),
+                ),
               const SizedBox(height: 14),
               Text(
                 'Makbuzlar',
@@ -265,7 +284,12 @@ class _DebtorCard extends StatelessWidget {
               id: 'statement_total_$roleKey$idSuffix',
             ),
             if (debtor.advanceBalance > Decimal.zero)
-              _line(context, 'Avans bakiyesi', debtor.advanceBalance),
+              _line(
+                context,
+                'Avans bakiyesi',
+                debtor.advanceBalance,
+                id: 'statement_advance_$roleKey$idSuffix',
+              ),
             if (debtor.heldAdvanceBalance > Decimal.zero)
               _line(
                 context,
@@ -329,6 +353,18 @@ class _DebtorCard extends StatelessWidget {
                   ),
                 ),
             ],
+            if (debtor.timeline.isNotEmpty) ...[
+              const Divider(height: 20),
+              Text(
+                'Dönem hareketleri',
+                style: TextStyle(
+                  color: AppColors.textPrimary(context),
+                  fontSize: SpFontSize.body,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              for (final entry in debtor.timeline) _timelineRow(context, entry),
+            ],
             if (debtor.debtorType == 'OWNER' && jointTotal > Decimal.zero) ...[
               const Divider(height: 20),
               Text(
@@ -372,6 +408,40 @@ class _DebtorCard extends StatelessWidget {
                 id: 'statement_joint_liability_total$idSuffix',
               ),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _timelineRow(BuildContext context, StatementPeriodEntry entry) {
+    final muted = TextStyle(
+      color: AppColors.textSecondary(context),
+      fontSize: SpFontSize.caption,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    return testId(
+      'statement_period_${entry.dueId}',
+      Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              entry.period,
+              style: TextStyle(
+                color: AppColors.textPrimary(context),
+                fontSize: SpFontSize.body,
+              ),
+            ),
+            Text(
+              'Tahakkuk ${formatTry(entry.principalCharged)} · '
+              'Gecikme ${formatTry(entry.penaltyCharged)} · '
+              'Ödenen ${formatTry(entry.paid)} · '
+              'Kalan ${formatTry(entry.outstanding)} · '
+              'Bakiye ${formatTry(entry.runningBalance)}',
+              style: muted,
+            ),
           ],
         ),
       ),

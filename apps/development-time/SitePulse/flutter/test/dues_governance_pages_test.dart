@@ -178,6 +178,23 @@ class _FakeCorrectionRepo implements AccrualCorrectionRepository {
     String periodId,
     BulkTariffCorrectionInput input,
   ) async {
+    if (input.dryRun) {
+      return BulkTariffCorrectionResult(
+        periodKey: '2026-10',
+        createdCount: 0,
+        skippedCount: 0,
+        corrections: const [],
+        skipped: const [],
+        preview: [
+          BulkTariffPreviewItem(
+            unitLabel: 'A Blok D:4',
+            currentAmount: Decimal.parse('1500.00'),
+            newAmount: input.newAmount ?? Decimal.parse('1500.00'),
+            advanceAmount: Decimal.zero,
+          ),
+        ],
+      );
+    }
     bulkRequests.add((periodId, input));
     final created = AccrualCorrection(
       id: 301,
@@ -270,6 +287,7 @@ class _FakeCorrectionRepo implements AccrualCorrectionRepository {
   ];
 
   Decimal statementPrincipalOutstanding = Decimal.parse('1000.00');
+  List<StatementPeriodEntry> statementTimeline = const [];
 
   @override
   Future<ResidentStatement> unitStatement(String unitId) async {
@@ -295,6 +313,7 @@ class _FakeCorrectionRepo implements AccrualCorrectionRepository {
           totalOutstanding: statementPrincipalOutstanding,
           advanceBalance: Decimal.zero,
           heldAdvanceBalance: Decimal.zero,
+          timeline: statementTimeline,
           openItems: [
             StatementOpenItem(
               dueId: dueId,
@@ -610,6 +629,46 @@ void main() {
     });
 
     // covers: SC-07-11-14, SC-07-11-15
+    testWidgets('clears accrual correction errors once the values are fixed', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: AccrualCorrectionsPage(
+            siteId: 's1',
+            siteName: 'Güneş Sitesi',
+            repository: _FakeCorrectionRepo(),
+            personRepository: _FakePersonRepo(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('btn_new_accrual_correction')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('btn_submit_correction')));
+      await tester.pumpAndSettle();
+      expect(find.text('Borç no zorunludur.'), findsOneWidget);
+      expect(find.text('Tutar zorunludur'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('btn_pick_correction_due')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('correction_unit_u1')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const Key('correction_due_option_due-picked-1')),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('correction_amount_field')),
+        '120',
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Borç no zorunludur.'), findsNothing);
+      expect(find.text('Tutar zorunludur'), findsNothing);
+    });
+
     testWidgets('requests RESPONSIBILITY_TRANSFER with replacement shares and runs bulk tariff correction', (
       tester,
     ) async {
@@ -707,6 +766,10 @@ void main() {
         find.byKey(const Key('bulk_tariff_reason_field')),
         'Genel kurul sonrası 3+1 tarife düzeltmesi',
       );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('bulk_tariff_preview')), findsOneWidget);
+      expect(find.textContaining('A Blok D:4'), findsOneWidget);
+      expect(find.byKey(const Key('btn_cancel_bulk_tariff')), findsOneWidget);
       await tester.tap(find.byKey(const Key('btn_submit_bulk_tariff')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('btn_confirm_ok')));
@@ -1056,6 +1119,45 @@ void main() {
     );
 
     // covers: SC-07-11-14
+    testWidgets('a settled due can be picked from the unit statement', (
+      tester,
+    ) async {
+      final repo = _FakeCorrectionRepo()
+        ..statementTimeline = [
+          StatementPeriodEntry(
+            dueId: 'due-paid',
+            period: 'Eylül 2026',
+            principalCharged: Decimal.parse('1000.00'),
+            penaltyCharged: Decimal.zero,
+            paid: Decimal.parse('1000.00'),
+            outstanding: Decimal.zero,
+            runningBalance: Decimal.zero,
+          ),
+        ];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: AccrualCorrectionsPage(
+            siteId: 's1',
+            siteName: 'Güneş Sitesi',
+            repository: repo,
+            personRepository: _FakePersonRepo(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('btn_new_accrual_correction')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('btn_pick_correction_due')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('correction_unit_u1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('correction_due_option_due-paid')));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Eylül 2026 · Ödendi'), findsOneWidget);
+    });
+
     testWidgets(
       'clears selected people and liability summary when switching units or editing due ID',
       (tester) async {

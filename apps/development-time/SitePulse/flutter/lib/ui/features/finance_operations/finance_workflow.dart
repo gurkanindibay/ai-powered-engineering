@@ -1,3 +1,4 @@
+import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/testing/test_id.dart';
@@ -10,6 +11,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/formatting/json_decimal.dart';
 import 'package:sitepulse_domain/domain/repositories/finance_operations_repository.dart';
+import 'package:sitepulse_domain/domain/validation/person_validators.dart';
 
 extension FinanceRecordPresentation on FinanceRecord {
   int get id => this['id'] as int;
@@ -28,11 +30,15 @@ Widget financeAction(String id, String label, VoidCallback onPressed) => testId(
 Widget financeActions(List<Widget> actions) =>
     Wrap(spacing: AppSpacing.sm, runSpacing: AppSpacing.sm, children: actions);
 
-Widget financeRows(List<Widget> rows, String emptyMessage) => rows.isEmpty
+Widget financeRows(
+  List<Widget> rows,
+  String emptyMessage, {
+  String emptyHint = 'Yeni kayıtlar burada görünür.',
+}) => rows.isEmpty
     ? SpGuidanceCard(
         icon: Icons.inbox_outlined,
         title: emptyMessage,
-        message: 'Yeni kayıtlar burada görünür.',
+        message: emptyHint,
       )
     : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows);
 
@@ -65,6 +71,7 @@ class _WorkflowState<T> extends State<_Workflow<T>> {
   late Future<T> _data = widget.load();
 
   void _reload() {
+    if (!mounted) return;
     final data = widget.load();
     setState(() {
       _data = data;
@@ -100,10 +107,12 @@ enum FinanceFieldKind {
   money,
   decimal,
   integer,
+  percent,
   date,
   month,
   dateTime,
   password,
+  taxId,
 }
 
 class FinanceField {
@@ -114,6 +123,9 @@ class FinanceField {
     this.optional = false,
     this.initial = '',
     this.options = const {},
+    this.subtitles = const {},
+    this.searchable = false,
+    this.helper,
   });
 
   final String name;
@@ -122,17 +134,31 @@ class FinanceField {
   final bool optional;
   final String initial;
   final Map<String, String> options;
+  final Map<String, String> subtitles;
+
+  /// A choice field with a search box, even when [options] is empty.
+  final bool searchable;
+  final String? helper;
 }
+
+/// Live summary of the typed texts, keyed by field name; `null` hides it.
+typedef FinancePreview = String? Function(Map<String, String> texts);
 
 Future<bool> showFinanceForm(
   BuildContext context, {
   required String title,
   required List<FinanceField> fields,
   required Future<void> Function(FinanceRecord) save,
+  FinancePreview? preview,
 }) async =>
     await AppFullscreenPage.push<bool>(
       context: context,
-      builder: (_) => _FinanceForm(title: title, fields: fields, save: save),
+      builder: (_) => _FinanceForm(
+        title: title,
+        fields: fields,
+        save: save,
+        preview: preview,
+      ),
     ) ??
     false;
 
@@ -141,11 +167,13 @@ class _FinanceForm extends StatefulWidget {
     required this.title,
     required this.fields,
     required this.save,
+    this.preview,
   });
 
   final String title;
   final List<FinanceField> fields;
   final Future<void> Function(FinanceRecord) save;
+  final FinancePreview? preview;
 
   @override
   State<_FinanceForm> createState() => _FinanceFormState();
@@ -191,6 +219,25 @@ class _FinanceFormState extends State<_FinanceForm> {
     return value;
   }
 
+  String? _percent(String text) {
+    if (!RegExp(r'^\d+(?:[.,]\d{1,2})?$').hasMatch(text)) return null;
+    final value = Decimal.parse(text.replaceAll(',', '.'));
+    return value > Decimal.fromInt(100) ? null : value.toString();
+  }
+
+  Future<void> _pickDate(TextEditingController input) async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _calendarDate(input.text.trim()) ?? DateTime.now(),
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (picked != null) {
+      input.text = picked.toIso8601String().substring(0, 10);
+      if (mounted) setState(() {});
+    }
+  }
+
   Object? _value(FinanceField field, String text) => switch (field.kind) {
     FinanceFieldKind.integer => int.tryParse(text),
     FinanceFieldKind.money => MoneyFormatter.tryParse(text)?.toString(),
@@ -198,6 +245,7 @@ class _FinanceFormState extends State<_FinanceForm> {
       RegExp(r'^\d+(?:[.,]\d+)?$').hasMatch(text)
           ? text.replaceAll(',', '.')
           : null,
+    FinanceFieldKind.percent => _percent(text),
     FinanceFieldKind.date => _calendarDate(text) == null ? null : text,
     FinanceFieldKind.month =>
       RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(text) ? text : null,
@@ -217,7 +265,11 @@ class _FinanceFormState extends State<_FinanceForm> {
     setState(() => _busy = true);
     try {
       await widget.save(body);
-      if (mounted) Navigator.pop(context, true);
+      if (mounted) {
+        // An error from an earlier attempt must not outlive the success.
+        ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
+        Navigator.pop(context, true);
+      }
     } catch (error) {
       if (!mounted) return;
       SpToast.error(context, AppStrings.userErrorMessage(error));
@@ -228,8 +280,12 @@ class _FinanceFormState extends State<_FinanceForm> {
 
   Widget _buildInput(FinanceField field) {
     final input = _inputs[field.name]!;
-    final decoration = InputDecoration(labelText: field.label);
-    if (field.options.isNotEmpty) {
+    final decoration = InputDecoration(
+      labelText: field.label,
+      helperText: field.helper ?? (field.kind == FinanceFieldKind.taxId ? '10/11 hane' : null),
+      helperMaxLines: 3,
+    );
+    if (field.options.isNotEmpty || field.searchable) {
       return FormField<String>(
         initialValue: input.text.isEmpty ? null : input.text,
         validator: (value) =>
@@ -245,10 +301,16 @@ class _FinanceFormState extends State<_FinanceForm> {
                     labelOf: (value) => field.options[value]!,
                     selected: state.value,
                     idOf: (value) => 'finance_ops_${field.name}_$value',
+                    searchable: field.searchable,
+                    subtitleOf: field.subtitles.isEmpty
+                        ? null
+                        : (value) => field.subtitles[value] ?? '',
                   );
                   if (choice == null || !state.mounted) return;
                   input.text = choice;
                   state.didChange(choice);
+                  // Clear the "choose an option" error at once.
+                  if (state.hasError) state.validate();
                 },
           child: InputDecorator(
             decoration: decoration.copyWith(
@@ -263,9 +325,10 @@ class _FinanceFormState extends State<_FinanceForm> {
     if (field.kind == FinanceFieldKind.money) {
       return SpMoneyFormField(
         controller: input,
-        decoration: decoration,
+        decoration: decoration.copyWith(prefixText: '₺ '),
         required: !field.optional,
         enabled: !_busy,
+        onAmountChanged: (_) => setState(() {}),
       );
     }
     return TextFormField(
@@ -275,11 +338,29 @@ class _FinanceFormState extends State<_FinanceForm> {
       obscureText: field.kind == FinanceFieldKind.password,
       autocorrect: field.kind != FinanceFieldKind.password,
       enableSuggestions: field.kind != FinanceFieldKind.password,
-      decoration: decoration,
+      decoration: field.kind != FinanceFieldKind.date
+          ? decoration
+          : decoration.copyWith(
+              hintText: 'YYYY-AA-GG',
+              suffixIcon: testId(
+                'finance_ops_${field.name}_calendar',
+                IconButton(
+                  key: ValueKey('finance_ops_${field.name}_calendar'),
+                  tooltip: 'Takvimden seç',
+                  icon: const Icon(Icons.calendar_today, size: 18),
+                  onPressed: _busy ? null : () => _pickDate(input),
+                ),
+              ),
+            ),
+      onChanged: widget.preview == null ? null : (_) => setState(() {}),
       validator: (value) {
         final text = value?.trim() ?? '';
+        if (field.kind == FinanceFieldKind.taxId) return validateTaxId(text);
         if (text.isEmpty) return field.optional ? null : 'Bu alan zorunludur.';
-        return _value(field, text) == null ? 'Geçerli bir değer girin.' : null;
+        if (_value(field, text) != null) return null;
+        return field.kind == FinanceFieldKind.percent
+            ? '0 ile 100 arasında bir değer girin.'
+            : 'Geçerli bir değer girin.';
       },
     );
   }
@@ -292,6 +373,14 @@ class _FinanceFormState extends State<_FinanceForm> {
       bottomBar: AppFullscreenPage.buildBottomBar(
         context: context,
         children: [
+          testId(
+            'finance_ops_cancel',
+            OutlinedButton(
+              key: const ValueKey('finance_ops_cancel'),
+              onPressed: _busy ? null : () => Navigator.pop(context),
+              child: const Text(AppStrings.cancel),
+            ),
+          ),
           testId(
             'finance_ops_save',
             FilledButton(
@@ -317,6 +406,15 @@ class _FinanceFormState extends State<_FinanceForm> {
                   ),
                 ),
               ),
+            if (widget.preview?.call({
+                  for (final input in _inputs.entries)
+                    input.key: input.value.text.trim(),
+                })
+                case final summary?)
+              testId(
+                'finance_ops_preview',
+                Text(summary, key: const ValueKey('finance_ops_preview')),
+              ),
           ],
         ),
       ),
@@ -330,12 +428,14 @@ Future<void> openFinanceForm(
   required String title,
   required List<FinanceField> fields,
   required Future<void> Function(FinanceRecord) save,
+  FinancePreview? preview,
 }) async {
   if (await showFinanceForm(
     context,
     title: title,
     fields: fields,
     save: save,
+    preview: preview,
   )) {
     if (context.mounted) reload();
   }

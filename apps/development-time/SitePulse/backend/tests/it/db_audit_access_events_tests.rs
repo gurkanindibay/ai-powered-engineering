@@ -247,6 +247,12 @@ async fn audit_events_resolve_actor_name_inside_the_tenant_only() {
     assert_eq!(name_of("LEDGER_POSTED"), Some(serde_json::Value::Null));
     assert_eq!(name_of("UNIT_UPDATED"), Some(serde_json::Value::Null));
     assert_eq!(name_of("OTHER_TENANT_EVENT"), None, "other tenant leaked");
+    assert!(body["events"][0]["site_name"].is_string(), "{body}");
+    // The site filter only narrows the caller's own tenant.
+    let other = format!("/api/v1/audit/events?scope_site_id={site_b}");
+    let (status, filtered) = get(&app, &other, &token).await;
+    assert_eq!(status, StatusCode::OK, "{filtered}");
+    assert_eq!(filtered["events"], serde_json::json!([]));
     assert!(
         !body.to_string().contains("@audit.test"),
         "email must never be returned"

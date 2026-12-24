@@ -189,6 +189,9 @@ void main() {
     await _pump(tester, ProfileRoleSheet(controller: controller));
 
     expect(find.byType(ExpansionTile), findsNothing);
+    // Already signed in: no sign-in options.
+    expect(find.text('Google Hesabı ile Giriş Yap'), findsNothing);
+    expect(find.text('Şifre ile Giriş Yap'), findsNothing);
     expect(
       find.text(permissionSummaryFor(controller.userRole)),
       findsOneWidget,

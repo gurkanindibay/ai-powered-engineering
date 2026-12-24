@@ -256,7 +256,7 @@ class PublicRegistrationViewModel extends ChangeNotifier {
       _notifyIfActive();
       return;
     }
-    _errorMessage = error.message;
+    _errorMessage = AppStrings.userErrorMessage(error);
     _notifyIfActive();
   }
 

@@ -13,6 +13,7 @@ import '../../testing/test_id.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'receipt_actions.dart';
+import '../../l10n/app_strings.dart';
 
 /// Card payment through the licensed provider's hosted page (6493): SitePulse
 /// never shows card fields. The panel opens a payment intent, sends the payer to
@@ -66,7 +67,7 @@ class _CardPaymentPanelState extends State<CardPaymentPanel> {
       _poll?.cancel();
       _poll = Timer.periodic(const Duration(seconds: 2), (_) => _refresh());
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = AppStrings.userErrorMessage(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

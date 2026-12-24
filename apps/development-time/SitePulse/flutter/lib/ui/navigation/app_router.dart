@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/repositories/public_registration_repository.dart';
 
+import '../../l10n/app_strings.dart';
 import '../auth/account_link_screen.dart';
 import '../auth/dev_quick_login.dart';
 import '../auth/force_password_change_screen.dart';
@@ -46,7 +47,7 @@ class AppRouterDelegate extends RouterDelegate<Uri>
 
   int _tab = 0;
 
-  /// The auditor's sub-view below the home tab, part of the URL.
+  /// The auditor, accountant or SaaS admin sub-view below the role path, part of the URL.
   final ValueNotifier<String?> auditorView = ValueNotifier<String?>(null);
   Uri? _pendingDeepLink;
   bool _consumedInitialBrowserRoute = false;
@@ -112,12 +113,17 @@ class AppRouterDelegate extends RouterDelegate<Uri>
       _pendingDeepLink = null;
       if (link != null) _tab = AppRoutes.resolve(controller, link) ?? 0;
       _showAuditorView(link);
+      _noticeRestricted(link);
     } else if (authenticated && mustChange) {
       _tab = 0;
     } else if (!authenticated && _wasAuthenticated) {
       _tab = 0;
       _pendingDeepLink = null;
       auditorView.value = null;
+      final context = navigatorKey.currentContext;
+      if (context != null) {
+        ScaffoldMessenger.maybeOf(context)?.clearMaterialBanners();
+      }
     } else if (identity != _sessionIdentity && _sessionIdentity != null) {
       // Role or manager path changed: tabs differ, so start again on Home.
       _tab = 0;
@@ -156,24 +162,67 @@ class AppRouterDelegate extends RouterDelegate<Uri>
 
   Uri get _signedInPath {
     final view = auditorView.value;
-    return view != null &&
-            controller.isAuthenticated &&
-            controller.userRole == UserRole.auditor
-        ? Uri(path: '/auditor/$view')
-        : AppRoutes.pathFor(controller, _tab);
+    if (view != null && controller.isAuthenticated) {
+      if (controller.userRole == UserRole.auditor) {
+        return Uri(path: '/auditor/$view');
+      }
+      if (controller.userRole == UserRole.saasAdmin) {
+        return Uri(path: '/admin/$view');
+      }
+      if (controller.userRole == UserRole.accountant) {
+        return Uri(path: '/accountant/$view');
+      }
+    }
+    return AppRoutes.pathFor(controller, _tab);
   }
 
-  /// Applies the auditor sub-view [link] names, closing a page it left behind.
+  /// Applies the sub-view [link] names, closing a page it left behind.
   void _showAuditorView(Uri? link) {
-    final view =
-        link != null && controller.userRole == UserRole.auditor
-        ? AppRoutes.auditorView(link)
-        : null;
-    if (view == auditorView.value) return;
-    if (auditorView.value != null) {
-      navigatorKey.currentState?.popUntil((route) => route.settings is Page);
+    final view = link == null
+        ? null
+        : switch (controller.userRole) {
+            UserRole.auditor => AppRoutes.auditorView(link),
+            UserRole.saasAdmin => AppRoutes.adminView(link),
+            UserRole.accountant => AppRoutes.accountantView(link),
+            _ => null,
+          };
+    final old = auditorView.value;
+    if (view == old) return;
+    // A deeper URL keeps the open pages; its parent URL closes only the last.
+    if (old != null && !(view?.startsWith('$old/') ?? false)) {
+      if (view != null && old.startsWith('$view/')) {
+        navigatorKey.currentState?.pop();
+      } else {
+        navigatorKey.currentState?.popUntil((route) => route.settings is Page);
+      }
     }
     auditorView.value = view;
+  }
+
+  /// Tells an auditor why a manager or admin URL led back to their own page.
+  void _noticeRestricted(Uri? link) {
+    if (link == null || controller.userRole != UserRole.auditor) return;
+    final first = link.pathSegments.where((s) => s.isNotEmpty).firstOrNull;
+    if (first != 'manager' && first != 'admin') return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final context = navigatorKey.currentContext;
+      if (context == null || !context.mounted) return;
+      // A banner, not a toast: the sign-in toast would replace a second toast.
+      final messenger = ScaffoldMessenger.of(context);
+      messenger
+        ..hideCurrentMaterialBanner()
+        ..showMaterialBanner(
+          MaterialBanner(
+            content: const Text(AppStrings.auditorRestrictedPage),
+            actions: [
+              TextButton(
+                onPressed: messenger.hideCurrentMaterialBanner,
+                child: const Text(AppStrings.ok),
+              ),
+            ],
+          ),
+        );
+    });
   }
 
   void _closeAccountLink() {
@@ -257,13 +306,22 @@ class AppRouterDelegate extends RouterDelegate<Uri>
       notifyListeners();
       return;
     }
-    _tab = AppRoutes.resolve(controller, effective) ?? 0;
+    final tab = AppRoutes.resolve(controller, effective);
+    // A URL of another role redirects home: close pages pushed on top of it.
+    if (tab == null) {
+      navigatorKey.currentState?.popUntil((route) => route.settings is Page);
+    }
+    _tab = tab ?? 0;
     _showAuditorView(effective);
+    _noticeRestricted(effective);
     _sessionIdentity = (controller.userRole, controller.siteAdminPath);
     notifyListeners();
   }
 
-  Widget _withSubViews(Widget child) => controller.userRole == UserRole.auditor
+  Widget _withSubViews(Widget child) =>
+      controller.userRole == UserRole.auditor ||
+          controller.userRole == UserRole.saasAdmin ||
+          controller.userRole == UserRole.accountant
       ? SubViewScope(view: auditorView, child: child)
       : child;
 

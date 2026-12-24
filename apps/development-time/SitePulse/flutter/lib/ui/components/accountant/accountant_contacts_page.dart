@@ -1,0 +1,94 @@
+import 'package:flutter/material.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
+
+import '../../../l10n/app_strings.dart';
+import '../app_fullscreen_page.dart';
+
+/// Read-only owner and resident list of one assigned site (`PERSON_READ`).
+/// The server blanks phone and email where the accountant has no contact grant.
+class AccountantContactsPage extends StatefulWidget {
+  const AccountantContactsPage({
+    super.key,
+    required this.siteId,
+    required this.siteName,
+    required this.repository,
+  });
+
+  final String siteId;
+  final String siteName;
+  final ResidentsRepository repository;
+
+  @override
+  State<AccountantContactsPage> createState() => _AccountantContactsPageState();
+}
+
+class _AccountantContactsPageState extends State<AccountantContactsPage> {
+  late final Future<List<HomeOwnerItem>> _units = widget.repository.homeOwners(
+    widget.siteId,
+  );
+
+  @override
+  Widget build(BuildContext context) => AppFullscreenPage(
+    title: 'Malikler ve sakinler',
+    subtitle: widget.siteName,
+    child: FutureBuilder<List<HomeOwnerItem>>(
+      future: _units,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          return Text(AppStrings.userErrorMessage(snapshot.error));
+        }
+        final units = snapshot.data ?? const <HomeOwnerItem>[];
+        if (units.isEmpty) return const Text('Kayıtlı daire yok.');
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Telefon ve e-posta yalnızca iletişim izniniz olduğunda görünür.',
+            ),
+            for (final unit in units) ...[
+              _person(
+                unit,
+                unit.ownerFullName,
+                'Malik',
+                unit.phone,
+                unit.email,
+              ),
+              if (unit.tenantFullName case final tenant?)
+                _person(
+                  unit,
+                  tenant,
+                  'Kiracı',
+                  unit.tenantPhone,
+                  unit.tenantEmail,
+                ),
+            ],
+          ],
+        );
+      },
+    ),
+  );
+
+  Widget _person(
+    HomeOwnerItem unit,
+    String name,
+    String role,
+    String? phone,
+    String? email,
+  ) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    title: Text(
+      '${unit.block}-${unit.unitNo} · ${name.isEmpty ? 'Kayıtlı kişi yok' : name}',
+    ),
+    subtitle: Text(
+      [
+        role,
+        if (phone != null && phone.isNotEmpty) phone,
+        if (email != null && email.isNotEmpty) email,
+      ].join(' · '),
+    ),
+  );
+}

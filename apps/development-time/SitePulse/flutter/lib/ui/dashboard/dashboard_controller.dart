@@ -41,6 +41,7 @@ import '../../l10n/app_strings.dart';
 import 'package:http/http.dart' as http;
 import 'role_permission_scopes.dart';
 import 'dashboard_session_helpers.dart';
+import 'audited_site_name.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 export '../features/capital_projects/view_models/capital_projects_controller.dart'
     show ResidentCapitalProjectDetails;
@@ -135,7 +136,8 @@ class DashboardController extends ChangeNotifier {
               period: period,
               includeAncillaryData: includeAncillaryData,
             ),
-      )..addListener(notifyListeners);
+      )..addListener(PaymentsPhase3Api.forgetCollectionRequests)
+        ..addListener(notifyListeners);
   ResidentsController get residentsController => _residentsController ??=
       ResidentsController(
         repository: _resolveResidentsRepository(),
@@ -1124,6 +1126,7 @@ class DashboardController extends ChangeNotifier {
     _pendingRegistrations = [];
     _saasSites = [];
     _saasStats = null;
+    _saasSitesLoad = null;
     _managedSitesList = [];
     _currentManagedSite = null;
     residentsController.unitResidents = [];
@@ -1638,6 +1641,13 @@ class DashboardController extends ChangeNotifier {
     await fetchSiteManagerOverview(siteId: siteId, period: _selectedDuesMonth);
   }
 
+  Future<void>? _saasSitesLoad;
+
+  /// Initial-load entry point: callers that arrive while a load is running (sign
+  /// in, screen mount) share it. After a mutation call [fetchSaasSites].
+  Future<void> loadSaasSites() =>
+      _saasSitesLoad ??= fetchSaasSites().whenComplete(() => _saasSitesLoad = null);
+
   Future<void> fetchSaasSites() async {
     if (isTestMode) return;
     unawaited(fetchSaasStats());
@@ -1663,9 +1673,12 @@ class DashboardController extends ChangeNotifier {
             planType: item['plan_type'] as String? ?? 'STANDARD',
             totalUnits: (item['total_units'] as num?)?.toInt() ?? 0,
             monthlyCollectionVolume: readDecimal(item, 'monthly_dues_volume'),
+            collectedAmount: readDecimal(item, 'collected_amount'),
+            overdueAmount: readDecimal(item, 'overdue_amount'),
             adminName: item['primary_manager_name'] as String? ?? '',
             adminEmail: item['primary_manager_email'] as String? ?? '',
             adminPhone: item['primary_manager_phone'] as String? ?? '',
+            adminCredential: ManagerCredential.fromSiteJson(item),
             actionCount: (item['total_units'] as num?)?.toInt() ?? 0,
             blocks: blocks,
           );
@@ -1825,7 +1838,7 @@ class DashboardController extends ChangeNotifier {
       return {
         'success': false,
         'error': 'Dönem aidatı tahakkuk ettirilemedi: $e',
-        'message': 'Sunucu bağlantı hatası: $e',
+        'message': AppStrings.userErrorMessage(e),
       };
     }
   }
@@ -1924,7 +1937,7 @@ class DashboardController extends ChangeNotifier {
       _siteAdminPath = adminPath;
     }
     if (role == UserRole.saasAdmin) {
-      fetchSaasSites();
+      loadSaasSites();
     } else if (role == UserRole.siteManager) {
       if (_currentManagedSite == null) {
         attachCurrentManagedSiteForUser(email: _userSession.email);

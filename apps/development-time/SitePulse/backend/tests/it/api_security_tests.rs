@@ -71,6 +71,7 @@ const PROTECTED_ROUTES: &[(&str, &str)] = &[
     ("POST", "/api/v1/payments/record-manual"),
     ("POST", "/api/v1/payments/inter-ledger-transfer"),
     ("GET", "/api/v1/payments/receipts/1"),
+    ("GET", "/api/v1/finance/receipts/1"),
     ("POST", "/api/v1/site-admin/units/d-14/transfer-ownership"),
     ("GET", "/api/v1/capital-projects"),
     ("POST", "/api/v1/capital-projects"),

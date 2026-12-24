@@ -219,6 +219,16 @@ class AccountantBoardSites extends StatelessWidget {
             : '${row.unitsInDebt} daire borçlu',
         style: Theme.of(context).textTheme.bodySmall,
       ),
+      if ((row.monthOutstanding ?? Decimal.zero) > Decimal.zero)
+        Text(
+          '${row.periodName} açığı: ${formatTry(row.monthOutstanding!)}',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      if (row.advanceBalance > Decimal.zero)
+        Text(
+          'Avans bakiyesi: ${formatTry(row.advanceBalance)}',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
     ],
   );
 
@@ -273,6 +283,14 @@ class AccountantBoardSites extends StatelessWidget {
           spacing: AppSpacing.sm,
           runSpacing: AppSpacing.xs,
           children: [
+            if (row.openFindings.isNotEmpty)
+              testId(
+                'accountant_finding_${row.siteId}',
+                SpStatusBadge(
+                  label: 'Bulgu bildirildi: ${row.openFindings.join(', ')}',
+                  tone: SpTone.danger,
+                ),
+              ),
             if (row.daysOverdue > 0)
               SpStatusBadge(label: _overdueLabel(row), tone: SpTone.warning),
             if (row.autoCloseDate != null)

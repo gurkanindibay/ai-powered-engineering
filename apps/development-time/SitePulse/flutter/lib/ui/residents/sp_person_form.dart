@@ -7,6 +7,7 @@ import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
+import '../../l10n/app_strings.dart';
 
 /// The only person component that owns editable identity fields.
 class SpPersonForm extends StatefulWidget {
@@ -165,7 +166,7 @@ class _SpPersonFormState extends State<SpPersonForm> {
       widget.onSaved?.call(person);
       Navigator.pop(context, person);
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) setState(() => _error = AppStrings.userErrorMessage(error));
     } finally {
       if (mounted) setState(() => _saving = false);
     }

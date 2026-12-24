@@ -273,6 +273,23 @@ void main() {
     expect(calls, 1);
   });
 
+  test('a 204 probe answer is not repeated on the next start', () async {
+    writePreference(sessionHintPreferenceKey, null);
+    writePreference(sessionHintMigratedKey, null);
+    var calls = 0;
+    final client = SitePulseApiClient(
+      sessionStore: SessionStore(allowCookieRefresh: true),
+      transport: MockClient((_) async {
+        calls++;
+        return http.Response('', 204);
+      }),
+    );
+
+    expect(await client.restoreSessionFromCookie(), isFalse);
+    expect(await client.restoreSessionFromCookie(), isFalse);
+    expect(calls, 1);
+  });
+
   test('renewing tokens does not rewrite an existing session hint', () async {
     writePreference(sessionHintPreferenceKey, 'kept');
     final store = SessionStore(allowCookieRefresh: true);

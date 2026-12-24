@@ -14,6 +14,8 @@ use crate::services::auth_store::AuthStore;
 use crate::state::AppState;
 
 const INVALID_CREDENTIALS: &str = "Invalid email or password (kullanıcı adı veya şifre hatalı).";
+const TEMPORARY_PASSWORD_EXPIRED: &str =
+    "Geçici şifrenizin süresi doldu. Platform yöneticisinden yeni bir geçici şifre isteyin.";
 const GOOGLE_JWKS_URL: &str = "https://www.googleapis.com/oauth2/v3/certs";
 const GOOGLE_ISSUERS: [&str; 2] = ["accounts.google.com", "https://accounts.google.com"];
 
@@ -272,8 +274,23 @@ impl AuthService {
         {
             return Err(IdentityError::Unauthorized(INVALID_CREDENTIALS.to_string()));
         }
+        self.ensure_temporary_password_current(&user).await?;
         self.ensure_site_active(&user).await?;
         self.auth_response(&user).await
+    }
+
+    /// Refuses an expired temporary password. Call only after the password was
+    /// verified, so the answer reveals nothing to anyone who does not know it.
+    async fn ensure_temporary_password_current(&self, user: &User) -> IdentityResult<()> {
+        if crate::security::temporary_password_expired(&self.state, user)
+            .await
+            .map_err(|e| IdentityError::Unavailable(e.to_string()))?
+        {
+            return Err(IdentityError::Unauthorized(
+                TEMPORARY_PASSWORD_EXPIRED.to_string(),
+            ));
+        }
+        Ok(())
     }
 
     /// Issues a session for a development quick-login user without checking a password.
@@ -795,6 +812,7 @@ impl AuthService {
         {
             return Err(IdentityError::Unauthorized(INVALID_CREDENTIALS.to_string()));
         }
+        self.ensure_temporary_password_current(&user).await?;
         if request.new_password == request.current_password {
             return Err(IdentityError::Invalid(
                 "The new password must differ from the current one.".to_string(),

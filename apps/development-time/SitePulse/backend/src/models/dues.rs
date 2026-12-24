@@ -119,6 +119,9 @@ pub struct DuesPeriodListItem {
     pub total_units_count: usize,
     #[serde(default)]
     pub skipped_units_count: usize,
+    /// Units without an occupant that month and without an accrual.
+    #[serde(default)]
+    pub vacant_unaccrued_units_count: usize,
     /// CL-3: an accountant is assigned, so the site manager cannot close.
     #[serde(default)]
     pub accountant_closes: bool,
@@ -264,6 +267,7 @@ pub struct DuesPeriodReviewRecord {
     pub site_id: String,
     pub period_id: String,
     pub status: String,
+    pub reviewer_id: String,
     pub comment: Option<String>,
     pub reviewed_at: chrono::DateTime<chrono::Utc>,
 }
@@ -303,6 +307,30 @@ pub struct DuesPeriodCollection {
     pub units_owing: u32,
     /// Share of the accrued amount collected so far, in percent (0 when nothing accrued).
     pub collected_percent: Decimal,
+    /// Late fees inside `accrued`; zero when `accrued` comes from a closing snapshot.
+    #[serde(default)]
+    pub accrued_late_fees: Decimal,
+    /// The latest finding an auditor raised on this period.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finding: Option<PeriodFinding>,
+    /// Today's billed, paid and open amounts of each unit.
+    #[serde(default)]
+    pub per_unit: Vec<PeriodUnitCollection>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PeriodUnitCollection {
+    pub unit_label: String,
+    pub accrued: Decimal,
+    pub collected: Decimal,
+    pub outstanding: Decimal,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PeriodFinding {
+    pub comment: String,
+    pub author_name: String,
+    pub recorded_at: chrono::DateTime<chrono::Utc>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -371,6 +399,12 @@ pub struct DuesPeriodReopenRequest {
     pub requested_by_user_id: Option<String>,
     pub requested_at: chrono::DateTime<chrono::Utc>,
     pub status: String,
+    /// Set on list responses: the caller filed this request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requested_by_caller: Option<bool>,
+    /// Set on list responses: the caller may approve or reject this request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caller_can_decide: Option<bool>,
     #[serde(default)]
     pub decided_by: Option<String>,
     #[serde(default)]
@@ -789,10 +823,21 @@ pub struct SaasSiteSummaryDto {
     pub plan_type: PlanType,
     pub license_end_date: NaiveDate,
     pub total_units: i32,
+    /// All-time accrued principal, cancelled accruals excluded.
     pub monthly_dues_volume: Decimal,
+    /// Principal collected against `monthly_dues_volume`.
+    pub collected_amount: Decimal,
+    /// Unpaid principal whose due date has passed.
+    pub overdue_amount: Decimal,
     pub primary_manager_name: String,
     pub primary_manager_email: String,
     pub primary_manager_phone: String,
+    /// True until the manager replaces the temporary password; None without a manager.
+    pub primary_manager_must_change_password: Option<bool>,
+    /// Expiry of the manager's temporary password while it is still pending.
+    pub primary_manager_temporary_password_expires_at: Option<DateTime<Utc>>,
+    /// Whether that temporary password has expired; None without an expiry.
+    pub primary_manager_temporary_password_expired: Option<bool>,
     #[serde(default)]
     pub blocks: Vec<String>,
 }
@@ -854,7 +899,10 @@ pub struct SaasGlobalStatsDto {
     pub total_sites: usize,
     pub active_sites: usize,
     pub total_units: usize,
+    /// All-time accrued principal, cancelled accruals excluded.
     pub monthly_collection_volume: Decimal,
+    pub collected_amount: Decimal,
+    pub overdue_amount: Decimal,
 }
 
 // Site Admin DTOs

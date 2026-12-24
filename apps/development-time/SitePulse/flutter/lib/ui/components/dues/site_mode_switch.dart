@@ -42,6 +42,7 @@ class _SiteModeSwitchState extends State<SiteModeSwitch> {
   }
 
   Future<void> _switch(bool simple) async {
+    final autoCloseWasOn = _mode?.autoCloseEnabled ?? false;
     setState(() => _saving = true);
     final mode = await widget.controller.switchSiteMode(simple: simple);
     if (!mounted) return;
@@ -52,6 +53,9 @@ class _SiteModeSwitchState extends State<SiteModeSwitch> {
     if (mode == null) {
       SpToast.error(context, 'Çalışma modu değiştirilemedi.');
       return;
+    }
+    if (autoCloseWasOn && !mode.autoCloseEnabled) {
+      SpToast.warning(context, '"Önceki ayı otomatik kapat" kapatıldı.');
     }
     widget.onChanged();
   }

@@ -4,7 +4,11 @@ import '../features/finance_operations/company_workflow.dart';
 import '../features/finance_operations/finance_workflow.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
 import '../../testing/test_id.dart';
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import '../navigation/sub_view.dart';
 import '../../l10n/app_strings.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
@@ -15,16 +19,21 @@ import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
+import 'saas_site_directory.dart';
 
 class SaasAdminView extends StatelessWidget {
   final DashboardController controller;
-  final VoidCallback onAddSiteTap;
-  final void Function(TenantSiteItem site)? onEditSiteTap;
+  final FutureOr<void> Function() onAddSiteTap;
+  final FutureOr<void> Function(TenantSiteItem site)? onEditSiteTap;
   final void Function(TenantSiteItem site)? onDeleteSiteTap;
   final void Function(TenantSiteItem site)? onResetPasswordTap;
 
+  /// The Sites tab: only the site directory, without the platform overview.
+  final bool directoryOnly;
+
   const SaasAdminView({
     super.key,
+    this.directoryOnly = false,
     required this.controller,
     required this.onAddSiteTap,
     this.onEditSiteTap,
@@ -42,18 +51,37 @@ class SaasAdminView extends StatelessWidget {
     final activeSites = stats?.activeSites ?? sites.where((s) => s.siteStatus == TenantSiteStatus.active).length;
     final monthlyVolume = stats?.monthlyCollectionVolume ??
         sites.fold<Decimal>(Decimal.zero, (sum, s) => sum + s.monthlyCollectionVolume);
+    final collected = stats?.collectedAmount ??
+        sites.fold<Decimal>(Decimal.zero, (sum, s) => sum + s.collectedAmount);
+    final overdue = stats?.overdueAmount ??
+        sites.fold<Decimal>(Decimal.zero, (sum, s) => sum + s.overdueAmount);
+    final collectionRate = monthlyVolume > Decimal.zero
+        ? '%${(collected * Decimal.fromInt(100) / monthlyVolume).toDecimal(scaleOnInfinitePrecision: 4).toStringAsFixed(1).replaceAll('.', ',')}'
+        : '—';
     final isDark = AppColors.isDark(context);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SpPageHeader(title: 'Platform Yönetimi', icon: Icons.domain_outlined),
+        SpPageHeader(
+          title: directoryOnly ? 'Siteler' : 'Platform Yönetimi',
+          icon: Icons.domain_outlined,
+        ),
         const SizedBox(height: AppSpacing.md),
+        if (!directoryOnly) ...[
         financeActions([
-          financeAction('finance_ops_companies', 'Yönetim şirketleri', () =>
-            showCompanies(context, RepositoryRegistry.financeOperations(), {
-              for (final site in sites) site.id: site.name,
-            })),
+          SubViewPage(
+            path: 'companies',
+            nested: true,
+            open: () => showCompanies(
+              context,
+              RepositoryRegistry.financeOperations(),
+              sites,
+              view: SubViewScope.maybeOf(context),
+            ),
+            builder: (context, open) => financeAction(
+              'finance_ops_companies', 'Yönetim şirketleri', open),
+          ),
           financeAction('finance_ops_kuveyt_config', 'Kuveyt Türk entegrasyonu', () =>
             showBankConfiguration(context, RepositoryRegistry.financeOperations())),
         ]),
@@ -153,13 +181,26 @@ class SaasAdminView extends StatelessWidget {
                 children: [
                   SpMetricValue(label: 'Toplam Bağımsız Bölüm', value: '$totalUnits Daire'),
                   SpMetricValue(label: 'Toplam Tahakkuk Hacmi', value: formatTry(monthlyVolume), tone: SpTone.success),
+                  SpMetricValue(label: 'Toplam Tahsilat', value: formatTry(collected), tone: SpTone.success),
+                  SpMetricValue(
+                    label: 'Gecikmiş Alacak',
+                    value: formatTry(overdue),
+                    tone: overdue > Decimal.zero ? SpTone.danger : SpTone.neutral,
+                  ),
+                  SpMetricValue(label: 'Tahsilat Oranı', value: collectionRate),
                   SpMetricValue(label: 'Aktif Site', value: '$activeSites / $siteCount', tone: SpTone.info),
                 ]),
+              const SizedBox(height: 8),
+              Text(
+                'Tutarlar tüm dönemlerin ana para toplamıdır; iptal edilen tahakkuklar dahil değildir.',
+                style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
+              ),
             ],
           ),
         ),
 
         const SizedBox(height: 24),
+        ],
 
         // 2. Siteler Listesi Header & "+ Yeni Site" Action
         Row(
@@ -180,8 +221,11 @@ class SaasAdminView extends StatelessWidget {
                   onPressed: () => controller.fetchSaasSites(),
                 ),
                 const SizedBox(width: 6),
-                testId('btn_open_add_site', ElevatedButton.icon(
-                  onPressed: onAddSiteTap,
+                SubViewPage(
+                  path: 'sites/new',
+                  open: () async => await onAddSiteTap(),
+                  builder: (context, open) => testId('btn_open_add_site', ElevatedButton.icon(
+                  onPressed: open,
                   icon: const Icon(Icons.add_business, size: 16),
                   label: const Text('Yeni Site Kaydet', style: TextStyle(fontSize: 12)),
                   style: ElevatedButton.styleFrom(
@@ -191,6 +235,7 @@ class SaasAdminView extends StatelessWidget {
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
                 )),
+                ),
               ])),
           ],
         ),
@@ -229,13 +274,18 @@ class SaasAdminView extends StatelessWidget {
             ),
           )
         else
-          ...sites.map((site) => _buildTenantSiteCard(context, site)),
+          SaasSiteDirectory(sites: sites, itemBuilder: _buildTenantSiteCard),
       ],
     );
   }
 
   Widget _buildTenantSiteCard(BuildContext context, TenantSiteItem site) {
-    return Container(
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      // Pointer shortcut only; assistive technology uses the "Detay" button.
+      excludeFromSemantics: true,
+      onTap: () => showSiteDetail(context, site),
+      child: Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -294,7 +344,7 @@ class SaasAdminView extends StatelessWidget {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  site.planType,
+                  TenantPlanType.labelFor(site.planType),
                   style: TextStyle(
                     color: AppColors.successText(context),
                     fontSize: 12,
@@ -323,6 +373,10 @@ class SaasAdminView extends StatelessWidget {
                     );
             },
           ),
+          if (siteWarnings(site).isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.sm),
+            testId('site_card_health_${site.id}', siteWarningBadges(site)),
+          ],
           const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(12),
@@ -347,7 +401,7 @@ class SaasAdminView extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           if (site.adminName.isEmpty)
-                            const SpStatusBadge(label: 'Atanmamış', tone: SpTone.warning)
+                            const SpStatusBadge(label: AppStrings.unassigned, tone: SpTone.warning)
                           else
                             Text(
                               site.adminName,
@@ -358,6 +412,26 @@ class SaasAdminView extends StatelessWidget {
                               ),
                               overflow: TextOverflow.ellipsis,
                             ),
+                          if (site.adminCredential case final credential?) ...[
+                            const SizedBox(height: 4),
+                            testId('site_manager_status_${site.id}', SpStatusBadge(
+                              label: credential.temporaryPasswordExpired
+                                  ? 'Süresi doldu'
+                                  : credential.mustChangePassword ? 'İlk giriş bekliyor' : 'Aktif',
+                              tone: credential.temporaryPasswordExpired
+                                  ? SpTone.danger
+                                  : credential.mustChangePassword ? SpTone.warning : SpTone.success,
+                            )),
+                            if (credential.temporaryPasswordExpiresAt case final expiresAt?)
+                              Text(
+                                'Geçici şifre son geçerlilik: '
+                                '${DateFormat('dd.MM.yyyy HH:mm').format(expiresAt.toLocal())}',
+                                style: TextStyle(
+                                  color: AppColors.textSecondary(context),
+                                  fontSize: 12,
+                                ),
+                              ),
+                          ],
                         ],
                       ),
                     ),
@@ -373,16 +447,29 @@ class SaasAdminView extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 10),
+                testId('site_card_finance_${site.id}', Text(
+                  'Tahakkuk ${formatTry(site.monthlyCollectionVolume)} • Tahsilat ${formatTry(site.collectedAmount)} • Gecikmiş ${formatTry(site.overdueAmount)}',
+                  style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
+                )),
+                const SizedBox(height: 10),
                 Wrap(
                   crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: 8,
                   runSpacing: 8,
                   alignment: WrapAlignment.end,
                   children: [
+                    testId('btn_site_detail_${site.id}', TextButton(
+                      key: Key('btn_site_detail_${site.id}'),
+                      onPressed: () => showSiteDetail(context, site),
+                      child: const Text('Detay'),
+                    )),
                     if (onEditSiteTap != null) ...[
-                      testId('btn_edit_site_${site.id}', InkWell(
+                      SubViewPage(
+                        path: 'sites/${site.id}/edit',
+                        open: () async => await onEditSiteTap!(site),
+                        builder: (context, open) => testId('btn_edit_site_${site.id}', InkWell(
                         key: Key('btn_edit_site_${site.id}'),
-                        onTap: () => onEditSiteTap!(site),
+                        onTap: open,
                         borderRadius: BorderRadius.circular(8),
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -408,13 +495,26 @@ class SaasAdminView extends StatelessWidget {
                           ),
                         ),
                       )),
+                      ),
                       const SizedBox(width: 8),
                     ],
                     if (onResetPasswordTap != null)
-                      testId('btn_reset_admin_password_${site.id}', InkWell(
-                        onTap: () => onResetPasswordTap!(site),
+                      testId('btn_reset_admin_password_${site.id}', Tooltip(
+                        message: site.adminName.isEmpty
+                            ? 'Bu siteye atanmış yönetici yok.'
+                            : '',
+                        // Swallow taps so a disabled button never opens the card.
+                        child: GestureDetector(
+                          excludeFromSemantics: true,
+                          onTap: () {},
+                          child: InkWell(
+                        onTap: site.adminName.isEmpty
+                            ? null
+                            : () => onResetPasswordTap!(site),
                         borderRadius: BorderRadius.circular(8),
-                        child: Container(
+                        child: Opacity(
+                          opacity: site.adminName.isEmpty ? 0.45 : 1,
+                          child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                           decoration: BoxDecoration(
                             color: AppColors.accentCyan.withValues(alpha: 0.12),
@@ -442,7 +542,7 @@ class SaasAdminView extends StatelessWidget {
                           ),
                           ),
                         ),
-                      )),
+                      ))))),
                     if (onDeleteSiteTap != null) ...[
                       const SizedBox(width: 8),
                       if (!site.hasActions)
@@ -493,6 +593,6 @@ class SaasAdminView extends StatelessWidget {
           ),
         ],
       ),
-    );
+    ));
   }
 }

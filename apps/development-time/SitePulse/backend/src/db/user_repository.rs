@@ -224,7 +224,7 @@ pub async fn upgrade_legacy_password_hashes(
         changed += client
             .execute(
                 // person-scope: platform — startup migration of legacy password hashes
-                "UPDATE users SET password_hash = $1, must_change_password = TRUE WHERE id = $2",
+                "UPDATE users SET password_hash = $1, must_change_password = TRUE, temporary_password_expires_at = NULL WHERE id = $2",
                 &[&new_hash, &id],
             )
             .await?;

@@ -107,6 +107,7 @@ def test_epic07_flutter_linked_scenarios() -> None:
 @pytest.mark.epic_11
 @pytest.mark.suite_covers("SC-11-01-01")
 @pytest.mark.suite_covers("SC-11-01-02")
+@pytest.mark.suite_covers("SC-11-01-03")
 @pytest.mark.suite_covers("SC-11-02-01")
 @pytest.mark.suite_covers("SC-11-02-02")
 @pytest.mark.suite_covers("SC-11-02-03")

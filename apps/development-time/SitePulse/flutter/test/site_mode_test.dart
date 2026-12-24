@@ -20,6 +20,7 @@ class _Repository extends Fake implements PaymentsPhase3Repository {
   SiteModeStatus get _status => SiteModeStatus(
     isSimple: simple,
     periodTaskDue: taskDue || !simple,
+    autoCloseEnabled: simple,
     canSwitch: true,
   );
 
@@ -55,6 +56,11 @@ class _Repository extends Fake implements PaymentsPhase3Repository {
       ],
     );
   }
+}
+
+class _NoMode extends _Repository {
+  @override
+  Future<SiteModeStatus> siteMode() async => throw Exception('unavailable');
 }
 
 class _Years extends Fake implements FiscalYearRepository {
@@ -200,6 +206,17 @@ void main() {
     expect(managed, 1);
   });
 
+  testWidgets('the year strip stays when the site mode cannot be read', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      SimpleModeYearCard(repository: _NoMode(), fiscalYears: _Years()),
+    );
+
+    expect(find.byKey(const Key('cockpit_year_strip')), findsOneWidget);
+  });
+
   // covers: SC-07-23-15
   testWidgets('PM-1 switching the mode changes what the dashboard shows', (
     tester,
@@ -223,6 +240,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(changes, 1);
+    expect(
+      find.textContaining('"Önceki ayı otomatik kapat" kapatıldı'),
+      findsOneWidget,
+    );
     expect(repository.simple, isFalse);
     expect(find.byKey(const Key('cockpit_year_card')), findsNothing);
     expect(find.byKey(const Key('cockpit_year_strip')), findsOneWidget);

@@ -7,6 +7,8 @@ import 'package:sitepulse/ui/components/dues/dues_close_wizard.dart';
 import 'package:sitepulse/ui/components/dues/month_check_labels.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/design_system/sp_filter_chip.dart';
+import 'package:sitepulse/ui/navigation/app_routes.dart';
+import 'package:sitepulse/ui/navigation/sub_view.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_screen.dart';
 import 'package:sitepulse/ui/components/saas_admin_view.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
@@ -42,6 +44,7 @@ class _FakeAccountantRepository implements AccountantRepository {
       'month_accrued': '3000.30',
       'month_collected': '1400.10',
       'month_outstanding': '1600.20',
+      'advance_balance': '1250.00',
       'months_awaiting_close': 1,
       'waiting_for_auditor': false,
     }),
@@ -57,6 +60,7 @@ class _FakeAccountantRepository implements AccountantRepository {
       'months_awaiting_close': 2,
       'waiting_for_auditor': true,
       'year_end_due': 2025,
+      'open_findings': ['2026-09'],
     }),
   ];
 
@@ -244,6 +248,44 @@ void main() {
   });
 
   // covers: SC-07-18-06
+  test('accountant sub-views are read from the URL', () {
+    String? view(String path) => AppRoutes.accountantView(Uri(path: path));
+    expect(view('/accountant/profile'), 'profile');
+    expect(view('/accountant/sites/1'), 'sites/1');
+    expect(view('/accountant/sites/1/finance'), 'sites/1/finance');
+    expect(view('/accountant/sites/1/year'), 'sites/1/year');
+    expect(view('/accountant/sites/x'), isNull);
+    expect(view('/accountant/sites/1/other'), isNull);
+    expect(view('/accountant/home'), isNull);
+  });
+
+  testWidgets('a site URL opens the site and closing it restores the board', (
+    tester,
+  ) async {
+    final repository = _FakeAccountantRepository();
+    final view = ValueNotifier<String?>('sites/2');
+    addTearDown(view.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SubViewScope(
+            view: view,
+            child: SingleChildScrollView(
+              child: AccountantBoardView(repository: repository),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(repository.opened, ['2']);
+    expect(find.byType(AccountantSitePage), findsOneWidget);
+
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+    expect(view.value, isNull);
+  });
+
   testWidgets('filters the board and opens a site', (tester) async {
     final repository = _FakeAccountantRepository();
     await tester.pumpWidget(
@@ -268,6 +310,7 @@ void main() {
       ('ready', 'Begonya', 'Akasya'),
       ('waitingForAuditor', 'Begonya', 'Akasya'),
       ('yearEndDue', 'Begonya', 'Akasya'),
+      ('finding', 'Bulgu bildirildi: 2026-09', 'Akasya'),
     ]) {
       await tester.tap(find.byKey(Key('accountant_filter_$filter')));
       await tester.pumpAndSettle();
@@ -310,6 +353,14 @@ void main() {
     expect(find.text('Tüm siteler'), findsOneWidget);
     expect(find.text(formatTry(Decimal.parse('1610.20'))), findsOneWidget);
     expect(find.text('2 daire borçlu'), findsOneWidget);
+    expect(
+      find.text('2026-10 açığı: ${formatTry(Decimal.parse('1600.20'))}'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Avans bakiyesi: ${formatTry(Decimal.parse('1250.00'))}'),
+      findsOneWidget,
+    );
     expect(
       find.text(
         '2026-10 tahsilatı: ${formatTry(Decimal.parse('1400.10'))} / '

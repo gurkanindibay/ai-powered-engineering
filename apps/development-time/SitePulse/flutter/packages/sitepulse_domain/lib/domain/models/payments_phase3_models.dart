@@ -6,6 +6,8 @@ import 'package:decimal/decimal.dart';
 import '../formatting/json_decimal.dart';
 import 'collections_labels.dart';
 
+part 'payments_phase3_analytics_models.dart';
+
 String _s(Map<String, dynamic> j, String k) => j[k]?.toString() ?? '';
 String? _so(Map<String, dynamic> j, String k) => j[k]?.toString();
 int _i(Map<String, dynamic> j, String k) => (j[k] as num?)?.toInt() ?? 0;
@@ -371,48 +373,6 @@ class DecisionItem {
       );
 }
 
-class MonthlyKpi {
-  final String month;
-  final Decimal principalDue;
-  final Decimal? collectionRate;
-  final Decimal? onTimeRate;
-  final Decimal? dsoDays;
-  const MonthlyKpi(this.month, this.principalDue, this.collectionRate, this.onTimeRate, this.dsoDays);
-  factory MonthlyKpi.fromJson(Map<String, dynamic> j) => MonthlyKpi(
-        _s(j, 'month'),
-        readDecimal(j, 'principal_due'),
-        readDecimalOrNull(j, 'collection_rate'),
-        readDecimalOrNull(j, 'on_time_rate'),
-        readDecimalOrNull(j, 'dso_days'),
-      );
-}
-
-class AtRiskUnitItem {
-  final String unitLabel;
-  final int score;
-  final String tier;
-  final Decimal overdue;
-  const AtRiskUnitItem(this.unitLabel, this.score, this.tier, this.overdue);
-  factory AtRiskUnitItem.fromJson(Map<String, dynamic> j) =>
-      AtRiskUnitItem(_s(j, 'unit_label'), _i(j, 'score'), _s(j, 'tier'), readDecimal(j, 'overdue_amount'));
-}
-
-class CollectionAnalyticsData {
-  final List<MonthlyKpi> months;
-  final Decimal? digitalShare;
-  final Decimal? zeroTouchShare;
-  final Decimal? trailingRate;
-  final List<AtRiskUnitItem> atRisk;
-  const CollectionAnalyticsData({required this.months, this.digitalShare, this.zeroTouchShare, this.trailingRate, required this.atRisk});
-  factory CollectionAnalyticsData.fromJson(Map<String, dynamic> j) => CollectionAnalyticsData(
-        months: _list(j['months']).map(MonthlyKpi.fromJson).toList(),
-        digitalShare: readDecimalOrNull(j, 'digital_share_percent'),
-        zeroTouchShare: readDecimalOrNull(j, 'zero_touch_share_percent'),
-        trailingRate: readDecimalOrNull(j, 'trailing_collection_rate'),
-        atRisk: _list(j['at_risk_units']).map(AtRiskUnitItem.fromJson).toList(),
-      );
-}
-
 class AccessLogItem {
   final DateTime? at;
   final String actor;
@@ -762,6 +722,12 @@ class PeriodReopenRequest {
   final String? decidedBy;
   final String? decisionNote;
 
+  /// The signed-in user filed this request.
+  final bool requestedByCaller;
+
+  /// The server would accept an approval or rejection from the signed-in user.
+  final bool callerCanDecide;
+
   const PeriodReopenRequest({
     required this.id,
     required this.periodId,
@@ -773,6 +739,8 @@ class PeriodReopenRequest {
     this.requestedAt,
     this.decidedBy,
     this.decisionNote,
+    this.requestedByCaller = false,
+    this.callerCanDecide = true,
   });
 
   bool get isPending => status == 'PENDING';
@@ -793,5 +761,7 @@ class PeriodReopenRequest {
         status: (json['status'] ?? '').toString(),
         decidedBy: json['decided_by']?.toString(),
         decisionNote: json['decision_note']?.toString(),
+        requestedByCaller: json['requested_by_caller'] == true,
+        callerCanDecide: json['caller_can_decide'] != false,
       );
 }

@@ -80,6 +80,8 @@ extension FinanceHubRemoteOperations on PaymentsPhase3RemoteDatasource {
               reference: j['reference'] as String,
               source: j['source'] as String,
               description: j['description'] as String,
+              unitId: j['unit_id']?.toString(),
+              unitLabel: j['unit_label'] as String?,
               lines: _rows(j['lines'])
                   .map(
                     (line) => (

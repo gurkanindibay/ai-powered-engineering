@@ -259,7 +259,10 @@ class FinanceDateField extends StatelessWidget {
     required this.controller,
     required this.label,
     this.required = false,
+    this.showFormat = false,
   });
+
+  final bool showFormat;
 
   final TextEditingController controller;
   final String label;
@@ -268,7 +271,11 @@ class FinanceDateField extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TextFormField(
     controller: controller,
-    decoration: InputDecoration(labelText: label, hintText: 'YYYY-AA-GG'),
+    decoration: InputDecoration(
+      labelText: label,
+      hintText: 'YYYY-AA-GG',
+      helperText: showFormat ? 'Biçim: YYYY-AA-GG' : null,
+    ),
     keyboardType: TextInputType.datetime,
     validator: (value) {
       if (!required && optionalText(value) == null) return null;
@@ -276,3 +283,6 @@ class FinanceDateField extends StatelessWidget {
     },
   );
 }
+
+/// Empty-state copy for viewers who cannot create the record themselves.
+const managerAddsRecords = 'Bu kayıtlar site yöneticisi tarafından eklenir.';

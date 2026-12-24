@@ -10,6 +10,7 @@ import '../../testing/test_id.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import '../../l10n/app_strings.dart';
 
 /// What a single-use account link does.
 enum AccountLinkKind {
@@ -116,7 +117,7 @@ class _AccountLinkScreenState extends State<AccountLinkScreen> {
                 AccountLinkKind.activate => 'Bu bağlantı geçersiz veya süresi dolmuş. Site yöneticinizden yeni bir etkinleştirme bağlantısı isteyin.',
                 AccountLinkKind.confirmEmail => 'Bu bağlantı geçersiz veya süresi dolmuş. E-posta değişikliği için site yöneticinizden yeni bir bağlantı isteyin.',
               }
-            : e.message;
+            : AppStrings.userErrorMessage(e);
       });
     } catch (e) {
       AppLogger.warn(

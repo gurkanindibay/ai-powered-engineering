@@ -214,7 +214,7 @@ routes! {
     post "/api/v1/payments/record" => handlers::record_homeowner_payment, Require(PaymentRecordManual);
     post "/api/v1/payments/match-all" => handlers::match_all_homeowner_payments, Require(PaymentRecordManual);
     get "/api/v1/payments/homeowner-records" => handlers::get_homeowner_payments, Require(LedgerManageAll);
-    get "/api/v1/payments/stream" => handlers::get_payment_stream, Require(LedgerManageAll);
+    get "/api/v1/payments/stream" => handlers::get_payment_stream, RequireAny(&[LedgerManageAll, FinanceRead]);
     get "/api/v1/payments/debt-aging" => handlers::get_debt_aging_report, Require(LedgerManageAll);
     post "/api/v1/payments/record-manual" => handlers::record_manual_payment, Require(PaymentRecordManual);
     post "/api/v1/payments/record-manual/preview" => handlers::preview_manual_payment, Require(PaymentRecordManual);
@@ -226,6 +226,8 @@ routes! {
     post "/api/v1/payments/receipts/{id}/validate-edit" => handlers::validate_payment_edit, Require(PaymentReverse);
     post "/api/v1/payments/debt-aging/snapshot" => handlers::snapshot_debt_aging, Require(LedgerManageAll);
     get "/api/v1/payments/receipts/{id}" => handlers::get_payment_receipt, Require(UnitRead);
+    // Read-only site-wide trace for the auditor and accountant, who hold no unit.
+    get "/api/v1/finance/receipts/{id}" => handlers::get_finance_receipt, Require(FinanceRead);
     post "/api/v1/site-admin/units/{id}/transfer-ownership" => handlers::transfer_unit_ownership, Require(OccupancyManage);
     get "/api/v1/capital-projects" => handlers::list_capital_projects, Require(UnitRead);
     post "/api/v1/capital-projects" => handlers::create_capital_project, Require(SiteManage);
@@ -275,6 +277,7 @@ routes! {
     get "/api/v1/residents/{unit_id}/payment-intents/{intent_id}" => handlers::get_payment_intent, Require(UnitPay);
     get "/api/v1/operating-budgets" => handlers::list_operating_budgets, Require(SiteManage);
     post "/api/v1/operating-budgets" => handlers::create_operating_budget, Require(SiteManage);
+    post "/api/v1/operating-budgets/preview" => handlers::preview_operating_budget, Require(SiteManage);
     get "/api/v1/operating-budgets/compliance" => handlers::get_budget_compliance, Require(SiteManage);
     put "/api/v1/operating-budgets/policy" => handlers::set_budget_policy, Require(SiteManage);
     get "/api/v1/operating-budgets/{id}" => handlers::get_operating_budget, Require(SiteManage);
@@ -438,7 +441,12 @@ routes! {
     // SPEC-009 R13: management companies
     get "/api/v1/saas/companies" => handlers::list_companies, Require(TenantManage);
     post "/api/v1/saas/companies" => handlers::create_company, Require(TenantManage);
+    get "/api/v1/saas/company-options" => handlers::company_options, Require(TenantManage);
     post "/api/v1/saas/companies/{id}/sites" => handlers::attach_company_site, Require(TenantManage);
+    put "/api/v1/saas/companies/{id}" => handlers::update_company, Require(TenantManage);
+    delete "/api/v1/saas/companies/{id}" => handlers::delete_company, Require(TenantManage);
+    put "/api/v1/saas/companies/{id}/sites/{site_id}" => handlers::update_company_site, Require(TenantManage);
+    delete "/api/v1/saas/companies/{id}/sites/{site_id}" => handlers::detach_company_site, Require(TenantManage);
     post "/api/v1/saas/companies/{id}/members" => handlers::add_company_member, Require(TenantManage);
     get "/api/v1/saas/companies/{id}/summary" => handlers::portfolio_summary, Require(TenantManage);
     get "/api/v1/saas/companies/{id}/fee-invoices" => handlers::list_fee_invoices, Require(TenantManage);

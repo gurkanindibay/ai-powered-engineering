@@ -33,6 +33,13 @@ abstract interface class PaymentsPhase2Repository {
     String? notes,
   });
 
+  /// The server's split of an unsaved draft; nothing is stored.
+  Future<OperatingBudget> previewBudget(
+    int fiscalYear,
+    List<BudgetLine> lines, {
+    String? siteId,
+  });
+
   Future<OperatingBudget> issueInterim(String id, {String? siteId});
 
   Future<OperatingBudget> approve(

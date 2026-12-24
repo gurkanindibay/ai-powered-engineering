@@ -25,11 +25,19 @@ class SubViewPage extends StatefulWidget {
     required this.path,
     required this.open,
     required this.builder,
+    this.nested = false,
+    this.fallback,
   });
 
   final String path;
   final Future<void> Function() open;
   final Widget Function(BuildContext context, VoidCallback trigger) builder;
+
+  /// Whether the page also stays open for deeper URLs (`path/...`).
+  final bool nested;
+
+  /// The sub-view below this page when it was opened by URL alone.
+  final String? fallback;
 
   @override
   State<SubViewPage> createState() => _SubViewPageState();
@@ -56,8 +64,12 @@ class _SubViewPageState extends State<SubViewPage> {
     super.dispose();
   }
 
+  bool _matches(String? value) =>
+      value == widget.path ||
+      (widget.nested && value != null && value.startsWith('${widget.path}/'));
+
   void _sync() {
-    if (_open || _view?.value != widget.path) return;
+    if (_open || !_matches(_view?.value)) return;
     _open = true;
     WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_run()));
     WidgetsBinding.instance.scheduleFrame();
@@ -69,7 +81,9 @@ class _SubViewPageState extends State<SubViewPage> {
       if (mounted) await widget.open();
     } finally {
       _open = false;
-      if (view != null && view.value == widget.path) view.value = _previous;
+      if (view != null && _matches(view.value)) {
+        view.value = _previous ?? widget.fallback;
+      }
     }
   }
 

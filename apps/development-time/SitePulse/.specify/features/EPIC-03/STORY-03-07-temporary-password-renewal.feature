@@ -14,3 +14,12 @@ Feature: Temporary password renewal and recovery for site managers
   Scenario: Password renewal fails for non-existent site
     When SaaS Admin requests password renewal for an invalid site_id
     Then the request fails with 404 Not Found
+
+  @SC-03-07-03 @layer:api @linked
+  Scenario: A manager's temporary password expires after 72 hours and can be reissued
+    Given a site manager holds a temporary password issued 72 hours ago
+    When the manager signs in, refreshes a session or changes the password with it
+    Then the request is refused
+    And the SaaS admin site card reports the temporary password as expired
+    When the SaaS admin renews the temporary password
+    Then the manager can sign in with the new one and choose a password

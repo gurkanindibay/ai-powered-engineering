@@ -768,6 +768,8 @@ async fn auto_close_failure_notice_lists_failing_checks() {
                 decided_at: None,
                 decision_note: None,
                 self_approved: false,
+                requested_by_caller: None,
+                caller_can_decide: None,
                 additional_period_ids: vec![],
             });
     }
