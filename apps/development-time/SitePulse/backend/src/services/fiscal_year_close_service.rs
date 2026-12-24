@@ -103,17 +103,7 @@ fn overview(inner: &AppStateInner, record: &FiscalYearRecord) -> FiscalYearOverv
         .into_iter()
         .flat_map(|decision| &decision.manager_releases)
         .filter_map(|release| {
-            inner
-                .users
-                .iter()
-                .find(|user| user.id == release.manager_user_id)
-                .or_else(|| {
-                    let is_person = |id: &str| id.starts_with("person-") || id.starts_with("kisi-");
-                    inner.users.iter().find(|user| {
-                        is_person(&user.id) == is_person(&release.manager_user_id)
-                            && crate::auth::same_id(&user.id, &release.manager_user_id)
-                    })
-                })
+            crate::auth::find_account(&inner.users, &release.manager_user_id)
                 .filter(|user| !user.full_name.trim().is_empty())
                 .map(|user| (release.manager_user_id.clone(), user.full_name.clone()))
         })
