@@ -176,7 +176,7 @@ def test_tenant_inventory_matches_live_openapi(api, record_property):
 
 def test_heat_unit_areas_follow_manager_site(api, two_sites):
     """Floor areas and the split preview never cross sites."""
-    first, second = two_sites
+    first, second, _ = two_sites
     unit = str(api.get_units(first)[0]["id"])
     assert_write_is_site_scoped(
         api, "/api/v1/heat-share/unit-areas", first, second,

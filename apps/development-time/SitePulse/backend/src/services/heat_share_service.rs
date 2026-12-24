@@ -362,19 +362,26 @@ impl HeatShareService {
                 "floor_area_m2 must be positive with at most 2 decimals",
             ));
         }
-        let (unit_id, id) = self
+        // Ownership comes from the same site inventory the reads use (PostgreSQL when
+        // configured), never from the in-memory mirror, whose ids can differ.
+        let unit_id = self
+            .units_of(&caller.site_id)
+            .await?
+            .into_iter()
+            .map(|(unit_id, _)| unit_id)
+            .find(|unit_id| crate::auth::same_id(unit_id, &req.unit_id))
+            .ok_or_else(|| not_found(format!("Unit {} not found in this site", req.unit_id)))?;
+        let id = self
             .store
             .read(|inner| {
-                let unit = find_unit(inner, &caller.site_id, &req.unit_id)?;
-                let id = inner
+                inner
                     .finance
                     .unit_floor_areas
                     .iter()
-                    .find(|a| crate::auth::same_id(&a.unit_id, &unit.id))
-                    .map_or(0, |a| a.id);
-                Ok::<_, FinanceError>((unit.id, id))
+                    .find(|a| crate::auth::same_id(&a.unit_id, &unit_id))
+                    .map_or(0, |a| a.id)
             })
-            .await?;
+            .await;
         let record = UnitFloorArea {
             id,
             site_id: caller.site_id.clone(),
