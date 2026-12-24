@@ -161,10 +161,9 @@ impl PaymentTrackingService {
             )
         };
         let mut req = req;
-        if req.payer_name.trim().is_empty() {
-            let names = (&owner_name, &tenant_name);
-            req.payer_name = self.default_payer_name(names, &unit.id, payer_role).await?;
-        }
+        let names = (&owner_name, &tenant_name);
+        self.fill_blank_payer(&mut req, names, &unit.id, payer_role, preview.is_some())
+            .await?;
         let resolved_payer_person_id = if let Some(pid) = req.payer_person_id {
             Some(pid)
         } else {

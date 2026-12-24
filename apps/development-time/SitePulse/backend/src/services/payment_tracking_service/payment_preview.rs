@@ -29,9 +29,30 @@ impl PaymentTrackingService {
         Ok(receipt)
     }
 
+    /// Names a blank payer after the flat's person in `role`. A preview writes
+    /// nothing and the form asks before the name is typed, so it never refuses.
+    pub(super) async fn fill_blank_payer(
+        &self,
+        req: &mut RecordManualPaymentRequest,
+        names: (&Option<String>, &Option<String>),
+        unit_id: &str,
+        role: DebtorType,
+        previewing: bool,
+    ) -> PaymentResult<()> {
+        if !req.payer_name.trim().is_empty() {
+            return Ok(());
+        }
+        match self.default_payer_name(names, unit_id, role).await {
+            Ok(name) => req.payer_name = name,
+            Err(_) if previewing => {}
+            Err(error) => return Err(error),
+        }
+        Ok(())
+    }
+
     /// The receipt must identify who paid: the flat's person in `role`, used
     /// when the payer name was left blank.
-    pub(super) async fn default_payer_name(
+    async fn default_payer_name(
         &self,
         (owner, tenant): (&Option<String>, &Option<String>),
         unit_id: &str,
