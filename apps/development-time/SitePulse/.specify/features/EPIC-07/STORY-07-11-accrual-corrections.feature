@@ -116,3 +116,9 @@ Feature: Accrual corrections with cancel, re-issue and credit note
     When the auditor opens correction paths and selects the CR-1 guidance
     Then the CR-1 explanation remains visible with a read-only notice
     And no accrual correction request form opens
+
+  @SC-07-11-18 @layer:backend @linked @core @role_manager
+  Scenario: A responsibility transfer request is stored
+    Given the database accepts every accrual correction kind
+    When a responsibility transfer is requested
+    Then the request is stored for second approval
