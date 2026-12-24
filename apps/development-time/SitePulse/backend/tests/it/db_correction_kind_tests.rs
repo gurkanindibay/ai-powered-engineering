@@ -1,0 +1,42 @@
+//! PostgreSQL coverage for the stored accrual correction kinds (#1663).
+//!
+//! Run with `cargo nextest run --locked --profile db --test it -E 'test(/db_correction_kind_tests::/)' --run-ignored ignored-only`.
+
+// covers: SC-07-11-18
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn every_correction_kind_the_check_allows_fits_the_column() {
+    let db = crate::test_db::create("correction_kind").await;
+    let client = db.owner.get().await.expect("test connection");
+    client
+        .batch_execute(
+            "INSERT INTO dues_liabilities
+                 (unit_id, period, debtor_type, principal_amount, due_date, effective_due_date, status)
+             SELECT id, 'Ocak 2000', 'OWNER', 100, '2000-01-15', '2000-01-15', 'PENDING'
+             FROM units WHERE deleted_at IS NULL ORDER BY id LIMIT 1",
+        )
+        .await
+        .expect("seed liability");
+    for kind in [
+        "CANCEL",
+        "REISSUE",
+        "SPLIT_REISSUE",
+        "CREDIT_NOTE",
+        "RESPONSIBILITY_TRANSFER",
+    ] {
+        client
+            .execute(
+                "INSERT INTO accrual_corrections
+                     (site_id, unit_id, due_id, period, debtor_type, kind, amount, reason,
+                      requested_by, requested_at, status)
+                 SELECT u.site_id, u.id, d.id, d.period, 'OWNER', $1, 100, 'column width',
+                        'user:1', now(), 'PENDING'
+                 FROM dues_liabilities d JOIN units u ON u.id = d.unit_id
+                 WHERE d.period = 'Ocak 2000'",
+                &[&kind],
+            )
+            .await
+            .unwrap_or_else(|error| panic!("{kind} cannot be stored: {error}"));
+    }
+    drop(client);
+}

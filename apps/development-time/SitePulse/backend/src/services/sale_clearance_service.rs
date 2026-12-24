@@ -40,6 +40,10 @@ pub struct SaleClearanceService {
     state: AppState,
 }
 
+// Shown to the manager as they are; the cause stays in the server log.
+const SPLIT_NOT_REQUESTED: &str = "Devir tamamlandı, ancak satış ayının aidat bölüşümü talebi KAYDEDİLEMEDİ. Aidat düzeltmelerinden yeniden oluşturun.";
+const CAPITAL_TRANSFER_NOT_REQUESTED: &str = "Devir tamamlandı, ancak kalan demirbaş taksitlerinin sorumluluk devri talebi KAYDEDİLEMEDİ. Aidat düzeltmelerinden yeniden oluşturun.";
+
 impl SaleClearanceService {
     pub fn new(state: &AppState) -> Self {
         Self {
@@ -378,9 +382,7 @@ impl SaleClearanceService {
                     Ok(None) => {}
                     Err(error) => {
                         tracing::warn!(%error, "the sale split request failed after the transfer");
-                        response.warnings.push(format!(
-                            "The transfer is complete, but the sale split was not requested: {error}"
-                        ));
+                        response.warnings.push(SPLIT_NOT_REQUESTED.to_string());
                     }
                 }
             }
@@ -397,9 +399,9 @@ impl SaleClearanceService {
                 Ok(transfers) => response.correction_requests.extend(transfers),
                 Err(error) => {
                     tracing::warn!(%error, "capital installment responsibility transfer failed after the sale");
-                    response.warnings.push(format!(
-                        "The transfer is complete, but capital installment responsibility transfer was not requested: {error}"
-                    ));
+                    response
+                        .warnings
+                        .push(CAPITAL_TRANSFER_NOT_REQUESTED.to_string());
                 }
             }
         }
