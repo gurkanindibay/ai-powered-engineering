@@ -12,7 +12,7 @@ use printpdf::{
 use rust_decimal::Decimal;
 use sitepulse_domain::domain::round_money;
 
-use crate::models::{PaymentReceipt, LEDGER_KIND_REVERSAL};
+use crate::models::{PaymentReceipt, ReceiptVerification, LEDGER_KIND_REVERSAL};
 
 const FONT_REGULAR: &[u8] = include_bytes!("../../assets/fonts/DejaVuSans.ttf");
 const FONT_BOLD: &[u8] = include_bytes!("../../assets/fonts/DejaVuSans-Bold.ttf");
@@ -76,6 +76,58 @@ fn istanbul_date(ts: DateTime<Utc>) -> String {
     ts.with_timezone(&chrono_tz::Europe::Istanbul)
         .format("%d.%m.%Y")
         .to_string()
+}
+
+fn html_escape(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+/// What a third party sees after scanning a receipt's QR code. No styles: the
+/// API's content security policy blocks them, and no payer data is disclosed.
+pub fn verification_page(check: &ReceiptVerification) -> String {
+    let heading = match (check.valid, check.reversed) {
+        (false, _) => "Makbuz doğrulanamadı",
+        (true, true) => "Makbuz iptal edilmiş",
+        (true, false) => "Makbuz geçerli",
+    };
+    let mut rows = vec![("Makbuz no", check.receipt_number.clone())];
+    if let Some(kind) = &check.receipt_type {
+        let kind = match kind.as_str() {
+            LEDGER_KIND_REVERSAL => "İptal makbuzu",
+            _ => "Tahsilat makbuzu",
+        };
+        rows.push(("Tür", kind.to_string()));
+    }
+    if let Some(issued_at) = check.issued_at {
+        rows.push(("Tarih", istanbul_date(issued_at)));
+    }
+    if let Some(amount) = check.total_amount {
+        rows.push(("Tutar", format!("₺{}", format_try(amount))));
+    }
+    if let Some(issuer) = &check.issuer_name {
+        rows.push(("Düzenleyen", issuer.clone()));
+    }
+    if check.valid {
+        let cancelled = if check.reversed { "Evet" } else { "Hayır" };
+        rows.push(("İptal edildi mi", cancelled.to_string()));
+    }
+    let list: String = rows
+        .iter()
+        .map(|(label, value)| format!("<dt>{label}</dt><dd>{}</dd>", html_escape(value)))
+        .collect();
+    let note = if check.valid {
+        ""
+    } else {
+        "<p>Bu numara ve doğrulama koduyla kayıtlı bir makbuz bulunamadı.</p>"
+    };
+    format!(
+        "<!DOCTYPE html><html lang=\"tr\"><head><meta charset=\"utf-8\">\
+         <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
+         <title>{heading}</title></head><body><h1>{heading}</h1>{note}<dl>{list}</dl></body></html>"
+    )
 }
 
 /// Greedy word wrap to at most `width` characters per line.

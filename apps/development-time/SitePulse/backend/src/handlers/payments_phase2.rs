@@ -592,6 +592,24 @@ pub struct VerifyReceiptQuery {
     pub h: String,
 }
 
+/// The QR target: a readable page for browsers, JSON for API clients.
+pub async fn verify_receipt_public(
+    state: State<AppState>,
+    headers: HeaderMap,
+    query: Query<VerifyReceiptQuery>,
+) -> Response {
+    let wants_page = headers
+        .get(header::ACCEPT)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|accept| accept.contains("text/html"));
+    let Json(check) = verify_receipt(state, query).await;
+    if wants_page {
+        Html(receipt_document::verification_page(&check)).into_response()
+    } else {
+        Json(check).into_response()
+    }
+}
+
 /// Public: confirms a receipt by number and verification code. Discloses no payer data.
 pub async fn verify_receipt(
     State(state): State<AppState>,

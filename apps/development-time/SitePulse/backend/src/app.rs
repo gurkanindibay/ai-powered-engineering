@@ -267,7 +267,7 @@ routes! {
     post "/api/v1/support/grants/approve" => authorization::approve_grant, Require(SupportAccess);
     post "/api/v1/support/grants/revoke" => authorization::revoke_grant, Require(SupportAccess);
     get "/api/v1/payments/receipts/{id}/pdf" => handlers::get_payment_receipt_pdf_logged, Require(UnitRead);
-    get "/api/v1/public/receipts/verify" => handlers::verify_receipt, Public;
+    get "/api/v1/public/receipts/verify" => handlers::verify_receipt_public, Public;
     post "/api/v1/payments/provider/webhook" => handlers::provider_webhook_v2, Public;
     get "/api/v1/payment-provider/sandbox/checkout/{reference}" => handlers::sandbox_checkout_page, Public;
     post "/api/v1/payment-provider/sandbox/checkout/{reference}/complete" => handlers::sandbox_checkout_complete, Public;
