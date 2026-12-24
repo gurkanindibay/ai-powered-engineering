@@ -58,6 +58,11 @@ class _Repository extends Fake implements PaymentsPhase3Repository {
   }
 }
 
+class _NoMode extends _Repository {
+  @override
+  Future<SiteModeStatus> siteMode() async => throw Exception('unavailable');
+}
+
 class _Years extends Fake implements FiscalYearRepository {
   int reads = 0;
 
@@ -199,6 +204,17 @@ void main() {
 
     await tester.tap(find.byKey(const Key('cockpit_manage_periods')));
     expect(managed, 1);
+  });
+
+  testWidgets('the year strip stays when the site mode cannot be read', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      SimpleModeYearCard(repository: _NoMode(), fiscalYears: _Years()),
+    );
+
+    expect(find.byKey(const Key('cockpit_year_strip')), findsOneWidget);
   });
 
   // covers: SC-07-23-15
