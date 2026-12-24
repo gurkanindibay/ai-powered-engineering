@@ -83,3 +83,9 @@ Feature: Targeted payment reminder and resident direct messaging
     Given the debt aging report lists units overdue for up to 30 days
     When the manager views the aging summary
     Then the 1-30 day bucket names an e-mail reminder and does not mention SMS
+
+  @SC-02-04-14 @layer:backend @linked @core @role_manager
+  Scenario: A debt notice goes to the flat's own debtor
+    Given account and person numbers differ for the residents of a site
+    When a reminder is addressed to the tenant of a flat
+    Then it names that tenant and only that tenant can read it

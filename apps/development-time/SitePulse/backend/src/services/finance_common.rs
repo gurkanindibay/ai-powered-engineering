@@ -579,7 +579,8 @@ pub fn label_of(inner: &AppStateInner, unit_id: &str) -> String {
         .unwrap_or_else(|| unit_id.to_string())
 }
 
-/// The user holding the debtor role on a unit.
+/// The user holding the debtor role on a unit. A unit names a person (`person-<id>`);
+/// that person's login account is returned when there is one, else the person's entry.
 pub fn debtor_user<'a>(
     inner: &'a AppStateInner,
     unit: &IndependentUnit,
@@ -590,7 +591,16 @@ pub fn debtor_user<'a>(
     } else {
         unit.owner_user_id.as_ref()
     }?;
-    inner.users.iter().find(|u| crate::auth::same_id(&u.id, id))
+    let party = crate::auth::find_account(&inner.users, id)?;
+    let Some(person) = party.id.strip_prefix("person-") else {
+        return Some(party);
+    };
+    let person = person.parse::<i64>().ok();
+    let account = inner
+        .users
+        .iter()
+        .find(|u| !u.id.starts_with("person-") && u.person_id.is_some() && u.person_id == person);
+    Some(account.unwrap_or(party))
 }
 
 pub fn debtor_name(inner: &AppStateInner, unit: &IndependentUnit, debtor: &str) -> String {

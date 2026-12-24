@@ -250,3 +250,80 @@ async fn test_payment_stream_pagination() {
     let stream_p2 = service.get_payment_stream(filter_p2).await.unwrap();
     assert!(stream_p2.entries.len() <= 2);
 }
+
+/// Issue #1654: a unit names a person, but the lookup matched by number and returned the
+/// account or person that happened to share it, so debt notices named a stranger.
+// covers: SC-02-04-14
+#[tokio::test]
+async fn a_debt_notice_names_the_units_own_person_and_reaches_only_them() {
+    use sitepulse_backend::{
+        domain::kvkk::DeliveryChannel,
+        models::{Role, User},
+        services::{
+            finance_common::{self, Caller},
+            notification_service::{Message, NotificationService, Recipient},
+        },
+        state::AppState,
+    };
+
+    let state = AppState::new_with_test_fixtures();
+    let mut inner = state.inner.write().await;
+    let template: User = inner.users[0].clone();
+    let entry = |id: &str, name: &str, person: i64| User {
+        id: id.to_string(),
+        full_name: name.to_string(),
+        person_id: Some(person),
+        ..template.clone()
+    };
+    // Account 2 belongs to person 7; the unit's tenant is person 2, whose account is 9.
+    inner.users = vec![
+        entry("2", "Ayse Kaya", 7),
+        entry("9", "Selin Demir", 2),
+        entry("person-7", "Ayse Kaya", 7),
+        entry("person-2", "Selin Demir", 2),
+    ];
+    let mut unit = inner.units[0].clone();
+    unit.tenant_user_id = Some("person-2".to_string());
+
+    let debtor = finance_common::debtor_user(&inner, &unit, "TENANT").expect("the tenant is known");
+    assert_eq!(
+        (debtor.id.as_str(), debtor.full_name.as_str()),
+        ("9", "Selin Demir")
+    );
+
+    // Without a login the person's own entry is addressed, never account 2.
+    inner.users.remove(1);
+    let debtor = finance_common::debtor_user(&inner, &unit, "TENANT").expect("the tenant is known");
+    assert_eq!(debtor.id, "person-2");
+
+    // The message stored for person 2 is not shown to account 2.
+    let site = unit.site_id.clone();
+    drop(inner);
+    let service = NotificationService::new(&state);
+    let to = Recipient {
+        reference: "person-2".into(),
+        name: "Selin Demir".into(),
+        email: None,
+        phone: None,
+        has_app: true,
+    };
+    let message = Message {
+        site_id: site.clone(),
+        unit_id: None,
+        channel: DeliveryChannel::Sms,
+        category: "DEBT_REMINDER",
+        subject: "Borc".into(),
+        body: "Borc".into(),
+        dedupe_key: "issue-1654".into(),
+        mandatory: false,
+    };
+    service.deliver(message, &to).await.expect("delivered");
+    let caller = |user_id: &str| Caller {
+        site_id: site.clone(),
+        user_id: user_id.into(),
+        email: String::new(),
+        role: Role::HomeResident,
+        unit_id: None,
+    };
+    assert!(service.list(&caller("2"), 10).await.is_empty());
+}
