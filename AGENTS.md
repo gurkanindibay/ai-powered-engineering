@@ -18,6 +18,7 @@ This workspace centers on **SitePulse** (`apps/development-time/SitePulse/`), bu
 3. **Verification Before Delivery**:
    - Single source of truth for SitePulse testing: [apps/development-time/SitePulse/docs/testing/TEST_STRATEGY.md](apps/development-time/SitePulse/docs/testing/TEST_STRATEGY.md). Read before adding, moving, or changing tests/gates, and update it in the same PR when testing changes; older `docs/testing/` docs carry status banners.
    - Always run the relevant automated suite before concluding code edits:
+     - Asked to test through user journeys: follow [.agents/rules/agentic-journey-testing.md](.agents/rules/agentic-journey-testing.md) (test and file only, never fix).
      - Harness tests: `python3 -m unittest discover -s apps/development-time/SitePulse/harness/tests`
      - Before a PR, run only what the change touches: `DB_PASS=... python3 apps/development-time/SitePulse/scripts/run_tests.py --changed --base origin/master --summary` (`--skip-db` without PostgreSQL; skipped gates are reported, never counted as passed). CI runs the full gates on the PR; do not repeat them locally.
      - Full local run (no `--changed`) only for a direct commit on `master` (rule 12), to reproduce a CI failure, or when the user asks.

@@ -238,7 +238,7 @@ Targeted PR lanes trade early cross-epic coverage for speed: a regression outsid
 | Merge to master | Push to master | Everything in PR plus the full E2E suite and Python harness/scripts coverage (`coverage.py`); records evidence and updates traceability | Reverts on red | As today |
 | Nightly | 03:30 UTC | Full mutation catalogue; E2E `edge`; mobile viewport; calendar matrix; volume and tenancy fuzz; flake report | Opens issues | Under 45 min |
 | Release candidate | Tag | Full suite on a clean environment, cross-browser smoke, accessibility smoke | Yes | n/a |
-| Agentic PO journeys (phase 1 in progress) | On demand, later phases add automated triggers | A Claude agent walks goal-based user journeys per persona and scores execution and experience ([AGENTIC_PO_JOURNEY_TESTING_PLAN.md](AGENTIC_PO_JOURNEY_TESTING_PLAN.md)) | No; RC report needs sign-off | Weekly full catalogue within the token budget |
+| Agentic screen-based journeys | On demand and after a run's findings are fixed; automated triggers planned | Agents walk the [journey plan](po-journeys/JOURNEY_PLAN.md) in a browser, score execution and experience, and file issues | No | The full plan per run |
 
 | # | Area | Today | Change | Expected effect |
 | --- | --- | --- | --- | --- |
@@ -290,29 +290,24 @@ A failed task becomes an issue against the rule or screen that caused it, and th
 
 The nightly dues checkout click-budget test seeds an overdue charge before login so it measures the dues-payment flow.
 
-### Agentic product-owner journeys (proposed)
+### Agentic screen-based journey tests
 
-Run `python3 scripts/po_journey_run.py lint`, then start a local PM Workbench with
-`python3 scripts/pm_workbench.py up --e2e-semantics`. Install the E2E dependencies and Chromium
-before running `python3 scripts/po_journey_run.py run --journey J-MGR-01`. Use
-`--driver interactive` to open a visible Chromium window. The Claude Desktop
-Browser pane integration is pending. The runner writes its local HTML and JSON
-under `.agents/local/po-runs/<run-id>/`.
-The browser only reaches the local Workbench, plus read-only font downloads from
-`fonts.gstatic.com`, without which Flutter Web screenshots contain no text.
-
-A Claude agent plays a product owner and walks SitePulse in a real browser, one goal-based journey per persona, from a named `pm_scenarios` preset on `localhost`. It answers the question between the scripted E2E suite and human sessions: **how well does each feature work, and how good is it to use?** The plan, rubric, triggers and rollout live in [AGENTIC_PO_JOURNEY_TESTING_PLAN.md](AGENTIC_PO_JOURNEY_TESTING_PLAN.md).
+A test level of this strategy: an agent plays a product owner, operator or resident and walks SitePulse in a real browser, one goal-based journey at a time. It answers the question between the scripted E2E suite and human sessions: **does each job get done on screen, and how good is it to do?**
 
 | Concern | Rule |
 | --- | --- |
-| Starting state | A journey charter (`e2e/agentic/journeys/*.yaml`) names persona, preset, goal, expected totals from the cheat sheet, click budget and linked `@SC` IDs |
-| Execution score | Mostly facts: goal completed, on-screen numbers equal expected `Decimal` totals, `pm_ledger_health.py` invariants hold, no console or unexpected network errors |
-| Experience score | Rubric per UX standard (UX-01–UX-12); every score below 4 cites a step screenshot, or it is dropped; facts and judgments are labelled separately |
-| Decision view | Feature quality matrix: ship-ready, works but painful, looks fine but broken, rework, with a trend across runs |
-| Triggers | On demand in headless or visible Chromium; PR, weekly and release-candidate triggers are planned |
-| What it cannot prove | That a rule holds. Like the PM lane, an agent pass never marks a scenario verified (principle 1); only execution facts may later become blocking (plan phase 4) |
-| Closing the loop | A confirmed defect becomes an issue, a Gherkin scenario and a deterministic test in the cheapest layer; a UX finding becomes an issue tagged with its `UX-xx` rule |
-| Relation to human lanes | It runs before PM walkthroughs and UT sessions to remove obvious blockers; human results calibrate its rubric |
+| What runs | The journeys in [po-journeys/JOURNEY_PLAN.md](po-journeys/JOURNEY_PLAN.md): site manager, resident, accountant, auditor, SaaS admin and the cross-role chain |
+| How it runs | The loop in [.agents/rules/agentic-journey-testing.md](../../../../../.agents/rules/agentic-journey-testing.md): walk, check the facts, file issues, post a summary, continue until the plan is done |
+| Who fixes | Never the tester. A run only tests and files; unclear requirements are decided, and reported apart from defects |
+| Starting state | Each journey names a persona, a `pm_scenarios` preset, viewports and the `@SC` IDs it touches; expected money comes from the preset, never typed by hand |
+| Scores | Execution 0-100 (mostly facts) and experience 0-100 (rubric in `e2e/agentic/rubric.yaml`); the run's UX grade is the mean experience score |
+| When | On demand, after the findings of a run are reported fixed (full retest), and before PM walkthroughs or usability sessions. Automated triggers are planned (#1439) |
+| Merge gate | None. LLM judgement is not deterministic |
+| What it cannot prove | That a rule holds: an agent pass never marks a scenario verified (principle 1) |
+| Closing the loop | A confirmed defect becomes an issue and, when fixed, a deterministic test in the cheapest layer; a UX finding names its `UX-xx` rule |
+| Latest run | [2026-12-24 retest](po-journeys/retest-2026-12-24/SUMMARY.md): 45 journeys, UX grade 64/100, execution 85/100, with [ambiguities](po-journeys/retest-2026-12-24/AMBIGUITIES.md) reported apart |
+
+The headless runner (`scripts/po_journey_run.py`, charters in `e2e/agentic/journeys/`) is the unattended form of the same lane and needs a model API key; the design and rollout are in [AGENTIC_PO_JOURNEY_TESTING_PLAN.md](AGENTIC_PO_JOURNEY_TESTING_PLAN.md). Run `python3 scripts/po_journey_run.py lint` after editing a charter. Its browser reaches only the local Workbench and read-only font downloads from `fonts.gstatic.com`.
 
 ## Quality signals and gates
 
