@@ -1147,6 +1147,31 @@ async fn accrual_right_after_assigning_residents_charges_the_persons_without_a_r
         parties(&*restarted.inner.read().await),
         "memory must hold what a restart would load"
     );
+    let histories = |inner: &sitepulse_backend::state::AppStateInner| {
+        let mut rows: Vec<_> = inner
+            .units
+            .iter()
+            .filter(|u| u.site_id == env.site.to_string() && [97, 98].contains(&u.unit_number))
+            .map(|u| {
+                let mut sessions: Vec<_> = inner
+                    .unit_occupancies
+                    .get(&u.id)
+                    .into_iter()
+                    .flatten()
+                    .map(|h| (h.id, h.person_id, h.is_active))
+                    .collect();
+                sessions.sort_unstable();
+                (u.id.clone(), sessions)
+            })
+            .collect();
+        rows.sort();
+        rows
+    };
+    let live_history = histories(&*env.state.inner.read().await);
+    assert!(live_history
+        .iter()
+        .all(|(_, sessions)| !sessions.is_empty()));
+    assert_eq!(live_history, histories(&*restarted.inner.read().await));
 
     let (status, body) = env.accrue("2026-10", "2026-10-15").await;
     assert_eq!(status, StatusCode::OK, "{body}");
