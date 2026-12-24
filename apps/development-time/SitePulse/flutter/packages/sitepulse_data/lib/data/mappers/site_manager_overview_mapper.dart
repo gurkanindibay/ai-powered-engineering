@@ -106,6 +106,8 @@ SiteManagerOverviewSnapshot parseSiteManagerOverview(
         block: block,
         unitNo: unitNo,
         residentName: item['resident_name'] as String? ?? '',
+        hasOwner: item['has_owner'] as bool? ?? false,
+        ownerName: item['owner_name'] as String? ?? '',
         amountDue: readDecimal(item, 'amount_due'),
         billedAmount: readDecimal(item, 'billed_amount'),
         collectedAmount: readDecimal(item, 'collected_amount'),

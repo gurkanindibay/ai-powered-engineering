@@ -9,6 +9,12 @@ pub struct SiteFlatStatusDto {
     pub block: String,
     pub unit_no: i32,
     pub resident_name: String,
+    /// The flat already has an owner on record, so an owner application for it
+    /// is refused; `owner_name` is empty when that owner has no login.
+    #[serde(default)]
+    pub has_owner: bool,
+    #[serde(default)]
+    pub owner_name: String,
     pub amount_due: Decimal,
     pub billed_amount: Decimal,
     pub collected_amount: Decimal,

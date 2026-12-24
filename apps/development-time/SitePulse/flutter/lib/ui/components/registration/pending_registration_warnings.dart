@@ -7,6 +7,9 @@ import 'package:sitepulse_domain/domain/text/block_code.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 
+/// Marks an application the server will always refuse to approve.
+const ownerExistsWarningCode = 'owner_exists';
+
 /// Describes a warning on a pending registration queue card.
 class RegistrationQueueWarning {
   final String code;
@@ -69,6 +72,17 @@ List<RegistrationQueueWarning> registrationQueueWarnings({
         const RegistrationQueueWarning(
           code: 'missing_unit',
           message: AppStrings.registrationWarningMissingUnit,
+          tone: SpTone.danger,
+          icon: Icons.error_outline,
+        ),
+      );
+    } else if (!request.isResident && matchedFlat.hasOwner) {
+      warnings.add(
+        RegistrationQueueWarning(
+          code: ownerExistsWarningCode,
+          message: AppStrings.registrationWarningOwnerExists(
+            matchedFlat.ownerName,
+          ),
           tone: SpTone.danger,
           icon: Icons.error_outline,
         ),

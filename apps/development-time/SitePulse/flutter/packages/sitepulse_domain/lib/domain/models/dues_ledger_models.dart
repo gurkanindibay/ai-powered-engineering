@@ -296,6 +296,10 @@ class FlatPaymentStatus {
   final String block;
   final int unitNo;
   final String residentName;
+
+  /// The flat already has an owner on record; [ownerName] may still be empty.
+  final bool hasOwner;
+  final String ownerName;
   final Decimal amountDue;
   final Decimal billedAmount;
   final Decimal collectedAmount;
@@ -319,6 +323,8 @@ class FlatPaymentStatus {
     required this.block,
     required this.unitNo,
     required this.residentName,
+    this.hasOwner = false,
+    this.ownerName = '',
     required this.amountDue,
     Decimal? billedAmount,
     Decimal? collectedAmount,
@@ -378,6 +384,8 @@ class FlatPaymentStatus {
       block: block ?? this.block,
       unitNo: unitNo ?? this.unitNo,
       residentName: residentName ?? this.residentName,
+      hasOwner: hasOwner,
+      ownerName: ownerName,
       amountDue: amountDue ?? this.amountDue,
       billedAmount: billedAmount ?? this.billedAmount,
       collectedAmount: collectedAmount ?? this.collectedAmount,

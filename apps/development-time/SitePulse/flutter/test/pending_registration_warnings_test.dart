@@ -13,6 +13,7 @@ RegistrationRequestItem _req({
   String block = 'A Blok',
   int unitNo = 1,
   String email = 'ali@example.com',
+  bool isResident = true,
 }) => RegistrationRequestItem(
   id: id,
   block: block,
@@ -21,7 +22,7 @@ RegistrationRequestItem _req({
   fullName: 'Ali Yilmaz',
   email: email,
   phone: '5550001122',
-  isResident: true,
+  isResident: isResident,
   duesAmount: Decimal.zero,
   timeAgoStr: '2 dk önce',
 );
@@ -30,11 +31,14 @@ FlatPaymentStatus _flat({
   String block = 'A Blok',
   int unitNo = 1,
   String residentName = '',
+  String? ownerName,
 }) => FlatPaymentStatus(
   id: 'u-$block-$unitNo',
   block: block,
   unitNo: unitNo,
   residentName: residentName,
+  hasOwner: ownerName != null,
+  ownerName: ownerName ?? '',
   amountDue: Decimal.zero,
   billedAmount: Decimal.zero,
   collectedAmount: Decimal.zero,
@@ -81,6 +85,33 @@ void main() {
     expect(
       warnings.first.message,
       AppStrings.registrationWarningOccupiedUnit('Ayse Demir'),
+    );
+  });
+
+  // covers: SC-04-04-07
+  test('an owner application for an owned flat is refused up front', () {
+    final req = _req(id: 'r-7', unitNo: 3, isResident: false);
+    final flats = [
+      _flat(
+        block: 'A Blok',
+        unitNo: 3,
+        residentName: 'Burak Şahin',
+        ownerName: 'Burak Şahin',
+      ),
+    ];
+    final warnings = registrationQueueWarnings(
+      request: req,
+      allPending: [req],
+      flats: flats,
+    );
+
+    expect(warnings.map((w) => w.code), [ownerExistsWarningCode]);
+    expect(warnings.single.message, contains('Mülk Devri'));
+    expect(
+      AppStrings.localizeBackendMessage(
+        'Enter a block and flat number that identify one existing flat at this site.',
+      ),
+      contains('sitede bulunamadı'),
     );
   });
 

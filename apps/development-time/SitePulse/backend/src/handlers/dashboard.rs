@@ -860,11 +860,19 @@ pub async fn get_site_overview(
             .collect::<std::collections::BTreeSet<_>>()
             .into_iter()
             .collect();
+        let owner_name = unit
+            .owner_user_id
+            .as_ref()
+            .and_then(|uid| inner.users.iter().find(|u| &u.id == uid))
+            .map(|u| u.full_name.clone())
+            .unwrap_or_default();
         flats.push(crate::models::SiteFlatStatusDto {
             id: unit.id.clone(),
             block: effective_block,
             unit_no: unit.unit_number,
             resident_name,
+            has_owner: unit.owner_user_id.is_some(),
+            owner_name,
             amount_due,
             billed_amount,
             collected_amount,
