@@ -192,10 +192,16 @@ def run_journey(playwright, args, charter, viewport: str, run_dir: Path, rubric:
         result["detail"] = redact_text(str(error))
     result["tokens"] = claude.tokens
     if manifest:
-        ledger = LedgerHealthChecker(db_name=args.db_name).check(manifest["site_id"])
-        result["ledger"] = ledger.to_dict()
-        result["execution"] = execution(charter, result["steps"], manifest, result["ledger"])
-        findings(result, directory, ledger, charter, manifest, args.db_name)
+        try:
+            ledger = LedgerHealthChecker(db_name=args.db_name).check(manifest["site_id"])
+            result["ledger"] = ledger.to_dict()
+            result["execution"] = execution(charter, result["steps"], manifest, result["ledger"])
+            findings(result, directory, ledger, charter, manifest, args.db_name)
+        except Exception as error:
+            if result["verdict"] == "COMPLETE":
+                result["verdict"] = "ERROR"
+            failure = f"Post-journey checks failed: {redact_text(str(error))}"
+            result["detail"] = "; ".join(filter(None, [result.get("detail"), failure]))
     return result
 
 

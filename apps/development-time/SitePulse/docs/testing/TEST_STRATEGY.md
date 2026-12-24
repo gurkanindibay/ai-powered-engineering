@@ -293,7 +293,7 @@ The nightly dues checkout click-budget test seeds an overdue charge before login
 ### Agentic product-owner journeys (proposed)
 
 Run `python3 scripts/po_journey_run.py lint`, then start a local PM Workbench with
-`python3 scripts/pm_workbench.py up`. Install the E2E dependencies and Chromium
+`python3 scripts/pm_workbench.py up --e2e-semantics`. Install the E2E dependencies and Chromium
 before running `python3 scripts/po_journey_run.py run --journey J-MGR-01`. Use
 `--driver interactive` to open a visible Chromium window. The Claude Desktop
 Browser pane integration is pending. The runner writes its local HTML and JSON

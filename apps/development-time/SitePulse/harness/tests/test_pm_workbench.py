@@ -665,6 +665,27 @@ class TestPmWorkbenchWebUiWiring(unittest.TestCase):
         spawned_env = mock_popen.call_args.kwargs["env"]
         self.assertEqual(spawned_env["SITEPULSE_BOOTSTRAP_ADMIN_PASSWORD"], "E2E-Bootstrap-Admin-1")
 
+    @patch("pm_workbench.check_url_health", return_value=True)
+    @patch("pm_workbench.subprocess.Popen")
+    @patch("pm_workbench.shutil.which", return_value="/mock/bin")
+    def test_up_builds_e2e_semantics_only_when_asked(
+        self, _which: MagicMock, mock_popen: MagicMock, _health: MagicMock
+    ) -> None:
+        mock_popen.return_value.pid = 4321
+        mock_popen.return_value.poll.return_value = None
+        for wanted in (False, True):
+            with self.subTest(e2e_semantics=wanted), \
+                 patch("pm_workbench._load_backend_env_defaults"), \
+                 patch.object(Path, "is_file", return_value=True), \
+                 patch("pm_workbench.read_pidfile", return_value=None), \
+                 patch("sys.stdout", io.StringIO()):
+                wb.run_up(
+                    skip_db=True, skip_ui=True, pid_file=self.pid_file,
+                    as_json=True, base_env={}, e2e_semantics=wanted,
+                )
+                flutter_cmd = mock_popen.call_args.args[0]
+                self.assertEqual("--dart-define=E2E=true" in flutter_cmd, wanted)
+
     def test_resolve_backend_env_file_falls_back_to_main_worktree(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)
