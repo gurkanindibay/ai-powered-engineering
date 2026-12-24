@@ -71,7 +71,7 @@ pub async fn get_unit_matching_criteria(
     Path(unit_id): Path<String>,
     State(state): State<AppState>,
 ) -> Result<Json<UnitMatchingCriteriaDto>, (StatusCode, String)> {
-    let (unit, site_id, owner_name, registered_payer_names, recommended_desc) = {
+    let (unit, site_id, owner_name, registered_payer_names, recommended_desc, block_name) = {
         let inner = state.inner.read().await;
         let unit = inner
             .units
@@ -96,12 +96,14 @@ pub async fn get_unit_matching_criteria(
             .cloned()
             .unwrap_or_else(|| vec![owner_name.clone()]);
         let recommended_desc = inner.unit_label(&unit.block_id, unit.unit_number);
+        let block_name = inner.block_label(&unit.block_id);
         (
             unit.clone(),
             unit.site_id,
             owner_name,
             payer_names,
             recommended_desc,
+            block_name,
         )
     };
     let remembered = reconciliation_store(&state)
@@ -116,7 +118,7 @@ pub async fn get_unit_matching_criteria(
 
     Ok(Json(UnitMatchingCriteriaDto {
         unit_id: unit.id.clone(),
-        block: unit.block_id.clone(),
+        block: block_name,
         unit_number: unit.unit_number,
         resident_name: owner_name,
         virtual_iban: unit.virtual_iban.clone(),
