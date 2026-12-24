@@ -303,7 +303,8 @@ impl SiteAdminService {
                     inner.users[t_idx].phone = t_phone.clone();
                 }
             } else if let Some(ref t_name) = req.tenant_full_name {
-                if !t_name.trim().is_empty() {
+                // With a database the tenant is a person, mirrored below.
+                if !persisted && !t_name.trim().is_empty() {
                     let max_u = inner
                         .users
                         .iter()
@@ -383,6 +384,12 @@ impl SiteAdminService {
             .map(|uidx| inner.units[uidx].id.clone())
             .or(resolved_unit_id);
         drop(inner);
+        if let Some(unit) = resolved_unit_id
+            .as_deref()
+            .and_then(crate::db::parse_id_to_i64)
+        {
+            self.mirror_unit_parties(site_numeric, unit).await;
+        }
 
         // S5: tell the new address how to confirm and the old one that a change was asked for.
         let activations = AccountActivationService::new(self.state.clone());
