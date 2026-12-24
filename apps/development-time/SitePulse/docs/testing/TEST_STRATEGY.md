@@ -39,6 +39,8 @@ The finance test area includes the accountant site and contact access policy, th
 
 Closing-pack datasource tests cover the month-close wizard's request for the latest PDF and preserve requests for an explicitly selected closing-record version.
 
+Month-close confirmation widget coverage checks each period's decimal totals, an unavailable summary, and reopening guidance.
+
 Finance Hub widget coverage checks vendor and invoice entry, approval limits, balanced journal posting, budget and reserve reports, dunning policy and PDF requests, retention review and purge, and waiver and write-off requests by role.
 
 Manual payment widget coverage checks the RC-1 refusal and the prefilled retry that retains the entered collection date as the value date.
