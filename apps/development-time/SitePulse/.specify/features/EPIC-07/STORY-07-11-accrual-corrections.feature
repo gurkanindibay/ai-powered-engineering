@@ -109,3 +109,10 @@ Feature: Accrual corrections with cancel, re-issue and credit note
     Given a closed billing period with an unpaid operational dues liability
     When the manager opens the closed month, chooses the CR-1 correction path and submits a credit note with a reason
     Then a pending CREDIT_NOTE correction is stored for that liability and the liability principal is unchanged
+
+  @SC-07-11-17 @layer:flutter @linked @core @role_auditor
+  Scenario: Auditor can read closed-period correction guidance without initiating a correction
+    Given an auditor is viewing an assigned site's closed billing period
+    When the auditor opens correction paths and selects the CR-1 guidance
+    Then the CR-1 explanation remains visible with a read-only notice
+    And no accrual correction request form opens
