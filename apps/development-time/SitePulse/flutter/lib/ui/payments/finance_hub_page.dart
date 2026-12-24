@@ -13,6 +13,7 @@ import 'package:sitepulse/platform_env.dart';
 import '../features/dues_governance/views/accrual_corrections_page.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
+import '../navigation/sub_view.dart';
 import '../components/sp_dialog_pages.dart';
 import '../components/step_up_prompt.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
@@ -103,6 +104,41 @@ class _FinanceHubViewState extends State<FinanceHubView> {
       ? _selectedSection
       : FinanceSection.expenses;
   int _reload = 0;
+  ValueNotifier<String?>? _view;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final view = SubViewScope.maybeOf(context);
+    if (view == _view) return;
+    _view?.removeListener(_followView);
+    _view = view?..addListener(_followView);
+    _followView();
+  }
+
+  @override
+  void dispose() {
+    _view?.removeListener(_followView);
+    super.dispose();
+  }
+
+  /// Selects the section the URL names; a pushed page's URL keeps the section
+  /// that opens it.
+  void _followView() {
+    final name = _view?.value;
+    final section = switch (name) {
+      null || 'vendors' || 'invoice-limit' => FinanceSection.expenses,
+      _ => FinanceSection.values.asNameMap()[name],
+    };
+    if (section != null && section != _selectedSection) {
+      setState(() => _selectedSection = section);
+    }
+  }
+
+  void _selectSection(FinanceSection section) {
+    setState(() => _selectedSection = section);
+    _view?.value = section == FinanceSection.expenses ? null : section.name;
+  }
 
   PaymentsPhase3Repository get _repo =>
       widget.repository ?? RepositoryRegistry.paymentsPhase3();
@@ -184,7 +220,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
                   id: 'finance_tab_${s.name}',
                   label: s.label,
                   selected: _section == s,
-                  onSelected: () => setState(() => _selectedSection = s),
+                  onSelected: () => _selectSection(s),
                 ),
             ],
           ),

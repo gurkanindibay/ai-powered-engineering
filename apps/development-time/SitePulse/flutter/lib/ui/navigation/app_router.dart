@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/repositories/public_registration_repository.dart';
 
 import '../auth/account_link_screen.dart';
@@ -10,6 +11,7 @@ import '../dashboard/dashboard_controller.dart';
 import '../dashboard/dashboard_screen.dart';
 import '../features/registration/views/public_registration_screen.dart';
 import 'app_routes.dart';
+import 'sub_view.dart';
 
 /// Parses browser URLs into [Uri]s and back (no transformation needed).
 class AppRouteParser extends RouteInformationParser<Uri> {
@@ -43,6 +45,9 @@ class AppRouterDelegate extends RouterDelegate<Uri>
   final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
   int _tab = 0;
+
+  /// The auditor's sub-view below the home tab, part of the URL.
+  final ValueNotifier<String?> auditorView = ValueNotifier<String?>(null);
   Uri? _pendingDeepLink;
   bool _consumedInitialBrowserRoute = false;
 
@@ -71,6 +76,7 @@ class AppRouterDelegate extends RouterDelegate<Uri>
           ? (controller.userRole, controller.siteAdminPath)
           : null {
     controller.addListener(_onControllerChanged);
+    auditorView.addListener(notifyListeners);
   }
 
   int get tab => _tab;
@@ -78,6 +84,7 @@ class AppRouterDelegate extends RouterDelegate<Uri>
   @override
   void dispose() {
     controller.removeListener(_onControllerChanged);
+    auditorView.dispose();
     super.dispose();
   }
 
@@ -104,14 +111,17 @@ class AppRouterDelegate extends RouterDelegate<Uri>
       final link = _pendingDeepLink;
       _pendingDeepLink = null;
       if (link != null) _tab = AppRoutes.resolve(controller, link) ?? 0;
+      _showAuditorView(link);
     } else if (authenticated && mustChange) {
       _tab = 0;
     } else if (!authenticated && _wasAuthenticated) {
       _tab = 0;
       _pendingDeepLink = null;
+      auditorView.value = null;
     } else if (identity != _sessionIdentity && _sessionIdentity != null) {
       // Role or manager path changed: tabs differ, so start again on Home.
       _tab = 0;
+      auditorView.value = null;
     }
     final nextIdentity = authenticated
         ? (controller.userRole, controller.siteAdminPath)
@@ -142,7 +152,29 @@ class AppRouterDelegate extends RouterDelegate<Uri>
       _accountLink ??
       (controller.requiresPasswordChange
           ? Uri(path: AppRoutes.changePassword)
-          : AppRoutes.pathFor(controller, _tab));
+          : _signedInPath);
+
+  Uri get _signedInPath {
+    final view = auditorView.value;
+    return view != null &&
+            controller.isAuthenticated &&
+            controller.userRole == UserRole.auditor
+        ? Uri(path: '/auditor/$view')
+        : AppRoutes.pathFor(controller, _tab);
+  }
+
+  /// Applies the auditor sub-view [link] names, closing a page it left behind.
+  void _showAuditorView(Uri? link) {
+    final view =
+        link != null && controller.userRole == UserRole.auditor
+        ? AppRoutes.auditorView(link)
+        : null;
+    if (view == auditorView.value) return;
+    if (auditorView.value != null) {
+      navigatorKey.currentState?.popUntil((route) => route.settings is Page);
+    }
+    auditorView.value = view;
+  }
 
   void _closeAccountLink() {
     _accountLink = null;
@@ -226,9 +258,14 @@ class AppRouterDelegate extends RouterDelegate<Uri>
       return;
     }
     _tab = AppRoutes.resolve(controller, effective) ?? 0;
+    _showAuditorView(effective);
     _sessionIdentity = (controller.userRole, controller.siteAdminPath);
     notifyListeners();
   }
+
+  Widget _withSubViews(Widget child) => controller.userRole == UserRole.auditor
+      ? SubViewScope(view: auditorView, child: child)
+      : child;
 
   @override
   Widget build(BuildContext context) {
@@ -250,10 +287,12 @@ class AppRouterDelegate extends RouterDelegate<Uri>
           MaterialPage<void>(
             // Page identity for the Navigator, not an automation target. testid-lint: ignore
             key: const ValueKey('dashboard'),
-            child: DashboardScreen(
-              controller: controller,
-              selectedTab: _tab,
-              onTabSelected: selectTab,
+            child: _withSubViews(
+              DashboardScreen(
+                controller: controller,
+                selectedTab: _tab,
+                onTabSelected: selectTab,
+              ),
             ),
           )
         else

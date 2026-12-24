@@ -40,6 +40,8 @@ const Map<String, String> auditActionLabels = {
   'SUPPORT_GRANT_REVOKED': 'Destek erişimi iptal edildi',
   'AUDIT_LOG_READ': 'Denetim kaydı görüntülendi',
   'AUDIT_LOG_EXPORTED': 'Denetim kaydı dışa aktarıldı',
+  'DUES_PERIOD_REVIEWED': 'Aidat dönemi incelendi',
+  'DUES_PERIOD_REVIEW_VOTED': 'Aidat dönemi incelemesine oy verildi',
 };
 
 /// Past-tense wording for the `table.OPERATION` secondary actions.
@@ -64,9 +66,32 @@ const Map<String, String> auditTableLabels = {
   'sites': 'Site',
   'users': 'Kullanıcı',
   'bank_accounts': 'Banka hesabı',
+  'dues_period': 'Aidat dönemi',
 };
 
 const String auditTableFallback = 'Kayıt';
+
+/// Turkish words for server role codes and enum values shown in the audit
+/// detail; unmapped values keep their raw text.
+const Map<String, String> auditEnumLabels = {
+  'AUDITOR': 'Denetçi',
+  'ACTIVE': 'Aktif',
+  'SUSPENDED': 'Askıya alındı',
+  'DELETED': 'Silindi',
+  'FINDING_RAISED': 'Bulgu kaydedildi',
+};
+
+/// Turkish field names for the changed-field rows of the audit detail.
+const Map<String, String> auditFieldLabels = {
+  'status': 'Durum',
+  'review_status': 'İnceleme durumu',
+  'role': 'Rol',
+};
+
+String auditEnumLabel(String code) =>
+    auditEnumLabels[code.trim().toUpperCase()] ?? code;
+
+String auditFieldLabel(String field) => auditFieldLabels[field] ?? field;
 
 String _tableLabel(String table) =>
     auditTableLabels[table.trim().toLowerCase()] ?? auditTableFallback;
@@ -95,6 +120,22 @@ String auditActionLabel(String action) {
     if (verb != null) return '$table $verb';
   }
   return 'Bilinmeyen işlem';
+}
+
+/// Label for a full event: a `table.UPDATE` that sets a site status to DELETED
+/// reads as a deletion, not a generic update.
+String auditEventActionLabel(AuditEvent event) {
+  final isSiteUpdate = event.action.trim().toLowerCase() == 'sites.update';
+  if (isSiteUpdate) {
+    final deleted = auditFieldChanges(event.changes).any(
+      (c) =>
+          c.field == 'status' &&
+          c.after is String &&
+          (c.after as String).trim().toUpperCase() == 'DELETED',
+    );
+    if (deleted) return 'Site silindi';
+  }
+  return auditActionLabel(event.action);
 }
 
 /// Readable relative time for recent events, absolute date and time otherwise.
@@ -226,7 +267,9 @@ List<AuditFieldChange> auditFieldChanges(Object? changes) {
 /// Display text for a changed value; null and empty show a placeholder.
 String auditValueText(Object? value) {
   if (value == null) return auditDetailEmptyValue;
-  if (value is String) return value.isEmpty ? auditDetailEmptyValue : value;
+  if (value is String) {
+    return value.isEmpty ? auditDetailEmptyValue : auditEnumLabel(value);
+  }
   if (value is Map || value is List) return jsonEncode(value);
   return '$value';
 }

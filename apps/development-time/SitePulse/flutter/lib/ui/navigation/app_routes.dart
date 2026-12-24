@@ -13,6 +13,8 @@ import '../dashboard/dashboard_controller.dart';
 /// | SaaS admin                  | 0 `/admin/home`, 1 `/admin/sites`                       |
 /// | Auditor (denetçi)           | 0 `/auditor/home`                                       |
 ///
+/// Auditor sub-views have their own URL below `/auditor`, see [auditorView].
+///
 /// Signed-out users are always on `/login`. A signed-in user who still has a
 /// temporary password is always on `/change-password`, whatever the role.
 class AppRoutes {
@@ -96,6 +98,28 @@ class AppRoutes {
     final segments = tabSegments(controller);
     final safe = tab >= 0 && tab < segments.length ? tab : 0;
     return Uri(path: '${_prefix(controller)}/${segments[safe]}');
+  }
+
+  static const _auditorViews = {
+    'ledger',
+    'collections',
+    'corrections',
+    'assembly',
+    'analytics',
+    'kvkk',
+    'vendors',
+    'invoice-limit',
+  };
+
+  /// The auditor sub-view [uri] names (`ledger`, `periods/<id>`,
+  /// `finding/<id>`, ...), or null for the home page and unknown paths.
+  static String? auditorView(Uri uri) {
+    final parts = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+    if (parts.length < 2 || parts.first != 'auditor') return null;
+    final view = parts.skip(1).join('/');
+    final isPeriodPage =
+        parts.length == 3 && (parts[1] == 'periods' || parts[1] == 'finding');
+    return isPeriodPage || _auditorViews.contains(view) ? view : null;
   }
 
   /// Resolves [uri] for the signed-in user: applies the manager path it names

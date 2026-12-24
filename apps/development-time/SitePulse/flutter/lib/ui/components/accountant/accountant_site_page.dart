@@ -1,18 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
-import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
-import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_domain/domain/models/accountant_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/accountant_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
+import '../../../repository_registry.dart';
 import '../../../testing/test_id.dart';
+import '../../design_system/sp_filter_chip.dart';
 import '../../payments/finance_hub_page.dart';
 import '../app_fullscreen_page.dart';
+import '../dues/billing_period_close_controller.dart';
 import '../dues/close_month_card.dart';
+import '../dues/closed_period_page.dart';
 import '../dues/dues_close_wizard.dart';
+import '../dues/month_check_labels.dart';
 import '../year_close/fiscal_year_page.dart';
 import '../year_close/year_close_labels.dart';
 
@@ -38,6 +41,17 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
   List<DuesPeriodItem> _periods = const [];
   bool _loading = true;
   bool _failed = false;
+  String? _selectedId;
+  final _checks = <String, Future<CloseEvaluation?>>{};
+  late final _closeController = BillingPeriodCloseController(
+    repository: widget.periodRepository,
+  );
+
+  @override
+  void dispose() {
+    _closeController.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -51,6 +65,7 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
       if (!mounted) return;
       setState(() {
         _periods = periods;
+        _checks.clear();
         _loading = false;
         _failed = false;
       });
@@ -117,6 +132,10 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
         final dateOrder = b.dueDate.compareTo(a.dueDate);
         return dateOrder != 0 ? dateOrder : a.id.compareTo(b.id);
       });
+    final selected = newestFirst.firstWhere(
+      (period) => period.id == _selectedId,
+      orElse: () => newestFirst.first,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -135,16 +154,73 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
           runSpacing: 8,
           children: [
             for (final period in newestFirst)
-              SpStatusBadge(
+              SpFilterChip(
+                id: 'accountant_period_${period.id}',
                 label:
                     '${period.periodName} · ${monthStateLabel(period.status)}',
-                tone: period.status == 'CLOSED' || period.status == 'LOCKED'
-                    ? SpTone.success
-                    : SpTone.neutral,
+                selected: period.id == selected.id,
+                onSelected: () => setState(() => _selectedId = period.id),
               ),
           ],
         ),
+        const SizedBox(height: 16),
+        _details(selected),
       ],
+    );
+  }
+
+  Widget _details(DuesPeriodItem period) {
+    if (period.status == 'CLOSED' || period.status == 'LOCKED') {
+      return ClosedPeriodDetails(
+        key: ValueKey(period.id),
+        period: period,
+        repository:
+            widget.periodRepository ?? RepositoryRegistry.paymentsPhase3(),
+      );
+    }
+    return FutureBuilder<CloseEvaluation?>(
+      key: ValueKey(period.id),
+      future: _checks[period.id] ??= _closeController.evaluateClose(period.id),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final evaluation = snapshot.data;
+        if (evaluation == null) {
+          return Column(
+            children: [
+              const Text('Kontroller yüklenemedi.'),
+              TextButton(
+                onPressed: () => setState(() {
+                  _checks.remove(period.id);
+                }),
+                child: const Text('Tekrar dene'),
+              ),
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Kapanış kontrolleri',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            for (final check in evaluation.checks)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  check.isBlocked ? Icons.error_outline : Icons.check,
+                ),
+                title: Text(
+                  check.isBlocked
+                      ? monthCheckWording(check.checkId).$2
+                      : monthCheckWording(check.checkId).$1,
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }

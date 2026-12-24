@@ -16,8 +16,9 @@ String? validatePersonEmail(String? value, {bool required = true}) {
 
 /// Turkish mobile numbers: 5XX XXX XX XX, with an optional 0 or 90 prefix.
 String? validateTrMobile(String? value, {bool required = true}) {
-  final digits = (value ?? '').replaceAll(RegExp(r'\D'), '');
-  if (digits.isEmpty) return required ? 'Telefon numarası gerekli.' : null;
+  final raw = (value ?? '').trim();
+  if (raw.isEmpty) return required ? 'Telefon numarası gerekli.' : null;
+  final digits = raw.replaceAll(RegExp(r'\D'), '');
   final ok =
       (digits.length == 10 && digits.startsWith('5')) ||
       (digits.length == 11 && digits.startsWith('05')) ||

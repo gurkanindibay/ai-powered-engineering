@@ -15,6 +15,7 @@ import 'registration_reject_reason_page.dart';
 import 'sp_dialog_pages.dart';
 import 'dues/close_month_card.dart';
 import 'management/management_terms_card.dart';
+import 'dues/dues_period_matrix.dart';
 import 'year_close/simple_mode_year_card.dart';
 import 'dues/dues_close_wizard.dart';
 import 'dues/open_receivable_banner.dart';
@@ -100,7 +101,11 @@ class ManagerCockpitView extends StatelessWidget {
           ],
         ),
         const SizedBox(height: AppSpacing.lg),
-        const SimpleModeYearCard(),
+        SimpleModeYearCard(
+          periods: controller.duesPeriods,
+          onManagePeriods: () =>
+              DuesPeriodManagementPage.open(context, controller: controller),
+        ),
         const ManagementTermsCard(canManage: true),
         CloseMonthCard(
           periods: controller.duesPeriods,
