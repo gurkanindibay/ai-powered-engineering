@@ -287,6 +287,7 @@ class _FakeCorrectionRepo implements AccrualCorrectionRepository {
   ];
 
   Decimal statementPrincipalOutstanding = Decimal.parse('1000.00');
+  List<StatementPeriodEntry> statementTimeline = const [];
 
   @override
   Future<ResidentStatement> unitStatement(String unitId) async {
@@ -312,6 +313,7 @@ class _FakeCorrectionRepo implements AccrualCorrectionRepository {
           totalOutstanding: statementPrincipalOutstanding,
           advanceBalance: Decimal.zero,
           heldAdvanceBalance: Decimal.zero,
+          timeline: statementTimeline,
           openItems: [
             StatementOpenItem(
               dueId: dueId,
@@ -1117,6 +1119,45 @@ void main() {
     );
 
     // covers: SC-07-11-14
+    testWidgets('a settled due can be picked from the unit statement', (
+      tester,
+    ) async {
+      final repo = _FakeCorrectionRepo()
+        ..statementTimeline = [
+          StatementPeriodEntry(
+            dueId: 'due-paid',
+            period: 'Eylül 2026',
+            principalCharged: Decimal.parse('1000.00'),
+            penaltyCharged: Decimal.zero,
+            paid: Decimal.parse('1000.00'),
+            outstanding: Decimal.zero,
+            runningBalance: Decimal.zero,
+          ),
+        ];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: AccrualCorrectionsPage(
+            siteId: 's1',
+            siteName: 'Güneş Sitesi',
+            repository: repo,
+            personRepository: _FakePersonRepo(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('btn_new_accrual_correction')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('btn_pick_correction_due')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('correction_unit_u1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('correction_due_option_due-paid')));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Eylül 2026 · Ödendi'), findsOneWidget);
+    });
+
     testWidgets(
       'clears selected people and liability summary when switching units or editing due ID',
       (tester) async {

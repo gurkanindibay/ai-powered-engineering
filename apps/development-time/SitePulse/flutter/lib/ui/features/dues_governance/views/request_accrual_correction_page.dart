@@ -15,12 +15,12 @@ import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/accrual_correction.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
-import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
 
 import 'package:sitepulse/ui/components/year_close/year_close_labels.dart';
 
 import 'correction_impact.dart';
+import 'correction_due_options.dart';
 import '../view_models/accrual_corrections_view_model.dart';
 
 /// Full-screen form for submitting an accrual correction request
@@ -61,20 +61,6 @@ class _ShareDraft {
   }) : amountCtrl = TextEditingController();
 
   void dispose() => amountCtrl.dispose();
-}
-
-class _DueOption {
-  final String unitLabel;
-  final String debtorType;
-  final String debtorName;
-  final StatementOpenItem item;
-
-  const _DueOption({
-    required this.unitLabel,
-    required this.debtorType,
-    required this.debtorName,
-    required this.item,
-  });
 }
 
 class _RequestAccrualCorrectionPageState
@@ -173,42 +159,33 @@ class _RequestAccrualCorrectionPageState
 
       final statement = await widget.viewModel.loadUnitStatement(unit.unitId);
       if (!mounted) return;
-      final options = <_DueOption>[
-        for (final debtor in statement.debtors)
-          for (final item in debtor.openItems)
-            _DueOption(
-              unitLabel: statement.unitLabel,
-              debtorType: debtor.debtorType,
-              debtorName: debtor.name,
-              item: item,
-            ),
-      ];
+      final options = dueOptionsOf(statement);
       if (options.isEmpty) {
         SpToast.info(
           context,
-          '${statement.unitLabel} için açık borç bulunamadı. Ödenmiş borçlar için borç no alanını kullanabilirsiniz.',
+          '${statement.unitLabel} için borç kaydı bulunamadı.',
         );
         return;
       }
-      final selected = await showSpSelection<_DueOption>(
+      final selected = await showSpSelection<DueOption>(
         context: context,
         title: '${statement.unitLabel} · Borç Seçin',
         options: options,
         labelOf: (o) =>
-            '${o.item.period} · ${o.debtorType == 'TENANT' ? 'Kiracı' : 'Malik'} '
-            '(${o.debtorName}) · ${formatTry(o.item.principalOutstanding)} · #${o.item.dueId}'
-            '${o.item.periodStatus == null ? '' : ' · ${monthStateLabel(o.item.periodStatus)}'}',
-        idOf: (o) => 'correction_due_option_${o.item.dueId}',
+            '${o.period} · ${o.debtorType == 'TENANT' ? 'Kiracı' : 'Malik'} '
+            '(${o.debtorName}) · ${o.outstanding == null ? 'Ödendi' : formatTry(o.outstanding!)} · #${o.dueId}'
+            '${o.periodStatus == null ? '' : ' · ${monthStateLabel(o.periodStatus)}'}',
+        idOf: (o) => 'correction_due_option_${o.dueId}',
       );
       if (selected == null || !mounted) return;
       setState(() {
         _selectedUnitId = unit.unitId;
-        _dueIdCtrl.text = selected.item.dueId;
+        _dueIdCtrl.text = selected.dueId;
         _maxOriginalPrincipal = null;
-        _selectedOutstanding = selected.item.principalOutstanding;
+        _selectedOutstanding = selected.outstanding;
         _selectedDueSummary =
-            '${selected.unitLabel} · ${selected.item.period} · '
-            'Kalan anapara ${formatTry(selected.item.principalOutstanding)}';
+            '${selected.unitLabel} · ${selected.period} · '
+            '${selected.outstanding == null ? 'Ödendi' : 'Kalan anapara ${formatTry(selected.outstanding!)}'}';
         _clearSharePersonSelections();
       });
     } catch (error) {
