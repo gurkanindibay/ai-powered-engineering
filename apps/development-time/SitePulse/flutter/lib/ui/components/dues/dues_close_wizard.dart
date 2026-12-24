@@ -594,11 +594,13 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
         ),
         for (final period in widget.periodsToClose) ...[
           const SizedBox(height: AppSpacing.md),
-          Text(
-            period.periodName,
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
-          const SizedBox(height: AppSpacing.xs),
+          if (widget.periodsToClose.length > 1) ...[
+            Text(
+              period.periodName,
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+          ],
           _figures(context, period),
         ],
         if (accepted.isNotEmpty) ...[
