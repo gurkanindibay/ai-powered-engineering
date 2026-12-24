@@ -1598,9 +1598,13 @@ async fn importing_into_vacant_bulk_flats_attaches_people_and_keeps_the_flat() {
     let (status, dry) = call(&app, "POST", &url, &token, Some(import(true))).await;
     assert_eq!(status, StatusCode::OK, "{dry}");
     assert_eq!(dry["invalid"], 0, "{dry}");
-    assert_eq!(
-        dry["rows"][2]["warnings"][0],
-        "Q-Blok: 99 numaralı daire yok; içe aktarılırsa yeni bir daire eklenir."
+    assert!(
+        dry["rows"][2]["warnings"][0]
+            .as_str()
+            .is_some_and(|note| note
+                .starts_with("Q-Blok: 99 numaralı daire yok; içe aktarılırsa ")
+                && note.contains("tipinde yeni bir daire eklenir")),
+        "{dry}"
     );
 
     let (status, done) = call(&app, "POST", &url, &token, Some(import(false))).await;

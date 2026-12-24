@@ -214,8 +214,10 @@ class _PersonImportPageState extends State<PersonImportPage> {
             style: Theme.of(context).textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
             decoration: InputDecoration(
               labelText: 'CSV içeriği',
-              helperText: 'Sütunlar: ${personImportColumns.join(', ')}',
-              helperMaxLines: 3,
+              helperText:
+                  'Sütunlar: ${personImportColumns.join(', ')}\n'
+                  'Zorunlu: block, unit_no, owner_full_name, owner_email, owner_phone',
+              helperMaxLines: 6,
               alignLabelWithHint: true,
             ),
           )),

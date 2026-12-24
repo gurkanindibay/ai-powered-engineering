@@ -46,3 +46,10 @@ Feature: Person import from Excel
     Given a manager imports people and flats from a file
     When the import is saved and the manager returns to the directory
     Then the flats list shows the imported flats and residents without signing in again
+
+  @SC-12-09-08 @layer:backend @linked @edge
+  Scenario: A flat created by an import takes the block's type
+    Given a block whose flats are all "3+1"
+    When a row names a flat number the block does not have
+    Then the preview names the type and monthly dues the new flat will get
+    And the import creates it with that type

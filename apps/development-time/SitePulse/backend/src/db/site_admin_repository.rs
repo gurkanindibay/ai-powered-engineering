@@ -161,18 +161,6 @@ pub async fn upsert_block_in_db(
     Ok(block)
 }
 
-#[cfg(test)]
-mod block_name_tests {
-    use super::block_name_key;
-
-    #[test]
-    fn a_block_is_the_same_with_or_without_the_word_blok() {
-        assert_eq!(block_name_key("A"), block_name_key(" a BLOK "));
-        assert_ne!(block_name_key("A"), block_name_key("B Blok"));
-        assert_eq!(block_name_key("Blok"), "blok");
-    }
-}
-
 pub async fn load_home_owners_in_db(
     pool: &Pool,
     site_id: &str,
@@ -387,4 +375,16 @@ pub async fn get_unit_occupancy_history_in_db(
         })
         .collect();
     (!items.is_empty()).then_some(items)
+}
+
+#[cfg(test)]
+mod block_name_tests {
+    use super::block_name_key;
+
+    #[test]
+    fn a_block_is_the_same_with_or_without_the_word_blok() {
+        assert_eq!(block_name_key("A"), block_name_key(" a BLOK "));
+        assert_ne!(block_name_key("A"), block_name_key("B Blok"));
+        assert_eq!(block_name_key("Blok"), "blok");
+    }
 }
