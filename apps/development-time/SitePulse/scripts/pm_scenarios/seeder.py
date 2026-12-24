@@ -11,9 +11,11 @@ E2EStack test runs.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -945,6 +947,38 @@ def create_residents(
     return person_ids
 
 
+def add_accountant(
+    api_client: Any,
+    sql_fn: Callable[[str], str],
+    manager_email: str,
+    manager_password: str,
+    email: str,
+) -> None:
+    """Give the site an accountant the way a manager does: invite, then activate.
+
+    The site is put back into simple mode, so the manager journeys behave as before.
+    """
+    session = api_client.login(manager_email, manager_password)
+    token = session["token"] if isinstance(session, dict) else session.token
+    api_client.call("POST", "/api/v1/auth/step-up", token=token, body={"password": manager_password})
+    api_client.call("POST", "/api/v1/site-admin/professionals", token=token, body={
+        "email": email,
+        "full_name": "Deniz Muhasebe",
+        "role": "ACCOUNTANT",
+        "agreement": {"signed_on": "2025-01-05", "reference": "DPA-JOURNEY"},
+    })
+    # Only the activation token's digest is stored, so a known one replaces it.
+    activation = secrets.token_hex(32)
+    digest = hashlib.sha256(activation.encode()).hexdigest()
+    sql_fn(
+        f"UPDATE account_activations SET token_hash = {sql_text(digest)} "
+        "WHERE used_at IS NULL AND purpose = 'ACTIVATE' AND user_id = "
+        f"(SELECT id FROM users WHERE lower(email) = lower({sql_text(email)}) AND is_active);"
+    )
+    api_client.call("POST", "/api/v1/auth/activate", body={"token": activation, "new_password": manager_password})
+    api_client.call("PUT", "/api/v1/site-mode", token=token, body={"mode": "SIMPLE"})
+
+
 # ---------------------------------------------------------------------------
 # Standalone HTTP & SQL Execution Clients
 # ---------------------------------------------------------------------------
@@ -1364,6 +1398,16 @@ def seed_preset(
         if reload_fn is not None:
             manager_session = api_client.login(manager_email, manager_password)
 
+    accountant_email = None
+    if preset == "F5":
+        accountant_email = f"{attempt}.accountant@journey.e2e.test"
+        add_accountant(api_client, sql_fn, manager_email, manager_password, accountant_email)
+        manager_session = api_client.login(manager_email, manager_password)
+        if manifest and hasattr(manifest, "record"):
+            for user_id in sql_fn(f"SELECT id FROM users WHERE email = {sql_text(accountant_email)};").splitlines():
+                if user_id.strip().isdigit():
+                    manifest.record("user_ids", user_id.strip())
+
     # Build Persona list for manifest
     personas_list: list[dict[str, Any]] = [
         {
@@ -1374,6 +1418,14 @@ def seed_preset(
             "password": manager_password,
         }
     ]
+    if accountant_email:
+        personas_list.append({
+            "role": "ACCOUNTANT",
+            "name": "Deniz Muhasebe",
+            "unit": None,
+            "email": accountant_email,
+            "password": manager_password,
+        })
     if preset in {"F2", "F4", "F5", "F7", "F8", "F8_CAPITAL", "F10", "F10_GOVERNANCE"}:
         for p in PERSONAS["reference_residents"]:
             personas_list.append({
