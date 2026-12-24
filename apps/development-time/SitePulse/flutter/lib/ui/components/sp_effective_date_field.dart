@@ -16,7 +16,7 @@ class SpEffectiveDateField extends StatelessWidget {
     super.key,
     required this.value,
     required this.onChanged,
-    this.label = 'Geçerlilik Tarihi (Effective Date)',
+    this.label = 'Geçerlilik Tarihi',
   });
 
   @override

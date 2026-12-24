@@ -551,7 +551,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // STORY-08-06: the tenant form has no role switch and no owner fields.
-      expect(find.text('Kiracı Girişi (Move-In)'), findsOneWidget);
+      expect(find.text('Kiracı Girişi'), findsOneWidget);
       expect(find.byKey(const Key('module_move_in_role_selector')), findsNothing);
       expect(find.byKey(const Key('module_move_in_pick_existing_btn')), findsOneWidget);
       expect(find.byType(TextField), findsNothing);

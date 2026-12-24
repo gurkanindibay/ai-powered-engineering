@@ -249,10 +249,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
       await tester.pumpAndSettle();
 
-      expect(find.text('Sakin Ayrılışı (Move-Out / Tahliye)'), findsOneWidget);
+      expect(find.text('Sakin Ayrılışı (Tahliye)'), findsOneWidget);
       await tester.tap(find.text('Vazgeç'));
       await tester.pumpAndSettle();
-      expect(find.text('Sakin Ayrılışı (Move-Out / Tahliye)'), findsNothing);
+      expect(find.text('Sakin Ayrılışı (Tahliye)'), findsNothing);
     });
   });
 }
