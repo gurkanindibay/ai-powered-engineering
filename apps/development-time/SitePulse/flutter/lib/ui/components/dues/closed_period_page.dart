@@ -523,6 +523,7 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
         );
         return (
           ok: false,
+          // period-refusal: shown by dues_reopen_refusal.dart
           refusal: PeriodRefusalCatalogue.parseCode(error.toString()),
         );
       }

@@ -114,7 +114,7 @@ Feature: Official digital payment receipt and voucher export
     When the manager opens the collection form or the receipt for it
     Then it states that the month is closed and which month receives the payment
 
-  @SC-09-04-16 @layer:backend @linked
+  @SC-09-04-17 @layer:backend @linked
   Scenario: Scanning a receipt QR code shows a readable Turkish page
     Given an issued receipt
     When a browser opens its verification address

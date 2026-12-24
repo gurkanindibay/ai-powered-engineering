@@ -1428,7 +1428,7 @@ fn when_amounts_are_formatted_then_turkish_grouping_is_used() {
     assert_eq!(receipt_document::format_try(d("999")), "999,00");
 }
 
-// covers: SC-09-04-16
+// covers: SC-09-04-17
 #[tokio::test]
 async fn when_a_receipt_pdf_is_rendered_and_verified_then_the_public_check_discloses_no_payer() {
     let state = owner_owing("1800.00").await;

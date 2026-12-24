@@ -617,6 +617,8 @@ mod occupancy;
 pub use occupancy::*;
 mod bank_reconciliation;
 pub use bank_reconciliation::*;
+mod payment_designation;
+pub use payment_designation::*;
 mod payments_admin;
 pub use payments_admin::*;
 mod payment_preview;
