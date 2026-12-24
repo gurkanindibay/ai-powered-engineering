@@ -37,3 +37,10 @@ Feature: Material 3 resident dashboard screens
     Given the site has published no announcement
     When the resident opens the announcements page
     Then an empty state is shown, the badge is hidden, and no fabricated announcement appears
+
+  @SC-01-04-07 @layer:flutter @linked @core @role_resident
+  Scenario: The home card totals every unpaid month
+    Given the resident's oldest month is paid and two later months are overdue
+    When the resident opens the home screen
+    Then the card shows the sum of the two overdue months with a pay button
+    And a tenant sees no owner responsibility badge
