@@ -126,6 +126,8 @@ class FinanceField {
     this.subtitles = const {},
     this.searchable = false,
     this.helper,
+    this.atLeast,
+    this.atLeastMessage,
   });
 
   final String name;
@@ -139,6 +141,10 @@ class FinanceField {
   /// A choice field with a search box, even when [options] is empty.
   final bool searchable;
   final String? helper;
+
+  /// Name of a decimal field whose value this one must not be lower than.
+  final String? atLeast;
+  final String? atLeastMessage;
 }
 
 /// Live detail built from the valid typed values; `null` hides it.
@@ -293,6 +299,17 @@ class _FinanceFormState extends State<_FinanceForm> {
     }
   }
 
+  String? _belowFloor(FinanceField field, String text) {
+    final floor = _inputs[field.atLeast]?.text.trim();
+    if (floor == null) return null;
+    final min = _value(field, floor) as String?;
+    final value = _value(field, text) as String?;
+    if (min == null || value == null) return null;
+    return Decimal.parse(value) < Decimal.parse(min)
+        ? field.atLeastMessage
+        : null;
+  }
+
   Widget _buildInput(FinanceField field) {
     final input = _inputs[field.name]!;
     final decoration = InputDecoration(
@@ -388,7 +405,7 @@ class _FinanceFormState extends State<_FinanceForm> {
         final text = value?.trim() ?? '';
         if (field.kind == FinanceFieldKind.taxId) return validateTaxId(text);
         if (text.isEmpty) return field.optional ? null : 'Bu alan zorunludur.';
-        if (_value(field, text) != null) return null;
+        if (_value(field, text) != null) return _belowFloor(field, text);
         return field.kind == FinanceFieldKind.percent
             ? '0 ile 100 arasında bir değer girin.'
             : 'Geçerli bir değer girin.';

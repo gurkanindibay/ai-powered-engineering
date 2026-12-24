@@ -256,6 +256,25 @@ void main() {
     });
   });
 
+  // covers: SC-11-11-06
+  testWidgets('a current reading below the previous one is named on the field', (
+    tester,
+  ) async {
+    final repo = _FinanceRepository();
+    await _open(tester, (context) => showHeatPeriods(context, repo));
+    await _tap(tester, 'finance_ops_heat_11');
+    await _tap(tester, 'finance_ops_heat_reading');
+    await _selectUnit(tester);
+    await _enter(tester, 'previous_reading', '200');
+    await _enter(tester, 'current_reading', '100');
+    await _tap(tester, 'finance_ops_save');
+    expect(
+      find.text('Güncel endeks önceki endeksten küçük olamaz.'),
+      findsOneWidget,
+    );
+    expect(repo.saved, isNull);
+  });
+
   // covers: SC-11-11-05
   testWidgets('heating form rejects a share above 100 and previews the split', (
     tester,

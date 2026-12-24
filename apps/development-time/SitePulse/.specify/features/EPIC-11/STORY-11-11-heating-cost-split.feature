@@ -37,3 +37,9 @@ Feature: Heating costs split by meter readings and area
   Scenario: The heating explanation shows no developer note
     Given a heating allocation period
     Then its explanation carries no internal "(verify)" marker
+
+  @SC-11-11-06 @layer:ui @linked
+  Scenario: A current meter reading below the previous one is refused on the field
+    Given a manager records a meter reading
+    When the current index is lower than the previous one
+    Then the current index field says why and nothing is saved

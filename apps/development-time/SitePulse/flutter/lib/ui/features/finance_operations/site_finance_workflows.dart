@@ -7,17 +7,22 @@ import 'package:sitepulse/testing/test_id.dart';
 import 'package:sitepulse/platform_env.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:sitepulse_domain/domain/formatting/json_decimal.dart';
 import 'package:sitepulse_domain/domain/repositories/finance_operations_repository.dart';
 
 import 'finance_workflow.dart';
+
+String _unitName(FinanceRecord unit) => unit.text('block_name').isEmpty
+    ? unit.text('label')
+    : unitLabel(unit.text('block_name'), unit.text('unit_number'));
 
 FinanceField unitField(List<FinanceRecord> units, [String initial = '']) =>
     FinanceField(
       'unit_id',
       'Bağımsız bölüm',
       initial: initial,
-      options: {for (final unit in units) unit.text('id'): unit.text('label')},
+      options: {for (final unit in units) unit.text('id'): _unitName(unit)},
     );
 
 Future<void> showLeases(
@@ -429,6 +434,9 @@ Future<void> _showHeatPeriod(
                     'current_reading',
                     'Güncel endeks',
                     kind: FinanceFieldKind.decimal,
+                    atLeast: 'previous_reading',
+                    atLeastMessage:
+                        'Güncel endeks önceki endeksten küçük olamaz.',
                   ),
                   const FinanceField(
                     'area_weight',
