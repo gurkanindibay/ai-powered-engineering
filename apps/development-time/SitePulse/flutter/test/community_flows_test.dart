@@ -139,6 +139,30 @@ void main() {
     expect(find.textContaining('TLP-842'), findsNothing);
   });
 
+  // covers: SC-01-04-09
+  testWidgets('the report form lists what the resident already filed', (tester) async {
+    final controller = _controller();
+    final unitId = controller.activeUnit.id;
+    ApiClient.transport = MockClient((request) async {
+      expect(request.url.path, '/api/v1/residents/$unitId/issue-reports');
+      return http.Response.bytes(
+        utf8.encode(jsonEncode([
+          {'id': 31, 'category': 'Aydınlatma', 'description': 'Merdiven lambasi yanmiyor', 'created_at': '2026-12-20T09:00:00Z'},
+        ])),
+        200,
+      );
+    });
+    await tester.pumpWidget(_host((c) {
+      showIssueReportDialog(c, controller);
+      return const SizedBox();
+    }));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Merdiven lambasi yanmiyor'), findsOneWidget);
+    expect(find.textContaining('TLP-31'), findsOneWidget);
+  });
+
   testWidgets('issue report keeps the form open and shows the error when the server refuses', (tester) async {
     final controller = _controller();
     ApiClient.transport = MockClient((_) async => http.Response(

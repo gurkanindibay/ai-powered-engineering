@@ -12,6 +12,7 @@ import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/platform_env.dart';
+import '../components/issue_report_list.dart';
 import '../components/audit_labels.dart';
 import '../components/tr_formats.dart';
 import '../features/dues_governance/views/accrual_corrections_page.dart';
@@ -548,6 +549,9 @@ class _FinanceHubViewState extends State<FinanceHubView> {
             ],
           ),
         if (_manage) ...[
+        const SizedBox(height: AppSpacing.lg),
+        _heading(context, 'Talep / arıza bildirimleri'),
+        const IssueReportList(),
         const SizedBox(height: AppSpacing.lg),
         _heading(context, 'Virman talepleri'),
         if (virman.isEmpty) _empty(context, 'Virman talebi yok.'),

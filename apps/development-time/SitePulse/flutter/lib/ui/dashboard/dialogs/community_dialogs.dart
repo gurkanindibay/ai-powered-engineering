@@ -5,6 +5,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
+import '../../components/issue_report_list.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 import '../../components/announcement_composer_page.dart';
@@ -208,7 +209,7 @@ void showIssueReportDialog(
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Acil teknik durumlar için site görevlisini (Dahili: 101) doğrudan arayabilirsiniz.',
+                      'Acil teknik durumlar için site görevlisini doğrudan arayabilirsiniz.',
                       style: TextStyle(
                         color: AppColors.textSecondary(context),
                         fontSize: 12,
@@ -218,6 +219,17 @@ void showIssueReportDialog(
                 ],
               ),
             ),
+            const SizedBox(height: 16),
+            Text(
+              'Taleplerim',
+              style: TextStyle(
+                color: AppColors.textSecondary(context),
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 8),
+            IssueReportList(unitId: controller.activeUnit.id),
           ],
         ),
       ),

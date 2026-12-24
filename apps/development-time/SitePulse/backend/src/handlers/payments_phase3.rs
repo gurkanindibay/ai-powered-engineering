@@ -689,14 +689,30 @@ pub async fn unit_issue_reports(
     )
 }
 
+/// A report as the manager reads it: the flat is named, not just its id.
+#[derive(Debug, serde::Serialize)]
+pub struct SiteIssueReport {
+    #[serde(flatten)]
+    pub report: ResidentIssueReport,
+    pub unit_label: String,
+}
+
 pub async fn site_issue_reports(
     State(state): State<AppState>,
     ctx: AuthzContext,
-) -> Json<Vec<ResidentIssueReport>> {
+) -> Json<Vec<SiteIssueReport>> {
+    let reports = ResidentRequestService::new(&state)
+        .issue_reports(&caller(&ctx), None)
+        .await;
+    let inner = state.inner.read().await;
     Json(
-        ResidentRequestService::new(&state)
-            .issue_reports(&caller(&ctx), None)
-            .await,
+        reports
+            .into_iter()
+            .map(|report| SiteIssueReport {
+                unit_label: crate::services::finance_common::label_of(&inner, &report.unit_id),
+                report,
+            })
+            .collect(),
     )
 }
 
