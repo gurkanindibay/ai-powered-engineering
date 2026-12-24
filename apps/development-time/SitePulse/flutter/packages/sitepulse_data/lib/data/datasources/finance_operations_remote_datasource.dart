@@ -100,6 +100,20 @@ class FinanceOperationsRemoteDatasource implements FinanceOperationsRepository {
   }
 
   @override
+  Future<FinanceRecord> previewHeatPeriod(FinanceRecord body) async =>
+      await _post('/api/v1/heat-share/preview', body) as FinanceRecord;
+
+  @override
+  Future<List<FinanceRecord>> unitFloorAreas() async =>
+      (await _get('/api/v1/heat-share/unit-areas') as List)
+          .cast<FinanceRecord>();
+
+  @override
+  Future<void> setUnitFloorArea(FinanceRecord body) async {
+    await _put('/api/v1/heat-share/unit-areas', body);
+  }
+
+  @override
   Future<FinanceRecord> heatPeriod(int id) async =>
       await _get('/api/v1/heat-share/periods/$id') as FinanceRecord;
 

@@ -19,3 +19,9 @@ Feature: Allocation keys and the 90-day transition
     Given the typed lines of a draft budget
     When the split is previewed
     Then each unit share matches the saved draft, the shares add up to the total and nothing is stored
+
+  @SC-11-01-04 @layer:backend @linked
+  Scenario: Heating line split by m² needs every unit's floor area
+    Given a draft budget with a heating line split by m²
+    When a unit has no floor area
+    Then the split is refused and names the unit

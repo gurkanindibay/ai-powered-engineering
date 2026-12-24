@@ -576,6 +576,7 @@ async fn every_spec009_record_round_trips_through_postgresql() {
                 period_end: today,
                 total_cost: d("1000.00"),
                 consumption_share_percent: None,
+                allocation_key: Some("LAND_SHARE".into()),
                 due_date: today + Days::new(10),
             },
         )

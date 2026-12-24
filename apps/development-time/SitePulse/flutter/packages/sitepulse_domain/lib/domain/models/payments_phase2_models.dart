@@ -258,6 +258,7 @@ const budgetCategories = <String, String>{
   'PERSONNEL': 'Personel',
   'CLEANING': 'Temizlik',
   'ENERGY': 'Enerji (ortak alan)',
+  'HEATING': 'Isınma/Yakıt',
   'WATER': 'Su',
   'MAINTENANCE': 'Bakım-onarım',
   'INSURANCE': 'Sigorta',
@@ -274,7 +275,8 @@ const budgetAllocationKeys = <String, String>{
   'EQUAL': 'Eşit',
   'HOUSE_TYPE': 'Daire tipi',
   'METER': 'Isı pay ölçer',
-  'CUSTOM': 'm² / özel ağırlık',
+  'CUSTOM': 'Özel ağırlık',
+  'AREA_M2': 'm²',
 };
 
 /// The keys that are split by weights typed per unit.

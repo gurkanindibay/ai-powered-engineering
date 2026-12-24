@@ -425,6 +425,9 @@ routes! {
     post "/api/v1/billing-periods/{id}/bulk-tariff-correction" => handlers::request_bulk_tariff_correction, Require(FinanceManage);
     // SPEC-009 R11: heat-share billing
     get "/api/v1/heat-share/periods" => handlers::list_heat_periods, Require(FinanceRead);
+    post "/api/v1/heat-share/preview" => handlers::preview_heat_period, Require(FinanceManage);
+    get "/api/v1/heat-share/unit-areas" => handlers::list_unit_floor_areas, Require(FinanceRead);
+    put "/api/v1/heat-share/unit-areas" => handlers::set_unit_floor_area, Require(FinanceManage);
     post "/api/v1/heat-share/periods" => handlers::create_heat_period, Require(FinanceManage);
     get "/api/v1/heat-share/periods/{id}" => handlers::get_heat_period, Require(FinanceRead);
     put "/api/v1/heat-share/periods/{id}/readings" => handlers::record_heat_readings, Require(FinanceManage);

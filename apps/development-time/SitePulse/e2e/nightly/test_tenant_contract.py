@@ -174,6 +174,25 @@ def test_tenant_inventory_matches_live_openapi(api, record_property):
     record_property("tenant_operations_with_runtime_evidence", covered)
 
 
+def test_heat_unit_areas_follow_manager_site(api, two_sites):
+    """Floor areas and the split preview never cross sites."""
+    first, second, _ = two_sites
+    unit = str(api.get_units(first)[0]["id"])
+    assert_write_is_site_scoped(
+        api, "/api/v1/heat-share/unit-areas", first, second,
+        {"unit_id": unit, "floor_area_m2": "91.25"}, success={200}, method="PUT",
+    )
+    status, body = get_response(api, "/api/v1/heat-share/unit-areas", second.token)
+    assert status == 200
+    assert unit not in {row["unit_id"] for row in json.loads(body)}
+    status, body = get_response(
+        api, "/api/v1/heat-share/preview", second.token, method="POST",
+        body={"total_cost": "104.29", "allocation_key": "EQUAL"},
+    )
+    assert status == 200, f"Preview returned {status}: {body[:300]}"
+    assert unit not in {row["unit_id"] for row in json.loads(body)["shares"]}
+
+
 def test_fiscal_year_settings_follow_manager_site(api, fresh_two_sites):
     """Fiscal-year settings reads and writes use the authenticated manager's site."""
     first, second = fresh_two_sites
@@ -1168,6 +1187,7 @@ def test_additional_tenant_resource_reads_require_membership(api, stack, actors,
         "label": "Nightly tenant authorization heat period",
         "period_start": "2026-10-01", "period_end": "2026-10-31",
         "total_cost": "104.29", "due_date": "2026-11-15",
+        "allocation_key": "LAND_SHARE",
     })
     project_path = "/api/v1/capital-projects/" + str(ids["project"])
     assert_write_is_site_scoped(
@@ -1825,6 +1845,7 @@ def arrange_implicit_read(api, stack, manager, ids, arrangement: str | None) -> 
         post("/heat-share/periods", {
             "label": marker, "period_start": "2026-10-01", "period_end": "2026-10-31",
             "total_cost": "104.29", "due_date": "2026-11-15",
+            "allocation_key": "LAND_SHARE",
         })
         return "label", marker
     if arrangement == "retention":

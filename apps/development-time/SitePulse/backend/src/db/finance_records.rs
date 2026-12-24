@@ -217,8 +217,11 @@ finance_record!(LateFeeAccrual, "late_fee_accruals", {
 });
 finance_record!(HeatCostPeriod, "heat_cost_periods", {
     site_id: id, label: plain, period_start: plain, period_end: plain, total_cost: plain,
-    consumption_share_percent: plain, due_date: plain, status: plain, approved_by: plain,
+    consumption_share_percent: plain, allocation_key: plain, due_date: plain, status: plain, approved_by: plain,
     approved_at: plain, created_by: plain, created_at: plain,
+});
+finance_record!(UnitFloorArea, "unit_floor_areas", {
+    site_id: id, unit_id: id, floor_area_m2: plain,
 });
 finance_record!(HeatMeterReading, "heat_meter_readings", {
     period_id: plain, unit_id: id, area_weight: plain, previous_reading: plain,

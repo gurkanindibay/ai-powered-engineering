@@ -1,6 +1,7 @@
 use chrono::{Datelike, Utc};
 
 use crate::domain::billing_period::BillingPeriod;
+use crate::services::automatic_close_policy::{has_reopened_period, CloseDeadlineNotices};
 use crate::state::AppState;
 
 /// Emits the open-period limit warning only for a month opened by a successful
@@ -89,22 +90,11 @@ pub async fn run_automatic_period_closes(state: &AppState, now: chrono::DateTime
                 .map(|period| period.id.clone())
         };
         let reminder_day = u32::from(close_day.saturating_sub(3));
-        let legacy_prefix = format!("period-close-reminder:{}:{}:", site_id, target.key());
-        let deadline_prefix = format!(
-            "{}:close-deadline:{}:",
-            crate::services::period_notification_service::PeriodNotificationEvent::CloseDeadline
-                .category(),
-            target.key()
-        );
+        let notices = CloseDeadlineNotices::new(&site_id, target);
         if local.day() >= reminder_day && target_id.is_some() {
             let already_notified = {
                 let inner = state.inner.read().await;
-                inner.finance.notifications.iter().any(|notice| {
-                    notice.status == crate::models::NOTIFY_SENT
-                        && (notice.dedupe_key.starts_with(&legacy_prefix)
-                            || (crate::auth::same_id(&notice.site_id, &site_id)
-                                && notice.dedupe_key.starts_with(&deadline_prefix)))
-                })
+                notices.latest_sent(&inner).is_some()
             };
             if !already_notified {
                 let planned = {
@@ -134,61 +124,12 @@ pub async fn run_automatic_period_closes(state: &AppState, now: chrono::DateTime
         }
         if local.day() >= u32::from(close_day) {
             if let Some(period_id) = target_id {
-                let notice_is_old_enough = {
+                let can_attempt = {
                     let inner = state.inner.read().await;
-                    inner
-                        .finance
-                        .notifications
-                        .iter()
-                        .filter(|notice| {
-                            notice.status == crate::models::NOTIFY_SENT
-                                && (notice.dedupe_key.starts_with(&legacy_prefix)
-                                    || (crate::auth::same_id(&notice.site_id, &site_id)
-                                        && notice.dedupe_key.starts_with(&deadline_prefix)))
-                        })
-                        .filter_map(|notice| notice.sent_at.or(Some(notice.created_at)))
-                        .max()
-                        .is_some_and(|sent_at| {
-                            local
-                                >= crate::domain::clock::local_date(&timezone, sent_at)
-                                    + chrono::Days::new(3)
-                        })
+                    notices.has_waited(&inner, &timezone, local)
+                        && !has_reopened_period(&inner, &site_id, target)
                 };
-                if !notice_is_old_enough {
-                    continue;
-                }
-                let should_close = {
-                    let inner = state.inner.read().await;
-                    !inner.dues_periods.iter().any(|candidate| {
-                        if !crate::auth::same_id(&candidate.site_id, &site_id)
-                            || !candidate.status.is_open()
-                            || !BillingPeriod::parse(&candidate.period_name)
-                                .is_ok_and(|month| month <= target)
-                        {
-                            return false;
-                        }
-                        let last_close = inner
-                            .dues_period_snapshots
-                            .iter()
-                            .filter(|snapshot| {
-                                crate::auth::same_id(&snapshot.site_id, &site_id)
-                                    && crate::auth::same_id(&snapshot.period_id, &candidate.id)
-                            })
-                            .map(|snapshot| snapshot.closed_at)
-                            .max();
-                        last_close.is_some_and(|closed_at| {
-                            inner.dues_period_reopen_requests.iter().any(|request| {
-                                crate::auth::same_id(&request.site_id, &site_id)
-                                    && crate::auth::same_id(&request.period_id, &candidate.id)
-                                    && request.status == "APPROVED"
-                                    && request
-                                        .decided_at
-                                        .is_some_and(|decided_at| decided_at > closed_at)
-                            })
-                        })
-                    })
-                };
-                if !should_close {
+                if !can_attempt {
                     continue;
                 }
                 match crate::services::billing_period_service::BillingPeriodService::new(state)

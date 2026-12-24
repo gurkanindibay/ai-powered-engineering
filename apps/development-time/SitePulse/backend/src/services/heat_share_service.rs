@@ -2,7 +2,7 @@
 //!
 //! A heating period has a total cost and a consumption share (default 70%).
 //! Meter readings give each unit's consumption; the fixed part is split by
-//! area weights (default the land share). Approval stores the shares and accrues
+//! the period's allocation key (default floor area in m²). Approval stores the shares and accrues
 //! one operational liability per unit for its occupant.
 
 use chrono::Utc;
@@ -16,7 +16,83 @@ use crate::services::finance_store::FinanceStore;
 use crate::state::{AppState, AppStateInner};
 
 pub const DEFAULT_CONSUMPTION_PERCENT: i64 = 70;
-pub const HEAT_NOTE: &str = "Paylaşım: toplam giderin tüketim payı ısı pay ölçer okumalarına, kalanı alan (arsa payı) ağırlığına göre dağıtılır. Oranlar Merkezi Isıtma ve Sıhhi Sıcak Su Giderlerinin Paylaştırılmasına İlişkin Yönetmelik'e göre doğrulanmalıdır (verify).";
+pub const HEAT_NOTE: &str = "Paylaşım: toplam giderin tüketim payı ısı pay ölçer okumalarına, kalanı seçilen paylaşım anahtarına (m², arsa payı veya eşit) göre dağıtılır. Oranlar Merkezi Isıtma ve Sıhhi Sıcak Su Giderlerinin Paylaştırılmasına İlişkin Yönetmelik'e göre doğrulanmalıdır (verify).";
+
+pub const HEAT_ALLOCATION_KEYS: [&str; 3] = ["AREA_M2", "LAND_SHARE", "EQUAL"];
+
+fn parse_key(key: Option<&str>) -> FinanceResult<String> {
+    let key = key.unwrap_or("AREA_M2").trim().to_uppercase();
+    if !HEAT_ALLOCATION_KEYS.contains(&key.as_str()) {
+        return Err(invalid(format!(
+            "allocation_key must be one of {}",
+            HEAT_ALLOCATION_KEYS.join(", ")
+        )));
+    }
+    Ok(key)
+}
+
+fn parse_percent(percent: Option<Decimal>) -> FinanceResult<Decimal> {
+    let percent = percent.unwrap_or_else(|| Decimal::from(DEFAULT_CONSUMPTION_PERCENT));
+    if percent < Decimal::ZERO || percent > Decimal::ONE_HUNDRED || percent.scale() > 2 {
+        return Err(invalid(
+            "consumption_share_percent must be between 0 and 100",
+        ));
+    }
+    Ok(percent)
+}
+
+/// A unit's floor area in hundredths of a square metre, the integer split weight.
+pub fn area_weight_m2(inner: &AppStateInner, unit_id: &str) -> Option<u64> {
+    use rust_decimal::prelude::ToPrimitive;
+    inner
+        .finance
+        .unit_floor_areas
+        .iter()
+        .find(|a| crate::auth::same_id(&a.unit_id, unit_id))
+        .and_then(|a| (a.floor_area_m2 * Decimal::ONE_HUNDRED).to_u64())
+}
+
+pub fn missing_area_message(labels: &[String]) -> String {
+    format!(
+        "m² paylaşımı için alan bilgisi eksik daireler: {}",
+        labels.join(", ")
+    )
+}
+
+/// The weight of each `(unit id, label)` under `key`.
+fn key_weights(
+    inner: &AppStateInner,
+    key: &str,
+    units: &[(String, String)],
+) -> FinanceResult<Vec<u64>> {
+    match key {
+        "EQUAL" => Ok(vec![1; units.len()]),
+        "AREA_M2" => {
+            let missing: Vec<String> = units
+                .iter()
+                .filter(|(id, _)| area_weight_m2(inner, id).is_none())
+                .map(|(_, label)| label.clone())
+                .collect();
+            if !missing.is_empty() {
+                return Err(conflict(missing_area_message(&missing)));
+            }
+            Ok(units
+                .iter()
+                .filter_map(|(id, _)| area_weight_m2(inner, id))
+                .collect())
+        }
+        _ => Ok(units
+            .iter()
+            .map(|(id, _)| {
+                inner
+                    .units
+                    .iter()
+                    .find(|u| crate::auth::same_id(&u.id, id))
+                    .map_or(1, |u| u64::try_from(u.land_share.max(1)).unwrap_or(1))
+            })
+            .collect()),
+    }
+}
 
 fn missing_reading_labels(
     required_units: &[(String, String)],
@@ -50,10 +126,24 @@ fn preview(inner: &AppStateInner, period: &HeatCostPeriod) -> FinanceResult<Vec<
     if readings.is_empty() {
         return Ok(Vec::new());
     }
+    let units: Vec<(String, String)> = readings
+        .iter()
+        .map(|r| (r.unit_id.clone(), label_of(inner, &r.unit_id)))
+        .collect();
+    // LAND_SHARE keeps the weight stored with each reading (it can be typed).
+    let weights = if period.allocation_key == "LAND_SHARE" {
+        readings
+            .iter()
+            .map(|r| u64::try_from(r.area_weight).unwrap_or(0))
+            .collect()
+    } else {
+        key_weights(inner, &period.allocation_key, &units)?
+    };
     let inputs: Vec<HeatInput> = readings
         .iter()
-        .map(|r| HeatInput {
-            area_weight: u64::try_from(r.area_weight).unwrap_or(0),
+        .zip(weights)
+        .map(|(r, area_weight)| HeatInput {
+            area_weight,
             previous_reading: r.previous_reading,
             current_reading: r.current_reading,
         })
@@ -76,6 +166,7 @@ fn preview(inner: &AppStateInner, period: &HeatCostPeriod) -> FinanceResult<Vec<
 }
 
 fn view(inner: &AppStateInner, period: &HeatCostPeriod) -> FinanceResult<HeatPeriodView> {
+    let mut warning = None;
     let shares = if period.status == "APPROVED" {
         inner
             .finance
@@ -99,9 +190,16 @@ fn view(inner: &AppStateInner, period: &HeatCostPeriod) -> FinanceResult<HeatPer
             })
             .collect()
     } else {
-        preview(inner, period)?
+        match preview(inner, period) {
+            Ok(shares) => shares,
+            Err(error) => {
+                warning = Some(error.to_string());
+                Vec::new()
+            }
+        }
     };
     Ok(HeatPeriodView {
+        warning,
         period: period.clone(),
         readings: readings_of(inner, period.id),
         shares,
@@ -130,14 +228,13 @@ impl HeatShareService {
         if req.period_end < req.period_start {
             return Err(invalid("period_end is before period_start"));
         }
-        let percent = req
-            .consumption_share_percent
-            .unwrap_or_else(|| Decimal::from(DEFAULT_CONSUMPTION_PERCENT));
-        if percent < Decimal::ZERO || percent > Decimal::ONE_HUNDRED || percent.scale() > 2 {
-            return Err(invalid(
-                "consumption_share_percent must be between 0 and 100",
-            ));
-        }
+        let percent = parse_percent(req.consumption_share_percent)?;
+        let allocation_key = parse_key(req.allocation_key.as_deref())?;
+        // Refuses a split the units cannot carry before anything is stored.
+        let units = self.units_of(&caller.site_id).await?;
+        self.store
+            .read(|inner| key_weights(inner, &allocation_key, &units))
+            .await?;
         let duplicate =
             self.store
                 .read(|inner| {
@@ -157,6 +254,7 @@ impl HeatShareService {
             period_end: req.period_end,
             total_cost: req.total_cost,
             consumption_share_percent: percent,
+            allocation_key,
             due_date: req.due_date,
             status: "DRAFT".into(),
             approved_by: None,
@@ -166,6 +264,132 @@ impl HeatShareService {
         };
         let saved = self.store.insert(period, col::heat_periods).await?;
         self.store.read(|inner| view(inner, &saved)).await
+    }
+
+    /// The site's unit ids and labels, from the database when there is one.
+    async fn units_of(&self, site_id: &str) -> FinanceResult<Vec<(String, String)>> {
+        let canonical = self
+            .store
+            .heat_share_inventory(site_id)
+            .await
+            .map_err(FinanceError::from)?;
+        Ok(match canonical {
+            Some(units) => units,
+            None => {
+                self.store
+                    .read(|inner| {
+                        site_units(inner, site_id)
+                            .map(|unit| (unit.id.clone(), unit_label(inner, unit)))
+                            .collect()
+                    })
+                    .await
+            }
+        })
+    }
+
+    /// The per-unit split of an unsaved period. No readings exist yet, so the
+    /// consumption part follows the key too; nothing is stored.
+    pub async fn preview_period(
+        &self,
+        caller: &Caller,
+        req: PreviewHeatPeriodRequest,
+    ) -> FinanceResult<HeatPreviewView> {
+        money(req.total_cost, "total_cost")?;
+        let percent = parse_percent(req.consumption_share_percent)?;
+        let key = parse_key(req.allocation_key.as_deref())?;
+        let units = self.units_of(&caller.site_id).await?;
+        let weights = self
+            .store
+            .read(|inner| key_weights(inner, &key, &units))
+            .await?;
+        let inputs: Vec<HeatInput> = weights
+            .into_iter()
+            .map(|area_weight| HeatInput {
+                area_weight,
+                previous_reading: Decimal::ZERO,
+                current_reading: Decimal::ZERO,
+            })
+            .collect();
+        let shares: Vec<HeatShareView> = units
+            .into_iter()
+            .zip(split(req.total_cost, percent, &inputs).map_err(|e| invalid(e.to_string()))?)
+            .map(|((unit_id, unit_label), share)| HeatShareView {
+                unit_id,
+                unit_label,
+                consumption: Decimal::ZERO,
+                fixed_amount: share.fixed,
+                consumption_amount: share.consumption,
+                total_amount: share.total(),
+                due_id: None,
+            })
+            .collect();
+        Ok(HeatPreviewView {
+            total_amount: shares.iter().map(|s| s.total_amount).sum(),
+            shares,
+        })
+    }
+
+    pub async fn unit_areas(&self, site_id: &str) -> FinanceResult<Vec<UnitFloorAreaView>> {
+        let units = self.units_of(site_id).await?;
+        Ok(self
+            .store
+            .read(|inner| {
+                units
+                    .into_iter()
+                    .map(|(unit_id, unit_label)| UnitFloorAreaView {
+                        floor_area_m2: inner
+                            .finance
+                            .unit_floor_areas
+                            .iter()
+                            .find(|a| crate::auth::same_id(&a.unit_id, &unit_id))
+                            .map(|a| a.floor_area_m2),
+                        unit_id,
+                        unit_label,
+                    })
+                    .collect()
+            })
+            .await)
+    }
+
+    pub async fn set_unit_area(
+        &self,
+        caller: &Caller,
+        req: SetUnitFloorAreaRequest,
+    ) -> FinanceResult<Vec<UnitFloorAreaView>> {
+        let area = req.floor_area_m2;
+        if area <= Decimal::ZERO || area >= Decimal::from(1_000_000) || area.scale() > 2 {
+            return Err(invalid(
+                "floor_area_m2 must be positive with at most 2 decimals",
+            ));
+        }
+        // Ownership comes from the same site inventory the reads use (PostgreSQL when
+        // configured), never from the in-memory mirror, whose ids can differ.
+        let unit_id = self
+            .units_of(&caller.site_id)
+            .await?
+            .into_iter()
+            .map(|(unit_id, _)| unit_id)
+            .find(|unit_id| crate::auth::same_id(unit_id, &req.unit_id))
+            .ok_or_else(|| not_found(format!("Unit {} not found in this site", req.unit_id)))?;
+        let id = self
+            .store
+            .read(|inner| {
+                inner
+                    .finance
+                    .unit_floor_areas
+                    .iter()
+                    .find(|a| crate::auth::same_id(&a.unit_id, &unit_id))
+                    .map_or(0, |a| a.id)
+            })
+            .await;
+        let record = UnitFloorArea {
+            id,
+            site_id: caller.site_id.clone(),
+            unit_id,
+            floor_area_m2: area,
+        };
+        self.store.upsert(record, col::unit_floor_areas).await?;
+        self.unit_areas(&caller.site_id).await
     }
 
     async fn find(&self, site_id: &str, id: i64) -> FinanceResult<HeatCostPeriod> {

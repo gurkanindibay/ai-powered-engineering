@@ -148,7 +148,11 @@ pub async fn switch(
         ..current
     };
     store(state, site_id, record, actor).await?;
-    Ok(describe_in(&*state.inner.read().await, site_id))
+    Ok(describe_in(
+        &*state.inner.read().await,
+        site_id,
+        state.now(),
+    ))
 }
 
 /// The site's mode and what it means for the manager today. A change the
@@ -165,10 +169,18 @@ pub async fn describe(
     if up_to_date(state, site_id, present).await.is_none() {
         follow_accountant(state, site_id, &ModeActor::service(request_id)).await?;
     }
-    Ok(describe_in(&*state.inner.read().await, site_id))
+    Ok(describe_in(
+        &*state.inner.read().await,
+        site_id,
+        state.now(),
+    ))
 }
 
-fn describe_in(inner: &AppStateInner, site_id: &str) -> SiteModeResponse {
+fn describe_in(
+    inner: &AppStateInner,
+    site_id: &str,
+    now: chrono::DateTime<chrono::Utc>,
+) -> SiteModeResponse {
     let record = recorded(inner, site_id);
     let site = inner.sites.iter().find(|site| same_site(&site.id, site_id));
     let auto_close = site.is_some_and(|site| auto_close_enabled_in(inner, site));
@@ -178,6 +190,9 @@ fn describe_in(inner: &AppStateInner, site_id: &str) -> SiteModeResponse {
         auto_close_enabled: auto_close,
         can_switch: false,
         period_task_due: period_task_due(inner, site_id),
+        auto_close_attention: site.filter(|_| auto_close).and_then(|site| {
+            crate::services::automatic_close_policy::automatic_close_attention(inner, site, now)
+        }),
     }
 }
 

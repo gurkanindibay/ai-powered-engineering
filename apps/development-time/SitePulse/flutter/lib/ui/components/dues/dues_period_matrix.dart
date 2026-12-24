@@ -1,9 +1,7 @@
 import 'dart:async';
 
-import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
-import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
@@ -34,6 +32,9 @@ import 'site_mode_switch.dart';
 import 'dues_period_pages.dart';
 import 'closed_period_page.dart';
 import 'dues_year_header.dart';
+import 'month_check_labels.dart';
+import 'auto_close_attention_card.dart';
+import 'dues_period_figures.dart';
 
 /// Full-screen billing period management, opened from the dues screen's
 /// period summary. Following the "units owing" link closes the page and
@@ -145,6 +146,9 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
   int _collectionRequestGeneration = 0;
   BillingPeriodClosePolicy? _closePolicy;
   bool _savingClosePolicy = false;
+  AutoCloseAttention? _autoCloseAttention;
+  String? _autoCloseCheck;
+  int _autoCloseGeneration = 0;
 
   /// Periods that already have a reopen request waiting for a decision.
   Set<String> _pendingReopenPeriodIds = const {};
@@ -199,6 +203,7 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
     setState(() => _savingClosePolicy = false);
     if (saved) {
       setState(() => _closePolicy = _closeController.policy);
+      unawaited(_refreshAutoCloseAttention());
       SpToast.success(context, 'Dönem kapatma ayarları kaydedildi.');
     } else {
       SpToast.error(context, 'Dönem kapatma ayarları kaydedilemedi.');
@@ -218,6 +223,7 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
   void _reloadCollectionsIfPeriodsChanged() {
     final signature = _periodsSignature();
     if (signature == _loadedSignature) return;
+    if (_closePolicy != null) unawaited(_refreshAutoCloseAttention());
     _loadedSignature = signature;
     _reloadCollections(signature);
     unawaited(_loadYears());
@@ -298,6 +304,41 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
     pendingReopenPeriodIds: _pendingReopenPeriodIds,
   );
 
+  DuesPeriodItem? get _oldestOpenPeriod =>
+      _lifecycle.chronological.where((period) => period.isActive).firstOrNull;
+
+  Future<void> _refreshAutoCloseAttention() async {
+    final generation = ++_autoCloseGeneration;
+    final mode = await _closeController.loadSiteMode();
+    if (mounted && generation == _autoCloseGeneration) {
+      await _setAutoCloseAttention(mode);
+    }
+  }
+
+  Future<void> _setAutoCloseAttention(SiteModeStatus? mode) async {
+    final generation = ++_autoCloseGeneration;
+    final attention = mode?.autoCloseAttention;
+    setState(() {
+      _autoCloseAttention = attention;
+      _autoCloseCheck = null;
+    });
+    final period = _oldestOpenPeriod;
+    if (attention != AutoCloseAttention.reviewChecks || period == null) return;
+
+    final evaluation = await _closeController.evaluateClose(period.id);
+    if (!mounted || generation != _autoCloseGeneration) return;
+    final blockingCheck = evaluation?.checks.where((check) {
+      final acceptedInSimpleMode =
+          mode?.isSimple == true && {'C7', 'C8'}.contains(check.checkId);
+      return check.isBlocked || (check.needsReason && !acceptedInSimpleMode);
+    }).firstOrNull;
+    if (blockingCheck != null) {
+      setState(
+        () => _autoCloseCheck = monthCheckWording(blockingCheck.checkId).$2,
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final lifecycle = _lifecycle;
@@ -324,10 +365,24 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
             SiteModeSwitch(
               controller: _closeController,
               onChanged: () => unawaited(_loadClosePolicy()),
+              onStatus: (mode) => unawaited(_setAutoCloseAttention(mode)),
             ),
             if (_closePolicy case final policy?) ...[
               const SizedBox(height: AppSpacing.sm),
               _buildClosePolicy(context, policy),
+            ],
+            if ((_autoCloseAttention, _oldestOpenPeriod) case (
+              final attention?,
+              final period?,
+            )) ...[
+              const SizedBox(height: AppSpacing.sm),
+              AutoCloseAttentionCard(
+                attention: attention,
+                period: period,
+                check: _autoCloseCheck,
+                closeInFlight: _closeInFlight,
+                onReview: () => _closeBillingPeriod(context, period, const []),
+              ),
             ],
             const Divider(height: AppSpacing.lg),
             if (periods.isEmpty)
@@ -419,7 +474,12 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
         const SizedBox(height: AppSpacing.xs),
         _buildNextStep(context, lifecycle.nextStep(period), period.id),
         const SizedBox(height: AppSpacing.xs),
-        _buildFigures(context, period),
+        buildPeriodFigures(
+          context,
+          period,
+          _collections[period.id],
+          widget.onOpenCollections,
+        ),
         const SizedBox(height: AppSpacing.xs),
         Wrap(
           spacing: AppSpacing.xs,
@@ -543,93 +603,6 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
 
   /// The period's collection figures as labelled values. A closed period
   /// separates what was frozen at close from what came in afterwards.
-  Widget _buildFigures(BuildContext context, DuesPeriodItem period) {
-    final figures = _collections[period.id];
-    if (figures == null) return const SizedBox.shrink();
-    final closed = period.periodStatus.hasCloseHistory;
-    final theme = Theme.of(context);
-    Widget figure(String key, String label, Widget value) => ConstrainedBox(
-      constraints: const BoxConstraints(minWidth: 120),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(label, style: theme.textTheme.labelSmall),
-          testId('period_${key}_${period.id}', value),
-        ],
-      ),
-    );
-    Widget money(Decimal value) => Text(formatTry(value));
-    return Wrap(
-      spacing: AppSpacing.md,
-      runSpacing: AppSpacing.xs,
-      children: [
-        figure('accrued', 'Tahakkuk', money(figures.accrued)),
-        figure(
-          'collected_by_close',
-          closed ? 'Kapanışa kadar tahsil' : 'Tahsil edilen',
-          money(figures.collectedByClose),
-        ),
-        if (closed) ...[
-          figure(
-            'collected_after_close',
-            'Kapanıştan sonra',
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                money(figures.collectedAfterClose),
-                Text(
-                  'Gecikme bedeli: ${formatTry(figures.lateFeesAfterClose)}',
-                  style: theme.textTheme.labelSmall,
-                ),
-              ],
-            ),
-          ),
-          figure(
-            'corrections_after_close',
-            'Kapanış sonrası düzeltme',
-            money(figures.correctionsAfterClose),
-          ),
-        ],
-        figure('open_today', 'Bugün açık', money(figures.currentOutstanding)),
-        figure(
-          'collected_percent',
-          '% tahsil',
-          Text('%${figures.collectedPercent.toStringAsFixed(1)}'),
-        ),
-        ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 120),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('Borçlu daire', style: theme.textTheme.labelSmall),
-              testId(
-                'period_units_owing_${period.id}',
-                TextButton(
-                  key: Key('period_units_owing_${period.id}'),
-                  style: TextButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    visualDensity: VisualDensity.compact,
-                    alignment: Alignment.centerLeft,
-                    textStyle: theme.textTheme.bodyMedium,
-                  ),
-                  onPressed: widget.onOpenCollections == null
-                      ? null
-                      : () => widget.onOpenCollections!(period.periodName),
-                  child: Text('${figures.unitsOwing}'),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
   Widget _buildPeriodActionButton({
     required String id,
     required String label,
@@ -772,11 +745,8 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
       showReopenRefusal(
         context,
         code: result.refusal,
-        requestTogether: () => _requestReopenWithLaterMonths(
-          repository,
-          period.id,
-          choice.reason,
-        ),
+        requestTogether: () =>
+            _requestReopenWithLaterMonths(repository, period.id, choice.reason),
         onTogetherSucceeded: _loadPendingReopenRequests,
       );
     }

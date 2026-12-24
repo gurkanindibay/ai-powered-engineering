@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:sitepulse/l10n/app_strings.dart';
+import 'package:sitepulse/testing/test_id.dart';
 import 'package:sitepulse/platform_env.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
@@ -145,6 +149,143 @@ Future<void> showLeases(
   },
 );
 
+const heatAllocationKeys = <String, String>{
+  'AREA_M2': 'm²',
+  'LAND_SHARE': 'Arsa payı',
+  'EQUAL': 'Eşit',
+};
+
+/// The server's per-unit split of the typed values, once they are complete.
+Widget? heatUnitPreview(
+  FinanceOperationsRepository repo,
+  FinanceRecord values,
+) {
+  final total = values['total_cost'] as String?;
+  final percent = values['consumption_share_percent'] as String?;
+  final key = values['allocation_key'] as String?;
+  if (total == null || percent == null || key == null) return null;
+  if (Decimal.parse(total) <= Decimal.zero) return null;
+  final body = {
+    'total_cost': total,
+    'consumption_share_percent': percent,
+    'allocation_key': key,
+  };
+  return _HeatUnitPreview(
+    key: ValueKey('heat_preview_$total|$percent|$key'), // testid-lint: ignore
+    load: () => repo.previewHeatPeriod(body),
+  );
+}
+
+class _HeatUnitPreview extends StatefulWidget {
+  const _HeatUnitPreview({super.key, required this.load});
+
+  final Future<FinanceRecord> Function() load;
+
+  @override
+  State<_HeatUnitPreview> createState() => _HeatUnitPreviewState();
+}
+
+class _HeatUnitPreviewState extends State<_HeatUnitPreview> {
+  Timer? _debounce;
+  Future<FinanceRecord>? _split;
+
+  @override
+  void initState() {
+    super.initState();
+    // Waits for a pause in typing before asking the server.
+    _debounce = Timer(const Duration(milliseconds: 300), () {
+      final split = widget.load();
+      setState(() {
+        _split = split;
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<FinanceRecord>(
+    future: _split,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return Text(AppStrings.userErrorMessage(snapshot.error!));
+      }
+      final split = snapshot.data;
+      if (split == null) return const SizedBox.shrink();
+      return Column(
+        children: [
+          const Text(
+            'Tahmini daire payları (sayaç okumaları girilince tüketim payı '
+            'yeniden hesaplanır)',
+          ),
+          for (final share in split.rows('shares'))
+            testId(
+              'finance_ops_preview_${share.text('unit_id')}',
+              ListTile(
+                key: ValueKey('finance_ops_preview_${share.text('unit_id')}'),
+                dense: true,
+                title: Text(share.text('unit_label')),
+                trailing: Text(share.money('total_amount')),
+              ),
+            ),
+          testId(
+            'finance_ops_preview_total',
+            Text(
+              'Daire payları toplamı ${split.money('total_amount')}',
+              key: const ValueKey('finance_ops_preview_total'),
+            ),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+Future<void> _showUnitAreas(
+  BuildContext outer,
+  FinanceOperationsRepository repo,
+) => showFinanceWorkflow(
+  outer,
+  title: 'Daire m² bilgileri',
+  load: repo.unitFloorAreas,
+  build: (context, units, reload) => financeRows([
+    for (final unit in units)
+      ListTile(
+        title: Text(unit.text('unit_label')),
+        subtitle: Text(
+          unit['floor_area_m2'] == null
+              ? 'm² girilmedi'
+              : '${unit.text('floor_area_m2').replaceAll('.', ',')} m²',
+        ),
+        trailing: financeAction(
+          'finance_ops_area_${unit.text('unit_id')}',
+          'm² gir',
+          () => openFinanceForm(
+            context,
+            reload,
+            title: '${unit.text('unit_label')} alanı',
+            fields: [
+              FinanceField(
+                'floor_area_m2',
+                'Daire alanı (m²)',
+                kind: FinanceFieldKind.decimal,
+                initial: unit.text('floor_area_m2'),
+              ),
+            ],
+            save: (body) => repo.setUnitFloorArea({
+              'unit_id': unit.text('unit_id'),
+              ...body,
+            }),
+          ),
+        ),
+      ),
+  ], 'Daire yok'),
+);
+
 /// How the typed total splits into the consumption and fixed parts.
 String? heatSplitPreview(Map<String, String> texts) {
   final total = MoneyFormatter.tryParse(texts['total_cost'] ?? '');
@@ -190,11 +331,7 @@ Future<void> showHeatPeriods(
                 'Başlangıç',
                 kind: FinanceFieldKind.date,
               ),
-              FinanceField(
-                'period_end',
-                'Bitiş',
-                kind: FinanceFieldKind.date,
-              ),
+              FinanceField('period_end', 'Bitiş', kind: FinanceFieldKind.date),
               FinanceField(
                 'total_cost',
                 'Toplam gider',
@@ -204,10 +341,16 @@ Future<void> showHeatPeriods(
                 'consumption_share_percent',
                 'Tüketim payı (%)',
                 kind: FinanceFieldKind.percent,
-                optional: true,
+                initial: '70',
                 helper:
-                    'Boş bırakılırsa %70 uygulanır. Tüketim payı sayaç '
-                    'okumalarına, kalanı arsa payı ağırlığına göre dağıtılır.',
+                    'Tüketim payı sayaç okumalarına, kalanı seçilen paylaşım '
+                    'anahtarına göre dağıtılır.',
+              ),
+              FinanceField(
+                'allocation_key',
+                'Paylaşım anahtarı (kalan pay)',
+                initial: 'AREA_M2',
+                options: heatAllocationKeys,
               ),
               FinanceField(
                 'due_date',
@@ -216,9 +359,14 @@ Future<void> showHeatPeriods(
               ),
             ],
             preview: heatSplitPreview,
+            breakdown: (values) => heatUnitPreview(repo, values),
             save: repo.createHeatPeriod,
           ),
         ),
+        financeAction('finance_ops_heat_areas', 'Daire m² bilgileri', () async {
+          await _showUnitAreas(context, repo);
+          if (context.mounted) reload();
+        }),
       ]),
       financeRows([
         for (final period in periods)
@@ -258,6 +406,7 @@ Future<void> _showHeatPeriod(
         Text('Toplam gider · ${detail.money('total_cost')}'),
         Text(draft ? 'Taslak' : 'Onaylandı'),
         Text(detail.text('legal_note')),
+        if (detail['warning'] != null) Text(detail.text('warning')),
         financeActions([
           if (draft && units.isNotEmpty)
             financeAction(

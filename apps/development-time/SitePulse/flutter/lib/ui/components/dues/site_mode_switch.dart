@@ -15,12 +15,14 @@ class SiteModeSwitch extends StatefulWidget {
     super.key,
     required this.controller,
     required this.onChanged,
+    this.onStatus,
   });
 
   final BillingPeriodCloseController controller;
 
   /// Called after a switch, so defaults that follow the mode are read again.
   final VoidCallback onChanged;
+  final ValueChanged<SiteModeStatus?>? onStatus;
 
   @override
   State<SiteModeSwitch> createState() => _SiteModeSwitchState();
@@ -38,7 +40,9 @@ class _SiteModeSwitchState extends State<SiteModeSwitch> {
 
   Future<void> _load() async {
     final mode = await widget.controller.loadSiteMode();
-    if (mounted) setState(() => _mode = mode);
+    if (!mounted) return;
+    setState(() => _mode = mode);
+    widget.onStatus?.call(mode);
   }
 
   Future<void> _switch(bool simple) async {
@@ -57,6 +61,7 @@ class _SiteModeSwitchState extends State<SiteModeSwitch> {
     if (autoCloseWasOn && !mode.autoCloseEnabled) {
       SpToast.warning(context, '"Önceki ayı otomatik kapat" kapatıldı.');
     }
+    widget.onStatus?.call(mode);
     widget.onChanged();
   }
 
@@ -95,10 +100,10 @@ class _SiteModeSwitchState extends State<SiteModeSwitch> {
           const SizedBox(height: AppSpacing.xs),
           Text(
             mode.isSimple
-                ? 'Aylar kendiliğinden kapanır; yalnızca engel olduğunda size '
-                      'sorulur.'
-                : 'Ayları kontrol listesiyle kapatırsınız veya muhasebeciniz '
-                      'kapatır.',
+                ? 'Basit modda otomatik kapanış varsayılan olarak açıktır. '
+                      'Engel varsa dönem açık kalır.'
+                : 'Standart modda dönemler kontrol listesiyle kapatılır. '
+                      'Otomatik kapanışı aşağıdan açabilirsiniz.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ],

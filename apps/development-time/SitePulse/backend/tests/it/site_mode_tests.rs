@@ -7,11 +7,13 @@ use serde_json::{json, Value};
 use sitepulse_backend::app::build_router;
 use sitepulse_backend::domain::accrual_schedule::previous_period;
 use sitepulse_backend::domain::billing_period::BillingPeriod;
+use sitepulse_backend::domain::clock::Clock;
 use sitepulse_backend::models::*;
 use sitepulse_backend::scheduler::run_automatic_period_closes;
 use sitepulse_backend::security;
 use sitepulse_backend::services::billing_period_service::BillingPeriodService;
 use sitepulse_backend::state::AppState;
+use std::sync::Arc;
 use tower::ServiceExt;
 
 use crate::billing_period_lifecycle_tests::{
@@ -79,6 +81,15 @@ fn close_tick() -> DateTime<Utc> {
     DateTime::parse_from_rfc3339("2026-11-10T12:00:00+00:00")
         .unwrap()
         .to_utc()
+}
+
+#[derive(Debug)]
+struct FixedClock(DateTime<Utc>);
+
+impl Clock for FixedClock {
+    fn now(&self) -> DateTime<Utc> {
+        self.0
+    }
 }
 
 async fn add_pending_expense(state: &AppState) {
@@ -367,4 +378,29 @@ async fn a_simple_mode_manager_has_no_period_task_before_the_auto_close_date() {
     }
     // Standard mode keeps the task: the accountant runs the wizard.
     assert_eq!(switch(&state, "STANDARD").await["period_task_due"], true);
+}
+
+// covers: SC-07-23-17
+#[tokio::test]
+async fn overdue_auto_close_reports_the_notice_wait() {
+    let state = site_with_open_october()
+        .await
+        .with_clock(Arc::new(FixedClock(close_tick())));
+    assert_eq!(mode(&state).await["auto_close_attention"], "REVIEW_CHECKS");
+
+    state.inner.write().await.finance.notifications.clear();
+    assert_eq!(
+        mode(&state).await["auto_close_attention"],
+        "REMINDER_PENDING"
+    );
+    add_successful_close_notice(&state, "2026-10", "2026-11-09").await;
+    assert_eq!(
+        mode(&state).await["auto_close_attention"],
+        "REMINDER_PENDING"
+    );
+
+    assert!(switch(&state, "STANDARD")
+        .await
+        .get("auto_close_attention")
+        .is_none());
 }

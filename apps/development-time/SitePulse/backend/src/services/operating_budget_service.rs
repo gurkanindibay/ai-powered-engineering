@@ -318,7 +318,7 @@ impl OperatingBudgetService {
                 "A budget needs at least one expense line".into(),
             ));
         }
-        let lines = req
+        let mut lines = req
             .lines
             .iter()
             .enumerate()
@@ -379,6 +379,10 @@ impl OperatingBudgetService {
                     .cmp(&b.block_id)
                     .then(a.unit_number.cmp(&b.unit_number))
             });
+            // An m² line keeps the areas it was split by as its weights.
+            for l in lines.iter_mut().filter(|l| l.allocation_key == "AREA_M2") {
+                l.unit_weights = area_weights(&inner, &units)?;
+            }
             for l in &lines {
                 line_weights_with_house_types(&units, l, &house_types)?;
             }
@@ -1140,7 +1144,7 @@ pub fn line_weights_with_house_types(
                     })
             })
             .collect::<BudgetResult<_>>()?,
-        "METER" | "CUSTOM" => units
+        "METER" | "CUSTOM" | "AREA_M2" => units
             .iter()
             .map(|u| {
                 line.unit_weights
@@ -1167,6 +1171,30 @@ pub fn line_weights_with_house_types(
         )));
     }
     Ok(weights)
+}
+
+fn area_weights(
+    inner: &AppStateInner,
+    units: &[IndependentUnit],
+) -> BudgetResult<Vec<crate::models::UnitWeight>> {
+    use crate::services::heat_share_service::{area_weight_m2, missing_area_message};
+    let missing: Vec<String> = units
+        .iter()
+        .filter(|u| area_weight_m2(inner, &u.id).is_none())
+        .map(|u| inner.unit_label(&u.block_id, u.unit_number))
+        .collect();
+    if !missing.is_empty() {
+        return Err(BudgetError::Conflict(missing_area_message(&missing)));
+    }
+    Ok(units
+        .iter()
+        .filter_map(|u| {
+            area_weight_m2(inner, &u.id).map(|weight| crate::models::UnitWeight {
+                unit_id: u.id.clone(),
+                weight,
+            })
+        })
+        .collect())
 }
 
 fn next_id<'a>(ids: impl Iterator<Item = &'a str>) -> String {

@@ -1610,6 +1610,36 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/heat-share/unit-areas",
+      "applicability": "implicit_tenant_scope",
+      "reason": "The operation derives its site or account scope from the authenticated caller.",
+      "evidence": "backend/src/app.rs: handlers::list_unit_floor_areas (Require(FinanceRead))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_heat_unit_areas_follow_manager_site"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/heat-share/unit-areas",
+      "applicability": "tenant_reference",
+      "reason": "The body names a unit that must belong to the caller's site.",
+      "evidence": "backend/src/app.rs: handlers::set_unit_floor_area (Require(FinanceManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_heat_unit_areas_follow_manager_site"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/heat-share/preview",
+      "applicability": "implicit_tenant_scope",
+      "reason": "The operation derives its site or account scope from the authenticated caller.",
+      "evidence": "backend/src/app.rs: handlers::preview_heat_period (Require(FinanceManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_heat_unit_areas_follow_manager_site"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/heat-share/periods",
       "applicability": "implicit_tenant_scope",
       "reason": "The operation derives its site or account scope from the authenticated caller.",
