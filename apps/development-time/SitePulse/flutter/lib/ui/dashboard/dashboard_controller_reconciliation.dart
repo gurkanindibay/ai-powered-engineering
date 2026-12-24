@@ -392,12 +392,11 @@ extension DashboardControllerReconciliation on DashboardController {
                 );
               }
 
+              final counts = summarizeFlats(_flatsList);
               _collectionSummary = _collectionSummary.copyWith(
                 paidUnitsCount: _collectionSummary.paidUnitsCount + 1,
-                overdueUnitsCount:
-                    summarizeFlats(_flatsList).overdueUnitsCount,
-                unpaidUnitsCount:
-                    summarizeFlats(_flatsList).unpaidUnitsCount,
+                overdueUnitsCount: counts.overdueUnitsCount,
+                unpaidUnitsCount: counts.unpaidUnitsCount,
                 totalCollected: _collectionSummary.totalCollected + cleared,
                 totalAdvanceBalance:
                     _collectionSummary.totalAdvanceBalance + surplus,
@@ -594,12 +593,11 @@ extension DashboardControllerReconciliation on DashboardController {
                 : 'FAST / Havale',
           );
           _flatsList[flatIndex] = updated;
+          final counts = summarizeFlats(_flatsList);
           _collectionSummary = _collectionSummary.copyWith(
             paidUnitsCount: _collectionSummary.paidUnitsCount + 1,
-            overdueUnitsCount:
-                summarizeFlats(_flatsList).overdueUnitsCount,
-            unpaidUnitsCount:
-                summarizeFlats(_flatsList).unpaidUnitsCount,
+            overdueUnitsCount: counts.overdueUnitsCount,
+            unpaidUnitsCount: counts.unpaidUnitsCount,
             totalCollected: _collectionSummary.totalCollected + clearedDebt,
             totalAdvanceBalance:
                 _collectionSummary.totalAdvanceBalance + advanceCredit,
