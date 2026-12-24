@@ -103,7 +103,12 @@ class _FinanceRepository implements FinanceOperationsRepository {
 
   @override
   Future<List<FinanceRecord>> feeds() async => [
-    {'id': 33, 'provider': 'SANDBOX', 'status': 'ACTIVE'},
+    {
+      'id': 33,
+      'provider': 'SANDBOX',
+      'status': 'ERROR',
+      'last_synced_at': '2026-11-19T08:30:00',
+    },
   ];
 
   @override
@@ -336,6 +341,21 @@ void main() {
   });
 
   // covers: SC-11-09-03
+  // covers: SC-11-13-04
+  testWidgets('bank feed rows show Turkish state and date', (tester) async {
+    await _open(
+      tester,
+      (context) => showBankFeeds(context, _FinanceRepository()),
+    );
+
+    expect(find.text('Test ortamı'), findsOneWidget);
+    expect(
+      find.textContaining('Hata · Son eşitleme: 19.11.2026 08:30'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('ERROR'), findsNothing);
+  });
+
   testWidgets('bank sync submits the selected feed', (tester) async {
     final repo = _FinanceRepository();
     await _open(tester, (context) => showBankFeeds(context, repo));

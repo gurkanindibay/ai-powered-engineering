@@ -20,3 +20,9 @@ Feature: Portfolio summary and fee invoices
     Given a site manager is a member of a management company
     When the manager opens the portfolio using the company number
     Then the portfolio shows that company’s sites and open receivables
+
+  @SC-11-13-04 @layer:flutter @linked @core @role_manager
+  Scenario: Bank feed rows show Turkish states and dates
+    Given a site with a bank feed whose last synchronisation failed
+    When the manager opens the bank feeds
+    Then the row shows a Turkish state and a formatted date, never server codes
