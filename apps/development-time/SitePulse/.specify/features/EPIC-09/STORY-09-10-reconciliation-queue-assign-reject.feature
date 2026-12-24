@@ -52,3 +52,9 @@ Feature: Reconciliation queue manual assign and reject
     Given the server queue holds an unmatched row from an earlier statement
     When the manager imports another statement
     Then the unmatched tab still lists the earlier row
+
+  @SC-09-10-08 @layer:flutter @linked @core @role_manager
+  Scenario: A statement row without a sender field still names who sent the money
+    Given a statement row whose description starts with a person's name
+    When the row is parsed for approval
+    Then that name is recorded as the sender, not the flat's tenant
