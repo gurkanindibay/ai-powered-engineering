@@ -31,3 +31,9 @@ Feature: Privacy notice, channel consents and retention
     Given a manager opens the retention review and sees an expired access log
     When the manager changes the retention period and confirms the purge
     Then the new duration is displayed and the number of purged records is reported
+
+  @SC-11-02-06 @layer:backend @linked
+  Scenario: Residents cannot read the site debtor list
+    Given flats with open debt on a site
+    When a resident requests the debtor export
+    Then the request is refused

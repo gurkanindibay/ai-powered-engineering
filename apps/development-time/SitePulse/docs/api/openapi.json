@@ -12985,7 +12985,7 @@
     },
     "/api/v1/kvkk/debtor-export": {
       "get": {
-        "description": "GET kvkk debtor-export\n\n**Authorization Policy**: Requires any of the permissions: `FinanceManage, FinanceRead, UnitRead`.",
+        "description": "GET kvkk debtor-export\n\n**Authorization Policy**: Requires any of the permissions: `FinanceManage, FinanceRead`.",
         "parameters": [],
         "responses": {
           "200": {

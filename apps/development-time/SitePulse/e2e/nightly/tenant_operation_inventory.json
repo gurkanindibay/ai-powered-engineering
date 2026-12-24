@@ -1762,7 +1762,7 @@
       "path": "/api/v1/kvkk/debtor-export",
       "applicability": "implicit_tenant_scope",
       "reason": "The operation derives its site or account scope from the authenticated caller.",
-      "evidence": "backend/src/app.rs: handlers::debtor_export (RequireAny(&[FinanceManage, FinanceRead, UnitRead]))",
+      "evidence": "backend/src/app.rs: handlers::debtor_export (RequireAny(&[FinanceManage, FinanceRead]))",
       "runtime_tests": [
         "e2e/nightly/test_tenant_contract.py::test_implicit_reads_follow_manager_site"
       ]

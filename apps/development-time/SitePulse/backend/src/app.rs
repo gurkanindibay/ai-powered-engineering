@@ -299,7 +299,7 @@ routes! {
     post "/api/v1/kvkk/me/acknowledge" => handlers::kvkk_acknowledge, SelfOnly;
     put "/api/v1/kvkk/me/consents" => handlers::kvkk_update_consents, SelfOnly;
     post "/api/v1/kvkk/privacy-notices" => handlers::publish_privacy_notice, Require(FinanceManage);
-    get "/api/v1/kvkk/debtor-export" => handlers::debtor_export, RequireAny(&[FinanceManage, FinanceRead, UnitRead]);
+    get "/api/v1/kvkk/debtor-export" => handlers::debtor_export, RequireAny(&[FinanceManage, FinanceRead]);
     get "/api/v1/kvkk/access-log" => handlers::financial_access_log, Require(AuditLogRead);
     get "/api/v1/kvkk/retention" => handlers::retention_review, Require(FinanceManage);
     put "/api/v1/kvkk/retention" => handlers::set_retention_policy, Require(FinanceManage);
