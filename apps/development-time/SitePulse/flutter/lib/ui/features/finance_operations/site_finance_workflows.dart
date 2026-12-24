@@ -396,6 +396,20 @@ Future<void> showHeatPeriods(
   ),
 );
 
+/// What approval will charge, shown before it is confirmed.
+Widget _heatCharges(FinanceRecord detail) => Column(
+  crossAxisAlignment: CrossAxisAlignment.stretch,
+  children: [
+    Text('Son ödeme günü · ${detail.text('due_date')}'),
+    for (final share in detail.rows('shares'))
+      ListTile(
+        title: Text(share.text('unit_label')),
+        trailing: Text(share.money('total_amount')),
+      ),
+    Text('Toplam · ${detail.money('total_cost')}'),
+  ],
+);
+
 Future<void> _showHeatPeriod(
   BuildContext outer,
   FinanceOperationsRepository repo,
@@ -407,6 +421,11 @@ Future<void> _showHeatPeriod(
   build: (context, data, reload) {
     final (detail, units) = data;
     final draft = detail.text('status') == 'DRAFT';
+    final shares = detail.rows('shares');
+    final unread = [
+      for (final share in shares)
+        if (share['reading_missing'] == true) share.text('unit_label'),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -450,27 +469,38 @@ Future<void> _showHeatPeriod(
                 }),
               ),
             ),
-          if (draft && detail.rows('shares').isNotEmpty)
+          if (draft && shares.isNotEmpty)
             financeAction(
               'finance_ops_heat_approve',
               'Isınma giderini onayla',
-              () => openFinanceForm(
-                context,
-                reload,
-                title: 'Isınma giderini tahakkuk ettir',
-                fields: const [],
-                save: (_) => repo.approveHeatPeriod(period.id),
-              ),
+              unread.isNotEmpty
+                  ? null
+                  : () => openFinanceForm(
+                      context,
+                      reload,
+                      title: 'Isınma giderini tahakkuk ettir',
+                      fields: const [],
+                      breakdown: (_) => _heatCharges(detail),
+                      save: (_) => repo.approveHeatPeriod(period.id),
+                    ),
             ),
         ]),
+        if (draft && unread.isNotEmpty)
+          Text('Onay için okuması eksik daireler: ${unread.join(', ')}'),
         financeRows([
-          for (final share in detail.rows('shares'))
+          for (final share in shares)
             ListTile(
               title: Text(share.text('unit_label')),
               subtitle: Text(
-                'Sabit ${share.money('fixed_amount')} · Tüketim ${share.money('consumption_amount')}',
+                share['reading_missing'] == true
+                    ? 'Okuma bekliyor · Sabit ${share.money('fixed_amount')}'
+                    : unread.isNotEmpty
+                    ? 'Sabit ${share.money('fixed_amount')} · Tüketim tüm okumalar girilince hesaplanır'
+                    : 'Sabit ${share.money('fixed_amount')} · Tüketim ${share.money('consumption_amount')}',
               ),
-              trailing: Text(share.money('total_amount')),
+              trailing: unread.isEmpty
+                  ? Text(share.money('total_amount'))
+                  : null,
             ),
         ], 'Hesaplanan pay yok'),
       ],

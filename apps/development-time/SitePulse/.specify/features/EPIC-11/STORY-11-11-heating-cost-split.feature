@@ -43,3 +43,10 @@ Feature: Heating costs split by meter readings and area
     Given a manager records a meter reading
     When the current index is lower than the previous one
     Then the current index field says why and nothing is saved
+
+  @SC-11-11-07 @layer:ui @linked
+  Scenario: Approval waits for every reading and confirms per-flat charges
+    Given a draft heating period where one flat has no meter reading
+    When the manager opens the period
+    Then the unread flat shows as waiting with its fixed share and approval is disabled
+    And once every flat is read the confirmation lists each charge before approval

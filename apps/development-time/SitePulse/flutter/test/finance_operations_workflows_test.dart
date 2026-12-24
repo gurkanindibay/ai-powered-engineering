@@ -63,8 +63,11 @@ class _FinanceRepository implements FinanceOperationsRepository {
     'id': id,
     'status': 'DRAFT',
     'total_cost': '10.99',
-    'shares': <FinanceRecord>[],
+    'due_date': '2026-02-01',
+    'shares': heatShares,
   };
+
+  List<FinanceRecord> heatShares = [];
 
   @override
   Future<void> recordHeatReadings(int id, FinanceRecord body) async =>
@@ -273,6 +276,46 @@ void main() {
       findsOneWidget,
     );
     expect(repo.saved, isNull);
+  });
+
+  // covers: SC-11-11-07
+  testWidgets('approval waits for every reading, then lists the charges', (
+    tester,
+  ) async {
+    FinanceRecord share(String unit, bool missing) => {
+      'unit_id': unit,
+      'unit_label': unit,
+      'fixed_amount': '2.00',
+      'consumption_amount': '3.00',
+      'total_amount': '5.00',
+      'reading_missing': missing,
+    };
+    final repo = _FinanceRepository()
+      ..heatShares = [share('A Blok D:1', false), share('A Blok D:2', true)];
+    await _open(tester, (context) => showHeatPeriods(context, repo));
+    await _tap(tester, 'finance_ops_heat_11');
+
+    expect(
+      find.text('Onay için okuması eksik daireler: A Blok D:2'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Okuma bekliyor'), findsOneWidget);
+    expect(
+      tester
+          .widget<OutlinedButton>(
+            find.byKey(const ValueKey('finance_ops_heat_approve')),
+          )
+          .onPressed,
+      isNull,
+    );
+
+    repo.heatShares = [share('A Blok D:1', false), share('A Blok D:2', false)];
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await tester.pumpAndSettle();
+    await _tap(tester, 'finance_ops_heat_11');
+    await _tap(tester, 'finance_ops_heat_approve');
+    expect(find.text('Son ödeme günü · 2026-02-01'), findsOneWidget);
+    expect(find.text('A Blok D:2'), findsWidgets);
   });
 
   // covers: SC-11-11-05

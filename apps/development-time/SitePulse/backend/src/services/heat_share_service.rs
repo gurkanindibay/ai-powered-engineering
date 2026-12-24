@@ -60,6 +60,7 @@ pub fn missing_area_message(labels: &[String]) -> String {
 }
 
 /// A unit as the split sees it: its database id and what the keys weigh it by.
+#[derive(Clone)]
 struct HeatUnit {
     id: String,
     label: String,
@@ -117,9 +118,9 @@ fn missing_reading_labels(
     required_units
         .iter()
         .filter(|(unit_id, _)| {
-            !shares
-                .iter()
-                .any(|share| crate::auth::same_id(&share.unit_id, unit_id))
+            !shares.iter().any(|share| {
+                !share.reading_missing && crate::auth::same_id(&share.unit_id, unit_id)
+            })
         })
         .map(|(_, label)| label.clone())
         .collect()
@@ -137,55 +138,74 @@ fn readings_of(inner: &AppStateInner, period_id: i64) -> Vec<HeatMeterReading> {
     r
 }
 
-fn preview(inner: &AppStateInner, period: &HeatCostPeriod) -> FinanceResult<Vec<HeatShareView>> {
+/// Draft shares for every unit of the site. A unit without a reading carries
+/// its share of the remaining (fixed) part, consumes nothing and is flagged.
+/// Nothing is returned before the first reading.
+fn preview(
+    inner: &AppStateInner,
+    period: &HeatCostPeriod,
+    site_units: &[HeatUnit],
+) -> FinanceResult<Vec<HeatShareView>> {
     let readings = readings_of(inner, period.id);
     if readings.is_empty() {
         return Ok(Vec::new());
     }
-    let units: Vec<HeatUnit> = readings
+    let mut units = site_units.to_vec();
+    units.sort_by(|a, b| a.id.cmp(&b.id));
+    let read: Vec<Option<&HeatMeterReading>> = units
         .iter()
-        .map(|r| HeatUnit {
-            id: r.unit_id.clone(),
-            label: label_of(inner, &r.unit_id),
-            land_share: None,
+        .map(|u| {
+            readings
+                .iter()
+                .find(|r| crate::auth::same_id(&r.unit_id, &u.id))
         })
         .collect();
     // LAND_SHARE keeps the weight stored with each reading (it can be typed).
     let weights = if period.allocation_key == "LAND_SHARE" {
-        readings
+        units
             .iter()
-            .map(|r| u64::try_from(r.area_weight).unwrap_or(0))
+            .zip(&read)
+            .map(|(u, r)| {
+                let weight = r.map(|r| r.area_weight).or(u.land_share).unwrap_or(0);
+                u64::try_from(weight).unwrap_or(0)
+            })
             .collect()
     } else {
         key_weights(inner, &period.allocation_key, &units)?
     };
-    let inputs: Vec<HeatInput> = readings
+    let inputs: Vec<HeatInput> = read
         .iter()
         .zip(weights)
         .map(|(r, area_weight)| HeatInput {
             area_weight,
-            previous_reading: r.previous_reading,
-            current_reading: r.current_reading,
+            previous_reading: r.map_or(Decimal::ZERO, |r| r.previous_reading),
+            current_reading: r.map_or(Decimal::ZERO, |r| r.current_reading),
         })
         .collect();
     let shares = split(period.total_cost, period.consumption_share_percent, &inputs)
         .map_err(|e| invalid(e.to_string()))?;
-    Ok(readings
+    Ok(units
         .iter()
+        .zip(read)
         .zip(shares)
-        .map(|(r, s)| HeatShareView {
-            unit_label: label_of(inner, &r.unit_id),
-            unit_id: r.unit_id.clone(),
-            consumption: r.current_reading - r.previous_reading,
+        .map(|((u, r), s)| HeatShareView {
+            unit_label: label_of(inner, &u.id),
+            unit_id: u.id.clone(),
+            consumption: r.map_or(Decimal::ZERO, |r| r.current_reading - r.previous_reading),
             fixed_amount: s.fixed,
             consumption_amount: s.consumption,
             total_amount: s.total(),
             due_id: None,
+            reading_missing: r.is_none(),
         })
         .collect())
 }
 
-fn view(inner: &AppStateInner, period: &HeatCostPeriod) -> FinanceResult<HeatPeriodView> {
+fn view(
+    inner: &AppStateInner,
+    period: &HeatCostPeriod,
+    site_units: &[HeatUnit],
+) -> FinanceResult<HeatPeriodView> {
     let mut warning = None;
     let shares = if period.status == "APPROVED" {
         inner
@@ -207,10 +227,11 @@ fn view(inner: &AppStateInner, period: &HeatCostPeriod) -> FinanceResult<HeatPer
                 consumption_amount: s.consumption_amount,
                 total_amount: s.total_amount,
                 due_id: s.due_id.clone(),
+                reading_missing: false,
             })
             .collect()
     } else {
-        match preview(inner, period) {
+        match preview(inner, period, site_units) {
             Ok(shares) => shares,
             Err(error) => {
                 warning = Some(error.to_string());
@@ -283,7 +304,7 @@ impl HeatShareService {
             created_at: Utc::now(),
         };
         let saved = self.store.insert(period, col::heat_periods).await?;
-        self.store.read(|inner| view(inner, &saved)).await
+        self.store.read(|inner| view(inner, &saved, &units)).await
     }
 
     /// The site's units, keyed by the database ids when there is a database.
@@ -349,6 +370,7 @@ impl HeatShareService {
                 consumption_amount: share.consumption,
                 total_amount: share.total(),
                 due_id: None,
+                reading_missing: false,
             })
             .collect();
         Ok(HeatPreviewView {
@@ -441,6 +463,7 @@ impl HeatShareService {
     }
 
     pub async fn periods(&self, site_id: &str) -> FinanceResult<Vec<HeatPeriodView>> {
+        let units = self.units_of(site_id).await?;
         self.store
             .read(|inner| {
                 inner
@@ -448,7 +471,7 @@ impl HeatShareService {
                     .heat_periods
                     .iter()
                     .filter(|p| crate::auth::same_id(&p.site_id, site_id))
-                    .map(|p| view(inner, p))
+                    .map(|p| view(inner, p, &units))
                     .collect()
             })
             .await
@@ -456,7 +479,8 @@ impl HeatShareService {
 
     pub async fn period(&self, site_id: &str, id: i64) -> FinanceResult<HeatPeriodView> {
         let p = self.find(site_id, id).await?;
-        self.store.read(|inner| view(inner, &p)).await
+        let units = self.units_of(site_id).await?;
+        self.store.read(|inner| view(inner, &p, &units)).await
     }
 
     /// Records (or replaces) the readings of a draft period.
@@ -518,7 +542,7 @@ impl HeatShareService {
             };
             self.store.upsert(reading, col::heat_readings).await?;
         }
-        self.store.read(|inner| view(inner, &period)).await
+        self.store.read(|inner| view(inner, &period, &units)).await
     }
 
     /// Stores the shares and accrues one liability per unit for its occupant.
@@ -528,13 +552,15 @@ impl HeatShareService {
             return Err(conflict("The period is already approved"));
         }
         // Approval requires the same unit set record_readings accepts.
-        let required_units: Vec<(String, String)> = self
-            .units_of(&caller.site_id)
-            .await?
-            .into_iter()
-            .map(|unit| (unit.id, unit.label))
+        let units = self.units_of(&caller.site_id).await?;
+        let required_units: Vec<(String, String)> = units
+            .iter()
+            .map(|unit| (unit.id.clone(), unit.label.clone()))
             .collect();
-        let shares = self.store.read(|inner| preview(inner, &period)).await?;
+        let shares = self
+            .store
+            .read(|inner| preview(inner, &period, &units))
+            .await?;
         let missing = missing_reading_labels(&required_units, &shares);
         if shares.is_empty() {
             return Err(conflict("Record the meter readings first"));
@@ -589,7 +615,7 @@ impl HeatShareService {
         period.approved_by = Some(caller.actor());
         period.approved_at = Some(Utc::now());
         let saved = self.store.update(period, col::heat_periods).await?;
-        self.store.read(|inner| view(inner, &saved)).await
+        self.store.read(|inner| view(inner, &saved, &units)).await
     }
 }
 
@@ -613,6 +639,7 @@ mod unit_inventory_tests {
             consumption_amount: Decimal::new(50, 2),
             total_amount: Decimal::ONE,
             due_id: None,
+            reading_missing: false,
         }];
 
         assert!(missing_reading_labels(&canonical_units, &shares).is_empty());

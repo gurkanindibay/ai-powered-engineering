@@ -1542,6 +1542,8 @@ pub struct HeatShareView {
     pub consumption_amount: Decimal,
     pub total_amount: Decimal,
     pub due_id: Option<String>,
+    /// Draft only: the unit's meter has not been read yet.
+    pub reading_missing: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

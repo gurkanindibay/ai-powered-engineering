@@ -22,7 +22,7 @@ extension FinanceRecordPresentation on FinanceRecord {
       (this[key] as List).cast<FinanceRecord>();
 }
 
-Widget financeAction(String id, String label, VoidCallback onPressed) => testId(
+Widget financeAction(String id, String label, VoidCallback? onPressed) => testId(
   id,
   OutlinedButton(key: ValueKey(id), onPressed: onPressed, child: Text(label)),
 );

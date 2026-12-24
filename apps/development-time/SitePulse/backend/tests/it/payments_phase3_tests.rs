@@ -2330,6 +2330,14 @@ async fn when_a_heating_period_is_approved_then_shares_add_up_and_the_occupant_i
         ),
         "a reading is missing"
     );
+    let partial = heat.period(&manager().site_id, id).await.unwrap();
+    let unread = partial.shares.iter().find(|s| s.unit_id == "d-15").unwrap();
+    assert!(unread.reading_missing);
+    assert_eq!(unread.consumption_amount, Decimal::ZERO);
+    assert!(
+        unread.fixed_amount > Decimal::ZERO,
+        "the unread flat shows its fixed share"
+    );
     let view = heat
         .record_readings(
             &manager(),
