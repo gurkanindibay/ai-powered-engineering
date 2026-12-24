@@ -250,14 +250,24 @@ pub async fn update_password_by_email(
     normalized_email: &str,
     new_hash: &str,
 ) -> Result<(), String> {
-    let client = pool.get().await.map_err(|e| e.to_string())?;
-    client
-        .execute(
-            // person-scope: identity — password change by the globally unique email before sign-in
-            "UPDATE users SET password_hash = $1, must_change_password = false WHERE LOWER(email) = $2 AND is_active",
-            &[&new_hash, &normalized_email],
-        )
+    let failed = |e: String| format!("Failed to persist new password: {}", e);
+    let mut client = pool.get().await.map_err(|e| failed(e.to_string()))?;
+    let tx = client
+        .transaction()
         .await
-        .map_err(|e| format!("Failed to persist new password: {}", e))?;
-    Ok(())
+        .map_err(|e| failed(e.to_string()))?;
+    // tenant-guard: platform — identity is keyed by the globally unique email, and
+    // the audit trigger must see the user's site, which row-level security hides
+    // from an unbound connection.
+    crate::db::tenant_guard::tx_bind_platform(&tx)
+        .await
+        .map_err(|e| failed(e.to_string()))?;
+    tx.execute(
+        // person-scope: identity — password change by the globally unique email before sign-in
+        "UPDATE users SET password_hash = $1, must_change_password = false WHERE LOWER(email) = $2 AND is_active",
+        &[&new_hash, &normalized_email],
+    )
+    .await
+    .map_err(|e| failed(e.to_string()))?;
+    tx.commit().await.map_err(|e| failed(e.to_string()))
 }
