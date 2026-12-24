@@ -9,7 +9,7 @@ class VirtualIbanCard extends StatelessWidget {
 
   const VirtualIbanCard({
     super.key,
-    this.iban = 'TR12 0006 2000 0000 0000 0014',
+    this.iban = '',
     this.unitDesc = 'A Blok D:14',
     this.onIbanCopied,
   });
@@ -66,7 +66,7 @@ class VirtualIbanCard extends StatelessWidget {
                     ],
                   ),
                 ]),
-              Container(
+              if (iban.trim().isNotEmpty) Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
                   color: AppColors.accentGreen.withValues(alpha: 0.15),
@@ -86,7 +86,7 @@ class VirtualIbanCard extends StatelessWidget {
           const SizedBox(height: 16),
           SpIbanCopyRow(iban: iban, onCopied: onIbanCopied, copyButtonId: 'btn_virtual_iban_copy'),
           const SizedBox(height: 10),
-          Text(
+          if (iban.trim().isNotEmpty) Text(
             'Bu IBAN sadece $unitDesc için tanımlanmıştır. Açıklamaya hiçbir şey yazmasanız dahi ödemeniz anında sistemde onaylanır.',
             style: TextStyle(
               color: AppColors.textSecondary(context),
