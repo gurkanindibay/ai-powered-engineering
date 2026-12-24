@@ -840,6 +840,57 @@ void main() {
     expect(find.text('Ödeme ve talepler'), findsNothing);
   });
 
+  testWidgets('the statement reloads when the resident returns from checkout', (
+    tester,
+  ) async {
+    // covers: SC-11-05-03
+    var statementReads = 0;
+    ApiClient.transport = MockClient((request) async {
+      if (request.url.path.endsWith('/payment-intents')) {
+        return _json({
+          'id': 'i1',
+          'amount': '80.00',
+          'status': 'CREATED',
+          'checkout_url': 'https://payments.example.test/checkout/i1',
+        });
+      }
+      statementReads++;
+      return _json(_statementSectionsFixture());
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: const ResidentStatementPage(
+          unitId: '14',
+          subtitle: 'A Blok D:14',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final select = find.byWidgetPredicate((w) {
+      final key = w.key;
+      return key is Key && key.toString().contains("'designate_") &&
+          !key.toString().contains('designate_pay');
+    }).first;
+    await tester.ensureVisible(select);
+    await tester.tap(select);
+    await tester.pump();
+    final pay = find.byKey(const Key('designate_pay'));
+    await tester.ensureVisible(pay);
+    await tester.tap(pay);
+    await tester.pumpAndSettle();
+    expect(tester.widget<ButtonStyleButton>(pay).onPressed, isNull);
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pumpAndSettle();
+    expect(statementReads, 2);
+    await tester.pump(const Duration(seconds: 6));
+  });
+
   testWidgets('selecting open items enables a designated card payment', (tester) async {
     // covers: SC-11-05-03
     final statement = ResidentStatement.fromJson({
