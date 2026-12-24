@@ -1592,7 +1592,7 @@ async fn importing_into_vacant_bulk_flats_attaches_people_and_keeps_the_flat() {
     let csv = "block,unit_no,floor,owner_full_name,owner_email,owner_phone,land_share,monthly_dues,is_resident,tenant_full_name,tenant_email,tenant_phone\n\
         Q,1,,Aylin Demir,aylin@import.test,05327700001,,,evet,,,\n\
         q blok,2,2,Burak Yildiz,burak@import.test,05327700002,9,\"1.500,50\",hayır,Ceyda Ozturk,ceyda@import.test,05327700003\n\
-        Q,99,,Deniz Kaplan,deniz@import.test,05327700004,,,evet,,,\n";
+        Q,99,,Deniz Kaplan,deniz@import.test,,,,evet,,,\n";
     let import = |dry_run: bool| serde_json::json!({"csv": csv, "dry_run": dry_run});
 
     let (status, dry) = call(&app, "POST", &url, &token, Some(import(true))).await;
@@ -1611,6 +1611,14 @@ async fn importing_into_vacant_bulk_flats_attaches_people_and_keeps_the_flat() {
     assert_eq!(status, StatusCode::OK, "{done}");
     assert_eq!(done["created"], 3, "{done}");
     assert_eq!(done["rows"][0]["warnings"], serde_json::json!([]));
+    // Flat 99's owner gave no phone: none is stored, as on a person card.
+    assert_eq!(
+        t.scalar_i64(
+            "SELECT COUNT(*) FROM persons WHERE email = 'deniz@import.test' AND phone IS NULL"
+        )
+        .await,
+        1
+    );
     // Three bulk flats and the one the file asked for; no second block.
     assert_eq!(t.scalar_i64(&format!("SELECT COUNT(*) {flats}")).await, 4);
     assert_eq!(

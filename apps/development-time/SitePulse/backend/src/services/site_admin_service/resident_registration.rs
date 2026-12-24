@@ -51,7 +51,10 @@ impl SiteAdminService {
 
         // Validate email & phone
         validate_email(&request.email)?;
-        validate_owner_phone(&request)?;
+        // An imported owner needs no phone, like a person card.
+        if imported.is_none() || !request.phone.trim().is_empty() {
+            validate_owner_phone(&request)?;
+        }
         if request.phone.trim().is_empty() {
             request.phone.clear();
         }
