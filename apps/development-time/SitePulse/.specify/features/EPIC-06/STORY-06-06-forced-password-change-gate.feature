@@ -58,3 +58,9 @@ Feature: Forced password change gate before any operation
     When the client calls any business endpoint
     Then the server answers 403 with code "PASSWORD_CHANGE_REQUIRED"
     And the client shows the password change screen
+
+  @SC-06-06-07 @layer:backend @linked @edge
+  Scenario: Predictable passwords are refused
+    Given a new password that repeats or runs through a sequence
+    When it is submitted
+    Then it is refused
