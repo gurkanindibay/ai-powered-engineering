@@ -58,8 +58,9 @@ pub async fn load_unit_mirror(
                     uo.occupancy_type, uo.start_date, uo.end_date, uo.is_active, \
                     COALESCE(uo.exit_balance, 0.00), uo.notes, uo.created_at \
              FROM unit_occupancies uo JOIN persons p ON uo.person_id = p.id \
-             WHERE uo.unit_id = $1 ORDER BY uo.start_date ASC",
-            &[&unit_id],
+             JOIN units u ON u.id = uo.unit_id \
+             WHERE uo.unit_id = $1 AND u.site_id = $2 ORDER BY uo.start_date ASC",
+            &[&unit_id, &site_id],
         )
         .await?
         .iter()
