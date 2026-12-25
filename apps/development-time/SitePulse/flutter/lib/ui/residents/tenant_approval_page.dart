@@ -1,3 +1,4 @@
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
@@ -79,7 +80,7 @@ class _TenantApprovalPageState extends State<TenantApprovalPage> {
   @override
   Widget build(BuildContext context) => AppFullscreenPage(
     title: 'Kiracı başvurusunu onayla',
-    subtitle: '${widget.request.block} D:${widget.request.unitNo}',
+    subtitle: unitLabel(widget.request.block, widget.request.unitNo),
     bottomBar: AppFullscreenPage.buildBottomBar(
       context: context,
       children: [
