@@ -406,6 +406,40 @@ void main() {
     },
   );
 
+  testWidgets(
+    'advance preview shows calendar range when next accrual month is known',
+    (tester) async {
+      _phone(tester);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: PaymentCheckoutDialog(
+            dues: _dues(total: '0', penalty: '0', status: DebtStatus.paid),
+            siteName: 'Begonya Sitesi',
+            unitDesc: unitLabel('A Blok', 1),
+            monthlyDue: d('1500.00'),
+            nextAccrualMonth: DateTime(2026, 12),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('yaklaşık 1 aylık aidatı karşılar: Aralık 2026'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('3 ay (₺4.500,00)'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(
+          'yaklaşık 3 aylık aidatı karşılar: Aralık 2026–Şubat 2027',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
   testWidgets('the period line on the pay screen wraps instead of truncating', (
     tester,
   ) async {

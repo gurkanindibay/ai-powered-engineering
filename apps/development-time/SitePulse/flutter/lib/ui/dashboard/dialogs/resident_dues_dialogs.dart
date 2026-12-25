@@ -23,6 +23,7 @@ void showPaymentDialog(
   CheckoutPaymentMethod initialMethod = CheckoutPaymentMethod.card,
 }) {
   Decimal? monthlyDue;
+  DateTime? nextAccrualMonth;
   final activeUnitId = controller.activeUnit.id;
   final monthlyCandidates = controller.duesList
       .where(
@@ -35,7 +36,9 @@ void showPaymentDialog(
       .toList()
     ..sort((a, b) => b.dueDate.compareTo(a.dueDate));
   if (monthlyCandidates.isNotEmpty) {
-    monthlyDue = monthlyCandidates.first.principalAmount;
+    final latest = monthlyCandidates.first;
+    monthlyDue = latest.principalAmount;
+    nextAccrualMonth = DateTime(latest.dueDate.year, latest.dueDate.month + 1);
   }
   AppFullscreenPage.push<Object?>(
     context: context,
@@ -50,6 +53,7 @@ void showPaymentDialog(
       initialMethod: initialMethod,
       unitId: controller.activeUnit.id,
       monthlyDue: monthlyDue,
+      nextAccrualMonth: nextAccrualMonth,
       onCardPaymentCaptured: (intent) {
         // The provider's capture already issued the receipt; reload the balances.
         controller.fetchResidentDashboard();

@@ -41,6 +41,9 @@ class PaymentCheckoutDialog extends StatefulWidget {
   /// The unit's regular monthly due, used for month-based advance quick chips.
   final Decimal? monthlyDue;
 
+  /// Optional first future accrual month used to show calendar coverage.
+  final DateTime? nextAccrualMonth;
+
   /// Called once the provider reports the card payment captured (a receipt exists).
   final void Function(CardPaymentIntent intent)? onCardPaymentCaptured;
 
@@ -54,6 +57,7 @@ class PaymentCheckoutDialog extends StatefulWidget {
     this.isTest = false,
     this.unitId = '',
     this.monthlyDue,
+    this.nextAccrualMonth,
     this.onCardPaymentCaptured,
   });
 
