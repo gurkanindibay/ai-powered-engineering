@@ -27,9 +27,13 @@ class DuesReopenReasonPage extends StatefulWidget {
     super.key,
     required this.periodId,
     this.impact,
+    this.periodName,
   });
 
   final String periodId;
+
+  /// Names the month in the title.
+  final String? periodName;
 
   /// RO-7 / RO-1 preview; null when it could not be loaded.
   final ReopenImpact? impact;
@@ -109,7 +113,11 @@ class _DuesReopenReasonPageState extends State<DuesReopenReasonPage> {
   @override
   Widget build(BuildContext context) {
     return SpAlertPage(
-      title: const Text('Dönemi yeniden açma isteği'),
+      title: Text(
+        widget.periodName == null
+            ? 'Dönemi yeniden açma isteği'
+            : '${widget.periodName} · Dönemi yeniden açma isteği',
+      ),
       content: Form(
         key: _formKey,
         child: Column(
@@ -137,13 +145,16 @@ class _DuesReopenReasonPageState extends State<DuesReopenReasonPage> {
                 maxLines: 3,
                 decoration: const InputDecoration(
                   labelText: 'İstek nedeni',
+                  helperText: 'En az 20 karakter',
                   border: OutlineInputBorder(),
                 ),
                 errorBuilder: (context, message) => testId(
                   'period_reopen_reason_error_${widget.periodId}',
                   Text(
                     message,
-                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
                   ),
                 ),
                 // The server always asks for twenty characters.

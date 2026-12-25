@@ -159,6 +159,8 @@ void main() {
     expect(find.text('Eksik fatura'), findsOneWidget);
     await tester.tap(find.byKey(const Key('reopen_approve_7')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reopen_confirm_7')));
+    await tester.pumpAndSettle();
 
     expect(repo.reopenDecisions, [(id: '7', approve: true)]);
     expect(find.textContaining('Dönem Eylül 2026'), findsNothing);
@@ -218,6 +220,8 @@ void main() {
 
     expect(find.text('Virman talepleri'), findsNothing);
     await tester.tap(find.byKey(const Key('reopen_approve_7')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reopen_confirm_7')));
     await tester.pumpAndSettle();
 
     expect(repo.reopenDecisions, [(id: '7', approve: true)]);

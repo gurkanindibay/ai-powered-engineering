@@ -73,3 +73,21 @@ Feature: Period reopen approvals and auditor precedence
     Given a closed billing period on the period management page
     When the manager sends a reason shorter than twenty characters
     Then the form shows the length message and no request is stored
+
+  @SC-07-19-11 @layer:backend @linked @core @role_accountant
+  Scenario: A reopened month is offered for closing again
+    Given a reopened month that is the oldest open month
+    When the accountant opens the site board
+    Then the month can be closed again
+
+  @SC-07-19-12 @layer:backend @linked @core @role_accountant
+  Scenario: The accountant withdraws their own reopen request
+    Given the accountant has asked to reopen a closed month
+    When the accountant withdraws the request
+    Then the request is stored as withdrawn
+
+  @SC-07-19-13 @layer:flutter @linked @edge @role_accountant
+  Scenario: A waiting reopen request is shown instead of the request button
+    Given a closed month with a pending reopen request by the accountant
+    When the accountant opens the month
+    Then the reason and a withdraw action are shown and no second request is offered

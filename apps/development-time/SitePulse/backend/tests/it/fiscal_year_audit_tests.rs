@@ -449,3 +449,33 @@ async fn y3_audit_report_http_endpoints_work_end_to_end() {
     );
     let _ = get_audit_report(&state, SITE, 2026).await.unwrap();
 }
+
+// covers: SC-07-24-11
+#[tokio::test]
+async fn the_only_auditors_signature_completes_beside_their_person_card() {
+    let state = closed_year_fixture(&["auditor-1"]).await;
+    state
+        .inner
+        .write()
+        .await
+        .users
+        .push(crate::billing_period_lifecycle_tests::auditor_person_card());
+
+    let report = sign_audit_report(
+        &state,
+        &auditor("auditor-1"),
+        2026,
+        SignAuditReportRequest {
+            summary: None,
+            vote: Some(AuditBoardVote::Approve),
+            dissent_note: None,
+            no_independent_review: false,
+            findings: Vec::new(),
+        },
+        "y3-sign-person-card",
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(report.status, "SIGNED");
+}

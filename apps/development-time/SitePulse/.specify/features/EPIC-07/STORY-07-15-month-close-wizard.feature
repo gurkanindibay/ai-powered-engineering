@@ -57,3 +57,9 @@ Feature: Month close wizard
     When the manager reviews and expands the later month's checklist summary
     Then the passed count excludes that prerequisite from its numerator
     And the checklist shows it will be checked again after the earlier month closes
+
+  @SC-07-15-10 @layer:flutter @linked @edge @role_accountant
+  Scenario: The accountant is told why the automatic close did not run
+    Given an assigned accountant and a month past its automatic close day
+    When the accountant opens the site
+    Then a card says the automatic close did not complete and why

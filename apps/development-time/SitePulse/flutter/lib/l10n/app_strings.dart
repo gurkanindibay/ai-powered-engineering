@@ -201,6 +201,8 @@ class AppStrings {
       '$period dönemi için şu bulgu denetim kaydına yazılacak ve geri alınamaz: “$comment”';
   static const auditorReviewSubmitFinding = 'Bildir';
   static const auditorReviewFindingCommentLabel = 'Bulgu açıklaması';
+  static const auditorReviewVotePending =
+      'Oyunuz kaydedildi; diğer denetçilerin oyu bekleniyor.';
   static const auditorReviewSaveFailed =
       'İnceleme kaydedilemedi. Tekrar deneyin.';
   static const auditorReviewIntervalTitle = 'Denetim inceleme aralığı';
