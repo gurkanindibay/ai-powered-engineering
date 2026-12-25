@@ -14,7 +14,7 @@ use deadpool_postgres::Pool;
 use sitepulse_backend::{app::build_router, auth, state::AppState};
 use tower::ServiceExt;
 
-struct TestDb {
+pub(crate) struct TestDb {
     name: String,
     admin: Pool,
     owner: Pool,
@@ -22,7 +22,7 @@ struct TestDb {
 }
 
 impl TestDb {
-    async fn create(tag: &str) -> Self {
+    pub(crate) async fn create(tag: &str) -> Self {
         let crate::test_db::TestDatabase {
             name,
             admin,
@@ -55,7 +55,7 @@ impl TestDb {
         }
     }
 
-    async fn drop_db(self) {
+    pub(crate) async fn drop_db(self) {
         drop(self.pool);
         if let Ok(client) = self.admin.get().await {
             let _ = client
@@ -67,39 +67,39 @@ impl TestDb {
         }
     }
 
-    async fn scalar_i64(&self, sql: &str) -> i64 {
+    pub(crate) async fn scalar_i64(&self, sql: &str) -> i64 {
         let client = self.owner.get().await.expect("connection");
         client.query_one(sql, &[]).await.expect(sql).get(0)
     }
 
-    async fn scalar_text(&self, sql: &str) -> String {
+    pub(crate) async fn scalar_text(&self, sql: &str) -> String {
         let client = self.owner.get().await.expect("connection");
         client.query_one(sql, &[]).await.expect(sql).get(0)
     }
 
-    async fn exec_batch(&self, sql: &str) {
+    pub(crate) async fn exec_batch(&self, sql: &str) {
         let client = self.owner.get().await.expect("connection");
         client.batch_execute(sql).await.expect(sql);
     }
 
-    async fn exec(&self, sql: &str) {
+    pub(crate) async fn exec(&self, sql: &str) {
         let client = self.owner.get().await.expect("connection");
         client.batch_execute(sql).await.expect(sql);
     }
 
-    async fn state(&self) -> AppState {
+    pub(crate) async fn state(&self) -> AppState {
         let state = AppState::with_pool(Some(self.pool.clone()));
         state.reload_from_db().await.expect("load state");
         state
     }
 
-    async fn site_id(&self, slug: &str) -> i64 {
+    pub(crate) async fn site_id(&self, slug: &str) -> i64 {
         self.scalar_i64(&format!("SELECT id FROM sites WHERE slug = '{}'", slug))
             .await
     }
 
     /// A unit of the site, its id as text.
-    async fn unit_of(&self, site: i64) -> i64 {
+    pub(crate) async fn unit_of(&self, site: i64) -> i64 {
         self.scalar_i64(&format!(
             "SELECT id FROM units WHERE site_id = {} ORDER BY id LIMIT 1",
             site
@@ -108,7 +108,7 @@ impl TestDb {
     }
 
     /// A fingerprint of every liability's payment state and every advance.
-    async fn ledger_fingerprint(&self) -> String {
+    pub(crate) async fn ledger_fingerprint(&self) -> String {
         self.scalar_text(
             "SELECT COALESCE((SELECT string_agg(id || ':' || status || ':' || paid_principal || ':' || paid_penalty, ',' ORDER BY id) FROM dues_liabilities), '')
              || '|' || COALESCE((SELECT string_agg(unit_id || ':' || debtor_type || ':' || balance, ',' ORDER BY unit_id, debtor_type) FROM advance_balances), '')
@@ -125,7 +125,7 @@ fn manager_password() -> &'static str {
 }
 
 /// Logs in as the seeded manager of `site` and returns a session-backed token.
-async fn manager_token(app: &Router, site: i64) -> String {
+pub(crate) async fn manager_token(app: &Router, site: i64) -> String {
     login(
         app,
         &format!("manager{}@tenant.test", site),
@@ -160,7 +160,7 @@ async fn login(app: &Router, email: &str, password: &str) -> String {
         .to_string()
 }
 
-async fn call(
+pub(crate) async fn call(
     app: &Router,
     method: &str,
     uri: &str,
@@ -1592,7 +1592,7 @@ async fn importing_into_vacant_bulk_flats_attaches_people_and_keeps_the_flat() {
     let csv = "block,unit_no,floor,owner_full_name,owner_email,owner_phone,land_share,monthly_dues,is_resident,tenant_full_name,tenant_email,tenant_phone\n\
         Q,1,,Aylin Demir,aylin@import.test,05327700001,,,evet,,,\n\
         q blok,2,2,Burak Yildiz,burak@import.test,05327700002,9,\"1.500,50\",hayır,Ceyda Ozturk,ceyda@import.test,05327700003\n\
-        Q,99,,Deniz Kaplan,deniz@import.test,05327700004,,,evet,,,\n";
+        Q,99,,Deniz Kaplan,deniz@import.test,,,,evet,,,\n";
     let import = |dry_run: bool| serde_json::json!({"csv": csv, "dry_run": dry_run});
 
     let (status, dry) = call(&app, "POST", &url, &token, Some(import(true))).await;
@@ -1611,6 +1611,14 @@ async fn importing_into_vacant_bulk_flats_attaches_people_and_keeps_the_flat() {
     assert_eq!(status, StatusCode::OK, "{done}");
     assert_eq!(done["created"], 3, "{done}");
     assert_eq!(done["rows"][0]["warnings"], serde_json::json!([]));
+    // Flat 99's owner gave no phone: none is stored, as on a person card.
+    assert_eq!(
+        t.scalar_i64(
+            "SELECT COUNT(*) FROM persons WHERE email = 'deniz@import.test' AND phone IS NULL"
+        )
+        .await,
+        1
+    );
     // Three bulk flats and the one the file asked for; no second block.
     assert_eq!(t.scalar_i64(&format!("SELECT COUNT(*) {flats}")).await, 4);
     assert_eq!(

@@ -54,7 +54,13 @@ Feature: Person import from Excel
     Then the preview names the type and monthly dues the new flat will get
     And the import creates it with that type
 
-  @SC-12-09-09 @layer:flutter @linked @edge
+  @SC-12-09-09 @layer:backend @linked @edge @role_manager
+  Scenario: An imported owner needs no phone number
+    Given a file whose row has no owner phone
+    When the manager imports the file
+    Then the owner is registered without a phone, as a person card allows
+
+  @SC-12-09-10 @layer:flutter @linked @edge
   Scenario: Turkish letters written as XML character references are read
     Given a workbook that stores non-ASCII letters as numeric references
     When the file is read

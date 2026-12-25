@@ -294,6 +294,11 @@ pub struct Notification {
     pub dedupe_key: String,
     pub created_at: DateTime<Utc>,
     pub sent_at: Option<DateTime<Utc>>,
+    /// Set when a manager withdrew an announcement; residents no longer see it.
+    #[serde(default)]
+    pub withdrawn_at: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub withdrawn_by: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -543,6 +548,19 @@ pub struct ResidentIssueReport {
     pub reported_by: String,
     pub status: String,
     pub created_at: DateTime<Utc>,
+    /// The management's answer, shown to the resident.
+    #[serde(default)]
+    pub status_note: Option<String>,
+    #[serde(default)]
+    pub status_updated_at: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub status_updated_by: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdateIssueReportRequest {
+    pub status: String,
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

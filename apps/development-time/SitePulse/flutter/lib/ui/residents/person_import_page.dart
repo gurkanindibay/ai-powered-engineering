@@ -216,7 +216,8 @@ class _PersonImportPageState extends State<PersonImportPage> {
               labelText: 'CSV içeriği',
               helperText:
                   'Sütunlar: ${personImportColumns.join(', ')}\n'
-                  'Zorunlu: block, unit_no, owner_full_name, owner_email, owner_phone',
+                  'Zorunlu: block, unit_no, owner_full_name, owner_email '
+                  '(etkinleştirme daveti e-postayla gönderilir). Telefon isteğe bağlıdır.',
               helperMaxLines: 6,
               alignLabelWithHint: true,
             ),

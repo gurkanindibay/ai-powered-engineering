@@ -9,6 +9,7 @@ import '../../components/issue_report_list.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 import '../../components/announcement_composer_page.dart';
+import '../../components/announcement_manage_page.dart';
 import '../../components/app_fullscreen_page.dart';
 import '../../design_system/sp_clipboard.dart';
 import '../../design_system/sp_feedback.dart';
@@ -333,6 +334,20 @@ void showCreateAnnouncementPage(
     context: context,
     builder: (ctx) =>
         AnnouncementComposerPage(onSubmit: controller.createAnnouncement),
+  );
+}
+
+void showManageAnnouncementsPage(
+  BuildContext context,
+  DashboardController controller,
+) {
+  final siteId = controller.currentManagedSite?.id;
+  if (siteId == null) return;
+  Navigator.push(
+    context,
+    MaterialPageRoute<void>(
+      builder: (_) => AnnouncementManagePage(siteId: siteId),
+    ),
   );
 }
 

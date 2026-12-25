@@ -104,6 +104,9 @@ mod db_fiscal_year_settings_tests;
 #[path = "it/db_occupancy_transitions_tests.rs"]
 mod db_occupancy_transitions_tests;
 
+#[path = "it/db_community_tests.rs"]
+mod db_community_tests;
+
 #[allow(dead_code)]
 #[path = "it/db_person_api_tests.rs"]
 mod db_person_api_tests;

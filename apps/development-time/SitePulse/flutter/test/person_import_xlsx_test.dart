@@ -25,7 +25,7 @@ void main() {
     expect(() => PersonImportXlsx.toCsv(PersonImportXlsx.buildTemplate().sublist(0, 10)), throwsFormatException);
   });
 
-  // covers: SC-12-09-09
+  // covers: SC-12-09-10
   test('XML character references are decoded, once', () {
     const sheet = '<worksheet><sheetData><row r="1">'
         '<c r="A1" t="s"><v>0</v></c>'

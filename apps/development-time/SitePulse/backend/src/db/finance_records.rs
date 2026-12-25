@@ -102,6 +102,7 @@ finance_record!(Notification, "notifications", {
     site_id: id, unit_id: opt_id, recipient_ref: plain, recipient_name: plain, channel: plain,
     category: plain, subject: plain, body: plain, status: plain, block_reason: plain,
     provider_ref: plain, dedupe_key: plain, created_at: plain, sent_at: plain,
+    withdrawn_at: plain, withdrawn_by: plain,
 });
 finance_record!(DunningPolicy, "dunning_policies", {
     site_id: id, enabled: plain, steps: json, updated_by: plain, updated_at: plain,
@@ -125,7 +126,8 @@ finance_record!(LedgerDispute, "ledger_disputes", {
 });
 finance_record!(ResidentIssueReport, "resident_issue_reports", {
     site_id: id, unit_id: id, category: plain, description: plain, reported_by: plain,
-    status: plain, created_at: plain,
+    status: plain, created_at: plain, status_note: plain, status_updated_at: plain,
+    status_updated_by: plain,
 });
 finance_record!(SavedPaymentMethod, "saved_payment_methods", {
     site_id: id, unit_id: id, debtor_type: plain, owner_ref: plain, provider: plain,
