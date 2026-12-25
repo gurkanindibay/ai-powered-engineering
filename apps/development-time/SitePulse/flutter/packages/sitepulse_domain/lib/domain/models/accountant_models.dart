@@ -40,6 +40,7 @@ class AccountantBoardRow {
     this.monthOutstanding,
     Decimal? advanceBalance,
     this.monthsAwaitingClose = 0,
+    this.waitingPeriods = const [],
     this.closeDueDate,
     this.closeAvailable = false,
   }) : outstanding = outstanding ?? Decimal.zero,
@@ -75,6 +76,7 @@ class AccountantBoardRow {
     monthOutstanding: readDecimalOrNull(json, 'month_outstanding'),
     advanceBalance: readDecimal(json, 'advance_balance'),
     monthsAwaitingClose: json['months_awaiting_close'] as int? ?? 0,
+    waitingPeriods: (json['waiting_periods'] as List? ?? const []).cast<String>(),
     closeDueDate: DateTime.tryParse(json['close_due_date']?.toString() ?? ''),
     closeAvailable: json['close_available'] == true,
   );
@@ -108,6 +110,9 @@ class AccountantBoardRow {
   /// Advance money held across the site's units.
   final Decimal advanceBalance;
   final int monthsAwaitingClose;
+
+  /// The ended, still open months, oldest first.
+  final List<String> waitingPeriods;
   final DateTime? closeDueDate;
   final bool closeAvailable;
 }

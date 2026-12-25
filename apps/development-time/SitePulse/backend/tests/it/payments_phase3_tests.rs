@@ -3687,3 +3687,12 @@ async fn when_the_due_date_precedes_the_period_end_then_the_heating_period_is_re
         .await;
     assert!(matches!(result, Err(FinanceError::Invalid(_))));
 }
+
+// covers: SC-07-18-20
+#[test]
+fn when_flats_go_past_nine_then_they_sort_by_number() {
+    use sitepulse_backend::services::heat_share_service::flat_key;
+    let mut labels = vec!["A D:10", "B D:1", "A D:3", "A D:1"];
+    labels.sort_by(|a, b| flat_key(a).cmp(&flat_key(b)));
+    assert_eq!(labels, ["A D:1", "A D:3", "A D:10", "B D:1"]);
+}

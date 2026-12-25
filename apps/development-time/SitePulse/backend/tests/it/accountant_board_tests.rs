@@ -452,6 +452,9 @@ async fn the_board_shows_the_money_of_assigned_sites_only() {
     assert_eq!(akasya.month_collected, Some(Decimal::new(140_010, 2)));
     assert_eq!(akasya.month_outstanding, Some(Decimal::new(160_020, 2)));
     assert_eq!(akasya.months_awaiting_close, 1);
+    // covers: SC-07-18-16
+    assert_eq!(akasya.waiting_periods.len(), 1);
+    assert_eq!(akasya.waiting_periods.first(), akasya.period_name.as_ref());
     assert_eq!(akasya.close_due_date, Some(date(2026, 11, 10)));
     let summary = BillingPeriodService::new(&state)
         .summary("71", "period-71-2026-10")
