@@ -199,6 +199,15 @@ class AppStrings {
   static const auditorClosedPeriodsShowLess = 'Daha az göster';
   static String auditorClosedPeriodsPending(int count) =>
       '$count dönem işlem bekliyor';
+  static const statementPrincipalAging = 'Anapara yaşlandırması';
+  static const statementPrincipalAgingExclPenalty =
+      'Anapara yaşlandırması (gecikme tazminatı hariç)';
+  static String collectionsPeriodRemainingDebt(
+    String periodTitle,
+    String formattedAmount,
+  ) => '$periodTitle — kalan borç $formattedAmount';
+  static const registeredPayerNameLabel = 'Kayıtlı Gönderen Adı';
+  static const registeredPayerNameOwnerLabel = 'Kayıtlı Gönderen Adı / Malik';
   static const auditorReviewMarkReviewed = 'İncelendi olarak işaretle';
   static String auditorReviewMarked(String periodName) =>
       '$periodName incelendi olarak işaretlendi.';

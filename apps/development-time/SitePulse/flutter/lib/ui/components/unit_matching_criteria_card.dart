@@ -45,10 +45,9 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
     final ownName = widget.controller.userSession.fullName.trim();
     if (ownName.isEmpty) return const <String>[];
     final ownKey = foldTurkish(ownName);
-    final matches = registeredPayerNames
+    return registeredPayerNames
         .where((name) => foldTurkish(name.trim()) == ownKey)
         .toList();
-    return matches.isNotEmpty ? matches : <String>[ownName];
   }
 
   void _showAddIbanDialog(BuildContext context) {
@@ -926,8 +925,8 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
                     const SizedBox(width: 6),
                     Text(
                       _isTenant
-                          ? 'Kayıtlı Gönderen Adı'
-                          : 'Kayıtlı Gönderen Adı / Malik',
+                          ? AppStrings.registeredPayerNameLabel
+                          : AppStrings.registeredPayerNameOwnerLabel,
                       style: TextStyle(
                         color: AppColors.textPrimary(context),
                         fontSize: 12.5,
