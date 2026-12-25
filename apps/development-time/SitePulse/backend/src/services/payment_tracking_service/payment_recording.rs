@@ -26,7 +26,8 @@ impl PaymentTrackingService {
             settling_role,
             credit_debtor,
         } = prepare_manual_payment(&req, now)?;
-        let issued_at = super::payment_period::recorded_at(&self.state, &req, issued_at, now).await;
+        let issued_at =
+            super::payment_period::recorded_at(&self.state, &req, &site_id, issued_at, now).await;
         let (
             unit,
             owner_name,

@@ -1639,3 +1639,42 @@ async fn importing_into_vacant_bulk_flats_attaches_people_and_keeps_the_flat() {
 
     t.drop_db().await;
 }
+
+/// #1817: a later row of the same owner reuses the account the earlier row created.
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn an_imported_owner_of_two_flats_gets_one_account() {
+    let t = TestDb::create("import_two_flats").await;
+    let a = t.site_id("begonya-sitesi").await;
+    let app = build_router(t.state().await);
+    let token = manager_token(&app, a).await;
+    let url = format!("/api/v1/site-admin/persons/import?site_id={a}");
+    let csv = "block,unit_no,floor,owner_full_name,owner_email,owner_phone,land_share,monthly_dues,is_resident,tenant_full_name,tenant_email,tenant_phone\n\
+        Q,1,1,Aylin Demir,aylin@import.test,,,,evet,,,\n\
+        Q,2,1,Aylin Demir,aylin@import.test,,,,evet,,,\n";
+
+    let (status, done) = call(
+        &app,
+        "POST",
+        &url,
+        &token,
+        Some(serde_json::json!({"csv": csv, "dry_run": false})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{done}");
+    assert_eq!(done["created"], 2, "{done}");
+    assert_eq!(
+        t.scalar_i64("SELECT COUNT(*) FROM users WHERE email = 'aylin@import.test'")
+            .await,
+        1
+    );
+    assert_eq!(
+        t.scalar_i64(
+            "SELECT COUNT(*) FROM units u JOIN users x ON x.person_id = u.owner_person_id
+             WHERE x.email = 'aylin@import.test'"
+        )
+        .await,
+        2
+    );
+    t.drop_db().await;
+}
