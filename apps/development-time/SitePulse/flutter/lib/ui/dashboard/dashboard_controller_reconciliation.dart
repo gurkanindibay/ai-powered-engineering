@@ -261,8 +261,7 @@ extension DashboardControllerReconciliation on DashboardController {
     return true;
   }
 
-  /// Assigns an unmatched line to a unit and approves it in one step. A refused
-  /// approval puts the line back as it was, so it is never shown as matched.
+  /// Assigns and approves in one step; a refusal leaves the line unmatched.
   Future<bool> assignAndConfirmTransaction({
     required ReconciliationQueueItem item,
     required String block,
@@ -281,8 +280,7 @@ extension DashboardControllerReconciliation on DashboardController {
       rememberSenderIban: rememberSenderIban,
     );
     if (!ok) {
-      final idx = _reconciliationQueue.indexWhere((m) => m.matchId == item.matchId);
-      if (idx != -1) _reconciliationQueue[idx] = item;
+      ReconciliationController.replaceInQueue(_reconciliationQueue, item);
       notify();
     }
     return ok;
@@ -295,52 +293,22 @@ extension DashboardControllerReconciliation on DashboardController {
     bool settlesOwnerCapitalDues = false,
   }) async {
     if (matchIds.isEmpty) return false;
-    _reconciliationErrorMessage = null;
-    _reconciliationNotificationSummary = null;
     _reconciliationSuccessMessage = null;
     if (!isTestMode) {
-      try {
-        final uri = ApiClient.uri(
-          '/api/v1/bank/statements/confirm-reconciliation',
-        );
-        final siteId = _currentManagedSite?.id ?? _activeUnit.siteId;
-        final selectedMatches = _reconciliationQueue
-            .where((item) => matchIds.contains(item.matchId))
-            .map((item) => item.toJson(siteId))
-            .toList();
-        final response = await ApiClient.post(
-          uri,
-          headers: {'Content-Type': 'application/json'},
-          body: json.encode({
-            'site_id': siteId,
-            'match_ids': matchIds,
-            'matches': selectedMatches,
-            'remember_sender_iban': rememberSenderIban,
-            'optional_message': optionalHostMessage,
-            'owner_capital_match_ids': settlesOwnerCapitalDues
-                ? matchIds
-                : <String>[],
-          }),
-        ).timeout(const Duration(seconds: 5));
-        if (response.statusCode != 200 && response.statusCode != 204) {
-          AppLogger.warn(
-            'confirmReconciliation remote rejected',
-            tag: 'ReconciliationController',
-            context: {'status': response.statusCode},
-          );
-          await _reportRefusedConfirmation(response);
-          return false;
+      final siteId = _currentManagedSite?.id ?? _activeUnit.siteId;
+      final sent = await reconciliationController.submitConfirmation(
+        siteId: siteId,
+        matchIds: matchIds,
+        matches: _reconciliationQueue.where((i) => matchIds.contains(i.matchId)).toList(),
+        optionalMessage: optionalHostMessage,
+        rememberSenderIban: rememberSenderIban,
+        settlesOwnerCapitalDues: settlesOwnerCapitalDues,
+      );
+      if (!sent) {
+        if (reconciliationController.confirmationPartlySettled) {
+          await fetchSiteManagerOverview(siteId: siteId, period: _selectedDuesMonth);
+          await fetchReconciliationQueue(siteId);
         }
-        _reconciliationNotificationSummary = _notificationSummaryOf(response);
-      } catch (e) {
-        AppLogger.error(
-          'confirmReconciliation remote error',
-          tag: 'ReconciliationController',
-          error: e,
-        );
-        _reconciliationErrorMessage =
-            'Sunucudan yanıt alınamadı; onay doğrulanamadı. Listeyi yenileyip kontrol edin.';
-        notify();
         return false;
       }
     }
@@ -487,13 +455,12 @@ extension DashboardControllerReconciliation on DashboardController {
     }
 
     _reconciliationQueue = updatedQueue;
-    final summary = _reconciliationNotificationSummary;
     final ibanNote = rememberedIbansCount > 0
         ? ' (Gönderici IBAN gelecekteki ödemeler için kalıcı olarak eşleştirildi)'
         : '';
     _reconciliationSuccessMessage =
         '${formatTry(totalCleared)} tutarındaki banka aidat transferi başarıyla onaylandı ve borç kapatıldı$ibanNote.'
-        '${summary == null ? '' : ' $summary'}';
+        '${reconciliationController.notificationSummary == null ? '' : ' ${reconciliationController.notificationSummary}'}';
     notify();
 
     if (isTestMode) return true;
@@ -733,37 +700,5 @@ extension DashboardControllerReconciliation on DashboardController {
   void clearReconciliationSuccess() {
     _reconciliationSuccessMessage = null;
     notify();
-  }
-
-  String? _notificationSummaryOf(http.Response response) {
-    try {
-      final body = json.decode(utf8.decode(response.bodyBytes));
-      final summary = body is Map ? body['notification_summary']?.toString() : null;
-      return summary == null || summary.isEmpty ? null : summary;
-    } on FormatException catch (e) {
-      AppLogger.warn(
-        'Unreadable reconciliation response',
-        tag: 'ReconciliationController',
-        error: e,
-      );
-      return null;
-    }
-  }
-
-  Future<void> _reportRefusedConfirmation(http.Response response) async {
-    final detail = utf8.decode(response.bodyBytes, allowMalformed: true).trim();
-    final reason = response.statusCode == 409
-        ? 'Bu banka hareketi daha önce işlenmiş veya başka bir kayıtla çakışıyor.'
-        : 'Sunucu onayı reddetti (${response.statusCode}).';
-    _reconciliationErrorMessage = detail.isEmpty
-        ? 'Onaylanamadı. $reason'
-        : 'Onaylanamadı. $reason Sunucu yanıtı: $detail';
-    notify();
-    // Lines settled before the failing one are recorded; show them as such.
-    if (RegExp(r'\([1-9]\d* line\(s\) settled').hasMatch(detail)) {
-      final siteId = _currentManagedSite?.id ?? _activeUnit.siteId;
-      await fetchSiteManagerOverview(siteId: siteId, period: _selectedDuesMonth);
-      await fetchReconciliationQueue(siteId);
-    }
   }
 }

@@ -590,7 +590,7 @@ class PaymentTrackingActions {
                       if (res == null) {
                         setDialogState(() {
                           sending = false;
-                          transferError = controller.interLedgerError ??
+                          transferError = controller.paymentsController.interLedgerError ??
                               'Virman yapılamadı.';
                         });
                         return;
@@ -701,21 +701,27 @@ class PaymentTrackingActions {
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 6),
-                  TextFormField(
-                    key: const Key('virman_note_input'),
-                    textInputAction: TextInputAction.done,
-                    controller: noteCtrl,
-                    decoration: const InputDecoration(
-                      hintText: 'İsteğe bağlı açıklama',
-                      border: OutlineInputBorder(),
+                  testId(
+                    'virman_note_input',
+                    TextFormField(
+                      key: const Key('virman_note_input'),
+                      textInputAction: TextInputAction.done,
+                      controller: noteCtrl,
+                      decoration: const InputDecoration(
+                        hintText: 'İsteğe bağlı açıklama',
+                        border: OutlineInputBorder(),
+                      ),
                     ),
                   ),
                   if (transferError != null) ...[
                     const SizedBox(height: 12),
-                    Text(
-                      transferError!,
-                      key: const Key('virman_error'),
-                      style: TextStyle(color: AppColors.dangerText(ctx)),
+                    testId(
+                      'virman_error',
+                      Text(
+                        transferError!,
+                        key: const Key('virman_error'),
+                        style: TextStyle(color: AppColors.dangerText(ctx)),
+                      ),
                     ),
                   ],
                 ],

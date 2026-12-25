@@ -269,12 +269,12 @@ class DuesUnmatchedSection extends StatelessWidget {
         if (!ok) {
           SpToast.error(
             context,
-            controller.reconciliationError ?? 'Banka işlemi onaylanamadı.',
+            controller.reconciliationController.confirmationError ?? 'Banka işlemi onaylanamadı.',
           );
           return;
         }
         final flatDesc = unitLabel(selectedFlat.block, selectedFlat.unitNo);
-        final summary = controller.reconciliationNotificationSummary;
+        final summary = controller.reconciliationController.notificationSummary;
         SpToast.success(
           context,
           '${item.transaction.senderName ?? "İşlem"} -> $flatDesc (${selectedFlat.residentLabel}) ile eşleştirildi ve onaylandı!${summary == null ? '' : ' $summary'}',

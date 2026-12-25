@@ -737,7 +737,7 @@ void main() {
       final after = c.reconciliationQueue.single;
       expect(after.status, item.status);
       expect(after.matchedUnitNumber, item.matchedUnitNumber);
-      expect(c.reconciliationError, contains('duplicate'));
+      expect(c.reconciliationController.confirmationError, contains('duplicate'));
       expect(c.reconciliationSuccessMessage, isNull);
     });
 

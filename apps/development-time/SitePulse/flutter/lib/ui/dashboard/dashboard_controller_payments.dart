@@ -84,8 +84,6 @@ extension DashboardControllerPayments on DashboardController {
     siteId: siteId,
   );
 
-  String? get interLedgerError => paymentsController.interLedgerError;
-
   Future<Map<String, dynamic>?> executeInterLedgerTransfer({
     required String unitId,
     required Decimal amount,

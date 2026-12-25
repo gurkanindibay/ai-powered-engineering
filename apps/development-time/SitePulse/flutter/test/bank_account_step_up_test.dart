@@ -16,6 +16,16 @@ import 'package:sitepulse_domain/domain/repositories/reconciliation_repository.d
 import 'test_fixtures.dart';
 
 class _Repo implements ReconciliationRepository {
+  @override
+  Future<String?> confirmMatches({
+    required String siteId,
+    required List<String> matchIds,
+    required List<ReconciliationQueueItem> matches,
+    String? optionalMessage,
+    required bool rememberSenderIban,
+    required bool settlesOwnerCapitalDues,
+  }) async => throw UnimplementedError();
+
   _Repo(this.outcomes);
   final List<Object?> outcomes; // an exception to throw, or null to succeed
   int saves = 0;

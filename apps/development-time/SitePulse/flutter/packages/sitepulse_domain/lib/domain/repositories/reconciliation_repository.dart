@@ -31,4 +31,15 @@ abstract interface class ReconciliationRepository {
     required String matchId,
     required String reason,
   });
+
+  /// Approves staged lines and returns the server's notification summary.
+  /// Throws when the server refuses, so nothing is reported as approved.
+  Future<String?> confirmMatches({
+    required String siteId,
+    required List<String> matchIds,
+    required List<ReconciliationQueueItem> matches,
+    String? optionalMessage,
+    required bool rememberSenderIban,
+    required bool settlesOwnerCapitalDues,
+  });
 }

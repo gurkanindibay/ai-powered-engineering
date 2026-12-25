@@ -317,6 +317,75 @@ class ReconciliationController extends ChangeNotifier {
     return 'Banka hesabı kaydedilmedi. $reason';
   }
 
+  /// Why the last approval was refused, and what the server says it sent.
+  String? confirmationError;
+  String? notificationSummary;
+  bool confirmationPartlySettled = false;
+
+  void clearConfirmationOutcome() {
+    confirmationError = null;
+    notificationSummary = null;
+    confirmationPartlySettled = false;
+  }
+
+  /// Asks the server to approve statement lines. False means nothing may be
+  /// shown as approved; [confirmationError] then says why.
+  Future<bool> submitConfirmation({
+    required String siteId,
+    required List<String> matchIds,
+    required List<ReconciliationQueueItem> matches,
+    String? optionalMessage,
+    required bool rememberSenderIban,
+    required bool settlesOwnerCapitalDues,
+  }) async {
+    clearConfirmationOutcome();
+    try {
+      notificationSummary = await _repository.confirmMatches(
+        siteId: siteId,
+        matchIds: matchIds,
+        matches: matches,
+        optionalMessage: optionalMessage,
+        rememberSenderIban: rememberSenderIban,
+        settlesOwnerCapitalDues: settlesOwnerCapitalDues,
+      );
+      return true;
+    } on ApiException catch (e) {
+      AppLogger.warn(
+        'confirmReconciliation remote rejected',
+        tag: 'ReconciliationController',
+        context: {'status': e.statusCode},
+      );
+      final reason = e.isConflict
+          ? 'Bu banka hareketi daha önce işlenmiş veya başka bir kayıtla çakışıyor.'
+          : 'Sunucu onayı reddetti (${e.statusCode}).';
+      confirmationError = e.message.isEmpty
+          ? 'Onaylanamadı. $reason'
+          : 'Onaylanamadı. $reason Sunucu yanıtı: ${e.message}';
+      confirmationPartlySettled = RegExp(
+        r'\([1-9]\d* line\(s\) settled',
+      ).hasMatch(e.message);
+    } catch (e) {
+      AppLogger.error(
+        'confirmReconciliation remote error',
+        tag: 'ReconciliationController',
+        error: e,
+      );
+      confirmationError =
+          'Sunucudan yanıt alınamadı; onay doğrulanamadı. Listeyi yenileyip kontrol edin.';
+    }
+    notifyListeners();
+    return false;
+  }
+
+  /// Puts a line back after a refused approval.
+  static void replaceInQueue(
+    List<ReconciliationQueueItem> queue,
+    ReconciliationQueueItem item,
+  ) {
+    final idx = queue.indexWhere((m) => m.matchId == item.matchId);
+    if (idx != -1) queue[idx] = item;
+  }
+
   static String cleanBlock(String? b) => cleanBlockLabel(b);
 
   static bool isSameBlock(String? b1, String? b2) => isSameBlockLabel(b1, b2);
