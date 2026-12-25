@@ -81,6 +81,7 @@ fn actions(body: &serde_json::Value) -> Vec<String> {
 }
 
 // covers: SC-06-08-07
+// covers: SC-07-25-25
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn audit_access_events_are_hidden_by_default_but_still_recorded() {
@@ -257,6 +258,18 @@ async fn audit_events_resolve_actor_name_inside_the_tenant_only() {
         !body.to_string().contains("@audit.test"),
         "email must never be returned"
     );
+    // #1750: a deleted site's events are flagged.
+    assert_eq!(body["events"][0]["site_deleted"], false, "{body}");
+    client
+        .execute(
+            "UPDATE sites SET status = 'DELETED', deleted_at = CURRENT_TIMESTAMP WHERE id = $1",
+            &[&site_a],
+        )
+        .await
+        .expect("delete site a");
+    let (status, after) = get(&app, "/api/v1/audit/events", &token).await;
+    assert_eq!(status, StatusCode::OK, "{after}");
+    assert_eq!(after["events"][0]["site_deleted"], true, "{after}");
     drop(client);
     db.drop_db().await;
 }

@@ -56,25 +56,60 @@ class _Collections implements PaymentsPhase3Repository {
 }
 
 void main() {
-  // covers: SC-11-07-07
-  testWidgets('shows bank exceptions and overdue flats', (tester) async {
+  Future<void> pump(WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: AccountantQueuesSection(
-            payments: _Payments(),
-            collections: _Collections(),
+          body: SingleChildScrollView(
+            child: AccountantQueuesSection(
+              payments: _Payments(),
+              collections: _Collections(),
+              today: DateTime(2026, 11, 18, 15),
+            ),
           ),
         ),
       ),
     );
     await tester.pumpAndSettle();
+  }
 
-    expect(find.text('Son ödemeler (1)'), findsOneWidget);
-    expect(find.textContaining('Ali · MKZ-1'), findsOneWidget);
+  // covers: SC-11-07-07
+  testWidgets('shows bank exceptions and overdue flats', (tester) async {
+    await pump(tester);
     expect(find.text('Bekleyen banka satırı yok.'), findsOneWidget);
     expect(find.text('Geciken daireler (1)'), findsOneWidget);
-    expect(find.textContaining('9 gün gecikme · hatırlatma yok'), findsOneWidget);
+    expect(
+      find.textContaining('9 gün gecikme · hatırlatma yok'),
+      findsOneWidget,
+    );
+  });
+
+  // covers: SC-11-07-95
+  testWidgets('summarises the queues and lists each payment once', (
+    tester,
+  ) async {
+    await pump(tester);
+
+    expect(find.text('0 · ₺0,00'), findsOneWidget);
+    expect(find.text('1 · ₺500,00'), findsOneWidget);
+    expect(find.text('1 · ₺750,00'), findsOneWidget);
+    expect(find.text('Bugün (1)'), findsOneWidget);
+    expect(find.text('MKZ-1'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.textContaining('Geciken daireler (1)')).dy,
+      lessThan(tester.getTopLeft(find.text('Ödemeler / Makbuzlar')).dy),
+    );
+  });
+
+  // covers: SC-11-07-96
+  testWidgets('opens an overdue flat with its debt', (tester) async {
+    await pump(tester);
+
+    await tester.tap(find.byKey(const Key('overdue_unit_2')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Borçlu aylar'), findsOneWidget);
+    expect(find.text('İletişim'), findsOneWidget);
   });
 
   // covers: SC-11-07-91

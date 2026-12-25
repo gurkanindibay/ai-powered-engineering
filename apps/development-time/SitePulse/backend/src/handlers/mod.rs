@@ -54,6 +54,7 @@ pub use dues::*;
 
 mod payments;
 pub use payments::*;
+mod receipt_bank_line;
 
 mod system;
 pub use system::*;

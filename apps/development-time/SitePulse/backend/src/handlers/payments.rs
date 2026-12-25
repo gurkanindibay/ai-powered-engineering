@@ -916,6 +916,9 @@ pub struct ReceiptView {
     #[serde(flatten)]
     pub receipt: crate::models::PaymentReceipt,
     pub cancelled: bool,
+    /// The imported statement line behind the receipt, on the finance read only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bank_line: Option<crate::handlers::receipt_bank_line::ReceiptBankLine>,
 }
 
 async fn receipt_view(state: &AppState, receipt: crate::models::PaymentReceipt) -> ReceiptView {
@@ -929,7 +932,11 @@ async fn receipt_view(state: &AppState, receipt: crate::models::PaymentReceipt) 
             crate::auth::same_id(&other.site_id, &receipt.site_id)
                 && other.reverses_receipt_id == Some(receipt.id)
         });
-    ReceiptView { receipt, cancelled }
+    ReceiptView {
+        receipt,
+        cancelled,
+        bank_line: None,
+    }
 }
 
 /// Any receipt of the session's site, for roles that read the books.
@@ -944,7 +951,13 @@ pub async fn get_finance_receipt(
         .get_receipt(&ctx.claims.site_id, &id)
         .await
         .map_err(|_| crate::authorization::SecurityError::NotFound)?;
-    Ok(Json(receipt_view(&state, receipt).await))
+    let bank_line = crate::handlers::receipt_bank_line::find(
+        &state.inner.read().await.reconciliation_queue,
+        &receipt,
+    );
+    let mut view = receipt_view(&state, receipt).await;
+    view.bank_line = bank_line;
+    Ok(Json(view))
 }
 
 pub async fn transfer_unit_ownership(
