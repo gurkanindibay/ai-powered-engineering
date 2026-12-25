@@ -196,6 +196,33 @@ void main() {
     },
   );
 
+  testWidgets('audit report shows the figures the auditor signs', (
+    tester,
+  ) async {
+    final report = FiscalYearAuditReport.fromJson({
+      'status': 'PENDING',
+      'snapshot_version': 1,
+      'no_independent_review': false,
+      'findings': <dynamic>[],
+      'signatures': [
+        {'user_id': '7', 'email': 'a@b.test', 'vote': 'APPROVE'},
+      ],
+      'signer_names': {'7': 'Ayşe Yılmaz'},
+      'figures': {
+        'total_income': '1200.50',
+        'total_expense': '200.00',
+        'net_result': '1000.50',
+        'reserve_balance': '50.00',
+        'receivables': '75.00',
+        'debtor_count': 2,
+      },
+      'open_findings': ['Gelecek yılın işletme projesi hazır olmalı. [Uyarı]'],
+    });
+    expect(report.signatures.single.signerName, 'Ayşe Yılmaz');
+    expect(report.figures?.netResult.toString(), '1000.5');
+    expect(report.openFindings, hasLength(1));
+  });
+
   // covers: SC-07-24-07
   testWidgets('auditor signs a pending report and downloads the signed PDF', (
     tester,
@@ -205,6 +232,7 @@ void main() {
     await tap(tester, 'fiscal_year_audit_review');
     await tester.enterText(find.byType(TextFormField), 'Reviewed the snapshot');
     await tap(tester, 'fiscal_year_audit_submit');
+    await tap(tester, 'btn_confirm_ok');
 
     expect(find.text('İmzalandı'), findsOneWidget);
     expect(find.byKey(const Key('fiscal_year_audit_review')), findsNothing);
@@ -237,6 +265,7 @@ void main() {
       '  Disputed balance  ',
     );
     await tap(tester, 'fiscal_year_audit_submit');
+    await tap(tester, 'btn_confirm_ok');
     expect(repository.requests, [
       'audit:2025',
       'sign:2025:dissent:null:Disputed balance:false',

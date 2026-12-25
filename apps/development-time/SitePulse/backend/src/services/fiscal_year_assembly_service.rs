@@ -556,6 +556,13 @@ pub async fn record_assembly_decision(
                 AssemblyDecisionOutcome::Approved => {
                     year.state = FiscalYearState::Locked;
                     year.rejection_flag = false;
+                    crate::services::fiscal_year_pack_service::finalize_latest_draft(
+                        &mut inner,
+                        site_id,
+                        fiscal_year,
+                        &record.recorded_by,
+                        now,
+                    );
                 }
                 AssemblyDecisionOutcome::Rejected => {
                     year.rejection_flag = true;

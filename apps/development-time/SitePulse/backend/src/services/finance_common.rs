@@ -315,6 +315,14 @@ pub fn actor_display_name(inner: &AppStateInner, actor: &str) -> String {
         .map_or_else(|| actor.to_string(), ToString::to_string)
 }
 
+/// The person's display name for `user_id`; `fallback` when no named account exists.
+pub fn user_display_name(inner: &AppStateInner, user_id: &str, fallback: &str) -> String {
+    crate::auth::find_account(&inner.users, user_id)
+        .map(|user| user.full_name.trim())
+        .filter(|name| !name.is_empty())
+        .map_or_else(|| fallback.to_string(), ToString::to_string)
+}
+
 /// Two actor strings name the same person (`user:<id> <email>`).
 pub fn same_actor(a: &str, b: &str) -> bool {
     let key = |s: &str| {

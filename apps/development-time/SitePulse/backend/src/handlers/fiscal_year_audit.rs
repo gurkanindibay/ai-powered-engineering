@@ -10,7 +10,8 @@ use axum::{
 
 use crate::authorization::AuthzContext;
 use crate::models::{
-    AuditBoardSettings, FiscalYearAuditReport, SignAuditReportRequest, ACCESS_EXPORT, ACCESS_VIEW,
+    AuditBoardSettings, FiscalYearAuditReportView, SignAuditReportRequest, ACCESS_EXPORT,
+    ACCESS_VIEW,
 };
 use crate::services::finance_common::{Caller, FinanceError};
 use crate::services::fiscal_year_audit_service;
@@ -53,7 +54,7 @@ pub async fn get_fiscal_year_audit_report(
     State(state): State<AppState>,
     ctx: AuthzContext,
     Path(fiscal_year): Path<i32>,
-) -> Result<Json<FiscalYearAuditReport>, ApiError> {
+) -> Result<Json<FiscalYearAuditReportView>, ApiError> {
     let report =
         fiscal_year_audit_service::get_audit_report(&state, &ctx.claims.site_id, fiscal_year)
             .await
@@ -68,7 +69,9 @@ pub async fn get_fiscal_year_audit_report(
         )
         .await
         .map_err(fail)?;
-    Ok(Json(report))
+    Ok(Json(
+        fiscal_year_audit_service::audit_report_view(&state, report).await,
+    ))
 }
 
 pub async fn sign_fiscal_year_audit_report(
@@ -76,7 +79,7 @@ pub async fn sign_fiscal_year_audit_report(
     ctx: AuthzContext,
     Path(fiscal_year): Path<i32>,
     Json(req): Json<SignAuditReportRequest>,
-) -> Result<Json<FiscalYearAuditReport>, ApiError> {
+) -> Result<Json<FiscalYearAuditReportView>, ApiError> {
     let report = fiscal_year_audit_service::sign_audit_report(
         &state,
         &Caller::from_claims(&ctx.claims),
@@ -86,7 +89,9 @@ pub async fn sign_fiscal_year_audit_report(
     )
     .await
     .map_err(fail)?;
-    Ok(Json(report))
+    Ok(Json(
+        fiscal_year_audit_service::audit_report_view(&state, report).await,
+    ))
 }
 
 pub async fn fiscal_year_audit_report_pdf(
