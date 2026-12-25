@@ -154,8 +154,9 @@ void main() {
   test('a server IBAN refusal is shown in Turkish, without advising a retry (#1828)', () async {
     final controller = _controller(_Repo([
       const ApiException(
-        message: 'Invalid IBAN. The check digits do not match (mistyped IBAN?).',
+        message: 'Reworded server text.',
         statusCode: 400,
+        code: 'IBAN_CHECK_DIGITS',
       ),
     ]));
     _save(controller);

@@ -11,6 +11,9 @@ use crate::state::AppState;
 pub enum BankAccountError {
     #[error("{0}")]
     Invalid(String),
+    /// Invalid input with a stable code clients can branch on.
+    #[error("{1}")]
+    Refused(&'static str, String),
     #[error("{0}")]
     Unavailable(String),
 }
@@ -120,15 +123,22 @@ impl SiteBankAccountService {
 
         // --- Validate IBAN ---
         // Structure and MOD-97 check digits, via the shared value object.
-        let iban = crate::domain::TrIban::parse(&req.iban)
-            .map_err(|e| BankAccountError::Invalid(e.to_string()))?;
+        let iban = crate::domain::TrIban::parse(&req.iban).map_err(|e| match e {
+            crate::domain::IbanError::Checksum => {
+                BankAccountError::Refused("IBAN_CHECK_DIGITS", e.to_string())
+            }
+            _ => BankAccountError::Invalid(e.to_string()),
+        })?;
         if iban.bank_code() != bank.eft_code() {
-            return Err(BankAccountError::Invalid(format!(
-                "Invalid IBAN. IBAN bank code {} does not belong to {} (expected {}).",
-                iban.bank_code(),
-                bank.display_name(),
-                bank.eft_code()
-            )));
+            return Err(BankAccountError::Refused(
+                "IBAN_BANK_MISMATCH",
+                format!(
+                    "Invalid IBAN. IBAN bank code {} does not belong to {} (expected {}).",
+                    iban.bank_code(),
+                    bank.display_name(),
+                    bank.eft_code()
+                ),
+            ));
         }
         let iban_clean = iban.into_string();
         if req.account_holder.trim().is_empty() {
