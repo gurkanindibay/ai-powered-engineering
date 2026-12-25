@@ -110,6 +110,9 @@ class StatementDebtor {
   final Decimal totalOutstanding;
   final Decimal advanceBalance;
   final Decimal heldAdvanceBalance;
+
+  /// The other account owes something and no transfer request is waiting.
+  final bool canRequestVirman;
   final List<StatementOpenItem> openItems;
   final Decimal jointlyLiableTotal;
   final List<StatementOpenItem> jointlyLiableOpenItems;
@@ -118,6 +121,7 @@ class StatementDebtor {
   final List<StatementPeriodEntry> timeline;
 
   const StatementDebtor({
+    this.canRequestVirman = false,
     required this.debtorType,
     required this.name,
     this.liablePersonId,
@@ -152,6 +156,7 @@ class StatementDebtor {
     penaltyOutstanding: _dec(j['penalty_outstanding']),
     totalOutstanding: _dec(j['total_outstanding']),
     advanceBalance: _dec(j['advance_balance']),
+    canRequestVirman: j['can_request_virman'] == true,
     heldAdvanceBalance: _dec(j['held_advance_balance']),
     openItems: _list(j['open_items']).map(StatementOpenItem.fromJson).toList(),
     jointlyLiableTotal: _dec(j['jointly_liable_total']),

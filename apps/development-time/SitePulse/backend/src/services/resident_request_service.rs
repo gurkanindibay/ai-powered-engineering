@@ -23,6 +23,34 @@ pub const ISSUE_REPORT_STATUSES: [&str; 3] = [ISSUE_REPORT_OPEN, "IN_PROGRESS", 
 pub const ISSUE_REPORT_CATEGORIES: [&str; 5] =
     ["Asansör", "Tesisat / Su", "Aydınlatma", "Otopark", "Diğer"];
 
+fn other_debtor(source: &str) -> &'static str {
+    if source == DEBTOR_OWNER {
+        DEBTOR_TENANT
+    } else {
+        DEBTOR_OWNER
+    }
+}
+
+/// Whether the section's advance can be moved: the other account owes something
+/// and no request for this account is waiting (#1861).
+pub(crate) fn can_request_virman(
+    inner: &crate::state::AppStateInner,
+    unit_id: &str,
+    section: &StatementDebtor,
+) -> bool {
+    section.advance_balance > Decimal::ZERO
+        && inner.dues.iter().any(|d| {
+            crate::auth::same_id(&d.unit_id, unit_id)
+                && d.debtor_type.as_str() != section.debtor_type
+                && is_open(d)
+        })
+        && !inner.finance.virman_requests.iter().any(|r| {
+            r.status == REQUEST_PENDING
+                && r.source_debtor == section.debtor_type
+                && crate::auth::same_id(&r.unit_id, unit_id)
+        })
+}
+
 pub struct ResidentRequestService {
     state: AppState,
     store: FinanceStore,
@@ -59,6 +87,25 @@ impl ResidentRequestService {
                     (None, asked) => asked,
                 };
                 let available = inner.available_advance_of(&unit.id, source);
+                let target = other_debtor(source);
+                if !inner.dues.iter().any(|d| {
+                    crate::auth::same_id(&d.unit_id, &unit.id)
+                        && d.debtor_type.as_str() == target
+                        && is_open(d)
+                }) {
+                    return Err(conflict(
+                        "The other account has no open debt to offset; a transfer is not possible",
+                    ));
+                }
+                if inner.finance.virman_requests.iter().any(|r| {
+                    r.status == REQUEST_PENDING
+                        && r.source_debtor == source
+                        && crate::auth::same_id(&r.unit_id, &unit.id)
+                }) {
+                    return Err(conflict(
+                        "A transfer request for this account is already waiting for a decision",
+                    ));
+                }
                 Ok((unit, (source, available)))
             })
             .await?;
@@ -69,11 +116,7 @@ impl ResidentRequestService {
                 source, balance, req.amount
             )));
         }
-        let target = if source == DEBTOR_OWNER {
-            DEBTOR_TENANT
-        } else {
-            DEBTOR_OWNER
-        };
+        let target = other_debtor(source);
         let request = VirmanRequest {
             id: 0,
             site_id: caller.site_id.clone(),
@@ -97,7 +140,7 @@ impl ResidentRequestService {
         &self,
         caller: &Caller,
         unit_id: Option<&str>,
-    ) -> Vec<VirmanRequest> {
+    ) -> Vec<VirmanRequestView> {
         self.store
             .read(|inner| {
                 inner
@@ -106,7 +149,15 @@ impl ResidentRequestService {
                     .iter()
                     .filter(|r| crate::auth::same_id(&r.site_id, &caller.site_id))
                     .filter(|r| unit_id.is_none_or(|u| crate::auth::same_id(&r.unit_id, u)))
-                    .cloned()
+                    .map(|r| VirmanRequestView {
+                        unit_label: label_of(inner, &r.unit_id),
+                        requester_name: inner
+                            .users
+                            .iter()
+                            .find(|u| r.requested_by.starts_with(&format!("user:{} ", u.id)))
+                            .map(|u| u.full_name.clone()),
+                        request: r.clone(),
+                    })
                     .collect()
             })
             .await
@@ -168,6 +219,8 @@ impl ResidentRequestService {
             request.status = REQUEST_APPROVED.to_string();
             request.receipt_number = Some(response.receipt_number);
         } else {
+            // The resident is shown why the request was refused (#1861).
+            non_empty(decision.note.as_deref().unwrap_or_default(), 3, "note")?;
             request.status = REQUEST_REJECTED.to_string();
         }
         request.decided_by = Some(caller.actor());

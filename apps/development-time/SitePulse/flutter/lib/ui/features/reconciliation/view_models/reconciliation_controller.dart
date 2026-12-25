@@ -129,6 +129,18 @@ class ReconciliationController extends ChangeNotifier {
     }
   }
 
+  /// Statement rows sent to the server per request.
+  static const stageBatchSize = 500;
+
+  /// Whose debt posting each line would settle; empty when there is no server.
+  Future<Map<String, String>> payerRoles(
+    List<ReconciliationQueueItem> items,
+  ) async {
+    final siteId = siteIdProvider() ?? activeUnitSiteIdProvider();
+    if (_isTestMode || siteId == null || siteId.isEmpty) return const {};
+    return _repository.payerRoles(siteId: siteId, items: items);
+  }
+
   /// Persists unapproved statement rows so they survive reloads before approval or rejection.
   Future<bool> persistQueue(List<ReconciliationQueueItem> items) async {
     if (_isTestMode) return true;
@@ -143,7 +155,17 @@ class ReconciliationController extends ChangeNotifier {
         .toList(growable: false);
     if (toStage.isEmpty) return true;
     try {
-      await _repository.stageQueue(siteId: siteId, items: toStage);
+      // A year of statement lines in one body is refused by the server (413).
+      for (var from = 0; from < toStage.length; from += stageBatchSize) {
+        final to = from + stageBatchSize;
+        await _repository.stageQueue(
+          siteId: siteId,
+          items: toStage.sublist(
+            from,
+            to < toStage.length ? to : toStage.length,
+          ),
+        );
+      }
       return true;
     } catch (error, stackTrace) {
       AppLogger.warn(
@@ -406,6 +428,7 @@ class ReconciliationController extends ChangeNotifier {
     String? optionalMessage,
     required bool rememberSenderIban,
     required bool settlesOwnerCapitalDues,
+    Map<String, String> debtorAssignments = const {},
   }) async {
     clearConfirmationOutcome();
     try {
@@ -416,6 +439,7 @@ class ReconciliationController extends ChangeNotifier {
         optionalMessage: optionalMessage,
         rememberSenderIban: rememberSenderIban,
         settlesOwnerCapitalDues: settlesOwnerCapitalDues,
+        debtorAssignments: debtorAssignments,
       );
       return true;
     } on ApiException catch (e) {

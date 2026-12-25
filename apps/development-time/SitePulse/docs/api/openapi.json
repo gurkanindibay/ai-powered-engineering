@@ -6599,6 +6599,83 @@
         ]
       }
     },
+    "/api/v1/bank/statements/payer-preview": {
+      "post": {
+        "description": "POST bank statements payer-preview\n\n**Authorization Policy**: Requires explicit permission `ReconciliationConfirm`.",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Resource created or action processed successfully."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid input, syntax, or validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required or JWT expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server or database error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST bank statements payer-preview",
+        "tags": [
+          "Banking & Reconciliation"
+        ]
+      }
+    },
     "/api/v1/bank/statements/reconciliation-queue": {
       "get": {
         "description": "GET bank statements reconciliation-queue\n\n**Authorization Policy**: Requires explicit permission `ReconciliationConfirm`.",
@@ -16665,6 +16742,93 @@
           }
         ],
         "summary": "POST payment-plans {id} cancel",
+        "tags": [
+          "System & Diagnostics"
+        ]
+      }
+    },
+    "/api/v1/payment-plans/{id}/decide": {
+      "post": {
+        "description": "POST payment-plans {id} decide\n\n**Authorization Policy**: Requires any of the permissions: `FinanceManage, FinanceRead`.",
+        "parameters": [
+          {
+            "description": "Identifier parameter `id`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Resource created or action processed successfully."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid input, syntax, or validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required or JWT expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server or database error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST payment-plans {id} decide",
         "tags": [
           "System & Diagnostics"
         ]

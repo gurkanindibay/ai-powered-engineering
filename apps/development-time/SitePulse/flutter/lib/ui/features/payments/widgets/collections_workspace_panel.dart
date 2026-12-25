@@ -222,7 +222,7 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
     if (created != true || !mounted) return;
     SpToast.showOn(
       ScaffoldMessenger.of(context),
-      'Taksit planı oluşturuldu.',
+      'Taksit planı onaya gönderildi.',
       ToastKind.success,
     );
     await _load();
@@ -445,8 +445,13 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
               Text(
                 row.periods
                     .map(
-                      (p) =>
-                          '${DuesPeriodLifecycle.monthTitle(p.period, p.periodStatus)}: ${formatTry(p.outstanding)}',
+                      (p) => AppStrings.collectionsPeriodRemainingDebt(
+                        DuesPeriodLifecycle.monthTitle(
+                          p.period,
+                          p.periodStatus,
+                        ),
+                        formatTry(p.outstanding),
+                      ),
                     )
                     .join(' | '),
                 style: muted,

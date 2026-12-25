@@ -408,18 +408,20 @@ class ApiPaymentsPhase3Repository implements PaymentsPhase3Repository {
       _datasource.paymentPlanApprovers();
 
   @override
+  Future<void> decidePaymentPlan(int id, bool approve, {String? note}) =>
+      _datasource.decidePaymentPlan(id, approve, note: note);
+
+  @override
   Future<void> createPaymentPlan(
     String unitId, {
     required String debtorType,
     required int installmentCount,
     required DateTime firstDueDate,
-    required String approvedBy,
   }) => _datasource.createPaymentPlan(
     unitId,
     debtorType: debtorType,
     installmentCount: installmentCount,
     firstDueDate: firstDueDate,
-    approvedBy: approvedBy,
   );
 
   @override

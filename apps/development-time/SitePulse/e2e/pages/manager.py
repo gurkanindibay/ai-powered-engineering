@@ -379,11 +379,18 @@ class Occupancy:
         by_id(self.page, "module_move_in_pick_existing_btn").wait_for(timeout=10_000)
         PersonPicker(self.page, "module_move_in_pick_existing_btn").create(full_name, phone=phone, email=email)
         by_id(self.page, "module_confirm_move_in_btn").click()
-        by_id(self.page, "module_confirm_move_in_btn").wait_for(state="detached", timeout=15_000)
+        self.close_completion()
         UnitWorkspace(self.page).close()
 
     def move_out(self, unit_id: str) -> None:
         UnitWorkspace(self.page).open(unit_id).action(unit_id, "move_out")
         by_id(self.page, "module_confirm_move_out_btn").click()
-        by_id(self.page, "module_confirm_move_out_btn").wait_for(state="detached", timeout=15_000)
+        self.close_completion()
         UnitWorkspace(self.page).close()
+
+    def close_completion(self) -> None:
+        """Dismiss the successful transition summary before returning to the workspace."""
+        close = by_id(self.page, "module_occupancy_complete_close_btn")
+        close.wait_for(state="visible", timeout=15_000)
+        close.click()
+        close.wait_for(state="detached", timeout=10_000)

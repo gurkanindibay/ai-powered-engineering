@@ -29,7 +29,14 @@ class _RejectRepo implements ReconciliationRepository {
     String? optionalMessage,
     required bool rememberSenderIban,
     required bool settlesOwnerCapitalDues,
+    Map<String, String> debtorAssignments = const {},
   }) async => throw UnimplementedError();
+
+  @override
+  Future<Map<String, String>> payerRoles({
+    required String siteId,
+    required List<ReconciliationQueueItem> items,
+  }) async => const {};
 
   final calls = <String>[];
   bool failReject = false;

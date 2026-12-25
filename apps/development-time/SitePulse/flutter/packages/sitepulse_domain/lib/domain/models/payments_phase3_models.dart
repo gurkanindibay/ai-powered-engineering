@@ -6,6 +6,8 @@ import 'package:decimal/decimal.dart';
 import '../formatting/json_decimal.dart';
 import 'collections_labels.dart';
 
+export 'payment_plan_approver.dart';
+
 part 'payments_phase3_analytics_models.dart';
 part 'payments_phase3_seller_pays_models.dart';
 
@@ -53,8 +55,13 @@ class VirmanRequestItem {
   final String status;
   final String? note;
   final String? receiptNumber;
+  final String unitLabel;
+  final String? requesterName;
 
-  const VirmanRequestItem({required this.id, required this.unitId, required this.sourceDebtor, required this.targetDebtor, required this.amount, required this.status, this.note, this.receiptNumber});
+  /// Why the management refused (or what it noted on) the request.
+  final String? decisionNote;
+
+  const VirmanRequestItem({required this.id, required this.unitId, required this.sourceDebtor, required this.targetDebtor, required this.amount, required this.status, this.note, this.receiptNumber, this.unitLabel = '', this.requesterName, this.decisionNote});
 
   factory VirmanRequestItem.fromJson(Map<String, dynamic> j) => VirmanRequestItem(
         id: _i(j, 'id'),
@@ -65,6 +72,9 @@ class VirmanRequestItem {
         status: _s(j, 'status'),
         note: _so(j, 'note'),
         receiptNumber: _so(j, 'receipt_number'),
+        unitLabel: _s(j, 'unit_label'),
+        requesterName: _so(j, 'requester_name'),
+        decisionNote: _so(j, 'decision_note'),
       );
 }
 
@@ -305,33 +315,6 @@ class PlanInstallmentItem {
   static String labelForStatus(String status) => CollectionStatusLabels.installmentStatus(status);
 }
 
-class PaymentPlanApprover {
-  final String id;
-  final String fullName;
-  final String role;
-
-  const PaymentPlanApprover({
-    required this.id,
-    required this.fullName,
-    required this.role,
-  });
-
-  factory PaymentPlanApprover.fromJson(Map<String, dynamic> j) =>
-      PaymentPlanApprover(
-        id: _s(j, 'id'),
-        fullName: _s(j, 'full_name'),
-        role: _s(j, 'role'),
-      );
-
-  String get roleLabel => switch (role) {
-    'SITE_MANAGER' => 'Site Yöneticisi',
-    'AUDITOR' => 'Denetçi',
-    _ => role,
-  };
-
-  String get displayLabel => '$fullName ($roleLabel)';
-}
-
 class PlanItem {
   final int id;
   final String unitLabel, debtorType, status;
@@ -342,7 +325,11 @@ class PlanItem {
   final int graceDays;
   final bool waivePenaltyOnCompletion;
   final List<PlanInstallmentItem> installments;
-  const PlanItem({required this.id, required this.unitLabel, this.debtorType = '', required this.status, required this.total, required this.paid, this.requiredToDate, this.openedOn, this.closedOn, this.createdBy, this.approvedBy, this.graceDays = 0, this.waivePenaltyOnCompletion = false, this.note, required this.installments});
+
+  /// The signed-in person may approve or reject this pending request.
+  final bool canDecide;
+  final String? decisionNote;
+  const PlanItem({this.canDecide = false, this.decisionNote, required this.id, required this.unitLabel, this.debtorType = '', required this.status, required this.total, required this.paid, this.requiredToDate, this.openedOn, this.closedOn, this.createdBy, this.approvedBy, this.graceDays = 0, this.waivePenaltyOnCompletion = false, this.note, required this.installments});
   factory PlanItem.fromJson(Map<String, dynamic> j) => PlanItem(
         id: _i(j, 'id'),
         unitLabel: _s(j, 'unit_label'),
@@ -359,6 +346,8 @@ class PlanItem {
         waivePenaltyOnCompletion: j['waive_penalty_on_completion'] == true,
         note: _so(j, 'note'),
         installments: _list(j['installments']).map(PlanInstallmentItem.fromJson).toList(),
+        canDecide: j['can_decide'] == true,
+        decisionNote: _so(j, 'decision_note'),
       );
 
   String get statusLabel => labelForStatus(status);
