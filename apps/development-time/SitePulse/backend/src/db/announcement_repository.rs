@@ -13,7 +13,10 @@ pub enum AnnouncementChange {
         body: String,
         at: DateTime<Utc>,
     },
-    Withdraw { at: DateTime<Utc>, by: String },
+    Withdraw {
+        at: DateTime<Utc>,
+        by: String,
+    },
 }
 
 /// Applies `change` only while the announcement is still published. Returns

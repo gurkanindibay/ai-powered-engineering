@@ -294,7 +294,13 @@ async fn rejecting_needs_a_reason_and_the_list_names_the_requester() {
         decision_note: note.map(str::to_string),
     };
     let err = svc
-        .decide_reopen(&manager("usr-site-manager-2"), &request.id, reject(Some("  ")), true, "r1")
+        .decide_reopen(
+            &manager("usr-site-manager-2"),
+            &request.id,
+            reject(Some("  ")),
+            true,
+            "r1",
+        )
         .await
         .unwrap_err();
     assert!(matches!(err, FinanceError::Invalid(_)), "{err:?}");
@@ -308,7 +314,10 @@ async fn rejecting_needs_a_reason_and_the_list_names_the_requester() {
         )
         .await
         .unwrap();
-    assert_eq!(decided.decision_note.as_deref(), Some("Invoice is already booked"));
+    assert_eq!(
+        decided.decision_note.as_deref(),
+        Some("Invoice is already booked")
+    );
     let listed = svc.list_reopen_requests(&requester, None).await.unwrap();
     assert_eq!(listed[0].status, "REJECTED");
     assert_eq!(listed[0].requested_by_name.as_deref(), Some("Ayşe Yılmaz"));

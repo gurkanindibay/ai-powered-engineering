@@ -36,7 +36,7 @@ class _Reports implements FinanceOperationsRepository {
 Widget _app(Widget home) => MaterialApp(theme: AppTheme.light(), home: home);
 
 void main() {
-  // covers: SC-11-07-100
+  // covers: SC-11-07-10
   testWidgets('the vendor form marks required fields and reports them all', (
     tester,
   ) async {

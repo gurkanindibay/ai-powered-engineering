@@ -64,7 +64,7 @@ async fn a_manager_edits_and_withdraws_a_published_announcement() {
             AnnouncementChange::Edit {
                 title: "Su kesintisi".into(),
                 body: "Perşembe".into(),
-                at: chrono::Utc::now(),
+                at: chrono::DateTime::UNIX_EPOCH,
             },
             "stale-editor",
             "ANNOUNCEMENT_EDITED",
