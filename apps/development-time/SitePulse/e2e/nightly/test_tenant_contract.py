@@ -2041,6 +2041,25 @@ def test_implicit_reads_follow_manager_site(api, stack, actors, two_sites, path,
         assert next(c for c in foreign_privacy["consents"] if c["channel"] == "EMAIL")["granted"] is True
 
 
+def test_waiting_approvals_count_only_the_managers_own_site(api, stack, actors, two_sites):
+    first, second, ids = two_sites
+    path = "/api/v1/approvals/waiting"
+    before = api.call("GET", path, first.token)
+    arrange_implicit_read(api, stack, second, ids, "dispute")
+    # The requester is never counted, so another manager of the second site reads.
+    email = f"nightly-approval-reviewer-{ids['site']}@example.test"
+    stack.sql(
+        "INSERT INTO users (site_id, email, password_hash, role, is_active, must_change_password) "
+        f"SELECT site_id, '{email}', password_hash, 'SITE_MANAGER', TRUE, FALSE "
+        f"FROM users WHERE id = {int(second.user['id'])};"
+    )
+    stack.restart_backend()
+    reviewer = api.login(email, "Nightly-Manager-2026!")
+    counts = {row["queue"]: row["count"] for row in api.call("GET", path, reviewer.token)}
+    assert counts.get("DISPUTES", 0) >= 1
+    assert api.call("GET", path, first.token) == before
+
+
 @pytest.mark.parametrize("method,path,body_factory", IMPLICIT_WRITE_CASES, ids=[c[1] for c in IMPLICIT_WRITE_CASES])
 def test_implicit_writes_follow_manager_site(api, two_sites, method, path, body_factory):
     first, second, _ = two_sites
