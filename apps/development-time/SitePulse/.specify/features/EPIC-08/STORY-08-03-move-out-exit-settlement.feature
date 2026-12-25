@@ -41,3 +41,9 @@ Feature: Zero-data-loss move-out and exit settlement
     When the Site Manager moves her out and moves a new tenant in
     Then the new tenant's advance is 0.00
     And only Zeynep Kaya can be refunded the 800.00
+
+  @SC-08-03-06 @layer:flutter @linked @role_manager
+  Scenario: A pending exit-advance request is listed with its decision buttons
+    Given one pending exit-advance settlement
+    When the manager opens the exit-advance queue
+    Then the request is shown with approve and reject actions

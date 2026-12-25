@@ -233,7 +233,7 @@ extension DashboardControllerResidents on DashboardController {
       phone: phone,
       tenantEmail: hasExplicitTenant ? tenantEmail : (isTenant ? email : null),
       tenantPhone: hasExplicitTenant ? tenantPhone : (isTenant ? phone : null),
-      landShare: '${landShare ?? 1}/24',
+      landShare: '${landShare ?? 1}',
       monthlyDues: dues,
       houseType: effectiveHouseType,
       isResident: isResident,
@@ -596,7 +596,7 @@ extension DashboardControllerResidents on DashboardController {
   Future<UnitOccupancyState?> fetchOccupancyState(String unitId) =>
       residentsController.fetchOccupancyState(unitId);
 
-  Future<bool> moveOutResident(String unitId, {String? notes, DateTime? effectiveDate}) =>
+  Future<OccupancyTransitionResult> moveOutResident(String unitId, {String? notes, DateTime? effectiveDate}) =>
       residentsController.moveOutResident(
         unitId,
         notes: notes,
@@ -624,8 +624,8 @@ extension DashboardControllerResidents on DashboardController {
   Future<List<OccupancyHistoryItem>> fetchOccupancyHistory(String unitId) =>
       residentsController.fetchOccupancyHistory(unitId);
 
-  Future<void> approveRegistration(String requestId) async {
-    final approved = await residentsController.approveRegistration(requestId);
+  Future<void> approveRegistration(String requestId, {DateTime? moveInDate}) async {
+    final approved = await residentsController.approveRegistration(requestId, moveInDate: moveInDate);
     if (approved == null) return;
     final target = approved.request;
     final tempPassword = approved.temporaryPassword;

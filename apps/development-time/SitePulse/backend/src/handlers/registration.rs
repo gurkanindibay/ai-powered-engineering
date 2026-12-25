@@ -53,11 +53,14 @@ pub async fn get_pending_registrations(
 }
 
 /// Optional body of the approval route.
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, Default, serde::Deserialize)]
 pub struct ApproveRegistrationRequest {
     /// An existing person card to link instead of creating one.
     #[serde(default)]
     pub person_id: Option<i64>,
+    /// The date a tenant moves in; today when omitted. Never in the future.
+    #[serde(default)]
+    pub effective_date: Option<chrono::NaiveDate>,
 }
 
 const MAX_APPROVAL_BODY_BYTES: usize = 4096;
@@ -71,18 +74,18 @@ pub async fn approve_registration(
     if body.len() > MAX_APPROVAL_BODY_BYTES {
         return Err(crate::authorization::SecurityError::BadRequest);
     }
-    // The body is optional: `{"person_id": n}` links the request to an existing card.
-    let person_id = if body.is_empty() {
-        None
+    // The body is optional: `{"person_id": n}` links the request to an existing card,
+    // `effective_date` backdates a tenant's move-in.
+    let request = if body.is_empty() {
+        ApproveRegistrationRequest::default()
     } else {
         serde_json::from_slice::<ApproveRegistrationRequest>(&body)
             .map_err(|_| crate::authorization::SecurityError::BadRequest)?
-            .person_id
     };
     // tenant-scope: checked in RegistrationApprovalService::approve_registration
     // (ctx.require on the caller's site; SQL filters request_id AND site_id).
     RegistrationApprovalService::new(state)
-        .approve_registration_with(&ctx, &request_id, person_id)
+        .approve_registration_with(&ctx, &request_id, request.person_id, request.effective_date)
         .await
         .map(Json)
 }

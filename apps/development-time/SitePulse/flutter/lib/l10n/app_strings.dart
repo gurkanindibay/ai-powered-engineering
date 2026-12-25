@@ -465,6 +465,13 @@ class AppStrings {
     if (normalized.contains('server rejected login input')) {
       return 'Girilen bilgiler geçersiz veya eksik.';
     }
+    final futureDate = RegExp(
+      r'^the effective date (\d{4}-\d{2}-\d{2}) is in the future$',
+    ).firstMatch(normalized);
+    if (futureDate != null) {
+      return 'Geçerlilik tarihi (${futureDate.group(1)}) sunucunun bugününden '
+          'sonra olamaz. Daha erken bir tarih seçin.';
+    }
     final ownAdvance = _ownAdvanceMessagePattern.firstMatch(text);
     if (ownAdvance != null) {
       return 'Yalnızca size ait avans kaydını (${ownAdvance.group(1)}) taşıyabilirsiniz.';

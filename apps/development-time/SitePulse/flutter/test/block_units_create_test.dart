@@ -216,6 +216,33 @@ void main() {
       },
     );
 
+    // covers: SC-12-11-03
+    testWidgets('an existing house type can be picked with its amount', (
+      tester,
+    ) async {
+      final controller = DashboardController()
+        ..loadZeroDataFixtures(role: UserRole.siteManager);
+      addTearDown(controller.dispose);
+      _seedExistingTariff(controller);
+      await _openForm(tester, controller);
+
+      final picker = find.byKey(const Key('block_form_pick_house_type'));
+      await tester.ensureVisible(picker);
+      await tester.pumpAndSettle();
+      await tester.tap(picker);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('2+1'));
+      await tester.pumpAndSettle();
+
+      final dues = tester.widget<EditableText>(
+        find.descendant(
+          of: find.byKey(const Key(BlockUnitsCreatePage.monthlyDuesId)),
+          matching: find.byType(EditableText),
+        ),
+      );
+      expect(dues.controller.text, '1400,00');
+    });
+
     testWidgets('a tariff without a house type is refused before any call', (
       tester,
     ) async {
@@ -247,6 +274,11 @@ void main() {
         await _submit(tester);
 
         expect(find.textContaining("'2+1' konut tipi zaten"), findsOneWidget);
+        // #1715: the reason is scrolled into view, not left below the fold.
+        expect(
+          find.byKey(const Key(BlockUnitsCreatePage.errorId)).hitTestable(),
+          findsOneWidget,
+        );
         expect(
           find.byKey(const Key(BlockUnitsCreatePage.nameId)),
           findsOneWidget,

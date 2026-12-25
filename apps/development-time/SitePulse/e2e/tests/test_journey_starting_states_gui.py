@@ -521,16 +521,16 @@ def test_f5_checkout_shows_tenant_debt_and_owner_remains_collectible(
             "button",
             name=re.compile(r"(?:Previous month|Önceki ay)", re.IGNORECASE),
         )
-        # DatePicker opens on the browser's current month; step back to Nov 2026 if needed.
-        for _ in range(3):
-            if target_day.is_visible():
-                break
-            prev_month.click()
+        # The picker opens on the server's month: November 2026 itself, or a later one when an
+        # earlier clock-driven test moved it. Let each month render before stepping back, or a
+        # picker already on November is skipped past.
+        prev_month.wait_for(state="visible")
+        for _ in range(24):
             try:
                 target_day.wait_for(state="visible", timeout=1_500)
                 break
             except PlaywrightTimeoutError:
-                pass
+                prev_month.click()
         target_day.click()
         page.get_by_role("button", name="Tamam", exact=True).click()
         by_id(page, "module_confirm_move_out_btn").click()

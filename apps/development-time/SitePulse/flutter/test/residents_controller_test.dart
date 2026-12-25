@@ -55,8 +55,9 @@ class _FakeResidentsRepository implements ResidentsRepository {
 
   @override
   Future<RegistrationApprovalResult> approveRegistration(
-    String requestId,
-  ) async => const RegistrationApprovalResult(
+    String requestId, {
+    String? effectiveDate,
+  }) async => const RegistrationApprovalResult(
     approved: true,
     temporaryPassword: 'temporary-password',
   );
@@ -202,12 +203,12 @@ class _FakeResidentsRepository implements ResidentsRepository {
   }) async => null;
 
   @override
-  Future<bool> moveOutResident({
+  Future<OccupancyTransitionResult> moveOutResident({
     required String unitId,
     required String siteId,
     String? notes,
     required String endDate,
-  }) async => true;
+  }) async => const OccupancyTransitionResult.success();
 
   @override
   Future<bool> moveInResident({

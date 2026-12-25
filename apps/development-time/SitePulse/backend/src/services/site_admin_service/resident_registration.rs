@@ -612,6 +612,7 @@ impl SiteAdminService {
             Vec::new()
         };
 
+        let site_land_share = super::site_land_share_total(&inner.units, site_id);
         drop(inner);
         self.mirror_unit_parties(site_numeric_id, unit_numeric_id)
             .await;
@@ -659,7 +660,7 @@ impl SiteAdminService {
             owner_full_name: request.owner_full_name,
             email: email_norm,
             phone: request.phone,
-            land_share: format!("{}/24", effective_land_share),
+            land_share: super::land_share_label(effective_land_share, site_land_share),
             monthly_dues,
             house_type: unit_house_type,
             is_resident: request.is_resident,

@@ -38,6 +38,7 @@ import '../payments/resident_statement_page.dart';
 import 'advance_exit_settlement_fields.dart';
 import 'block_units_create_page.dart';
 import 'household_relationship_items.dart';
+import 'land_share.dart';
 import 'people_directory_page.dart';
 import 'person_profile_page.dart';
 import 'resident_directory.dart';
@@ -562,6 +563,26 @@ class _OwnersResidentsModulePageState extends State<OwnersResidentsModulePage>
                         icon: const Icon(Icons.refresh_rounded),
                         label: const Text(AppStrings.retry),
                       ),
+                    ),
+                  ),
+                ),
+              if (landShareOutliers(homeOwners) case final outliers
+                  when outliers.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                  child: testId(
+                    'land_share_outlier_warning',
+                    SpGuidanceCard(
+                      key: const Key('land_share_outlier_warning'),
+                      icon: Icons.pie_chart_outline,
+                      tone: SpTone.warning,
+                      title: 'Arsa paylarını kontrol edin',
+                      message:
+                          '${outliers.length} dairenin arsa payı sitedeki olağan '
+                          'paydan (${usualLandShare(homeOwners.map((h) => h.landShare))}) çok farklı: '
+                          '${outliers.take(5).map((h) => '${blockLabel(h.block)} D:${h.unitNo} (${landShareValue(h.landShare)})').join(', ')}'
+                          '${outliers.length > 5 ? ' ve diğerleri' : ''}. '
+                          'Paylaşımlar ve genel kurul nisabı bu paylara göre hesaplanır.',
                     ),
                   ),
                 ),
