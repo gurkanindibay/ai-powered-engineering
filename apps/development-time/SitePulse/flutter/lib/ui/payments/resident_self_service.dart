@@ -1,5 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
@@ -37,7 +38,7 @@ class StatementSelfService extends StatefulWidget {
   final VoidCallback onChanged;
 
   /// A card checkout was opened, so the debts shown may soon be paid.
-  final VoidCallback? onCheckoutOpened;
+  final ValueChanged<String>? onCheckoutOpened;
   final PaymentsPhase3Repository? repository;
 
   const StatementSelfService({
@@ -116,14 +117,17 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
       if (url != null) openUrlInNewTab(url);
       // Unticked, so the same debts cannot be sent to checkout twice.
       if (mounted) setState(_selected.clear);
-      widget.onCheckoutOpened?.call();
+      widget.onCheckoutOpened?.call(intent.id);
       if (mounted)
         SpToast.info(
           context,
           'Ödeme sayfası açıldı. Ödeme onaylanınca seçtiğiniz borçlar kapanır.',
         );
     } catch (e) {
-      if (mounted) SpToast.error(context, AppStrings.userErrorMessage(e));
+      if (!mounted) return;
+      SpToast.error(context, AppStrings.userErrorMessage(e));
+      // The statement on screen is older than the ledger: show it again.
+      if (e is ApiException && e.statusCode == 409) widget.onChanged();
     } finally {
       if (mounted) setState(() => _busy = false);
     }

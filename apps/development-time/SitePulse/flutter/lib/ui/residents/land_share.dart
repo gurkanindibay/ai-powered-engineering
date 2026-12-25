@@ -24,8 +24,9 @@ int? usualLandShare(Iterable<String> labels) {
 String landShareHelp(HomeOwnerItem? unit, Iterable<HomeOwnerItem> siteUnits) {
   const base = 'Ortak giderler bu paya göre bölünür.';
   final current = landShareValue(unit?.landShare ?? '');
-  if (current == null)
+  if (current == null) {
     return '$base Boş bırakılırsa sitenin olağan payı kullanılır.';
+  }
   final usual = usualLandShare(siteUnits.map((h) => h.landShare));
   final warning = usual != null && isLandShareOutlier(current, usual)
       ? ' Dikkat: sitedeki olağan pay $usual; bu dairenin payı çok farklı.'

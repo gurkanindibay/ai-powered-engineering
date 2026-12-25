@@ -20,9 +20,11 @@ use chrono::Utc;
 use rust_decimal::Decimal;
 
 use crate::models::{
-    CreatePaymentIntentRequest, PaymentIntent, ProviderWebhookEvent, RecordManualPaymentRequest,
-    INTENT_AUTHORIZED, INTENT_CAPTURED, INTENT_CREATED, INTENT_FAILED, INTENT_REFUNDED,
+    CreatePaymentIntentRequest, DebtStatus, PaymentDesignation, PaymentIntent,
+    ProviderWebhookEvent, RecordManualPaymentRequest, INTENT_AUTHORIZED, INTENT_CAPTURED,
+    INTENT_CREATED, INTENT_FAILED, INTENT_REFUNDED,
 };
+use crate::services::payment_tracking_service::PaymentError;
 use crate::state::AppState;
 
 pub const SANDBOX_PROVIDER: &str = "SANDBOX";
@@ -36,7 +38,14 @@ pub trait PaymentProvider: Send + Sync {
         -> Result<(String, String), CardPaymentError>;
     /// Asks the provider to refund a captured payment.
     fn refund(&self, intent: &PaymentIntent) -> Result<(), CardPaymentError>;
+    /// Releases the payer's money for a payment that cannot be recorded: the
+    /// authorization is voided, or an amount already captured is returned.
+    fn void(&self, intent: &PaymentIntent) -> Result<(), CardPaymentError>;
 }
+
+/// Failure reason of an intent whose debts were settled before the capture.
+pub const REFUSED_CAPTURE_REASON: &str =
+    "Seçilen borç artık ödenebilir değil; ödeme kaydedilmedi ve kart provizyonu iptal edildi.";
 
 /// The simulated provider: its hosted page is served by this backend
 /// (`/api/v1/payment-provider/sandbox/checkout/:ref`) and has no card fields.
@@ -61,6 +70,10 @@ impl PaymentProvider for SandboxProvider {
     }
 
     fn refund(&self, _intent: &PaymentIntent) -> Result<(), CardPaymentError> {
+        Ok(())
+    }
+
+    fn void(&self, _intent: &PaymentIntent) -> Result<(), CardPaymentError> {
         Ok(())
     }
 }
@@ -280,6 +293,7 @@ impl CardPaymentService {
                     }
                     .to_string()
                 });
+            ensure_designated_payable(&inner, &unit.id, req.designation.as_ref())?;
             (unit, name)
         };
         let now = Utc::now();
@@ -371,6 +385,10 @@ impl CardPaymentService {
         &self,
         event: ProviderWebhookEvent,
     ) -> Result<PaymentIntent, CardPaymentError> {
+        // One notification at a time: a repeat that overtakes the first capture
+        // would see the debt as paid and void a payment that was recorded.
+        static NOTIFICATIONS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+        let _one_at_a_time = NOTIFICATIONS.lock().await;
         let mut intent = self
             .intent_by_ref(&event.provider, &event.provider_ref)
             .await
@@ -393,6 +411,11 @@ impl CardPaymentService {
             (INTENT_CAPTURED | INTENT_REFUNDED, INTENT_AUTHORIZED | INTENT_FAILED) => {
                 return Ok(intent)
             }
+            (INTENT_FAILED, INTENT_AUTHORIZED | INTENT_CAPTURED)
+                if intent.failure_reason.as_deref() == Some(REFUSED_CAPTURE_REASON) =>
+            {
+                return Ok(intent)
+            }
             (INTENT_CREATED, INTENT_AUTHORIZED) => {}
             (INTENT_CREATED | INTENT_AUTHORIZED, INTENT_CAPTURED | INTENT_FAILED) => {}
             (INTENT_CAPTURED, INTENT_REFUNDED) => {}
@@ -411,7 +434,7 @@ impl CardPaymentService {
         intent.updated_at = Utc::now();
         match status.as_str() {
             INTENT_CAPTURED => {
-                let receipt = crate::services::PaymentTrackingService::new(self.state.clone())
+                let recorded = crate::services::PaymentTrackingService::new(self.state.clone())
                     .record_and_allocate_payment(RecordManualPaymentRequest {
                         site_id: Some(intent.site_id.clone()),
                         unit_id: intent.unit_id.clone(),
@@ -438,15 +461,23 @@ impl CardPaymentService {
                         designate_from_description: false,
                         settles_unmatched_entry_id: None,
                     })
-                    .await
-                    .map_err(|e| {
-                        CardPaymentError::Conflict(format!(
+                    .await;
+                match recorded {
+                    Ok(receipt) => {
+                        intent.receipt_number = Some(receipt.receipt_number);
+                        intent.captured_at = Some(Utc::now());
+                    }
+                    // A retry cannot succeed, so the payer's money is released.
+                    Err(PaymentError::Conflict(reason)) => {
+                        return self.refuse_capture(intent, &reason).await;
+                    }
+                    Err(e) => {
+                        return Err(CardPaymentError::Conflict(format!(
                             "The captured payment could not be recorded: {}",
                             e
-                        ))
-                    })?;
-                intent.receipt_number = Some(receipt.receipt_number);
-                intent.captured_at = Some(Utc::now());
+                        )))
+                    }
+                }
             }
             INTENT_FAILED => {
                 intent.failure_reason = event
@@ -469,6 +500,27 @@ impl CardPaymentService {
                 tracing::error!("Saved card for intent {} was not stored: {}", intent.id, e);
             }
         }
+        Ok(intent)
+    }
+
+    /// Voids the authorization of a payment the ledger refuses and records why.
+    async fn refuse_capture(
+        &self,
+        mut intent: PaymentIntent,
+        reason: &str,
+    ) -> Result<PaymentIntent, CardPaymentError> {
+        let provider = configured_provider()?;
+        if provider.name() != intent.provider {
+            return Err(CardPaymentError::Unavailable(format!(
+                "Provider {} is not configured; void the payment there",
+                intent.provider
+            )));
+        }
+        provider.void(&intent)?;
+        tracing::warn!("Card payment intent {} voided: {}", intent.id, reason);
+        intent.status = INTENT_FAILED.to_string();
+        intent.failure_reason = Some(REFUSED_CAPTURE_REASON.to_string());
+        self.save(&intent).await?;
         Ok(intent)
     }
 
@@ -525,6 +577,46 @@ impl CardPaymentService {
     }
 }
 
+/// Refuses a checkout for debts that can no longer be collected, before the
+/// payer is asked for their card.
+fn ensure_designated_payable(
+    inner: &crate::state::AppStateInner,
+    unit_id: &str,
+    designation: Option<&PaymentDesignation>,
+) -> Result<(), CardPaymentError> {
+    let Some(designation) = designation else {
+        return Ok(());
+    };
+    for due_id in &designation.due_ids {
+        let status = inner
+            .dues
+            .iter()
+            .find(|due| {
+                crate::auth::same_id(&due.id, due_id) && crate::auth::same_id(&due.unit_id, unit_id)
+            })
+            .map(|due| due.status);
+        match status {
+            Some(status) if status.is_collectable() => {}
+            Some(DebtStatus::Cancelled) => {
+                return Err(CardPaymentError::Conflict(
+                    "The designated liability is CANCELLED".into(),
+                ))
+            }
+            Some(_) => {
+                return Err(CardPaymentError::Conflict(
+                    "The designated liability is already PAID".into(),
+                ))
+            }
+            None => {
+                return Err(CardPaymentError::Invalid(
+                    "A selected liability was not found on this unit".into(),
+                ))
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The sandbox provider's hosted page: a simulated 3-D Secure step, no card fields.
 pub fn sandbox_checkout_page(intent: &PaymentIntent) -> String {
     let esc = |s: &str| {
@@ -534,7 +626,15 @@ pub fn sandbox_checkout_page(intent: &PaymentIntent) -> String {
             .replace('"', "&quot;")
     };
     let done = intent.status != INTENT_CREATED && intent.status != INTENT_AUTHORIZED;
-    let actions = if done {
+    let actions = if intent.status == INTENT_FAILED {
+        format!(
+            "<p class=\"state\">Ödeme tamamlanmadı: <b>{}</b> Bu pencereyi kapatabilirsiniz.</p>",
+            esc(intent
+                .failure_reason
+                .as_deref()
+                .unwrap_or("Sağlayıcı reddetti."))
+        )
+    } else if done {
         format!(
             "<p class=\"state\">Bu ödeme tamamlandı: <b>{}</b>. Bu pencereyi kapatabilirsiniz.</p>",
             esc(&intent.status)

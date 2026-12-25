@@ -96,10 +96,14 @@ class AccountActivitySection extends StatelessWidget {
                   children: transactions.asMap().entries.map((entry) {
                     final index = entry.key;
                     final item = entry.value;
-                    final color = item.isCredit
+                    final color = item.isAdvanceOffset
+                        ? AppColors.accentCyan
+                        : item.isCredit
                         ? AppColors.accentGreen
                         : AppColors.accentRed;
-                    final icon = item.isCredit
+                    final icon = item.isAdvanceOffset
+                        ? Icons.swap_horiz
+                        : item.isCredit
                         ? (item.title.contains('FAST')
                               ? Icons.flash_on
                               : Icons.check_circle_outline)

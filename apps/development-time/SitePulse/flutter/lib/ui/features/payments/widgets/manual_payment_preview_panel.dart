@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
@@ -10,6 +12,7 @@ import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
 import '../../../../domain/logging/app_logger.dart';
 import '../../../../testing/test_id.dart';
+import '../../../components/tr_formats.dart';
 
 // period-refusal: shown by payment_tracking_actions.dart
 
@@ -22,12 +25,16 @@ class ManualPaymentPreviewPanel extends StatefulWidget {
     required this.signature,
     required this.load,
     required this.onClosedMonth,
+    required this.closedNotice,
     this.onExcess,
   });
 
   final Listenable changes;
   final String Function() signature;
   final Future<ManualPaymentPreviewDto?> Function() load;
+
+  /// What to say before money settles these months, or null when all are open.
+  final String? Function(Iterable<String> periods) closedNotice;
 
   /// The server refused the date as a closed month (RC-1).
   final VoidCallback onClosedMonth;
@@ -123,6 +130,13 @@ class _ManualPaymentPreviewPanelState extends State<ManualPaymentPreviewPanel> {
     }
     final preview = _preview;
     if (preview == null) return const SizedBox.shrink();
+    // General collection names no month, so the allocation is what says
+    // which closed months the cash settles (#1760).
+    final notice = widget.closedNotice(
+      preview.items
+          .where((item) => item.applied > Decimal.zero)
+          .map((item) => trMonthLabel(item.period)),
+    );
     return Padding(
       padding: const EdgeInsets.only(top: 16),
       child: testId(
@@ -167,6 +181,17 @@ class _ManualPaymentPreviewPanelState extends State<ManualPaymentPreviewPanel> {
               ),
             if (preview.advance > Decimal.zero)
               Text('Avansa aktarılacak: ${formatTry(preview.advance)}'),
+            if (notice != null)
+              testId(
+                'payment_manual_preview_closed_month',
+                SpGuidanceCard(
+                  key: const Key('payment_manual_preview_closed_month'),
+                  icon: Icons.lock_outline,
+                  tone: SpTone.warning,
+                  title: 'Kapalı dönem',
+                  message: notice,
+                ),
+              ),
           ],
         ),
       ),

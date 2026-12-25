@@ -76,6 +76,7 @@ extension FinanceHubRemoteOperations on PaymentsPhase3RemoteDatasource {
           )
           .map(
             (j) => (
+              id: j['id'] as String? ?? '',
               date: j['date'] as String,
               reference: j['reference'] as String,
               source: j['source'] as String,

@@ -80,6 +80,11 @@ class AppStrings {
   static const receiptDownloadPdf = 'PDF İndir';
   static const receiptApproved = 'ONAYLANDI';
   static const receiptHeading = 'TAHSİLAT MAKBUZU';
+  static const advanceOffsetHeading = 'AVANS MAHSUP BELGESİ';
+  static const advanceOffsetNote =
+      'Bu belge yeni bir para girişi değildir; tutar avans bakiyesinden '
+      'karşılanmıştır.';
+  static const receiptRowAdvanceOwner = 'Avans sahibi:';
   static const receiptAllocationHeading = 'Aidat Tahsisatı';
   static const receiptUnavailable =
       'Resmi makbuz bilgileri şu anda alınamıyor.';
@@ -215,7 +220,8 @@ class AppStrings {
   static const auditorReviewIntervalSemiAnnual = '6 ayda bir';
   static const auditorReviewIntervalAnnual = 'Yılda bir';
   static const retry = 'Tekrar Dene';
-  static const unitSwitchFailed = 'Daire bilgileri yüklenemedi. Lütfen tekrar deneyin.';
+  static const unitSwitchFailed =
+      'Daire bilgileri yüklenemedi. Lütfen tekrar deneyin.';
   static const reloadDirectory = 'Dizini Yeniden Yükle';
   static const sortByUnitAscending = 'Blok ve daire no (artan)';
   static const sortByUnitDescending = 'Blok ve daire no (azalan)';
@@ -391,6 +397,9 @@ class AppStrings {
       'authentication required' =>
         'Oturum açmanız gerekiyor. Lütfen tekrar giriş yapın.',
       'permission denied' => 'Bu işlem için yetkiniz bulunmuyor.',
+      'the designated liability is already paid' =>
+        'Seçilen borç zaten ödenmiş.',
+      'the designated liability is cancelled' => 'Seçilen borç iptal edilmiş.',
       'resource not found' => 'İstenen kayıt veya kaynak bulunamadı.',
       'a tax id contains digits only' =>
         'Vergi numarası yalnızca rakam içermelidir.',
@@ -420,8 +429,7 @@ class AppStrings {
         'Görevden ayrılan hesap devir teslim tutanaklarını okuyamaz.',
       'only an auditor can review a closed period' =>
         'Kapalı dönemi yalnızca denetçi inceleyebilir.',
-      'only a site manager or the accountant can withdraw a reopen request' =>
-        'Yeniden açma isteğini yalnızca site yöneticisi veya muhasebeci geri çekebilir.',
+      'only a site manager or the accountant can withdraw a reopen request' => 'Yeniden açma isteğini yalnızca site yöneticisi veya muhasebeci geri çekebilir.',
       'only the requester can withdraw a reopen request' =>
         'Yeniden açma talebini yalnızca talebi oluşturan kişi geri çekebilir.',
       'email and password are required.' => 'E-posta ve parola zorunludur.',
@@ -463,6 +471,14 @@ class AppStrings {
     if (futureDate != null) {
       return 'Geçerlilik tarihi (${futureDate.group(1)}) sunucunun bugününden '
           'sonra olamaz. Daha erken bir tarih seçin.';
+    }
+    final beforeVacancy = RegExp(
+      r'^the effective date (\d{4}-\d{2}-\d{2}) is before the unit became '
+      r'vacant on (\d{4}-\d{2}-\d{2})$',
+    ).firstMatch(normalized);
+    if (beforeVacancy != null) {
+      return 'Geçerlilik tarihi (${beforeVacancy.group(1)}) dairenin boşaldığı '
+          'tarihten (${beforeVacancy.group(2)}) önce olamaz.';
     }
     final ownAdvance = _ownAdvanceMessagePattern.firstMatch(text);
     if (ownAdvance != null) {

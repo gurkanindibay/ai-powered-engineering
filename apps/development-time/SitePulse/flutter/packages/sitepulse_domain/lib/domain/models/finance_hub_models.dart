@@ -36,6 +36,7 @@ typedef FinanceJournalLine = ({
   Decimal credit,
 });
 typedef FinanceJournalEntry = ({
+  String id,
   String date,
   String reference,
   String source,

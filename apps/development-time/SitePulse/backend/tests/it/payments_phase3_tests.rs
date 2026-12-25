@@ -3791,3 +3791,12 @@ async fn when_requests_wait_then_each_approver_counts_only_the_queues_and_reques
         .unwrap()
         .is_empty());
 }
+
+// covers: SC-07-18-20
+#[test]
+fn when_flats_go_past_nine_then_they_sort_by_number() {
+    use sitepulse_backend::services::heat_share_service::flat_key;
+    let mut labels = vec!["A D:10", "B D:1", "A D:3", "A D:1"];
+    labels.sort_by(|a, b| flat_key(a).cmp(&flat_key(b)));
+    assert_eq!(labels, ["A D:1", "A D:3", "A D:10", "B D:1"]);
+}
