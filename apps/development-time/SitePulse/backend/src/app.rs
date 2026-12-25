@@ -424,6 +424,7 @@ routes! {
     post "/api/v1/fiscal-years/{fiscal_year}/assembly-decision" => handlers::record_fiscal_year_assembly_decision, Require(GovernanceManage);
     // STORY-07-11: accrual corrections (cancel, re-issue, credit note)
     get "/api/v1/accrual-corrections" => handlers::list_corrections, Require(FinanceRead);
+    get "/api/v1/accrual-corrections/debts" => handlers::list_correction_debts, RequireAny(&[FinanceManage, AdjustmentPost]);
     post "/api/v1/accrual-corrections" => handlers::request_correction, RequireAny(&[FinanceManage, AdjustmentPost]);
     post "/api/v1/accrual-corrections/{id}/decide" => handlers::decide_correction, Require(AdjustmentApprove);
     post "/api/v1/billing-periods/{id}/bulk-tariff-correction" => handlers::request_bulk_tariff_correction, Require(FinanceManage);
