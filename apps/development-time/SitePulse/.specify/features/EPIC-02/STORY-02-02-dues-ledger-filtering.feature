@@ -91,6 +91,7 @@ Feature: Flat-by-flat dues ledger and filtering
     Then the amount column shows the sum of both
     And the older part is labelled as included
 
+  # Pending: no widget or GUI test drives this screen path yet.
   @SC-02-02-14 @layer:flutter @pending @role_manager
   Scenario: A reminder sent today is marked on the row and in the bulk preview
     Given a flat that was reminded today

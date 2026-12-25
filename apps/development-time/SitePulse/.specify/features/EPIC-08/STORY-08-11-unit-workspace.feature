@@ -51,6 +51,7 @@ Feature: Actions-first unit workspace
     When the Site Manager deletes the vacant flat
     Then only that flat is removed and the other flat keeps its charges
 
+  # Pending: no widget or GUI test drives this screen path yet.
   @SC-08-11-08 @layer:flutter @pending @role_manager
   Scenario: The workspace of an owing flat offers collection and reminder
     Given a flat with overdue debt

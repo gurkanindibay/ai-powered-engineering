@@ -482,10 +482,10 @@ async fn approve_registration_occupancy(
 /// Decided (approved or rejected) requests of one site, newest decision first.
 /// Contact details are left out: the history answers who decided what, and why.
 pub async fn fetch_registration_history_in_db(
-    pool: &Pool,
+    pool: Option<&Pool>,
     site_num: i64,
 ) -> Option<Vec<RegistrationDecisionResponse>> {
-    let mut conn = pool.get().await.ok()?;
+    let mut conn = pool?.get().await.ok()?;
     let client = super::tenant_guard::begin_tenant_read(&mut conn, site_num)
         .await
         .ok()?;

@@ -57,6 +57,7 @@ Feature: Site manager real-time approval queue
     Then it lists the decision, the date, the decider and the stored reason
     And it carries no contact details
 
+  # Pending: no widget or GUI test drives this screen path yet.
   @SC-04-04-09 @layer:flutter @pending @role_manager
   Scenario: A waiting applicant is visible at the top of the manager home
     Given pending registration requests

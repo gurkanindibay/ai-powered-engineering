@@ -9,8 +9,7 @@ use axum::{
 use super::site_admin::SiteIdParam;
 use crate::models::{
     ApprovalResultResponse, PendingRegistrationResponse, RegistrationDecisionResponse,
-    SiteInvitationLinkResponse,
-    SubmitSelfRegistrationRequest,
+    SiteInvitationLinkResponse, SubmitSelfRegistrationRequest,
 };
 use crate::services::RegistrationApprovalService;
 use crate::state::AppState;

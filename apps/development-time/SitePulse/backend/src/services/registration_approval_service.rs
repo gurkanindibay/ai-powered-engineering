@@ -5,8 +5,8 @@ use crate::db::registration_repository::RegistrationDbError;
 use crate::domain::text::registration_block_code;
 use crate::models::{
     ApprovalResultResponse, AuthProvider, InvitationCheckRequest, InvitationCheckResponse,
-    PendingRegistrationResponse, RegistrationDecisionResponse, RegistrationStatus, Role, SiteInvitationLinkResponse,
-    SiteInviteTokenRecord, SubmitSelfRegistrationRequest, User,
+    PendingRegistrationResponse, RegistrationDecisionResponse, RegistrationStatus, Role,
+    SiteInvitationLinkResponse, SiteInviteTokenRecord, SubmitSelfRegistrationRequest, User,
 };
 use crate::state::AppState;
 
@@ -395,16 +395,15 @@ impl RegistrationApprovalService {
         &self,
         site_id: &str,
     ) -> Vec<RegistrationDecisionResponse> {
-        if let Some(ref pool) = self.state.pool {
-            if let Some(site_num) = crate::db::parse_id_to_i64(site_id).filter(|id| *id > 0) {
-                if let Some(list) =
-                    crate::db::registration_repository::fetch_registration_history_in_db(
-                        pool, site_num,
-                    )
-                    .await
-                {
-                    return list;
-                }
+        if let Some(site_num) = crate::db::parse_id_to_i64(site_id).filter(|id| *id > 0) {
+            if let Some(list) =
+                crate::db::registration_repository::fetch_registration_history_in_db(
+                    self.state.db_pool(),
+                    site_num,
+                )
+                .await
+            {
+                return list;
             }
         }
 

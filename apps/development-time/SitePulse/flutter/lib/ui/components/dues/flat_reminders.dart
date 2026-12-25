@@ -1,13 +1,15 @@
+import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
 import '../../../l10n/app_strings.dart';
 import '../../../repository_registry.dart';
-import '../../dashboard/dashboard_controller.dart';
+import '../../../testing/test_id.dart';
 import '../../design_system/sp_feedback.dart';
-import '../../features/payments/views/payment_tracking_page.dart';
 
 /// Reminds each role that owes overdue debt on [flat], so a tenant's debt is
 /// never chased from the owner. Returns the first failing status, else `SENT`
@@ -83,24 +85,17 @@ Future<bool> confirmAndSendFlatReminder(
   }
 }
 
-/// Opens the manual collection form prefilled for [flat].
-void openFlatCollection(
-  BuildContext context,
-  DashboardController controller,
-  FlatPaymentStatus flat,
-  VoidCallback onSaved,
-) {
-  final olderOnly = flat.isPaid;
-  PaymentTrackingActions.openRecordManualPayment(
-    context,
-    controller: controller,
-    initialUnitId: flat.id,
-    initialRole: olderOnly && flat.overdueDebtorTypes.length == 1
-        ? flat.overdueDebtorTypes.single
-        : null,
-    initialAmount: olderOnly ? flat.olderDebt : null,
-    targetPeriod: olderOnly ? null : controller.selectedDuesMonth,
-    periodFlats: [flat],
-    onSaved: () => onSaved(),
-  );
-}
+/// Marks a unit whose reminder already went out today.
+Widget remindedTodayBadge(FlatPaymentStatus flat) => testId(
+  'dues_reminded_today_${flat.id}',
+  const SpStatusBadge(
+    label: 'Bugün hatırlatıldı',
+    tone: SpTone.info,
+    icon: Icons.mark_email_read_outlined,
+  ),
+);
+
+/// The whole open debt of a unit: this period's open amount plus arrears.
+Decimal listedFlatAmount(FlatPaymentStatus flat) => flat.hasOlderDebt
+    ? (flat.isPaid ? Decimal.zero : flat.amountDue) + flat.olderDebt
+    : flat.amountDue;

@@ -111,7 +111,9 @@ class ManagerCockpitView extends StatelessWidget {
         if (pendingList.isNotEmpty) ...[
           testId(
             'pending_banner',
-            OutlinedButton.icon(
+            testId(
+              'pending_banner_button',
+              OutlinedButton.icon(
               key: const Key('pending_banner_button'),
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size.fromHeight(kMinTouchTarget),
@@ -126,6 +128,7 @@ class ManagerCockpitView extends StatelessWidget {
                 final target = queueAnchor.currentContext;
                 if (target != null) Scrollable.ensureVisible(target);
               },
+            ),
             ),
           ),
           const SizedBox(height: AppSpacing.md),

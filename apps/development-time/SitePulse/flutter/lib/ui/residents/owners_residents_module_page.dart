@@ -41,6 +41,7 @@ import 'block_units_create_page.dart';
 import 'household_relationship_items.dart';
 import 'land_share.dart';
 import 'people_directory_page.dart';
+import '../components/dues/dues_flats_section.dart';
 import '../components/dues/flat_reminders.dart';
 import '../payments/unit_balances.dart';
 import 'person_profile_page.dart';

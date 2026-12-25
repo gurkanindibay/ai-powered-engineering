@@ -25,7 +25,30 @@ import '../../payments/resident_statement_page.dart';
 import '../app_fullscreen_page.dart';
 import 'dues_accrual_dialog.dart';
 import '../../payments/unit_balances.dart';
+import '../../features/payments/views/payment_tracking_page.dart';
 import 'flat_reminders.dart';
+
+/// Opens the manual collection form prefilled for [flat].
+void openFlatCollection(
+  BuildContext context,
+  DashboardController controller,
+  FlatPaymentStatus flat,
+  VoidCallback onSaved,
+) {
+  final olderOnly = flat.isPaid;
+  PaymentTrackingActions.openRecordManualPayment(
+    context,
+    controller: controller,
+    initialUnitId: flat.id,
+    initialRole: olderOnly && flat.overdueDebtorTypes.length == 1
+        ? flat.overdueDebtorTypes.single
+        : null,
+    initialAmount: olderOnly ? flat.olderDebt : null,
+    targetPeriod: olderOnly ? null : controller.selectedDuesMonth,
+    periodFlats: [flat],
+    onSaved: () => onSaved(),
+  );
+}
 
 /// Per-unit dues status for the selected month, with search and status filter.
 class DuesFlatsSection extends StatefulWidget {
@@ -72,20 +95,6 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
     final balances = await loadUnitBalances(widget.reminderRepository);
     if (mounted) setState(() => _balances = balances);
   }
-
-  Widget _buildRemindedToday(FlatPaymentStatus flat) => testId(
-    'dues_reminded_today_${flat.id}',
-    const SpStatusBadge(
-      label: 'Bugün hatırlatıldı',
-      tone: SpTone.info,
-      icon: Icons.mark_email_read_outlined,
-    ),
-  );
-
-  /// The whole open debt of a unit: this period's open amount plus arrears.
-  Decimal _listedAmount(FlatPaymentStatus flat) => flat.hasOlderDebt
-      ? (flat.isPaid ? Decimal.zero : flat.amountDue) + flat.olderDebt
-      : flat.amountDue;
 
   @override
   Widget build(BuildContext context) {
@@ -659,14 +668,14 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
                 if (flat.hasOlderDebt) _buildOlderDebt(context, flat),
                 if (flat.advanceBalance > Decimal.zero) _buildAdvance(flat),
                 if (_balances?.remindedToday(flat.id) ?? false)
-                  _buildRemindedToday(flat),
+                  remindedTodayBadge(flat),
               ],
             ),
           ),
           SizedBox(
             width: 100,
             child: Text(
-              formatTry(_listedAmount(flat)),
+              formatTry(listedFlatAmount(flat)),
               textAlign: TextAlign.right,
               style: TextStyle(
                 color: AppColors.textPrimary(context),
@@ -744,7 +753,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
               const SizedBox(width: 8),
               Flexible(
                 child: Text(
-                  formatTry(_listedAmount(flat)),
+                  formatTry(listedFlatAmount(flat)),
                   textAlign: TextAlign.end,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -768,7 +777,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
               if (flat.hasOlderDebt) _buildOlderDebt(context, flat),
               if (flat.advanceBalance > Decimal.zero) _buildAdvance(flat),
               if (_balances?.remindedToday(flat.id) ?? false)
-                _buildRemindedToday(flat),
+                remindedTodayBadge(flat),
               Wrap(
                 crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: AppSpacing.xs,
