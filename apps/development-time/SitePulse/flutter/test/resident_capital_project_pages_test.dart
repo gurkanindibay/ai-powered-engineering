@@ -87,7 +87,7 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
   });
 
-  // covers: SC-10-06-05
+  // covers: SC-10-06-05, SC-10-06-06
   testWidgets(
     'owner project detail shows contractor and installment schedule',
     (tester) async {
@@ -125,7 +125,11 @@ void main() {
                 status: DebtStatus.overdue,
               ),
             ],
-            onPay: () {},
+            // The payment on the statement screen settled the installment.
+            onPay: () async => (
+              outstandingBalance: Decimal.zero,
+              flatDues: const <DuesLiability>[],
+            ),
           ),
         ),
       );
@@ -141,6 +145,14 @@ void main() {
         find.byKey(const Key('resident_capital_project_pay')),
         findsOneWidget,
       );
+
+      // The screen reloads after a payment.
+      final pay = find.byKey(const Key('resident_capital_project_pay'));
+      await tester.ensureVisible(pay);
+      await tester.tap(pay);
+      await tester.pumpAndSettle();
+      expect(find.text('Vadesi geçti'), findsNothing);
+      expect(pay, findsNothing);
     },
   );
 }

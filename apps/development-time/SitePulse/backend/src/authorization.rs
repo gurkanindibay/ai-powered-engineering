@@ -118,6 +118,21 @@ impl AuthzContext {
         }
         Ok(())
     }
+
+    /// Access to one receipt of the session's site. Returns whether the caller
+    /// is limited to their own units: a role that reads the books (the auditor,
+    /// #1754) reads every receipt of the site.
+    ///
+    /// # Errors
+    /// Rejects a caller with neither permission, or another tenant's site.
+    pub fn receipt_access(&self, site: &str) -> Result<bool, SecurityError> {
+        if self.permissions.contains(&Permission::UnitRead) {
+            self.require(Permission::UnitRead, site)?;
+            return Ok(true);
+        }
+        self.require(Permission::FinanceRead, site)?;
+        Ok(false)
+    }
 }
 impl<S: Send + Sync> FromRequestParts<S> for AuthzContext {
     type Rejection = SecurityError;
@@ -379,7 +394,10 @@ pub async fn resource(
                             }
                         }
                         "HOME_RESIDENT" => {
-                            if payer_role != "TENANT" {
+                            // Paid on the tenant's behalf: her proof of payment.
+                            if on_behalf_of_person_id == Some(actor_person_id) {
+                                true
+                            } else if payer_role != "TENANT" {
                                 false
                             } else if let Some(pid) = payer_person_id {
                                 pid == actor_person_id
@@ -456,8 +474,9 @@ pub async fn resource(
                             && on_behalf_of_person_id == Some(actor_person_id))
                 }
                 crate::models::Role::HomeResident => {
-                    payer_role == crate::models::DebtorType::Tenant
-                        && payer_person_id == Some(actor_person_id)
+                    (payer_role == crate::models::DebtorType::Tenant
+                        && payer_person_id == Some(actor_person_id))
+                        || on_behalf_of_person_id == Some(actor_person_id)
                 }
                 _ => false,
             };

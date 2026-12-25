@@ -13,13 +13,17 @@ class AutoCloseAttentionCard extends StatelessWidget {
     required this.period,
     required this.check,
     required this.closeInFlight,
-    required this.onReview,
+    this.onReview,
+    this.viewerIsAccountant = false,
   });
   final AutoCloseAttention attention;
   final DuesPeriodItem period;
   final String? check;
   final bool closeInFlight;
-  final VoidCallback onReview;
+  final VoidCallback? onReview;
+
+  /// The accountant closes from the month card below, so no hand-off text.
+  final bool viewerIsAccountant;
 
   @override
   Widget build(BuildContext context) {
@@ -33,7 +37,8 @@ class AutoCloseAttentionCard extends StatelessWidget {
       AutoCloseAttention.reviewChecks =>
         check ?? 'Kapanış durumunu ve kontrolleri inceleyin.',
     };
-    final message = period.accountantCloses
+    final handOff = period.accountantCloses && !viewerIsAccountant;
+    final message = handOff
         ? '$reason Dönemi atanmış muhasebeci kapatır.'
         : reason;
     return testId(
@@ -43,7 +48,7 @@ class AutoCloseAttentionCard extends StatelessWidget {
         title: 'Otomatik kapanış tamamlanmadı',
         message: message,
         tone: SpTone.warning,
-        action: period.accountantCloses
+        action: period.accountantCloses || viewerIsAccountant
             ? null
             : SpTonalButton(
                 id: 'billing_period_auto_close_review',

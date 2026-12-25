@@ -138,6 +138,8 @@ pub(crate) fn role_holders<'a>(
     inner
         .users
         .iter()
+        // Person cards carry a role name but cannot sign in or act (#1717).
+        .filter(|u| !u.is_person_card())
         .filter(|u| match &elected {
             Some(ids) => ids.iter().any(|id| crate::auth::same_id(id, &u.id)),
             None => crate::services::profile_service::holds_site_role(inner, u, site_id, role),

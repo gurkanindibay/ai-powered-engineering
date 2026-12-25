@@ -112,3 +112,21 @@ Feature: Auditor monthly review
     When sign-ins and record changes are listed
     Then every action has a Turkish label and no internal path or id is shown
     And the user and record type filters are chosen from a list
+
+  @SC-07-25-17 @layer:backend @linked @core @role_auditor
+  Scenario: The auditor reads the receipt behind a journal entry
+    Given an auditor of the site
+    When the auditor asks for a receipt or its PDF
+    Then the request is not refused for missing permission
+
+  @SC-07-25-18 @layer:backend @linked @core @role_auditor
+  Scenario: The only auditor's finding applies at once
+    Given one auditor account with a person card of the same role
+    When the auditor raises a finding on a closed month
+    Then the month shows the finding
+
+  @SC-07-25-19 @layer:flutter @linked @edge @role_auditor
+  Scenario: Months of a locked year stay in the auditor's list
+    Given closed months of an open year and locked months of an approved year
+    When the auditor reads the closed periods
+    Then both are listed by year and locked months offer no review actions

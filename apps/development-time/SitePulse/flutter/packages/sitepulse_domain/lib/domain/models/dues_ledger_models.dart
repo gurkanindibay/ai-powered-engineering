@@ -69,6 +69,31 @@ class DuesLiability {
   }
 }
 
+/// One of the flats a resident is tied to, with what they owe on it (#1711).
+class MyUnit {
+  final String unitId;
+  final String block;
+  final int unitNo;
+  final Decimal outstanding;
+  final String? virtualIban;
+
+  const MyUnit({
+    required this.unitId,
+    required this.block,
+    required this.unitNo,
+    required this.outstanding,
+    this.virtualIban,
+  });
+
+  factory MyUnit.fromJson(Map<String, dynamic> json) => MyUnit(
+    unitId: json['unit_id'] as String? ?? '',
+    block: json['block'] as String? ?? '',
+    unitNo: (json['unit_number'] as num?)?.toInt() ?? 0,
+    outstanding: readDecimal(json, 'outstanding'),
+    virtualIban: json['virtual_iban'] as String?,
+  );
+}
+
 class CapitalDuesSummary {
   final String projectId;
   final String projectTitle;
@@ -138,6 +163,16 @@ class ApartmentUnit {
   String get displayLabel =>
       block.isNotEmpty && unitNo > 0 ? unitLabel(block, unitNo) : '';
   String get unitNumber => unitNo > 0 ? unitNo.toString() : '';
+
+  /// Another of the resident's flats; money of the previous one is dropped.
+  ApartmentUnit viewing(MyUnit other) => copyWith(
+    id: other.unitId,
+    block: other.block,
+    unitNo: other.unitNo,
+    virtualIban: other.virtualIban ?? '',
+    advancePayment: Decimal.zero,
+    jointlyLiableTotal: Decimal.zero,
+  );
 
   ApartmentUnit copyWith({
     String? id,

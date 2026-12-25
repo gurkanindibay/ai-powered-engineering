@@ -201,12 +201,29 @@ pub(crate) fn period_task_due(inner: &AppStateInner, site_id: &str) -> bool {
     match inner.sites.iter().find(|site| same_site(&site.id, site_id)) {
         Some(site)
             if recorded(inner, site_id).mode == SiteMode::Simple
-                && auto_close_enabled_in(inner, site) =>
+                && auto_close_enabled_in(inner, site)
+                && !oldest_open_is_reopened(inner, site) =>
         {
             auto_close_has_passed(inner, site)
         }
         _ => true,
     }
+}
+
+/// Automatic close skips a reopened month, so closing it again is always a
+/// person's task (#1758).
+fn oldest_open_is_reopened(inner: &AppStateInner, site: &Site) -> bool {
+    inner
+        .dues_periods
+        .iter()
+        .filter(|period| same_site(&period.site_id, &site.id) && period.status.is_open())
+        .filter_map(|period| {
+            BillingPeriod::parse(&period.period_name)
+                .ok()
+                .map(|month| (month.first_day(), period.status))
+        })
+        .min_by_key(|(first_day, _)| *first_day)
+        .is_some_and(|(_, status)| status == crate::models::DuesPeriodStatus::Reopened)
 }
 
 /// Whether the oldest open month is past the day it should have closed by itself.

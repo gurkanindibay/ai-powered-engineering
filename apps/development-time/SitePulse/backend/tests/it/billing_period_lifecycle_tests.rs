@@ -3895,3 +3895,93 @@ async fn a_same_day_statement_receipt_is_not_counted_again_after_the_close() {
         .iter()
         .all(|r| r.issued_at <= snapshot.closed_at));
 }
+
+/// The read model also lists person cards, which keep the invited auditor's
+/// role name; they cannot sign in and must not enlarge the board (#1717).
+pub(crate) fn auditor_person_card() -> sitepulse_backend::models::User {
+    sitepulse_backend::models::User {
+        id: "person-9".to_string(),
+        email: "auditor-1@example.test".to_string(),
+        password_hash: None,
+        auth_provider: Default::default(),
+        google_sub: None,
+        avatar_url: None,
+        full_name: "Only Auditor".to_string(),
+        phone: String::new(),
+        role: Role::Auditor,
+        site_id: SITE.to_string(),
+        must_change_password: false,
+        created_at: chrono::DateTime::UNIX_EPOCH,
+        person_id: Some(9),
+    }
+}
+
+// covers: SC-07-25-18
+#[tokio::test]
+async fn the_only_auditors_finding_applies_beside_their_person_card() {
+    let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
+    {
+        let mut inner = state.inner.write().await;
+        let card = auditor_person_card();
+        let mut account = card.clone();
+        account.id = "auditor-1".to_string();
+        account.password_hash = Some("hash".to_string());
+        inner.users.extend([account, card]);
+    }
+    let auditor = Caller {
+        site_id: SITE.to_string(),
+        user_id: "auditor-1".to_string(),
+        email: "auditor-1@example.test".to_string(),
+        role: Role::Auditor,
+        unit_id: None,
+    };
+    let reviewed = sitepulse_backend::services::billing_period_review_service::review(
+        &state,
+        &auditor,
+        PERIOD_ID,
+        ReviewDuesPeriodRequest {
+            status: PeriodReviewStatus::FindingRaised,
+            comment: Some("Missing invoice".to_string()),
+        },
+        "only-auditor-finding",
+    )
+    .await
+    .unwrap();
+    assert_eq!(reviewed.review_status, PeriodReviewStatus::FindingRaised);
+}
+
+// covers: SC-07-19-12
+#[tokio::test]
+async fn the_accountant_can_withdraw_their_own_reopen_request() {
+    let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
+    let service = BillingPeriodService::new(&state);
+    let accountant = Caller {
+        site_id: SITE.to_string(),
+        user_id: "accountant-1".to_string(),
+        email: "accountant@example.test".to_string(),
+        role: Role::Accountant,
+        unit_id: None,
+    };
+    let request = service
+        .request_reopen(
+            &accountant,
+            PERIOD_ID,
+            RequestPeriodReopen {
+                reason: "Missing supplier invoice discovered".to_string(),
+            },
+            "accountant-reopen",
+        )
+        .await
+        .unwrap();
+
+    let withdrawn = sitepulse_backend::services::billing_period_review_service::withdraw_reopen(
+        &state,
+        &accountant,
+        &request.id,
+        "accountant-withdrawal",
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(withdrawn.status, "WITHDRAWN");
+}

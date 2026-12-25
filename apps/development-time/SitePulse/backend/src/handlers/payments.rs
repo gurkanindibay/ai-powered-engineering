@@ -896,13 +896,17 @@ pub async fn get_payment_receipt(
     Query(q): Query<SiteIdParam>,
 ) -> Result<Json<ReceiptView>, crate::authorization::SecurityError> {
     let site = q.site_id.unwrap_or_else(|| ctx.claims.site_id.clone());
-    ctx.require(crate::models::Permission::UnitRead, &site)?;
-    crate::authorization::resource(&state, &ctx.claims, "receipt", &id).await?;
+    let own_units_only = ctx.receipt_access(&site)?;
+    if own_units_only {
+        crate::authorization::resource(&state, &ctx.claims, "receipt", &id).await?;
+    }
     let receipt = crate::services::PaymentTrackingService::new(state.clone())
         .get_receipt(&site, &id)
         .await
         .map_err(|_| crate::authorization::SecurityError::NotFound)?;
-    crate::authorization::unit(&state, &ctx.claims, &receipt.unit_id).await?;
+    if own_units_only {
+        crate::authorization::unit(&state, &ctx.claims, &receipt.unit_id).await?;
+    }
     Ok(Json(receipt_view(&state, receipt).await))
 }
 

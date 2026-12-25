@@ -134,6 +134,10 @@ class AppRadius {
 
 /// Layout breakpoints in logical pixels.
 class AppBreakpoints {
+  /// Phone layouts inside cards, lists and full pages.
+  static const double compactCard = 460;
+  static const double phone = 480;
+  static const double compactList = 560;
   static const double medium = 600;
   static const double table = 720;
   static const double expanded = 840;

@@ -677,6 +677,16 @@ impl OccupancyService {
         tx.commit().await?;
         {
             let mut inner = self.state.inner.write().await;
+            if let Some(leaver) = closed
+                .as_ref()
+                .filter(|item| item.role == DebtorType::Tenant)
+            {
+                inner.hold_role_advance(
+                    &unit.to_string(),
+                    &leaver.person_id.to_string(),
+                    DebtorType::Tenant.as_str(),
+                );
+            }
             let history = inner.unit_occupancies.entry(unit.to_string()).or_default();
             if let Some(closed_item) = closed.as_ref() {
                 if let Some(existing) = history.iter_mut().find(|item| item.id == closed_item.id) {

@@ -295,7 +295,10 @@ class AccountantBoardSites extends StatelessWidget {
               SpStatusBadge(label: _overdueLabel(row), tone: SpTone.warning),
             if (row.autoCloseDate != null)
               SpStatusBadge(
-                label: 'Otomatik kapanış ${_day(row.autoCloseDate!)}',
+                // Past its day, the plan did not happen (#1718).
+                label: row.daysOverdue > 0
+                    ? 'Otomatik kapanış tamamlanmadı'
+                    : 'Otomatik kapanış ${_day(row.autoCloseDate!)}',
                 tone: SpTone.neutral,
               ),
             if (row.waitingForAuditor)

@@ -328,6 +328,19 @@ async fn readers_of_the_books_trace_payments_and_receipts_without_writing() {
             "/api/v1/finance/receipts/999",
             StatusCode::FORBIDDEN,
         ),
+        // covers: SC-07-25-17
+        (
+            &auditor,
+            "GET",
+            "/api/v1/payments/receipts/999",
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            &auditor,
+            "GET",
+            "/api/v1/payments/receipts/999/pdf",
+            StatusCode::NOT_FOUND,
+        ),
         (
             &auditor,
             "POST",
@@ -463,4 +476,27 @@ async fn equally_overdue_sites_are_ordered_by_open_debt() {
 
     let names: Vec<&str> = board.iter().map(|row| row.site_name.as_str()).collect();
     assert_eq!(names, vec!["Begonya", "Akasya"]);
+}
+
+// covers: SC-07-19-11
+#[tokio::test]
+async fn a_reopened_month_is_offered_for_closing_again() {
+    let (state, accountant) = board_state().await;
+    state
+        .inner
+        .write()
+        .await
+        .dues_periods
+        .push(period("71", 2026, 10, DuesPeriodStatus::Reopened));
+
+    let board = rows(&state, &accountant).await;
+
+    let akasya = row(&board, "71");
+    assert_eq!(
+        akasya.checklist_status,
+        AccountantChecklistStatus::Ready,
+        "{:?}",
+        akasya.blocked_checks
+    );
+    assert!(akasya.close_available);
 }

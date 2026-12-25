@@ -66,3 +66,9 @@ Feature: Audit report signature for the year (Y3)
     Given no fiscal year has been closed yet
     When the auditor opens the fiscal year page
     Then the page says the signature unlocks after the year-end close
+
+  @SC-07-24-11 @layer:backend @linked
+  Scenario: The only auditor's signature completes the report
+    Given one auditor account with a person card of the same role
+    When the auditor signs the audit report
+    Then the report is signed

@@ -1,0 +1,75 @@
+//! The flats a signed-in resident is tied to (#1711).
+
+use chrono::NaiveDate;
+
+use crate::services::resident_statement::{build_statement_for_person, caller_debtor_role};
+use crate::state::AppStateInner;
+
+/// The flats of `site_id` the resident owns, rents or still owes on, each with
+/// what they owe there. Empty for site staff and for a single flat.
+pub fn viewer_units(
+    inner: &AppStateInner,
+    claims: &crate::auth::Claims,
+    site_id: &str,
+    viewer_person_id: Option<i64>,
+    today: NaiveDate,
+) -> Vec<crate::models::MyUnitDto> {
+    let Some(person_id) = viewer_person_id else {
+        return Vec::new();
+    };
+    if claims.is_site_staff() {
+        return Vec::new();
+    }
+    let person_ref = format!("person-{person_id}");
+    let is_viewer = |holder: &Option<String>| {
+        holder.as_deref().is_some_and(|id| {
+            id == person_ref
+                || crate::auth::find_account(&inner.users, id)
+                    .is_some_and(|u| u.person_id == Some(person_id))
+        })
+    };
+    // One pass over the dues, not one per unit of the site.
+    let owed_unit_ids: Vec<&str> = inner
+        .dues
+        .iter()
+        .filter(|due| due.status.is_collectable() && due.liable_person_id == Some(person_id))
+        .map(|due| due.unit_id.as_str())
+        .collect();
+    let mut units: Vec<crate::models::MyUnitDto> = inner
+        .units
+        .iter()
+        .filter(|unit| crate::auth::same_id(&unit.site_id, site_id))
+        .filter(|unit| {
+            is_viewer(&unit.owner_user_id)
+                || is_viewer(&unit.tenant_user_id)
+                || owed_unit_ids
+                    .iter()
+                    .any(|id| crate::auth::same_id(id, &unit.id))
+        })
+        .map(|unit| {
+            let viewer = caller_debtor_role(inner, claims, unit, viewer_person_id);
+            crate::models::MyUnitDto {
+                unit_id: unit.id.clone(),
+                block: inner.block_label(&unit.block_id),
+                unit_number: unit.unit_number,
+                outstanding: build_statement_for_person(
+                    inner,
+                    unit,
+                    viewer,
+                    viewer_person_id,
+                    today,
+                )
+                .debtors
+                .iter()
+                .map(|section| section.total_outstanding)
+                .sum(),
+                virtual_iban: unit.virtual_iban.clone(),
+            }
+        })
+        .collect();
+    if units.len() < 2 {
+        return Vec::new();
+    }
+    units.sort_by(|a, b| (&a.block, a.unit_number).cmp(&(&b.block, b.unit_number)));
+    units
+}

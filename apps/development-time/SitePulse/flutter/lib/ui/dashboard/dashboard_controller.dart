@@ -429,6 +429,19 @@ class DashboardController extends ChangeNotifier {
   List<DuesLiability> _managerDuesList = [];
   List<CapitalDuesSummary> _capitalDues = [];
   List<CapitalDuesSummary> get capitalDues => List.unmodifiable(_capitalDues);
+  List<MyUnit> get myUnits => residentDashboardLoad.myUnits;
+
+  /// Shows another of the resident's flats on every resident screen (#1711).
+  Future<void> switchUnit(MyUnit unit) async {
+    if (unit.unitId == _activeUnit.id) return;
+    _activeUnit = _activeUnit.viewing(unit);
+    // Never show the previous flat's figures under the new one.
+    _duesList = [];
+    _capitalDues = [];
+    _accountTransactions = [];
+    notifyListeners();
+    await fetchResidentDashboard(unit.unitId);
+  }
   List<CapitalProjectItem> get residentCapitalProjects =>
       capitalProjectsController.residentCapitalProjects;
   List<DuesLiability> get duesList {
@@ -1363,20 +1376,7 @@ class DashboardController extends ChangeNotifier {
     _reconciliationSuccessMessage = null;
     _pendingRegistrations.clear();
 
-    // Reset site manager & flats list to pristine zero-debt state!
-    _flatsList = _flatsList.map((f) => f.copyWith(
-      amountDue: Decimal.zero,
-      billedAmount: Decimal.zero,
-      collectedAmount: Decimal.zero,
-      isPaid: true,
-      daysOverdue: 0,
-      paidDateStr: null,
-    )).toList();
-    _monthlyFlats.clear();
-
-    _collectionSummary = ComplexCollectionSummary.zero(
-      totalUnitsCount: _flatsList.length,
-    );
+    _zeroFlatLedger();
 
     if (_activeUnit.id.isNotEmpty && !isTestMode) {
       await fetchResidentDashboard(_activeUnit.id);
@@ -1430,17 +1430,7 @@ class DashboardController extends ChangeNotifier {
           updateUnit: _activeUnit.id == effectiveUnitId,
         );
         if (_activeUnit.id == effectiveUnitId) {
-          ResidentDashboardCache.save(
-            email: _userSession.email,
-            residentId: _userSession.id,
-            role: _userSession.role.name,
-            siteId: _activeUnit.siteId,
-            unitId: effectiveUnitId,
-            data: data,
-            fullName: _userSession.fullName,
-            siteName: _activeUnit.siteName,
-            unitName: _activeUnit.displayLabel,
-          );
+          ResidentDashboardCache.remember(_userSession, _activeUnit, data);
         }
       } else if (response.statusCode >= 500 &&
           _activeUnit.id == effectiveUnitId) {
@@ -1468,6 +1458,7 @@ class DashboardController extends ChangeNotifier {
 
   void _applySnapshot(ResidentDashboardSnapshot s, {bool updateUnit = true}) {
     _capitalDues = s.capitalDues;
+    residentDashboardLoad.myUnits = s.myUnits;
     if (isHomeResident && !_isOffline) {
       unawaited(fetchResidentCapitalProjects(_activeUnit.siteId));
     }
@@ -1484,23 +1475,28 @@ class DashboardController extends ChangeNotifier {
     _duesList = s.dues;
     if (_duesList.isEmpty) {
       _managerDuesList = [];
-      _flatsList = _flatsList.map((f) => f.copyWith(
-        amountDue: Decimal.zero,
-        billedAmount: Decimal.zero,
-        collectedAmount: Decimal.zero,
-        isPaid: true,
-        daysOverdue: 0,
-        paidDateStr: null,
-      )).toList();
-      _monthlyFlats.clear();
-      _collectionSummary = ComplexCollectionSummary.zero(
-        totalUnitsCount: _flatsList.length,
-      );
+      _zeroFlatLedger();
     }
     if (s.transactions != null) {
       _accountTransactions = s.transactions!;
     }
     notifyListeners();
+  }
+
+  /// Pristine zero-debt manager figures.
+  void _zeroFlatLedger() {
+    _flatsList = _flatsList.map((f) => f.copyWith(
+      amountDue: Decimal.zero,
+      billedAmount: Decimal.zero,
+      collectedAmount: Decimal.zero,
+      isPaid: true,
+      daysOverdue: 0,
+      paidDateStr: null,
+    )).toList();
+    _monthlyFlats.clear();
+    _collectionSummary = ComplexCollectionSummary.zero(
+      totalUnitsCount: _flatsList.length,
+    );
   }
 
   Future<void> fetchReconciliationQueue([String? siteId, int? requestGeneration]) async {

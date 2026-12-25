@@ -577,6 +577,7 @@ extension DashboardControllerResidents on DashboardController {
     int? ownerPersonId,
     PersonRef? person,
     String? notes,
+    DateTime? effectiveDate,
   }) => residentsController.applyOccupancyTransition(
     unitId: unitId,
     command: command,
@@ -587,6 +588,9 @@ extension DashboardControllerResidents on DashboardController {
     ownerPersonId: ownerPersonId,
     person: person,
     notes: notes,
+    effectiveDate: effectiveDate == null
+        ? null
+        : formatEffectiveDate(effectiveDate),
   );
 
   Future<UnitOccupancyState?> fetchOccupancyState(String unitId) =>

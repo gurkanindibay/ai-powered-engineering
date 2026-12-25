@@ -718,7 +718,11 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
     if (!context.mounted) return;
     final choice = await showSpPage<DuesReopenChoice>(
       context: context,
-      builder: (_) => DuesReopenReasonPage(periodId: period.id, impact: impact),
+      builder: (_) => DuesReopenReasonPage(
+        periodId: period.id,
+        periodName: period.periodName,
+        impact: impact,
+      ),
     );
     if (choice == null || !context.mounted) return;
     final result = choice.includeLaterMonths

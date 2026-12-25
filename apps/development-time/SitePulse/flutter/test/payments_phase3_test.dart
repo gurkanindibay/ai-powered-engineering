@@ -408,6 +408,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('reopen_approve_r1')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reopen_confirm_r1')));
+    await tester.pumpAndSettle();
 
     expect(find.textContaining('aidat dönemleri tablosundan birlikte isteyin'), findsOneWidget);
   });
@@ -651,13 +653,14 @@ void main() {
     expect(find.textContaining('A Blok D:7 · Kiracı'), findsOneWidget);
     expect(
       tester.widget<SpMoneyFormField>(find.byType(SpMoneyFormField)).controller!.text,
-      '120.00',
+      '₺120,00',
     );
     await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));
     await tester.pumpAndSettle();
 
     expect(savedPromise?['unit_id'], '7');
     expect(savedPromise?['debtor_type'], 'TENANT');
+    expect(savedPromise?['promised_amount'], '120.00');
   });
 
   testWidgets('filter picker dismissal preserves active period and block filters', (tester) async {

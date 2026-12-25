@@ -192,6 +192,7 @@ class _FakeResidentsRepository implements ResidentsRepository {
     int? ownerPersonId,
     PersonRef? person,
     String? notes,
+    String? effectiveDate,
   }) async => const OccupancyTransitionResult.success();
 
   @override

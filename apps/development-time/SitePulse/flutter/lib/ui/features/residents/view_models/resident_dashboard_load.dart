@@ -1,3 +1,5 @@
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
+
 /// Tracks whether the server has answered the resident home's dashboard request.
 class ResidentDashboardLoad {
   /// Web start-up can stall the main thread for seconds; a shorter limit discards a
@@ -5,6 +7,9 @@ class ResidentDashboardLoad {
   static const Duration requestTimeout = Duration(seconds: 10);
 
   String? _answeredUnitId;
+
+  /// The resident's flats, when there is more than one (#1711).
+  List<MyUnit> myUnits = const [];
 
   /// True once the answer is final: data, or a refusal. Every 4xx is a refusal,
   /// such as 401, 403, or the 404 a former tenant gets. A server error or a timeout
@@ -15,5 +20,11 @@ class ResidentDashboardLoad {
 
   void markAnswered(String unitId) => _answeredUnitId = unitId;
 
-  void reset() => _answeredUnitId = null;
+  /// Before a flat switch, so an earlier answer cannot hide a failed reload.
+  void markUnanswered() => _answeredUnitId = null;
+
+  void reset() {
+    _answeredUnitId = null;
+    myUnits = const [];
+  }
 }

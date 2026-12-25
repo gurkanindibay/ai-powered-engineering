@@ -9,7 +9,8 @@ import 'package:sitepulse_domain/domain/models/accrual_correction.dart';
 import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 import 'package:sitepulse_domain/domain/models/correction_guidance.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
-import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart' show ReopenImpact;
+import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart'
+    show PeriodReopenRequest, ReopenImpact;
 import 'package:sitepulse_domain/domain/models/period_snapshot.dart';
 import 'package:sitepulse_domain/domain/repositories/accountant_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/accrual_correction_repository.dart';
@@ -26,8 +27,9 @@ import '../audit_labels.dart';
 import '../sp_dialog_pages.dart';
 import 'dues_period_pages.dart';
 import 'dues_reopen_refusal.dart';
+import 'reopen_status_widgets.dart';
 import 'auditor_finding_page.dart';
-import 'closing_pack_download.dart';
+import 'closing_history_entry.dart';
 import 'correction_guidance_sheet.dart';
 
 class ClosedPeriodController extends ChangeNotifier {
@@ -152,6 +154,42 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
   late final ClosedPeriodController controller;
   late String _reviewStatus = widget.period.reviewStatus;
   bool _submitting = false;
+  List<PeriodReopenRequest> _pendingReopens = const [];
+
+  Future<void> _loadPendingReopens() async {
+    if (!widget.accountant) return;
+    try {
+      final pending = await widget.repository.periodReopenRequests(
+        status: 'PENDING',
+      );
+      if (mounted) setState(() => _pendingReopens = pending);
+    } catch (error, stackTrace) {
+      // The server still refuses a second request.
+      AppLogger.warn(
+        'Pending reopen requests request failed',
+        tag: 'DuesPeriods',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+  }
+
+  Future<void> _withdrawReopen(PeriodReopenRequest request) async {
+    try {
+      await widget.repository.withdrawBillingPeriodReopen(request.id);
+      if (!mounted) return;
+      SpToast.success(context, 'Talep geri çekildi.');
+      await _loadPendingReopens();
+    } catch (error, stackTrace) {
+      AppLogger.warn(
+        'Reopen request withdrawal failed',
+        tag: 'DuesPeriods',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      if (mounted) SpToast.error(context, 'Talep geri çekilemedi.');
+    }
+  }
 
   Future<void> _review(PeriodReviewStatus status, {String? comment}) async {
     final repository = widget.reviewRepository!;
@@ -170,7 +208,9 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
       setState(() {
         _reviewStatus = stored.firstOrNull?.reviewStatus ?? _reviewStatus;
       });
-      if (status == PeriodReviewStatus.reviewed) {
+      if (_reviewStatus != status.code) {
+        SpToast.info(context, AppStrings.auditorReviewVotePending);
+      } else if (status == PeriodReviewStatus.reviewed) {
         SpToast.success(
           context,
           AppStrings.auditorReviewMarked(widget.period.periodName),
@@ -193,8 +233,7 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
   Future<void> _finding() async {
     final comment = await AppFullscreenPage.push<String>(
       context: context,
-      builder: (_) =>
-          AuditorFindingPage(periodName: widget.period.periodName),
+      builder: (_) => AuditorFindingPage(periodName: widget.period.periodName),
     );
     if (!mounted || comment == null) return;
     await _review(PeriodReviewStatus.findingRaised, comment: comment);
@@ -243,6 +282,7 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
     super.initState();
     controller = ClosedPeriodController(widget.repository, widget.period.id)
       ..load();
+    _loadPendingReopens();
   }
 
   @override
@@ -316,7 +356,10 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
           const SizedBox(height: 24),
           Text('İnceleme', style: Theme.of(context).textTheme.titleLarge),
           Text(periodReviewLabel(_reviewStatus)),
-          if (widget.reviewRepository != null) _reviewActions(),
+          // A locked month is read only.
+          if (widget.reviewRepository != null &&
+              widget.period.status != 'LOCKED')
+            _reviewActions(),
           if (live.finding case final finding?)
             testId(
               'closed_period_finding',
@@ -343,13 +386,11 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
               widget.period.status == 'CLOSED' &&
               !widget.fiscalYearLocked) ...[
             const SizedBox(height: 8),
-            testId(
-              'closed_period_request_reopen',
-              OutlinedButton.icon(
-                onPressed: _requestReopen,
-                icon: const Icon(Icons.lock_open_outlined),
-                label: const Text('Yeniden açma iste'),
-              ),
+            ReopenRequestStatus(
+              periodId: widget.period.id,
+              pending: _pendingReopens,
+              onRequest: _requestReopen,
+              onWithdraw: _withdrawReopen,
             ),
           ],
           const SizedBox(height: 24),
@@ -358,7 +399,13 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
             style: Theme.of(context).textTheme.titleLarge,
           ),
           for (var i = snapshots.length - 1; i >= 0; i--)
-            _history(snapshots[i], i > 0 ? snapshots[i - 1] : null),
+            ClosingHistoryEntry(
+              current: snapshots[i],
+              previous: i > 0 ? snapshots[i - 1] : null,
+              periodId: widget.period.id,
+              periodName: widget.period.periodName,
+              repository: widget.repository,
+            ),
         ],
       );
     },
@@ -369,42 +416,6 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
     children: [
       Text(heading, style: Theme.of(context).textTheme.titleMedium),
       for (final line in lines) Text(line),
-    ],
-  );
-
-  Widget _history(PeriodSnapshot current, PeriodSnapshot? previous) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        'v${current.version} · ${accessActorLabel(current.closedBy)} · ${DateFormat('dd.MM.yyyy HH:mm').format(current.closedAt.toLocal())}',
-      ),
-      Text(
-        'Tahakkuk: ${formatTry(current.accrued)} · Tahsil: ${formatTry(current.collected)} · Açık: ${formatTry(current.outstanding)} · Düzeltme: ${formatTry(current.corrections)}',
-      ),
-      if (current.changeNote != null)
-        testId(
-          'closed_period_change_note_v${current.version}',
-          Text('Ne değişti: ${current.changeNote}'),
-        ),
-      if (previous != null)
-        Text(
-          'v${previous.version} farkı: Tahakkuk ${formatTry(current.accrued - previous.accrued)} · Tahsil ${formatTry(current.collected - previous.collected)} · Açık ${formatTry(current.outstanding - previous.outstanding)} · Düzeltme ${formatTry(current.corrections - previous.corrections)}',
-        ),
-      testId(
-        'closing_pack_download_v${current.version}',
-        TextButton.icon(
-          onPressed: () => downloadClosingPack(
-            context,
-            repository: widget.repository,
-            periodId: widget.period.id,
-            periodName: widget.period.periodName,
-            version: current.version,
-          ),
-          icon: const Icon(Icons.picture_as_pdf_outlined),
-          label: Text('Kapanış paketi v${current.version} (PDF)'),
-        ),
-      ),
-      const SizedBox(height: 12),
     ],
   );
 
@@ -496,8 +507,11 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
     if (!mounted) return;
     final choice = await showSpPage<DuesReopenChoice>(
       context: context,
-      builder: (_) =>
-          DuesReopenReasonPage(periodId: widget.period.id, impact: impact),
+      builder: (_) => DuesReopenReasonPage(
+        periodId: widget.period.id,
+        periodName: widget.period.periodName,
+        impact: impact,
+      ),
     );
     if (choice == null || !mounted) return;
     Future<RefusableResult> send(bool together) async {
@@ -533,8 +547,9 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
       if (!mounted) return;
       SpToast.success(
         context,
-        'Yeniden açma isteği gönderildi; site yöneticisi veya denetçi karar verir.',
+        'Yeniden açma isteği gönderildi; karar denetçiye, denetçi yoksa site yöneticisine düşer.',
       );
+      await _loadPendingReopens();
     }
 
     final result = await send(choice.includeLaterMonths);

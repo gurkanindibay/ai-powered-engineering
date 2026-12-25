@@ -11,6 +11,7 @@ extension ResidentsOccupancyController on ResidentsController {
     int? ownerPersonId,
     PersonRef? person,
     String? notes,
+    String? effectiveDate,
   }) async {
     if (!isTestModeProvider()) {
       try {
@@ -25,6 +26,7 @@ extension ResidentsOccupancyController on ResidentsController {
           ownerPersonId: ownerPersonId,
           person: person,
           notes: notes,
+          effectiveDate: effectiveDate,
         );
         if (result.ok) await fetchHomeOwners(siteId: _knownSiteId());
         return result;

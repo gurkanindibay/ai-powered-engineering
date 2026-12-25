@@ -99,15 +99,22 @@ class TenantCapitalProjectsGuidance extends StatelessWidget {
   }
 }
 
-class ResidentCapitalProjectDetailsPage extends StatelessWidget {
+/// What a payment changes on the project screen.
+typedef CapitalFlatPosition = ({
+  Decimal outstandingBalance,
+  List<DuesLiability> flatDues,
+});
+
+class ResidentCapitalProjectDetailsPage extends StatefulWidget {
   final ResidentCapitalProjectDetails details;
   final Decimal outstandingBalance;
 
   /// This flat's liabilities; the schedule shows its shares, never the site's.
   final List<DuesLiability> flatDues;
 
-  /// Opens the screen where the resident picks the open installments to pay.
-  final VoidCallback? onPay;
+  /// Opens the screen where the resident picks the open installments to pay,
+  /// and returns the flat's position once that screen closes.
+  final Future<CapitalFlatPosition?> Function()? onPay;
 
   const ResidentCapitalProjectDetailsPage({
     super.key,
@@ -116,6 +123,27 @@ class ResidentCapitalProjectDetailsPage extends StatelessWidget {
     this.flatDues = const [],
     this.onPay,
   });
+
+  @override
+  State<ResidentCapitalProjectDetailsPage> createState() =>
+      _ResidentCapitalProjectDetailsPageState();
+}
+
+class _ResidentCapitalProjectDetailsPageState
+    extends State<ResidentCapitalProjectDetailsPage> {
+  late Decimal outstandingBalance = widget.outstandingBalance;
+  late List<DuesLiability> flatDues = widget.flatDues;
+
+  ResidentCapitalProjectDetails get details => widget.details;
+
+  Future<void> _pay() async {
+    final position = await widget.onPay!();
+    if (!mounted || position == null) return;
+    setState(() {
+      outstandingBalance = position.outstandingBalance;
+      flatDues = position.flatDues;
+    });
+  }
 
   /// Accrual names capital dues `<project title>: Taksit n/m`.
   DuesLiability? _dueFor(int installmentNumber) {
@@ -266,13 +294,13 @@ class ResidentCapitalProjectDetailsPage extends StatelessWidget {
               ],
             ),
           ),
-          if (onPay != null && outstandingBalance > Decimal.zero) ...[
+          if (widget.onPay != null && outstandingBalance > Decimal.zero) ...[
             const SizedBox(height: 16),
             testId(
               'resident_capital_project_pay',
               FilledButton.icon(
                 key: const Key('resident_capital_project_pay'),
-                onPressed: onPay,
+                onPressed: _pay,
                 icon: const Icon(Icons.credit_card),
                 label: const Text('Ödeme Yap'),
               ),
