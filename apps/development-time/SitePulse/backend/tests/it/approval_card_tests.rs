@@ -101,6 +101,14 @@ async fn when_the_fee_is_not_written_yet_then_it_can_still_be_waived() {
     assert!(!view.debtor_name.is_empty());
     assert_eq!(view.debt_before, Some(d("1000.00") + fee));
     assert_eq!(view.debt_after, Some(d("1000.00")));
+    assert!(view.caller_can_approve);
+    let own = approval_views::adjustment_views(
+        &state,
+        &manager("usr-site-manager-1"),
+        plans.adjustments(SITE).await,
+    )
+    .await;
+    assert!(!own[0].caller_can_approve);
 
     plans
         .decide_adjustment(
