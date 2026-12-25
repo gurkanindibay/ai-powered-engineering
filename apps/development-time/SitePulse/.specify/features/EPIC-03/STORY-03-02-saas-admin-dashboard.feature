@@ -47,13 +47,13 @@ Feature: SaaS super admin management dashboard
     When the administrator opens a site's edit form
     Then the URL names that form
 
-  @SC-03-02-90 @layer:flutter @linked @core @role_saasAdmin
+  @SC-03-02-90 @layer:flutter @linked @core @role_saas
   Scenario: The site card shows the whole manager contact on a phone
     Given a phone-width screen
     When the admin reads a site card
     Then the manager phone and e-mail wrap under the name
 
-  @SC-03-02-91 @layer:flutter @linked @core @role_saasAdmin
+  @SC-03-02-91 @layer:flutter @linked @core @role_saas
   Scenario: The sign-out question names the platform admin in Turkish
     Given the platform admin is signed in
     When they choose to sign out

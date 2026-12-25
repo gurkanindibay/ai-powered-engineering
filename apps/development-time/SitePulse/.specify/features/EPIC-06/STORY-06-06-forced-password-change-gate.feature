@@ -59,7 +59,7 @@ Feature: Forced password change gate before any operation
     Then the server answers 403 with code "PASSWORD_CHANGE_REQUIRED"
     And the client shows the password change screen
 
-  @SC-06-06-90 @layer:flutter @linked @core @role_saasAdmin
+  @SC-06-06-90 @layer:flutter @linked @core @role_saas
   Scenario: The password fields survive the error banner closing
     Given a password change was refused with an error banner
     When the user types in the new password field

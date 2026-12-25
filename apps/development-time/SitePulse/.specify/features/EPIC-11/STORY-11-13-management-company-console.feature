@@ -33,13 +33,13 @@ Feature: Portfolio summary and fee invoices
     Then the invoice row reads "e-Arşiv · Kesildi"
     And opening it shows the document number, date and VAT split
 
-  @SC-11-13-91 @layer:flutter @linked @core @role_saasAdmin
+  @SC-11-13-91 @layer:flutter @linked @core @role_saas
   Scenario: A duplicate company tax number is named on its field
     Given a company with the same tax number exists
     When the admin saves a new company
     Then the tax number field says the number is already registered
 
-  @SC-11-13-92 @layer:flutter @linked @core @role_saasAdmin
+  @SC-11-13-92 @layer:flutter @linked @core @role_saas
   Scenario: An invoiced company cannot be deleted and says why
     Given a company has issued service invoices
     When the admin opens the company
