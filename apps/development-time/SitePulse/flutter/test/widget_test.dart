@@ -99,7 +99,7 @@ void main() {
     expect(controller.isAuthenticated, isTrue);
     expect(controller.siteAdminPath, SiteAdminActivePath.managerCockpit);
     expect(find.text('Eylül 2026 Tahsilat Durumu'), findsOneWidget);
-    expect(find.text('₺0 Borç — Güncel'), findsOneWidget);
+    expect(find.text('Henüz tahakkuk yok'), findsOneWidget);
     expect(find.text('Onay Bekleyen Başvurular'), findsOneWidget);
   });
 
@@ -325,7 +325,7 @@ void main() {
 
     expect(find.text('Site Yöneticisi'), findsWidgets);
     expect(find.text('Eylül 2026 Tahsilat Durumu'), findsOneWidget);
-    expect(find.text('₺0 Borç — Güncel'), findsOneWidget);
+    expect(find.text('Henüz tahakkuk yok'), findsOneWidget);
     expect(find.text('Onay Bekleyen Başvurular'), findsOneWidget);
     expect(find.byKey(const Key('btn_open_unified_dues_center')), findsOneWidget);
   });

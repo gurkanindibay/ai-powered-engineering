@@ -1,3 +1,4 @@
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/repository_registry.dart';
@@ -224,7 +225,7 @@ class _PublicRegistrationScreenState extends State<PublicRegistrationScreen> {
           icon: Icons.mark_email_read_outlined,
           title: 'Başvurunuz Alındı',
           message:
-              '${result.block} D:${result.unitNo} ($roleLabel) için kayıt başvurunuz site yöneticisi onayına iletildi. Onay sonrasında giriş bilgileriniz paylaşılacaktır.',
+              '${unitLabel(result.block, result.unitNo)} ($roleLabel) için kayıt başvurunuz site yöneticisi onayına iletildi. Onay sonrasında giriş bilgileriniz paylaşılacaktır.',
           tone: SpTone.success,
           prominent: true,
           tonedBorder: true,

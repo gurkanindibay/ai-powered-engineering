@@ -271,43 +271,43 @@ fn paid_transactions(
     rows.into_iter().map(|(_, row)| row).collect()
 }
 
+fn advance_offset_display(periods: &[&str]) -> (String, String) {
+    let subtitle = if periods.is_empty() {
+        "Avans bakiyenizden borca mahsup edildi; yeni ödeme değil".to_string()
+    } else {
+        format!(
+            "{} borcu avans bakiyenizden karşılandı; yeni ödeme değil",
+            periods.join(", ")
+        )
+    };
+    ("Avanstan mahsup".to_string(), subtitle)
+}
+
 /// Title and subtitle of a receipt that no bank statement line stands behind.
 fn receipt_display(receipt: &PaymentReceipt) -> (String, String) {
-    let method = match receipt.payment_channel {
-        PaymentChannel::CreditCard | PaymentChannel::OnlinePayment => "Kart",
-        PaymentChannel::Cash | PaymentChannel::ManualCash => "Nakit",
-        PaymentChannel::Fast => "FAST",
-        // Returned above.
-        PaymentChannel::InterLedger => "Avans",
-        PaymentChannel::BankTransfer
-        | PaymentChannel::BankStatement
-        | PaymentChannel::VirtualIban => "Havale",
-        PaymentChannel::Other => "Diğer Yöntem",
-    };
     let mut periods: Vec<&str> = Vec::new();
     for item in &receipt.allocation_breakdown {
         if !item.period.is_empty() && !periods.contains(&item.period.as_str()) {
             periods.push(&item.period);
         }
     }
+    let method = match receipt.payment_channel {
+        // A virman moves money the resident already paid in (#1751).
+        PaymentChannel::InterLedger => return advance_offset_display(&periods),
+        PaymentChannel::CreditCard | PaymentChannel::OnlinePayment => "Kart",
+        PaymentChannel::Cash | PaymentChannel::ManualCash => "Nakit",
+        PaymentChannel::Fast => "FAST",
+        PaymentChannel::BankTransfer
+        | PaymentChannel::BankStatement
+        | PaymentChannel::VirtualIban => "Havale",
+        PaymentChannel::Other => "Diğer Yöntem",
+    };
     let settles_debt = receipt.allocated_principal + receipt.allocated_penalty > Decimal::ZERO;
     if !settles_debt {
         return (
             format!("{method} ile Avans Yükleme"),
             "Tutar avans bakiyenize aktarıldı".to_string(),
         );
-    }
-    // A virman moves money the resident already paid in (#1751).
-    if receipt.payment_channel == PaymentChannel::InterLedger {
-        let subtitle = if periods.is_empty() {
-            "Avans bakiyenizden borca mahsup edildi; yeni ödeme değil".to_string()
-        } else {
-            format!(
-                "{} borcu avans bakiyenizden karşılandı; yeni ödeme değil",
-                periods.join(", ")
-            )
-        };
-        return ("Avanstan mahsup".to_string(), subtitle);
     }
     let mut subtitle = if periods.is_empty() {
         "Aidat borcuna mahsup edildi".to_string()

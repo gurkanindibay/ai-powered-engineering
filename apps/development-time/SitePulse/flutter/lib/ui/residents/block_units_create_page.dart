@@ -1,3 +1,4 @@
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -113,8 +114,8 @@ class _BlockUnitsCreatePageState extends State<BlockUnitsCreatePage> {
     }
     final code = _blockCode.isEmpty ? 'A' : _blockCode;
     final end = start + count - 1;
-    final first = '$code-${start.toString().padLeft(2, '0')}';
-    final last = '$code-${end.toString().padLeft(2, '0')}';
+    final first = unitLabel(code, start);
+    final last = unitLabel(code, end);
     return '$first … $last • $count daire';
   }
 

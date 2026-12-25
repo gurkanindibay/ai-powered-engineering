@@ -259,7 +259,14 @@ fn security_for_policy(policy: RoutePolicy) -> (serde_json::Value, String) {
 }
 
 fn standard_responses(method: &str, path: &str, policy: RoutePolicy) -> serde_json::Value {
-    let success_code = if method == "post" { "201" } else { "200" };
+    let company_members = "/api/v1/saas/companies/{id}/members";
+    let no_content =
+        method == "delete" && path == "/api/v1/saas/companies/{id}/members/{membership_id}";
+    let success_code = match method {
+        "post" => "201",
+        _ if no_content => "204",
+        _ => "200",
+    };
     let success_desc = match method {
         "post" => "Resource created or action processed successfully.",
         "delete" => "Resource deleted or removed successfully.",
@@ -302,6 +309,19 @@ fn standard_responses(method: &str, path: &str, policy: RoutePolicy) -> serde_js
                 }}}
             })
         }
+        _ if no_content => serde_json::json!({"description": success_desc}),
+        _ if method == "get" && path == company_members => serde_json::json!({
+            "description": success_desc,
+            "content": {"application/json": {"schema": {
+                "type": "array", "items": {"type": "object",
+                    "required": ["membership_id", "user_ref", "full_name", "email"],
+                    "properties": {
+                        "membership_id": {"type": "integer"}, "user_ref": {"type": "string"},
+                        "full_name": {"type": "string"}, "email": {"type": "string"}
+                    }
+                }
+            }}}
+        }),
         Some(name) => serde_json::json!({
             "description": success_desc,
             "content": {

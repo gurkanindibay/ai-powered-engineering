@@ -245,8 +245,8 @@ def test_manager_grows_a_site_collects_dues_and_closes_a_period(request, api, ac
             assert_site_equals_f1(stack, site)
             lines = page_lines(page)
             assert "Boş Daire (7)" in lines and "Tümü (7)" in lines, lines
-            assert [f"A Blok {n}" for n in range(1, 8)] == [
-                line for line in lines if re.fullmatch(r"A Blok \d+", line)
+            assert [f"A Blok D:{n}" for n in range(1, 8)] == [
+                line for line in lines if re.fullmatch(r"A Blok D:\d+", line)
             ], lines
             ledger_invariants(api, manager, fixture.site_id, stage="checkpoint 1")
 

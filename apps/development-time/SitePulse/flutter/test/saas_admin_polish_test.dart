@@ -334,6 +334,73 @@ void main() {
     expect(find.text('Site sağlık özeti'), findsOneWidget);
   });
 
+  // covers: SC-03-02-92, SC-03-02-93
+  testWidgets('an expired manager password needs attention and can be renewed', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1000, 2400);
+    addTearDown(tester.view.reset);
+    final controller = DashboardController(isTestMode: true);
+    addTearDown(controller.dispose);
+    TenantSiteItem site(String id, String name, {required bool expired}) =>
+        TenantSiteItem(
+          id: id,
+          name: name,
+          city: 'İzmir',
+          address: '',
+          status: 'ACTIVE',
+          planType: 'STANDARD',
+          totalUnits: 4,
+          monthlyCollectionVolume: Decimal.parse('200.00'),
+          collectedAmount: Decimal.parse('50.00'),
+          adminName: 'Deniz',
+          adminEmail: 'd@example.com',
+          adminPhone: '',
+          adminCredential: ManagerCredential(
+            mustChangePassword: true,
+            temporaryPasswordExpired: expired,
+          ),
+        );
+    controller.setSaasSitesForTesting([
+      site('1', 'Papatya', expired: false),
+      site('2', 'Lale', expired: true),
+    ]);
+    final reset = <String>[];
+    final edited = <String>[];
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: SaasAdminView(
+            controller: controller,
+            onAddSiteTap: () {},
+            onEditSiteTap: (s) => edited.add(s.id),
+            onResetPasswordTap: (s) => reset.add(s.id),
+          ),
+        ),
+      ),
+    ));
+    expect(find.text('Dikkat Gerektiren Site'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('saas_site_attention_filter')));
+    await tester.pumpAndSettle();
+    expect(find.text('Lale'), findsOneWidget);
+    expect(find.text('Papatya'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('btn_site_detail_2')));
+    await tester.pumpAndSettle();
+    expect(find.text('%25,0'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('btn_detail_reset_password')));
+    await tester.pumpAndSettle();
+    expect(reset, ['2']);
+    expect(find.text('Site sağlık özeti'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('btn_site_detail_2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('btn_detail_edit_site')));
+    await tester.pumpAndSettle();
+    expect(edited, ['2']);
+  });
+
   // covers: SC-03-02-06
   testWidgets('the Sites tab shows the directory without platform totals', (tester) async {
     final controller = DashboardController(isTestMode: true);

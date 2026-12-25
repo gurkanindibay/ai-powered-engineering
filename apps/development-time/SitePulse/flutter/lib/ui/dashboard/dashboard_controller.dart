@@ -1,3 +1,4 @@
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import '../components/sp_effective_date_field.dart';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -212,7 +213,7 @@ class DashboardController extends ChangeNotifier {
       _restoredFromOfflineCache = false;
       _clearSessionAndSiteData();
       _isAuthenticated = false;
-      _authMessage = 'Session expired. Please sign in again.';
+      authSessionStore.sessionNotice = AppStrings.sessionEndedNotice;
       notifyListeners();
     });
     _passwordChangeSubscription = ApiClient.passwordChangeRequired.listen((_) {

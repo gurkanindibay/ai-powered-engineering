@@ -84,3 +84,10 @@ Feature: Manager screen and session states
     Given a site manager has no active management permissions
     When the manager opens the dashboard
     Then the resident home is displayed without the manager badge or management switcher
+
+  @SC-13-08-09 @J-15 @layer:flutter @linked @edge @role_manager
+  Scenario: A site with nothing billed shows the setup steps
+    Given a site has no accrual in any period
+    When the manager opens the dashboard
+    Then the collection card says nothing has been accrued yet
+    And the setup steps for flats, people, dues plan and first accrual are listed

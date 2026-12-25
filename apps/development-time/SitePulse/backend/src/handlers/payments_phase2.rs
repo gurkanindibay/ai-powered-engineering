@@ -412,12 +412,21 @@ pub async fn create_payment_intent(
 
 pub async fn get_payment_intent(
     State(state): State<AppState>,
+    axum::Extension(claims): axum::Extension<Claims>,
     Path((unit_id, intent_id)): Path<(String, String)>,
 ) -> Result<Json<PaymentIntent>, ApiError> {
     CardPaymentService::new(state)
         .get_intent(&unit_id, &intent_id)
         .await
-        .map(Json)
+        .map(|mut intent| {
+            if !matches!(
+                claims.role,
+                crate::models::Role::SiteManager | crate::models::Role::SaasAdmin
+            ) {
+                intent.refusal_detail = None;
+            }
+            Json(intent)
+        })
         .map_err(card_status)
 }
 
@@ -449,7 +458,10 @@ pub async fn provider_webhook(
             CardPaymentService::new(state).apply_provider_event(event),
         )
         .await
-        .map(Json)
+        .map(|mut intent| {
+            intent.refusal_detail = None;
+            Json(intent)
+        })
         .map_err(card_status)
 }
 
