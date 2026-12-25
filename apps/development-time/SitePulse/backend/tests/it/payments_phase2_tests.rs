@@ -1025,6 +1025,119 @@ async fn when_a_tenant_liability_has_an_owner_link_then_owner_sees_only_its_join
     assert_eq!(tenant.debtors.len(), 1);
     assert_eq!(tenant.debtors[0].total_outstanding, d("4797.50"));
     assert_eq!(tenant.debtors[0].jointly_liable_total, Decimal::ZERO);
+    assert!(tenant.debtors[0].open_items[0].is_jointly_liable);
+}
+
+#[tokio::test]
+async fn when_tenant_pays_jointly_liable_month_then_owner_sees_paid_joint_record_without_receipt_pii(
+) {
+    let state = site_with_two_units().await;
+    let today = today();
+    let owner_person_id;
+    let tenant_person_id = 9998;
+    {
+        let mut inner = state.inner.write().await;
+        let owner_id = inner
+            .units
+            .iter()
+            .find(|unit| unit.id == "d-14")
+            .and_then(|unit| unit.owner_user_id.as_ref())
+            .cloned()
+            .unwrap();
+        let mut tenant = inner
+            .users
+            .iter()
+            .find(|user| user.id == owner_id)
+            .cloned()
+            .unwrap();
+        tenant.id = "tenant-joint-paid-test".to_string();
+        tenant.full_name = "Test Tenant".to_string();
+        tenant.email = "tenant-joint@example.test".to_string();
+        tenant.person_id = Some(tenant_person_id);
+        tenant.role = Role::HomeResident;
+        owner_person_id = inner
+            .users
+            .iter()
+            .find(|user| user.id == owner_id)
+            .and_then(|user| user.person_id)
+            .unwrap();
+        inner.users.push(tenant);
+        inner
+            .units
+            .iter_mut()
+            .find(|unit| unit.id == "d-14")
+            .unwrap()
+            .tenant_user_id = Some("tenant-joint-paid-test".to_string());
+        inner.dues.push(DuesLiability {
+            id: "tenant-joint-paid-due".to_string(),
+            unit_id: "d-14".to_string(),
+            period: "Kasım 2026".to_string(),
+            principal_amount: d("1500.00"),
+            delay_penalty: Decimal::ZERO,
+            total_amount: d("1500.00"),
+            due_date: today,
+            status: DebtStatus::Pending,
+            paid_principal: Decimal::ZERO,
+            paid_penalty: Decimal::ZERO,
+            debtor_type: DebtorType::Tenant,
+            expense_type: ExpenseType::OperationalDues,
+            penalty_accrued_through: Some(today),
+            grace_days: 0,
+            effective_due_date: None,
+            liable_person_id: Some(tenant_person_id),
+        });
+        inner.joint_liability_owners.insert(
+            "tenant-joint-paid-due".to_string(),
+            vec![JointLiabilityOwner {
+                person_id: owner_person_id,
+                tenant_person_id: Some(tenant_person_id),
+                start_date: today - Days::new(30),
+                end_date: None,
+            }],
+        );
+    }
+
+    let receipt = PaymentTrackingService::new(state.clone())
+        .record_and_allocate_payment(RecordManualPaymentRequest {
+            site_id: Some(SITE.to_string()),
+            unit_id: "d-14".to_string(),
+            amount: d("1500.00"),
+            payer_name: "Test Tenant".to_string(),
+            payer_role: DebtorType::Tenant,
+            designation: Some(PaymentDesignation {
+                due_ids: vec!["tenant-joint-paid-due".to_string()],
+                ..PaymentDesignation::default()
+            }),
+            ..RecordManualPaymentRequest::default()
+        })
+        .await
+        .unwrap();
+
+    let inner = state.inner.read().await;
+    let unit = inner.units.iter().find(|unit| unit.id == "d-14").unwrap();
+    let owner = resident_statement::build_statement_for_person(
+        &inner,
+        unit,
+        Some("OWNER"),
+        Some(owner_person_id),
+        today,
+    );
+    let owner_debtor = owner.debtors.first().unwrap();
+    assert_eq!(owner_debtor.jointly_liable_total, Decimal::ZERO);
+    assert!(owner_debtor.jointly_liable_open_items.is_empty());
+    assert!(
+        owner.receipts.is_empty(),
+        "owner must not see tenant receipt PII"
+    );
+    assert_eq!(owner_debtor.jointly_liable_paid_items.len(), 1);
+    let paid = &owner_debtor.jointly_liable_paid_items[0];
+    assert_eq!(paid.due_id, "tenant-joint-paid-due");
+    assert_eq!(paid.period, "Kasım 2026");
+    assert_eq!(paid.amount_paid, d("1500.00"));
+    assert_eq!(paid.paid_by_role, "TENANT");
+    let expected_date =
+        sitepulse_backend::services::finance_common::site_today_at(&inner, SITE, receipt.issued_at);
+    assert_eq!(paid.paid_at, Some(expected_date));
 }
 
 #[tokio::test]
