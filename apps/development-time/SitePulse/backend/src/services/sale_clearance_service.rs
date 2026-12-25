@@ -15,8 +15,7 @@ pub use crate::db::sale_clearance_repository::approved_seller_for_unit;
 use crate::domain::billing_period::BillingPeriod;
 use crate::domain::sale_clearance::{csv_cell, CLEARANCE_NOTICE};
 use crate::models::{
-    ExpenseType,
-    ClearanceDebtItem, ClearanceInstallment, DecideSellerPaysOverrideRequest,
+    ClearanceDebtItem, ClearanceInstallment, DecideSellerPaysOverrideRequest, ExpenseType,
     RequestSellerPaysOverrideRequest, SaleClearanceStatement, SellerPaysOverride,
     TransferOwnershipRequest, TransferOwnershipResponse,
 };
