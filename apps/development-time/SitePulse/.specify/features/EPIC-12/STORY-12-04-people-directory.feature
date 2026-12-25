@@ -28,7 +28,7 @@ Feature: People directory
     Then the person is created via the persons API and the directory refreshes
     And the manager is offered to assign the person to a unit or give a role
 
-  @SC-12-04-05 @layer:gui @linked @core @role_manager
+  @SC-12-04-05 @layer:flutter @linked @core @role_manager
   Scenario: People rows stay readable on phones
     Given the screen is 375 pixels wide
     When the manager opens the people directory

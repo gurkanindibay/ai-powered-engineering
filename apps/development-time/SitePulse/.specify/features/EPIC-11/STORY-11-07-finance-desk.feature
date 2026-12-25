@@ -53,7 +53,7 @@ Feature: Vendors, invoices, ledger and yearly account report
     Then the original payment reads "İptal edildi"
     And the reversal reads "İptal (iade) kaydı" with a negative amount
 
-  @SC-11-07-92 @layer:gui @linked @core @role_manager
+  @SC-11-07-92 @layer:flutter @linked @core @role_manager
   Scenario: Trial balance amounts stay on one line on phones
     Given the screen is 375 pixels wide
     When the manager opens the ledger
