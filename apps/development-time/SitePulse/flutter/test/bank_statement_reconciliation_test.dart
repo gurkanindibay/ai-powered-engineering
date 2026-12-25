@@ -741,6 +741,39 @@ void main() {
       expect(c.reconciliationSuccessMessage, isNull);
     });
 
+    // covers: SC-09-10-22
+    test('a partly settled batch reports who was notified, from structured fields', () async {
+      final c = onlineController(
+        () => http.Response.bytes(
+          utf8.encode(json.encode({
+            'error': {
+              'code': 'BATCH_PARTLY_SETTLED',
+              'message': 'Reworded server text.',
+              'details': {
+                'settled_count': 1,
+                'notification_summary': '1 kişiye uygulama bildirimi gönderildi.',
+              },
+            },
+          })),
+          400,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        ),
+      );
+      final r = c.reconciliationController;
+
+      final ok = await r.submitConfirmation(
+        siteId: 'site-1',
+        matchIds: const ['m-1', 'm-2'],
+        matches: const [],
+        rememberSenderIban: false,
+        settlesOwnerCapitalDues: false,
+      );
+
+      expect(ok, false);
+      expect(r.confirmationPartlySettled, true);
+      expect(r.confirmationError, contains('1 kişiye uygulama bildirimi gönderildi.'));
+    });
+
     // covers: SC-09-10-21
     test('the approval banner only repeats what the server says was sent (#1826)', () async {
       final c = onlineController(
@@ -765,7 +798,7 @@ void main() {
     });
   });
 
-  // covers: SC-09-10-22
+  // covers: SC-09-10-23
   test('an approved bank match reloads the payment figures', () async {
     final previous = ApiClient.transport;
     ApiClient.transport = MockClient(
