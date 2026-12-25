@@ -58,3 +58,16 @@ Feature: SaaS super admin management dashboard
     Given the platform admin is signed in
     When they choose to sign out
     Then the question uses the Turkish role name
+
+  @SC-03-02-92 @layer:flutter @linked @core @role_saas
+  Scenario: A site whose manager password expired needs attention
+    Given a site manager's temporary password has expired
+    When the administrator filters to sites needing attention
+    Then the site is listed with an expired password warning
+    And the number of sites needing attention is shown with the platform totals
+
+  @SC-03-02-93 @layer:flutter @linked @core @role_saas
+  Scenario: The site health summary leads to the action
+    Given the administrator opened a site's health summary
+    Then the overdue amount is emphasised and the collection rate is shown
+    And the administrator can renew the manager password or edit the site from there

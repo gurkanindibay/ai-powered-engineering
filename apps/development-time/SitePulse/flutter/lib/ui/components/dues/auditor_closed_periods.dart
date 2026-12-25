@@ -33,7 +33,7 @@ class AuditorClosedPeriods extends StatefulWidget {
 }
 
 class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
-  static const int _collapseThreshold = 2;
+  static const int _collapseFrom = 3;
 
   late Future<List<DuesPeriodItem>> _periods = _load();
   final Set<String> _submitting = {};
@@ -202,7 +202,7 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
       }
       if (!snapshot.hasData) return const SpSkeletonList();
       final periods = snapshot.data!;
-      final canCollapse = periods.length > _collapseThreshold;
+      final canCollapse = periods.length >= _collapseFrom;
       final visiblePeriods =
           canCollapse && !_expanded ? periods.take(1).toList() : periods;
       final hiddenPendingCount = canCollapse && !_expanded

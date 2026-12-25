@@ -91,6 +91,30 @@ void main() {
     expect(find.text('Malik Ayşe Yılmaz'), findsNothing);
   });
 
+  testWidgets('tenant sees no payer chip when their own name is not registered', (
+    tester,
+  ) async {
+    final controller = _controllerWithCriteria(
+      role: UserRole.homeResident,
+      fullName: 'Deniz Kiracı',
+      payerNames: const ['Malik Ayşe Yılmaz'],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: UnitMatchingCriteriaCard(controller: controller),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Deniz Kiracı'), findsNothing);
+    expect(find.text('Malik Ayşe Yılmaz'), findsNothing);
+  });
+
   testWidgets('owner still sees all payer names and edit button', (
     tester,
   ) async {

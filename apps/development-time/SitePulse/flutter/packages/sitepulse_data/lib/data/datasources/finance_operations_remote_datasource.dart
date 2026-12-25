@@ -246,6 +246,16 @@ class FinanceOperationsRemoteDatasource implements FinanceOperationsRepository {
   }
 
   @override
+  Future<List<FinanceRecord>> companyMembers(int id) async =>
+      (await _get('/api/v1/saas/companies/$id/members') as List)
+          .cast<FinanceRecord>();
+
+  @override
+  Future<void> removeCompanyMember(int id, int membershipId) async {
+    await _delete('/api/v1/saas/companies/$id/members/$membershipId');
+  }
+
+  @override
   Future<List<FinanceRecord>> feeInvoices(int id) async =>
       (await _get('/api/v1/saas/companies/$id/fee-invoices') as List)
           .cast<FinanceRecord>();

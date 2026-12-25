@@ -181,6 +181,26 @@ fn when_spec_is_generated_then_all_registered_routes_are_covered() {
     }
 }
 
+// covers: SC-11-13-96
+#[test]
+fn when_company_membership_is_documented_then_shapes_match_the_handlers() {
+    let spec: serde_json::Value =
+        serde_json::from_str(sitepulse_backend::openapi::get_openapi_spec_json())
+            .expect("generated OpenAPI document must be valid JSON");
+    let list = &spec["paths"]["/api/v1/saas/companies/{id}/members"]["get"]["responses"]["200"]
+        ["content"]["application/json"]["schema"];
+    assert_eq!(list["type"], "array");
+    assert_eq!(
+        list["items"]["properties"]["membership_id"]["type"],
+        "integer"
+    );
+    let responses = &spec["paths"]["/api/v1/saas/companies/{id}/members/{membership_id}"]["delete"]
+        ["responses"];
+    assert!(responses["200"].is_null());
+    assert!(responses["204"].is_object());
+    assert!(responses["204"]["content"].is_null(), "204 has no body");
+}
+
 #[test]
 fn when_the_document_is_committed_then_it_matches_the_generated_spec() {
     // The nightly tenant inventory validates docs/api/openapi.json, not the served document, so a

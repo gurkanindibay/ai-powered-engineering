@@ -199,10 +199,22 @@ class AppStrings {
   static const auditorClosedPeriodsShowLess = 'Daha az göster';
   static String auditorClosedPeriodsPending(int count) =>
       '$count dönem işlem bekliyor';
+  static const statementPrincipalAging = 'Anapara yaşlandırması';
+  static const statementPrincipalAgingExclPenalty =
+      'Anapara yaşlandırması (gecikme tazminatı hariç)';
+  static String collectionsPeriodRemainingDebt(
+    String periodTitle,
+    String formattedAmount,
+  ) => '$periodTitle — kalan borç $formattedAmount';
+  static const registeredPayerNameLabel = 'Kayıtlı Gönderen Adı';
+  static const registeredPayerNameOwnerLabel = 'Kayıtlı Gönderen Adı / Malik';
   static const auditorReviewMarkReviewed = 'İncelendi olarak işaretle';
   static String auditorReviewMarked(String periodName) =>
       '$periodName incelendi olarak işaretlendi.';
   static const auditorPeriodNotFound = 'Bu dönem bulunamadı.';
+  static const sessionEndedTitle = 'Oturumunuz sonlandı';
+  static const sessionEndedNotice =
+      'Devam etmek için tekrar giriş yapın.';
   static const auditorRestrictedPage =
       'Bu sayfa yalnızca yöneticilere açıktır. Salt okunur denetçi görünümüne döndünüz.';
   static const auditorReviewRaiseFinding = 'Bulgu bildir';
