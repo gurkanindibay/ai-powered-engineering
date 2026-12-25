@@ -319,6 +319,41 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
           size: 20,
         ),
       ),
+      // Sticky, so the button stays reachable below the due date fields.
+      bottomBar: AppFullscreenPage.buildBottomBar(
+        context: context,
+        children: [
+          SizedBox(
+            height: 48,
+            child: testId(
+              'btn_submit_capital_project',
+              ElevatedButton(
+                key: const Key('btn_submit_capital_project'),
+                onPressed: _isSubmitting ? null : _submit,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryFill,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.control),
+                  ),
+                  elevation: 0,
+                ),
+                child: _isSubmitting
+                    ? const CircularProgressIndicator(color: Colors.white)
+                    : Text(
+                        _isEdit
+                            ? 'Değişiklikleri Kaydet'
+                            : 'Demirbaş Projesini ve Taksit Planını Başlat',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
+                      ),
+              ),
+            ),
+          ),
+        ],
+      ),
       child: Form(
         key: _formKey,
         child: Column(
@@ -618,38 +653,6 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
               ),
             ),
             const SizedBox(height: 24),
-
-            // Submit Button
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: testId(
-                'btn_submit_capital_project',
-                ElevatedButton(
-                  key: const Key('btn_submit_capital_project'),
-                  onPressed: _isSubmitting ? null : _submit,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primaryFill,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.control),
-                    ),
-                    elevation: 0,
-                  ),
-                  child: _isSubmitting
-                      ? const CircularProgressIndicator(color: Colors.white)
-                      : Text(
-                          _isEdit
-                              ? 'Değişiklikleri Kaydet'
-                              : 'Demirbaş Projesini ve Taksit Planını Başlat',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
-                          ),
-                        ),
-                ),
-              ),
-            ),
           ],
         ),
       ),
