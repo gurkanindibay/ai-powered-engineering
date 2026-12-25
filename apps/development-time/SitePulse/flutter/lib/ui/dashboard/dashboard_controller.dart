@@ -527,11 +527,12 @@ class DashboardController extends ChangeNotifier {
   List<String> get availableDuesMonths => _availableDuesMonths;
   List<String> _availableDuesMonths = [];
 
-  List<DuesPeriodItem> get duesPeriods => _duesPeriods;
-  List<DuesPeriodItem> _duesPeriods = [];
-
+  List<DuesPeriodItem> get duesPeriods => _duesPeriods ?? const [];
+  // Null until the backend list is received; test mode has no backend.
+  List<DuesPeriodItem>? _duesPeriods;
+  bool get duesPeriodsKnown => _duesPeriods != null || isTestMode;
   bool get canAccrueSelectedDuesPeriod =>
-      findDuesPeriod(_duesPeriods, _selectedDuesMonth)?.canAccrue ?? true;
+      findDuesPeriod(duesPeriods, _selectedDuesMonth)?.canAccrue ?? true;
 
   Future<void> fetchDuesPeriods() async {
     final siteId = _currentManagedSite?.id;
