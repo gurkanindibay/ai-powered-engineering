@@ -215,7 +215,7 @@ Every test starts from a named, versioned state, not from data it invents. The j
 
 **Environments.** Local runs use `run_tests.py`. CI uses the GitHub service PostgreSQL. Each browser shard downloads the debug backend and `web-e2e` bundle produced by the workflow's `build-e2e` job. Real Google OIDC, the SMS provider and the live bank are replaced by in-repo fakes with recorded contracts, so their scenarios can run instead of staying skipped or pending.
 
-**Local database without `psql` or with the dev database kept clean.** Docker is enough: the tooling runs SQL through `docker exec`. Create a dedicated test container once; its password is random and lives only in the container's environment:
+**Dedicated local test database (Docker only).** Docker is enough: the tooling runs SQL through `docker exec`. Create a dedicated test container once; its password is random and lives only in the container's environment:
 
 ```bash
 POSTGRES_PASSWORD=$(python3 -c 'import secrets;print(secrets.token_hex(24))') docker run -d --name sitepulse-test-pg \
