@@ -25,7 +25,6 @@ extension DashboardControllerAuth on DashboardController {
     _restoredFromOfflineCache = false;
     _isAuthenticated = false;
     _authMessage = null;
-    _sessionNotice = null;
     _lastSiteRegistrationError = null;
     _provisionedCredentials = null;
     _provisionedHomeOwner = null;
@@ -1107,12 +1106,6 @@ extension DashboardControllerAuth on DashboardController {
     notify();
   }
 
-
-  /// Tells the sign-in screen why a session this browser held is gone.
-  void noticeSessionEnded() {
-    _sessionNotice = AppStrings.sessionEndedNotice;
-    notify();
-  }
 
   void clearAuthMessage() {
     _authMessage = null;

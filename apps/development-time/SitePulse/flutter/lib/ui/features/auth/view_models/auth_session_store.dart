@@ -9,6 +9,17 @@ class AuthSessionStore extends ChangeNotifier {
   set isAuthenticated(bool value) {
     if (_isAuthenticated == value) return;
     _isAuthenticated = value;
+    // A new sign-in supersedes why the previous session ended.
+    if (value) _sessionNotice = null;
+    notifyListeners();
+  }
+
+  /// Why the sign-in screen is showing after a session ended; null otherwise.
+  String? _sessionNotice;
+  String? get sessionNotice => _sessionNotice;
+  set sessionNotice(String? value) {
+    if (_sessionNotice == value) return;
+    _sessionNotice = value;
     notifyListeners();
   }
 

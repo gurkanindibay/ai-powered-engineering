@@ -457,9 +457,8 @@ void main() {
     expect(find.text('Oturumunuz sonlandı'), findsOneWidget);
     expect(find.text('Devam etmek için tekrar giriş yapın.'), findsOneWidget);
 
-    controller.logout();
-    await tester.pumpAndSettle();
-    expect(find.text('Oturumunuz sonlandı'), findsNothing);
+    controller.authSessionStore.isAuthenticated = true;
+    expect(controller.authSessionStore.sessionNotice, isNull);
   });
 
   // covers: SC-06-05-12
@@ -473,7 +472,7 @@ void main() {
       authSecurityRepository: _FakeWebAuthSecurityRepository(false),
       professionalRepository: _FakeWebProfessionalRepository(),
     );
-    expect(controller.sessionNotice, isNull);
+    expect(controller.authSessionStore.sessionNotice, isNull);
   });
 }
 

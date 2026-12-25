@@ -183,7 +183,8 @@ class _LoginScreenState extends State<LoginScreen> {
                   children: [
                     _buildWelcome(context),
                     const SizedBox(height: 16),
-                    if (widget.controller.sessionNotice case final notice?) ...[
+                    if (widget.controller.authSessionStore.sessionNotice
+                        case final notice?) ...[
                       testId(
                         'login_session_notice',
                         SpGuidanceCard(

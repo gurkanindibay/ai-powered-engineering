@@ -14,6 +14,7 @@ import 'package:sitepulse_data/data/datasources/sitepulse_api_client.dart'
 import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/professional_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/public_registration_repository.dart';
+import 'l10n/app_strings.dart';
 import 'ui/dashboard/dashboard_controller.dart';
 import 'ui/navigation/app_router.dart';
 import 'ui/navigation/app_routes.dart';
@@ -45,7 +46,7 @@ Future<bool> restoreWebSessionIfPresent(
   // web app and API on different ports, where the refresh cookie is never sent:
   // the probe could only answer 401 there (#1407).
   if (kE2E) {
-    if (hadSession) controller.noticeSessionEnded();
+    if (hadSession) controller.authSessionStore.sessionNotice = AppStrings.sessionEndedNotice;
     return false;
   }
   try {
@@ -59,7 +60,7 @@ Future<bool> restoreWebSessionIfPresent(
     // Fall through to the sign-in screen with the notice below.
   }
   if (!controller.isAuthenticated && hadSession) {
-    controller.noticeSessionEnded();
+    controller.authSessionStore.sessionNotice = AppStrings.sessionEndedNotice;
   }
   return controller.isAuthenticated;
 }
