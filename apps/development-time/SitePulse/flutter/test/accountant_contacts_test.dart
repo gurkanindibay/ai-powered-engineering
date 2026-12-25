@@ -1,10 +1,13 @@
 @Tags(['ui'])
 library;
 
+import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/ui/components/accountant/accountant_contacts_page.dart';
 import 'package:sitepulse/ui/payments/resident_statement_page.dart';
+import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase2_repository.dart';
@@ -40,6 +43,8 @@ class _Residents implements ResidentsRepository {
       'phone': '',
       'tenant_full_name': 'Ece Kaya',
       'tenant_phone': '+905551112233',
+      'operational_dues_balance': '1250.50',
+      'capital_dues_balance': '250.00',
       'created_at': '2026-01-01T00:00:00Z',
     }),
     HomeOwnerItem.fromJson({
@@ -50,6 +55,20 @@ class _Residents implements ResidentsRepository {
       'owner_full_name': '',
       'email': '',
       'phone': '',
+      'operational_dues_balance': '0.00',
+      'capital_dues_balance': '0.00',
+      'created_at': '2026-01-01T00:00:00Z',
+    }),
+    HomeOwnerItem.fromJson({
+      'unit_id': '12',
+      'site_id': siteId,
+      'block': 'B',
+      'unit_no': 12,
+      'owner_full_name': 'Çağrı Öztürk',
+      'email': '',
+      'phone': '',
+      'operational_dues_balance': '0.00',
+      'capital_dues_balance': '0.00',
       'created_at': '2026-01-01T00:00:00Z',
     }),
   ];
@@ -57,6 +76,14 @@ class _Residents implements ResidentsRepository {
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
+
+Widget _buildPage() => MaterialApp(
+  home: AccountantContactsPage(
+    siteId: '13',
+    siteName: 'Akasya',
+    repository: _Residents(),
+  ),
+);
 
 void main() {
   testWidgets('lists owners and tenants with the contacts the server sends', (
@@ -78,12 +105,90 @@ void main() {
     expect(find.text('A Blok D:5 · Deniz Yılmaz'), findsOneWidget);
     // The empty flat has a label but no role line.
     expect(find.text('A Blok D:7 · Kayıtlı kişi yok'), findsOneWidget);
-    expect(find.text('Malik'), findsOneWidget);
+    expect(find.text('B Blok D:12 · Çağrı Öztürk'), findsOneWidget);
+    expect(find.text('Malik'), findsNWidgets(2));
     expect(find.text('Kiracı · +905551112233'), findsOneWidget);
 
     await tester.tap(find.text('A Blok D:5 · Deniz Yılmaz'));
     await tester.pumpAndSettle();
     expect(find.byType(ResidentStatementPage), findsOneWidget);
     expect(statements.lastUnitId, '5');
+  });
+
+  testWidgets('explains that the site manager grants contact permission', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_buildPage());
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(AppStrings.accountantContactsPermissionNote),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('İletişim iznini site yöneticisi verir'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('marks flats with open debt and filters by open debt', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_buildPage());
+    await tester.pumpAndSettle();
+
+    final expectedBadge =
+        '${AppStrings.accountantContactsOpenDebtLabel}: ${formatTry(Decimal.parse('1500.50'))}';
+    expect(find.text(expectedBadge), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const Key('accountant_contacts_open_debt_filter')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('A Blok D:5 · Deniz Yılmaz'), findsOneWidget);
+    expect(find.text('A Blok D:7 · Kayıtlı kişi yok'), findsNothing);
+    expect(find.text('B Blok D:12 · Çağrı Öztürk'), findsNothing);
+  });
+
+  testWidgets('filters by flat or Turkish-folded person name and clears', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_buildPage());
+    await tester.pumpAndSettle();
+
+    final searchField = find.byKey(const Key('accountant_contacts_search'));
+
+    // Turkish-folded search for "Çağrı Öztürk".
+    await tester.enterText(searchField, 'cagri ozturk');
+    await tester.pumpAndSettle();
+    expect(find.text('B Blok D:12 · Çağrı Öztürk'), findsOneWidget);
+    expect(find.text('A Blok D:5 · Deniz Yılmaz'), findsNothing);
+
+    // Search by flat label.
+    await tester.enterText(searchField, 'A Blok D:7');
+    await tester.pumpAndSettle();
+    expect(find.text('A Blok D:7 · Kayıtlı kişi yok'), findsOneWidget);
+    expect(find.text('B Blok D:12 · Çağrı Öztürk'), findsNothing);
+
+    // Search by Turkish-folded owner name matches both owner and tenant row.
+    await tester.enterText(searchField, 'yilmaz');
+    await tester.pumpAndSettle();
+    expect(find.text('A Blok D:5 · Deniz Yılmaz'), findsOneWidget);
+    expect(find.text('A Blok D:5 · Ece Kaya'), findsOneWidget);
+
+    // No match state.
+    await tester.enterText(searchField, 'bulunamayan');
+    await tester.pumpAndSettle();
+    expect(find.text(AppStrings.accountantContactsNoMatches), findsOneWidget);
+
+    // Clear restores all rows.
+    await tester.tap(
+      find.byKey(const Key('accountant_contacts_search_clear')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('A Blok D:5 · Deniz Yılmaz'), findsOneWidget);
+    expect(find.text('A Blok D:7 · Kayıtlı kişi yok'), findsOneWidget);
+    expect(find.text('B Blok D:12 · Çağrı Öztürk'), findsOneWidget);
   });
 }

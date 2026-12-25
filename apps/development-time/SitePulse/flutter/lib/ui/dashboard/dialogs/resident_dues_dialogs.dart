@@ -22,6 +22,24 @@ void showPaymentDialog(
   DuesLiability dues, {
   CheckoutPaymentMethod initialMethod = CheckoutPaymentMethod.card,
 }) {
+  Decimal? monthlyDue;
+  DateTime? nextAccrualMonth;
+  final activeUnitId = controller.activeUnit.id;
+  final monthlyCandidates = controller.duesList
+      .where(
+        (d) =>
+            (activeUnitId.isEmpty || d.unitId == activeUnitId) &&
+            d.expenseType == ExpenseType.operationalDues &&
+            !d.period.contains(': Taksit ') &&
+            d.principalAmount > Decimal.zero,
+      )
+      .toList()
+    ..sort((a, b) => b.dueDate.compareTo(a.dueDate));
+  if (monthlyCandidates.isNotEmpty) {
+    final latest = monthlyCandidates.first;
+    monthlyDue = latest.principalAmount;
+    nextAccrualMonth = DateTime(latest.dueDate.year, latest.dueDate.month + 1);
+  }
   AppFullscreenPage.push<Object?>(
     context: context,
     builder: (ctx) => PaymentCheckoutDialog(
@@ -34,6 +52,8 @@ void showPaymentDialog(
       virtualIban: controller.activeUnit.virtualIban ?? '',
       initialMethod: initialMethod,
       unitId: controller.activeUnit.id,
+      monthlyDue: monthlyDue,
+      nextAccrualMonth: nextAccrualMonth,
       onCardPaymentCaptured: (intent) {
         // The provider's capture already issued the receipt; reload the balances.
         controller.fetchResidentDashboard();

@@ -206,7 +206,7 @@ void main() {
         // Verify import options sheet appears
         expect(find.text('Banka Ekstresi / Excel İçe Aktar'), findsOneWidget);
         expect(
-          find.text('Cihazdan Dosya Seç (.xlsx, .xls, .csv)'),
+          find.text('Cihazdan Dosya Seç (.xlsx)'),
           findsOneWidget,
         );
       },
