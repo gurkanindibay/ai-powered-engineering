@@ -26,6 +26,7 @@ import '../app_fullscreen_page.dart';
 import '../audit_labels.dart';
 import '../sp_dialog_pages.dart';
 import 'dues_period_pages.dart';
+import '../money_breakdown_card.dart';
 import 'dues_reopen_refusal.dart';
 import 'reopen_status_widgets.dart';
 import 'auditor_finding_page.dart';
@@ -156,13 +157,18 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
   bool _submitting = false;
   List<PeriodReopenRequest> _pendingReopens = const [];
 
+  List<PeriodReopenRequest> _decidedReopens = const [];
+
   Future<void> _loadPendingReopens() async {
     if (!widget.accountant) return;
     try {
-      final pending = await widget.repository.periodReopenRequests(
-        status: 'PENDING',
-      );
-      if (mounted) setState(() => _pendingReopens = pending);
+      final all = await widget.repository.periodReopenRequests();
+      if (mounted) {
+        setState(() {
+          _pendingReopens = all.where((r) => r.isPending).toList();
+          _decidedReopens = all.where((r) => !r.isPending).toList();
+        });
+      }
     } catch (error, stackTrace) {
       // The server still refuses a second request.
       AppLogger.warn(
@@ -401,9 +407,17 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
               'Daire bazında (güncel)',
               style: Theme.of(context).textTheme.titleLarge,
             ),
+            const SizedBox(height: 8),
             for (final unit in live.perUnit)
-              Text(
-                '${unit.unitLabel} · Tahakkuk: ${formatTry(unit.accrued)} · Ödenen: ${formatTry(unit.collected)} · Açık: ${formatTry(unit.outstanding)}',
+              MoneyBreakdownCard(
+                title: unit.unitLabel,
+                amountLabel: 'Açık',
+                amount: formatTry(unit.outstanding),
+                highlight: unit.outstanding > Decimal.zero,
+                values: [
+                  ('Tahakkuk', formatTry(unit.accrued)),
+                  ('Ödenen', formatTry(unit.collected)),
+                ],
               ),
           ],
           const SizedBox(height: 24),
@@ -442,6 +456,7 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
             ReopenRequestStatus(
               periodId: widget.period.id,
               pending: _pendingReopens,
+              decided: _decidedReopens,
               onRequest: _requestReopen,
               onWithdraw: _withdrawReopen,
             ),

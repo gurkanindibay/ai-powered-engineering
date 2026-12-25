@@ -8,6 +8,8 @@ import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
 import '../../navigation/sub_view.dart';
+import 'package:sitepulse_domain/domain/validation/person_validators.dart'
+    show validateTaxId;
 import 'finance_workflow.dart';
 
 class ExpenseWorkflowActions extends StatelessWidget {
@@ -183,14 +185,14 @@ class _VendorFormState extends State<_VendorForm> {
     children: [
       TextFormField(
         controller: _name,
-        decoration: const InputDecoration(labelText: 'Tedarikçi adı'),
+        decoration: const InputDecoration(labelText: 'Tedarikçi adı *'),
         validator: requiredText,
       ),
       TextFormField(
         controller: _taxId,
-        decoration: const InputDecoration(labelText: 'Vergi numarası'),
+        decoration: const InputDecoration(labelText: 'Vergi numarası *'),
         keyboardType: TextInputType.number,
-        validator: requiredText,
+        validator: validateTaxId,
       ),
       TextFormField(
         controller: _iban,
@@ -264,7 +266,7 @@ class _ExpenseFormState extends State<_ExpenseForm> {
     successMessage: 'Fatura onaya gönderildi.',
     children: [
       FinanceSelectionField(
-        label: 'Tedarikçi',
+        label: 'Tedarikçi *',
         options: widget.vendors,
         value: _vendor,
         labelOf: (vendor) => '${vendor.name} · ${vendor.taxId}',
@@ -272,7 +274,7 @@ class _ExpenseFormState extends State<_ExpenseForm> {
       ),
       TextFormField(
         controller: _invoice,
-        decoration: const InputDecoration(labelText: 'Fatura numarası'),
+        decoration: const InputDecoration(labelText: 'Fatura numarası *'),
         validator: requiredText,
       ),
       FinanceDateField(
@@ -282,7 +284,7 @@ class _ExpenseFormState extends State<_ExpenseForm> {
       ),
       FinanceDateField(controller: _dueDate, label: 'Vade tarihi'),
       FinanceSelectionField(
-        label: 'Gider kategorisi',
+        label: 'Gider kategorisi *',
         options: budgetCategories.keys.toList(),
         value: _category,
         labelOf: (code) => budgetCategories[code]!,
@@ -290,11 +292,11 @@ class _ExpenseFormState extends State<_ExpenseForm> {
       ),
       SpMoneyFormField(
         controller: _net,
-        decoration: const InputDecoration(labelText: 'Net tutar'),
+        decoration: const InputDecoration(labelText: 'Net tutar *'),
       ),
       SpMoneyFormField(
         controller: _vat,
-        decoration: const InputDecoration(labelText: 'KDV'),
+        decoration: const InputDecoration(labelText: 'KDV *'),
         positive: false,
         extraValidator: (amount) =>
             amount < Decimal.zero ? 'KDV negatif olamaz.' : null,

@@ -283,6 +283,8 @@ class AppTheme {
     const minButtonSize = Size(kMinTouchTarget, kMinTouchTarget);
     return ThemeData(
       useMaterial3: true,
+      // Phone browsers reporting a desktop platform still get 48px targets (#1844).
+      materialTapTargetSize: MaterialTapTargetSize.padded,
       brightness: brightness,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: background,

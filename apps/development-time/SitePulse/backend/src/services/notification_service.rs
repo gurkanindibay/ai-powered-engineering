@@ -650,6 +650,7 @@ impl NotificationService {
             sent_at: None,
             withdrawn_at: None,
             withdrawn_by: None,
+            edited_at: None,
         };
         match check_delivery(
             message.channel,

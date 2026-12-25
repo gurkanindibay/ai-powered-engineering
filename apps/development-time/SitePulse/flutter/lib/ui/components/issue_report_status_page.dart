@@ -79,8 +79,6 @@ class _IssueReportStatusPageState extends State<IssueReportStatusPage> {
   @override
   Widget build(BuildContext context) => AppFullscreenPage(
     title: 'Talep TLP-${widget.report['id']}',
-    subtitle: widget.report['description']?.toString(),
-    subtitleMaxLines: 3,
     icon: const Icon(Icons.build_outlined),
     bottomBar: AppFullscreenPage.buildBottomBar(
       context: context,
@@ -101,6 +99,15 @@ class _IssueReportStatusPageState extends State<IssueReportStatusPage> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // In the body so a long description is never cut (#1875).
+        testId(
+          'issue_report_description',
+          Text(
+            widget.report['description']?.toString() ?? '',
+            key: const Key('issue_report_description'),
+          ),
+        ),
+        const SizedBox(height: 16),
         Wrap(
           spacing: 8,
           children: [

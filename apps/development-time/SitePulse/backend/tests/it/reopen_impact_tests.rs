@@ -57,6 +57,7 @@ fn statement(unit_id: &str, key: &str, id: i64) -> Notification {
         sent_at: Some(sent_at()),
         withdrawn_at: None,
         withdrawn_by: None,
+        edited_at: None,
     }
 }
 
@@ -259,4 +260,57 @@ async fn approval_is_refused_and_the_request_stays_pending_when_a_covered_month_
         .find(|p| p.id == "per-2026-11")
         .unwrap();
     assert_eq!(anchor.status, DuesPeriodStatus::Closed);
+}
+
+// covers: SC-07-19-14
+#[tokio::test]
+async fn rejecting_needs_a_reason_and_the_list_names_the_requester() {
+    let state = state_with_closed_months(1).await;
+    let requester = manager("usr-site-manager-1");
+    {
+        let mut inner = state.inner.write().await;
+        let mut user = inner.users[0].clone();
+        user.id.clone_from(&requester.user_id);
+        user.site_id.clone_from(&requester.site_id);
+        user.full_name = "Ayşe Yılmaz".to_string();
+        user.role = Role::SiteManager;
+        inner.users.retain(|u| u.id != requester.user_id);
+        inner.users.push(user);
+    }
+    let svc = BillingPeriodService::new(&state);
+    let request = svc
+        .request_reopen_with_later_months(
+            &requester,
+            "per-2026-11",
+            RequestPeriodReopen {
+                reason: "Both months need the same correction".to_string(),
+            },
+            "req-named",
+        )
+        .await
+        .unwrap();
+    let reject = |note: Option<&str>| DecidePeriodReopen {
+        approve: false,
+        decision_note: note.map(str::to_string),
+    };
+    let err = svc
+        .decide_reopen(&manager("usr-site-manager-2"), &request.id, reject(Some("  ")), true, "r1")
+        .await
+        .unwrap_err();
+    assert!(matches!(err, FinanceError::Invalid(_)), "{err:?}");
+    let decided = svc
+        .decide_reopen(
+            &manager("usr-site-manager-2"),
+            &request.id,
+            reject(Some("Invoice is already booked")),
+            true,
+            "r2",
+        )
+        .await
+        .unwrap();
+    assert_eq!(decided.decision_note.as_deref(), Some("Invoice is already booked"));
+    let listed = svc.list_reopen_requests(&requester, None).await.unwrap();
+    assert_eq!(listed[0].status, "REJECTED");
+    assert_eq!(listed[0].requested_by_name.as_deref(), Some("Ayşe Yılmaz"));
+    assert_eq!(listed[0].requested_by_role.as_deref(), Some("SITE_MANAGER"));
 }

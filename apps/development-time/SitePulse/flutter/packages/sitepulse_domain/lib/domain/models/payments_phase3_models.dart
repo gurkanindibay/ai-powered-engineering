@@ -730,6 +730,10 @@ class PeriodReopenRequest {
   final List<String> additionalPeriodIds;
   final String reason;
   final String requestedBy;
+
+  /// The requester's name and role code, when the account is known.
+  final String? requestedByName;
+  final String? requestedByRole;
   final DateTime? requestedAt;
   final String status;
   final String? decidedBy;
@@ -748,6 +752,8 @@ class PeriodReopenRequest {
     this.additionalPeriodIds = const [],
     required this.reason,
     required this.requestedBy,
+    this.requestedByName,
+    this.requestedByRole,
     required this.status,
     this.requestedAt,
     this.decidedBy,
@@ -770,6 +776,8 @@ class PeriodReopenRequest {
         ],
         reason: (json['reason'] ?? '').toString(),
         requestedBy: (json['requested_by'] ?? '').toString(),
+        requestedByName: json['requested_by_name']?.toString(),
+        requestedByRole: json['requested_by_role']?.toString(),
         requestedAt: DateTime.tryParse((json['requested_at'] ?? '').toString()),
         status: (json['status'] ?? '').toString(),
         decidedBy: json['decided_by']?.toString(),
