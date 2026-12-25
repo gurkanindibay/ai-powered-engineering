@@ -44,6 +44,7 @@ fn payer_identified(
 mod debt_quote;
 mod match_actions;
 mod payer_matching;
+mod queue_actions;
 mod sender_accounts;
 #[cfg(test)]
 mod stage_queue_tests;
@@ -53,6 +54,7 @@ mod webhook_process;
 pub use debt_quote::*;
 pub use match_actions::*;
 pub(crate) use payer_matching::*;
+pub use queue_actions::*;
 pub use sender_accounts::*;
 pub use statement_parser::*;
 pub use webhook_http::*;
