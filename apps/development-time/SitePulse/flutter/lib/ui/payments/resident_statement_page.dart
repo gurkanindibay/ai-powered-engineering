@@ -29,12 +29,16 @@ class ResidentStatementPage extends StatefulWidget {
   /// the resident's own actions and are not offered to them.
   final bool staffView;
 
+  /// Optional due ids preselected for payment when opening the statement.
+  final Set<String> initialSelectedDueIds;
+
   const ResidentStatementPage({
     super.key,
     required this.unitId,
     required this.subtitle,
     this.repository,
     this.staffView = false,
+    this.initialSelectedDueIds = const {},
   });
 
   @override
@@ -199,6 +203,7 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                   statement: st,
                   onChanged: _reload,
                   onCheckoutOpened: (intentId) => _awaitedIntent = intentId,
+                  initialSelectedDueIds: widget.initialSelectedDueIds,
                 ),
               if (st.receipts.any(_movesAdvance)) ...[
                 const SizedBox(height: 14),
@@ -284,54 +289,88 @@ class _DebtorCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 10),
-            Text(
-              debtor.penaltyOutstanding > Decimal.zero
-                  ? AppStrings.statementPrincipalAgingExclPenalty
-                  : AppStrings.statementPrincipalAging,
-              style: TextStyle(
-                color: AppColors.textSecondary(context),
-                fontSize: SpFontSize.caption,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final (label, amount) in buckets)
-                  Container(
-                    width: 120,
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: AppColors.surface(context),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: AppColors.border(context)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          label,
-                          style: TextStyle(
-                            color: AppColors.textSecondary(context),
-                            fontSize: SpFontSize.caption,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          formatTry(amount),
-                          style: TextStyle(
-                            color: AppColors.textPrimary(context),
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
+            if (debtor.totalOutstanding <= Decimal.zero) ...[
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.accentGreen.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: AppColors.accentGreen.withValues(alpha: 0.3),
                   ),
-              ],
-            ),
-            const SizedBox(height: 10),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.check_circle_outline,
+                      size: 16,
+                      color: AppColors.accentGreen,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Borcunuz yok',
+                      style: TextStyle(
+                        color: AppColors.successText(context),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+            ] else ...[
+              Text(
+                debtor.penaltyOutstanding > Decimal.zero
+                    ? AppStrings.statementPrincipalAgingExclPenalty
+                    : AppStrings.statementPrincipalAging,
+                style: TextStyle(
+                  color: AppColors.textSecondary(context),
+                  fontSize: SpFontSize.caption,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final (label, amount) in buckets)
+                    Container(
+                      width: 120,
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: AppColors.surface(context),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AppColors.border(context)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            label,
+                            style: TextStyle(
+                              color: AppColors.textSecondary(context),
+                              fontSize: SpFontSize.caption,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            formatTry(amount),
+                            style: TextStyle(
+                              color: AppColors.textPrimary(context),
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+            ],
             _line(context, 'Anapara', debtor.principalOutstanding),
             _line(context, 'Gecikme tazminatı', debtor.penaltyOutstanding),
             _line(
@@ -473,15 +512,35 @@ class _DebtorCard extends StatelessWidget {
   }
 
   Widget _timelineRow(BuildContext context, StatementPeriodEntry entry) {
-    final muted = TextStyle(
+    final headerStyle = TextStyle(
       color: AppColors.textSecondary(context),
       fontSize: SpFontSize.caption,
+    );
+    final valueStyle = TextStyle(
+      color: AppColors.textPrimary(context),
+      fontSize: SpFontSize.caption,
+      fontWeight: FontWeight.w600,
       fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    Widget cell(String label, Decimal amount) => Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: headerStyle),
+          Text(formatTry(amount), style: valueStyle),
+        ],
+      ),
     );
     return testId(
       'statement_period_${entry.dueId}',
-      Padding(
-        padding: const EdgeInsets.only(top: 6),
+      Container(
+        margin: const EdgeInsets.only(top: 8),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: AppColors.surface(context),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppColors.border(context)),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -490,15 +549,17 @@ class _DebtorCard extends StatelessWidget {
               style: TextStyle(
                 color: AppColors.textPrimary(context),
                 fontSize: SpFontSize.body,
+                fontWeight: FontWeight.w600,
               ),
             ),
-            Text(
-              'Tahakkuk ${formatTry(entry.principalCharged)} · '
-              'Gecikme ${formatTry(entry.penaltyCharged)} · '
-              'Ödenen ${formatTry(entry.paid)} · '
-              'Kalan ${formatTry(entry.outstanding)} · '
-              'Bakiye ${formatTry(entry.runningBalance)}',
-              style: muted,
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                cell('Tahakkuk', entry.principalCharged),
+                cell('Gecikme', entry.penaltyCharged),
+                cell('Ödenen', entry.paid),
+                cell('Kalan', entry.outstanding),
+              ],
             ),
           ],
         ),

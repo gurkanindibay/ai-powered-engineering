@@ -134,6 +134,8 @@ void main() {
 
     expect(find.textContaining('TAH-2026-000001'), findsOneWidget);
     expect(find.text('Ödeme Alındı'), findsOneWidget);
+    expect(find.text('Kalan Borç'), findsOneWidget);
+    expect(find.text('Ana sayfaya dön'), findsOneWidget);
     expect(find.textContaining('Mevcut Borç'), findsNothing);
     expect(find.text('Ödenecek Toplam Tutar'), findsNothing);
     expect(find.byType(TextFormField), findsNothing);
@@ -252,6 +254,92 @@ void main() {
     expect(find.text('Aidat Ödeme Adımı'), findsNothing);
     expect(find.textContaining('Aidat Ana Parası'), findsNothing);
     expect(find.text('Ödenecek Toplam Tutar'), findsNothing);
+  });
+
+  testWidgets('advance top-up offers month chips and clear Virtual IBAN copy', (
+    tester,
+  ) async {
+    _phone(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: PaymentCheckoutDialog(
+          dues: _dues(total: '0', penalty: '0', status: DebtStatus.paid),
+          siteName: 'Begonya Sitesi',
+          unitDesc: unitLabel('A Blok', 1),
+          virtualIban: 'TR410020504213991067000014',
+          monthlyDue: d('1500.00'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('1 ay (₺1.500,00)'), findsOneWidget);
+    expect(find.textContaining('3 ay (₺4.500,00)'), findsOneWidget);
+    expect(find.textContaining('6 ay (₺9.000,00)'), findsOneWidget);
+    expect(find.textContaining('(Avans Bakiye)'), findsNothing);
+    expect(find.textContaining('yaklaşık 1 aylık aidatı karşılar'), findsOneWidget);
+
+    await tester.tap(find.text('Sanal IBAN'));
+    await tester.pumpAndSettle();
+    expect(find.text('Avans Tutarı:'), findsOneWidget);
+    expect(find.textContaining('avans bakiyenize eklenir'), findsOneWidget);
+    expect(find.textContaining('aidat borcunuzu kapatır'), findsNothing);
+  });
+
+  testWidgets('zero-debt statement shows Borcunuz yok and hides aging boxes', (
+    tester,
+  ) async {
+    _phone(tester);
+    final previous = ApiClient.transport;
+    addTearDown(() => ApiClient.transport = previous);
+    ApiClient.transport = MockClient(
+      (request) async => http.Response.bytes(
+        utf8.encode(
+          jsonEncode({
+            'unit_id': '14',
+            'unit_label': 'A Blok D:14',
+            'as_of': '2026-11-08',
+            'debtors': [
+              {
+                'debtor_type': 'OWNER',
+                'name': 'Ahmet Yılmaz',
+                'principal_outstanding': '0.00',
+                'penalty_outstanding': '0.00',
+                'total_outstanding': '0.00',
+                'advance_balance': '500.00',
+                'can_request_virman': true,
+                'open_items': <Object?>[],
+              },
+            ],
+            'receipts': <Object?>[],
+          }),
+        ),
+        200,
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: const ResidentStatementPage(
+          unitId: '14',
+          subtitle: 'A Blok D:14',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Borcunuz yok'), findsOneWidget);
+    expect(find.text('1–30 gün'), findsNothing);
+    expect(find.text('90+ gün'), findsNothing);
+    expect(find.textContaining('kiracı hesabına aktar'), findsOneWidget);
+  });
+
+  testWidgets('partial payment preview notes allocation order', (tester) async {
+    await _pumpCheckout(tester, _dues());
+    await tester.enterText(find.byType(TextFormField), '500,00');
+    await tester.pump();
+    expect(find.textContaining('önce gecikme ve en eski borç'), findsOneWidget);
   });
 
   testWidgets('the period line on the pay screen wraps instead of truncating', (

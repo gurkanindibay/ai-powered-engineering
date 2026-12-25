@@ -85,6 +85,16 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
               flatDues: widget.controller.duesList,
             );
           },
+          onPayInstallment: (dueId) async {
+            await _openStatementToPay(preselectedDueIds: {dueId});
+            final left = widget.controller.capitalDues
+                .where((d) => d.projectId == summary.projectId)
+                .fold(Decimal.zero, (sum, d) => sum + d.outstandingBalance);
+            return (
+              outstandingBalance: left,
+              flatDues: widget.controller.duesList,
+            );
+          },
         ),
       );
     } finally {
@@ -92,13 +102,16 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
     }
   }
 
-  Future<void> _openStatementToPay() async {
+  Future<void> _openStatementToPay({
+    Set<String> preselectedDueIds = const {},
+  }) async {
     final unit = widget.controller.activeUnit;
     await AppFullscreenPage.push<Object?>(
       context: context,
       builder: (_) => ResidentStatementPage(
         unitId: unit.id,
         subtitle: unitLabel(unit.block, unit.unitNo),
+        initialSelectedDueIds: preselectedDueIds,
       ),
     );
     await widget.controller.fetchResidentDashboard(unit.id);

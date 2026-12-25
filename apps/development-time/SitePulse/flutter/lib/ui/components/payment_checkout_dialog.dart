@@ -38,6 +38,9 @@ class PaymentCheckoutDialog extends StatefulWidget {
   /// The unit the card payment is for (SPEC-007 R4: paid on the provider's page).
   final String unitId;
 
+  /// The unit's regular monthly due, used for month-based advance quick chips.
+  final Decimal? monthlyDue;
+
   /// Called once the provider reports the card payment captured (a receipt exists).
   final void Function(CardPaymentIntent intent)? onCardPaymentCaptured;
 
@@ -50,6 +53,7 @@ class PaymentCheckoutDialog extends StatefulWidget {
     this.initialMethod = CheckoutPaymentMethod.card,
     this.isTest = false,
     this.unitId = '',
+    this.monthlyDue,
     this.onCardPaymentCaptured,
   });
 
@@ -72,7 +76,9 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
     _selectedMethod = widget.initialMethod;
     final initialVal = widget.dues.totalAmount > Decimal.zero
         ? widget.dues.totalAmount
-        : Decimal.parse('500.00');
+        : (widget.monthlyDue != null && widget.monthlyDue! > Decimal.zero
+              ? widget.monthlyDue!
+              : Decimal.parse('500.00'));
     _enteredAmount = initialVal;
     _amountCtrl = TextEditingController(
       text: MoneyFormatter.formatPlain(initialVal),
@@ -301,6 +307,10 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
             _buildCardPaymentView()
           else
             _buildVirtualIbanPaymentView(),
+          if (_captured) ...[
+            const SizedBox(height: 16),
+            _buildCapturedSummary(),
+          ],
         ],
       ),
     );
@@ -394,7 +404,64 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
     );
   }
 
+  Widget _buildCapturedSummary() {
+    final debt = widget.dues.totalAmount;
+    final remaining = debt > _enteredAmount ? debt - _enteredAmount : Decimal.zero;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (debt > Decimal.zero)
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.card(context),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.border(context)),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Kalan Borç',
+                  style: TextStyle(
+                    color: AppColors.textSecondary(context),
+                    fontSize: 13,
+                  ),
+                ),
+                Text(
+                  formatTry(remaining),
+                  style: TextStyle(
+                    color: AppColors.textPrimary(context),
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        const SizedBox(height: 12),
+        testId(
+          'checkout_return_home',
+          FilledButton.icon(
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.home_outlined, size: 18),
+            label: const Text('Ana sayfaya dön'),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.primaryFill,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 13),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildVirtualIbanPaymentView() {
+    final hasDebt = widget.dues.totalAmount > Decimal.zero;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -511,7 +578,7 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
                 children: [
                   Flexible(
                     child: Text(
-                      'Ödenecek Tutar:',
+                      hasDebt ? 'Ödenecek Tutar:' : 'Avans Tutarı:',
                       style: TextStyle(
                         color: AppColors.textSecondary(context),
                         fontSize: 12,
@@ -552,7 +619,9 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
                 child: testId(
                   'checkout_fast_note',
                   Text(
-                    'Açıklama alanına hiçbir şey yazmanıza gerek yoktur. Bu IBAN sadece dairenize özeldir ve gönderdiğiniz tutar FAST ile saniyeler içinde aidat borcunuzu kapatır.',
+                    hasDebt
+                        ? 'Açıklama alanına hiçbir şey yazmanıza gerek yoktur. Bu IBAN sadece dairenize özeldir ve gönderdiğiniz tutar FAST ile saniyeler içinde aidat borcunuzu kapatır.'
+                        : 'Açıklama alanına hiçbir şey yazmanıza gerek yoktur. Bu IBAN sadece dairenize özeldir ve gönderdiğiniz tutar FAST ile saniyeler içinde avans bakiyenize eklenir.',
                     style: TextStyle(
                       color: AppColors.textPrimary(context),
                       fontSize: 12,
@@ -572,7 +641,9 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
               Navigator.pop(context);
               SpToast.success(
                 context,
-                'FAST transferiniz ulaştığında sistem borcunuzu otomatik kapatacak ve bildirim gönderecektir.',
+                hasDebt
+                    ? 'FAST transferiniz ulaştığında sistem borcunuzu otomatik kapatacak ve bildirim gönderecektir.'
+                    : 'FAST transferiniz ulaştığında tutar avans bakiyenize otomatik eklenecek ve bildirim gönderecektir.',
               );
             },
             style: ElevatedButton.styleFrom(

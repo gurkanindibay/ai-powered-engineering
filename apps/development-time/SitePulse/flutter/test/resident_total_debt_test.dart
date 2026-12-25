@@ -48,7 +48,40 @@ void main() {
     expect(owed.totalAmount, Decimal.parse('3122.50'));
     expect(owed.daysOverdue, 70);
     expect(owed.status, DebtStatus.overdue);
-    expect(owed.period, 'Ekim 2026 – Kasım 2026');
+    expect(owed.period, 'Ekim–Kasım 2026');
+  });
+
+  test('open period range omits repeated AÇIK status tags', () {
+    final dues = [
+      DuesLiability(
+        id: 'd1',
+        unitId: 'unit-2',
+        period: 'Ekim 2026',
+        periodStatus: 'ACTIVE',
+        principalAmount: Decimal.parse('1000.00'),
+        delayPenalty: Decimal.zero,
+        totalAmount: Decimal.parse('1000.00'),
+        dueDate: DateTime(2026, 10, 15),
+        status: DebtStatus.overdue,
+      ),
+      DuesLiability(
+        id: 'd2',
+        unitId: 'unit-2',
+        period: 'Kasım 2026',
+        periodStatus: 'ACTIVE',
+        principalAmount: Decimal.parse('1000.00'),
+        delayPenalty: Decimal.zero,
+        totalAmount: Decimal.parse('1000.00'),
+        dueDate: DateTime(2026, 11, 15),
+        status: DebtStatus.overdue,
+      ),
+    ];
+    final controller = DashboardController(isTestMode: true)
+      ..setDuesForTesting(dues);
+    addTearDown(controller.dispose);
+
+    expect(controller.primaryDues.period, 'Ekim–Kasım 2026');
+    expect(controller.primaryDues.period, isNot(contains('AÇIK')));
   });
 
   test('the card total equals the total_debt the server reports', () async {

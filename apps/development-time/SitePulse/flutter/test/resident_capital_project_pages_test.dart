@@ -155,4 +155,75 @@ void main() {
       expect(pay, findsNothing);
     },
   );
+
+  testWidgets(
+    'shows flat total share, unaccrued estimate, and preselects due on pay',
+    (tester) async {
+      final current = project();
+      String? paidDueId;
+      final details = ResidentCapitalProjectDetails(
+        project: current,
+        installments: [
+          CapitalProjectInstallmentItem(
+            id: 'installment-1',
+            projectId: current.id,
+            installmentNumber: 1,
+            totalInstallments: 2,
+            dueDate: DateTime(2026, 11, 30),
+            installmentBudget: Decimal.parse('21000.00'),
+            percentage: Decimal.parse('50.00'),
+            isAccrued: true,
+          ),
+          CapitalProjectInstallmentItem(
+            id: 'installment-2',
+            projectId: current.id,
+            installmentNumber: 2,
+            totalInstallments: 2,
+            dueDate: DateTime(2026, 12, 30),
+            installmentBudget: Decimal.parse('21000.00'),
+            percentage: Decimal.parse('50.00'),
+            isAccrued: false,
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ResidentCapitalProjectDetailsPage(
+            details: details,
+            outstandingBalance: Decimal.parse('5000.00'),
+            flatDues: [
+              DuesLiability(
+                id: 'due-cap-1',
+                unitId: 'unit-1',
+                period: '${current.title}: Taksit 1/2',
+                principalAmount: Decimal.parse('5000.00'),
+                delayPenalty: Decimal.zero,
+                totalAmount: Decimal.parse('5000.00'),
+                dueDate: DateTime(2026, 11, 30),
+                status: DebtStatus.overdue,
+              ),
+            ],
+            onPayInstallment: (dueId) async {
+              paidDueId = dueId;
+              return (
+                outstandingBalance: Decimal.parse('5000.00'),
+                flatDues: const <DuesLiability>[],
+              );
+            },
+          ),
+        ),
+      );
+
+      expect(find.text('Dairenizin Toplam Payı'), findsOneWidget);
+      expect(find.text('₺10.000,00'), findsOneWidget);
+      expect(find.text('Tahmini ₺5.000,00'), findsOneWidget);
+
+      final pay = find.byKey(const Key('resident_capital_project_pay'));
+      await tester.ensureVisible(pay);
+      await tester.tap(pay);
+      await tester.pumpAndSettle();
+      expect(paidDueId, 'due-cap-1');
+    },
+  );
 }

@@ -116,12 +116,16 @@ class ResidentCapitalProjectDetailsPage extends StatefulWidget {
   /// and returns the flat's position once that screen closes.
   final Future<CapitalFlatPosition?> Function()? onPay;
 
+  /// Optional callback passing a specific installment due id to preselect.
+  final Future<CapitalFlatPosition?> Function(String dueId)? onPayInstallment;
+
   const ResidentCapitalProjectDetailsPage({
     super.key,
     required this.details,
     required this.outstandingBalance,
     this.flatDues = const [],
     this.onPay,
+    this.onPayInstallment,
   });
 
   @override
@@ -136,13 +140,76 @@ class _ResidentCapitalProjectDetailsPageState
 
   ResidentCapitalProjectDetails get details => widget.details;
 
-  Future<void> _pay() async {
-    final position = await widget.onPay!();
+  Future<void> _pay([String? dueId]) async {
+    final CapitalFlatPosition? position;
+    if (dueId != null && widget.onPayInstallment != null) {
+      position = await widget.onPayInstallment!(dueId);
+    } else if (widget.onPay != null) {
+      position = await widget.onPay!();
+    } else {
+      return;
+    }
     if (!mounted || position == null) return;
     setState(() {
-      outstandingBalance = position.outstandingBalance;
+      outstandingBalance = position!.outstandingBalance;
       flatDues = position.flatDues;
     });
+  }
+
+  /// Estimates the flat's total project share from accrued dues or equal split.
+  (Decimal, String)? _flatTotalShare() {
+    for (final inst in details.installments) {
+      final due = _dueFor(inst.installmentNumber);
+      if (due != null &&
+          due.principalAmount > Decimal.zero &&
+          inst.percentage > Decimal.zero) {
+        final share =
+            (due.principalAmount * Decimal.fromInt(100) / inst.percentage)
+                .toDecimal(scaleOnInfinitePrecision: 4)
+                .round(scale: 2);
+        return (share, 'Tahakkuk eden taksitten hesaplandı');
+      }
+    }
+    final project = details.project;
+    if (project.allocationBasis != 'BY_LAND_SHARE' &&
+        project.totalUnitsCount > 0 &&
+        project.totalBudget > Decimal.zero) {
+      final share = (project.totalBudget /
+              Decimal.fromInt(project.totalUnitsCount))
+          .toDecimal(scaleOnInfinitePrecision: 4)
+          .round(scale: 2);
+      return (share, 'Eşit paylaşım (${project.totalUnitsCount} daire)');
+    }
+    return null;
+  }
+
+  Decimal? _estimatedAmountFor(CapitalProjectInstallmentItem installment) {
+    final totalShare = _flatTotalShare();
+    if (totalShare != null && installment.percentage > Decimal.zero) {
+      return (totalShare.$1 * installment.percentage / Decimal.fromInt(100))
+          .toDecimal(scaleOnInfinitePrecision: 4)
+          .round(scale: 2);
+    }
+    final project = details.project;
+    if (project.allocationBasis != 'BY_LAND_SHARE' &&
+        project.totalUnitsCount > 0 &&
+        installment.installmentBudget > Decimal.zero) {
+      return (installment.installmentBudget /
+              Decimal.fromInt(project.totalUnitsCount))
+          .toDecimal(scaleOnInfinitePrecision: 4)
+          .round(scale: 2);
+    }
+    return null;
+  }
+
+  String? _firstUnpaidDueId() {
+    for (final inst in details.installments) {
+      final due = _dueFor(inst.installmentNumber);
+      if (due != null && due.status != DebtStatus.paid && due.id.isNotEmpty) {
+        return due.id;
+      }
+    }
+    return null;
   }
 
   /// Accrual names capital dues `<project title>: Taksit n/m`.
@@ -174,6 +241,14 @@ class _ResidentCapitalProjectDetailsPageState
       null => ('Dairenize borç yok', SpTone.neutral, Icons.remove_circle_outline),
       _ => ('Ödeme bekliyor', SpTone.warning, Icons.schedule),
     };
+    final estimated = due == null && !installment.isAccrued
+        ? _estimatedAmountFor(installment)
+        : null;
+    final canPayThis =
+        due != null &&
+        due.status != DebtStatus.paid &&
+        due.id.isNotEmpty &&
+        widget.onPayInstallment != null;
     return ListTile(
       key: Key(
         'resident_capital_installment_${installment.installmentNumber}',
@@ -184,11 +259,15 @@ class _ResidentCapitalProjectDetailsPageState
       subtitle: Text(
         'Son ödeme: ${trDay(installment.dueDate.toIso8601String())}',
       ),
+      onTap: canPayThis ? () => _pay(due.id) : null,
       trailing: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          if (due != null) Text(formatTry(due.totalAmount)),
+          if (due != null)
+            Text(formatTry(due.totalAmount))
+          else if (estimated != null)
+            Text('Tahmini ${formatTry(estimated)}'),
           SpStatusBadge(label: label, tone: tone),
         ],
       ),
@@ -223,22 +302,43 @@ class _ResidentCapitalProjectDetailsPageState
             ),
           ),
           const SizedBox(height: 12),
-          Wrap(
-            spacing: 24,
-            runSpacing: 12,
-            children: [
-              SpMetricValue(
-                label: 'Proje Bütçesi',
-                value: formatTry(project.totalBudget),
-                tone: SpTone.accent,
-              ),
-              SpMetricValue(
-                label: 'Dairenizin Kalan Borcu',
-                value: formatTry(outstandingBalance),
-                tone: SpTone.warning,
-              ),
-            ],
+          Builder(
+            builder: (context) {
+              final flatShare = _flatTotalShare();
+              return Wrap(
+                spacing: 24,
+                runSpacing: 12,
+                children: [
+                  SpMetricValue(
+                    label: 'Proje Bütçesi',
+                    value: formatTry(project.totalBudget),
+                    tone: SpTone.accent,
+                  ),
+                  if (flatShare != null)
+                    SpMetricValue(
+                      label: 'Dairenizin Toplam Payı',
+                      value: formatTry(flatShare.$1),
+                      tone: SpTone.info,
+                    ),
+                  SpMetricValue(
+                    label: 'Dairenizin Kalan Borcu',
+                    value: formatTry(outstandingBalance),
+                    tone: SpTone.warning,
+                  ),
+                ],
+              );
+            },
           ),
+          if (_flatTotalShare() case (_, final basisNote)) ...[
+            const SizedBox(height: 4),
+            Text(
+              basisNote,
+              style: TextStyle(
+                color: AppColors.textSecondary(context),
+                fontSize: 12,
+              ),
+            ),
+          ],
           if (project.description?.trim().isNotEmpty == true) ...[
             const SizedBox(height: 16),
             Text(
@@ -294,13 +394,14 @@ class _ResidentCapitalProjectDetailsPageState
               ],
             ),
           ),
-          if (widget.onPay != null && outstandingBalance > Decimal.zero) ...[
+          if ((widget.onPay != null || widget.onPayInstallment != null) &&
+              outstandingBalance > Decimal.zero) ...[
             const SizedBox(height: 16),
             testId(
               'resident_capital_project_pay',
               FilledButton.icon(
                 key: const Key('resident_capital_project_pay'),
-                onPressed: _pay,
+                onPressed: () => _pay(_firstUnpaidDueId()),
                 icon: const Icon(Icons.credit_card),
                 label: const Text('Ödeme Yap'),
               ),
