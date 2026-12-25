@@ -163,6 +163,7 @@ abstract interface class ResidentsRepository {
     int? ownerPersonId,
     PersonRef? person,
     String? notes,
+    String? effectiveDate,
   });
 
   Future<UnitOccupancyState?> occupancyState({

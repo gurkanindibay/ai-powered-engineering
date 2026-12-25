@@ -23,7 +23,6 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
         : null;
     var effectiveDate = DateTime.now();
     var settlementChoice = AdvanceExitSettlementChoice.keep;
-    const sourceDebtor = 'TENANT';
     final settlementRequestKey =
         '${ho.unitId}-${DateTime.now().microsecondsSinceEpoch}';
     Decimal? settlementAmount;
@@ -86,30 +85,13 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                           var settlementMessage = '';
                           if (settlementChoice !=
                               AdvanceExitSettlementChoice.keep) {
-                            final requestError = await widget.controller
-                                .requestAdvanceExitSettlement(
-                                  unitId: ho.unitId,
-                                  kind:
-                                      settlementChoice ==
-                                          AdvanceExitSettlementChoice.payout
-                                      ? 'PAYOUT'
-                                      : 'TRANSFER',
-                                  sourceDebtor: sourceDebtor,
-                                  requestKey: settlementRequestKey,
-                                  amount: settlementAmount!,
-                                  beneficiaryName:
-                                      ho.tenantFullName ??
-                                      ho.activeResponsibleResidentName,
-                                  beneficiaryPersonId: ho.tenantPersonId,
-                                  targetDebtor:
-                                      settlementChoice ==
-                                          AdvanceExitSettlementChoice.transfer
-                                      ? (sourceDebtor == 'OWNER'
-                                            ? 'TENANT'
-                                            : 'OWNER')
-                                      : null,
-                                  note: notesCtrl.text.trim(),
-                                );
+                            final requestError = await _requestTenantSettlement(
+                              ho,
+                              choice: settlementChoice,
+                              amount: settlementAmount!,
+                              requestKey: settlementRequestKey,
+                              note: notesCtrl.text.trim(),
+                            );
                             settlementMessage = requestError == null
                                 ? ' İade/aktarım talebi ikinci yetkili onayına gönderildi.'
                                 : ' Tahliye kaydedildi, ancak avans talebi oluşturulamadı: $requestError';
@@ -155,72 +137,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
               ),
               const SizedBox(height: 12),
               if (ho.isTenantOccupied)
-                FutureBuilder<ResidentStatement>(
-                  future: statementFuture,
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState != ConnectionState.done) {
-                      return const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 12),
-                        child: LinearProgressIndicator(),
-                      );
-                    }
-                    if (snapshot.hasError || snapshot.data == null) {
-                      return testId(
-                        'checkout_debt_error',
-                        const Text('Kiracı borç özeti yüklenemedi.'),
-                      );
-                    }
-                    StatementDebtor? tenant;
-                    for (final debtor in snapshot.data!.debtors) {
-                      if (debtor.debtorType == 'TENANT' && !debtor.isFormer) {
-                        tenant = debtor;
-                        break;
-                      }
-                    }
-                    if (tenant == null) {
-                      return testId(
-                        'checkout_debt_error',
-                        const Text('Aktif kiracının borç özeti bulunamadı.'),
-                      );
-                    }
-                    return testId(
-                      'checkout_open_debt',
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Açık kiracı borcu · ${tenant.name} (sayfa açıldığındaki tutar)',
-                              ),
-                              const SizedBox(height: 8),
-                              testId(
-                                'checkout_debt_principal',
-                                Text(
-                                  'Anapara: ${formatTry(tenant.principalOutstanding)}',
-                                ),
-                              ),
-                              testId(
-                                'checkout_debt_late_fee',
-                                Text(
-                                  'Gecikme tazminatı: ${formatTry(tenant.penaltyOutstanding)}',
-                                ),
-                              ),
-                              const Divider(),
-                              testId(
-                                'checkout_debt_total',
-                                Text(
-                                  'Toplam açık borç: ${formatTry(tenant.totalOutstanding)}',
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
+                TenantExitSection(statement: statementFuture!),
               const SizedBox(height: 12),
               testId(
                 'module_move_out_effective_date',
@@ -231,16 +148,16 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                 ),
               ),
               const SizedBox(height: 12),
-              AdvanceExitSettlementFields(
-                advanceBalance: ho.advanceBalance,
-                choice: settlementChoice,
-                onChoiceChanged: (choice) =>
-                    setMoveOutState(() => settlementChoice = choice),
-                sourceDebtor: sourceDebtor,
-                amountController: advanceAmountCtrl,
-                onAmountChanged: (amount) =>
-                    setMoveOutState(() => settlementAmount = amount),
-              ),
+              if (statementFuture != null)
+                _tenantAdvanceFields(
+                  statementFuture,
+                  choice: settlementChoice,
+                  onChoiceChanged: (choice) =>
+                      setMoveOutState(() => settlementChoice = choice),
+                  amountController: advanceAmountCtrl,
+                  onAmountChanged: (amount) =>
+                      setMoveOutState(() => settlementAmount = amount),
+                ),
               const SizedBox(height: 12),
               TextFormField(
                 textInputAction: TextInputAction.newline,
@@ -257,6 +174,51 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
     );
   }
 
+  /// Refund or transfer of the departing tenant's credit, from their own
+  /// statement section, never the flat's total.
+  Widget _tenantAdvanceFields(
+    Future<ResidentStatement> statement, {
+    required AdvanceExitSettlementChoice choice,
+    required ValueChanged<AdvanceExitSettlementChoice> onChoiceChanged,
+    required TextEditingController amountController,
+    required ValueChanged<Decimal?> onAmountChanged,
+  }) => FutureBuilder<ResidentStatement>(
+    future: statement,
+    builder: (context, snapshot) => AdvanceExitSettlementFields(
+      advanceBalance:
+          snapshot.data?.debtors
+              .where((d) => d.debtorType == 'TENANT' && !d.isFormer)
+              .firstOrNull
+              ?.advanceBalance ??
+          Decimal.zero,
+      choice: choice,
+      onChoiceChanged: onChoiceChanged,
+      sourceDebtor: 'TENANT',
+      amountController: amountController,
+      onAmountChanged: onAmountChanged,
+    ),
+  );
+
+  Future<String?> _requestTenantSettlement(
+    HomeOwnerItem ho, {
+    required AdvanceExitSettlementChoice choice,
+    required Decimal amount,
+    required String requestKey,
+    String note = '',
+  }) => widget.controller.requestAdvanceExitSettlement(
+    unitId: ho.unitId,
+    kind: choice == AdvanceExitSettlementChoice.payout ? 'PAYOUT' : 'TRANSFER',
+    sourceDebtor: 'TENANT',
+    requestKey: requestKey,
+    amount: amount,
+    beneficiaryName: ho.tenantFullName ?? ho.activeResponsibleResidentName,
+    beneficiaryPersonId: ho.tenantPersonId,
+    targetDebtor: choice == AdvanceExitSettlementChoice.transfer
+        ? 'OWNER'
+        : null,
+    note: note,
+  );
+
   /// The tenant form for T2 (vacant unit), C1 (replace the tenant) and C2 (the
   /// owner rents the unit out). An owner never moves in through this form:
   /// that is [_openOwnerMoveIn], which takes no person data (STORY-08-06).
@@ -266,6 +228,17 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
   }) {
     PersonRef? person;
     bool isSaving = false;
+    final replaces = command == OccupancyCommand.replaceTenant;
+    final Future<ResidentStatement>? statementFuture = replaces
+        ? widget.paymentsRepository.statement(ho.unitId)
+        : null;
+    var effectiveDate = DateTime.now();
+    var settlementChoice = AdvanceExitSettlementChoice.keep;
+    Decimal? settlementAmount;
+    var transitionDone = false;
+    final advanceAmountCtrl = TextEditingController();
+    final settlementRequestKey =
+        '${ho.unitId}-${DateTime.now().microsecondsSinceEpoch}';
 
     final title = switch (command) {
       OccupancyCommand.replaceTenant => 'Kiracı Değişikliği',
@@ -316,26 +289,60 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                               );
                               return;
                             }
-                            setDlgState(() => isSaving = true);
-                            final result = await widget.controller
-                                .applyOccupancyTransition(
-                                  ho.unitId,
-                                  command: command,
-                                  person: person,
-                                );
-                            if (!ctx.mounted) return;
-                            setDlgState(() => isSaving = false);
-                            if (!result.ok) {
-                              messenger.showSnackBar(
-                                spSnackBar(
-                                  kind: ToastKind.error,
-                                  content: Text(
-                                    result.message ?? 'Giriş kaydedilemedi. Bilgileri kontrol edip tekrar deneyin.',
-                                  ),
-                                ),
+                            final settles =
+                                settlementChoice !=
+                                AdvanceExitSettlementChoice.keep;
+                            if (settles &&
+                                (settlementAmount == null ||
+                                    settlementAmount! <= Decimal.zero)) {
+                              SpToast.error(
+                                ctx,
+                                'İade veya aktarım için geçerli bir tutar girin.',
                               );
                               return;
                             }
+                            setDlgState(() => isSaving = true);
+                            if (!transitionDone) {
+                              final result = await widget.controller
+                                  .applyOccupancyTransition(
+                                    ho.unitId,
+                                    command: command,
+                                    person: person,
+                                    effectiveDate: replaces
+                                        ? effectiveDate
+                                        : null,
+                                  );
+                              if (!ctx.mounted) return;
+                              if (!result.ok) {
+                                setDlgState(() => isSaving = false);
+                                messenger.showSnackBar(
+                                  spSnackBar(
+                                    kind: ToastKind.error,
+                                    content: Text(
+                                      result.message ?? 'Giriş kaydedilemedi. Bilgileri kontrol edip tekrar deneyin.',
+                                    ),
+                                  ),
+                                );
+                                return;
+                              }
+                              transitionDone = true;
+                            }
+                            if (settles) {
+                              final requestError =
+                                  await _requestTenantSettlement(
+                                    ho,
+                                    choice: settlementChoice,
+                                    amount: settlementAmount!,
+                                    requestKey: settlementRequestKey,
+                                  );
+                              if (!ctx.mounted) return;
+                              if (requestError != null) {
+                                setDlgState(() => isSaving = false);
+                                SpToast.error(ctx, requestError);
+                                return;
+                              }
+                            }
+                            if (!ctx.mounted) return;
                             Navigator.pop(ctx);
                             SpToast.showOn(
                               messenger,
@@ -359,6 +366,29 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                       fontSize: 12,
                     ),
                   ),
+                  if (statementFuture != null) ...[
+                    const SizedBox(height: 12),
+                    TenantExitSection(statement: statementFuture),
+                    const SizedBox(height: 12),
+                    testId(
+                      'module_tenant_change_effective_date',
+                      SpEffectiveDateField(
+                        key: const Key('module_tenant_change_effective_date'),
+                        value: effectiveDate,
+                        onChanged: (d) => setDlgState(() => effectiveDate = d),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _tenantAdvanceFields(
+                      statementFuture,
+                      choice: settlementChoice,
+                      onChoiceChanged: (choice) =>
+                          setDlgState(() => settlementChoice = choice),
+                      amountController: advanceAmountCtrl,
+                      onAmountChanged: (amount) =>
+                          setDlgState(() => settlementAmount = amount),
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   SpPersonField(
                     repository: widget.personRepository,
