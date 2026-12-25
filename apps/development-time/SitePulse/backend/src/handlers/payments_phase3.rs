@@ -2063,6 +2063,14 @@ pub async fn send_collection_reminder(
         .await)
 }
 
+/// Requests the caller can decide, counted per queue (#1863).
+pub async fn waiting_approvals(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+) -> ApiResult<Vec<WaitingApproval>> {
+    ok(crate::services::approval_queue_service::waiting_approvals(&state, &caller(&ctx)).await)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2083,12 +2091,4 @@ mod tests {
         assert_eq!(status, StatusCode::NOT_FOUND);
         assert!(body["error"]["code"].is_null());
     }
-}
-
-/// Requests the caller can decide, counted per queue (#1863).
-pub async fn waiting_approvals(
-    State(state): State<AppState>,
-    ctx: AuthzContext,
-) -> ApiResult<Vec<WaitingApproval>> {
-    ok(crate::services::approval_queue_service::waiting_approvals(&state, &caller(&ctx)).await)
 }
