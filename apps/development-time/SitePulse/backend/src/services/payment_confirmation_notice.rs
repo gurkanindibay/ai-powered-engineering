@@ -70,3 +70,15 @@ pub async fn send_payment_confirmation(
         }
     }
 }
+
+/// What the manager is told about the messages of the settled lines.
+pub fn notification_summary(notified: usize, not_notified: usize) -> String {
+    let mut parts = Vec::new();
+    if notified > 0 {
+        parts.push(format!("{notified} kişiye uygulama bildirimi gönderildi."));
+    }
+    if not_notified > 0 {
+        parts.push(format!("{not_notified} kişiye bildirim ulaştırılamadı."));
+    }
+    parts.join(" ")
+}

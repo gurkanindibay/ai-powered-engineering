@@ -358,11 +358,11 @@ class ReconciliationController extends ChangeNotifier {
       return 'Banka hesabı sunucuya kaydedilemedi. Lütfen tekrar deneyin.';
     }
     final detail = error.message;
-    final reason = detail.contains('check digits')
-        ? 'IBAN kontrol basamağı geçerli değil.'
-        : detail.contains('does not belong')
-        ? 'IBAN seçilen bankaya ait değil.'
-        : 'Sunucu yanıtı: $detail';
+    final reason = switch (error.code) {
+      'IBAN_CHECK_DIGITS' => 'IBAN kontrol basamağı geçerli değil.',
+      'IBAN_BANK_MISMATCH' => 'IBAN seçilen bankaya ait değil.',
+      _ => 'Sunucu yanıtı: $detail',
+    };
     return 'Banka hesabı kaydedilmedi. $reason';
   }
 
@@ -410,9 +410,13 @@ class ReconciliationController extends ChangeNotifier {
       confirmationError = e.message.isEmpty
           ? 'Onaylanamadı. $reason'
           : 'Onaylanamadı. $reason Sunucu yanıtı: ${e.message}';
-      confirmationPartlySettled = RegExp(
-        r'\([1-9]\d* line\(s\) settled',
-      ).hasMatch(e.message);
+      final settled = e.details?['settled_count'];
+      confirmationPartlySettled = settled is int && settled > 0;
+      final summary = e.details?['notification_summary'];
+      if (summary is String && summary.isNotEmpty) {
+        notificationSummary = summary;
+        confirmationError = '$confirmationError $summary';
+      }
     } catch (e) {
       AppLogger.error(
         'confirmReconciliation remote error',
