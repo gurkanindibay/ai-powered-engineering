@@ -66,7 +66,16 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
           details: details,
           outstandingBalance: summary.outstandingBalance,
           flatDues: widget.controller.duesList,
-          onPay: _openStatementToPay,
+          onPay: () async {
+            await _openStatementToPay();
+            final left = widget.controller.capitalDues
+                .where((d) => d.projectId == summary.projectId)
+                .fold(Decimal.zero, (sum, d) => sum + d.outstandingBalance);
+            return (
+              outstandingBalance: left,
+              flatDues: widget.controller.duesList,
+            );
+          },
         ),
       );
     } finally {

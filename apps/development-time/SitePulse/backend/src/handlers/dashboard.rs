@@ -488,16 +488,25 @@ pub async fn get_resident_dashboard(
             .filter(|project| crate::auth::same_id(&project.site_id, &unit.site_id))
             .filter_map(|project| {
                 let period_prefix = format!("{}: Taksit ", project.title);
-                let outstanding: Decimal = unit_dues
+                let project_dues: Vec<_> = unit_dues
                     .iter()
                     .filter(|due| {
-                        due.status.is_collectable()
+                        due.status != DebtStatus::Cancelled
                             && due.expense_type == ExpenseType::CapitalDues
                             && due.period.starts_with(&period_prefix)
                     })
+                    .collect();
+                let outstanding: Decimal = project_dues
+                    .iter()
+                    .filter(|due| due.status.is_collectable())
                     .map(|due| crate::services::dues_ledger::outstanding(due))
                     .sum();
-                (outstanding > Decimal::ZERO).then(|| CapitalDuesSummaryDto {
+                // An active project stays reachable after its installments
+                // are paid, so the coming ones can still be read (#1782).
+                let listed = outstanding > Decimal::ZERO
+                    || (!project_dues.is_empty()
+                        && project.status == crate::models::CapitalProjectStatus::Active);
+                listed.then(|| CapitalDuesSummaryDto {
                     project_id: project.id.clone(),
                     project_title: project.title.clone(),
                     outstanding_balance: outstanding,
