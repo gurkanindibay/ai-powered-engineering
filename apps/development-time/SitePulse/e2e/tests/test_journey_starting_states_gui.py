@@ -521,8 +521,9 @@ def test_f5_checkout_shows_tenant_debt_and_owner_remains_collectible(
             "button",
             name=re.compile(r"(?:Previous month|Önceki ay)", re.IGNORECASE),
         )
-        # DatePicker opens on the browser's current month; step back to Nov 2026 if needed.
-        for _ in range(3):
+        # The picker opens on the server's month, which an earlier clock-driven test in the
+        # same shard may have moved well past the browser's; step back to Nov 2026.
+        for _ in range(24):
             if target_day.is_visible():
                 break
             prev_month.click()
