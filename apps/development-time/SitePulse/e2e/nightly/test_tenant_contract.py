@@ -1902,7 +1902,6 @@ def arrange_implicit_read(api, stack, manager, ids, arrangement: str | None) -> 
         return "subject", marker
     if arrangement == "virman":
         arrange_tenant_debt(stack, ids)
-        api.clock.set_date(as_of)
         post(f"/residents/{unit}/virman-requests", {"source_debtor": "OWNER", "amount": "1.00", "note": marker})
         return "note", marker
     if arrangement == "exit-settlement":
