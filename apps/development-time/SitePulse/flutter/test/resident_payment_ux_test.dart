@@ -313,4 +313,110 @@ void main() {
     }, '14');
     expect(snapshot.dues.single.paidPenalty, d('22.50'));
   });
+
+  testWidgets('statement aging buckets are labelled as principal-only', (
+    tester,
+  ) async {
+    final previous = ApiClient.transport;
+    addTearDown(() => ApiClient.transport = previous);
+    ApiClient.transport = MockClient(
+      (request) async => http.Response.bytes(
+        utf8.encode(
+          jsonEncode({
+            'unit_id': '14',
+            'unit_label': 'A Blok D:14',
+            'as_of': '2026-12-25',
+            'debtors': [
+              {
+                'debtor_type': 'TENANT',
+                'name': 'Deniz Kiracı',
+                'current_due': '1500.00',
+                'overdue_1_30_days': '3000.00',
+                'overdue_31_60_days': '0.00',
+                'overdue_61_90_days': '0.00',
+                'overdue_90_plus_days': '0.00',
+                'principal_outstanding': '4500.00',
+                'penalty_outstanding': '182.50',
+                'total_outstanding': '4682.50',
+                'advance_balance': '0.00',
+                'open_items': <Object?>[],
+              },
+            ],
+            'receipts': <Object?>[],
+          }),
+        ),
+        200,
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: const ResidentStatementPage(
+          unitId: '14',
+          subtitle: 'A Blok D:14',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Anapara yaşlandırması (gecikme tazminatı hariç)'),
+      findsOneWidget,
+    );
+    expect(find.text('₺4.500,00'), findsOneWidget);
+    expect(find.text('₺182,50'), findsOneWidget);
+    expect(find.text('₺4.682,50'), findsOneWidget);
+  });
+
+  testWidgets('statement aging label omits penalty note when penalty is zero', (
+    tester,
+  ) async {
+    final previous = ApiClient.transport;
+    addTearDown(() => ApiClient.transport = previous);
+    ApiClient.transport = MockClient(
+      (request) async => http.Response.bytes(
+        utf8.encode(
+          jsonEncode({
+            'unit_id': '14',
+            'unit_label': 'A Blok D:14',
+            'as_of': '2026-12-25',
+            'debtors': [
+              {
+                'debtor_type': 'TENANT',
+                'name': 'Deniz Kiracı',
+                'current_due': '1500.00',
+                'overdue_1_30_days': '0.00',
+                'overdue_31_60_days': '0.00',
+                'overdue_61_90_days': '0.00',
+                'overdue_90_plus_days': '0.00',
+                'principal_outstanding': '1500.00',
+                'penalty_outstanding': '0.00',
+                'total_outstanding': '1500.00',
+                'advance_balance': '0.00',
+                'open_items': <Object?>[],
+              },
+            ],
+            'receipts': <Object?>[],
+          }),
+        ),
+        200,
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: const ResidentStatementPage(
+          unitId: '14',
+          subtitle: 'A Blok D:14',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Anapara yaşlandırması'), findsOneWidget);
+    expect(
+      find.text('Anapara yaşlandırması (gecikme tazminatı hariç)'),
+      findsNothing,
+    );
+  });
 }

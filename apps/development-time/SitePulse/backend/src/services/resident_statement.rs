@@ -374,6 +374,7 @@ fn create_statement_debtor(
         total_outstanding: Decimal::ZERO,
         advance_balance,
         held_advance_balance: Decimal::ZERO,
+        can_request_virman: false,
         open_items: Vec::new(),
         jointly_liable_total: jointly_liable_open_items
             .iter()
@@ -696,13 +697,9 @@ fn debtor_sections(
         }
     }
 
-    // A resident sees only their own sections. A predecessor with outstanding
-    // items still sees their own (now former) section, never the current
-    // holder's. Only a current relationship may fall back to the current
-    // holder's section of the household role: a historical grant whose charge
-    // no longer produces an open section yields an empty statement, so it can
-    // never hand back somebody else's name, items or advance balance. Site
-    // staff keep every section.
+    // A resident sees only their own sections; a predecessor never sees the
+    // current holder's. Only a current relationship falls back to the household
+    // role's section, so a stale grant yields an empty statement. Staff keep all.
     if let Some(role) = viewer {
         match viewer_person_id {
             Some(pid) if debtors.iter().any(|d| d.liable_person_id == Some(pid)) => {
@@ -716,6 +713,8 @@ fn debtor_sections(
     }
 
     for section in &mut debtors {
+        section.can_request_virman =
+            crate::services::resident_request_service::can_request_virman(inner, &unit.id, section);
         section.timeline = period_timeline(inner, unit, section, today);
     }
     debtors

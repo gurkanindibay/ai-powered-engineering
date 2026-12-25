@@ -408,6 +408,10 @@ pub struct StatementDebtor {
     pub penalty_outstanding: Decimal,
     pub total_outstanding: Decimal,
     pub advance_balance: Decimal,
+    /// The advance can be moved: the other account owes something and no
+    /// request for this account is waiting.
+    #[serde(default)]
+    pub can_request_virman: bool,
     /// Advance still held for this former debtor after an ownership or occupancy change.
     #[serde(default)]
     pub held_advance_balance: Decimal,

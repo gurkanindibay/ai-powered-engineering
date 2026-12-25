@@ -251,7 +251,10 @@ class FinanceOperationsRemoteDatasource implements FinanceOperationsRepository {
           .cast<FinanceRecord>();
 
   @override
-  Future<void> issueFeeInvoices(int id, FinanceRecord body) async {
-    await _post('/api/v1/saas/companies/$id/fee-invoices', body);
-  }
+  Future<List<FinanceRecord>> issueFeeInvoices(
+    int id,
+    FinanceRecord body,
+  ) async =>
+      (await _post('/api/v1/saas/companies/$id/fee-invoices', body) as List)
+          .cast<FinanceRecord>();
 }

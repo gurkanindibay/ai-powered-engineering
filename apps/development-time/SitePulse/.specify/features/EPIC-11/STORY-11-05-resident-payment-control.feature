@@ -32,6 +32,13 @@ Feature: Selecting debts, disputes and virman requests
     When the statement is rendered
     Then every holder section is visible and the shared due is shown once for that person
 
+  @SC-11-05-95 @layer:backend @linked
+  Scenario: One transfer request per account and a reason for a rejection
+    Given a resident with a waiting transfer request
+    When the resident asks again for the same account
+    Then the second request is refused
+    And the manager cannot reject the request without a reason
+
   @SC-11-05-91 @layer:backend @linked
   Scenario: A card checkout is refused for a debt that is already paid
     Given a designated liability that a card payment has already settled
