@@ -1301,3 +1301,31 @@ async fn a_newer_rejected_budget_does_not_replace_the_approved_one_in_the_pack()
         "budget-2027"
     );
 }
+
+/// #1814: debt carried into the statement is as of year end, without the late
+/// fee booked afterwards.
+#[tokio::test]
+async fn carried_debt_leaves_out_late_fees_charged_after_year_end() {
+    let state = closing_year().await;
+    {
+        let mut inner = state.inner.write().await;
+        let mut old = liability("due-2025", "30.00", "0.00");
+        old.period = "2025-12".to_string();
+        old.due_date = date(2025, 12, 15);
+        old.delay_penalty = d("5.00");
+        old.penalty_accrued_through = Some(date(2027, 1, 10));
+        inner.dues.push(old);
+    }
+
+    let preview = FiscalYearCloseService::new(&state)
+        .preview(&manager("manager-close"), 2026)
+        .await
+        .unwrap();
+
+    let debt = unit_row(&preview)
+        .carried_forward_debts
+        .iter()
+        .find(|debt| debt.due_id == "due-2025")
+        .expect("carried debt");
+    assert_eq!(debt.remaining_amount, d("30.00"));
+}

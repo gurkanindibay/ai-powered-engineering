@@ -70,3 +70,10 @@ Feature: Forced password change gate before any operation
     Given a password change was refused with an error banner
     When the user types in the new password field
     Then every typed character stays in the focused field
+
+  # Pending: not automated in Gherkin yet; covered by unit or integration tests.
+  @SC-06-06-91 @pending @role_resident
+  Scenario: A wrong current password keeps the user signed in
+    Given a signed-in user on the change password screen
+    When the current password is wrong
+    Then the current password field is marked and the session stays

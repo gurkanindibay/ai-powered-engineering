@@ -62,3 +62,10 @@ Feature: Heating costs split by meter readings and area
     Given a heating period that ends on a given day
     When the manager enters an earlier payment due date
     Then the period is refused with a Turkish message
+
+  # Pending: not automated in Gherkin yet; covered by unit or integration tests.
+  @SC-11-11-91 @pending @role_manager
+  Scenario: A heating split names flats that have nobody to bill
+    Given a flat with a heating share has no owner or tenant
+    When the manager approves the period
+    Then nothing is posted and a Turkish message names the flat

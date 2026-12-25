@@ -125,3 +125,10 @@ Feature: Official digital payment receipt and voucher export
     Given an owner-occupied flat without a tenant
     When the manager opens the general cash collection
     Then the payer role is the owner and no tenant role is offered
+
+  # Pending: not automated in Gherkin yet; covered by unit or integration tests.
+  @SC-09-04-91 @pending @role_manager
+  Scenario: A cancelled receipt is marked and cannot be cancelled again
+    Given a collection receipt was cancelled
+    When the manager opens the cash stream and the receipt
+    Then the receipt reads as cancelled and the reversal as a negative amount

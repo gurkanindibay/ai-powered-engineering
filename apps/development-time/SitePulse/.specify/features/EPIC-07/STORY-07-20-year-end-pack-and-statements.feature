@@ -60,3 +60,10 @@ Feature: Year-end pack PDF and final per-unit year statements
     When the manager downloads the closing pack and opens a unit annual statement
     Then the app shows the statement status and balances
     And the app delivers the closing pack and the unit statement PDF
+
+  # Pending: not automated in Gherkin yet; covered by unit or integration tests.
+  @SC-07-20-10 @pending @role_manager
+  Scenario: Carried debt in the year statement is as of year end
+    Given a debt of an earlier year gained a late fee after year end
+    When the year statement of the flat is opened
+    Then the carried amount leaves that late fee out

@@ -506,3 +506,26 @@ async fn an_imported_owner_needs_no_phone() {
     .await;
     assert_eq!(report.created, 1, "{:?}", report.rows);
 }
+
+/// #1817: one owner listed on two flats is one person with one account.
+#[tokio::test]
+async fn an_owner_of_two_flats_is_imported_as_one_person() {
+    let state = bulk_site().await;
+    let rows = "B Blok,1,1,Ayşe Kaya,ayse@example.com,,,,evet,,,\n\
+                B Blok,2,1,Ayşe Kaya,ayse@example.com,,,,evet,,,";
+    let report = import(&state, rows, false).await;
+
+    assert_eq!((report.created, report.invalid), (2, 0), "{:?}", report.rows);
+    let first = flat(&state, "B Blok", 1).await;
+    let second = flat(&state, "B Blok", 2).await;
+    assert_eq!(first.owner_user_id, second.owner_user_id);
+    let inner = state.inner.read().await;
+    assert_eq!(
+        inner
+            .users
+            .iter()
+            .filter(|u| u.email == "ayse@example.com")
+            .count(),
+        1
+    );
+}
