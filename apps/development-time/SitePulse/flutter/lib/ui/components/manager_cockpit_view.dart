@@ -1,3 +1,4 @@
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
 import 'announcement_actions.dart';
 import '../residents/approve_registration_button.dart';
@@ -7,7 +8,6 @@ import 'package:decimal/decimal.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../dashboard/dashboard_controller.dart';
-
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import '../payments/operating_budget_page.dart';
 import '../payments/finance_hub_page.dart';
@@ -23,6 +23,7 @@ import 'dues/dues_close_wizard.dart';
 import 'dues/open_receivable_banner.dart';
 import 'registration/pending_registration_warnings.dart';
 import 'submission_age.dart';
+import 'setup_steps_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import '../../l10n/app_strings.dart';
@@ -56,6 +57,7 @@ class ManagerCockpitView extends StatelessWidget {
     final summary = controller.collectionSummary;
     final pendingList = controller.pendingRegistrations;
     final isDark = AppColors.isDark(context);
+    final nothingBilled = hasNothingBilled(summary, controller.duesPeriods);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -137,6 +139,8 @@ class ManagerCockpitView extends StatelessWidget {
             loadOverview: controller.fetchSiteManagerOverview,
           ),
         ),
+        if (nothingBilled && (controller.currentManagedSite?.id ?? '') != '')
+          SetupStepsCard(onOpenDues: onNavigateToDuesTab),
         // 1. Tahsilat Özeti Card
         Container(
           decoration: BoxDecoration(
@@ -231,10 +235,7 @@ class ManagerCockpitView extends StatelessWidget {
                       summary.totalExpected == Decimal.zero
                           ? (summary.totalAdvanceBalance > Decimal.zero
                               ? '${formatTry(summary.totalAdvanceBalance)} Avans Mevcut'
-                              : (controller.homeOwners.isEmpty &&
-                                      controller.flatsList.isEmpty
-                                  ? 'Kurulum bekleniyor'
-                                  : '₺0 Borç — Güncel'))
+                              : (nothingBilled ? 'Henüz tahakkuk yok' : '₺0 Borç — Güncel'))
                           : '%${summary.collectionPercentage} Tahsil Edildi',
                       style: TextStyle(
                         color: summary.totalExpected == Decimal.zero && summary.totalAdvanceBalance > Decimal.zero
@@ -511,9 +512,7 @@ class ManagerCockpitView extends StatelessWidget {
             ),
           ),
         )),
-
         const SizedBox(height: 20),
-
         // 2. Onay Bekleyen Sakin Başvuruları
         Wrap(
           alignment: WrapAlignment.spaceBetween,
@@ -684,7 +683,7 @@ class ManagerCockpitView extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Flexible(child: Text(
-                '${req.block} D:${req.unitNo} • ${req.isResident ? 'Ev Sakini' : 'Kat Maliki'}',
+                '${unitLabel(req.block, req.unitNo)} • ${req.isResident ? 'Ev Sakini' : 'Kat Maliki'}',
                 style: TextStyle(
                   color: AppColors.primaryText(context),
                   fontSize: 13,

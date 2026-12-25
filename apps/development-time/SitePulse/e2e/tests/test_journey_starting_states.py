@@ -173,15 +173,15 @@ def test_f2_units_without_owner_reported_separately(request, api, actors, stack)
         api.create_period(fixture.manager, "Ekim 2026", "2026-10-10")
         res = api.accrue_period(fixture.manager, "Ekim 2026", None, "2026-10-10")
 
-        # No liability for unit A-7
+        # No liability for unit A Blok D:7
         assert stack.sql(
             "SELECT COUNT(*) FROM dues_liabilities d JOIN units u ON u.id = d.unit_id "
             f"WHERE u.site_id = {int(fixture.site_id)} AND u.unit_number = 7;"
         ) == "0"
 
-        # Separate list "units_without_owner" containing "A-7"
+        # Separate list "units_without_owner" containing "A Blok D:7"
         units_without_owner = res.get("units_without_owner", [])
-        assert "A-7" in units_without_owner
+        assert "A Blok D:7" in units_without_owner
         assert res.get("newly_accrued_units_count") == 6
     except BaseException as failure:
         teardown_with_evidence(stack, manifest, failed=failure, capture_evidence=manifest.save)

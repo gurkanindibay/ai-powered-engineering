@@ -27,7 +27,7 @@ def test_manager_previews_and_creates_a_block_with_units_and_tariff(
                   house_type="Flat", monthly_dues="1.250,00")
 
         # The preview follows the typed range before anything is saved.
-        assert form.preview_text() == "B-03 … B-06 • 4 daire"
+        assert form.preview_text() == "B Blok D:3 … B Blok D:6 • 4 daire"
         assert stack.sql(f"SELECT count(*) FROM blocks WHERE site_id = {site};") == "0"
 
         form.save()

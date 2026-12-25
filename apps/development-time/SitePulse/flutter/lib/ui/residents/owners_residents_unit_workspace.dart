@@ -195,7 +195,7 @@ class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
         }
         final ho = matches.first;
         final title = ho.unitNo > 0
-            ? '${ho.block} • Daire ${ho.unitNo}'
+            ? unitLabel(ho.block, ho.unitNo)
             : '${ho.block} • Daire Atanmadı';
         final subtitle = 'Kat ${ho.floor} • Arsa Payı: ${ho.landShare}';
         final body = Column(

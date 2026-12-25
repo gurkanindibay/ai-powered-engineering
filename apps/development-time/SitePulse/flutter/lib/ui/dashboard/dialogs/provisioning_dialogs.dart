@@ -1,3 +1,4 @@
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
@@ -275,7 +276,7 @@ void showHomeOwnerProvisionedDialog(
     builder: (ctx) => AppFullscreenPage(
       title: 'Sakin Kaydedildi!',
       subtitle:
-          '${creds.ownerName} (${creds.block} D:${creds.unitNo}) başarıyla eklendi.',
+          '${creds.ownerName} (${unitLabel(creds.block, creds.unitNo)}) başarıyla eklendi.',
       icon: Container(
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
