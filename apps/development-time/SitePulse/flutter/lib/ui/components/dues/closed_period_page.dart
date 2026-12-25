@@ -360,6 +360,10 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
             children: [
               _figures('Kapanışta (sabit)', [
                 'Tahakkuk: ${formatTry(latest.accrued)}',
+                if ((live.accruedLateFees ?? Decimal.zero) > Decimal.zero) ...[
+                  'Aidat: ${formatTry(latest.accrued - live.accruedLateFees!)}',
+                  'Gecikme bedeli: ${formatTry(live.accruedLateFees!)}',
+                ],
                 'Tahsil: ${formatTry(latest.collected)}',
                 'Açık: ${formatTry(latest.outstanding)}',
                 'Düzeltme: ${formatTry(latest.corrections)}',
@@ -372,6 +376,16 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
               ]),
             ],
           ),
+          if ((live.accruedLateFees ?? Decimal.zero) > Decimal.zero) ...[
+            const SizedBox(height: 8),
+            testId(
+              'closed_period_late_fee_note',
+              const Text(
+                'Gecikme bedeli deftere oluştuğu günün tarihiyle işlenir; ay '
+                'bittikten sonra oluşan bedel bu ayın mizanında yer almaz.',
+              ),
+            ),
+          ],
           if (_pendingCorrections.isNotEmpty) ...[
             const SizedBox(height: 16),
             testId(
@@ -395,7 +409,7 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
               ),
             ),
           ],
-          if (live.perUnit.isNotEmpty) ...[
+          if (live.perUnit.isNotEmpty || live.unchargedUnits.isNotEmpty) ...[
             const SizedBox(height: 24),
             Text(
               'Daire bazında (güncel)',
@@ -405,6 +419,8 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
               Text(
                 '${unit.unitLabel} · Tahakkuk: ${formatTry(unit.accrued)} · Ödenen: ${formatTry(unit.collected)} · Açık: ${formatTry(unit.outstanding)}',
               ),
+            for (final label in live.unchargedUnits)
+              Text('$label · Tahakkuk yok'),
           ],
           const SizedBox(height: 24),
           Text('İnceleme', style: Theme.of(context).textTheme.titleLarge),

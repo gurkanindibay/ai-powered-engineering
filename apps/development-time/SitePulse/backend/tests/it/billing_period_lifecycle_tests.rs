@@ -4022,3 +4022,35 @@ async fn the_accountant_can_withdraw_their_own_reopen_request() {
 
     assert_eq!(withdrawn.status, "WITHDRAWN");
 }
+
+// covers: SC-07-17-22
+#[tokio::test]
+async fn a_site_billed_from_mid_year_needs_only_the_months_since_then() {
+    let state = fixture(DuesPeriodStatus::Closed, "", "").await;
+    let service = BillingPeriodService::new(&state);
+    let months_closed = |evaluation: sitepulse_backend::models::CloseEvaluation| {
+        evaluation
+            .checks
+            .iter()
+            .find(|check| check.check_id == "YC1")
+            .map(|check| format!("{:?}", check.status))
+    };
+    state
+        .inner
+        .write()
+        .await
+        .dues_periods
+        .retain(|period| period.site_id != SITE || period.id == PERIOD_ID);
+
+    let gap = service.evaluate_year_close(SITE, 2026).await.unwrap();
+    assert_eq!(months_closed(gap).as_deref(), Some("Blocked"));
+
+    for month in [11, 12] {
+        let mut next = period(DuesPeriodStatus::Closed);
+        next.id = format!("period-{month}");
+        next.period_name = format!("2026-{month}");
+        state.inner.write().await.dues_periods.push(next);
+    }
+    let complete = service.evaluate_year_close(SITE, 2026).await.unwrap();
+    assert_eq!(months_closed(complete).as_deref(), Some("Passed"));
+}

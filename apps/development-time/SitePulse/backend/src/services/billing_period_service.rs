@@ -530,10 +530,12 @@ fn summary_for_live(
             .or_insert_with(|| DuesPeriodUnitSnapshot {
                 unit_id: due.unit_id.clone(),
                 accrued: rust_decimal::Decimal::ZERO,
+                late_fees: rust_decimal::Decimal::ZERO,
                 collected: rust_decimal::Decimal::ZERO,
                 outstanding: rust_decimal::Decimal::ZERO,
             });
         row.accrued += due.principal_amount + due.delay_penalty;
+        row.late_fees += due.delay_penalty;
         row.collected += due.paid_principal + due.paid_penalty;
         row.outstanding +=
             (due.principal_amount + due.delay_penalty - due.paid_principal - due.paid_penalty)

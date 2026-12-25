@@ -97,3 +97,12 @@ Feature: Monthly closing pack
     When the closing pack is rendered
     Then journal rows say "Tahakkuk" and "Tahsilat" without database ids
     And the month reads as "Eylül 2026" and a negative balance as "-₺1.500,00"
+
+  @SC-07-14-91 @layer:backend @linked @core @role_auditor
+  Scenario: The closing pack reads as evidence and can be reconciled
+    Given a closed month with a late fee, an uncharged flat and a resolved finding
+    When the closing pack is rendered
+    Then the late fee is shown apart from the dues with a note on the trial balance
+    And the uncharged flat reads "Tahakkuk yok"
+    And the finding shows its reporter, date and state without any e-mail address
+    And the trial balance rows carry account names and a reconciliation to the open amount

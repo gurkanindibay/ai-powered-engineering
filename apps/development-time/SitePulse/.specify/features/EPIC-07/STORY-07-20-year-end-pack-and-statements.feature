@@ -61,6 +61,13 @@ Feature: Year-end pack PDF and final per-unit year statements
     Then the app shows the statement status and balances
     And the app delivers the closing pack and the unit statement PDF
 
+  @SC-07-20-12 @layer:flutter @linked @core @role_auditor
+  Scenario: Yearly flat statements read plainly and add up
+    Given a closed fiscal year
+    When the auditor opens the yearly flat statements
+    Then the list shows the total closing balance and offers a PDF of all flats
+    And a statement shows its period as dd.MM.yyyy
+
   # Pending: not automated in Gherkin yet; covered by unit or integration tests.
   @SC-07-20-10 @pending @role_manager
   Scenario: Carried debt in the year statement is as of year end
