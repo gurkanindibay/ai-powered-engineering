@@ -438,6 +438,12 @@ class PaymentTrackingActions {
                       ),
                     ),
                     ManualPaymentPreviewPanel(
+                      // The targeted month already has its notice at the top.
+                      closedNotice: (periods) => closedMonthsNotice(
+                        controller.duesPeriods,
+                        periods.where((period) => period != targetPeriod),
+                        offerAlternative ? DateTime.now() : paymentDate,
+                      ),
                       changes: Listenable.merge([amountCtrl, nameCtrl]),
                       signature: () => [
                         unitId,

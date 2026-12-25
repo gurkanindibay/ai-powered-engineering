@@ -1207,6 +1207,7 @@ impl AccountingService {
             )
             .await?;
         Ok(JournalEntryView {
+            id: format!("MANUAL:YEV-{}", entry.id),
             date: entry.entry_date,
             source: "MANUAL".to_string(),
             reference: format!("YEV-{}", entry.id),
@@ -1229,10 +1230,19 @@ impl AccountingService {
         self.store
             .read(|inner| {
                 let units = EntryUnits::new(inner, site_id);
+                // Late-fee rows of one liability share source, reference and
+                // date, so the id also counts the repeats.
+                let mut seen = std::collections::HashMap::<String, u32>::new();
                 derive_entries(inner, site_id)
                     .into_iter()
                     .filter(|e| in_range(e.date, from, to))
                     .map(|e| JournalEntryView {
+                        id: {
+                            let key = format!("{}:{}:{}", e.source, e.reference, e.date);
+                            let repeat = seen.entry(key.clone()).or_default();
+                            *repeat += 1;
+                            format!("{key}:{repeat}")
+                        },
                         unit_id: units.of(&e).map(str::to_string),
                         unit_label: units.of(&e).map(|unit| label_of(inner, unit)),
                         date: e.date,

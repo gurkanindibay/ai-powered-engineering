@@ -868,7 +868,7 @@ void main() {
     // covers: SC-11-05-03
     var statementReads = 0;
     ApiClient.transport = MockClient((request) async {
-      if (request.url.path.endsWith('/payment-intents')) {
+      if (request.url.path.contains('/payment-intents')) {
         return _json({
           'id': 'i1',
           'amount': '80.00',

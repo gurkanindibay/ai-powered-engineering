@@ -428,6 +428,10 @@ pub struct StatementReceipt {
     pub payment_channel: String,
     pub total_amount: Decimal,
     pub reversed: bool,
+    /// What this document did to the advance balance: a top-up is positive, a
+    /// virman out of the advance negative, zero when the advance did not move.
+    #[serde(default)]
+    pub advance_change: Decimal,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
