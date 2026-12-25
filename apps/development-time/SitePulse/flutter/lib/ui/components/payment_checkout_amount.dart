@@ -351,6 +351,21 @@ extension _CheckoutAmount on _PaymentCheckoutDialogState {
     }
   }
 
+  static const _trMonths = [
+    'Ocak',
+    'Şubat',
+    'Mart',
+    'Nisan',
+    'Mayıs',
+    'Haziran',
+    'Temmuz',
+    'Ağustos',
+    'Eylül',
+    'Ekim',
+    'Kasım',
+    'Aralık',
+  ];
+
   String _advanceMonthsNote(Decimal amount) {
     final monthly = widget.monthlyDue;
     if (monthly == null || monthly <= Decimal.zero || amount <= Decimal.zero) {
@@ -358,9 +373,18 @@ extension _CheckoutAmount on _PaymentCheckoutDialogState {
     }
     final months = (amount / monthly).toDecimal(scaleOnInfinitePrecision: 4);
     final whole = months.floor().toBigInt().toInt();
-    if (whole >= 1) {
+    if (whole < 1) return '.';
+    final next = widget.nextAccrualMonth;
+    if (next == null) {
       return ' (yaklaşık $whole aylık aidatı karşılar).';
     }
-    return '.';
+    final start = DateTime(next.year, next.month);
+    final end = DateTime(next.year, next.month + whole - 1);
+    final range = whole == 1
+        ? '${_trMonths[start.month - 1]} ${start.year}'
+        : (start.year == end.year
+              ? '${_trMonths[start.month - 1]}–${_trMonths[end.month - 1]} ${start.year}'
+              : '${_trMonths[start.month - 1]} ${start.year}–${_trMonths[end.month - 1]} ${end.year}');
+    return ' (yaklaşık $whole aylık aidatı karşılar: $range).';
   }
 }
