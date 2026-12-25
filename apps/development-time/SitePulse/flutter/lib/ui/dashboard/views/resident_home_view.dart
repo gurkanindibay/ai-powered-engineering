@@ -123,6 +123,9 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
       HeroBalanceCard(
         dues: dues,
         showOwnerBadge: isOwner,
+        myUnits: controller.myUnits,
+        unitId: unit.id,
+        onSwitchUnit: controller.switchUnit,
         siteName: unit.siteName,
         unitName: unitLabel(unit.block, unit.unitNo),
         isOffline: controller.isOffline,

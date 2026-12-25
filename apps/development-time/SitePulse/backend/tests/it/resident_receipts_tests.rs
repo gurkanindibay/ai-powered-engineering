@@ -666,3 +666,52 @@ async fn when_the_accountant_picks_a_debt_then_the_flats_debts_are_listed() {
         .flat_map(|debtor| &debtor.open_items)
         .any(|item| item.due_id == "ten-1448"));
 }
+
+// covers: SC-13-10-13
+#[tokio::test]
+async fn when_an_owner_has_two_flats_then_the_dashboard_lists_both_with_their_debts() {
+    let state = let_unit().await;
+    {
+        let mut inner = state.inner.write().await;
+        let mut second = inner
+            .units
+            .iter()
+            .find(|u| u.id == UNIT)
+            .unwrap()
+            .clone();
+        second.id = "d-99".to_string();
+        second.unit_number = 99;
+        second.owner_user_id = Some(OWNER.to_string());
+        second.tenant_user_id = None;
+        inner.units.push(second);
+        inner
+            .units
+            .iter_mut()
+            .find(|u| u.id == UNIT)
+            .unwrap()
+            .owner_user_id = Some(OWNER.to_string());
+        let mut due = inner.dues.iter().find(|x| x.id == "own-1448").unwrap().clone();
+        due.id = "own-99".to_string();
+        due.unit_id = "d-99".to_string();
+        inner.dues.push(due);
+    }
+
+    let view = dashboard(&state, OWNER, Role::HomeOwner).await;
+
+    let listed: Vec<(&str, Decimal)> = view["my_units"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|u| {
+            (
+                u["unit_id"].as_str().unwrap(),
+                d(u["outstanding"].as_str().unwrap()),
+            )
+        })
+        .collect();
+    assert!(listed.contains(&(UNIT, d("1000.00"))), "{listed:?}");
+    assert!(listed.contains(&("d-99", d("1000.00"))), "{listed:?}");
+
+    let tenant = dashboard(&state, TENANT, Role::HomeResident).await;
+    assert!(tenant["my_units"].as_array().unwrap().is_empty());
+}

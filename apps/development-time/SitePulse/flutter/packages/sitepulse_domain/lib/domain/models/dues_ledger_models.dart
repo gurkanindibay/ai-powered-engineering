@@ -69,6 +69,31 @@ class DuesLiability {
   }
 }
 
+/// One of the flats a resident is tied to, with what they owe on it (#1711).
+class MyUnit {
+  final String unitId;
+  final String block;
+  final int unitNo;
+  final Decimal outstanding;
+  final String? virtualIban;
+
+  const MyUnit({
+    required this.unitId,
+    required this.block,
+    required this.unitNo,
+    required this.outstanding,
+    this.virtualIban,
+  });
+
+  factory MyUnit.fromJson(Map<String, dynamic> json) => MyUnit(
+    unitId: json['unit_id'] as String? ?? '',
+    block: json['block'] as String? ?? '',
+    unitNo: (json['unit_number'] as num?)?.toInt() ?? 0,
+    outstanding: readDecimal(json, 'outstanding'),
+    virtualIban: json['virtual_iban'] as String?,
+  );
+}
+
 class CapitalDuesSummary {
   final String projectId;
   final String projectTitle;

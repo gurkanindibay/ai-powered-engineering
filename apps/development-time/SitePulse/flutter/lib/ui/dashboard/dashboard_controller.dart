@@ -429,6 +429,27 @@ class DashboardController extends ChangeNotifier {
   List<DuesLiability> _managerDuesList = [];
   List<CapitalDuesSummary> _capitalDues = [];
   List<CapitalDuesSummary> get capitalDues => List.unmodifiable(_capitalDues);
+  List<MyUnit> _myUnits = [];
+  List<MyUnit> get myUnits => List.unmodifiable(_myUnits);
+
+  /// Shows another of the resident's flats on every resident screen (#1711).
+  Future<void> switchUnit(MyUnit unit) async {
+    if (unit.unitId == _activeUnit.id) return;
+    _activeUnit = _activeUnit.copyWith(
+      id: unit.unitId,
+      block: unit.block,
+      unitNo: unit.unitNo,
+      virtualIban: unit.virtualIban ?? '',
+      advancePayment: Decimal.zero,
+      jointlyLiableTotal: Decimal.zero,
+    );
+    // Never show the previous flat's figures under the new one.
+    _duesList = [];
+    _capitalDues = [];
+    _accountTransactions = [];
+    notifyListeners();
+    await fetchResidentDashboard(unit.unitId);
+  }
   List<CapitalProjectItem> get residentCapitalProjects =>
       capitalProjectsController.residentCapitalProjects;
   List<DuesLiability> get duesList {
@@ -1110,6 +1131,7 @@ class DashboardController extends ChangeNotifier {
     _userSession = _createSession(UserRole.homeOwner, AuthProvider.local);
     _activeUnit = ApartmentUnit.empty;
     _siteBankAccount = null;
+    _myUnits = [];
     _duesList = [];
     _managerDuesList = [];
     _flatsList = [];
@@ -1310,6 +1332,7 @@ class DashboardController extends ChangeNotifier {
 
   @visibleForTesting
   void clearAllDataForTesting() {
+    _myUnits = [];
     _duesList = [];
     _managerDuesList = [];
     _flatsList = [];
@@ -1467,6 +1490,7 @@ class DashboardController extends ChangeNotifier {
 
   void _applySnapshot(ResidentDashboardSnapshot s, {bool updateUnit = true}) {
     _capitalDues = s.capitalDues;
+    _myUnits = s.myUnits;
     if (isHomeResident && !_isOffline) {
       unawaited(fetchResidentCapitalProjects(_activeUnit.siteId));
     }

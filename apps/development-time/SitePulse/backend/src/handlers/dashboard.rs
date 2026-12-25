@@ -516,6 +516,13 @@ pub async fn get_resident_dashboard(
     } else {
         Vec::new()
     };
+    let my_units = resident_statement::viewer_units(
+        &inner,
+        &ctx.claims,
+        &unit.site_id,
+        viewer_person_id,
+        today,
+    );
     let announcements =
         crate::services::announcement_service::site_announcements(&inner, &unit.site_id);
     let latest_announcement = announcements.items.first();
@@ -561,6 +568,7 @@ pub async fn get_resident_dashboard(
         jointly_liable_total,
         transactions,
         capital_dues,
+        my_units,
     };
 
     (StatusCode::OK, Json(response)).into_response()
