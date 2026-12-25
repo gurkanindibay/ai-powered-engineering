@@ -419,8 +419,9 @@ class ResidentsController extends ChangeNotifier {
   }
 
   Future<ApprovedRegistrationRequest?> approveRegistration(
-    String requestId,
-  ) async {
+    String requestId, {
+    String? effectiveDate,
+  }) async {
     final index = pendingRegistrations.indexWhere(
       (request) => request.id == requestId,
     );
@@ -431,7 +432,10 @@ class ResidentsController extends ChangeNotifier {
         : '';
     if (!isTestModeProvider()) {
       try {
-        final result = await _repository.approveRegistration(requestId);
+        final result = await _repository.approveRegistration(
+          requestId,
+          effectiveDate: effectiveDate,
+        );
         if (!result.approved) return null;
         if (result.temporaryPassword?.isNotEmpty ?? false) {
           temporaryPassword = result.temporaryPassword!;
@@ -665,7 +669,7 @@ class ResidentsController extends ChangeNotifier {
               ? '${flat.residentName.toLowerCase().replaceAll(' ', '.')}@example.com'
               : '',
           phone: '0555 123 4567',
-          landShare: '1/24',
+          landShare: '1',
           monthlyDues: flat.amountDue,
           houseType: flat.houseType,
           isResident: true,

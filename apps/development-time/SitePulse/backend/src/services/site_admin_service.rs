@@ -85,6 +85,26 @@ pub fn parse_land_share(value: Option<&str>) -> Result<Option<i32>, InvalidLandS
         .ok_or(InvalidLandShare)
 }
 
+/// A flat's share out of the site's total shares (`x/total`).
+pub fn land_share_label(share: i32, site_total: i64) -> String {
+    format!("{share}/{}", site_total.max(i64::from(share)))
+}
+
+/// The sum of the land shares of a site's cached units.
+pub(crate) fn site_land_share_total(
+    units: &[crate::models::IndependentUnit],
+    site_id: &str,
+) -> i64 {
+    let mut seen = std::collections::HashSet::new();
+    units
+        .iter()
+        .filter(|u| crate::auth::same_id(&u.site_id, site_id))
+        // The in-memory store keeps a legacy alias beside a flat; count each once.
+        .filter(|u| seen.insert((u.block_id.as_str(), u.unit_number)))
+        .map(|u| i64::from(u.land_share.max(0)))
+        .sum()
+}
+
 /// The chosen person is not one of this site's people.
 pub const PERSON_NOT_FOUND: &str = "Person not found";
 

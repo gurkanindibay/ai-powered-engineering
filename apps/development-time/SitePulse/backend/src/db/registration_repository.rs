@@ -282,13 +282,20 @@ pub struct ApprovedRegistrationDbOutcome {
     pub email: String,
 }
 
+/// When an approval takes effect: the tenant's move-in date and the site's today.
+#[derive(Debug, Clone, Copy)]
+pub struct ApprovalDates {
+    pub effective_date: chrono::NaiveDate,
+    pub today: chrono::NaiveDate,
+}
+
 pub async fn approve_registration_in_db(
     pool: Option<&Pool>,
     site: i64,
     request_id: &str,
     person_id: Option<i64>,
     password_hash: &str,
-    today: chrono::NaiveDate,
+    dates: ApprovalDates,
 ) -> Result<Option<ApprovedRegistrationDbOutcome>, RegistrationDbError> {
     let Some(mut client) = crate::db::security_connection(pool)
         .await
@@ -389,7 +396,7 @@ pub async fn approve_registration_in_db(
     )
     .await
     .map_err(|_| RegistrationDbError::Unavailable)?;
-    approve_registration_occupancy(&tx, site, unit_id, person, resident, today).await?;
+    approve_registration_occupancy(&tx, site, unit_id, person, resident, dates).await?;
     tx.execute(
         "UPDATE pending_registrations SET status='APPROVED' WHERE request_id=$1 AND site_id=$2",
         &[&request_id, &site],
@@ -408,7 +415,7 @@ async fn approve_registration_occupancy(
     unit: i64,
     person: i64,
     tenant: bool,
-    today: chrono::NaiveDate,
+    dates: ApprovalDates,
 ) -> Result<(), RegistrationDbError> {
     use super::occupancy_repository::{self as repo, OccupancyError, TransitionInput};
     use crate::domain::unit_state::{self, Command};
@@ -430,8 +437,10 @@ async fn approve_registration_occupancy(
             }
         }
     };
+    // Only a tenant's move-in can be backdated; an owner is registered as of today.
+    let today = dates.today;
     let input = TransitionInput {
-        effective_date: today,
+        effective_date: if tenant { dates.effective_date } else { today },
         today,
         tenant_person_id: tenant.then_some(person),
         owner_person_id: (!tenant).then_some(person),

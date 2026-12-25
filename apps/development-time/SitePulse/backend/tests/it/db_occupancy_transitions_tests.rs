@@ -863,6 +863,48 @@ async fn when_registration_is_approved_on_an_occupied_unit_then_it_is_rejected()
     t.drop_db().await;
 }
 
+// covers: SC-04-05-05
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn when_a_tenant_approval_names_a_move_in_date_then_the_occupancy_starts_that_day() {
+    let t = TestDb::create("approval_move_in_date").await;
+    let site = t.site().await;
+    let (unit, _) = t.unit_and_owner().await;
+    let (app, token) = t.app().await;
+    vacate(&app, &token, site, unit).await;
+    t.exec(&format!(
+        "INSERT INTO pending_registrations (request_id, site_id, block, unit_no, floor, full_name, email, phone, is_resident, status)
+         VALUES ('approval-dated', {site}, 'A', 14, 4, 'New Tenant', 'approval.dated@x.test', '05321112255', TRUE, 'PENDING')"
+    ))
+    .await;
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/api/v1/registration/approve/approval-dated",
+        Some(&token),
+        Some(serde_json::json!({ "effective_date": "2999-01-01" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/api/v1/registration/approve/approval-dated",
+        Some(&token),
+        Some(serde_json::json!({ "effective_date": "2026-01-15" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        t.int(&format!(
+            "SELECT count(*) FROM unit_occupancies WHERE unit_id = {unit} AND is_active AND start_date = DATE '2026-01-15'"
+        ))
+        .await,
+        1
+    );
+    t.drop_db().await;
+}
+
 // covers: SC-04-05-04
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]

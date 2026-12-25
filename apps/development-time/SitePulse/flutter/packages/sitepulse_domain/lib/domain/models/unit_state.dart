@@ -96,17 +96,22 @@ class UnitOccupancyState {
   final String? occupantName;
   final List<OccupancyCommand> allowedCommands;
 
+  /// The server's current date; an effective date may not be later.
+  final DateTime? today;
+
   const UnitOccupancyState({
     required this.ownership,
     required this.occupancy,
     required this.owners,
     required this.allowedCommands,
     this.occupantName,
+    this.today,
   });
 
   factory UnitOccupancyState.fromJson(Map<String, dynamic> json) {
     final occupant = json['occupant'];
     return UnitOccupancyState(
+      today: DateTime.tryParse(json['today']?.toString() ?? ''),
       ownership: json['ownership']?.toString() ?? 'UNOWNED',
       occupancy: OccupancyStatus.fromCode(json['occupancy']?.toString()),
       owners: (json['owners'] as List<dynamic>? ?? const [])
