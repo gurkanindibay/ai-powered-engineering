@@ -13,7 +13,7 @@ use crate::models::{
 use crate::services::finance_common::{
     actor_display_name, conflict, invalid, not_found, user_display_name, Caller, FinanceResult,
 };
-use crate::services::fiscal_year_pack_service::format_audit_finding;
+use crate::services::fiscal_year_pack_service::{format_audit_finding, same_finding};
 use crate::services::period_notification_service::{
     deliver_prepared_notifications, prepare_role_notifications, PeriodNotificationEvent,
     RoleNotificationPayload,
@@ -94,7 +94,7 @@ fn view_of(inner: &AppStateInner, report: FiscalYearAuditReport) -> FiscalYearAu
         .iter()
         .flat_map(|a| &a.findings)
         .filter(|f| f.severity != "RESOLVED")
-        .filter(|f| !report.findings.iter().any(|own| own.id == f.check_id))
+        .filter(|f| !report.findings.iter().any(|own| same_finding(f, own)))
         .map(format_audit_finding)
         .collect();
     let signer_names = report
@@ -532,7 +532,6 @@ pub async fn audit_report_pdf(
     if let Some(summary) = &report.summary {
         paragraphs.push(summary.clone());
     }
-    paragraphs.extend(open_findings);
 
     let sig_rows = report
         .signatures
@@ -573,6 +572,14 @@ pub async fn audit_report_pdf(
         paragraphs,
         table: None,
     }];
+    if !open_findings.is_empty() {
+        sections.push(DocSection {
+            heading: Some("Açık bulgular".to_string()),
+            rows: Vec::new(),
+            paragraphs: open_findings,
+            table: None,
+        });
+    }
     if !sig_rows.is_empty() {
         sections.push(DocSection {
             heading: Some("Denetim kurulu imzaları ve şerh notları".to_string()),

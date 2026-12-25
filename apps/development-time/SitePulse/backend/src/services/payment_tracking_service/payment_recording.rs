@@ -202,6 +202,7 @@ impl PaymentTrackingService {
                 }
             }
         };
+
         if on_behalf_of_tenant {
             if eligible_joint_due_ids.is_empty() {
                 return Err(PaymentError::Invalid(
@@ -321,8 +322,7 @@ impl PaymentTrackingService {
             owner_name,
             on_behalf_of_tenant,
             tenant_name,
-            // O-4: the channel's own reference only; idempotency keys live in
-            // payment_idempotency_keys (and AppStateInner.payment_idempotency).
+            // O-4: the channel's own reference only, never an idempotency key.
             channel_reference: req
                 .external_reference
                 .clone()

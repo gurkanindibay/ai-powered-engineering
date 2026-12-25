@@ -84,7 +84,7 @@ void main() {
     );
   });
 
-  // covers: SC-11-07-95
+  // covers: SC-11-07-96
   testWidgets('summarises the queues and lists each payment once', (
     tester,
   ) async {
@@ -101,7 +101,7 @@ void main() {
     );
   });
 
-  // covers: SC-11-07-96
+  // covers: SC-11-07-97
   testWidgets('opens an overdue flat with its debt', (tester) async {
     await pump(tester);
 

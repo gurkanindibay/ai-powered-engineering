@@ -122,7 +122,6 @@ async fn audit_access_events_are_hidden_by_default_but_still_recorded() {
 
     let state = AppState::with_pool(Some(db.pool.clone()));
     state.reload_from_db().await.expect("load state");
-    let state_after = state.clone();
     let app = build_router(state);
     let token = login(&app, &format!("manager{}@audit.test", site_a)).await;
 

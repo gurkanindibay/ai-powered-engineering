@@ -35,7 +35,10 @@ void main() {
         home: Scaffold(
           body: SingleChildScrollView(
             child: AdjustmentApprovals(
-              items: [_item(1, 'PENDING'), _item(2, 'REJECTED', note: 'Eksik')],
+              items: [
+                _item(1, 'PENDING'),
+                _item(2, 'REJECTED', note: 'Eksik'),
+              ],
               canDecide: true,
               onDecide: (item, approve, note) async =>
                   decisions.add((item.id, approve, note)),
@@ -59,7 +62,40 @@ void main() {
     expect(decisions, [(1, true, null)]);
   });
 
-  testWidgets('no approve button on the own correction request', (tester) async {
+  testWidgets('no approve button on the own waiver request', (tester) async {
+    // covers: SC-11-07-94
+    final waiver = AdjustmentItem.fromJson({
+      'id': 4,
+      'due_id': '29',
+      'kind': 'PENALTY_WAIVER',
+      'amount': '50.00',
+      'status': 'PENDING',
+      'caller_can_approve': false,
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: AdjustmentApprovals(
+            items: [waiver],
+            canDecide: true,
+            onDecide: (item, approve, note) async {},
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byKey(const Key('adjustment_approve_4')), findsNothing);
+    expect(find.byKey(const Key('adjustment_reject_4')), findsOneWidget);
+    expect(
+      find.textContaining('Talepten sonra işleyen gecikme tazminatı'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('no approve button on the own correction request', (
+    tester,
+  ) async {
     // covers: SC-07-11-92
     final correction = AccrualCorrection.fromJson({
       'id': 3,
@@ -76,9 +112,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light(),
-        home: Scaffold(
-          body: AccrualCorrectionCard(correction: correction),
-        ),
+        home: Scaffold(body: AccrualCorrectionCard(correction: correction)),
       ),
     );
 

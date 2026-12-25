@@ -80,18 +80,25 @@ Feature: Vendors, invoices, ledger and yearly account report
     Then each card shows the flat, debtor, month and the debt before and after
     And approval is confirmed, rejection records a reason and decisions stay as history
 
-  @SC-11-07-94 @layer:flutter @linked @core @role_accountant @role_auditor
+  @SC-11-07-94 @layer:flutter @linked
+  Scenario: A waiver card offers no approval on the own request
+    Given the caller's own pending delay-fee waiver
+    When the card is shown
+    Then it has a reject button and no approve button
+    And it says that fee accrued after the request stays open
+
+  @SC-11-07-95 @layer:flutter @linked @core @role_accountant @role_auditor
   Scenario: A receipt can be checked and handed over from the finance desk
     When the accountant or auditor opens a receipt imported from a bank statement
     Then its date, flat, channel, covered months, statement line and PDF are shown
 
-  @SC-11-07-95 @layer:flutter @linked @core @role_accountant
+  @SC-11-07-96 @layer:flutter @linked @core @role_accountant
   Scenario: The finance desk summarises its queues and lists each payment once
     When the accountant opens the finance desk
     Then the exception, overdue and today's payment totals are at the top
     And each payment appears once, today's apart from older ones
 
-  @SC-11-07-96 @layer:flutter @linked @core @role_accountant
+  @SC-11-07-97 @layer:flutter @linked @core @role_accountant
   Scenario: The accountant opens an overdue flat
     When the accountant picks a flat in the overdue list
     Then its debts by month and visible contacts are shown

@@ -4,7 +4,7 @@ import 'package:sitepulse/ui/payments/receipt_detail_body.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
 void main() {
-  // covers: SC-11-07-94
+  // covers: SC-11-07-95
   testWidgets('shows date, flat, channel, statement line and PDF', (
     tester,
   ) async {

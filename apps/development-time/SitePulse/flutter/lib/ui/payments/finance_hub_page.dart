@@ -522,7 +522,9 @@ class _FinanceHubViewState extends State<FinanceHubView> {
           onDecide: (item, approve, note) => _run(
             () => _repo.decideAdjustment(item.id, approve, note: note),
             approve ? 'Onaylandı.' : 'Reddedildi.',
-            stepUpReason: 'Tek yönetici onayı için şifrenizi doğrulayın.',
+            stepUpReason: approve
+                ? 'Tek yönetici onayı için şifrenizi doğrulayın.'
+                : null,
           ),
         ),
       ],

@@ -1,6 +1,9 @@
 //! Part 6 of the year-end pack: the audit report, its votes and findings.
 
-use crate::models::{FiscalYearAuditReport, FiscalYearSnapshot, YearAuditReportSnapshot};
+use crate::models::{
+    AuditReportFinding, FiscalYearAuditReport, FiscalYearSnapshot, YearAuditFindingSnapshot,
+    YearAuditReportSnapshot,
+};
 use crate::services::finance_common::user_display_name;
 use crate::services::receipt_document::DocSection;
 use crate::state::AppStateInner;
@@ -70,7 +73,7 @@ pub(super) fn part6_audit_report(
     }
     // Findings recorded on a still unsigned report are not in the snapshot yet.
     for f in live.iter().flat_map(|r| &r.findings) {
-        if !stored.is_some_and(|a| a.findings.iter().any(|s| s.check_id == f.id)) {
+        if !stored.is_some_and(|a| a.findings.iter().any(|s| same_finding(s, f))) {
             paragraphs.push(format_audit_finding(
                 &crate::models::YearAuditFindingSnapshot {
                     check_id: f.id.clone(),
@@ -97,6 +100,20 @@ pub(super) fn part6_audit_report(
         paragraphs,
         table: None,
     }
+}
+
+/// Whether a snapshot finding and a report finding are the same one. A close
+/// finding's `check_id` is a rule code (`T3`, `YC5`) while a report finding's `id`
+/// is chosen by the auditor, so they are matched on period and message; the ids
+/// only decide when there is no message.
+pub(crate) fn same_finding(stored: &YearAuditFindingSnapshot, own: &AuditReportFinding) -> bool {
+    let message = own.message.trim();
+    stored.period_key == own.period_key
+        && if message.is_empty() {
+            stored.message.trim().is_empty() && stored.check_id == own.id
+        } else {
+            stored.message.trim() == message
+        }
 }
 
 /// Turkish label for a year-close check id printed in part 6, never the raw code.
@@ -156,5 +173,44 @@ pub(crate) fn format_audit_finding(finding: &crate::models::YearAuditFindingSnap
         format!("{label}{period} [{severity}]{reason}")
     } else {
         format!("{label}{period} [{severity}]: {message}{reason}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stored(check_id: &str, period: &str, message: &str) -> YearAuditFindingSnapshot {
+        YearAuditFindingSnapshot {
+            check_id: check_id.to_string(),
+            period_key: Some(period.to_string()),
+            severity: "FINDING".to_string(),
+            message: message.to_string(),
+            reason: None,
+        }
+    }
+
+    #[test]
+    fn findings_match_on_period_and_message_across_id_spaces() {
+        let own = AuditReportFinding {
+            id: "f-1".to_string(),
+            period_key: Some("2026-03".to_string()),
+            severity: "FINDING".to_string(),
+            message: "Fatura eksik".to_string(),
+            blocking: false,
+            resolved: false,
+        };
+        assert!(same_finding(
+            &stored("T3", "2026-03", "Fatura eksik "),
+            &own
+        ));
+        assert!(!same_finding(
+            &stored("T3", "2026-04", "Fatura eksik"),
+            &own
+        ));
+        assert!(!same_finding(
+            &stored("f-1", "2026-03", "Makbuz eksik"),
+            &own
+        ));
     }
 }

@@ -80,7 +80,8 @@ class _DuesManagementViewState extends State<DuesManagementView> {
     if (index == 1) {
       // The performance card moves with the receipts listed below it (#1776).
       widget.controller.paymentsController.refreshAfterLedgerChange(
-        widget.controller.currentManagedSite?.id ?? '',
+        widget.controller.currentManagedSite?.id ??
+            widget.controller.activeUnit.siteId,
       );
     }
     if (index == 2) widget.controller.fetchDebtAgingReport();

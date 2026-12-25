@@ -101,7 +101,7 @@ mod tests {
         .unwrap_or_else(|e| panic!("receipt fixture: {e}"))
     }
 
-    // covers: SC-11-07-94
+    // covers: SC-11-07-95
     #[test]
     fn finds_the_statement_line_by_reference() {
         let found = find(&[line("REF-1", "TXN-1")], &receipt("BANK_STATEMENT"));
