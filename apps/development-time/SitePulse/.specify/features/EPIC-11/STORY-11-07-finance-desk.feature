@@ -102,3 +102,15 @@ Feature: Vendors, invoices, ledger and yearly account report
   Scenario: The accountant opens an overdue flat
     When the accountant picks a flat in the overdue list
     Then its debts by month and visible contacts are shown
+
+  @SC-11-07-98 @layer:backend @linked
+  Scenario: Journal rows that share a liability and a day have distinct ids
+    Given a liability with two late-fee postings on the same day
+    When the journal is listed
+    Then every entry has its own id
+
+  @SC-11-07-99 @layer:flutter @linked
+  Scenario: General collection names a closed month before saving
+    Given an open debt in a closed month
+    When the allocation preview gives that month a share
+    Then the form says the month is closed and where the cash is booked

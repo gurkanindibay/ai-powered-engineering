@@ -516,6 +516,7 @@ mod tests {
 
     fn entry(reference: &str) -> JournalEntryView {
         JournalEntryView {
+            id: String::new(),
             unit_id: None,
             unit_label: None,
             date: chrono::NaiveDate::default(),

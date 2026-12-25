@@ -632,6 +632,9 @@ pub struct AccountTransactionDto {
     pub amount: Decimal,
     pub date: String,
     pub is_credit: bool,
+    /// The row moves the payer's advance onto a debt: no new money came in.
+    #[serde(default)]
+    pub is_advance_offset: bool,
     /// The receipt issued for this payment (TAH-...), when one exists.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub receipt_number: Option<String>,

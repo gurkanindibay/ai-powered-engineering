@@ -186,9 +186,14 @@ class PaymentTrackingReceiptActions {
                       ),
                       child: Column(
                         children: [
-                          const Text(
-                            'TOPLAM TAHSİLAT TUTARI',
-                            style: TextStyle(fontSize: 12, letterSpacing: 1.1),
+                          Text(
+                            receipt.paymentChannel == 'INTER_LEDGER'
+                                ? 'AVANSTAN MAHSUP EDİLEN TUTAR'
+                                : 'TOPLAM TAHSİLAT TUTARI',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              letterSpacing: 1.1,
+                            ),
                           ),
                           const SizedBox(height: 4),
                           testId(
