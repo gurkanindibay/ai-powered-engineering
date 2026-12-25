@@ -5252,7 +5252,7 @@ async fn when_changing_password_then_policy_is_uniform_and_errors_do_not_enumera
         .await
         .unwrap_err()
         .to_string();
-    assert!(short.contains("at least"));
+    assert!(short.contains("en az"));
     let unknown = service
         .change_password(ChangePasswordRequest {
             email: "nobody@example.com".to_string(),

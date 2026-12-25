@@ -104,7 +104,7 @@ Future<void> _deleteCompany(
   } catch (error) {
     if (!context.mounted) return;
     // An invoice may have been issued since the page was loaded.
-    if (error is ApiException && error.isConflict) {
+    if (error is ApiException && error.code == 'COMPANY_HAS_INVOICES') {
       SpToast.error(context, _invoicedCompanyMessage);
     } else {
       SpToast.exception(context, error);
@@ -116,9 +116,7 @@ const _invoicedCompanyMessage =
     'Hizmet faturası kesilmiş bir şirket silinemez.';
 
 Map<String, String> _companyFieldErrors(Object error) =>
-    error is ApiException &&
-        error.isConflict &&
-        error.message.contains('tax id')
+    error is ApiException && error.code == 'COMPANY_TAX_ID_EXISTS'
     ? const {'tax_id': 'Bu vergi numarasıyla kayıtlı bir şirket var.'}
     : const {};
 

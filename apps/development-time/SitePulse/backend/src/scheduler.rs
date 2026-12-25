@@ -301,8 +301,13 @@ pub async fn run_accrual_with_report(
                     )
                     .filter(|_| is_owned || !proration_enabled);
                     let Some(debtor) = debtor else {
+                        let reason = if proration_enabled {
+                            "no titled owner"
+                        } else {
+                            "no owner or tenant"
+                        };
                         batch.skipped.push(format!(
-                            "{}: no titled owner",
+                            "{}: {reason}",
                             inner.unit_label(&unit.block_id, unit.unit_number)
                         ));
                         continue;

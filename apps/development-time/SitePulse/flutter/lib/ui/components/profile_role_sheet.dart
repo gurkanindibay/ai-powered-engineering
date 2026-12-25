@@ -395,14 +395,19 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
     ),
   );
 
+  // The seeded platform account has an English name (#1724).
+  String get _accountDisplayName =>
+      widget.controller.userSession.role == UserRole.saasAdmin
+      ? 'Platform yöneticisi'
+      : widget.controller.userSession.fullName;
+
   Future<void> _confirmLogout(BuildContext context) async {
     final navigator = Navigator.of(context);
     final confirmed = await showSpConfirmDialog(
       context,
       title: 'Çıkış yapılsın mı?',
       message:
-          // The seeded platform account has an English name (#1724).
-          '${widget.controller.userSession.role == UserRole.saasAdmin ? 'Platform yöneticisi' : widget.controller.userSession.fullName} oturumu kapatılacak ve giriş ekranına döneceksiniz.',
+          '$_accountDisplayName oturumu kapatılacak ve giriş ekranına döneceksiniz.',
       confirmLabel: 'Çıkış Yap',
       destructive: true,
       confirmKey: 'btn_confirm_logout',

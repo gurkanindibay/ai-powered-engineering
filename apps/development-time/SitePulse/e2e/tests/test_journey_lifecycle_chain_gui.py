@@ -22,6 +22,7 @@ from decimal import Decimal
 
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+from playwright.sync_api import expect
 
 from pages import ResidentHome, ResidentsTab, Shell, UnitWorkspace
 from pages.login import LoginPage
@@ -300,7 +301,7 @@ def test_manager_grows_a_site_collects_dues_and_closes_a_period(request, api, ac
             _open_cockpit(page)
             assert amount_of(page, "cockpit_remaining_debt") == D("9750.00")
             # Accrued on 1 September, due on the 10th: open, not yet overdue.
-            assert id_text(page, "cockpit_overdue_units").endswith(")0"), id_text(page, "cockpit_overdue_units")
+            expect(by_id(page, "cockpit_overdue_units").get_by_text("0", exact=True)).to_be_visible()
             assert stack.sql(
                 "SELECT COUNT(*) || '|' || SUM(principal_amount)::text FROM dues_liabilities d "
                 f"JOIN units u ON u.id = d.unit_id WHERE u.site_id = {site};"
