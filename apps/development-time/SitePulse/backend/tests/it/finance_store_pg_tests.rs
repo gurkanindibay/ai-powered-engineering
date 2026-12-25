@@ -280,6 +280,29 @@ async fn every_spec009_record_round_trips_through_postgresql() {
             tenant: Decimal::ZERO,
         },
     );
+    // A transfer needs an open debt on the other account (#1861).
+    store
+        .insert_due(DuesLiability {
+            id: String::new(),
+            unit_id: unit.clone(),
+            period: format!("PG test {}", uuid::Uuid::new_v4().simple()),
+            principal_amount: d("1000.00"),
+            delay_penalty: Decimal::ZERO,
+            total_amount: d("1000.00"),
+            due_date: today - Days::new(15),
+            status: DebtStatus::Pending,
+            paid_principal: Decimal::ZERO,
+            paid_penalty: Decimal::ZERO,
+            debtor_type: DebtorType::Tenant,
+            expense_type: ExpenseType::OperationalDues,
+            penalty_accrued_through: None,
+            grace_days: 0,
+            effective_due_date: None,
+            liable_person_id: None,
+        })
+        .await
+        .unwrap()
+        .unwrap();
     let v = rr
         .create_virman_request(
             &mgr,
@@ -535,7 +558,6 @@ async fn every_spec009_record_round_trips_through_postgresql() {
                 first_due_date: today,
                 grace_days: None,
                 waive_penalty_on_completion: false,
-                approved_by: "990001".into(),
                 note: None,
             },
         )
@@ -732,6 +754,7 @@ async fn every_spec009_record_round_trips_through_postgresql() {
         .issue_invoices(
             company.id,
             IssueFeeInvoicesRequest {
+                preview: false,
                 period: format!("20{:02}-01", (Utc::now().timestamp() % 90) + 10),
             },
         )

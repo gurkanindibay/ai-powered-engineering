@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/ui/components/app_fullscreen_page.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse/ui/navigation/sub_view.dart';
@@ -284,19 +285,7 @@ Future<void> _showCompany(
           financeAction(
             'finance_ops_issue_fees',
             'Hizmet faturası düzenle',
-            () => openFinanceForm(
-              context,
-              reload,
-              title: 'Hizmet faturası düzenle',
-              fields: const [
-                FinanceField(
-                  'period',
-                  'Fatura dönemi',
-                  kind: FinanceFieldKind.month,
-                ),
-              ],
-              save: (body) => repo.issueFeeInvoices(company.id, body),
-            ),
+            () => _issueFees(context, reload, repo, company.id, siteNames),
           ),
           financeAction('finance_ops_edit_company', 'Şirketi düzenle', () {
             final current = summary.record('company');
@@ -442,6 +431,70 @@ Future<void> _removeMember(
   } catch (error) {
     if (context.mounted) SpToast.exception(context, error);
   }
+}
+
+/// Picks a month, shows what would be invoiced, and issues only on consent.
+Future<void> _issueFees(
+  BuildContext context,
+  VoidCallback reload,
+  FinanceOperationsRepository repo,
+  int companyId,
+  Map<String, String> siteNames,
+) async {
+  final now = DateTime.now();
+  final months = <String, String>{
+    for (var back = -1; back < 12; back++)
+      DateTime(now.year, now.month - back)
+          .toIso8601String()
+          .substring(0, 7): trMonthLabel(
+        DateTime(now.year, now.month - back).toIso8601String().substring(0, 7),
+      ),
+  };
+  var period = '';
+  var preview = const <FinanceRecord>[];
+  final chosen = await showFinanceForm(
+    context,
+    title: 'Hizmet faturası düzenle',
+    fields: [FinanceField('period', 'Fatura dönemi', options: months)],
+    save: (body) async {
+      period = body['period'] as String;
+      preview = await repo.issueFeeInvoices(companyId, {
+        'period': period,
+        'preview': true,
+      });
+    },
+  );
+  if (!chosen || !context.mounted) return;
+  if (preview.isEmpty) {
+    SpToast.info(
+      context,
+      '${months[period]} için faturalanacak site yok (dönem zaten faturalanmış olabilir).',
+    );
+    return;
+  }
+  final confirmed = await showSpConfirmDialog(
+    context,
+    title: '${preview.length} hizmet faturası kesilsin mi?',
+    message: [
+      for (final invoice in preview)
+        '${siteNames[invoice.text('site_id')] ?? 'Site'}: matrah '
+            '${invoice.money('net_amount')} + KDV ${invoice.money('vat_amount')} '
+            '= ${invoice.money('total_amount')}',
+    ].join('\n'),
+    confirmLabel: 'Faturaları kes',
+  );
+  if (!confirmed || !context.mounted) return;
+  try {
+    final issued = await repo.issueFeeInvoices(companyId, {'period': period});
+    if (context.mounted) {
+      SpToast.success(context, '${issued.length} fatura kesildi.');
+    }
+  } catch (error) {
+    if (context.mounted) {
+      SpToast.error(context, AppStrings.userErrorMessage(error));
+    }
+  }
+  reload();
 }
 
 String _documentLabel(FinanceRecord invoice) =>

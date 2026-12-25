@@ -193,7 +193,7 @@ finance_record!(PaymentPlan, "payment_plans", {
     site_id: id, unit_id: id, debtor_type: plain, due_ids: json, total_amount: plain,
     installment_count: plain, first_due_date: plain, grace_days: plain,
     waive_penalty_on_completion: plain, status: plain, opened_on: plain, created_by: plain,
-    approved_by: plain, closed_on: plain, note: plain,
+    approved_by: plain, closed_on: plain, note: plain, decision_note: plain,
 });
 finance_record!(PaymentPlanInstallment, "payment_plan_installments", {
     plan_id: plain, seq: plain, due_date: plain, amount: plain,

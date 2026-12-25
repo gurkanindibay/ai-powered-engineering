@@ -517,6 +517,118 @@ void main() {
     expect(find.text('Onay bekleyen düzeltme: 1'), findsOneWidget);
     expect(find.textContaining(formatTry(Decimal.parse('100'))), findsWidgets);
   });
+
+  // covers: #1854
+  testWidgets(
+    'collapses 3+ closed months to newest with pending badge and toggle',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(375, 812));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AuditorClosedPeriods(
+                    periods: _ManyClosedPeriodsRepository(),
+                    packs: _Repository(),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text('Finans Masası sekmeleri'),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Only the newest closed month is shown initially.
+      expect(find.text('Mart 2026'), findsOneWidget);
+      expect(find.text('Şubat 2026'), findsNothing);
+      expect(find.text('Ocak 2026'), findsNothing);
+      expect(find.text('Aralık 2025'), findsNothing);
+
+      // Hidden months needing attention (awaiting review + finding raised, not locked)
+      // are surfaced in the header badge.
+      expect(
+        find.text(AppStrings.auditorClosedPeriodsPending(2)),
+        findsOneWidget,
+      );
+      expect(
+        find.text(AppStrings.auditorClosedPeriodsShowAll(4)),
+        findsOneWidget,
+      );
+
+      // Content below (Finans Masası tabs) stays on screen on a 375x812 phone.
+      final belowBottom = tester
+          .getBottomLeft(find.text('Finans Masası sekmeleri'))
+          .dy;
+      expect(belowBottom, lessThan(812));
+
+      // Expanding reveals all closed months.
+      await tester.tap(find.byKey(const Key('auditor_closed_periods_toggle')));
+      await tester.pumpAndSettle();
+      expect(find.text('Mart 2026'), findsOneWidget);
+      expect(find.text('Şubat 2026'), findsOneWidget);
+      expect(find.text('Ocak 2026'), findsOneWidget);
+      expect(find.text('Aralık 2025'), findsOneWidget);
+      expect(find.text(AppStrings.auditorClosedPeriodsShowLess), findsOneWidget);
+      expect(
+        find.text(AppStrings.auditorClosedPeriodsPending(2)),
+        findsNothing,
+      );
+
+      // Collapsing hides older months again.
+      final toggle = find.byKey(const Key('auditor_closed_periods_toggle'));
+      await tester.ensureVisible(toggle);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(find.text('Mart 2026'), findsOneWidget);
+      expect(find.text('Şubat 2026'), findsNothing);
+    },
+  );
+}
+
+class _ManyClosedPeriodsRepository extends _PeriodRepository {
+  @override
+  Future<List<DuesPeriodItem>> periods(String? siteId) async => [
+    DuesPeriodItem(
+      id: 'p-mar',
+      siteId: '1',
+      periodName: 'Mart 2026',
+      dueDate: DateTime(2026, 3, 15),
+      status: 'CLOSED',
+      reviewStatus: 'REVIEWED',
+    ),
+    DuesPeriodItem(
+      id: 'p-feb',
+      siteId: '1',
+      periodName: 'Şubat 2026',
+      dueDate: DateTime(2026, 2, 15),
+      status: 'CLOSED',
+      reviewStatus: 'AWAITING_REVIEW',
+    ),
+    DuesPeriodItem(
+      id: 'p-jan',
+      siteId: '1',
+      periodName: 'Ocak 2026',
+      dueDate: DateTime(2026, 1, 15),
+      status: 'CLOSED',
+      reviewStatus: 'FINDING_RAISED',
+    ),
+    DuesPeriodItem(
+      id: 'p-dec',
+      siteId: '1',
+      periodName: 'Aralık 2025',
+      dueDate: DateTime(2025, 12, 15),
+      status: 'LOCKED',
+      reviewStatus: 'AWAITING_REVIEW',
+    ),
+  ];
 }
 
 class _LockedInboxRepository extends _PeriodRepository {

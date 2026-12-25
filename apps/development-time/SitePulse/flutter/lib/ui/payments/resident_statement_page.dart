@@ -283,6 +283,17 @@ class _DebtorCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 10),
+            Text(
+              debtor.penaltyOutstanding > Decimal.zero
+                  ? 'Anapara yaşlandırması (gecikme tazminatı hariç)'
+                  : 'Anapara yaşlandırması',
+              style: TextStyle(
+                color: AppColors.textSecondary(context),
+                fontSize: SpFontSize.caption,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 6),
             Wrap(
               spacing: 8,
               runSpacing: 8,

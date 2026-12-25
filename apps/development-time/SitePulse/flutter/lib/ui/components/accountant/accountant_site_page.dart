@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/accountant_models.dart';
+import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
 import 'package:sitepulse_domain/domain/repositories/accountant_repository.dart';
@@ -11,9 +12,6 @@ import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../repository_registry.dart';
 import '../../../testing/test_id.dart';
-
-import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
-
 import '../../design_system/sp_filter_chip.dart';
 import '../../navigation/sub_view.dart';
 import '../../payments/finance_hub_page.dart';
@@ -186,7 +184,11 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
         children: [
           // Narrow screens keep the app bar for the site name (#1719).
           if (narrow)
-            Wrap(spacing: 8, runSpacing: 8, children: _actions(context)),
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              children: _actions(context),
+            ),
           SubViewPage(
             path: 'sites/${widget.site.siteId}/contacts',
             fallback: 'sites/${widget.site.siteId}',
@@ -265,8 +267,8 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
           ),
         ),
         Wrap(
-          spacing: 8,
-          runSpacing: 8,
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
           children: [
             for (final period in newestFirst)
               SpFilterChip(
@@ -333,10 +335,8 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
             // Blocking checks first, then warnings (#1719).
             for (final check in [
               ...evaluation.checks.where((c) => c.isBlocked),
-              ...evaluation.checks.where((c) => c.status == 'WARNING'),
-              ...evaluation.checks.where(
-                (c) => !c.isBlocked && c.status != 'WARNING',
-              ),
+              ...evaluation.checks.where((c) => c.isWarning),
+              ...evaluation.checks.where((c) => !c.isBlocked && !c.isWarning),
             ])
               if (check.checkId == 'C2' &&
                   check.isBlocked &&
@@ -366,7 +366,7 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
                     _ => Icons.check,
                   }),
                   title: Text(
-                    check.isBlocked || check.status == 'WARNING'
+                    check.isBlocked || check.isWarning
                         ? monthCheckWording(check.checkId).$2
                         : monthCheckWording(check.checkId).$1,
                   ),

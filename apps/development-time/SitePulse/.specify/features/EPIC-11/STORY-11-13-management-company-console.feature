@@ -45,7 +45,14 @@ Feature: Portfolio summary and fee invoices
     When the admin opens the company
     Then the delete action is disabled with the reason
 
-  @SC-11-13-93 @layer:flutter @linked @core @role_saas
+  @SC-11-13-93 @layer:flutter @linked
+  Scenario: Service invoices are previewed before they are issued
+    Given a company with linked sites
+    When the administrator picks a month
+    Then each site's base, VAT and total are shown for confirmation
+    And the number of invoices issued is announced
+
+  @SC-11-13-98 @layer:flutter @linked @core @role_saas
   Scenario: Company members are listed and adding one is confirmed
     Given a platform administrator has opened a management company
     When the administrator adds a site manager as a member
