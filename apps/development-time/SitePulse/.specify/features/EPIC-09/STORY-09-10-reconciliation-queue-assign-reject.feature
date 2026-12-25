@@ -77,3 +77,9 @@ Feature: Reconciliation queue manual assign and reject
     Given the manager approves a line with a message to the payer
     When the server reports that nobody could be reached
     Then the result banner says so and does not claim a message was delivered
+
+  @SC-09-10-22 @layer:flutter @core @role_manager @linked
+  Scenario: Approving a bank match refreshes the period summary
+    Given a matched bank transfer waiting for approval
+    When the site manager approves it
+    Then the dues period summary shows the collected amount without signing in again

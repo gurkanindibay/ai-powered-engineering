@@ -65,6 +65,10 @@ class PaymentTrackingActions {
     bool offersTenant() =>
         tenantUnitIds.contains(unitId) || initialRole == 'TENANT';
 
+    // The amount this form filled in itself; a typed amount is never replaced.
+    var prefill = '';
+    var autoAmount = '';
+
     void selectDebtor() {
       final flat = flatsById[unitId];
       final roles = flat?.collectableDueIds.keys.toList() ?? const [];
@@ -75,6 +79,7 @@ class PaymentTrackingActions {
         amountCtrl.text = role == null
             ? ''
             : flat.amountDue.toStringAsFixed(2).replaceAll('.', ',');
+        prefill = autoAmount = amountCtrl.text;
       }
     }
 
@@ -178,6 +183,18 @@ class PaymentTrackingActions {
                           }
 
                           if (!ctx.mounted) return;
+                          // A refusal keeps the form and what was typed (#1761).
+                          final refused = controller
+                              .paymentsController
+                              .manualPaymentRefused;
+                          if (receipt == null && refused) {
+                            setDialogState(() => saving = false);
+                            SpToast.error(
+                              ctx,
+                              controller.paymentsController.manualPaymentError!,
+                            );
+                            return;
+                          }
                           Navigator.pop(ctx);
                           if (!context.mounted) return;
                           if (receipt == null) {
@@ -294,6 +311,9 @@ class PaymentTrackingActions {
                         onChanged: (date) => setDialogState(() {
                           paymentDate = date;
                           offerAlternative = false;
+                          if (amountCtrl.text == autoAmount) {
+                            amountCtrl.text = autoAmount = prefill;
+                          }
                         }),
                       ),
                     ),
@@ -472,6 +492,20 @@ class PaymentTrackingActions {
                               valueDate: offerAlternative ? paymentDate : null,
                               settlesOwnerCapitalDues: settlesOwnerCapitalDues,
                             );
+                      },
+                      // The late fee depends on the date: a pre-filled
+                      // amount follows what was owed on that day.
+                      onExcess: (excess) {
+                        final amount = MoneyInput.parse(amountCtrl.text).amount;
+                        if (!targeted ||
+                            amountCtrl.text != autoAmount ||
+                            amount == null ||
+                            amount <= excess) {
+                          return;
+                        }
+                        amountCtrl.text = autoAmount = (amount - excess)
+                            .toStringAsFixed(2)
+                            .replaceAll('.', ',');
                       },
                       onClosedMonth: () {
                         if (!ctx.mounted || offerAlternative) return;

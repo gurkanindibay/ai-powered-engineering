@@ -37,6 +37,9 @@ class PaymentsController extends ChangeNotifier {
 
   String? manualPaymentError;
 
+  /// The server refused the last manual payment, so nothing was recorded.
+  bool manualPaymentRefused = false;
+
   UnitMatchingCriteria? matchingCriteria;
 
   PaymentStreamResponseDto? _paymentStream;
@@ -497,6 +500,7 @@ class PaymentsController extends ChangeNotifier {
     String? siteId,
   }) async {
     manualPaymentError = null;
+    manualPaymentRefused = false;
     final effectiveSiteId = siteId ?? siteIdProvider() ?? '';
     if (!isTestMode) {
       try {
@@ -531,6 +535,8 @@ class PaymentsController extends ChangeNotifier {
           rethrow;
         }
         manualPaymentError = AppStrings.userErrorMessage(e);
+        manualPaymentRefused =
+            e is ApiException && e.statusCode >= 400 && e.statusCode < 500;
         AppLogger.error(
           'recordManualPayment error',
           tag: 'PaymentsController',

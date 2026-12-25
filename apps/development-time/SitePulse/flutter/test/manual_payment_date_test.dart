@@ -348,4 +348,97 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Kiracı'), findsOneWidget);
   });
+
+  // covers: SC-09-04-18
+  testWidgets('a backdated collection follows the date and keeps a refusal', (
+    tester,
+  ) async {
+    final previous = ApiClient.transport;
+    final today = DateTime.now();
+    ApiClient.transport = MockClient((request) async {
+      if (request.url.path == '/api/v1/payments/record-manual/preview') {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        final backdated = body['payment_date'] != null;
+        final amount = Decimal.parse(body['amount'].toString());
+        final owed = Decimal.parse(backdated ? '1500.00' : '1522.50');
+        return http.Response(
+          jsonEncode({
+            'items': <Object>[],
+            'advance': '0.00',
+            'excess': amount > owed ? '${amount - owed}' : '0',
+          }),
+          200,
+        );
+      }
+      if (request.url.path == '/api/v1/payments/record-manual') {
+        return http.Response(
+          jsonEncode({
+            'message': 'The payment exceeds the selected outstanding balance',
+          }),
+          400,
+        );
+      }
+      return http.Response('{}', 200);
+    });
+    final controller = DashboardController(isTestMode: false);
+    addTearDown(() {
+      controller.dispose();
+      ApiClient.transport = previous;
+    });
+    tester.view.physicalSize = const Size(1280, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () => PaymentTrackingActions.openRecordManualPayment(
+                context,
+                controller: controller,
+                initialUnitId: '2',
+                targetPeriod: '2026-11',
+                periodFlats: [
+                  FlatPaymentStatus(
+                    id: '2',
+                    block: 'A',
+                    unitNo: 2,
+                    residentName: 'Resident',
+                    amountDue: Decimal.parse('1522.50'),
+                    daysOverdue: 0,
+                    isPaid: false,
+                    collectableDueIds: const {
+                      'OWNER': ['due-2'],
+                    },
+                  ),
+                ],
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    Future<void> settlePreview() async {
+      for (var i = 0; i < 2; i++) {
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pumpAndSettle();
+      }
+    }
+
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await settlePreview();
+    tester
+        .widget<SpEffectiveDateField>(find.byType(SpEffectiveDateField))
+        .onChanged(today.subtract(const Duration(days: 20)));
+    await tester.pump();
+    await settlePreview();
+    expect(find.text('1500,00'), findsOneWidget);
+
+    await tester.tap(find.text('Tahsilatı Kaydet & Makbuz Üret'));
+    await tester.pumpAndSettle();
+    expect(find.text('1500,00'), findsOneWidget);
+    expect(find.textContaining('seçili borcun tahsilat'), findsOneWidget);
+  });
 }

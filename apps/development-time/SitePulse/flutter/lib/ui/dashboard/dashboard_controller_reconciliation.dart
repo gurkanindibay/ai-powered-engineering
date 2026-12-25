@@ -296,7 +296,7 @@ extension DashboardControllerReconciliation on DashboardController {
       );
       if (!sent) {
         if (reconciliationController.confirmationPartlySettled) {
-          await fetchSiteManagerOverview(siteId: siteId, period: _selectedDuesMonth);
+          await paymentsController.refreshAfterLedgerChange(siteId);
           await fetchReconciliationQueue(siteId);
         }
         return false;
@@ -457,9 +457,9 @@ extension DashboardControllerReconciliation on DashboardController {
 
     // Refresh live site overview from backend
     try {
-      await fetchSiteManagerOverview(
-        siteId: _currentManagedSite?.id,
-        period: _selectedDuesMonth,
+      // Also reloads the period summaries, which follow the payments (#1776).
+      await paymentsController.refreshAfterLedgerChange(
+        _currentManagedSite?.id ?? _activeUnit.siteId,
       );
       await fetchReconciliationQueue(
         _currentManagedSite?.id ?? _activeUnit.siteId,

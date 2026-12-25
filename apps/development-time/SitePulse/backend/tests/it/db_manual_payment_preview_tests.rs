@@ -6,8 +6,8 @@ use rust_decimal::Decimal;
 use sitepulse_backend::{
     authorization::AuthzContext,
     models::{
-        DebtorType, PaymentChannel, Permission, RecordManualPaymentRequest, ReversePaymentRequest,
-        Role,
+        DebtorType, PaymentChannel, PaymentDesignation, Permission, RecordManualPaymentRequest,
+        ReversePaymentRequest, Role,
     },
     services::PaymentTrackingService,
     state::AppState,
@@ -112,6 +112,68 @@ async fn a_preview_consumes_nothing_and_a_stored_receipt_reads_back_with_its_uni
         .await
         .expect("reverse");
     assert_eq!(reversed.reversal_receipt.unit_label, recorded.unit_label);
+
+    drop(service);
+    drop(state);
+    db.drop_db().await;
+}
+
+// covers: SC-09-04-19
+#[tokio::test]
+#[ignore = "requires PostgreSQL and DB_PASS"]
+async fn a_preview_reports_the_amount_above_the_selected_debt_instead_of_refusing() {
+    let db = crate::test_db::create("manual_preview_excess").await;
+    let state = AppState::with_pool(Some(db.pool.clone()));
+    state.reload_from_db().await.expect("load seeded data");
+    let row = db
+        .owner
+        .get()
+        .await
+        .expect("test connection")
+        .query_one(
+            "SELECT id, site_id, unit_id, billing_period,
+                    principal_amount - paid_principal + penalty_amount - paid_penalty
+             FROM dues_liabilities
+             WHERE debtor_type = 'OWNER' AND principal_amount > paid_principal
+             ORDER BY id LIMIT 1",
+            &[],
+        )
+        .await
+        .expect("seeded open due");
+    let (due_id, site_id, unit_id): (i64, i64, i64) = (row.get(0), row.get(1), row.get(2));
+    let period: String = row.get(3);
+    let owed: Decimal = row.get(4);
+    let extra = Decimal::new(100_000_000, 2);
+    let request = RecordManualPaymentRequest {
+        site_id: Some(site_id.to_string()),
+        unit_id: unit_id.to_string(),
+        amount: owed + extra,
+        payer_name: "Preview Payer".to_string(),
+        payer_role: DebtorType::Owner,
+        payment_channel: PaymentChannel::Cash,
+        designation: Some(PaymentDesignation {
+            periods: vec![period],
+            due_ids: vec![due_id.to_string()],
+            exact: true,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let service = PaymentTrackingService::new(state.clone());
+
+    let preview = service
+        .preview_manual_payment(request.clone())
+        .await
+        .expect("preview");
+    assert!(preview.excess > Decimal::ZERO);
+    assert_eq!(preview.advance, Decimal::ZERO);
+    let applied: Decimal = preview
+        .items
+        .iter()
+        .map(|item| item.applied_principal + item.applied_penalty)
+        .sum();
+    assert_eq!(applied + preview.excess, request.amount);
+    assert!(service.record_and_allocate_payment(request).await.is_err());
 
     drop(service);
     drop(state);

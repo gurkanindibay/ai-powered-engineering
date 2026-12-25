@@ -287,6 +287,7 @@ impl PaymentTrackingService {
                 payment_amount,
                 designation.as_ref(),
                 transfer_designation.is_some(),
+                preview.is_some(),
             )
         };
 
