@@ -817,6 +817,9 @@ pub struct ExpenseView {
     pub open_amount: Decimal,
     /// Whether the auditor's approval is still needed (total above the manager limit).
     pub needs_auditor: bool,
+    /// Whether an auditor may sign this pending invoice: above the manager limit,
+    /// or when the site has no manager other than the person who recorded it.
+    pub auditor_may_approve: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

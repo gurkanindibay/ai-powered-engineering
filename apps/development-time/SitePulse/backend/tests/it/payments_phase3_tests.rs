@@ -1440,6 +1440,11 @@ async fn when_an_expense_is_approved_then_four_eyes_and_the_auditor_threshold_ap
         acc.approve_expense(&manager(), small.invoice.id).await,
         Err(FinanceError::Forbidden(_))
     ));
+    assert!(!small.auditor_may_approve);
+    assert!(matches!(
+        acc.approve_expense(&auditor(), small.invoice.id).await,
+        Err(FinanceError::Forbidden(_))
+    ));
     let approved = acc
         .approve_expense(&manager2(), small.invoice.id)
         .await
@@ -1483,11 +1488,22 @@ async fn when_an_expense_is_approved_then_four_eyes_and_the_auditor_threshold_ap
         .unwrap();
     assert_eq!(after_manager.invoice.status, EXPENSE_PENDING);
     assert!(after_manager.needs_auditor);
+    assert!(after_manager.auditor_may_approve);
     let after_auditor = acc
         .approve_expense(&auditor(), large.invoice.id)
         .await
         .unwrap();
     assert_eq!(after_auditor.invoice.status, EXPENSE_APPROVED);
+    let auditor_first = acc
+        .create_expense(&manager(), expense(v.id, "F-3", "30000.00", "MAINTENANCE"))
+        .await
+        .unwrap();
+    let signed = acc
+        .approve_expense(&auditor(), auditor_first.invoice.id)
+        .await
+        .unwrap();
+    assert_eq!(signed.invoice.status, EXPENSE_PENDING);
+    assert!(!signed.auditor_may_approve);
     assert!(
         acc.create_expense(&manager(), expense(v.id, "F-2", "1.00", "OTHER"))
             .await
@@ -3602,6 +3618,30 @@ async fn when_a_flat_has_nobody_registered_then_heating_approval_charges_no_one(
         state.inner.read().await.dues.is_empty(),
         "nothing is posted"
     );
+}
+
+#[tokio::test]
+// covers: SC-11-07-08
+async fn when_the_recorder_is_the_only_manager_then_the_auditor_may_approve_below_the_limit() {
+    let state = fixture().await;
+    state
+        .inner
+        .write()
+        .await
+        .users
+        .retain(|u| u.id != "usr-site-manager-2");
+    let acc = AccountingService::new(&state);
+    let v = vendor(&state).await;
+    let small = acc
+        .create_expense(&manager(), expense(v.id, "F-9", "400.00", "CLEANING"))
+        .await
+        .unwrap();
+    assert!(small.auditor_may_approve);
+    let approved = acc
+        .approve_expense(&auditor(), small.invoice.id)
+        .await
+        .unwrap();
+    assert_eq!(approved.invoice.status, EXPENSE_APPROVED);
 }
 
 #[tokio::test]

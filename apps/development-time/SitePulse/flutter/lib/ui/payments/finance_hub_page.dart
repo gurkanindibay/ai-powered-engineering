@@ -321,7 +321,9 @@ class _FinanceHubViewState extends State<FinanceHubView> {
           badge: SpStatusBadge(label: recordStatusLabel(e.status), tone: _tone(e.status)),
           actions: [
             if (!widget.accountant && e.status == 'PENDING_APPROVAL') ...[
-              FinanceHubAction('expense_approve_${e.id}', 'Onayla', () => _run(() => _repo.approveExpense(e.id), 'Onay kaydedildi.')),
+              // The read-only auditor desk offers approval only where the server accepts it (#1830).
+              if (!widget.readOnly || e.auditorMayApprove)
+                FinanceHubAction('expense_approve_${e.id}', 'Onayla', () => _run(() => _repo.approveExpense(e.id), 'Onay kaydedildi.')),
               FinanceHubAction('expense_reject_${e.id}', 'Reddet', () async {
                 final reason = await showSpTextPrompt(context: context, title: 'Faturayı reddet', label: 'Gerekçe');
                 if (reason != null) await _run(() => _repo.rejectExpense(e.id, reason), 'Fatura reddedildi.');

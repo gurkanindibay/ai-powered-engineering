@@ -379,6 +379,25 @@ void main() {
     expect(find.byKey(const Key('finance_tab_operations')), findsNothing);
   });
 
+  testWidgets('the auditor view offers approval only where the server accepts it', (tester) async {
+    // covers: SC-11-07-09
+    Map<String, Object> invoice(int id, bool auditorMayApprove) => {
+          'id': id, 'vendor_name': 'Temiz A.Ş.', 'invoice_number': 'F-$id', 'invoice_date': '2026-11-01', 'category': 'CLEANING',
+          'total_amount': '400.00', 'open_amount': '400.00', 'status': 'PENDING_APPROVAL', 'needs_auditor': false,
+          'auditor_may_approve': auditorMayApprove,
+        };
+    ApiClient.transport = MockClient((request) async {
+      if (request.url.path == '/api/v1/accounting/expenses') {
+        return _json([invoice(1, false), invoice(2, true)]);
+      }
+      return _json([]);
+    });
+    await tester.pumpWidget(_app(const FinanceHubView(readOnly: true)));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('expense_approve_1')), findsNothing);
+    expect(find.byKey(const Key('expense_approve_2')), findsOneWidget);
+  });
+
   testWidgets('when a reopen approval is refused with RC-7 then the hub says '
       'where to request the months together', (tester) async {
     ApiClient.transport = MockClient((request) async {

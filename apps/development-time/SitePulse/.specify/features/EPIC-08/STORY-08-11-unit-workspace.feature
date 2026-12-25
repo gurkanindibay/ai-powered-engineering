@@ -36,3 +36,16 @@ Feature: Actions-first unit workspace
     Given a unit has no owner on record
     When the Site Manager requests the home-owners list for the site
     Then the unowned unit reports an empty owner_full_name and null owner_person_id
+
+  @SC-08-11-06 @layer:flutter @linked @core @role_manager
+  Scenario: Deleting a unit names the flat and everyone detached from it
+    Given Unit "B Blok 24" is TENANT_OCCUPIED with Owner "Kemal Ev Sahibi"
+    When the Site Manager chooses delete in the unit workspace
+    Then the confirmation says the flat "B Blok Daire 24" itself will be deleted
+    And the confirmation lists the owner and the tenant who will be detached
+
+  @SC-08-11-07 @layer:backend @linked @core @role_manager
+  Scenario: Deleting a flat never removes another flat that shares a number with a user
+    Given a vacant flat whose identifier equals the user identifier of another flat's owner
+    When the Site Manager deletes the vacant flat
+    Then only that flat is removed and the other flat keeps its charges
