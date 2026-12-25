@@ -746,7 +746,7 @@ Future<String?> showAddResidentRegistrationPage(
                             'module_occupancy_status_selector',
                             SegmentedButton<String>(
                               // Stacked on phones so no label breaks mid-word.
-                              direction: MediaQuery.sizeOf(ctx).width < 480
+                              direction: MediaQuery.sizeOf(ctx).width < AppBreakpoints.phone
                                   ? Axis.vertical
                                   : Axis.horizontal,
                               key: const Key(

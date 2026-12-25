@@ -37,7 +37,7 @@ pub fn auditor_accounts<'a>(inner: &'a AppStateInner, site_id: &str) -> Vec<&'a 
         .users
         .iter()
         .filter(|user| {
-            !user.id.starts_with("person-") && holds_site_role(inner, user, site_id, Role::Auditor)
+            !user.is_person_card() && holds_site_role(inner, user, site_id, Role::Auditor)
         })
         .collect()
 }

@@ -511,7 +511,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                     Padding(
                       padding: const EdgeInsets.all(AppSpacing.lg),
                       child: LayoutBuilder(builder: (context, card) {
-                        final narrow = card.maxWidth < 460;
+                        final narrow = card.maxWidth < AppBreakpoints.compactCard;
                         return Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [

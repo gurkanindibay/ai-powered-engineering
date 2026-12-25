@@ -660,6 +660,7 @@ void main() {
 
     expect(savedPromise?['unit_id'], '7');
     expect(savedPromise?['debtor_type'], 'TENANT');
+    expect(savedPromise?['promised_amount'], '120.00');
   });
 
   testWidgets('filter picker dismissal preserves active period and block filters', (tester) async {

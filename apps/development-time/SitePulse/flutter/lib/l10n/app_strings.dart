@@ -187,6 +187,7 @@ class AppStrings {
   static const auditorClosedPeriods = 'Kapalı dönemler';
   static const auditorClosedPeriodsEmpty = 'Kapalı dönem bulunamadı.';
   static const auditorClosedPeriodsError = 'Kapalı dönemler yüklenemedi.';
+  static const auditorPeriodLocked = 'Kilitli';
   static const auditorClosedPeriodsRetry = 'Lütfen yeniden deneyin.';
   static const auditorReviewMarkReviewed = 'İncelendi olarak işaretle';
   static String auditorReviewMarked(String periodName) =>
@@ -213,6 +214,7 @@ class AppStrings {
   static const auditorReviewIntervalSemiAnnual = '6 ayda bir';
   static const auditorReviewIntervalAnnual = 'Yılda bir';
   static const retry = 'Tekrar Dene';
+  static const unitSwitchFailed = 'Daire bilgileri yüklenemedi. Lütfen tekrar deneyin.';
   static const reloadDirectory = 'Dizini Yeniden Yükle';
   static const sortByUnitAscending = 'Blok ve daire no (artan)';
   static const sortByUnitDescending = 'Blok ve daire no (azalan)';

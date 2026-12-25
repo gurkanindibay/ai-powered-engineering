@@ -478,6 +478,13 @@ pub struct User {
     pub person_id: Option<i64>,
 }
 
+impl User {
+    /// A person card (`person-<id>`) keeps a role name but cannot sign in or act.
+    pub fn is_person_card(&self) -> bool {
+        self.id.starts_with("person-")
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Site {
     pub id: String,

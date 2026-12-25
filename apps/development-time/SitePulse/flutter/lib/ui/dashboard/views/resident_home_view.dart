@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:sitepulse/l10n/app_strings.dart';
 
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
@@ -48,6 +49,14 @@ class ResidentHomeView extends StatefulWidget {
 
 class _ResidentHomeViewState extends State<ResidentHomeView> {
   bool _isLoadingCapitalProjectDetails = false;
+
+  Future<void> _switchUnit(MyUnit unit) async {
+    final load = widget.controller.residentDashboardLoad..markUnanswered();
+    await widget.controller.switchUnit(unit);
+    if (mounted && !load.isAnswered(unit.unitId)) {
+      SpToast.error(context, AppStrings.unitSwitchFailed);
+    }
+  }
 
   Future<void> _openCapitalProjectDetails(CapitalDuesSummary summary) async {
     if (_isLoadingCapitalProjectDetails) return;
@@ -125,7 +134,7 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
         showOwnerBadge: isOwner,
         myUnits: controller.myUnits,
         unitId: unit.id,
-        onSwitchUnit: controller.switchUnit,
+        onSwitchUnit: _switchUnit,
         siteName: unit.siteName,
         unitName: unitLabel(unit.block, unit.unitNo),
         isOffline: controller.isOffline,

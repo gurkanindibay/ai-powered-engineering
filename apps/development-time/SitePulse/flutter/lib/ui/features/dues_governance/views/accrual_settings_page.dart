@@ -447,7 +447,7 @@ class _ScheduleSettingRow extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
             child: LayoutBuilder(builder: (context, constraints) {
               // Narrow rows put the value under the description.
-              final narrow = constraints.maxWidth < 480;
+              final narrow = constraints.maxWidth < AppBreakpoints.phone;
               final valueText = Text(
                 value,
                 style: textTheme.titleSmall?.copyWith(
