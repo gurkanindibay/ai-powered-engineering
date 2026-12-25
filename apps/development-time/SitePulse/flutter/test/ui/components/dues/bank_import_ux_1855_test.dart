@@ -136,7 +136,7 @@ void main() {
               body: ImportSummaryReviewDialog(
                 queue: [expenseItem],
                 fileName: 'ekstre.xlsx',
-                onConfirm: (_) async => true,
+                onConfirm: (_, _) async => true,
                 onShowUnmatched: () {},
               ),
             ),
