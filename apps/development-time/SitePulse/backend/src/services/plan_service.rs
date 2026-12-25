@@ -122,7 +122,14 @@ impl PlanService {
     ) -> FinanceResult<LedgerAdjustment> {
         if source == "MANUAL" {
             crate::services::billing_period_service::require_close_authority(&self.state, caller)
-                .await?;
+                .await
+                .map_err(|error| match error {
+                    FinanceError::Forbidden(_) if caller.is_staff() => FinanceError::Forbidden(
+                        "An accountant is assigned to this site; only the accountant can request waivers or write-offs"
+                            .to_string(),
+                    ),
+                    other => other,
+                })?;
         }
         let reason = non_empty(&req.reason, 5, "reason")?;
         let kind = match req.kind.trim().to_ascii_uppercase().as_str() {

@@ -964,6 +964,16 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/collections/open-dues/{id}",
+      "applicability": "tenant_reference",
+      "reason": "Route accepts tenant resource path parameter id.",
+      "evidence": "backend/src/app.rs: handlers::get_unit_open_dues (Require(FinanceRead))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/collections/workspace",
       "applicability": "implicit_tenant_scope",
       "reason": "The operation derives its site or account scope from the authenticated caller.",

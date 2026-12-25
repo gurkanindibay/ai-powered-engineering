@@ -519,7 +519,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
           ),
         const SizedBox(height: AppSpacing.lg),
         _heading(context, 'Vazgeçme ve silme onayları'),
-        if (_adjustments) AdjustmentRequestButton(repository: _repo, loadDues: _manage ? _statement : null, onSaved: _refresh),
+        if (_adjustments) AdjustmentRequestEntry(repository: _repo, accountant: widget.accountant, loadDues: widget.loadDues ?? (id) => RepositoryRegistry.paymentsPhase2().openDues(id), onSaved: _refresh),
         AdjustmentApprovals(
           items: adjustments,
           canDecide: _adjustments,

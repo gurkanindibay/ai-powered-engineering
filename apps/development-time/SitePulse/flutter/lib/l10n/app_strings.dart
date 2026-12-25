@@ -576,6 +576,11 @@ class AppStrings {
       return 'Bu siteye atanmış bir muhasebeci var; dönem veya yıl kapatma işlemini yalnızca muhasebeci yapabilir.';
     }
     if (normalized.contains(
+      'only the accountant can request waivers or write-offs',
+    )) {
+      return 'Bu siteye atanmış bir muhasebeci var; vazgeçme veya silme talebini yalnızca muhasebeci açabilir.';
+    }
+    if (normalized.contains(
       'only a site manager can grant accountant contact access',
     )) {
       return 'Muhasebeci iletişim erişimi iznini yalnızca site yöneticisi verebilir.';
