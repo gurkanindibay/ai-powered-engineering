@@ -32,3 +32,9 @@ Feature: Shared person selection components
     Given a person who is not eligible for the unit
     When the picker lists that person
     Then the reason is a Turkish sentence and never an internal code
+
+  @SC-12-03-06 @layer:flutter @linked @edge
+  Scenario: A person who will get a login needs an e-mail
+    Given a new person opened from a flat assignment
+    When it is saved without an e-mail
+    Then the form marks the e-mail as required and saves nothing

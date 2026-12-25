@@ -18,6 +18,7 @@ Future<PersonRef?> showSpPersonPicker({
   String? roleContext,
   String? unitId,
   String initialQuery = '',
+  bool requireEmail = false,
 }) => AppFullscreenPage.push<PersonRef>(
   context: context,
   builder: (_) => _SpPersonPickerPage(
@@ -25,6 +26,7 @@ Future<PersonRef?> showSpPersonPicker({
     roleContext: roleContext,
     unitId: unitId,
     initialQuery: initialQuery,
+    requireEmail: requireEmail,
   ),
 );
 
@@ -33,12 +35,14 @@ class _SpPersonPickerPage extends StatefulWidget {
   final String? roleContext;
   final String? unitId;
   final String initialQuery;
+  final bool requireEmail;
 
   const _SpPersonPickerPage({
     required this.repository,
     this.roleContext,
     this.unitId,
     required this.initialQuery,
+    required this.requireEmail,
   });
 
   @override
@@ -114,6 +118,7 @@ class _SpPersonPickerPageState extends State<_SpPersonPickerPage> {
       builder: (_) => SpPersonForm(
         repository: widget.repository,
         initialQuery: _search.text,
+        requireEmail: widget.requireEmail,
       ),
     );
     if (!mounted || person == null) return;

@@ -29,3 +29,9 @@ Feature: New site onboarding and tenant provisioning workflow
     When the site is saved
     Then no phone number is stored for the manager
     And the form has announced the generated login before saving
+
+  @SC-03-03-05 @layer:flutter @linked @edge
+  Scenario: Turkish letters are kept readable in the generated login
+    Given a site name with Turkish letters
+    When the login is derived from it
+    Then the letters are transliterated instead of dropped

@@ -56,3 +56,9 @@ Feature: Heating costs split by meter readings and area
     Given a draft heating period includes a flat with no owner and no tenant
     When the manager approves the period
     Then the approval is refused naming the flat and no charge is posted
+
+  @SC-11-11-09 @layer:backend @linked @edge
+  Scenario: A payment due date before the period ends is refused
+    Given a heating period that ends on a given day
+    When the manager enters an earlier payment due date
+    Then the period is refused with a Turkish message

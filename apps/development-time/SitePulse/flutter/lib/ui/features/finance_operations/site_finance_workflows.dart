@@ -363,6 +363,9 @@ Future<void> showHeatPeriods(
                 'due_date',
                 'Son ödeme günü',
                 kind: FinanceFieldKind.date,
+                atLeast: 'period_end',
+                atLeastMessage:
+                    'Son ödeme günü dönem bitişinden önce olamaz.',
               ),
             ],
             preview: heatSplitPreview,

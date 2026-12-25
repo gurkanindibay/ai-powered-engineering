@@ -1651,11 +1651,11 @@ class DashboardController extends ChangeNotifier {
         final List<dynamic> data = json.decode(utf8.decode(response.bodyBytes));
         _saasSites = data.map<TenantSiteItem>((item) {
           final addr = item['address']?.toString() ?? '';
-          final city = addr.contains(',') ? addr.split(',').last.trim() : 'İstanbul';
+          final city = addr.contains(',') ? addr.split(',').last.trim() : '';
           final blocksJson = item['blocks'] as List<dynamic>?;
           final blocks = blocksJson != null && blocksJson.isNotEmpty
               ? blocksJson.map((e) => e.toString()).toList()
-              : const ['A Blok', 'B Blok'];
+              : const <String>[];
           return TenantSiteItem(
             id: item['site_id'] as String? ?? '',
             name: item['site_name'] as String? ?? '',

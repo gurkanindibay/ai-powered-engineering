@@ -59,3 +59,9 @@ Feature: Person import from Excel
     Given a file whose row has no owner phone
     When the manager imports the file
     Then the owner is registered without a phone, as a person card allows
+
+  @SC-12-09-10 @layer:flutter @linked @edge
+  Scenario: Turkish letters written as XML character references are read
+    Given a workbook that stores non-ASCII letters as numeric references
+    When the file is read
+    Then the names and yes-no values carry the Turkish letters

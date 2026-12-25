@@ -270,6 +270,9 @@ impl HeatShareService {
         if req.period_end < req.period_start {
             return Err(invalid("period_end is before period_start"));
         }
+        if req.due_date < req.period_end {
+            return Err(invalid("Son ödeme tarihi dönem bitişinden önce olamaz."));
+        }
         let percent = parse_percent(req.consumption_share_percent)?;
         let allocation_key = parse_key(req.allocation_key.as_deref())?;
         // Refuses a split the units cannot carry before anything is stored.

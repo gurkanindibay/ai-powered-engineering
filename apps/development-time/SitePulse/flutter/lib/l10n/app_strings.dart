@@ -494,6 +494,11 @@ class AppStrings {
     )) {
       return 'Faturayı kaydeden kişi onaylayamaz; farklı bir yönetici onayı gerekir.';
     }
+    if (normalized.contains(
+      'an invoice within the manager limit is approved by a site manager',
+    )) {
+      return 'Limit altındaki faturayı site yöneticisi onaylar; denetçi onayı yalnız limit üstü faturalarda gerekir.';
+    }
     if (normalized.contains('a plan is approved by a second person')) {
       return 'Plan için farklı bir yöneticinin onayı gerekir.';
     }
