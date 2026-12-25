@@ -559,6 +559,9 @@ pub struct ResidentIssueReport {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpdateIssueReportRequest {
+    /// The report's site; the platform and multi-site staff name it.
+    #[serde(default)]
+    pub site_id: Option<String>,
     pub status: String,
     pub note: Option<String>,
 }

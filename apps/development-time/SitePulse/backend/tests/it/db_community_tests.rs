@@ -137,5 +137,13 @@ async fn the_managers_status_and_note_on_a_fault_report_reach_the_flat() {
     let (_, listed) = call(&app, "GET", &flat_url, &token, None).await;
     assert_eq!(listed[0]["status"], "IN_PROGRESS", "{listed}");
     assert_eq!(listed[0]["status_note"], "Usta yarın gelecek", "{listed}");
+    assert_eq!(
+        t.scalar_i64(
+            "SELECT COUNT(*) FROM audit_events
+              WHERE action = 'ISSUE_REPORT_STATUS_CHANGED' AND changes->>'status' = 'IN_PROGRESS'"
+        )
+        .await,
+        1
+    );
     t.drop_db().await;
 }

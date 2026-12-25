@@ -29,6 +29,7 @@ void main() {
       'category': 'Asansör',
       'description': 'Takılıyor',
       'status': 'OPEN',
+      'site_id': '7',
     };
     ApiClient.transport = MockClient((request) async {
       if (request.method == 'POST') {
@@ -62,7 +63,7 @@ void main() {
     await tester.tap(find.byKey(const Key('issue_report_status_save')));
     await tester.pumpAndSettle();
 
-    expect(sent, {'status': 'IN_PROGRESS', 'note': 'Yarın'});
+    expect(sent, {'site_id': '7', 'status': 'IN_PROGRESS', 'note': 'Yarın'});
     expect(find.text('İşlemde'), findsOneWidget);
     expect(find.textContaining('Yönetim notu: Yarın'), findsOneWidget);
   });

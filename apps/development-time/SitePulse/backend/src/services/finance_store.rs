@@ -6,6 +6,7 @@
 //! store assigns ids from the in-memory collection.
 
 use crate::db::announcement_repository::AnnouncementChange;
+use crate::models::ResidentIssueReport;
 use deadpool_postgres::Pool;
 
 use crate::db::finance_records::{self as rec, Record};
@@ -195,6 +196,33 @@ impl FinanceStore {
             }
         }
         Ok(true)
+    }
+
+    /// Saves a fault report's new status and writes its audit event with it.
+    pub async fn change_issue_report_status(
+        &self,
+        report: ResidentIssueReport,
+        actor_id: &str,
+        changes: serde_json::Value,
+    ) -> DbResult<ResidentIssueReport> {
+        crate::db::issue_report_repository::update_status_with_audit(
+            self.pool(),
+            &report,
+            actor_id,
+            &changes,
+        )
+        .await?;
+        let mut inner = self.state.inner.write().await;
+        let slot = inner
+            .finance
+            .issue_reports
+            .iter_mut()
+            .find(|r| r.id == report.id);
+        match slot {
+            Some(slot) => *slot = report.clone(),
+            None => return Err(format!("issue report {} is not loaded", report.id).into()),
+        }
+        Ok(report)
     }
 
     /// Inserts a record with no id yet, or updates one that has an id.

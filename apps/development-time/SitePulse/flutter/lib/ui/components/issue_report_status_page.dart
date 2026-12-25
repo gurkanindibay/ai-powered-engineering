@@ -60,7 +60,11 @@ class _IssueReportStatusPageState extends State<IssueReportStatusPage> {
     try {
       await RepositoryRegistry.financeOperations().updateIssueReport(
         widget.report['id'] as int,
-        {'status': _status, 'note': _note.text},
+        {
+          'site_id': widget.report['site_id']?.toString(),
+          'status': _status,
+          'note': _note.text,
+        },
       );
       if (!mounted) return;
       SpToast.success(context, 'Talep güncellendi.');
