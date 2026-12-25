@@ -2332,7 +2332,7 @@ async fn eligible_approvers_uses_site_role_and_excludes_other_sites() {
             auth_provider: AuthProvider::Local,
             google_sub: None,
             avatar_url: None,
-            created_at: Utc::now(),
+            created_at: chrono::DateTime::from_timestamp(1_767_225_600, 0).expect("fixed ts"),
             person_id: None,
         });
 
@@ -2349,7 +2349,7 @@ async fn eligible_approvers_uses_site_role_and_excludes_other_sites() {
             auth_provider: AuthProvider::Local,
             google_sub: None,
             avatar_url: None,
-            created_at: Utc::now(),
+            created_at: chrono::DateTime::from_timestamp(1_767_225_600, 0).expect("fixed ts"),
             person_id: None,
         });
         inner.user_site_roles.push(UserSiteRoleRecord {
