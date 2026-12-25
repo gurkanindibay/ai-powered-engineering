@@ -1,3 +1,4 @@
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:flutter/material.dart';
 
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
@@ -24,7 +25,7 @@ class UnitDirectoryRow extends StatelessWidget {
     this.detailsFocusNode,
   });
 
-  String get _unitLabel => '${unit.block.trim()} ${unit.unitNo}'.trim();
+  String get _unitLabel => unitLabel(unit.block, unit.unitNo);
 
   String get _statusLabel => unit.isTenantOccupied
       ? 'Kiracılı'

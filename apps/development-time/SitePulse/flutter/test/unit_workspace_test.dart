@@ -83,7 +83,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Daireyi Sil'), findsWidgets);
-      expect(find.textContaining('Daire 24 tamamen silinecek'), findsOneWidget);
+      expect(find.textContaining('D:24 tamamen silinecek'), findsOneWidget);
       expect(find.textContaining('Kat maliki: Kemal Ev Sahibi'), findsOneWidget);
       expect(find.textContaining('Kiracı: Ayşe Kiracı'), findsOneWidget);
     });

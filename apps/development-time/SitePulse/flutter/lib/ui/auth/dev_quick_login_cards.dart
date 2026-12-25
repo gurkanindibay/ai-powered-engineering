@@ -1,3 +1,4 @@
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:flutter/material.dart';
 
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
@@ -68,7 +69,7 @@ class DevProvisionedHomeOwnerCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
-                    '${account.block} D:${account.unitNo}',
+                    unitLabel(account.block, account.unitNo),
                     style: TextStyle(
                       color: AppColors.successText(context),
                       fontSize: 12,

@@ -61,3 +61,8 @@ Feature: Compact unit directory
     Given a vacant flat whose owner is on record
     When the manager reads the flat card
     Then the owner is shown as the responsible party
+
+  @SC-12-02-11 @layer:flutter @linked @core
+  Scenario: A flat is named the same way on every screen
+    Given a flat 14 in block "A Blok"
+    Then screens, previews and messages name it "A Blok D:14"
