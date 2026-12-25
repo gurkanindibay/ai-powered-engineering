@@ -672,12 +672,11 @@ pub async fn unit_disputes(
     State(state): State<AppState>,
     ctx: AuthzContext,
     Path(unit_id): Path<String>,
-) -> Json<Vec<LedgerDispute>> {
-    Json(
-        ResidentRequestService::new(&state)
+) -> Json<Vec<DisputeView>> {
+    let disputes = ResidentRequestService::new(&state)
             .disputes(&caller(&ctx), Some(&unit_id))
-            .await,
-    )
+            .await;
+    Json(approval_views::dispute_views(&state, disputes).await)
 }
 
 pub async fn create_issue_report(
@@ -764,12 +763,11 @@ pub async fn unit_announcements(
 pub async fn site_disputes(
     State(state): State<AppState>,
     ctx: AuthzContext,
-) -> Json<Vec<LedgerDispute>> {
-    Json(
-        ResidentRequestService::new(&state)
+) -> Json<Vec<DisputeView>> {
+    let disputes = ResidentRequestService::new(&state)
             .disputes(&caller(&ctx), None)
-            .await,
-    )
+            .await;
+    Json(approval_views::dispute_views(&state, disputes).await)
 }
 
 pub async fn resolve_dispute(
@@ -2085,4 +2083,12 @@ mod tests {
         assert_eq!(status, StatusCode::NOT_FOUND);
         assert!(body["error"]["code"].is_null());
     }
+}
+
+/// Requests the caller can decide, counted per queue (#1863).
+pub async fn waiting_approvals(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+) -> ApiResult<Vec<WaitingApproval>> {
+    ok(crate::services::approval_queue_service::waiting_approvals(&state, &caller(&ctx)).await)
 }

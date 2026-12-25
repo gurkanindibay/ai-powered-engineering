@@ -315,6 +315,10 @@ class ApiPaymentsPhase3Repository implements PaymentsPhase3Repository {
   Future<List<DisputeItem>> siteDisputes() => _datasource.siteDisputes();
 
   @override
+  Future<List<WaitingApproval>> waitingApprovals() =>
+      _datasource.waitingApprovals();
+
+  @override
   Future<void> resolveDispute(int id, bool accept, String note) =>
       _datasource.resolveDispute(id, accept, note);
 

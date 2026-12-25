@@ -31,3 +31,38 @@ Feature: Selecting debts, disputes and virman requests
     Given a statement with a former tenant and one person who is both tenant and owner
     When the statement is rendered
     Then every holder section is visible and the shared due is shown once for that person
+
+  @SC-11-05-20 @layer:backend @linked
+  Scenario: A dispute names the flat, person, month and amount to the people concerned
+    Given a disputed item on a flat with an owner and a tenant
+    When the disputes are listed
+    Then each one names its flat, person, month and open amount
+    And the tenant does not see the owner's dispute
+
+  @SC-11-05-21 @layer:backend @linked
+  Scenario: Waiting approvals count only what the approver can decide
+    Given a waiver request by one manager and an open dispute
+    When each approver asks what is waiting for them
+    Then the requester does not count their own request
+    And the second manager counts it
+    And the auditor counts only the queues the auditor decides
+
+  @SC-11-05-22 @layer:flutter @linked
+  Scenario: The dispute card names the debt and offers what changes it
+    Given a dispute on a debt that is still open
+    When the manager reads and accepts it
+    Then the card shows the flat, person, month and amount
+    And it offers the correction request, and the waiver only when the site has no accountant
+
+  @SC-11-05-23 @layer:flutter @linked
+  Scenario: The resident sees the outcome of a dispute
+    Given a decided dispute with a note
+    When the resident opens the account statement
+    Then the status and the answer are shown
+
+  @SC-11-05-24 @layer:flutter @linked
+  Scenario: The approver's home says what is waiting
+    Given requests of other people waiting for a decision
+    When the approver opens the home screen
+    Then one card lists each queue with its count and a link
+    And the card is hidden when nothing waits

@@ -731,6 +731,28 @@ fn expense_view(inner: &AppStateInner, e: &ExpenseInvoice) -> ExpenseView {
 /// the manager limit the management side approves it. Only when the recorder is the
 /// site's sole manager may the auditor sign instead, so the invoice is not stuck.
 /// With no active manager at all `all` is vacuously true, for the same reason.
+/// Whether `approve_expense` by this caller would move a pending invoice on:
+/// not their own, not already approved by them, and by a role still needed.
+pub(crate) fn expense_awaits(inner: &AppStateInner, caller: &Caller, e: &ExpenseInvoice) -> bool {
+    if e.status != EXPENSE_PENDING
+        || !crate::auth::same_id(&e.site_id, &caller.site_id)
+        || same_actor(&e.created_by, &caller.actor())
+        || e.approvals
+            .iter()
+            .any(|a| same_actor(&a.approver, &caller.actor()))
+    {
+        return false;
+    }
+    let limit = manager_limit(inner, &caller.site_id);
+    if caller.is_auditor() {
+        return auditor_may_approve(inner, e, limit);
+    }
+    // Above the limit one manager approval is enough from the managers.
+    !e.approvals
+        .iter()
+        .any(|a| a.role == Role::SiteManager.as_str())
+}
+
 fn auditor_may_approve(inner: &AppStateInner, e: &ExpenseInvoice, limit: Decimal) -> bool {
     if e.total_amount > limit {
         return true;

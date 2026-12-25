@@ -6,6 +6,7 @@ import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/platform_env.dart';
+import 'resident_dispute_list.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
 import '../components/sp_dialog_pages.dart';
@@ -128,6 +129,8 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
     }
   }
 
+  int _disputeRevision = 0;
+
   Future<void> _dispute(StatementOpenItem item) async {
     final reason = await showSpTextPrompt(
       context: context,
@@ -140,7 +143,10 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
     if (reason == null) return;
     try {
       await _repo.dispute(widget.unitId, item.dueId, reason);
-      if (mounted) SpToast.success(context, 'İtirazınız yönetime iletildi.');
+      if (mounted) {
+        SpToast.success(context, 'İtirazınız yönetime iletildi.');
+        setState(() => _disputeRevision++);
+      }
       widget.onChanged();
     } catch (e) {
       if (mounted) SpToast.error(context, AppStrings.userErrorMessage(e));
@@ -289,6 +295,10 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
               ),
             ),
           ),
+        ResidentDisputeList(
+          key: ValueKey('disputes_${_disputeRevision}_${widget.unitId}'),
+          load: () => _repo.unitDisputes(widget.unitId),
+        ),
         const SizedBox(height: AppSpacing.md),
         Wrap(
           spacing: AppSpacing.sm,

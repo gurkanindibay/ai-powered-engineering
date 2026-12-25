@@ -238,6 +238,16 @@ impl ResidentRequestService {
                     .iter()
                     .filter(|d| crate::auth::same_id(&d.site_id, &caller.site_id))
                     .filter(|d| unit_id.is_none_or(|u| crate::auth::same_id(&d.unit_id, u)))
+                    // A resident sees only the disputes of their own side of
+                    // the flat: the view names the person who owes.
+                    .filter(|d| {
+                        inner
+                            .units
+                            .iter()
+                            .find(|u| crate::auth::same_id(&u.id, &d.unit_id))
+                            .and_then(|unit| resident_debtor(caller, unit))
+                            .is_none_or(|own| d.debtor_type == own)
+                    })
                     .cloned()
                     .collect()
             })

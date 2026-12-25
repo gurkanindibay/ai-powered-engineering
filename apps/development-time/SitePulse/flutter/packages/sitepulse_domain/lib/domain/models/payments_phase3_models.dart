@@ -139,7 +139,14 @@ class DisputeItem {
   final String status;
   final String? resolutionNote;
 
-  const DisputeItem({required this.id, required this.unitId, required this.dueId, required this.reason, required this.status, this.resolutionNote});
+  /// The disputed liability: flat, person, month and what it still owes.
+  final String unitLabel;
+  final String debtorName;
+  final String period;
+  final String expenseType;
+  final Decimal? openAmount;
+
+  const DisputeItem({required this.id, required this.unitId, required this.dueId, required this.reason, required this.status, this.resolutionNote, this.unitLabel = '', this.debtorName = '', this.period = '', this.expenseType = '', this.openAmount});
 
   factory DisputeItem.fromJson(Map<String, dynamic> j) => DisputeItem(
         id: _i(j, 'id'),
@@ -148,7 +155,23 @@ class DisputeItem {
         reason: _s(j, 'reason'),
         status: _s(j, 'status'),
         resolutionNote: _so(j, 'resolution_note'),
+        unitLabel: _s(j, 'unit_label'),
+        debtorName: _s(j, 'debtor_name'),
+        period: _s(j, 'period'),
+        expenseType: _s(j, 'expense_type'),
+        openAmount: readDecimalOrNull(j, 'open_amount'),
       );
+}
+
+/// Requests of one approval queue that wait for the signed-in approver.
+class WaitingApproval {
+  final String queue;
+  final int count;
+
+  const WaitingApproval({required this.queue, required this.count});
+
+  factory WaitingApproval.fromJson(Map<String, dynamic> j) =>
+      WaitingApproval(queue: _s(j, 'queue'), count: _i(j, 'count'));
 }
 
 class SavedCard {
