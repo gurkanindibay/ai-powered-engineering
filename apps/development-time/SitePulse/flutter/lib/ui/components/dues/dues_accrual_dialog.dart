@@ -58,10 +58,10 @@ String accrualTariffSummary(
         unit.monthlyDues != type.duesAmount) {
       overrideCount++;
     }
-    final key = (
-      type?.typeName ?? 'Tipsiz daire',
-      type?.duesAmount ?? unit.monthlyDues,
-    );
+    final effectiveAmount = unit.monthlyDues > Decimal.zero
+        ? unit.monthlyDues
+        : (type?.duesAmount ?? Decimal.zero);
+    final key = (type?.typeName ?? 'Tipsiz daire', effectiveAmount);
     counts[key] = (counts[key] ?? 0) + 1;
   }
   final total = counts.entries.fold(

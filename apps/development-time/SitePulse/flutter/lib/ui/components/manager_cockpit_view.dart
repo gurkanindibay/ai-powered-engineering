@@ -29,6 +29,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import '../../l10n/app_strings.dart';
 import '../design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
+import '../residents/person_import_page.dart';
 import 'manager_setup_checklist.dart';
 class ManagerCockpitView extends StatelessWidget {
   final DashboardController controller;
@@ -38,6 +39,7 @@ class ManagerCockpitView extends StatelessWidget {
   final VoidCallback? onManageAnnouncementsTap;
   final VoidCallback? onManageHouseTypesTap;
   final VoidCallback? onManageHomeOwnersTap;
+  final VoidCallback? onImportResidentsTap;
   final VoidCallback? onNavigateToDuesTab;
 
   const ManagerCockpitView({
@@ -49,6 +51,7 @@ class ManagerCockpitView extends StatelessWidget {
     this.onManageAnnouncementsTap,
     this.onManageHouseTypesTap,
     this.onManageHomeOwnersTap,
+    this.onImportResidentsTap,
     this.onNavigateToDuesTab,
   });
 
@@ -58,6 +61,17 @@ class ManagerCockpitView extends StatelessWidget {
     final pendingList = controller.pendingRegistrations;
     final isDark = AppColors.isDark(context);
     final nothingBilled = hasNothingBilled(summary, controller.duesPeriods);
+    final hasHouseTypes = controller.houseTypes.isNotEmpty;
+    final hasUnits =
+        controller.homeOwners.isNotEmpty || controller.flatsList.isNotEmpty;
+    final hasResidents = controller.homeOwners.any(
+      (h) => h.ownerFullName.isNotEmpty || h.isTenantOccupied,
+    );
+    final hasFirstAccrual =
+        !nothingBilled ||
+        controller.duesPeriods.any((p) => p.accruedUnitsCount > 0);
+    final setupIncomplete =
+        !hasHouseTypes || !hasUnits || !hasResidents || !hasFirstAccrual;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -108,21 +122,20 @@ class ManagerCockpitView extends StatelessWidget {
           ],
         ),
         const SizedBox(height: AppSpacing.lg),
-        if (controller.homeOwners.isEmpty &&
-            controller.flatsList.isEmpty &&
-            summary.totalExpected == Decimal.zero)
+        if (setupIncomplete)
           ManagerSetupChecklist(
-            hasHouseTypes: controller.houseTypes.isNotEmpty,
-            hasUnits: controller.homeOwners.isNotEmpty,
-            hasResidents: controller.homeOwners.any(
-              (h) => h.ownerFullName.isNotEmpty || h.isTenantOccupied,
-            ),
-            hasFirstAccrual: controller.duesPeriods.any(
-              (p) => p.accruedUnitsCount > 0,
-            ),
+            hasHouseTypes: hasHouseTypes,
+            hasUnits: hasUnits,
+            hasResidents: hasResidents,
+            hasFirstAccrual: hasFirstAccrual,
             onManageHouseTypesTap: onManageHouseTypesTap,
             onManageUnitsTap: onManageHomeOwnersTap,
-            onImportResidentsTap: onAddResidentTap,
+            onImportResidentsTap:
+                onImportResidentsTap ??
+                () => AppFullscreenPage.push<bool>(
+                  context: context,
+                  builder: (_) => const PersonImportPage(),
+                ),
             onFirstAccrualTap: onNavigateToDuesTab,
           ),
         SimpleModeYearCard(

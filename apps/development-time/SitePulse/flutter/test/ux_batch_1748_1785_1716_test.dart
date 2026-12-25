@@ -5,15 +5,20 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/testing/test_id.dart';
+import 'package:sitepulse/ui/components/dues/dues_accrual_dialog.dart';
 import 'package:sitepulse/ui/components/dues/dues_period_figures.dart';
+import 'package:sitepulse/ui/components/manager_cockpit_view.dart';
 import 'package:sitepulse/ui/components/manager_setup_checklist.dart';
+import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/payments/finance/ledger_workflows.dart';
 import 'package:sitepulse/ui/residents/person_import_page.dart';
 import 'package:sitepulse/ui/residents/sp_person_card.dart';
+import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/finance_hub_models.dart';
 import 'package:sitepulse_domain/domain/models/person_directory_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
+import 'test_fixtures.dart';
 
 class _JournalRepo implements PaymentsPhase3Repository {
   @override
@@ -71,6 +76,23 @@ class _JournalRepo implements PaymentsPhase3Repository {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeCockpitController extends DashboardController {
+  _FakeCockpitController() : super(isTestMode: true) {
+    loadZeroDataFixtures(role: UserRole.siteManager);
+  }
+
+  List<HomeOwnerItem> _homeOwners = const [];
+  List<HouseTypeTariff> _houseTypes = const [];
+
+  @override
+  List<HomeOwnerItem> get homeOwners => _homeOwners;
+  set fakeHomeOwners(List<HomeOwnerItem> value) => _homeOwners = value;
+
+  @override
+  List<HouseTypeTariff> get houseTypes => _houseTypes;
+  set fakeHouseTypes(List<HouseTypeTariff> value) => _houseTypes = value;
 }
 
 void main() {
@@ -218,4 +240,121 @@ void main() {
     expect(find.text('%46,2'), findsOneWidget);
     expect(find.text('%46.2'), findsNothing);
   });
+
+  test('accrual tariff summary includes per-flat override in total', () {
+    final units = [
+      for (var no = 1; no <= 6; no++)
+        HomeOwnerItem(
+          unitId: 'u$no',
+          siteId: 's1',
+          block: 'A',
+          unitNo: no,
+          floor: 1,
+          ownerFullName: 'Owner $no',
+          email: '',
+          phone: '',
+          landShare: '10',
+          monthlyDues: no == 6
+              ? Decimal.parse('1600.25')
+              : Decimal.parse('1500.50'),
+          houseType: 'Flat',
+          isResident: false,
+          mustChangePassword: false,
+          createdAt: DateTime(2026),
+        ),
+    ];
+    final summary = accrualTariffSummary(units, [
+      HouseTypeTariff(
+        id: 't1',
+        siteId: 's1',
+        typeName: 'Flat',
+        duesAmount: Decimal.parse('1500.50'),
+      ),
+    ], null);
+    expect(summary, contains('Flat: ₺1.500,50 × 5 daire'));
+    expect(summary, contains('Flat: ₺1.600,25 × 1 daire'));
+    expect(summary, contains('Tahmini toplam: ₺9.102,75'));
+    expect(summary, contains('1 dairede tipe göre özel aidat tutarı tanımlı.'));
+  });
+
+  testWidgets(
+    'cockpit keeps setup checklist visible until import and first accrual complete',
+    (tester) async {
+      final controller = _FakeCockpitController();
+      addTearDown(controller.dispose);
+      controller.fakeHomeOwners = [
+        HomeOwnerItem(
+          unitId: 'u1',
+          siteId: 's1',
+          block: 'A',
+          unitNo: 1,
+          floor: 1,
+          ownerFullName: '',
+          email: '',
+          phone: '',
+          landShare: '10',
+          monthlyDues: Decimal.parse('1000.00'),
+          houseType: '2+1',
+          isResident: false,
+          mustChangePassword: false,
+          createdAt: DateTime(2026),
+        ),
+      ];
+      controller.fakeHouseTypes = [
+        HouseTypeTariff(
+          id: 't1',
+          siteId: 's1',
+          typeName: '2+1',
+          duesAmount: Decimal.parse('1000.00'),
+        ),
+      ];
+
+      var importTapped = false;
+      var duesTapped = false;
+
+      Widget buildCockpit() => MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ManagerCockpitView(
+              controller: controller,
+              onAddResidentTap: () {},
+              onImportResidentsTap: () => importTapped = true,
+              onNavigateToDuesTab: () => duesTapped = true,
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(buildCockpit());
+      expect(find.byKey(const Key('setup_step_residents')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('setup_step_residents')));
+      expect(importTapped, isTrue);
+
+      controller.fakeHomeOwners = [
+        HomeOwnerItem(
+          unitId: 'u1',
+          siteId: 's1',
+          block: 'A',
+          unitNo: 1,
+          floor: 1,
+          ownerFullName: 'Ayşe Yılmaz',
+          email: 'ayse@ornek.com',
+          phone: '',
+          landShare: '10',
+          monthlyDues: Decimal.parse('1000.00'),
+          houseType: '2+1',
+          isResident: true,
+          mustChangePassword: false,
+          createdAt: DateTime(2026),
+        ),
+      ];
+      await tester.pumpWidget(buildCockpit());
+      expect(
+        find.byKey(const Key('setup_step_first_accrual')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('setup_step_first_accrual')));
+      expect(duesTapped, isTrue);
+    },
+  );
 }
