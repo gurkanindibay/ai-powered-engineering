@@ -1,6 +1,7 @@
 //! Fills the approval cards with the flat, person, month and money of each
 //! request (#1851, #1858, #1859).
 
+use chrono::NaiveDate;
 use rust_decimal::Decimal;
 
 use crate::models::*;
@@ -49,6 +50,20 @@ fn stored_due<'a>(inner: &'a AppStateInner, due_id: &str) -> Option<&'a DuesLiab
         .find(|d| crate::auth::same_id(&d.id, due_id))
 }
 
+/// The rule `decide` applies, with the password step-up assumed done.
+fn may_approve(inner: &AppStateInner, caller: &Caller, requested_by: &str) -> bool {
+    authorize_four_eyes_decision(
+        inner,
+        &caller.site_id,
+        &caller.user_id,
+        caller.role,
+        same_actor(requested_by, &caller.actor()),
+        true,
+        true,
+    )
+    .is_ok()
+}
+
 pub async fn adjustment_views(
     state: &AppState,
     caller: &Caller,
@@ -75,6 +90,7 @@ pub async fn adjustment_views(
                     .unwrap_or_default(),
                 debt_after: debt_before.map(|d| (d - adjustment.amount).max(Decimal::ZERO)),
                 debt_before,
+                caller_can_approve: may_approve(&inner, caller, &adjustment.requested_by),
                 adjustment,
             }
         })
@@ -90,18 +106,7 @@ pub async fn correction_views(
     corrections
         .into_iter()
         .map(|correction| {
-            let own = same_actor(&correction.requested_by, &caller.actor());
-            // The rule `decide` applies, with the password step-up assumed done.
-            let caller_can_approve = authorize_four_eyes_decision(
-                &inner,
-                &caller.site_id,
-                &caller.user_id,
-                caller.role,
-                own,
-                true,
-                true,
-            )
-            .is_ok();
+            let caller_can_approve = may_approve(&inner, caller, &correction.requested_by);
             AccrualCorrectionView {
                 unit_label: flat_of(&inner, &correction.unit_id),
                 debtor_name: debtor_of(
@@ -116,22 +121,23 @@ pub async fn correction_views(
         .collect()
 }
 
-/// The not-yet-accrued installments of the site and this flat's share of each.
+/// A not-yet-accrued installment with every flat's share, in `units` order.
+struct OpenInstallment {
+    project_title: String,
+    installment_number: i32,
+    due_date: NaiveDate,
+    shares: Vec<Decimal>,
+}
+
+/// The site's flats and its not-yet-accrued installments, earliest first.
 async fn open_installments(
     state: &AppState,
     site_id: &str,
-    unit_id: &str,
-) -> Vec<SellerPaysInstallment> {
+) -> (Vec<IndependentUnit>, Vec<OpenInstallment>) {
     let service = CapitalProjectService::new(state.clone());
     let units: Vec<IndependentUnit> = {
         let inner = state.inner.read().await;
         site_units(&inner, site_id).cloned().collect()
-    };
-    let Some(index) = units
-        .iter()
-        .position(|u| crate::auth::same_id(&u.id, unit_id))
-    else {
-        return Vec::new();
     };
     let mut open = Vec::new();
     for project in service.list_projects(site_id).await {
@@ -139,25 +145,46 @@ async fn open_installments(
             if installment.is_accrued {
                 continue;
             }
-            let share = CapitalProjectService::apportion_to_units(
+            if let Ok(shares) = CapitalProjectService::apportion_to_units(
                 &project,
                 installment.installment_budget,
                 &units,
-            )
-            .ok()
-            .and_then(|shares| shares.get(index).copied());
-            if let Some(amount) = share {
-                open.push(SellerPaysInstallment {
+            ) {
+                open.push(OpenInstallment {
                     project_title: project.title.clone(),
                     installment_number: installment.installment_number,
                     due_date: installment.due_date,
-                    amount,
+                    shares,
                 });
             }
         }
     }
     open.sort_by_key(|i| (i.due_date, i.installment_number));
-    open
+    (units, open)
+}
+
+/// This flat's share of each open installment.
+fn installments_of(
+    units: &[IndependentUnit],
+    open: &[OpenInstallment],
+    unit_id: &str,
+) -> Vec<SellerPaysInstallment> {
+    let Some(index) = units
+        .iter()
+        .position(|u| crate::auth::same_id(&u.id, unit_id))
+    else {
+        return Vec::new();
+    };
+    open.iter()
+        .filter_map(|installment| {
+            Some(SellerPaysInstallment {
+                project_title: installment.project_title.clone(),
+                installment_number: installment.installment_number,
+                due_date: installment.due_date,
+                amount: *installment.shares.get(index)?,
+            })
+        })
+        .collect()
 }
 
 pub async fn seller_pays_views(
@@ -165,22 +192,29 @@ pub async fn seller_pays_views(
     caller: &Caller,
     requests: Vec<SellerPaysOverride>,
 ) -> Vec<SellerPaysOverrideView> {
-    let mut views = Vec::with_capacity(requests.len());
-    for request in requests {
-        let installments = if request.status == REQUEST_PENDING {
-            open_installments(state, &caller.site_id, &request.unit_id).await
-        } else {
-            Vec::new()
-        };
-        let inner = state.inner.read().await;
-        views.push(SellerPaysOverrideView {
-            unit_label: flat_of(&inner, &request.unit_id),
-            seller_name: person_name(&inner, request.seller_person_id).unwrap_or_default(),
-            buyer_name: person_name(&inner, request.buyer_person_id).unwrap_or_default(),
-            installments_total: installments.iter().map(|i| i.amount).sum(),
-            installments,
-            request,
-        });
-    }
-    views
+    // Once per call: every request belongs to the caller's site.
+    let (units, open) = if requests.iter().any(|r| r.status == REQUEST_PENDING) {
+        open_installments(state, &caller.site_id).await
+    } else {
+        (Vec::new(), Vec::new())
+    };
+    let inner = state.inner.read().await;
+    requests
+        .into_iter()
+        .map(|request| {
+            let installments = if request.status == REQUEST_PENDING {
+                installments_of(&units, &open, &request.unit_id)
+            } else {
+                Vec::new()
+            };
+            SellerPaysOverrideView {
+                unit_label: flat_of(&inner, &request.unit_id),
+                seller_name: person_name(&inner, request.seller_person_id).unwrap_or_default(),
+                buyer_name: person_name(&inner, request.buyer_person_id).unwrap_or_default(),
+                installments_total: installments.iter().map(|i| i.amount).sum(),
+                installments,
+                request,
+            }
+        })
+        .collect()
 }

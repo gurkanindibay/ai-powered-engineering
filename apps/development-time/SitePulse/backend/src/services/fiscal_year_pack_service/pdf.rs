@@ -9,7 +9,7 @@ use sitepulse_domain::domain::PeriodReviewStatus;
 use super::{effective_snapshot_status, select_snapshot, unit_year_statement};
 
 mod audit_section;
-pub(crate) use audit_section::format_audit_finding;
+pub(crate) use audit_section::{format_audit_finding, same_finding};
 use audit_section::{live_audit_report, part6_audit_report};
 
 /// A year-end pack or unit year statement ready to render as PDF.

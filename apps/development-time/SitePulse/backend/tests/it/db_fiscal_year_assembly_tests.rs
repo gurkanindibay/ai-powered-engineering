@@ -9,6 +9,7 @@ use sitepulse_backend::services::finance_common::Caller;
 use sitepulse_backend::services::fiscal_year_assembly_service::{
     get_assembly_decision, record_assembly_decision,
 };
+use sitepulse_backend::services::fiscal_year_pack_service::capture_year_snapshot;
 use sitepulse_backend::services::management_term_service;
 use sitepulse_backend::services::operating_budget_service::OperatingBudgetService;
 use sitepulse_backend::state::AppState;
@@ -89,6 +90,46 @@ async fn y4_assembly_approval_locks_year_and_months_and_survives_reload() {
         }),
         budget: None,
     };
+    let snapshot = capture_year_snapshot(
+        &state,
+        &site_id,
+        2001,
+        "user:mgr-db-y4",
+        state.now(),
+        FiscalYearSnapshotStatus::Draft,
+    )
+    .await
+    .expect("draft year snapshot");
+    // Capture only fills memory; the year close is what stores the row.
+    let content = tokio_postgres::types::Json(serde_json::to_value(&snapshot).expect("json"));
+    client
+        .execute(
+            "INSERT INTO fiscal_year_snapshots
+                 (site_id, fiscal_year_id, fiscal_year, snapshot_version, content, closed_by, closed_at)
+             SELECT site_id, id, fiscal_year, $2, $3, $4, $5 FROM fiscal_years
+             WHERE site_id = $1 AND fiscal_year = 2001",
+            &[
+                &site,
+                &snapshot.snapshot_version,
+                &content,
+                &snapshot.closed_by,
+                &snapshot.closed_at,
+            ],
+        )
+        .await
+        .expect("stored draft snapshot");
+    let snapshot_status = || async {
+        client
+            .query_one(
+                "SELECT content->>'snapshot_status' FROM fiscal_year_snapshots \
+                 WHERE site_id = $1 ORDER BY snapshot_version DESC LIMIT 1",
+                &[&site],
+            )
+            .await
+            .expect("stored snapshot")
+            .get::<_, String>(0)
+    };
+    assert_eq!(snapshot_status().await, "DRAFT");
     let before = sitepulse_backend::db::management_term_repository::site_terms(&db.pool, site)
         .await
         .expect("original terms");
@@ -111,6 +152,7 @@ async fn y4_assembly_approval_locks_year_and_months_and_survives_reload() {
     let recorded = record_assembly_decision(&state, &caller, 2001, request, "req-db-y4")
         .await
         .expect("Y4 DB approval");
+    assert_eq!(snapshot_status().await, "FINAL");
 
     let fresh = AppState::with_pool(Some(db.pool.clone()));
     fresh.reload_from_db().await.expect("reload after Y4");

@@ -4,6 +4,7 @@ import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'package:sitepulse_domain/domain/models/finance_hub_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 
 import '../../components/audit_labels.dart';
@@ -84,6 +85,8 @@ class AdjustmentApprovals extends StatelessWidget {
               _liability(a),
               if (a.debtBefore != null && a.debtAfter != null)
                 'Borç: ${formatTry(a.debtBefore!)} → ${formatTry(a.debtAfter!)}',
+              if (a.kind == AdjustmentKind.penaltyWaiver.code)
+                'Talepten sonra işleyen gecikme tazminatı açık kalır.',
               '${a.reason} · talep: ${accessActorLabel(a.requestedBy)}',
             ].where((line) => line.isNotEmpty).join('\n'),
             amount: a.amount,
@@ -93,11 +96,12 @@ class AdjustmentApprovals extends StatelessWidget {
             ),
             actions: [
               if (canDecide) ...[
-                FinanceHubAction(
-                  'adjustment_approve_${a.id}',
-                  'Onayla',
-                  () => _approve(context, a),
-                ),
+                if (a.callerCanApprove)
+                  FinanceHubAction(
+                    'adjustment_approve_${a.id}',
+                    'Onayla',
+                    () => _approve(context, a),
+                  ),
                 FinanceHubAction(
                   'adjustment_reject_${a.id}',
                   'Reddet',
