@@ -1425,6 +1425,7 @@ async fn when_site_manager_changes_bank_account_then_previous_account_deactivate
 
 #[tokio::test]
 async fn when_invalid_bank_code_or_iban_then_configuration_fails_validation() {
+    use sitepulse_backend::services::site_bank_account_service::BankAccountError;
     let state = AppState::new();
     let service = SiteBankAccountService::new(state.clone());
 
@@ -1495,7 +1496,10 @@ async fn when_invalid_bank_code_or_iban_then_configuration_fails_validation() {
         configured_by: None,
     };
     let err5 = service.configure_account("site-1", req_bad_checksum).await;
-    assert!(err5.unwrap_err().to_string().contains("check digits"));
+    assert!(matches!(
+        err5,
+        Err(BankAccountError::Refused("IBAN_CHECK_DIGITS", _))
+    ));
 
     // 6. Valid IBAN of a different bank than the one selected
     let req_bank_mismatch = ConfigureBankAccountRequest {
@@ -1505,7 +1509,10 @@ async fn when_invalid_bank_code_or_iban_then_configuration_fails_validation() {
         configured_by: None,
     };
     let err6 = service.configure_account("site-1", req_bank_mismatch).await;
-    assert!(err6.unwrap_err().to_string().contains("does not belong to"));
+    assert!(matches!(
+        err6,
+        Err(BankAccountError::Refused("IBAN_BANK_MISMATCH", _))
+    ));
 
     // 7. Multi-byte input of IBAN length must be rejected, not panic
     let req_multibyte = ConfigureBankAccountRequest {

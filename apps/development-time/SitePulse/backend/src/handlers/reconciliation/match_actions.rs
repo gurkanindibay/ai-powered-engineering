@@ -15,6 +15,53 @@ pub async fn get_reconciliation_queue(
     Ok(Json(queue))
 }
 
+/// What a batch had already done when a later line failed.
+#[derive(Debug)]
+pub struct PartialSettlement {
+    pub settled_count: usize,
+    pub notification_summary: Option<String>,
+}
+
+/// A refused confirmation: HTTP status, reason and, when some lines had already
+/// settled, what happened to them.
+#[derive(Debug)]
+pub struct ConfirmError(pub StatusCode, pub String, pub Option<PartialSettlement>);
+
+impl From<(StatusCode, String)> for ConfirmError {
+    fn from((status, message): (StatusCode, String)) -> Self {
+        Self(status, message, None)
+    }
+}
+
+impl From<crate::tenancy::TenantDenied> for ConfirmError {
+    fn from(denied: crate::tenancy::TenantDenied) -> Self {
+        Self::from(<(StatusCode, String)>::from(denied))
+    }
+}
+
+impl axum::response::IntoResponse for ConfirmError {
+    fn into_response(self) -> axum::response::Response {
+        let Self(status, message, partial) = self;
+        let Some(partial) = partial else {
+            return (status, message).into_response();
+        };
+        let envelope = crate::error::ErrorEnvelope {
+            error: crate::error::ErrorBody {
+                code: "BATCH_PARTLY_SETTLED".to_string(),
+                message,
+                details: Some(serde_json::json!({
+                    "settled_count": partial.settled_count,
+                    "notification_summary": partial.notification_summary,
+                })),
+                trace_id: crate::audit::current_request_id()
+                    .unwrap_or_else(|| format!("req-{}", uuid::Uuid::new_v4())),
+                timestamp: chrono::Utc::now(),
+            },
+        };
+        (status, Json(envelope)).into_response()
+    }
+}
+
 /// Confirms reconciliation matches atomically in Phase 1: all requested
 /// `match_ids` must resolve to valid units on the target site (`404` for an
 /// unknown match id, `422` when no valid unit assignment is available) before
@@ -23,7 +70,7 @@ pub async fn confirm_reconciliation(
     State(state): State<AppState>,
     scope: crate::tenancy::TenantScope,
     Json(mut payload): Json<ConfirmReconciliationRequest>,
-) -> Result<(StatusCode, Json<ConfirmReconciliationResponse>), (StatusCode, String)> {
+) -> Result<(StatusCode, Json<ConfirmReconciliationResponse>), ConfirmError> {
     scope.pin(&mut payload.site_id)?;
     // Phase 1 (state lock): tenant boundary and the lines to settle.
     struct Line {
@@ -56,7 +103,8 @@ pub async fn confirm_reconciliation(
                             "Match {} belongs to site {}, not {}",
                             match_id, m.site_id, payload.site_id
                         ),
-                    ));
+                    )
+                        .into());
                 }
             }
         }
@@ -71,7 +119,8 @@ pub async fn confirm_reconciliation(
                 return Err((
                     StatusCode::NOT_FOUND,
                     format!("Match {} was not found", match_id),
-                ));
+                )
+                    .into());
             };
             let queued = inner
                 .reconciliation_queue
@@ -81,7 +130,8 @@ pub async fn confirm_reconciliation(
                 return Err((
                     StatusCode::CONFLICT,
                     format!("Match {} is rejected and cannot be approved", match_id),
-                ));
+                )
+                    .into());
             }
             if match_id.starts_with(DEBTOR_REVIEW_PREFIX)
                 && queued.is_some_and(|q| q.status == ReconciliationStatus::Approved)
@@ -89,7 +139,8 @@ pub async fn confirm_reconciliation(
                 return Err((
                     StatusCode::CONFLICT,
                     format!("Match {} is already approved", match_id),
-                ));
+                )
+                    .into());
             }
             // A manager assignment only stands in for a missing automatic unit
             // match; an item that already matched a unit keeps that unit.
@@ -129,7 +180,8 @@ pub async fn confirm_reconciliation(
                 return Err((
                     StatusCode::UNPROCESSABLE_ENTITY,
                     format!("Match {} has no valid unit assignment", match_id),
-                ));
+                )
+                    .into());
             };
             if !crate::auth::same_id(&unit.site_id, &payload.site_id) {
                 return Err((
@@ -138,7 +190,8 @@ pub async fn confirm_reconciliation(
                         "Unit {} does not belong to site {}",
                         unit.id, payload.site_id
                     ),
-                ));
+                )
+                    .into());
             }
             let assigned = payload
                 .debtor_assignments
@@ -165,7 +218,8 @@ pub async fn confirm_reconciliation(
                         "Match {} needs a debtor assignment (several open debtors)",
                         match_id
                     ),
-                ));
+                )
+                    .into());
             }
             let (payer_role, payer_name, payer_person_id) = resolve_payer_with_assignment(
                 &inner,
@@ -403,18 +457,6 @@ pub async fn confirm_reconciliation(
             }
         }
     }
-    if let Some((code, msg)) = failure {
-        // Lines before the failing one are settled and recorded; retrying the
-        // whole batch is safe (each line is idempotent).
-        return Err((
-            code,
-            format!(
-                "{} ({} line(s) settled before the failure)",
-                msg, confirmed_count
-            ),
-        ));
-    }
-
     let message_sent = notified > 0;
     let notification_summary = message.map(|_| {
         let mut parts = Vec::new();
@@ -426,6 +468,19 @@ pub async fn confirm_reconciliation(
         }
         parts.join(" ")
     });
+
+    if let Some((code, msg)) = failure {
+        // Lines before the failing one are settled and recorded; retrying the
+        // whole batch is safe (each line is idempotent).
+        return Err(ConfirmError(
+            code,
+            format!("{msg} ({confirmed_count} line(s) settled before the failure)"),
+            (confirmed_count > 0).then_some(PartialSettlement {
+                settled_count: confirmed_count,
+                notification_summary,
+            }),
+        ));
+    }
 
     Ok((
         StatusCode::OK,

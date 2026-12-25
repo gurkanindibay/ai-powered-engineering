@@ -73,10 +73,8 @@ class ReconciliationController extends ChangeNotifier {
   }
 
   /// The first skipped lines, for the message of a refused statement.
-  static String firstSkipped(List<SkippedBankLine> skipped) => skipped
-      .take(3)
-      .map((s) => ' Satır ${s.lineNumber}: ${s.reason}.')
-      .join();
+  static String firstSkipped(List<SkippedBankLine> skipped) =>
+      skipped.take(3).map((s) => ' Satır ${s.lineNumber}: ${s.reason}.').join();
 
   String? _bankStatementError;
   String? get bankStatementError => _bankStatementError;
@@ -212,7 +210,8 @@ class ReconciliationController extends ChangeNotifier {
   }
 
   SiteBankAccount? _accountBeforeEdit;
-  ({String siteId, String bankCode, String iban, String accountHolder})? _pendingBankAccount;
+  ({String siteId, String bankCode, String iban, String accountHolder})?
+  _pendingBankAccount;
   Future<void> _bankAccountSync = Future.value();
   bool _bankAccountNeedsStepUp = false;
 
@@ -358,11 +357,11 @@ class ReconciliationController extends ChangeNotifier {
       return 'Banka hesabı sunucuya kaydedilemedi. Lütfen tekrar deneyin.';
     }
     final detail = error.message;
-    final reason = detail.contains('check digits')
-        ? 'IBAN kontrol basamağı geçerli değil.'
-        : detail.contains('does not belong')
-        ? 'IBAN seçilen bankaya ait değil.'
-        : 'Sunucu yanıtı: $detail';
+    final reason = switch (error.code) {
+      'IBAN_CHECK_DIGITS' => 'IBAN kontrol basamağı geçerli değil.',
+      'IBAN_BANK_MISMATCH' => 'IBAN seçilen bankaya ait değil.',
+      _ => 'Sunucu yanıtı: $detail',
+    };
     return 'Banka hesabı kaydedilmedi. $reason';
   }
 
@@ -410,17 +409,20 @@ class ReconciliationController extends ChangeNotifier {
       confirmationError = e.message.isEmpty
           ? 'Onaylanamadı. $reason'
           : 'Onaylanamadı. $reason Sunucu yanıtı: ${e.message}';
-      confirmationPartlySettled = RegExp(
-        r'\([1-9]\d* line\(s\) settled',
-      ).hasMatch(e.message);
+      final settled = e.details?['settled_count'];
+      confirmationPartlySettled = settled is int && settled > 0;
+      final summary = e.details?['notification_summary'];
+      if (summary is String && summary.isNotEmpty) {
+        notificationSummary = summary;
+        confirmationError = '$confirmationError $summary';
+      }
     } catch (e) {
       AppLogger.error(
         'confirmReconciliation remote error',
         tag: 'ReconciliationController',
         error: e,
       );
-      confirmationError =
-          'Sunucudan yanıt alınamadı; onay doğrulanamadı. Listeyi yenileyip kontrol edin.';
+      confirmationError = 'Sunucudan yanıt alınamadı; onay doğrulanamadı. Listeyi yenileyip kontrol edin.';
     }
     notifyListeners();
     return false;
@@ -485,21 +487,20 @@ class ReconciliationController extends ChangeNotifier {
             DateUtils.isSameDay(e.transaction.date, r.date),
       );
       final stored = found == -1 ? null : earlier.removeAt(found);
-      final matched =
-        matchTransactionToRoster(
-          description: r.description,
-          amount: r.amount,
-          date: r.date,
-          rawId: rawId,
-          flatsList: flatsList,
-          processedTransactionIds: processedTransactionIds,
-          processedUnitKeys: processedUnitKeys,
-          explicitSender: r.senderName,
-          isIncoming: r.isIncoming,
-          isDuplicateInBatch: isDuplicateInBatch,
-          rowIndex: i,
-          existingMatchId: stored?.matchId,
-        );
+      final matched = matchTransactionToRoster(
+        description: r.description,
+        amount: r.amount,
+        date: r.date,
+        rawId: rawId,
+        flatsList: flatsList,
+        processedTransactionIds: processedTransactionIds,
+        processedUnitKeys: processedUnitKeys,
+        explicitSender: r.senderName,
+        isIncoming: r.isIncoming,
+        isDuplicateInBatch: isDuplicateInBatch,
+        rowIndex: i,
+        existingMatchId: stored?.matchId,
+      );
       if (stored != null && stored.isRejected) {
         parsedMatches.add(
           matched.copyWith(
@@ -558,8 +559,9 @@ class ReconciliationController extends ChangeNotifier {
 
     // Virtual IBAN uniquely identifies a unit even when name and flat number are absent.
     final compactDesc = _normalizeIban(description);
-    final compactSender =
-        explicitSender != null ? _normalizeIban(explicitSender) : '';
+    final compactSender = explicitSender != null
+        ? _normalizeIban(explicitSender)
+        : '';
     if (compactDesc.isNotEmpty || compactSender.isNotEmpty) {
       for (final f in flatsList) {
         final iban = f.virtualIban;
@@ -637,7 +639,8 @@ class ReconciliationController extends ChangeNotifier {
 
     if (!isIncoming) {
       return ReconciliationQueueItem(
-        matchId: existingMatchId ??
+        matchId:
+            existingMatchId ??
             'MATCH-${DateTime.now().millisecondsSinceEpoch}-$rowIndex-${rawId.hashCode.abs() % 1000}',
         transaction: BankStatementParsedItem(
           transactionId: rawId,
@@ -717,7 +720,8 @@ class ReconciliationController extends ChangeNotifier {
     }
 
     return ReconciliationQueueItem(
-      matchId: existingMatchId ??
+      matchId:
+          existingMatchId ??
           'MATCH-${DateTime.now().millisecondsSinceEpoch}-$rowIndex-${rawId.hashCode.abs() % 1000}',
       transaction: BankStatementParsedItem(
         transactionId: rawId,
