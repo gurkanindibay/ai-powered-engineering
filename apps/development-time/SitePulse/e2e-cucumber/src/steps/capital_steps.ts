@@ -156,6 +156,7 @@ When(
     await byId(this.page!, 'virman_unit_dropdown').waitFor({ timeout: 10000 });
     await fill(this.page!, 'virman_amount_input', amount.toFixed(2));
     await byId(this.page!, 'btn_confirm_virman').click();
+    await byId(this.page!, 'btn_confirm_ok').click();
     await byId(this.page!, 'btn_confirm_virman').waitFor({ state: 'detached', timeout: 15000 });
   }
 );

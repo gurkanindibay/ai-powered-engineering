@@ -27,6 +27,7 @@ pub mod management_term_service;
 pub mod mt940_engine;
 pub mod occupancy_service;
 pub mod operating_budget_service;
+pub mod payment_confirmation_notice;
 pub mod payment_queries;
 pub mod payment_tracking_service;
 pub mod period_notification_service;

@@ -239,6 +239,7 @@ def execute_virman_transfer(stack, api, actors, login_as, page, amount: Decimal)
     by_id(page, f"virman_unit_item_{int(unit_id)}").click()
     fill(page, "virman_amount_input", str(amount))
     by_id(page, "btn_confirm_virman").click()
+    by_id(page, "btn_confirm_ok").click()
     by_id(page, "btn_confirm_virman").wait_for(state="detached", timeout=15_000)
 
 

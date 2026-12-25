@@ -8,6 +8,16 @@ import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/reconciliation_repository.dart';
 
 class _RecordingRepo implements ReconciliationRepository {
+  @override
+  Future<String?> confirmMatches({
+    required String siteId,
+    required List<String> matchIds,
+    required List<ReconciliationQueueItem> matches,
+    String? optionalMessage,
+    required bool rememberSenderIban,
+    required bool settlesOwnerCapitalDues,
+  }) async => throw UnimplementedError();
+
   String? lastSiteId;
   List<ReconciliationQueueItem> stagedItems = const [];
 

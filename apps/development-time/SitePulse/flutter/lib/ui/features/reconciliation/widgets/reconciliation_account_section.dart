@@ -7,6 +7,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_tonal_button.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/validation/person_validators.dart';
 import '../../../../l10n/app_strings.dart';
 import '../../../dashboard/dashboard_controller.dart';
 import '../../../design_system/sp_feedback.dart';
@@ -308,6 +309,16 @@ class ReconciliationAccountSection extends StatelessWidget {
         return StatefulBuilder(
           builder: (dialogCtx, setDialogState) {
             Future<void> saveBankAccount() async {
+              // Checked here so the password is never asked for a bad IBAN.
+              final ibanError = validateBankIban(
+                ibanController.text,
+                eftCode: selectedBank.eftCode,
+                bankName: selectedBank.displayName,
+              );
+              if (ibanError != null) {
+                setDialogState(() => dialogError = ibanError);
+                return;
+              }
               final success = controller.configureBankAccount(
                 bankCode: selectedBank.code,
                 iban: ibanController.text,
@@ -537,14 +548,11 @@ class ReconciliationAccountSection extends StatelessWidget {
                         textInputAction: TextInputAction.next,
                         controller: ibanController,
                         autovalidateMode: AutovalidateMode.onUserInteraction,
-                        validator: (value) {
-                          final iban = (value ?? '')
-                              .replaceAll(' ', '')
-                              .toUpperCase();
-                          return iban.startsWith('TR') && iban.length == 26
-                              ? null
-                              : 'IBAN TR ile başlamalı ve 26 karakter olmalı.';
-                        },
+                        validator: (value) => validateBankIban(
+                          value,
+                          eftCode: selectedBank.eftCode,
+                          bankName: selectedBank.displayName,
+                        ),
                         style: TextStyle(
                           color: AppColors.textPrimary(context),
                           fontFamily: 'monospace',

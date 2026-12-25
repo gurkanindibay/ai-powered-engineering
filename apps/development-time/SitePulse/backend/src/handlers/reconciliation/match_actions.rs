@@ -1,4 +1,5 @@
 use super::*;
+use crate::services::payment_confirmation_notice::send_payment_confirmation;
 
 pub async fn get_reconciliation_queue(
     State(state): State<AppState>,
@@ -375,6 +376,33 @@ pub async fn confirm_reconciliation(
             })?;
         }
     }
+    // Tell the payer of every settled line, when the manager asked for it (#1826).
+    // Keyed by receipt, so re-confirming never sends the same message twice.
+    let message = payload
+        .optional_message
+        .as_deref()
+        .map(str::trim)
+        .filter(|m| !m.is_empty());
+    let mut notified = 0;
+    let mut not_notified = 0;
+    if let Some(body) = message {
+        for (line, receipt) in &confirmed {
+            if send_payment_confirmation(
+                &state,
+                &line.unit,
+                line.payer_role,
+                line.payer_person_id,
+                body,
+                &receipt.receipt_number,
+            )
+            .await
+            {
+                notified += 1;
+            } else {
+                not_notified += 1;
+            }
+        }
+    }
     if let Some((code, msg)) = failure {
         // Lines before the failing one are settled and recorded; retrying the
         // whole batch is safe (each line is idempotent).
@@ -387,19 +415,17 @@ pub async fn confirm_reconciliation(
         ));
     }
 
-    let message_sent = payload
-        .optional_message
-        .as_ref()
-        .map(|msg| !msg.trim().is_empty())
-        .unwrap_or(false);
-    let notification_summary = if message_sent {
-        Some(format!(
-            "{} ev sahibine/kat sakinine bilgilendirme mesajı iletildi.",
-            confirmed_count
-        ))
-    } else {
-        None
-    };
+    let message_sent = notified > 0;
+    let notification_summary = message.map(|_| {
+        let mut parts = Vec::new();
+        if notified > 0 {
+            parts.push(format!("{notified} kişiye uygulama bildirimi gönderildi."));
+        }
+        if not_notified > 0 {
+            parts.push(format!("{not_notified} kişiye bildirim ulaştırılamadı."));
+        }
+        parts.join(" ")
+    });
 
     Ok((
         StatusCode::OK,

@@ -23,3 +23,20 @@ Feature: Inter-ledger virman from the advance balance
     When the site manager completes the virman transfer
     Then the dashboard overview shows an advance balance of 1000.00 for unit A-2
     And the overview total advance balance is 1000.00
+
+  @SC-10-04-04 @layer:flutter @linked @edge @role_manager
+  Scenario: The virman form starts empty
+    When the site manager opens the virman form
+    Then the amount and the note are empty
+
+  @SC-10-04-05 @layer:flutter @linked @edge @role_manager
+  Scenario: A virman above the advance is refused in the form
+    Given a flat with an advance balance
+    When the manager enters a larger amount
+    Then the form says the advance balance cannot be exceeded and stays open
+
+  @SC-10-04-06 @layer:flutter @linked @edge @role_manager
+  Scenario: A refused virman is shown on the form
+    Given the server refuses the transfer
+    When the manager confirms the virman
+    Then the form stays open with the server's reason

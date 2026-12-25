@@ -81,8 +81,14 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
 
 
 
+  // The page is its own route, so it has to follow the controller itself.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.controller,
+    builder: (context, _) => _buildPage(context),
+  );
+
+  Widget _buildPage(BuildContext context) {
     final queue = widget.controller.reconciliationQueue;
 
     final selectedTotal = queue

@@ -251,6 +251,31 @@ extension DashboardControllerReconciliation on DashboardController {
     return true;
   }
 
+  /// Assigns and approves in one step; a refusal leaves the line unmatched.
+  Future<bool> assignAndConfirmTransaction({
+    required ReconciliationQueueItem item,
+    required String block,
+    required int unitNo,
+    String? optionalHostMessage,
+    bool rememberSenderIban = true,
+  }) async {
+    manuallyAssignFlatToTransaction(
+      matchId: item.matchId,
+      block: block,
+      unitNo: unitNo,
+    );
+    final ok = await confirmReconciliation(
+      [item.matchId],
+      optionalHostMessage: optionalHostMessage,
+      rememberSenderIban: rememberSenderIban,
+    );
+    if (!ok) {
+      ReconciliationController.replaceInQueue(_reconciliationQueue, item);
+      notify();
+    }
+    return ok;
+  }
+
   Future<bool> confirmReconciliation(
     List<String> matchIds, {
     String? optionalHostMessage,
@@ -258,44 +283,22 @@ extension DashboardControllerReconciliation on DashboardController {
     bool settlesOwnerCapitalDues = false,
   }) async {
     if (matchIds.isEmpty) return false;
+    _reconciliationSuccessMessage = null;
     if (!isTestMode) {
-      try {
-        final uri = ApiClient.uri(
-          '/api/v1/bank/statements/confirm-reconciliation',
-        );
-        final siteId = _currentManagedSite?.id ?? _activeUnit.siteId;
-        final selectedMatches = _reconciliationQueue
-            .where((item) => matchIds.contains(item.matchId))
-            .map((item) => item.toJson(siteId))
-            .toList();
-        final response = await ApiClient.post(
-          uri,
-          headers: {'Content-Type': 'application/json'},
-          body: json.encode({
-            'site_id': siteId,
-            'match_ids': matchIds,
-            'matches': selectedMatches,
-            'remember_sender_iban': rememberSenderIban,
-            'optional_message': optionalHostMessage,
-            'owner_capital_match_ids': settlesOwnerCapitalDues
-                ? matchIds
-                : <String>[],
-          }),
-        ).timeout(const Duration(seconds: 5));
-        if (response.statusCode != 200 && response.statusCode != 204) {
-          AppLogger.warn(
-            'confirmReconciliation remote rejected',
-            tag: 'ReconciliationController',
-            context: {'status': response.statusCode},
-          );
-          return false;
+      final siteId = _currentManagedSite?.id ?? _activeUnit.siteId;
+      final sent = await reconciliationController.submitConfirmation(
+        siteId: siteId,
+        matchIds: matchIds,
+        matches: _reconciliationQueue.where((i) => matchIds.contains(i.matchId)).toList(),
+        optionalMessage: optionalHostMessage,
+        rememberSenderIban: rememberSenderIban,
+        settlesOwnerCapitalDues: settlesOwnerCapitalDues,
+      );
+      if (!sent) {
+        if (reconciliationController.confirmationPartlySettled) {
+          await fetchSiteManagerOverview(siteId: siteId, period: _selectedDuesMonth);
+          await fetchReconciliationQueue(siteId);
         }
-      } catch (e) {
-        AppLogger.error(
-          'confirmReconciliation remote error',
-          tag: 'ReconciliationController',
-          error: e,
-        );
         return false;
       }
     }
@@ -442,15 +445,12 @@ extension DashboardControllerReconciliation on DashboardController {
     }
 
     _reconciliationQueue = updatedQueue;
-    final messageNote =
-        (optionalHostMessage != null && optionalHostMessage.trim().isNotEmpty)
-        ? ' ve kat sakin(ler)ine bilgilendirme mesajı iletildi'
-        : ' ve borç kapatıldı';
     final ibanNote = rememberedIbansCount > 0
         ? ' (Gönderici IBAN gelecekteki ödemeler için kalıcı olarak eşleştirildi)'
         : '';
     _reconciliationSuccessMessage =
-        '${formatTry(totalCleared)} tutarındaki banka aidat transferi başarıyla onaylandı$messageNote$ibanNote.';
+        '${formatTry(totalCleared)} tutarındaki banka aidat transferi başarıyla onaylandı ve borç kapatıldı$ibanNote.'
+        '${reconciliationController.notificationSummary == null ? '' : ' ${reconciliationController.notificationSummary}'}';
     notify();
 
     if (isTestMode) return true;

@@ -369,7 +369,7 @@ void main() {
       expect(sent.unitNo, 14);
       expect(sent.amount, Decimal.parse('1423.33'));
       expect(sent.messageText, customMsg);
-      expect(controller.reconciliationSuccessMessage, contains('bilgilendirme mesajı iletildi'));
+      expect(controller.reconciliationSuccessMessage, isNot(contains('mesajı iletildi')));
     });
 
     testWidgets('when matching host in ManualUnitAssignmentPage, requires confirmation and optional message request', (tester) async {
@@ -689,6 +689,79 @@ void main() {
       final ok = await netController.confirmReconciliation([matchId]);
       expect(ok, false);
       expect(netController.reconciliationQueue.single.isPendingApproval, true);
+    });
+
+    DashboardController onlineController(http.Response Function() confirm) {
+      final previous = ApiClient.transport;
+      addTearDown(() => ApiClient.transport = previous);
+      ApiClient.transport = MockClient((request) async {
+        if (request.url.path == '/api/v1/bank/statements/confirm-reconciliation') {
+          return confirm();
+        }
+        return http.Response('', 404);
+      });
+      final c = DashboardController(startAuthenticated: true, isTestMode: false);
+      c.loadTestFixtures();
+      c.configureBankAccount(
+        bankCode: 'GARANTI_BBVA',
+        iban: 'TR120006200000000000001001',
+        accountHolder: 'Begonya Sitesi Yönetimi',
+      );
+      c.isTestMode = false;
+      c.switchSessionRole(UserRole.siteManager);
+      c.parseBankStatementFile(
+        fileName: 'ekstre.csv',
+        bytes: Uint8List.fromList(utf8.encode(
+          'Tarih;Referans;Açıklama;Tutar\n'
+          '16.11.2026;TXN-1824;BILINMEYEN GONDERICI;250,00\n',
+        )),
+      );
+      return c;
+    }
+
+    // covers: SC-09-10-20
+    test('a refused manual assignment keeps the line unmatched and gives the reason (#1824)', () async {
+      final c = onlineController(
+        () => http.Response('Statement line x was not settled: duplicate', 409),
+      );
+      final item = c.reconciliationQueue.single;
+      final flat = c.flatsList.first;
+
+      final ok = await c.assignAndConfirmTransaction(
+        item: item,
+        block: flat.block,
+        unitNo: flat.unitNo,
+      );
+
+      expect(ok, false);
+      final after = c.reconciliationQueue.single;
+      expect(after.status, item.status);
+      expect(after.matchedUnitNumber, item.matchedUnitNumber);
+      expect(c.reconciliationController.confirmationError, contains('duplicate'));
+      expect(c.reconciliationSuccessMessage, isNull);
+    });
+
+    // covers: SC-09-10-21
+    test('the approval banner only repeats what the server says was sent (#1826)', () async {
+      final c = onlineController(
+        () => http.Response.bytes(
+          utf8.encode(json.encode({
+            'notification_summary': '1 kişiye bildirim ulaştırılamadı.',
+          })),
+          200,
+        ),
+      );
+      final flat = c.flatsList.first;
+      final ok = await c.assignAndConfirmTransaction(
+        item: c.reconciliationQueue.single,
+        block: flat.block,
+        unitNo: flat.unitNo,
+        optionalHostMessage: 'Ödemeniz alındı.',
+      );
+
+      expect(ok, true);
+      expect(c.reconciliationSuccessMessage, contains('1 kişiye bildirim ulaştırılamadı.'));
+      expect(c.reconciliationSuccessMessage, isNot(contains('iletildi')));
     });
   });
 }

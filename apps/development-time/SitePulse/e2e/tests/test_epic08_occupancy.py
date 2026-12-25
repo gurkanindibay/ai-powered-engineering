@@ -286,8 +286,9 @@ def test_ownership_transfer_keeps_the_previous_owner_in_history(login_as, page, 
     Shell(page).confirm_step_up(actors["manager"]["password"])  # the transfer asks for the password
     by_id(page, "module_confirm_transfer_ownership_btn").wait_for(state="detached", timeout=15_000)
 
-    assert stack.sql(f"SELECT p.full_name FROM units u JOIN persons p ON p.id = u.owner_person_id "
-                     f"WHERE u.id = {int(a14)};") == "Selim Evsahibi"
+    # The transfer is retried after the password check answers, so wait for its write.
+    assert stack.wait_sql(f"SELECT p.full_name FROM units u JOIN persons p ON p.id = u.owner_person_id "
+                          f"WHERE u.id = {int(a14)};", "Selim Evsahibi") == "Selim Evsahibi"
     assert stack.sql(f"SELECT count(*) FROM persons WHERE id = {int(old_owner)};") == "1"  # nobody is deleted
 
 

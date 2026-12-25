@@ -562,6 +562,9 @@ class PaymentsController extends ChangeNotifier {
     return receipt;
   }
 
+  /// Why the last virman was refused, for the form to show.
+  String? interLedgerError;
+
   Future<Map<String, dynamic>?> executeInterLedgerTransfer({
     required String unitId,
     required Decimal amount,
@@ -569,6 +572,7 @@ class PaymentsController extends ChangeNotifier {
     String? siteId,
   }) async {
     final effectiveSiteId = siteId ?? siteIdProvider() ?? '';
+    interLedgerError = null;
     if (!isTestMode) {
       try {
         final result = await _repository.executeInterLedgerTransfer(
@@ -597,6 +601,9 @@ class PaymentsController extends ChangeNotifier {
           tag: 'PaymentsController',
           error: e,
         );
+        interLedgerError = e is ApiException && e.message.isNotEmpty
+            ? 'Virman yapılamadı: ${e.message}'
+            : 'Sunucudan yanıt alınamadı; virman doğrulanamadı. Hareketleri kontrol edin.';
       }
       return null;
     }

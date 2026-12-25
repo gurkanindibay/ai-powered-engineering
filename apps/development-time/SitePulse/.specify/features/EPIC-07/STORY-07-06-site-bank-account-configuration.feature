@@ -51,3 +51,21 @@ Feature: Site bank account configuration and statement format enforcement
     Given a site has no configured bank account
     When the active bank account is requested
     Then the response is 200 with a null body
+
+  @SC-07-06-09 @layer:flutter @linked @edge @role_manager
+  Scenario: A server IBAN refusal is explained in Turkish
+    Given the server refuses the IBAN of a bank account change
+    When the refusal reaches the statement page
+    Then the reason is shown in Turkish without advising a retry
+
+  @SC-07-06-10 @layer:flutter @linked @edge @role_manager
+  Scenario: A mistyped IBAN is refused before the password step
+    Given the manager types an IBAN whose check digits do not match
+    When the manager saves the bank account
+    Then the field names the problem and no password is asked
+
+  @SC-07-06-11 @layer:flutter @linked @core @role_manager
+  Scenario: The statement page shows the new bank at once
+    Given the statement page shows an earlier format refusal
+    When the bank account is changed
+    Then the page shows the new bank and the refusal is gone

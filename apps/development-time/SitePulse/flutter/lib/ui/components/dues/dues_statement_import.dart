@@ -243,6 +243,7 @@ void _showImportSummaryModal(
       alreadyWaitingCount:
           controller.reconciliationController.alreadyWaitingCount,
       onConfirm: controller.confirmReconciliation,
+      failureReason: () => controller.reconciliationController.confirmationError,
       loadDebtQuote: controller.reconciliationController.debtQuote,
       onShowUnmatched: onShowUnmatched,
       onOpenDetail: () => AppFullscreenPage.push<Object?>(

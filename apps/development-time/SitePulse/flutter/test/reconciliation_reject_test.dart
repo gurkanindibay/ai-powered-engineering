@@ -21,6 +21,16 @@ import 'package:sitepulse_domain/domain/repositories/reconciliation_repository.d
 import 'test_fixtures.dart';
 
 class _RejectRepo implements ReconciliationRepository {
+  @override
+  Future<String?> confirmMatches({
+    required String siteId,
+    required List<String> matchIds,
+    required List<ReconciliationQueueItem> matches,
+    String? optionalMessage,
+    required bool rememberSenderIban,
+    required bool settlesOwnerCapitalDues,
+  }) async => throw UnimplementedError();
+
   final calls = <String>[];
   bool failReject = false;
   int? refusalStatus;
