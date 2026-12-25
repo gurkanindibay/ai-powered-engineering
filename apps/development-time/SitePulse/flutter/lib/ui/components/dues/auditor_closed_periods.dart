@@ -214,7 +214,7 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
                           ),
                           if (period.periodStatus == DuesPeriodStatus.locked)
                             const SpStatusBadge(
-                              label: 'Kilitli',
+                              label: AppStrings.auditorPeriodLocked,
                               tone: SpTone.neutral,
                             ),
                           _PeriodTotals(
@@ -319,9 +319,7 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
     },
   );
 
-  static String _year(DuesPeriodItem period) =>
-      RegExp(r'\d{4}').firstMatch(period.periodName)?.group(0) ??
-      '${period.dueDate.year}';
+  static String _year(DuesPeriodItem period) => '${period.dueDate.year}';
 }
 
 /// The billed, paid and open totals of one closed month, when readable.

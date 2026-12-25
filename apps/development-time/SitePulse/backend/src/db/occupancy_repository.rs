@@ -388,6 +388,10 @@ pub async fn exit_balance(
 
 /// Moves the unit's TENANT advance to a hold for the departing tenant, so the
 /// next tenant starts without it and only the leaver can claim it (#1789).
+///
+/// The ledger reuses the `TITLE_TRANSFER_*` entry types of a title transfer: the
+/// money moves the same way. Tenant exits are told apart by `debtor_type = 'TENANT'`
+/// and their `TENANT-EXIT-<person>-<date>` reference.
 async fn hold_tenant_advance(
     tx: &Transaction<'_>,
     unit_id: i64,
@@ -426,7 +430,7 @@ async fn hold_tenant_advance(
     )
     .await
     .map_err(storage)?;
-    let reference = format!("TENANT-EXIT-{date}");
+    let reference = format!("TENANT-EXIT-{person_id}-{date}");
     tx.execute(
         "INSERT INTO advance_ledger_entries
              (unit_id, debtor_type, person_id, entry_type, amount, reference_id, description)

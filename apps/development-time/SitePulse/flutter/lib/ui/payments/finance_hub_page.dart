@@ -364,7 +364,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
           onPressed: () => _selectSection(FinanceSection.assembly),
         )),
         const SizedBox(height: AppSpacing.md),
-        _trialBalanceLine(context, '', 'Hesap', ['Borç', 'Alacak', 'Bakiye']),
+        _trialBalanceLine(context, '', 'Hesap', _trialColumns),
         for (final r in tb.rows)
           testId('trial_balance_${r.code}', InkWell(
             key: Key('trial_balance_${r.code}'),
@@ -379,6 +379,8 @@ class _FinanceHubViewState extends State<FinanceHubView> {
     );
   }
 
+  static const _trialColumns = ['Borç', 'Alacak', 'Bakiye'];
+
   /// Money never wraps: narrow screens list each figure on its own line.
   Widget _trialBalanceLine(BuildContext context, String code, String name, List<String> figures) {
     final codeStyle = TextStyle(color: AppColors.textSecondary(context), fontSize: SpFontSize.caption);
@@ -387,7 +389,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
       child: LayoutBuilder(builder: (context, constraints) {
-        if (constraints.maxWidth >= 560) {
+        if (constraints.maxWidth >= AppBreakpoints.compactList) {
           return Row(children: [
             SizedBox(width: 40, child: Text(code, style: codeStyle)),
             Expanded(flex: 2, child: Text(name, style: nameStyle)),
@@ -401,7 +403,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
           Text('$code  $name', style: nameStyle),
           for (var i = 0; i < figures.length; i++)
             Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Text(const ['Borç', 'Alacak', 'Bakiye'][i], style: codeStyle),
+              Text(_trialColumns[i], style: codeStyle),
               Text(figures[i], maxLines: 1, softWrap: false, style: figureStyle),
             ]),
           const Divider(height: AppSpacing.md),

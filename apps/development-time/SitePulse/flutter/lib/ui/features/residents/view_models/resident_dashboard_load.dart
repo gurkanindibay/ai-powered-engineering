@@ -20,6 +20,9 @@ class ResidentDashboardLoad {
 
   void markAnswered(String unitId) => _answeredUnitId = unitId;
 
+  /// Before a flat switch, so an earlier answer cannot hide a failed reload.
+  void markUnanswered() => _answeredUnitId = null;
+
   void reset() {
     _answeredUnitId = null;
     myUnits = const [];

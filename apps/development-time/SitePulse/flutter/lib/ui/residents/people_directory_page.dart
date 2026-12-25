@@ -425,6 +425,12 @@ class _PeopleDirectoryPageState extends State<PeopleDirectoryPage>
       ],
     );
 
+    // A phone app bar has no room for the actions beside the title.
+    // There the whole page scrolls, as the taller header leaves no room below.
+    final narrowPage =
+        MediaQuery.sizeOf(context).width < AppBreakpoints.compactList;
+    final actionsInHeader = widget.embedded || narrowPage;
+
     final scaffold = SpDirectoryScaffold<PersonSummary>(
       restorationId: 'people_directory_paging',
       resultKey: '${_search.value.text}|${_role.value}|${_login.value}',
@@ -433,7 +439,7 @@ class _PeopleDirectoryPageState extends State<PeopleDirectoryPage>
       pageIndex: _page.value,
       pageSize: _pageSize.value,
       loading: _loading,
-      shrinkWrap: widget.embedded,
+      shrinkWrap: actionsInHeader,
       onPageChanged: _loadPage,
       resultLabel: 'kişi',
       emptyState: _error == null
@@ -510,7 +516,7 @@ class _PeopleDirectoryPageState extends State<PeopleDirectoryPage>
       header: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (widget.embedded) ...[
+          if (actionsInHeader) ...[
             Align(alignment: Alignment.centerRight, child: actionButtons),
             const SizedBox(height: AppSpacing.sm),
           ],
@@ -612,8 +618,8 @@ class _PeopleDirectoryPageState extends State<PeopleDirectoryPage>
       title: 'Kişiler',
       subtitle: _loading && _items.isEmpty ? 'Yükleniyor…' : '$_total kişi',
       icon: const Icon(Icons.badge_outlined),
-      isScrollable: false,
-      actions: [actionButtons],
+      isScrollable: narrowPage,
+      actions: [if (!actionsInHeader) actionButtons],
       child: scaffold,
     );
   }
@@ -676,7 +682,7 @@ class _PersonRow extends StatelessWidget {
               )
             : null,
         child: LayoutBuilder(builder: (context, constraints) {
-          final narrow = constraints.maxWidth < 560;
+          final narrow = constraints.maxWidth < AppBreakpoints.compactList;
           return ListTile(
             key: Key('people_row_${person.personId}'),
             contentPadding: highlighted

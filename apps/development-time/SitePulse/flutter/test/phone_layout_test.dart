@@ -100,6 +100,14 @@ void main() {
     expect(tester.getTopLeft(find.text('Muhasebeci')).dy, greaterThan(tester.getBottomLeft(email).dy));
   });
 
+  testWidgets('standalone people directory keeps its actions on screen', (tester) async {
+    await _pump(tester, PeopleDirectoryPage(api: _People()));
+    expect(tester.takeException(), isNull);
+    for (final id in ['add_person_btn', 'people_import_btn', 'people_export_btn']) {
+      expect(tester.getRect(find.byKey(Key(id))).right, lessThanOrEqualTo(375));
+    }
+  });
+
   // covers: SC-11-07-92
   testWidgets('trial balance money is never broken on a phone', (tester) async {
     ApiClient.transport = MockClient((request) async {

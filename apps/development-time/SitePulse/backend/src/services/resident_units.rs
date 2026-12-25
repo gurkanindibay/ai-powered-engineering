@@ -28,6 +28,13 @@ pub fn viewer_units(
                     .is_some_and(|u| u.person_id == Some(person_id))
         })
     };
+    // One pass over the dues, not one per unit of the site.
+    let owed_unit_ids: Vec<&str> = inner
+        .dues
+        .iter()
+        .filter(|due| due.status.is_collectable() && due.liable_person_id == Some(person_id))
+        .map(|due| due.unit_id.as_str())
+        .collect();
     let mut units: Vec<crate::models::MyUnitDto> = inner
         .units
         .iter()
@@ -35,11 +42,9 @@ pub fn viewer_units(
         .filter(|unit| {
             is_viewer(&unit.owner_user_id)
                 || is_viewer(&unit.tenant_user_id)
-                || inner.dues.iter().any(|due| {
-                    due.status.is_collectable()
-                        && due.liable_person_id == Some(person_id)
-                        && crate::auth::same_id(&due.unit_id, &unit.id)
-                })
+                || owed_unit_ids
+                    .iter()
+                    .any(|id| crate::auth::same_id(id, &unit.id))
         })
         .map(|unit| {
             let viewer = caller_debtor_role(inner, claims, unit, viewer_person_id);
