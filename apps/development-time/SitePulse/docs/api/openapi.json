@@ -17201,7 +17201,7 @@
     },
     "/api/v1/payments/receipts/{id}": {
       "get": {
-        "description": "GET payments receipts {id}\n\n**Authorization Policy**: Requires explicit permission `UnitRead`.",
+        "description": "GET payments receipts {id}\n\n**Authorization Policy**: Requires any of the permissions: `UnitRead, FinanceRead`.",
         "parameters": [
           {
             "description": "Identifier parameter `id`",
@@ -17278,7 +17278,7 @@
     },
     "/api/v1/payments/receipts/{id}/pdf": {
       "get": {
-        "description": "GET payments receipts {id} pdf\n\n**Authorization Policy**: Requires explicit permission `UnitRead`.",
+        "description": "GET payments receipts {id} pdf\n\n**Authorization Policy**: Requires any of the permissions: `UnitRead, FinanceRead`.",
         "parameters": [
           {
             "description": "Identifier parameter `id`",
