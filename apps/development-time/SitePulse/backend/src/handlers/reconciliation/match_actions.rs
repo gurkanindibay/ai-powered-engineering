@@ -1,4 +1,7 @@
 use super::*;
+use crate::domain::kvkk::DeliveryChannel;
+use crate::models::NOTIFY_SENT;
+use crate::services::notification_service::{Message, NotificationService, Recipient};
 
 pub async fn get_reconciliation_queue(
     State(state): State<AppState>,
@@ -375,6 +378,33 @@ pub async fn confirm_reconciliation(
             })?;
         }
     }
+    // Tell the payer of every settled line, when the manager asked for it (#1826).
+    // Keyed by receipt, so re-confirming never sends the same message twice.
+    let message = payload
+        .optional_message
+        .as_deref()
+        .map(str::trim)
+        .filter(|m| !m.is_empty());
+    let mut notified = 0;
+    let mut not_notified = 0;
+    if let Some(body) = message {
+        for (line, receipt) in &confirmed {
+            if send_payment_confirmation(
+                &state,
+                &line.unit,
+                line.payer_role,
+                line.payer_person_id,
+                body,
+                &receipt.receipt_number,
+            )
+            .await
+            {
+                notified += 1;
+            } else {
+                not_notified += 1;
+            }
+        }
+    }
     if let Some((code, msg)) = failure {
         // Lines before the failing one are settled and recorded; retrying the
         // whole batch is safe (each line is idempotent).
@@ -387,19 +417,17 @@ pub async fn confirm_reconciliation(
         ));
     }
 
-    let message_sent = payload
-        .optional_message
-        .as_ref()
-        .map(|msg| !msg.trim().is_empty())
-        .unwrap_or(false);
-    let notification_summary = if message_sent {
-        Some(format!(
-            "{} ev sahibine/kat sakinine bilgilendirme mesajı iletildi.",
-            confirmed_count
-        ))
-    } else {
-        None
-    };
+    let message_sent = notified > 0;
+    let notification_summary = message.map(|_| {
+        let mut parts = Vec::new();
+        if notified > 0 {
+            parts.push(format!("{notified} kişiye uygulama bildirimi gönderildi."));
+        }
+        if not_notified > 0 {
+            parts.push(format!("{not_notified} kişiye bildirim ulaştırılamadı."));
+        }
+        parts.join(" ")
+    });
 
     Ok((
         StatusCode::OK,
@@ -413,6 +441,72 @@ pub async fn confirm_reconciliation(
             remembered_ibans_count: remembered.len(),
         }),
     ))
+}
+
+/// Puts the manager's confirmation message into the payer's app notifications.
+/// Returns whether it was really delivered.
+async fn send_payment_confirmation(
+    state: &AppState,
+    unit: &crate::models::IndependentUnit,
+    payer_role: DebtorType,
+    payer_person_id: Option<i64>,
+    body: &str,
+    receipt_number: &str,
+) -> bool {
+    let service = NotificationService::new(state);
+    let person_account = match payer_person_id {
+        Some(person_id) => {
+            let inner = state.inner.read().await;
+            Some(
+                inner
+                    .users
+                    .iter()
+                    .find(|u| !u.id.starts_with("person-") && u.person_id == Some(person_id))
+                    .map(|u| (u.id.clone(), u.full_name.clone()))
+                    .ok_or(person_id),
+            )
+        }
+        None => None,
+    };
+    let recipient = match person_account {
+        Some(Ok((reference, name))) => Recipient {
+            reference,
+            name,
+            email: None,
+            phone: None,
+            has_app: true,
+        },
+        // A payer without a login has no app to receive the message.
+        Some(Err(person_id)) => Recipient {
+            reference: format!("person-{person_id}"),
+            name: "Ödeyen".to_string(),
+            email: None,
+            phone: None,
+            has_app: false,
+        },
+        None => {
+            let mut recipient = service.debtor_recipient(unit, payer_role.as_str()).await;
+            recipient.has_app &= !recipient.reference.starts_with("person-");
+            recipient
+        }
+    };
+    let message = Message {
+        site_id: unit.site_id.clone(),
+        unit_id: Some(unit.id.clone()),
+        channel: DeliveryChannel::Push,
+        category: "PAYMENT_CONFIRMATION",
+        subject: "Ödemeniz onaylandı".to_string(),
+        body: body.to_string(),
+        dedupe_key: format!("payment-confirmation:{receipt_number}"),
+        mandatory: false,
+    };
+    match service.deliver(message, &recipient).await {
+        Ok(row) => row.status == NOTIFY_SENT,
+        Err(error) => {
+            tracing::warn!(receipt_number, %error, "payment confirmation was not sent");
+            false
+        }
+    }
 }
 
 /// Assigns an unmatched statement item to a unit and the debtor who paid it.

@@ -516,10 +516,11 @@ class PaymentTrackingActions {
     await controller.fetchHomeOwners(siteId: controller.currentManagedSite?.id);
     if (!context.mounted) return;
     final units = controller.homeOwners;
-    final amountCtrl = TextEditingController(text: '1400.00');
-    final noteCtrl = TextEditingController(
-      text: 'Ev sahibi onaylı avanstan demirbaşa virman',
-    );
+    // Empty on purpose: the manager states the amount and the reason (#1823).
+    final amountCtrl = TextEditingController();
+    final noteCtrl = TextEditingController();
+    String? transferError;
+    bool sending = false;
     String? unitId = units.any((u) => u.unitId == initialUnitId)
         ? initialUnitId
         : (units.where((u) => u.advanceBalance > Decimal.zero).firstOrNull ??
@@ -545,7 +546,7 @@ class PaymentTrackingActions {
                       backgroundColor: Colors.indigo,
                       foregroundColor: Colors.white,
                     ),
-                    onPressed: () async {
+                    onPressed: sending ? null : () async {
                       final amountError = validateMoneyInput(amountCtrl.text);
                       final amt = MoneyInput.parse(amountCtrl.text).amount;
                       if (amountError != null || amt == null) {
@@ -557,16 +558,45 @@ class PaymentTrackingActions {
                         return;
                       }
 
-                      final selected = unitId;
-                      if (selected == null) return;
+                      final unit = units
+                          .where((u) => u.unitId == unitId)
+                          .firstOrNull;
+                      if (unit == null) return;
+                      if (amt > unit.advanceBalance) {
+                        setDialogState(() => transferError =
+                            'Tutar dairenin avans bakiyesini aşamaz (${formatTry(unit.advanceBalance)}).');
+                        return;
+                      }
+                      final confirmed = await showSpConfirmDialog(
+                        ctx,
+                        title: 'Virmanı onaylıyor musunuz?',
+                        message:
+                            '${unitLabel(unit.block, unit.unitNo)} avansından ${formatTry(amt)} demirbaş borcuna aktarılacak.',
+                        confirmLabel: 'Aktar',
+                      );
+                      if (!confirmed || !ctx.mounted) return;
+                      setDialogState(() {
+                        transferError = null;
+                        sending = true;
+                      });
+                      final note = noteCtrl.text.trim();
                       final res = await controller.executeInterLedgerTransfer(
-                        unitId: selected,
+                        unitId: unit.unitId,
                         amount: amt,
-                        note: noteCtrl.text.trim(),
+                        note: note.isEmpty ? null : note,
                       );
 
-                      if (ctx.mounted) Navigator.pop(ctx);
-                      if (res != null && context.mounted) {
+                      if (!ctx.mounted) return;
+                      if (res == null) {
+                        setDialogState(() {
+                          sending = false;
+                          transferError = controller.interLedgerError ??
+                              'Virman yapılamadı.';
+                        });
+                        return;
+                      }
+                      Navigator.pop(ctx);
+                      if (context.mounted) {
                         SpToast.success(
                           context,
                           res['message']?.toString() ?? 'Virman başarılı',
@@ -660,6 +690,7 @@ class PaymentTrackingActions {
                       restrictInput: true,
                       decoration: const InputDecoration(
                         prefixText: '₺ ',
+                        hintText: '0,00',
                         border: OutlineInputBorder(),
                       ),
                     ),
@@ -671,12 +702,22 @@ class PaymentTrackingActions {
                   ),
                   const SizedBox(height: 6),
                   TextFormField(
+                    key: const Key('virman_note_input'),
                     textInputAction: TextInputAction.done,
                     controller: noteCtrl,
                     decoration: const InputDecoration(
+                      hintText: 'İsteğe bağlı açıklama',
                       border: OutlineInputBorder(),
                     ),
                   ),
+                  if (transferError != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      transferError!,
+                      key: const Key('virman_error'),
+                      style: TextStyle(color: AppColors.dangerText(ctx)),
+                    ),
+                  ],
                 ],
               ),
             ),

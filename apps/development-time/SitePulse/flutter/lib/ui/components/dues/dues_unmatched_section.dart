@@ -257,27 +257,27 @@ class DuesUnmatchedSection extends StatelessWidget {
           ? result.rememberSenderIban
           : true;
 
-      controller.manuallyAssignFlatToTransaction(
-        matchId: item.matchId,
+      final ok = await controller.assignAndConfirmTransaction(
+        item: item,
         block: selectedFlat.block,
         unitNo: selectedFlat.unitNo,
-      );
-      // Auto confirm if manager chooses with optional message to host and remember sender IBAN
-      await controller.confirmReconciliation(
-        [item.matchId],
         optionalHostMessage: sendMsg ? msgText : null,
         rememberSenderIban: rememberIban,
       );
 
       if (context.mounted) {
+        if (!ok) {
+          SpToast.error(
+            context,
+            controller.reconciliationError ?? 'Banka işlemi onaylanamadı.',
+          );
+          return;
+        }
         final flatDesc = unitLabel(selectedFlat.block, selectedFlat.unitNo);
-        final msgNote =
-            (sendMsg && msgText != null && msgText.trim().isNotEmpty)
-            ? ' Ev sahibine (${selectedFlat.residentLabel}) bilgilendirme mesajı iletildi.'
-            : '';
+        final summary = controller.reconciliationNotificationSummary;
         SpToast.success(
           context,
-          '${item.transaction.senderName ?? "İşlem"} -> $flatDesc (${selectedFlat.residentLabel}) ile eşleştirildi ve onaylandı!$msgNote',
+          '${item.transaction.senderName ?? "İşlem"} -> $flatDesc (${selectedFlat.residentLabel}) ile eşleştirildi ve onaylandı!${summary == null ? '' : ' $summary'}',
         );
       }
     }

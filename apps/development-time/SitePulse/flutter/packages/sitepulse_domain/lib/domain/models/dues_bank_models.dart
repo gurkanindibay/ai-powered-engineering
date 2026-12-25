@@ -1,16 +1,16 @@
 part of 'dues_models.dart';
 
 enum SupportedBank {
-  kuveytTurk('KUVEYT_TURK', 'Kuveyt Türk Katılım Bankası', 'EXCEL', '.xlsx'),
-  isBankasi('IS_BANKASI', 'Türkiye İş Bankası', 'CSV', '.csv'),
-  ziraatBankasi('ZIRAAT_BANKASI', 'Ziraat Bankası', 'MT940', '.sta'),
-  garantiBbva('GARANTI_BBVA', 'Garanti BBVA', 'CSV', '.csv'),
-  akbank('AKBANK', 'Akbank', 'CSV', '.csv'),
-  yapiKredi('YAPI_KREDI', 'Yapı Kredi Bankası', 'EXCEL', '.xlsx'),
-  halkbank('HALKBANK', 'Halkbank', 'MT940', '.sta'),
-  vakifbank('VAKIFBANK', 'Vakıfbank', 'MT940', '.sta'),
-  denizBank('DENIZBANK', 'DenizBank', 'CSV', '.csv'),
-  qnbFinansbank('QNB_FINANSBANK', 'QNB Finansbank', 'CSV', '.csv');
+  kuveytTurk('KUVEYT_TURK', 'Kuveyt Türk Katılım Bankası', 'EXCEL', '.xlsx', '00205'),
+  isBankasi('IS_BANKASI', 'Türkiye İş Bankası', 'CSV', '.csv', '00064'),
+  ziraatBankasi('ZIRAAT_BANKASI', 'Ziraat Bankası', 'MT940', '.sta', '00010'),
+  garantiBbva('GARANTI_BBVA', 'Garanti BBVA', 'CSV', '.csv', '00062'),
+  akbank('AKBANK', 'Akbank', 'CSV', '.csv', '00046'),
+  yapiKredi('YAPI_KREDI', 'Yapı Kredi Bankası', 'EXCEL', '.xlsx', '00067'),
+  halkbank('HALKBANK', 'Halkbank', 'MT940', '.sta', '00012'),
+  vakifbank('VAKIFBANK', 'Vakıfbank', 'MT940', '.sta', '00015'),
+  denizBank('DENIZBANK', 'DenizBank', 'CSV', '.csv', '00134'),
+  qnbFinansbank('QNB_FINANSBANK', 'QNB Finansbank', 'CSV', '.csv', '00111');
 
   final String code;
   final String displayName;
@@ -22,7 +22,11 @@ enum SupportedBank {
     this.displayName,
     this.statementFormat,
     this.fileExtension,
+    this.eftCode,
   );
+
+  /// The bank's code inside a Turkish IBAN, as the server checks it.
+  final String eftCode;
 
   BankStatementFormat get format =>
       BankStatementFormat.fromCode(statementFormat);

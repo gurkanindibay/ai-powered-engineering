@@ -664,6 +664,12 @@ class DashboardController extends ChangeNotifier {
   String? _reconciliationSuccessMessage;
   String? get reconciliationSuccessMessage => _reconciliationSuccessMessage;
 
+  /// Why the last approval was refused, and what the server says it sent.
+  String? _reconciliationErrorMessage;
+  String? get reconciliationError => _reconciliationErrorMessage;
+  String? _reconciliationNotificationSummary;
+  String? get reconciliationNotificationSummary => _reconciliationNotificationSummary;
+
   final List<ReconciliationHostMessage> _sentHostMessages = [];
   List<ReconciliationHostMessage> get sentHostMessages => List.unmodifiable(_sentHostMessages);
 
@@ -1360,6 +1366,8 @@ class DashboardController extends ChangeNotifier {
     _accountTransactions = [];
     _sentHostMessages.clear();
     _reconciliationSuccessMessage = null;
+    _reconciliationErrorMessage = null;
+    _reconciliationNotificationSummary = null;
     _pendingRegistrations.clear();
 
     // Reset site manager & flats list to pristine zero-debt state!

@@ -261,6 +261,33 @@ extension DashboardControllerReconciliation on DashboardController {
     return true;
   }
 
+  /// Assigns an unmatched line to a unit and approves it in one step. A refused
+  /// approval puts the line back as it was, so it is never shown as matched.
+  Future<bool> assignAndConfirmTransaction({
+    required ReconciliationQueueItem item,
+    required String block,
+    required int unitNo,
+    String? optionalHostMessage,
+    bool rememberSenderIban = true,
+  }) async {
+    manuallyAssignFlatToTransaction(
+      matchId: item.matchId,
+      block: block,
+      unitNo: unitNo,
+    );
+    final ok = await confirmReconciliation(
+      [item.matchId],
+      optionalHostMessage: optionalHostMessage,
+      rememberSenderIban: rememberSenderIban,
+    );
+    if (!ok) {
+      final idx = _reconciliationQueue.indexWhere((m) => m.matchId == item.matchId);
+      if (idx != -1) _reconciliationQueue[idx] = item;
+      notify();
+    }
+    return ok;
+  }
+
   Future<bool> confirmReconciliation(
     List<String> matchIds, {
     String? optionalHostMessage,
@@ -268,6 +295,9 @@ extension DashboardControllerReconciliation on DashboardController {
     bool settlesOwnerCapitalDues = false,
   }) async {
     if (matchIds.isEmpty) return false;
+    _reconciliationErrorMessage = null;
+    _reconciliationNotificationSummary = null;
+    _reconciliationSuccessMessage = null;
     if (!isTestMode) {
       try {
         final uri = ApiClient.uri(
@@ -298,14 +328,19 @@ extension DashboardControllerReconciliation on DashboardController {
             tag: 'ReconciliationController',
             context: {'status': response.statusCode},
           );
+          await _reportRefusedConfirmation(response);
           return false;
         }
+        _reconciliationNotificationSummary = _notificationSummaryOf(response);
       } catch (e) {
         AppLogger.error(
           'confirmReconciliation remote error',
           tag: 'ReconciliationController',
           error: e,
         );
+        _reconciliationErrorMessage =
+            'Sunucudan yanıt alınamadı; onay doğrulanamadı. Listeyi yenileyip kontrol edin.';
+        notify();
         return false;
       }
     }
@@ -452,15 +487,13 @@ extension DashboardControllerReconciliation on DashboardController {
     }
 
     _reconciliationQueue = updatedQueue;
-    final messageNote =
-        (optionalHostMessage != null && optionalHostMessage.trim().isNotEmpty)
-        ? ' ve kat sakin(ler)ine bilgilendirme mesajı iletildi'
-        : ' ve borç kapatıldı';
+    final summary = _reconciliationNotificationSummary;
     final ibanNote = rememberedIbansCount > 0
         ? ' (Gönderici IBAN gelecekteki ödemeler için kalıcı olarak eşleştirildi)'
         : '';
     _reconciliationSuccessMessage =
-        '${formatTry(totalCleared)} tutarındaki banka aidat transferi başarıyla onaylandı$messageNote$ibanNote.';
+        '${formatTry(totalCleared)} tutarındaki banka aidat transferi başarıyla onaylandı ve borç kapatıldı$ibanNote.'
+        '${summary == null ? '' : ' $summary'}';
     notify();
 
     if (isTestMode) return true;
@@ -700,5 +733,37 @@ extension DashboardControllerReconciliation on DashboardController {
   void clearReconciliationSuccess() {
     _reconciliationSuccessMessage = null;
     notify();
+  }
+
+  String? _notificationSummaryOf(http.Response response) {
+    try {
+      final body = json.decode(utf8.decode(response.bodyBytes));
+      final summary = body is Map ? body['notification_summary']?.toString() : null;
+      return summary == null || summary.isEmpty ? null : summary;
+    } on FormatException catch (e) {
+      AppLogger.warn(
+        'Unreadable reconciliation response',
+        tag: 'ReconciliationController',
+        error: e,
+      );
+      return null;
+    }
+  }
+
+  Future<void> _reportRefusedConfirmation(http.Response response) async {
+    final detail = utf8.decode(response.bodyBytes, allowMalformed: true).trim();
+    final reason = response.statusCode == 409
+        ? 'Bu banka hareketi daha önce işlenmiş veya başka bir kayıtla çakışıyor.'
+        : 'Sunucu onayı reddetti (${response.statusCode}).';
+    _reconciliationErrorMessage = detail.isEmpty
+        ? 'Onaylanamadı. $reason'
+        : 'Onaylanamadı. $reason Sunucu yanıtı: $detail';
+    notify();
+    // Lines settled before the failing one are recorded; show them as such.
+    if (RegExp(r'\([1-9]\d* line\(s\) settled').hasMatch(detail)) {
+      final siteId = _currentManagedSite?.id ?? _activeUnit.siteId;
+      await fetchSiteManagerOverview(siteId: siteId, period: _selectedDuesMonth);
+      await fetchReconciliationQueue(siteId);
+    }
   }
 }

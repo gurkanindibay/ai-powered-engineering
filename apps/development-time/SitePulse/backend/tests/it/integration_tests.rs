@@ -1325,12 +1325,25 @@ async fn when_confirming_reconciliation_with_optional_message_then_reports_notif
 
     assert_eq!(status, axum::http::StatusCode::OK);
     assert_eq!(res.confirmed_count, 1);
-    assert!(res.message_sent);
-    assert!(res
-        .notification_summary
-        .as_ref()
-        .unwrap()
-        .contains("iletildi"));
+    // The claim must be backed by a logged notification to the payer (#1826).
+    let inner = state.inner.read().await;
+    let logged: Vec<_> = inner
+        .finance
+        .notifications
+        .iter()
+        .filter(|n| n.category == "PAYMENT_CONFIRMATION")
+        .collect();
+    assert_eq!(logged.len(), 1);
+    assert!(logged[0].body.contains("onaylanmıştır"));
+    let delivered = logged[0].status == "SENT";
+    assert_eq!(res.message_sent, delivered);
+    let summary = res.notification_summary.as_ref().unwrap();
+    assert!(!summary.contains("iletildi"), "{summary}");
+    assert!(summary.contains(if delivered {
+        "1 kişiye uygulama bildirimi gönderildi"
+    } else {
+        "1 kişiye bildirim ulaştırılamadı"
+    }));
 }
 
 // covers: SC-07-06-01

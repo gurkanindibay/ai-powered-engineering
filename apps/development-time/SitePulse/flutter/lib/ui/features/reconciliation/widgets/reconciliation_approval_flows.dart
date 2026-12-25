@@ -49,33 +49,41 @@ Future<void> openManualAssignment(
         ? result.rememberSenderIban
         : true;
 
-    controller.manuallyAssignFlatToTransaction(
-      matchId: item.matchId,
+    final ok = await controller.assignAndConfirmTransaction(
+      item: item,
       block: selectedFlat.block,
       unitNo: selectedFlat.unitNo,
-    );
-
-    // Confirm reconciliation with optional message to host and remember sender IBAN preference
-    await controller.confirmReconciliation(
-      [item.matchId],
       optionalHostMessage: sendMsg ? msgText : null,
       rememberSenderIban: rememberIban,
     );
 
     if (!context.mounted) return;
     update(() {
-      selectedMatchIds.remove(item.matchId);
+      if (ok) selectedMatchIds.remove(item.matchId);
     });
+    if (!ok) {
+      showReconciliationRefusal(context, controller);
+      return;
+    }
 
     final flatDesc = unitLabel(selectedFlat.block, selectedFlat.unitNo);
-    final msgNote = (sendMsg && msgText != null && msgText.trim().isNotEmpty)
-        ? ' Ev sahibine (${selectedFlat.residentLabel}) bilgilendirme mesajı iletildi.'
-        : '';
+    final summary = controller.reconciliationNotificationSummary;
     SpToast.success(
       context,
-      '${item.transaction.senderName ?? "İşlem"} -> $flatDesc (${selectedFlat.residentLabel}) ile eşleştirildi ve onaylandı!$msgNote',
+      '${item.transaction.senderName ?? "İşlem"} -> $flatDesc (${selectedFlat.residentLabel}) ile eşleştirildi ve onaylandı!${summary == null ? '' : ' $summary'}',
     );
   }
+}
+
+/// Says why an approval did not go through.
+void showReconciliationRefusal(
+  BuildContext context,
+  DashboardController controller,
+) {
+  SpToast.error(
+    context,
+    controller.reconciliationError ?? 'Banka işlemi onaylanamadı.',
+  );
 }
 
 Future<void> showSingleItemConfirmationDialog(
@@ -380,12 +388,16 @@ Future<void> showSingleItemConfirmationDialog(
   );
 
   if (confirmed == true && context.mounted) {
-    await controller.confirmReconciliation(
+    final ok = await controller.confirmReconciliation(
       [item.matchId],
       optionalHostMessage: sendMessage ? messageController.text.trim() : null,
       settlesOwnerCapitalDues: settlesOwnerCapitalDues,
     );
     if (!context.mounted) return;
+    if (!ok) {
+      showReconciliationRefusal(context, controller);
+      return;
+    }
     update(() {
       selectedMatchIds.remove(item.matchId);
     });
@@ -736,12 +748,16 @@ Future<void> showBatchConfirmationDialog(
   );
 
   if (confirmed == true && context.mounted) {
-    await controller.confirmReconciliation(
+    final ok = await controller.confirmReconciliation(
       selectedMatchIds.toList(),
       optionalHostMessage: sendMessage ? messageController.text.trim() : null,
       settlesOwnerCapitalDues: settlesOwnerCapitalDues,
     );
     if (!context.mounted) return;
+    if (!ok) {
+      showReconciliationRefusal(context, controller);
+      return;
+    }
     update(() {
       selectedMatchIds.clear();
     });

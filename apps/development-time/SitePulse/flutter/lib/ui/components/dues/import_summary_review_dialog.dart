@@ -38,6 +38,9 @@ class ImportSummaryReviewDialog extends StatefulWidget {
   final VoidCallback onShowUnmatched;
   final VoidCallback? onOpenDetail;
 
+  /// Why [onConfirm] last returned false.
+  final String? Function()? failureReason;
+
   /// Debt on a transfer's value date, late fee included.
   final Future<ReconciliationDebtQuote?> Function(DateTime)? loadDebtQuote;
 
@@ -48,6 +51,7 @@ class ImportSummaryReviewDialog extends StatefulWidget {
     required this.onConfirm,
     required this.onShowUnmatched,
     this.onOpenDetail,
+    this.failureReason,
     this.loadDebtQuote,
   });
 
@@ -324,7 +328,8 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
                                 } else {
                                   SpToast.showOn(
                                     messenger,
-                                    'Aidat tahsilatı onaylanamadı. Lütfen tekrar deneyin.',
+                                    widget.failureReason?.call() ??
+                                        'Aidat tahsilatı onaylanamadı. Lütfen tekrar deneyin.',
                                     ToastKind.error,
                                   );
                                 }

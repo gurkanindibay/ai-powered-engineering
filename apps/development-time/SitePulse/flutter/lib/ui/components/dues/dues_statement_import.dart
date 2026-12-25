@@ -237,6 +237,7 @@ void _showImportSummaryModal(
       queue: imported,
       fileName: fileName,
       onConfirm: controller.confirmReconciliation,
+      failureReason: () => controller.reconciliationError,
       loadDebtQuote: controller.reconciliationController.debtQuote,
       onShowUnmatched: onShowUnmatched,
       onOpenDetail: () => AppFullscreenPage.push<Object?>(
