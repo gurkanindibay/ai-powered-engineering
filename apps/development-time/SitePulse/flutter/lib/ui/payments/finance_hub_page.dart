@@ -13,6 +13,7 @@ import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/platform_env.dart';
 import '../components/dues/billing_period_close_controller.dart';
+import '../components/dues/reopen_approval_confirm.dart';
 import '../components/issue_report_list.dart';
 import '../components/audit_labels.dart';
 import '../components/tr_formats.dart';
@@ -533,19 +534,8 @@ class _FinanceHubViewState extends State<FinanceHubView> {
 
   // ---- requests ----------------------------------------------------------
 
-  /// Approving changes a closed month, so it is confirmed first (UX-11).
   Future<void> _approveReopen(PeriodReopenRequest request) async {
-    final month = request.periodName ?? request.periodId;
-    final later = request.additionalPeriodIds.length;
-    final confirmed = await showSpConfirmDialog(
-      context,
-      title: '$month yeniden açılsın mı?',
-      message:
-          '$month ayı${later == 0 ? '' : ' ve sonraki $later ay'} yeniden açılır ve "Düzeltiliyor" olur. '
-          'Ay yeniden kapatılana kadar sonraki aylar kapatılamaz.',
-      confirmLabel: 'Yeniden aç',
-      confirmKey: 'reopen_confirm_${request.id}',
-    );
+    final confirmed = await confirmReopenApproval(context, request);
     if (!confirmed || !mounted) return;
     await _run(
       () async {
