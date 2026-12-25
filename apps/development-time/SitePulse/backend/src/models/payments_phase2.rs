@@ -285,6 +285,10 @@ pub struct PaymentIntent {
     pub three_ds_status: Option<String>,
     pub fee_amount: Option<Decimal>,
     pub failure_reason: Option<String>,
+    /// The ledger's own reason for refusing a capture. For site staff only; the
+    /// payer is told `failure_reason`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refusal_detail: Option<String>,
     pub receipt_number: Option<String>,
     pub designation: Option<crate::models::PaymentDesignation>,
     pub created_by: String,
