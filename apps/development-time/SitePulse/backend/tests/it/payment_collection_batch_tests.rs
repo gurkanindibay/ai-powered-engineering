@@ -127,6 +127,10 @@ async fn when_the_debt_is_paid_before_the_capture_then_the_authorization_is_void
         refused.failure_reason.as_deref(),
         Some(REFUSED_CAPTURE_REASON)
     );
+    assert!(refused
+        .refusal_detail
+        .as_deref()
+        .is_some_and(|detail| !detail.is_empty() && detail != REFUSED_CAPTURE_REASON));
     assert!(refused.receipt_number.is_none());
     // The provider repeating its notification gets the same answer.
     let repeated = service

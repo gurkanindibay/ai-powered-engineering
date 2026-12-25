@@ -40,6 +40,9 @@ pub trait PaymentProvider: Send + Sync {
     fn refund(&self, intent: &PaymentIntent) -> Result<(), CardPaymentError>;
     /// Releases the payer's money for a payment that cannot be recorded: the
     /// authorization is voided, or an amount already captured is returned.
+    ///
+    /// Must be idempotent: the intent is saved after this call, so if that save
+    /// fails the next notification voids the same payment again.
     fn void(&self, intent: &PaymentIntent) -> Result<(), CardPaymentError>;
 }
 
@@ -317,6 +320,7 @@ impl CardPaymentService {
             three_ds_status: None,
             fee_amount: None,
             failure_reason: None,
+            refusal_detail: None,
             receipt_number: None,
             designation: req.designation.clone().filter(|d| !d.is_empty()),
             created_by: actor.to_string(),
@@ -387,6 +391,8 @@ impl CardPaymentService {
     ) -> Result<PaymentIntent, CardPaymentError> {
         // One notification at a time: a repeat that overtakes the first capture
         // would see the debt as paid and void a payment that was recorded.
+        // This assumes a single backend instance: the lock is per process, so
+        // running several needs a compare-and-set on the intent status in the store.
         static NOTIFICATIONS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
         let _one_at_a_time = NOTIFICATIONS.lock().await;
         let mut intent = self
@@ -518,6 +524,7 @@ impl CardPaymentService {
         }
         provider.void(&intent)?;
         tracing::warn!("Card payment intent {} voided: {}", intent.id, reason);
+        intent.refusal_detail = Some(reason.to_string());
         intent.status = INTENT_FAILED.to_string();
         intent.failure_reason = Some(REFUSED_CAPTURE_REASON.to_string());
         self.save(&intent).await?;

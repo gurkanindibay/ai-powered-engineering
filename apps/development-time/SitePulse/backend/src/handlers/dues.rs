@@ -443,22 +443,11 @@ pub async fn accrue_monthly_dues(
         let debtor = crate::services::dues_accrual_service::primary_debtor(is_owned, is_tenant)
             .filter(|_| is_owned || !proration_enabled);
         let Some(debtor) = debtor else {
-            let unit_code = {
-                let inner = state.inner.read().await;
-                let block_name = inner
-                    .blocks
-                    .iter()
-                    .find(|b| crate::auth::same_id(&b.id, &unit.block_id))
-                    .map(|b| b.block_name.as_str())
-                    .unwrap_or(&unit.block_id);
-                let block_code = block_name
-                    .trim()
-                    .strip_suffix("Blok")
-                    .or_else(|| block_name.trim().strip_suffix("blok"))
-                    .unwrap_or(block_name)
-                    .trim();
-                format!("{}-{}", block_code, unit.unit_number)
-            };
+            let unit_code = state
+                .inner
+                .read()
+                .await
+                .unit_label(&unit.block_id, unit.unit_number);
             units_without_owner.push(unit_code);
             continue;
         };

@@ -102,7 +102,7 @@ def test_f1_units_without_people_show_as_unassigned(request, api, actors, stack,
 
         lines = _units_page_lines(page)
         assert "Boş Daire (7)" in lines and "Tümü (7)" in lines
-        assert [f"A Blok {n}" for n in range(1, 8)] == [line for line in lines if re.fullmatch(r"A Blok \d+", line)]
+        assert [f"A Blok D:{n}" for n in range(1, 8)] == [line for line in lines if re.fullmatch(r"A Blok D:\d+", line)]
         assert _count(lines, "Sakin kaydı yok") == 7
         assert _count(lines, "Sorumlu: Boş Daire") == 7
 
@@ -230,7 +230,7 @@ def test_f0_site_grows_to_f2_through_the_screens(request, api, actors, stack, pa
         assert_site_equals_f1(stack, site)
         lines = _units_page_lines(page)
         assert "Boş Daire (7)" in lines and "Tümü (7)" in lines
-        assert [f"A Blok {n}" for n in range(1, 8)] == [line for line in lines if re.fullmatch(r"A Blok \d+", line)]
+        assert [f"A Blok D:{n}" for n in range(1, 8)] == [line for line in lines if re.fullmatch(r"A Blok D:\d+", line)]
         assert _count(lines, "Sakin kaydı yok") == 7
         assert _count(lines, "Sorumlu: Boş Daire") == 7
 
@@ -446,7 +446,7 @@ def test_f5_unit_search_zero_matches_is_recoverable(request, api, actors, stack,
         lines = page_lines_until(page, EMPTY_STATE)
         assert any("bulunamadı" in line.lower() or "bulunamadi" in line.lower() or "bulunmuyor" in line.lower() for line in lines), \
             f"the directory reports no zero-match message; it shows: {lines[:20]}"
-        assert not any("A Blok 1" in line or "Ayşe Kaya" in line or "A-01" in line or "A-1" in line for line in lines)
+        assert not any("A Blok D:1" in line or "Ayşe Kaya" in line or "A-01" in line or "A-1" in line for line in lines)
 
         # Clear search
         clear_btn = by_id(page, "resident_search_clear_btn")
@@ -459,8 +459,8 @@ def test_f5_unit_search_zero_matches_is_recoverable(request, api, actors, stack,
             fill(page, "module_search_input", "")
 
         # All units reappear and site unit count remains 7
-        refreshed_lines = page_lines_until(page, re.compile(r"A Blok 1|Ayşe Kaya|A-01|A-1"))
-        assert any("A Blok 1" in line or "Ayşe Kaya" in line or "A-01" in line or "A-1" in line for line in refreshed_lines), \
+        refreshed_lines = page_lines_until(page, re.compile(r"A Blok D:1|Ayşe Kaya|A-01|A-1"))
+        assert any("A Blok D:1" in line or "Ayşe Kaya" in line or "A-01" in line or "A-1" in line for line in refreshed_lines), \
             f"the directory stayed empty after clearing the search; it shows: {refreshed_lines[:20]}"
         assert stack.sql(f"SELECT COUNT(*) FROM units WHERE site_id = {int(fixture.site_id)};") == "7"
 

@@ -5,7 +5,7 @@ import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse/ui/residents/unit_directory_row.dart';
 
 void main() {
-  // covers: SC-12-02-07
+  // covers: SC-12-02-07, SC-12-02-11
   testWidgets('unit directory row adapts from 320 to 1440 pixels', (tester) async {
     for (final width in [320.0, 720.0, 1440.0]) {
       tester.view.physicalSize = Size(width, 900);
@@ -37,7 +37,7 @@ void main() {
         ),
       ));
 
-      expect(find.text('A Blok 12'), findsOneWidget);
+      expect(find.text('A Blok D:12'), findsOneWidget);
       expect(find.byKey(const Key('module_unit_actions_unit-1')), findsOneWidget);
       expect(find.byKey(const Key('module_unit_details_unit-1')), findsOneWidget);
       expect(tester.takeException(), isNull);
