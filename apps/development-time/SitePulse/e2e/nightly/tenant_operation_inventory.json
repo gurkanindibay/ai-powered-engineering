@@ -362,6 +362,22 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/saas/companies/{id}/members",
+      "applicability": "outside_scope",
+      "reason": "Platform administration is governed by TenantManage permissions.",
+      "evidence": "backend/src/app.rs: handlers::list_company_members (Require(TenantManage))",
+      "runtime_tests": []
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/saas/companies/{id}/members/{membership_id}",
+      "applicability": "outside_scope",
+      "reason": "Platform administration is governed by TenantManage permissions.",
+      "evidence": "backend/src/app.rs: handlers::remove_company_member (Require(TenantManage))",
+      "runtime_tests": []
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/saas/company-options",
       "applicability": "outside_scope",
       "reason": "Platform administration is governed by TenantManage permissions.",
