@@ -80,13 +80,20 @@ Feature: Vendors, invoices, ledger and yearly account report
     Then each card shows the flat, debtor, month and the debt before and after
     And approval is confirmed, rejection records a reason and decisions stay as history
 
+  @SC-11-07-94 @layer:flutter @linked
+  Scenario: A waiver card offers no approval on the own request
+    Given the caller's own pending delay-fee waiver
+    When the card is shown
+    Then it has a reject button and no approve button
+    And it says that fee accrued after the request stays open
+
   @SC-11-07-95 @layer:backend @linked
   Scenario: Journal rows that share a liability and a day have distinct ids
     Given a liability with two late-fee postings on the same day
     When the journal is listed
     Then every entry has its own id
 
-  @SC-11-07-94 @layer:flutter @linked
+  @SC-11-07-96 @layer:flutter @linked
   Scenario: General collection names a closed month before saving
     Given an open debt in a closed month
     When the allocation preview gives that month a share
