@@ -649,7 +649,14 @@ class ManualPaymentPreviewDto {
   final List<ManualPaymentPreviewItemDto> items;
   final Decimal advance;
 
-  const ManualPaymentPreviewDto({required this.items, required this.advance});
+  /// Part of the amount above what the selected debts owe on the payment date.
+  final Decimal? excess;
+
+  const ManualPaymentPreviewDto({
+    required this.items,
+    required this.advance,
+    this.excess,
+  });
 
   factory ManualPaymentPreviewDto.fromJson(Map<String, dynamic> json) =>
       ManualPaymentPreviewDto(
@@ -658,6 +665,7 @@ class ManualPaymentPreviewDto {
             ManualPaymentPreviewItemDto.fromJson(item as Map<String, dynamic>),
         ],
         advance: readDecimal(json, 'advance'),
+        excess: readDecimal(json, 'excess'),
       );
 }
 

@@ -87,9 +87,16 @@ impl PaymentTrackingService {
         mut req: RecordManualPaymentRequest,
     ) -> PaymentResult<ManualPaymentPreview> {
         req.idempotency_key = None;
+        let exact = req.designation.as_ref().is_some_and(|target| target.exact);
         let mut preview = None;
         self.record_or_preview(req, Some(&mut preview)).await?;
-        preview.ok_or_else(|| PaymentError::Invalid("No preview for this payment".to_string()))
+        let mut preview = preview
+            .ok_or_else(|| PaymentError::Invalid("No preview for this payment".to_string()))?;
+        // Selected debts take no advance: the surplus is what recording refuses.
+        if exact {
+            preview.excess = std::mem::take(&mut preview.advance);
+        }
+        Ok(preview)
     }
 }
 
@@ -128,5 +135,9 @@ pub(super) fn allocation_preview(
                 || item.applied_principal + item.applied_penalty > Decimal::ZERO
         })
         .collect();
-    ManualPaymentPreview { items, advance }
+    ManualPaymentPreview {
+        items,
+        advance,
+        excess: Decimal::ZERO,
+    }
 }

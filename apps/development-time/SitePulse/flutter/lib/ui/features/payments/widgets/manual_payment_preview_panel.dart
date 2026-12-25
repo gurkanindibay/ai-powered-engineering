@@ -26,6 +26,7 @@ class ManualPaymentPreviewPanel extends StatefulWidget {
     required this.load,
     required this.onClosedMonth,
     required this.closedNotice,
+    this.onExcess,
   });
 
   final Listenable changes;
@@ -37,6 +38,9 @@ class ManualPaymentPreviewPanel extends StatefulWidget {
 
   /// The server refused the date as a closed month (RC-1).
   final VoidCallback onClosedMonth;
+
+  /// The amount is above what the selected debts owe on the chosen date.
+  final ValueChanged<Decimal>? onExcess;
 
   @override
   State<ManualPaymentPreviewPanel> createState() =>
@@ -104,6 +108,8 @@ class _ManualPaymentPreviewPanelState extends State<ManualPaymentPreviewPanel> {
       _preview = preview;
       _error = error;
     });
+    final excess = preview?.excess;
+    if (excess != null && excess > Decimal.zero) widget.onExcess?.call(excess);
   }
 
   @override
@@ -161,6 +167,16 @@ class _ManualPaymentPreviewPanelState extends State<ManualPaymentPreviewPanel> {
                         ? AppColors.successText(context)
                         : AppColors.textSecondary(context),
                   ),
+                ),
+              ),
+            if ((preview.excess ?? Decimal.zero) > Decimal.zero)
+              testId(
+                'payment_manual_excess',
+                Text(
+                  'Girilen tutar, seçili borcun tahsilat tarihindeki bakiyesinden '
+                  '${formatTry(preview.excess!)} fazla. Tutarı düşürün; diğer '
+                  'borçlar için genel tahsilat kullanın.',
+                  style: TextStyle(color: AppColors.dangerText(context)),
                 ),
               ),
             if (preview.advance > Decimal.zero)
