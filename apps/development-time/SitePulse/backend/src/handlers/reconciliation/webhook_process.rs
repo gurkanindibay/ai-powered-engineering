@@ -436,6 +436,15 @@ pub(crate) async fn process_bank_incoming_webhook_scoped(
             }),
         ));
     }
+    // A transfer to the flat's own virtual IBAN from somebody who is not on the
+    // unit still settles the current debtor's charges instead of sitting as
+    // advance while the flat stays overdue (#1774).
+    let payer_person_id = (is_virtual_iban
+        && !payer_identified(&inner, &unit, payload.sender_name.as_deref())
+        && resolve_payer_with_assignment(&inner, &unit, payload.sender_name.as_deref(), None)
+            .is_ok_and(|(_, _, person)| person.is_none()))
+    .then(|| debtor_on_record(&inner, &unit, payer_role))
+    .flatten();
     drop(inner);
 
     let txn_desc = payload.description.clone().unwrap_or_else(|| {
@@ -454,7 +463,7 @@ pub(crate) async fn process_bank_incoming_webhook_scoped(
             amount: payload.amount,
             payer_name,
             payer_role,
-            payer_person_id: None,
+            payer_person_id,
             payment_channel: if is_virtual_iban {
                 PaymentChannel::VirtualIban
             } else {

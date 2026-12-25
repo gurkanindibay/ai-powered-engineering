@@ -16,9 +16,17 @@ class _RecordingRepo implements ReconciliationRepository {
     String? optionalMessage,
     required bool rememberSenderIban,
     required bool settlesOwnerCapitalDues,
+    Map<String, String> debtorAssignments = const {},
   }) async => throw UnimplementedError();
 
+  @override
+  Future<Map<String, String>> payerRoles({
+    required String siteId,
+    required List<ReconciliationQueueItem> items,
+  }) async => const {};
+
   String? lastSiteId;
+  final batchSizes = <int>[];
   List<ReconciliationQueueItem> stagedItems = const [];
 
   @override
@@ -55,6 +63,7 @@ class _RecordingRepo implements ReconciliationRepository {
     required List<ReconciliationQueueItem> items,
   }) async {
     lastSiteId = siteId;
+    batchSizes.add(items.length);
     stagedItems = List.of(items);
     return items;
   }
@@ -107,6 +116,26 @@ void main() {
     expect(ok, isTrue);
     expect(repo.lastSiteId, 'site-42');
     expect(repo.stagedItems.map((e) => e.matchId).toList(), ['1', '2']);
+  });
+
+  // covers: SC-07-02-97
+  test('persistQueue sends a large statement in batches', () async {
+    final repo = _RecordingRepo();
+    final controller = ReconciliationController(
+      repository: repo,
+      isTestModeProvider: () => false,
+      siteIdProvider: () => 'site-42',
+      activeUnitSiteIdProvider: () => null,
+      userIdProvider: () => 'usr-1',
+      requestIsCurrent: (_) => true,
+    );
+
+    final ok = await controller.persistQueue([
+      for (var i = 0; i < 1200; i++) _item('$i', 'ESLESTIRILEMEDI', '1.00'),
+    ]);
+
+    expect(ok, isTrue);
+    expect(repo.batchSizes, [500, 500, 200]);
   });
 
   test('mergeQueue preserves matched and unmatched local rows across refresh', () {

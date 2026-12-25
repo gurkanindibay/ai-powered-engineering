@@ -24,7 +24,14 @@ class _Repo implements ReconciliationRepository {
     String? optionalMessage,
     required bool rememberSenderIban,
     required bool settlesOwnerCapitalDues,
+    Map<String, String> debtorAssignments = const {},
   }) async => throw UnimplementedError();
+
+  @override
+  Future<Map<String, String>> payerRoles({
+    required String siteId,
+    required List<ReconciliationQueueItem> items,
+  }) async => const {};
 
   _Repo(this.outcomes);
   final List<Object?> outcomes; // an exception to throw, or null to succeed

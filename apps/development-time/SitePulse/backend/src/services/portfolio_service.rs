@@ -460,11 +460,15 @@ impl PortfolioService {
                 vat_amount: vat,
                 total_amount: link.monthly_fee + vat,
                 document_type: if e_fatura { "E_FATURA" } else { "E_ARSIV" }.to_string(),
-                status: "ISSUED".into(),
+                status: if req.preview { "PREVIEW" } else { "ISSUED" }.into(),
                 integrator: integrator.name().to_string(),
                 integrator_uuid: String::new(),
                 issued_at: Utc::now(),
             };
+            if req.preview {
+                out.push(invoice);
+                continue;
+            }
             invoice.integrator_uuid = integrator
                 .issue(&invoice)
                 .map_err(|e| FinanceError::Unavailable(e.0))?;
