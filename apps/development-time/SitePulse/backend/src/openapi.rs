@@ -258,13 +258,53 @@ fn security_for_policy(policy: RoutePolicy) -> (serde_json::Value, String) {
     }
 }
 
+/// Success response of a route that differs from the default shape.
+enum SuccessOverride {
+    /// `204` without a body.
+    NoContent,
+    /// `200` with a JSON array of the given item schema.
+    ArrayOf(serde_json::Value),
+}
+
+/// Lookup table of per-route success responses, keyed by method and path.
+/// Add a row here instead of branching in `standard_responses`.
+fn success_override(method: &str, path: &str) -> Option<SuccessOverride> {
+    match (method, path) {
+        ("get", "/api/v1/dues/periods/{period_id}/snapshots") => {
+            Some(SuccessOverride::ArrayOf(serde_json::json!({
+                "type": "object",
+                "required": ["snapshot_version", "closed_by", "closed_at", "accrued", "collected", "outstanding", "corrections"],
+                "properties": {
+                    "snapshot_version": {"type": "integer"}, "closed_by": {"type": "string"},
+                    "closed_at": {"type": "string", "format": "date-time"},
+                    "accrued": {"type": "string"}, "collected": {"type": "string"},
+                    "outstanding": {"type": "string"}, "corrections": {"type": "string"},
+                    "change_note": {"type": "string", "nullable": true}
+                }
+            })))
+        }
+        ("get", "/api/v1/saas/companies/{id}/members") => {
+            Some(SuccessOverride::ArrayOf(serde_json::json!({
+                "type": "object",
+                "required": ["membership_id", "user_ref", "full_name", "email"],
+                "properties": {
+                    "membership_id": {"type": "integer"}, "user_ref": {"type": "string"},
+                    "full_name": {"type": "string"}, "email": {"type": "string"}
+                }
+            })))
+        }
+        ("delete", "/api/v1/saas/companies/{id}/members/{membership_id}") => {
+            Some(SuccessOverride::NoContent)
+        }
+        _ => None,
+    }
+}
+
 fn standard_responses(method: &str, path: &str, policy: RoutePolicy) -> serde_json::Value {
-    let company_members = "/api/v1/saas/companies/{id}/members";
-    let no_content =
-        method == "delete" && path == "/api/v1/saas/companies/{id}/members/{membership_id}";
-    let success_code = match method {
-        "post" => "201",
-        _ if no_content => "204",
+    let override_response = success_override(method, path);
+    let success_code = match (&override_response, method) {
+        (Some(SuccessOverride::NoContent), _) => "204",
+        (_, "post") => "201",
         _ => "200",
     };
     let success_desc = match method {
@@ -273,58 +313,24 @@ fn standard_responses(method: &str, path: &str, policy: RoutePolicy) -> serde_js
         _ => "Successful request.",
     };
 
-    let schema_ref = success_schema_for_route(path);
-    let success_body = match schema_ref {
-        _ if method == "get" && path == "/api/v1/dues/periods/{period_id}/snapshots" => {
+    let success_body = match override_response {
+        Some(SuccessOverride::NoContent) => serde_json::json!({"description": success_desc}),
+        Some(SuccessOverride::ArrayOf(items)) => serde_json::json!({
+            "description": success_desc,
+            "content": {"application/json": {"schema": {"type": "array", "items": items}}}
+        }),
+        None => {
+            let schema = match success_schema_for_route(path) {
+                Some(name) => {
+                    serde_json::json!({"$ref": format!("#/components/schemas/{}", name)})
+                }
+                None => serde_json::json!({"type": "object"}),
+            };
             serde_json::json!({
                 "description": success_desc,
-                "content": {"application/json": {"schema": {
-                    "type": "array", "items": {"type": "object",
-                        "required": ["snapshot_version", "closed_by", "closed_at", "accrued", "collected", "outstanding", "corrections"],
-                        "properties": {
-                            "snapshot_version": {"type": "integer"}, "closed_by": {"type": "string"},
-                            "closed_at": {"type": "string", "format": "date-time"},
-                            "accrued": {"type": "string"}, "collected": {"type": "string"},
-                            "outstanding": {"type": "string"}, "corrections": {"type": "string"},
-                            "change_note": {"type": "string", "nullable": true}
-                        }
-                    }
-                }}}
+                "content": {"application/json": {"schema": schema}}
             })
         }
-        _ if no_content => serde_json::json!({"description": success_desc}),
-        _ if method == "get" && path == company_members => serde_json::json!({
-            "description": success_desc,
-            "content": {"application/json": {"schema": {
-                "type": "array", "items": {"type": "object",
-                    "required": ["membership_id", "user_ref", "full_name", "email"],
-                    "properties": {
-                        "membership_id": {"type": "integer"}, "user_ref": {"type": "string"},
-                        "full_name": {"type": "string"}, "email": {"type": "string"}
-                    }
-                }
-            }}}
-        }),
-        Some(name) => serde_json::json!({
-            "description": success_desc,
-            "content": {
-                "application/json": {
-                    "schema": {
-                        "$ref": format!("#/components/schemas/{}", name)
-                    }
-                }
-            }
-        }),
-        None => serde_json::json!({
-            "description": success_desc,
-            "content": {
-                "application/json": {
-                    "schema": {
-                        "type": "object"
-                    }
-                }
-            }
-        }),
     };
 
     let mut responses = serde_json::json!({
