@@ -6,6 +6,8 @@ import 'package:decimal/decimal.dart';
 import '../formatting/json_decimal.dart';
 import 'collections_labels.dart';
 
+export 'waiting_approval.dart';
+
 part 'payments_phase3_analytics_models.dart';
 part 'payments_phase3_seller_pays_models.dart';
 
@@ -169,17 +171,6 @@ class DisputeItem {
         expenseType: _s(j, 'expense_type'),
         openAmount: readDecimalOrNull(j, 'open_amount'),
       );
-}
-
-/// Requests of one approval queue that wait for the signed-in approver.
-class WaitingApproval {
-  final String queue;
-  final int count;
-
-  const WaitingApproval({required this.queue, required this.count});
-
-  factory WaitingApproval.fromJson(Map<String, dynamic> j) =>
-      WaitingApproval(queue: _s(j, 'queue'), count: _i(j, 'count'));
 }
 
 class SavedCard {
