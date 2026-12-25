@@ -12,5 +12,6 @@ part 'dues_homeowner_models.dart';
 part 'dues_reconciliation_models.dart';
 part 'dues_bank_models.dart';
 part 'dues_payment_models.dart';
+part 'dues_receipt_bank_line.dart';
 part 'dues_aging_models.dart';
 part 'dues_capital_models.dart';

@@ -34,6 +34,7 @@ class AuditorClosedPeriods extends StatefulWidget {
 class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
   late Future<List<DuesPeriodItem>> _periods = _load();
   final Set<String> _submitting = {};
+  ValueNotifier<String?>? _view;
 
   @override
   void initState() {
@@ -42,7 +43,52 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final view = SubViewScope.maybeOf(context);
+    if (view == _view) return;
+    _view?.removeListener(_checkLink);
+    _view = view?..addListener(_checkLink);
+    _checkLink();
+  }
+
+  /// A link to a month this auditor cannot open says so and returns the URL to
+  /// the home page (#1746).
+  Future<void> _checkLink() async {
+    final parts = _view?.value?.split('/') ?? const [];
+    if (parts.length != 2 ||
+        (parts.first != 'periods' && parts.first != 'finding')) {
+      return;
+    }
+    final link = _view!.value;
+    final List<DuesPeriodItem> periods;
+    try {
+      periods = await _periods;
+    } catch (_) {
+      return; // The list shows its own error and retry.
+    }
+    if (!mounted || _view?.value != link) return;
+    if (periods.any((period) => period.id == parts.last)) return;
+    _view!.value = null;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger
+      ..hideCurrentMaterialBanner()
+      ..showMaterialBanner(
+        MaterialBanner(
+          content: const Text(AppStrings.auditorPeriodNotFound),
+          actions: [
+            TextButton(
+              onPressed: messenger.hideCurrentMaterialBanner,
+              child: const Text(AppStrings.ok),
+            ),
+          ],
+        ),
+      );
+  }
+
+  @override
   void dispose() {
+    _view?.removeListener(_checkLink);
     BillingPeriodCloseController.periodsRevision.removeListener(_reload);
     super.dispose();
   }

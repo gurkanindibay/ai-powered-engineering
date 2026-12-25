@@ -139,7 +139,7 @@ async fn when_the_debt_is_paid_before_the_capture_then_the_authorization_is_void
     assert!(page.contains("Ödeme tamamlanmadı"));
 }
 
-// covers: SC-11-07-95
+// covers: SC-11-07-98
 #[tokio::test]
 async fn when_one_liability_has_two_late_fee_rows_on_a_day_then_their_ids_differ() {
     let state = owner_owing("1000.00", 60).await;
