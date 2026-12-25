@@ -212,6 +212,8 @@ pub async fn seller_pays_views(
                 seller_name: person_name(&inner, request.seller_person_id).unwrap_or_default(),
                 buyer_name: person_name(&inner, request.buyer_person_id).unwrap_or_default(),
                 installments_total: installments.iter().map(|i| i.amount).sum(),
+                // The same rule `decide` enforces; there is no sole-manager exception here.
+                caller_can_approve: !same_actor(&request.requested_by, &caller.actor()),
                 installments,
                 request,
             }

@@ -99,7 +99,7 @@ fn project_request(site: &str) -> CreateCapitalProjectRequest {
 }
 
 #[tokio::test]
-// covers: SC-08-05-04, SC-13-03-19, SC-13-12-02
+// covers: SC-08-05-04, SC-08-05-14, SC-13-03-19, SC-13-12-02
 async fn statement_itemizes_seller_debt_advance_and_installments_not_yet_accrued() {
     let state = fixture().await;
     let capital = CapitalProjectService::new(state.clone());
@@ -155,7 +155,7 @@ async fn statement_itemizes_seller_debt_advance_and_installments_not_yet_accrued
         .iter()
         .all(|i| i.amount == d("2000.00")));
     assert_eq!(statement.upcoming_installments_total, d("4000.00"));
-    assert!(statement.notice.contains("seller-pays override"));
+    assert!(statement.notice.contains("satıcı öder"));
 
     // The total is the ledger's: the sum of the seller's outstanding owner liabilities.
     let ledger: Decimal = state
@@ -170,9 +170,12 @@ async fn statement_itemizes_seller_debt_advance_and_installments_not_yet_accrued
     assert_eq!(statement.open_debt_total, ledger);
 
     let csv = SaleClearanceService::render_csv(&statement);
-    assert!(csv.starts_with("section,description,due_date,principal,fee,total\n"));
-    assert!(csv.contains("open_debt_total,Seller open debt,,5000.00,158.33,5158.33"));
-    assert!(csv.contains("not_yet_accrued_total"));
+    assert!(csv.starts_with("\u{feff}bölüm,açıklama,vade tarihi,anapara,gecikme bedeli,toplam\n"));
+    assert!(csv.contains("Devir tarihi,20.12.2026,,,,\n"));
+    assert!(csv.contains("Açık borç,Kasım 2026 (Aidat),10.11.2026,1500.00,100.00,1600.00"));
+    assert!(csv.contains("Açık borç toplamı,Satıcının açık borcu,,5000.00,158.33,5158.33"));
+    assert!(csv.contains("Tahakkuk etmemiş toplamı,"));
+    assert!(!csv.contains("Seller"));
 }
 
 #[tokio::test]

@@ -12,8 +12,10 @@ use chrono::NaiveDate;
 use rust_decimal::Decimal;
 
 pub use crate::db::sale_clearance_repository::approved_seller_for_unit;
+use crate::domain::billing_period::BillingPeriod;
 use crate::domain::sale_clearance::{csv_cell, CLEARANCE_NOTICE};
 use crate::models::{
+    ExpenseType,
     ClearanceDebtItem, ClearanceInstallment, DecideSellerPaysOverrideRequest,
     RequestSellerPaysOverrideRequest, SaleClearanceStatement, SellerPaysOverride,
     TransferOwnershipRequest, TransferOwnershipResponse,
@@ -130,34 +132,56 @@ impl SaleClearanceService {
         })
     }
 
-    /// The statement as a CSV document, totals last, for download.
+    /// The statement as a Turkish CSV document for the seller and the buyer, totals
+    /// last. It starts with a byte-order mark so spreadsheets read the letters.
     pub fn render_csv(statement: &SaleClearanceStatement) -> String {
-        let mut out = String::from("section,description,due_date,principal,fee,total\n");
+        let mut out =
+            String::from("\u{feff}bölüm,açıklama,vade tarihi,anapara,gecikme bedeli,toplam\n");
         let mut row = |cells: [String; 6]| {
             out.push_str(&cells.map(|c| csv_cell(&c)).join(","));
             out.push('\n');
         };
+        let text = |section: &str, value: String| {
+            [
+                section.to_string(),
+                value,
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+            ]
+        };
+        row(text("Daire", statement.unit_label.clone()));
+        row(text(
+            "Satıcı",
+            statement.seller_name.clone().unwrap_or_default(),
+        ));
+        row(text("Devir tarihi", csv_date(statement.effective_date)));
         for debt in &statement.debts {
             row([
-                "open_debt".to_string(),
-                format!("{} ({})", debt.period, debt.expense_type),
-                debt.due_date.to_string(),
+                "Açık borç".to_string(),
+                format!(
+                    "{} ({})",
+                    csv_period(&debt.period),
+                    csv_expense_type(&debt.expense_type)
+                ),
+                csv_date(debt.due_date),
                 debt.principal.to_string(),
                 debt.fee.to_string(),
                 debt.total.to_string(),
             ]);
         }
         row([
-            "open_debt_total".to_string(),
-            "Seller open debt".to_string(),
+            "Açık borç toplamı".to_string(),
+            "Satıcının açık borcu".to_string(),
             String::new(),
             statement.open_debt_principal.to_string(),
             statement.open_debt_fee.to_string(),
             statement.open_debt_total.to_string(),
         ]);
         row([
-            "advance".to_string(),
-            "Seller advance".to_string(),
+            "Avans".to_string(),
+            "Satıcının avansı".to_string(),
             String::new(),
             String::new(),
             String::new(),
@@ -165,33 +189,26 @@ impl SaleClearanceService {
         ]);
         for item in &statement.upcoming_installments {
             row([
-                "not_yet_accrued".to_string(),
+                "Tahakkuk etmemiş".to_string(),
                 format!(
-                    "{} installment {}/{}",
+                    "{} {}/{}. taksit",
                     item.project_title, item.installment_number, item.total_installments
                 ),
-                item.due_date.to_string(),
+                csv_date(item.due_date),
                 item.amount.to_string(),
                 String::new(),
                 item.amount.to_string(),
             ]);
         }
         row([
-            "not_yet_accrued_total".to_string(),
-            "Installments not yet accrued".to_string(),
+            "Tahakkuk etmemiş toplamı".to_string(),
+            "Henüz tahakkuk etmemiş demirbaş taksitleri".to_string(),
             String::new(),
             statement.upcoming_installments_total.to_string(),
             String::new(),
             statement.upcoming_installments_total.to_string(),
         ]);
-        row([
-            "notice".to_string(),
-            statement.notice.clone(),
-            String::new(),
-            String::new(),
-            String::new(),
-            String::new(),
-        ]);
+        row(text("Not", statement.notice.clone()));
         out
     }
 
@@ -575,6 +592,22 @@ impl SaleClearanceService {
             same_actor,
         )
         .await
+    }
+}
+
+fn csv_date(date: NaiveDate) -> String {
+    date.format("%d.%m.%Y").to_string()
+}
+
+/// "Kasım 2026" for a period key; other period texts are kept as they are.
+fn csv_period(period: &str) -> String {
+    BillingPeriod::parse(period).map_or_else(|_| period.to_string(), |p| p.label())
+}
+
+fn csv_expense_type(expense_type: &str) -> &'static str {
+    match ExpenseType::from_str_loose(expense_type) {
+        ExpenseType::OperationalDues => "Aidat",
+        ExpenseType::CapitalDues => "Demirbaş",
     }
 }
 

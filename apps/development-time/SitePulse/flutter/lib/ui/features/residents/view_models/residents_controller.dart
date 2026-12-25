@@ -273,6 +273,7 @@ class ResidentsController extends ChangeNotifier {
     bool newOwnerMovesIn = false,
     PersonRef? newOwner,
     String? sellerPaysOverrideReason,
+    DateTime? transferDate,
   }) async {
     if (isTestModeProvider()) {
       return {
@@ -295,6 +296,7 @@ class ResidentsController extends ChangeNotifier {
         newOwnerMovesIn: newOwnerMovesIn,
         newOwnerPersonId: newOwner?.personId,
         sellerPaysOverrideReason: sellerPaysOverrideReason,
+        transferDate: transferDate,
       );
       if (result['success'] == true) {
         await fetchHomeOwners(siteId: effectiveSiteId);
