@@ -201,6 +201,8 @@ mod payment_ledger_hardening_tests;
 #[path = "it/payments_phase2_tests.rs"]
 mod payments_phase2_tests;
 
+#[path = "it/approval_card_tests.rs"]
+mod approval_card_tests;
 #[path = "it/payments_phase3_tests.rs"]
 mod payments_phase3_tests;
 

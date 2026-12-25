@@ -72,3 +72,10 @@ Feature: Vendors, invoices, ledger and yearly account report
     Given the screen is 375 pixels wide
     When the manager opens the ledger
     Then each account lists debit, credit and balance on separate unbroken lines
+
+  @SC-11-07-93 @layer:flutter @linked
+  Scenario: A waiver or write-off card names the debt and both decisions are confirmed
+    Given pending and decided waiver requests in the Finance Desk
+    When a second person opens the list
+    Then each card shows the flat, debtor, month and the debt before and after
+    And approval is confirmed, rejection records a reason and decisions stay as history

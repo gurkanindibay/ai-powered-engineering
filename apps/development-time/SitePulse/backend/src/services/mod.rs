@@ -47,6 +47,7 @@ pub mod unit_store;
 pub mod accounting_service;
 pub mod analytics_service;
 pub mod announcement_service;
+pub mod approval_views;
 pub mod assembly_budget_service;
 pub mod assembly_schedule_service;
 pub mod assembly_service;

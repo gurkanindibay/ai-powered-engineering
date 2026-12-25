@@ -7,6 +7,7 @@ import '../formatting/json_decimal.dart';
 import 'collections_labels.dart';
 
 part 'payments_phase3_analytics_models.dart';
+part 'payments_phase3_seller_pays_models.dart';
 
 String _s(Map<String, dynamic> j, String k) => j[k]?.toString() ?? '';
 String? _so(Map<String, dynamic> j, String k) => j[k]?.toString();
@@ -345,7 +346,18 @@ class AdjustmentItem {
   final String reason;
   final String status;
   final String requestedBy;
-  const AdjustmentItem({required this.id, required this.dueId, required this.kind, required this.amount, required this.reason, required this.status, required this.requestedBy});
+  final String unitLabel;
+  final String debtorName;
+  final String period;
+  final String expenseType;
+
+  /// Outstanding debt before and after approval; only while pending.
+  final Decimal? debtBefore;
+  final Decimal? debtAfter;
+  final String? decidedBy;
+  final DateTime? decidedAt;
+  final String? decisionNote;
+  const AdjustmentItem({required this.id, required this.dueId, required this.kind, required this.amount, required this.reason, required this.status, required this.requestedBy, this.unitLabel = '', this.debtorName = '', this.period = '', this.expenseType = '', this.debtBefore, this.debtAfter, this.decidedBy, this.decidedAt, this.decisionNote});
   factory AdjustmentItem.fromJson(Map<String, dynamic> j) => AdjustmentItem(
         id: _i(j, 'id'),
         dueId: _s(j, 'due_id'),
@@ -354,6 +366,15 @@ class AdjustmentItem {
         reason: _s(j, 'reason'),
         status: _s(j, 'status'),
         requestedBy: _s(j, 'requested_by'),
+        unitLabel: _s(j, 'unit_label'),
+        debtorName: _s(j, 'debtor_name'),
+        period: _s(j, 'period'),
+        expenseType: _s(j, 'expense_type'),
+        debtBefore: readDecimalOrNull(j, 'debt_before'),
+        debtAfter: readDecimalOrNull(j, 'debt_after'),
+        decidedBy: j['decided_by']?.toString(),
+        decidedAt: _d(j, 'decided_at'),
+        decisionNote: j['decision_note']?.toString(),
       );
 }
 
@@ -443,34 +464,6 @@ class ClearanceInstallment {
         totalInstallments: _i(j, 'total_installments'),
         dueDate: _d(j, 'due_date'),
         amount: readDecimal(j, 'amount'),
-      );
-}
-
-/// A four-eyes request that the seller pays the installments accruing after the sale.
-class SellerPaysOverrideItem {
-  final int id;
-  final String unitId;
-  final String reason;
-  final String requestedBy;
-  final String status;
-  final DateTime? transferDate;
-
-  const SellerPaysOverrideItem({
-    required this.id,
-    required this.unitId,
-    required this.reason,
-    required this.requestedBy,
-    required this.status,
-    this.transferDate,
-  });
-
-  factory SellerPaysOverrideItem.fromJson(Map<String, dynamic> j) => SellerPaysOverrideItem(
-        id: _i(j, 'id'),
-        unitId: _s(j, 'unit_id'),
-        reason: _s(j, 'reason'),
-        requestedBy: _s(j, 'requested_by'),
-        status: _s(j, 'status'),
-        transferDate: _d(j, 'transfer_date'),
       );
 }
 

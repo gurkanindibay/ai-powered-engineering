@@ -106,6 +106,11 @@ class AccrualCorrection {
   final List<CorrectionReplacementShare> replacementShares;
   final List<String> replacementDueIds;
   final bool selfApproved;
+  final String unitLabel;
+  final String debtorName;
+
+  /// False on the caller's own request unless the sole-manager exception applies.
+  final bool callerCanApprove;
 
   const AccrualCorrection({
     required this.id,
@@ -134,6 +139,9 @@ class AccrualCorrection {
     this.replacementShares = const [],
     this.replacementDueIds = const [],
     this.selfApproved = false,
+    this.unitLabel = '',
+    this.debtorName = '',
+    this.callerCanApprove = true,
   });
 
   bool get isPending => status == 'PENDING';
@@ -186,6 +194,9 @@ class AccrualCorrection {
           .toList(),
       replacementDueIds: replacementIdsRaw.map((e) => e.toString()).toList(),
       selfApproved: json['self_approved'] == true,
+      unitLabel: json['unit_label']?.toString() ?? '',
+      debtorName: json['debtor_name']?.toString() ?? '',
+      callerCanApprove: json['caller_can_approve'] != false,
     );
   }
 }

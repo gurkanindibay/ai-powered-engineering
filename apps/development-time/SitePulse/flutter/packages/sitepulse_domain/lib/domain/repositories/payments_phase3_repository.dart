@@ -261,7 +261,7 @@ abstract interface class PaymentsPhase3Repository {
 
   Future<List<AdjustmentItem>> adjustments();
 
-  Future<void> decideAdjustment(int id, bool approve);
+  Future<void> decideAdjustment(int id, bool approve, {String? note});
 
   Future<Map<String, dynamic>> runDunning({bool preview = false});
 
