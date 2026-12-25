@@ -90,6 +90,7 @@ pub(super) async fn recording_dates(
 pub(super) async fn recorded_at(
     state: &crate::state::AppState,
     req: &crate::models::RecordManualPaymentRequest,
+    site_id: &str,
     issued_at: DateTime<Utc>,
     now: DateTime<Utc>,
 ) -> DateTime<Utc> {
@@ -100,7 +101,6 @@ pub(super) async fn recorded_at(
         return issued_at;
     }
     let inner = state.inner.read().await;
-    let site_id = req.site_id.as_deref().unwrap_or_default();
     let day = |at| crate::services::finance_common::local_date(&inner, site_id, at);
     if day(issued_at) == day(now) {
         now

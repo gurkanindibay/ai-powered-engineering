@@ -1056,7 +1056,11 @@ class DashboardController extends ChangeNotifier {
       await fetchHouseTypes(siteId: siteId);
     }
     await fetchHomeOwners(siteId: siteId);
-    await fetchSiteManagerOverview(siteId: siteId, period: _selectedDuesMonth, includeAncillaryData: false);
+    await fetchSiteManagerOverview(
+      siteId: siteId,
+      period: _selectedDuesMonth,
+      includeAncillaryData: false,
+    );
   }
 
   /// Offline simulation of the structure commands for widget tests.

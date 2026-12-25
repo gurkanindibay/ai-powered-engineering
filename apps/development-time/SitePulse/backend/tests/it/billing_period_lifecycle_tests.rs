@@ -3896,6 +3896,43 @@ async fn a_same_day_statement_receipt_is_not_counted_again_after_the_close() {
         .all(|r| r.issued_at <= snapshot.closed_at));
 }
 
+/// "Today" for a statement line is the site's local day, not the default zone's.
+#[tokio::test]
+async fn a_statement_line_is_dated_by_the_sites_time_zone() {
+    let state = fixture(DuesPeriodStatus::Active, "1400.00", "0.00").await;
+    state.inner.write().await.sites[0].timezone = "America/New_York".to_string();
+    let day = NaiveDate::from_ymd_opt(2026, 11, 5).unwrap();
+    // 5 November in both zones; the line's instant is still 4 November in New York.
+    let now = day.and_hms_opt(15, 0, 0).unwrap().and_utc();
+    let arrived = day.and_hms_opt(1, 0, 0).unwrap().and_utc();
+    let state = state.with_clock(Arc::new(FixedClock(now)));
+    let request = RecordManualPaymentRequest {
+        site_id: Some(SITE.to_string()),
+        unit_id: UNIT.to_string(),
+        amount: d("100.00"),
+        payer_name: "A-14 owner".to_string(),
+        payer_role: DebtorType::Owner,
+        payment_channel: PaymentChannel::BankStatement,
+        payment_date: Some(arrived),
+        ..Default::default()
+    };
+    let service = PaymentTrackingService::new(state.clone());
+
+    let without_site = service
+        .record_and_allocate_payment(RecordManualPaymentRequest {
+            site_id: None,
+            ..request.clone()
+        })
+        .await;
+    assert!(
+        matches!(without_site, Err(PaymentError::Invalid(_))),
+        "{without_site:?}"
+    );
+
+    let receipt = service.record_and_allocate_payment(request).await.unwrap();
+    assert_eq!(receipt.issued_at, arrived);
+}
+
 /// The read model also lists person cards, which keep the invited auditor's
 /// role name; they cannot sign in and must not enlarge the board (#1717).
 pub(crate) fn auditor_person_card() -> sitepulse_backend::models::User {

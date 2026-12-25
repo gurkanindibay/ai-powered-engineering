@@ -925,7 +925,10 @@ async fn receipt_view(state: &AppState, receipt: crate::models::PaymentReceipt) 
         .await
         .payment_receipts
         .iter()
-        .any(|other| other.reverses_receipt_id == Some(receipt.id));
+        .any(|other| {
+            crate::auth::same_id(&other.site_id, &receipt.site_id)
+                && other.reverses_receipt_id == Some(receipt.id)
+        });
     ReceiptView { receipt, cancelled }
 }
 
