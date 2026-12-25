@@ -101,10 +101,19 @@ class ApiResidentsRepository implements ResidentsRepository {
 
   @override
   Future<RegistrationApprovalResult> approveRegistration(
-    String requestId,
-  ) async {
+    String requestId, {
+    String? effectiveDate,
+  }) async {
     final response = await _client
-        .post(_client.uri('/api/v1/registration/approve/$requestId'))
+        .post(
+          _client.uri('/api/v1/registration/approve/$requestId'),
+          headers: effectiveDate == null
+              ? null
+              : const {'Content-Type': 'application/json'},
+          body: effectiveDate == null
+              ? null
+              : jsonEncode({'effective_date': effectiveDate}),
+        )
         .timeout(const Duration(seconds: 4));
     final data = _client.decodeMap(response);
     final temporaryPassword = data['temporary_password']?.toString();
@@ -475,7 +484,7 @@ class ApiResidentsRepository implements ResidentsRepository {
   }
 
   @override
-  Future<bool> moveOutResident({
+  Future<OccupancyTransitionResult> moveOutResident({
     required String unitId,
     required String siteId,
     String? notes,
@@ -490,7 +499,10 @@ class ApiResidentsRepository implements ResidentsRepository {
           body: jsonEncode({'notes': notes, 'end_date': endDate}),
         )
         .timeout(const Duration(seconds: 4));
-    return response.statusCode == 200;
+    if (response.statusCode == 200) {
+      return const OccupancyTransitionResult.success();
+    }
+    return OccupancyTransitionResult.failure(_errorMessage(response.body));
   }
 
   @override

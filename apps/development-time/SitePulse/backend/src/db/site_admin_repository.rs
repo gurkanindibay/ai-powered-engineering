@@ -216,6 +216,7 @@ pub async fn load_home_owners_in_db(
             COALESCE(po.email, '') as email,
             COALESCE(po.phone, '') as phone,
             COALESCE(u.land_share, 24) as land_share,
+            (SELECT COALESCE(SUM(COALESCE(s.land_share, 24)), 0) FROM units s WHERE s.site_id = u.site_id AND s.deleted_at IS NULL)::bigint as site_land_share,
             u.house_type,
             COALESCE(
                 u.monthly_tariff_override,
@@ -262,6 +263,7 @@ pub async fn load_home_owners_in_db(
             continue;
         }
         let land_share_val: i32 = r.get("land_share");
+        let site_land_share: i64 = r.get("site_land_share");
         let occ_status: String = r.get("occupancy_status");
         let mut household = household_map.get(&unit_id_val).cloned().unwrap_or_default();
         if household.is_empty() {
@@ -294,7 +296,7 @@ pub async fn load_home_owners_in_db(
             owner_full_name: r.get("full_name"),
             email: r.get("email"),
             phone: r.get("phone"),
-            land_share: format!("{}/24", land_share_val),
+            land_share: crate::domain::text::land_share_label(land_share_val, site_land_share),
             monthly_dues: r.get("monthly_dues"),
             house_type: r.get("house_type"),
             is_resident: r.get("is_resident"),

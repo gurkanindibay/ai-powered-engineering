@@ -39,6 +39,11 @@ pub fn registration_block_code(label: &str) -> String {
         .to_owned()
 }
 
+/// A flat's share out of the site's total shares (`x/total`).
+pub fn land_share_label(share: i32, site_total: i64) -> String {
+    format!("{share}/{}", site_total.max(i64::from(share)))
+}
+
 /// The code a block is registered under: "a blok", "A-Blok" and "A" are all `A`;
 /// an empty name is `A`.
 pub fn block_code(name: &str) -> String {

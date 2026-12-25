@@ -279,6 +279,8 @@ void main() {
         client: SitePulseApiClient(
           baseUrlOverride: 'https://sitepulse.test',
           transport: MockClient((request) async {
+            // The confirmation reads the directory before approving.
+            if (request.method == 'GET') return http.Response('[]', 200);
             expect(request.method, 'POST');
             expect(request.url.path, '/api/v1/registration/approve/request-1');
             approvalAttempts++;
@@ -319,7 +321,9 @@ void main() {
       final approve = find.text('Onayla & Şifre Üret');
       await tester.ensureVisible(approve);
       await tester.tap(approve);
-      await tester.pump();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('btn_confirm_tenant_approval')));
+      await tester.pumpAndSettle();
       final button = tester.widget<ElevatedButton>(find.widgetWithText(
         ElevatedButton, 'Onayla & Şifre Üret',
       ));

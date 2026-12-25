@@ -16,3 +16,10 @@ Feature: Move-in and historical occupancy audit trail
     Given Unit "B Blok D:3" is VACANT of tenant
     When the Site Manager registers new Tenant "Selin Demir"
     Then an active TENANT occupancy session is opened for Selin Demir
+
+  @SC-08-04-03 @layer:flutter @linked @role_manager
+  Scenario: A move-in refusal is explained and dated by the server's day
+    Given the server's today is earlier than the device's date
+    When the manager opens a move-in or move-out form
+    Then the date defaults to the server's today
+    And a refused future date is explained in Turkish next to the date field

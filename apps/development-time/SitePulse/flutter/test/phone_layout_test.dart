@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sitepulse/api_client.dart';
@@ -183,8 +184,8 @@ void main() {
     );
     expect(tester.takeException(), isNull);
     final title = tester.getRect(find.byType(ListTile).first);
-    final chip = tester.getRect(find.byType(Chip).first);
-    expect(chip.left, lessThan(title.width / 2));
+    final tag = tester.getRect(find.byType(SpStatusBadge).first);
+    expect(tag.left, lessThan(title.width / 2));
   });
 
   testWidgets('batch reminder actions are padded with a filled primary button', (tester) async {

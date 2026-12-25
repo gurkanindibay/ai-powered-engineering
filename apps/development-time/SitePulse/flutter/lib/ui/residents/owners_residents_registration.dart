@@ -63,9 +63,8 @@ Future<String?> showAddResidentRegistrationPage(
       ? initialUnit.unitNo.toString()
       : '';
   final initialLandShareText =
-      initialUnit != null && initialUnit.landShare.trim().isNotEmpty
-      ? initialUnit.landShare
-      : '';
+      // The field takes the flat's own share, not the displayed share/total.
+      landShareValue(initialUnit?.landShare ?? '')?.toString() ?? '';
   final unitCtrl = TextEditingController(text: initialUnitText);
   final landShareCtrl = TextEditingController(text: initialLandShareText);
 
@@ -682,13 +681,16 @@ Future<String?> showAddResidentRegistrationPage(
                             key: const Key('module_new_resident_land_share'),
                             controller: landShareCtrl,
                             keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
+                            decoration: InputDecoration(
                               labelText: 'Arsa Payı (pay sayısı)',
                               hintText: 'Örn: 24',
-                              helperText: 'Ortak giderler bu paya göre bölünür. Boş bırakılırsa sitenin olağan payı kullanılır.',
-                              helperMaxLines: 2,
+                              helperText: landShareHelp(
+                                existingUnit,
+                                controller.homeOwners,
+                              ),
+                              helperMaxLines: 4,
                               filled: true,
-                              border: OutlineInputBorder(),
+                              border: const OutlineInputBorder(),
                             ),
                           ),
                         ),
