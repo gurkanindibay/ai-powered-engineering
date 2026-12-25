@@ -55,3 +55,9 @@ Feature: Complex-wide dues collection tracking and progress metrics
     When the manager views the period collection summary
     Then the billed and collected amounts include both units
     And the paid count includes only the fully paid billed unit
+
+  @SC-02-01-09 @layer:flutter @linked @core @role_manager
+  Scenario: Debt that is not yet due is open, not overdue
+    Given a flat owes the selected month and its due date has not passed
+    When the Site Manager views the home summary
+    Then the flat is counted as unpaid for the period but not as overdue

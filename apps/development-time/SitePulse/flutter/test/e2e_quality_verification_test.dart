@@ -335,7 +335,7 @@ void main() {
 
       // Verify Virtual IBAN details and instructions are shown with updated amount
       expect(find.text('Dairenize Tanımlı Sanal IBAN'), findsOneWidget);
-      expect(find.text('TR12 0006 2000 0000 0000 0014'), findsOneWidget);
+      expect(find.text('TR41 0020 5042 1399 1067 0000 14'), findsOneWidget);
       expect(find.text('Kopyala'), findsOneWidget);
 
       // Dismiss dialog cleanly

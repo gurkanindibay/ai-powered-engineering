@@ -686,42 +686,48 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
                   },
                 ),
                 const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Expanded(
-                      child: SelectableText(
-                        criteria.virtualIban ??
-                            'TR41 0020 5042 1399 1067 0000 14',
-                        style: TextStyle(
-                          fontFamily: 'monospace',
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.primaryText(context),
+                if ((criteria.virtualIban ?? '').trim().isEmpty)
+                  Text(
+                    'Sanal IBAN henüz tahsis edilmedi',
+                    style: TextStyle(
+                      color: AppColors.textSecondary(context),
+                      fontSize: 12,
+                    ),
+                  )
+                else
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SelectableText(
+                          criteria.virtualIban!,
+                          style: TextStyle(
+                            fontFamily: 'monospace',
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.primaryText(context),
+                          ),
                         ),
                       ),
-                    ),
-                    IconButton(
-                      icon: const Icon(
-                        Icons.copy,
-                        size: 16,
-                        color: AppColors.accentCyan,
+                      IconButton(
+                        icon: const Icon(
+                          Icons.copy,
+                          size: 16,
+                          color: AppColors.accentCyan,
+                        ),
+                        tooltip: 'IBAN Kopyala',
+                        onPressed: () =>
+                            spCopyIban(context, criteria.virtualIban!),
                       ),
-                      tooltip: 'IBAN Kopyala',
-                      onPressed: () => spCopyIban(
-                        context,
-                        criteria.virtualIban ??
-                            'TR41 0020 5042 1399 1067 0000 14',
-                      ),
-                    ),
-                  ],
-                ),
-                Text(
-                  'Bu IBAN\'a yapılan tüm ödemeler açıklama boş olsa bile doğrudan dairenizle eşleşir.',
-                  style: TextStyle(
-                    color: AppColors.textSecondary(context),
-                    fontSize: 12,
+                    ],
                   ),
-                ),
+                if ((criteria.virtualIban ?? '').trim().isNotEmpty)
+                  Text(
+                    'Bu IBAN\'a yapılan tüm ödemeler açıklama boş olsa bile doğrudan dairenizle eşleşir.',
+                    style: TextStyle(
+                      color: AppColors.textSecondary(context),
+                      fontSize: 12,
+                    ),
+                  ),
               ],
             ),
           ),

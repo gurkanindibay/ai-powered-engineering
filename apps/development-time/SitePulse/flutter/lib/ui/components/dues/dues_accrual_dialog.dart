@@ -1,6 +1,7 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
@@ -67,6 +68,19 @@ String accrualTariffSummary(
       'Tahakkuk edilmemiş: $remaining / ${period.totalUnitsCount} daire',
     'Yürürlükte işletme projesi varsa tutarlar projedeki paylardan hesaplanır.',
   ].join('\n');
+}
+
+/// Names the flats with no registered owner or resident, which the server does
+/// not charge; null when every flat has someone to bill.
+String? accrualOwnerlessWarning(List<FlatPaymentStatus> flats) {
+  final names = [
+    for (final flat in flats)
+      if (!flat.hasOwner && flat.residentName.trim().isEmpty)
+        unitLabel(flat.block, flat.unitNo),
+  ];
+  if (names.isEmpty) return null;
+  return '${names.length} dairede kayıtlı malik veya sakin yok, bu dairelere '
+      'tahakkuk yapılmaz: ${names.join(', ')}';
 }
 
 Future<void> showAccrueDuesDialog(
@@ -273,6 +287,21 @@ Future<void> showAccrueDuesDialog(
                     ],
                   ),
                 ),
+                if (accrualOwnerlessWarning(controller.monthFlats)
+                    case final warning?) ...[
+                  const SizedBox(height: 12),
+                  testId(
+                    'accrual_dialog_ownerless',
+                    Text(
+                      warning,
+                      style: TextStyle(
+                        color: AppColors.textPrimary(context),
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.all(10),

@@ -456,8 +456,8 @@ def test_cockpit_shows_collection_progress_and_unit_breakdown(login_as, page, st
     )
     for test_id, label, value in (
         ("cockpit_total_units", "Toplam Daire", "24"),
-        ("cockpit_paid_units", "Ödeyen", "18"),
-        ("cockpit_overdue_units", "Geciken", "6"),
+        ("cockpit_paid_units", "Bu Dönemi Ödeyen", "18"),
+        ("cockpit_overdue_units", "Geciken (eski dahil)", "6"),
         ("cockpit_remaining_debt", "Kalan Borç", "₺24.000,00"),
     ):
         metric = by_id(page, test_id)

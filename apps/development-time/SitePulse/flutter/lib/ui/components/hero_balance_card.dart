@@ -452,7 +452,7 @@ class HeroBalanceCard extends StatelessWidget {
 
           // ── 6. IBAN Row ───────────────────────────────────────────────
           _IbanRow(
-            iban: virtualIban ?? 'TR41 0020 5042 1399 1067 0000 14',
+            iban: virtualIban ?? '',
             context: context,
           ),
         ],

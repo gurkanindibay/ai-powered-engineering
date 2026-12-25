@@ -32,6 +32,7 @@ class AppStrings {
   // and due dates, so the card labels say which period they mean.
   static const String periodPaidUnits = 'Bu Dönemi Ödeyen';
   static const String periodUnpaidUnits = 'Bu Dönemi Ödemeyen';
+  static const String overdueUnitsAllPeriods = 'Geciken (eski dahil)';
 
   static final RegExp _ownAdvanceMessagePattern = RegExp(
     r'^you can only move your own \((.+)\) advance$',

@@ -132,7 +132,7 @@ extension DashboardControllerResidents on DashboardController {
         }
         _collectionSummary = _collectionSummary.copyWith(
           totalUnitsCount: _collectionSummary.totalUnitsCount + 1,
-          overdueUnitsCount: _collectionSummary.overdueUnitsCount + 1,
+          unpaidUnitsCount: _collectionSummary.unpaidUnitsCount + 1,
           totalExpected: _collectionSummary.totalExpected + dues,
         );
       }
@@ -660,7 +660,7 @@ extension DashboardControllerResidents on DashboardController {
 
       _collectionSummary = _collectionSummary.copyWith(
         totalUnitsCount: _collectionSummary.totalUnitsCount + 1,
-        overdueUnitsCount: _collectionSummary.overdueUnitsCount + 1,
+        unpaidUnitsCount: _collectionSummary.unpaidUnitsCount + 1,
         totalExpected: _collectionSummary.totalExpected + target.duesAmount,
       );
     } else {

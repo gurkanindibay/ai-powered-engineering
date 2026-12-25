@@ -1620,3 +1620,32 @@ async fn when_memory_unit_ids_differ_from_database_ids_then_area_and_land_share_
 
     database.drop_db().await;
 }
+
+#[tokio::test]
+// covers: SC-07-08-06
+async fn when_a_flat_has_no_owner_or_tenant_then_accrual_reports_it_and_charges_nothing() {
+    let state = site_with_two_units().await;
+    let vacant = {
+        let mut inner = state.inner.write().await;
+        for site in inner.sites.iter_mut() {
+            site.proration_enabled = false;
+        }
+        let unit = inner
+            .units
+            .iter_mut()
+            .find(|u| u.site_id == SITE)
+            .expect("a unit of the site");
+        unit.owner_user_id = None;
+        unit.tenant_user_id = None;
+        unit.id.clone()
+    };
+
+    let response = accrue(&state, "", "1500.00", today() + Days::new(10))
+        .await
+        .unwrap();
+
+    assert_eq!(response.units_without_owner.len(), 1);
+    let inner = state.inner.read().await;
+    assert!(inner.dues.iter().all(|due| due.unit_id != vacant));
+    assert!(!inner.dues.is_empty(), "the other flats are still charged");
+}

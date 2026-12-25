@@ -6,7 +6,7 @@ use deadpool_postgres::Pool;
 
 use crate::db::{self, DbResult};
 pub use crate::db::{AccrualBatch, AccrualRunRecord, CommittedAccrual};
-use crate::models::DuesPeriod;
+use crate::models::{DebtorType, DuesPeriod};
 
 pub async fn save_dues_period(pool: &Pool, period: &DuesPeriod) -> DbResult<()> {
     db::save_dues_period(pool, period).await
@@ -25,6 +25,18 @@ pub async fn canonical_unit_ids(
     site_id: &str,
 ) -> DbResult<Option<HashSet<String>>> {
     db::unit_repository::canonical_unit_ids(pool, site_id).await
+}
+
+/// Who owes a flat's charge: its tenant, else its titled owner. A flat with
+/// neither has no debtor and must not be charged.
+pub(crate) fn primary_debtor(is_owned: bool, is_tenanted: bool) -> Option<DebtorType> {
+    if is_tenanted {
+        Some(DebtorType::Tenant)
+    } else if is_owned {
+        Some(DebtorType::Owner)
+    } else {
+        None
+    }
 }
 
 pub async fn commit_accrual_batch(

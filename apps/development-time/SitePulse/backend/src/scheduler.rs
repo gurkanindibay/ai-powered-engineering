@@ -285,21 +285,28 @@ pub async fn run_accrual_with_report(
                     if already {
                         continue;
                     }
-                    // Occupancy-aware accrual never charges a unit without a titled owner: the
-                    // manual run reports such units separately (units_without_owner) and leaves
-                    // them uncharged, so a unit no one owns must not accrue a debt the scheduler
-                    // would then allocate to nobody.
+                    // A unit without a debtor is never charged; the manual run reports such
+                    // units as units_without_owner. Proration also needs a titled owner.
                     let is_owned = owned
                         .as_ref()
                         .map(|o| o.contains(&unit.id))
                         .unwrap_or(unit.owner_user_id.is_some());
-                    if proration_enabled && !is_owned {
+                    let let_to_tenant = tenanted
+                        .as_ref()
+                        .map(|t| t.contains(&unit.id))
+                        .unwrap_or(unit.tenant_user_id.is_some());
+                    let debtor = crate::services::dues_accrual_service::primary_debtor(
+                        is_owned,
+                        let_to_tenant,
+                    )
+                    .filter(|_| is_owned || !proration_enabled);
+                    let Some(debtor) = debtor else {
                         batch.skipped.push(format!(
                             "{}: no titled owner",
                             inner.unit_label(&unit.block_id, unit.unit_number)
                         ));
                         continue;
-                    }
+                    };
                     let basis_result = crate::services::operating_budget_service::operational_dues_basis_with_house_types(
                         &inner,
                         unit,
@@ -324,15 +331,6 @@ pub async fn run_accrual_with_report(
                         }
                     };
                     let amount = basis.amount;
-                    let let_to_tenant = tenanted
-                        .as_ref()
-                        .map(|t| t.contains(&unit.id))
-                        .unwrap_or(unit.tenant_user_id.is_some());
-                    let debtor = if let_to_tenant {
-                        DebtorType::Tenant
-                    } else {
-                        DebtorType::Owner
-                    };
                     let shares = if proration_enabled {
                         let history = inner
                             .unit_occupancies
