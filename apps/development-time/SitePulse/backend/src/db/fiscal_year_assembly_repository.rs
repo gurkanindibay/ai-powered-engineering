@@ -124,6 +124,27 @@ pub async fn save_assembly_decision_in_tx(
 
     match record.outcome {
         AssemblyDecisionOutcome::Approved => {
+            // Y4: the latest non-voided year snapshot becomes FINAL with the lock.
+            tx.execute(
+                "UPDATE fiscal_year_snapshots SET content = content || \
+                 jsonb_build_object('snapshot_status','FINAL','finalized_by',$3::text,'finalized_at',$4::text) \
+                 WHERE site_id=$1 AND fiscal_year_id=$2 \
+                 AND COALESCE(content->>'snapshot_status','DRAFT')='DRAFT' \
+                 AND snapshot_version=(SELECT MAX(snapshot_version) FROM fiscal_year_snapshots \
+                     WHERE site_id=$1 AND fiscal_year_id=$2 \
+                     AND COALESCE(content->>'snapshot_status','DRAFT')<>'VOIDED')",
+                &[
+                    &site,
+                    &year_id,
+                    &record.recorded_by,
+                    &record
+                        .recorded_at
+                        .to_rfc3339_opts(chrono::SecondsFormat::Micros, true),
+                ],
+            )
+            .await
+            .map_err(unavailable)?;
+
             let updated = tx
                 .execute(
                     "UPDATE fiscal_years SET status=$3, rejection_flag=FALSE, updated_at=CURRENT_TIMESTAMP \

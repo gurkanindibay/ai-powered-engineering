@@ -255,6 +255,7 @@ async fn a_re_election_or_joint_managers_do_not_split_the_year_end_pack() {
 }
 
 // covers: SC-07-20-01
+// covers: SC-07-20-11
 #[tokio::test]
 async fn y2_draft_year_end_pack_contains_all_eight_parts_and_renders_pdf() {
     let state = year_fixture().await;
@@ -295,7 +296,7 @@ async fn y2_draft_year_end_pack_contains_all_eight_parts_and_renders_pdf() {
     assert!(pack.document.sections[5]
         .paragraphs
         .iter()
-        .any(|p| p.contains("no independent review")));
+        .any(|p| p.contains("henüz imzalanmadı")));
     assert_part8_review_labels(&pack);
     let pdf_bytes = render_text_document(&pack.document).unwrap();
     assert!(pdf_bytes.starts_with(b"%PDF-"));

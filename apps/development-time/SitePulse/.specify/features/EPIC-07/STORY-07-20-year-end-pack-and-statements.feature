@@ -67,3 +67,9 @@ Feature: Year-end pack PDF and final per-unit year statements
     Given a debt of an earlier year gained a late fee after year end
     When the year statement of the flat is opened
     Then the carried amount leaves that late fee out
+
+  @SC-07-20-11 @layer:backend @linked
+  Scenario: Year-end pack states a pending audit and names people
+    Given a closed fiscal year whose audit report is not signed
+    When the manager renders the year-end pack
+    Then part 6 says the report awaits signature and never that there is no independent review

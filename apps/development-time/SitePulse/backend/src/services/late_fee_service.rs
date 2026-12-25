@@ -200,16 +200,27 @@ impl LateFeeService {
     /// up to its local today. Idempotent: a second run on the same day changes
     /// nothing. Returns the number of liabilities updated.
     pub async fn run_site(&self, site_id: &str) -> usize {
-        self.run_site_through(site_id, None).await
+        self.run_site_through(site_id, None, None).await
     }
 
     /// Runs the daily job through a specific date for a controlled E2E tick.
     #[cfg(feature = "e2e")]
     pub async fn run_site_at(&self, site_id: &str, now: DateTime<Utc>) -> usize {
-        self.run_site_through(site_id, Some(now)).await
+        self.run_site_through(site_id, Some(now), None).await
     }
 
-    async fn run_site_through(&self, site_id: &str, through: Option<DateTime<Utc>>) -> usize {
+    /// Writes the fee one liability has accrued up to the site's today, so that a
+    /// waiver or write-off acts on the figure the screens show (#1849).
+    pub async fn run_liability(&self, site_id: &str, due_id: &str) -> usize {
+        self.run_site_through(site_id, None, Some(due_id)).await
+    }
+
+    async fn run_site_through(
+        &self,
+        site_id: &str,
+        through: Option<DateTime<Utc>>,
+        only: Option<&str>,
+    ) -> usize {
         let work: Vec<(DuesLiability, Vec<LateFeeAccrual>)> = self
             .store
             .read(|inner| {
@@ -218,6 +229,7 @@ impl LateFeeService {
                     |now| crate::services::finance_common::site_today_at(inner, site_id, now),
                 );
                 site_dues(inner, site_id)
+                    .filter(|d| only.is_none_or(|id| crate::auth::same_id(&d.id, id)))
                     .filter_map(|d| {
                         let last = inner
                             .finance
@@ -272,7 +284,7 @@ impl LateFeeService {
             .await;
         let mut updated = 0;
         for site in sites {
-            updated += self.run_site_through(&site, through).await;
+            updated += self.run_site_through(&site, through, None).await;
         }
         updated
     }

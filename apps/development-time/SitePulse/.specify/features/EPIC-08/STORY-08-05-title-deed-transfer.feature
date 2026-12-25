@@ -67,3 +67,15 @@ Feature: Title deed transfer and ownership sale handover
     When the manager transfers title to that buyer with an override reason
     Then the request is refused with a conflict and the seller remains the owner
     And a transfer that fails after the request was stored discards that request again
+
+  @SC-08-05-10 @layer:backend @linked
+  Scenario: A pending seller-pays request lists the parties and open installments
+    Given a pending seller-pays request and a capital project with an unaccrued installment
+    When the request is listed
+    Then it carries the flat label, seller, buyer, installments and their total
+
+  @SC-08-05-11 @layer:flutter @linked
+  Scenario: A seller-pays decision is confirmed and kept as history
+    Given a pending and a decided seller-pays request
+    When the manager approves the pending one
+    Then the approval is confirmed first and the decided request stays listed without buttons
