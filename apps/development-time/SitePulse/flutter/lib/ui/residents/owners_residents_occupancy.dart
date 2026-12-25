@@ -477,8 +477,6 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                                       ho.unitId,
                                       command: command,
                                       person: person,
-                                      // Omitted until the server's date is
-                                      // known: the server then uses its today.
                                       effectiveDate: pickedDate ?? serverToday,
                                     );
                                 if (!ctx.mounted) return;
