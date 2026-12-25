@@ -129,7 +129,7 @@ void main() {
           body: ImportSummaryReviewDialog(
             queue: [_row()],
             fileName: 'ekstre.csv',
-            onConfirm: (_) async => true,
+            onConfirm: (_, _) async => true,
             onShowUnmatched: () {},
             loadDebtQuote: (_) async => ReconciliationDebtQuote(
               items: [

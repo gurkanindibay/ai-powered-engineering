@@ -1013,6 +1013,7 @@ async fn when_an_issue_report_targets_an_unknown_unit_then_it_is_refused() {
 
 #[tokio::test]
 // covers: SC-11-05-01
+// covers: SC-11-05-95
 async fn when_a_tenant_requests_a_virman_and_staff_approve_then_the_owner_debt_is_settled_from_the_tenant_advance(
 ) {
     let state = fixture().await;
@@ -1077,6 +1078,33 @@ async fn when_a_tenant_requests_a_virman_and_staff_approve_then_the_owner_debt_i
         .await
         .unwrap();
     assert_eq!(req.source_debtor, "TENANT");
+    // #1861: one waiting request per account.
+    assert!(matches!(
+        svc.create_virman_request(
+            &tenant(),
+            "d-15",
+            CreateVirmanRequest {
+                amount: d("50.00"),
+                source_debtor: None,
+                note: None
+            }
+        )
+        .await,
+        Err(FinanceError::Conflict(_))
+    ));
+    // A rejection tells the resident why.
+    assert!(matches!(
+        svc.decide_virman(
+            &manager(),
+            req.id,
+            DecideRequest {
+                approve: false,
+                note: None
+            }
+        )
+        .await,
+        Err(FinanceError::Invalid(_))
+    ));
     let decided = svc
         .decide_virman(
             &manager(),
@@ -2201,6 +2229,7 @@ async fn when_a_waiver_is_approved_by_a_second_person_then_what_is_owed_drops_an
 
 #[tokio::test]
 // covers: SC-11-10-02
+// covers: SC-11-10-91
 async fn when_a_plan_is_kept_it_completes_and_waives_the_penalty_and_when_late_it_breaks() {
     let state = fixture().await;
     push_due(
@@ -2230,7 +2259,7 @@ async fn when_a_plan_is_kept_it_completes_and_waives_the_penalty_and_when_late_i
     )
     .await;
     let plans = PlanService::new(&state);
-    let req = |approver: &str| CreatePaymentPlanRequest {
+    let req = || CreatePaymentPlanRequest {
         unit_id: "d-14".into(),
         debtor_type: None,
         due_ids: vec![],
@@ -2238,19 +2267,38 @@ async fn when_a_plan_is_kept_it_completes_and_waives_the_penalty_and_when_late_i
         first_due_date: today(),
         grace_days: Some(5),
         waive_penalty_on_completion: true,
-        approved_by: approver.into(),
+        note: None,
+    };
+    let plan = plans.create_plan(&manager(), req()).await.unwrap();
+    // #1853: nothing is in force until a second person decides.
+    assert_eq!(plan.plan.status, "PENDING");
+    assert_eq!(plan.plan.approved_by, None);
+    assert!(matches!(
+        plans.create_plan(&manager(), req()).await,
+        Err(FinanceError::Conflict(_))
+    ));
+    let approve = || DecideRequest {
+        approve: true,
         note: None,
     };
     assert!(matches!(
         plans
-            .create_plan(&manager(), req("usr-site-manager-1"))
+            .decide_plan(&manager(), plan.plan.id, approve(), true)
             .await,
         Err(FinanceError::Forbidden(_))
     ));
-    let plan = plans
-        .create_plan(&manager(), req("usr-site-manager-2"))
+    assert!(matches!(
+        plans
+            .decide_plan(&auditor(), plan.plan.id, approve(), false)
+            .await,
+        Err(FinanceError::StepUp(_))
+    ));
+    let active = plans
+        .decide_plan(&auditor(), plan.plan.id, approve(), true)
         .await
         .unwrap();
+    assert_eq!(active.status, "ACTIVE");
+    assert!(active.approved_by.is_some());
     assert_eq!(
         plan.installments.iter().map(|i| i.amount).sum::<Decimal>(),
         d("900.00")
@@ -2278,8 +2326,17 @@ async fn when_a_plan_is_kept_it_completes_and_waives_the_penalty_and_when_late_i
         due.delay_penalty = d("40.00");
         due.total_amount = d("640.00");
     }
-    let second = plans
-        .create_plan(&manager(), req("usr-site-manager-2"))
+    let second = plans.create_plan(&manager(), req()).await.unwrap();
+    plans
+        .decide_plan(
+            &auditor(),
+            second.plan.id,
+            DecideRequest {
+                approve: true,
+                note: None,
+            },
+            true,
+        )
         .await
         .unwrap();
     PaymentTrackingService::new(state.clone())
@@ -2724,10 +2781,25 @@ async fn when_a_management_company_invoices_its_sites_then_each_period_is_invoic
         p.summary(&owner(), company.id).await,
         Err(FinanceError::Forbidden(_))
     ));
+    let previewed = p
+        .issue_invoices(
+            company.id,
+            IssueFeeInvoicesRequest {
+                preview: true,
+                period: "2027-01".into(),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(previewed.len(), 1);
+    assert_eq!(previewed[0].total_amount, d("6000.00"));
+    assert_eq!(previewed[0].status, "PREVIEW");
+    assert!(p.invoices(company.id).await.is_empty());
     let invoices = p
         .issue_invoices(
             company.id,
             IssueFeeInvoicesRequest {
+                preview: false,
                 period: "2027-01".into(),
             },
         )
@@ -2741,6 +2813,7 @@ async fn when_a_management_company_invoices_its_sites_then_each_period_is_invoic
         .issue_invoices(
             company.id,
             IssueFeeInvoicesRequest {
+                preview: false,
                 period: "2027-01".into()
             }
         )
@@ -2751,6 +2824,7 @@ async fn when_a_management_company_invoices_its_sites_then_each_period_is_invoic
         .issue_invoices(
             company.id,
             IssueFeeInvoicesRequest {
+                preview: false,
                 period: "2027-13".into()
             }
         )
@@ -3316,9 +3390,20 @@ async fn when_a_unit_has_a_plan_or_a_case_then_the_debtor_row_shows_it() {
                 first_due_date: today() + Days::new(5),
                 grace_days: Some(5),
                 waive_penalty_on_completion: false,
-                approved_by: "usr-site-manager-2".into(),
                 note: None,
             },
+        )
+        .await
+        .unwrap();
+    PlanService::new(&state)
+        .decide_plan(
+            &manager2(),
+            plan.plan.id,
+            DecideRequest {
+                approve: true,
+                note: None,
+            },
+            true,
         )
         .await
         .unwrap();

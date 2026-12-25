@@ -27,6 +27,7 @@ ReconciliationQueueItem _matched(
   ),
   matchedBlock: block,
   matchedUnitNumber: unitNo,
+  matchedUnitId: '$unitNo',
   matchedResidentName: 'Resident $unitNo',
   confidenceScore: 95,
   outstandingBalance: balance == null ? null : Decimal.parse(balance),
@@ -78,7 +79,7 @@ void main() {
           body: ImportSummaryReviewDialog(
             queue: queue,
             fileName: 'statement.xlsx',
-            onConfirm: (ids) async {
+            onConfirm: (ids, _) async {
               confirmedIds = ids;
               return true;
             },
@@ -161,7 +162,7 @@ void main() {
           body: ImportSummaryReviewDialog(
             queue: queue,
             fileName: 'fallback.xlsx',
-            onConfirm: (_) async => true,
+            onConfirm: (_, _) async => true,
             onShowUnmatched: () {},
           ),
         ),
@@ -189,7 +190,7 @@ void main() {
                   amount: '1500.00', balance: '1500.00'),
           ],
           fileName: 'statement.xlsx',
-          onConfirm: (_) async => true,
+          onConfirm: (_, _) async => true,
           onShowUnmatched: () {},
         ),
       ),
@@ -207,5 +208,57 @@ void main() {
       tester.getRect(find.byKey(const Key('import_matched_row_m7'))).bottom,
       lessThanOrEqualTo(area.bottom),
     );
+  });
+
+  // covers: SC-07-02-98
+  testWidgets('an owner transfer says the tenant debt stays and can move it', (
+    tester,
+  ) async {
+    Map<String, String> sent = const {};
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ImportSummaryReviewDialog(
+            queue: [
+              _matched(
+                'm1',
+                block: 'A Blok',
+                unitNo: 5,
+                sender: 'Can Öztürk',
+                amount: '1800.00',
+                balance: '1520.00',
+              ),
+            ],
+            fileName: 'statement.xlsx',
+            onConfirm: (_, debtors) async {
+              sent = debtors;
+              return true;
+            },
+            onShowUnmatched: () {},
+            loadPayerRoles: (_) async => const {'m1': 'OWNER'},
+            loadDebtQuote: (_) async => ReconciliationDebtQuote(
+              items: [
+                UnitDebtQuote(
+                  unitId: '5',
+                  debtorType: 'TENANT',
+                  principal: Decimal.parse('1520.00'),
+                  delayFee: Decimal.zero,
+                  total: Decimal.parse('1520.00'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('tutar avansa yazılır'), findsOneWidget);
+    expect(find.text('Tahmini: Avans / peşin ödeme'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('import_apply_other_m1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('btn_confirm_matched_import')));
+    await tester.pumpAndSettle();
+    expect(sent, {'m1': 'TENANT'});
   });
 }

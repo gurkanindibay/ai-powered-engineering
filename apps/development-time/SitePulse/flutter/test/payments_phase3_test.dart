@@ -614,8 +614,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Zeynep Kaya (Kiracı)'), findsOneWidget);
     expect(find.textContaining(formatTry(d('1000.00'))), findsOneWidget);
-    await tester.enterText(find.byKey(const Key('field_plan_approver')), 'manager-2');
-    await tester.pumpAndSettle();
+    // #1853: no typed approver; the plan waits for a second person.
+    expect(find.byKey(const Key('field_plan_approver')), findsNothing);
     expect(tester.widget<FilledButton>(find.byKey(const Key('btn_plan_submit'))).onPressed, isNotNull);
     await tester.tap(find.byKey(const Key('btn_plan_submit')));
     await tester.pumpAndSettle();
@@ -881,6 +881,9 @@ void main() {
           'checkout_url': 'https://payments.example.test/checkout/i1',
         });
       }
+      if (request.url.path.endsWith('/virman-requests')) {
+        return _json(<Object?>[]);
+      }
       statementReads++;
       return _json(_statementSectionsFixture());
     });
@@ -928,7 +931,7 @@ void main() {
         {
           'debtor_type': 'OWNER', 'name': 'Ahmet', 'current_due': '0', 'overdue_1_30_days': '150.00', 'overdue_31_60_days': '0',
           'overdue_61_90_days': '0', 'overdue_90_plus_days': '0', 'principal_outstanding': '150.00', 'penalty_outstanding': '0',
-          'total_outstanding': '150.00', 'advance_balance': '25.00',
+          'total_outstanding': '150.00', 'advance_balance': '25.00', 'can_request_virman': true,
           'open_items': [
             {
               'due_id': '9', 'period': 'Ekim 2026', 'expense_type': 'OPERATIONAL_DUES', 'due_date': '2026-10-15', 'days_overdue': 24,
