@@ -610,7 +610,7 @@ async fn when_accountant_calls_any_person_read_route_without_grant_then_no_conta
     assert_eq!(dup_status, StatusCode::FORBIDDEN);
 }
 
-// covers: SC-11-10-06
+// covers: SC-11-10-07
 #[tokio::test]
 async fn when_site_has_assigned_accountant_then_manual_adjustment_requires_accountant() {
     let state = AppState::new();
