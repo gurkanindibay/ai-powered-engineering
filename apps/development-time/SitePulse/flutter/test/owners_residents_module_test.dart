@@ -14,6 +14,8 @@ import 'package:http/testing.dart';
 import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
+import 'package:sitepulse/ui/features/payments/view_models/payments_controller.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_screen.dart';
 import 'package:sitepulse/ui/residents/owners_residents_module_page.dart';
 import 'support/fake_person_repository.dart';
@@ -72,6 +74,47 @@ class _ServerDateController extends DashboardController {
     }
     return const OccupancyTransitionResult.success();
   }
+}
+
+class _UnusedPaymentsRepository implements PaymentsRepository {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _RetryPaymentsController extends PaymentsController {
+  _RetryPaymentsController()
+    : super(
+        repository: _UnusedPaymentsRepository(),
+        isTestModeProvider: () => true,
+        siteIdProvider: () => null,
+        unitIdProvider: () => null,
+        selectedMonthProvider: () => null,
+        refreshSiteManagerOverview: ({
+          siteId,
+          period,
+          includeAncillaryData = true,
+        }) async {},
+      );
+  int attempts = 0;
+
+  @override
+  Future<String?> requestAdvanceExitSettlement({
+    required String unitId,
+    required String kind,
+    required String sourceDebtor,
+    required String requestKey,
+    required Decimal amount,
+    required String beneficiaryName,
+    int? beneficiaryPersonId,
+    String? targetDebtor,
+    String? note,
+  }) async => ++attempts == 1 ? 'Tekrar deneyin' : null;
+}
+
+class _RetryDateController extends _ServerDateController {
+  final retryPayments = _RetryPaymentsController();
+  @override
+  PaymentsController get paymentsController => retryPayments;
 }
 
 void main() {
@@ -622,6 +665,83 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Tahliye tamamlandı'), findsNothing);
     });
+
+    testWidgets(
+      'settlement retry keeps the saved move-out date and sends one transition',
+      (tester) async {
+        final datedController = _RetryDateController()..rejectFirst = false;
+        datedController.loadTestFixtures();
+        datedController.switchSessionRole(UserRole.siteManager);
+        await datedController.fetchHomeOwners(siteId: 'site-1');
+        datedController.homeOwners.insert(0, controller.homeOwners.first);
+        addTearDown(datedController.dispose);
+        final previousTransport = ApiClient.transport;
+        addTearDown(() => ApiClient.transport = previousTransport);
+        ApiClient.transport = MockClient(
+          (request) async => http.Response(
+            '{"unit_id":"1","unit_label":"A Blok 1","debtors":[{"debtor_type":"TENANT","name":"Ayşe","advance_balance":"100.00"}],"receipts":[]}',
+            200,
+            headers: {'content-type': 'application/json'},
+          ),
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: OwnersResidentsModulePage(
+                  controller: datedController,
+                  personRepository: people,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await _openUnitActions(tester, 'unit-rented-kpi');
+        final row = find.byKey(
+          const Key('workspace_action_move_out_unit-rented-kpi'),
+        );
+        await tester.scrollUntilVisible(
+          row,
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.tap(row);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('exit_advance_payout')));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('exit_advance_amount')),
+          '25',
+        );
+        await tester.tap(find.byKey(const Key('module_confirm_move_out_btn')));
+        await tester.pumpAndSettle();
+        expect(datedController.attempts, 1);
+        expect(
+          find.textContaining('Tahliye kaydedildi. Avans talebini yeniden'),
+          findsOneWidget,
+        );
+        final date = find.byKey(const Key('module_move_out_effective_date'));
+        expect(
+          tester
+              .widget<AbsorbPointer>(
+                find
+                    .ancestor(of: date, matching: find.byType(AbsorbPointer))
+                    .first,
+              )
+              .absorbing,
+          isTrue,
+        );
+        await tester.tap(find.byKey(const Key('module_confirm_move_out_btn')));
+        await tester.pumpAndSettle();
+        expect(datedController.attempts, 1);
+        expect(datedController.retryPayments.attempts, 2);
+        expect(
+          find.textContaining('Geçerlilik tarihi: 2020-01-02'),
+          findsOneWidget,
+        );
+      },
+    );
 
     // covers: SC-08-04-04
     testWidgets(

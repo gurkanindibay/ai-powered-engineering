@@ -97,6 +97,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
     Decimal? settlementAmount;
     var isSubmitting = false;
     var moveOutCompleted = false;
+    DateTime? savedMoveOutDate;
     var completed = false;
     var completionDetail = '';
     AppFullscreenPage.push<Object?>(
@@ -176,6 +177,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                                   }
                                   return;
                                 }
+                                savedMoveOutDate = effectiveDate;
                                 moveOutCompleted = true;
                               }
                               var settlementMessage = '';
@@ -195,7 +197,10 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                                 if (requestError != null) {
                                   if (ctx.mounted) {
                                     setMoveOutState(() => isSubmitting = false);
-                                    SpToast.error(ctx, requestError);
+                                    SpToast.error(
+                                      ctx,
+                                      'Tahliye kaydedildi. Avans talebi oluşturulamadı: $requestError',
+                                    );
                                   }
                                   return;
                                 }
@@ -205,7 +210,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                                   completed = true;
                                   completionDetail =
                                       '${ho.activeResponsibleResidentName} için tahliye kaydedildi. '
-                                      'Geçerlilik tarihi: ${effectiveDate == null ? 'Sunucu tarihi' : formatEffectiveDate(effectiveDate)}.'
+                                      'Geçerlilik tarihi: ${savedMoveOutDate == null ? 'Sunucu tarihi' : formatEffectiveDate(savedMoveOutDate!)}.'
                                       "${settlementChoice == AdvanceExitSettlementChoice.keep ? ' Avans iade veya aktarım talebi oluşturulmadı.' : ' ${settlementChoice == AdvanceExitSettlementChoice.payout ? 'İade' : 'Aktarım'} talebi: ${formatTry(settlementAmount!)}.$settlementMessage'}";
                                 });
                               }
@@ -238,26 +243,33 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                   if (ho.isTenantOccupied)
                     TenantExitSection(statement: statementFuture!),
                   const SizedBox(height: 12),
-                  testId(
-                    'module_move_out_effective_date',
-                    effectiveDate == null
-                        ? _serverDatePlaceholder(
-                            loading:
-                                stateSnapshot.connectionState !=
-                                ConnectionState.done,
-                            label: 'Geçerlilik Tarihi',
-                            error: dateError,
-                          )
-                        : SpEffectiveDateField(
-                            key: const Key('module_move_out_effective_date'),
-                            value: effectiveDate,
-                            lastDate: serverToday,
-                            errorText: dateError,
-                            onChanged: (d) => setMoveOutState(() {
-                              pickedDate = d;
-                              dateError = null;
-                            }),
-                          ),
+                  if (moveOutCompleted)
+                    const Text(
+                      'Tahliye kaydedildi. Avans talebini yeniden deneyebilirsiniz.',
+                    ),
+                  AbsorbPointer(
+                    absorbing: moveOutCompleted || isSubmitting,
+                    child: testId(
+                      'module_move_out_effective_date',
+                      effectiveDate == null
+                          ? _serverDatePlaceholder(
+                              loading:
+                                  stateSnapshot.connectionState !=
+                                  ConnectionState.done,
+                              label: 'Geçerlilik Tarihi',
+                              error: dateError,
+                            )
+                          : SpEffectiveDateField(
+                              key: const Key('module_move_out_effective_date'),
+                              value: effectiveDate,
+                              lastDate: serverToday,
+                              errorText: dateError,
+                              onChanged: (d) => setMoveOutState(() {
+                                pickedDate = d;
+                                dateError = null;
+                              }),
+                            ),
+                    ),
                   ),
                   const SizedBox(height: 12),
                   if (statementFuture != null)
@@ -274,6 +286,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                   TextFormField(
                     textInputAction: TextInputAction.newline,
                     controller: notesCtrl,
+                    enabled: !moveOutCompleted && !isSubmitting,
                     maxLines: 3,
                     decoration: const InputDecoration(
                       labelText: 'Tahliye Notları / Anahtar Teslim Durumu',
@@ -353,6 +366,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
     var settlementChoice = AdvanceExitSettlementChoice.keep;
     Decimal? settlementAmount;
     var transitionDone = false;
+    DateTime? savedMoveInDate;
     var completed = false;
     var completionDetail = '';
     final advanceAmountCtrl = TextEditingController();
@@ -487,6 +501,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                                   );
                                   return;
                                 }
+                                savedMoveInDate = effectiveDate;
                                 transitionDone = true;
                               }
                               if (settles) {
@@ -500,7 +515,10 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                                 if (!ctx.mounted) return;
                                 if (requestError != null) {
                                   setDlgState(() => isSaving = false);
-                                  SpToast.error(ctx, requestError);
+                                  SpToast.error(
+                                    ctx,
+                                    'Giriş kaydedildi. Avans talebi oluşturulamadı: $requestError',
+                                  );
                                   return;
                                 }
                               }
@@ -509,7 +527,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                                 completed = true;
                                 completionDetail =
                                     'Kiracı girişi kaydedildi. '
-                                    'Taşınma tarihi: ${effectiveDate == null ? 'Sunucu tarihi' : formatEffectiveDate(effectiveDate)}.'
+                                    'Taşınma tarihi: ${savedMoveInDate == null ? 'Sunucu tarihi' : formatEffectiveDate(savedMoveInDate!)}.'
                                     "${settles ? ' ${settlementChoice == AdvanceExitSettlementChoice.payout ? 'İade' : 'Aktarım'} talebi: ${formatTry(settlementAmount!)}. İkinci yetkili onayına gönderildi.' : ''}";
                               });
                             },
@@ -530,37 +548,44 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    testId(
-                      replaces
-                          ? 'module_tenant_change_effective_date'
-                          : 'module_move_in_effective_date',
-                      effectiveDate == null
-                          ? _serverDatePlaceholder(
-                              loading:
-                                  stateSnapshot.connectionState !=
-                                  ConnectionState.done,
-                              label: replaces
-                                  ? 'Geçerlilik Tarihi'
-                                  : 'Taşınma Tarihi',
-                              error: dateError,
-                            )
-                          : SpEffectiveDateField(
-                              key: Key(
-                                replaces
-                                    ? 'module_tenant_change_effective_date'
-                                    : 'module_move_in_effective_date',
+                    if (transitionDone)
+                      const Text(
+                        'Giriş kaydedildi. Avans talebini yeniden deneyebilirsiniz.',
+                      ),
+                    AbsorbPointer(
+                      absorbing: transitionDone || isSaving,
+                      child: testId(
+                        replaces
+                            ? 'module_tenant_change_effective_date'
+                            : 'module_move_in_effective_date',
+                        effectiveDate == null
+                            ? _serverDatePlaceholder(
+                                loading:
+                                    stateSnapshot.connectionState !=
+                                    ConnectionState.done,
+                                label: replaces
+                                    ? 'Geçerlilik Tarihi'
+                                    : 'Taşınma Tarihi',
+                                error: dateError,
+                              )
+                            : SpEffectiveDateField(
+                                key: Key(
+                                  replaces
+                                      ? 'module_tenant_change_effective_date'
+                                      : 'module_move_in_effective_date',
+                                ),
+                                label: replaces
+                                    ? 'Geçerlilik Tarihi'
+                                    : 'Taşınma Tarihi',
+                                value: effectiveDate,
+                                lastDate: serverToday,
+                                errorText: dateError,
+                                onChanged: (d) => setDlgState(() {
+                                  pickedDate = d;
+                                  dateError = null;
+                                }),
                               ),
-                              label: replaces
-                                  ? 'Geçerlilik Tarihi'
-                                  : 'Taşınma Tarihi',
-                              value: effectiveDate,
-                              lastDate: serverToday,
-                              errorText: dateError,
-                              onChanged: (d) => setDlgState(() {
-                                pickedDate = d;
-                                dateError = null;
-                              }),
-                            ),
+                      ),
                     ),
                     if (statementFuture != null) ...[
                       const SizedBox(height: 12),
@@ -577,13 +602,16 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                       ),
                     ],
                     const SizedBox(height: 16),
-                    SpPersonField(
-                      repository: widget.personRepository,
-                      roleContext: 'tenant',
-                      unitId: ho.unitId,
-                      value: person,
-                      onChanged: (value) => setDlgState(() => person = value),
-                      id: 'module_move_in_pick_existing_btn',
+                    AbsorbPointer(
+                      absorbing: transitionDone || isSaving,
+                      child: SpPersonField(
+                        repository: widget.personRepository,
+                        roleContext: 'tenant',
+                        unitId: ho.unitId,
+                        value: person,
+                        onChanged: (value) => setDlgState(() => person = value),
+                        id: 'module_move_in_pick_existing_btn',
+                      ),
                     ),
                   ],
                 ),
@@ -754,5 +782,4 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
       ),
     );
   }
-
 }
