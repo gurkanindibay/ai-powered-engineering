@@ -22,6 +22,23 @@ void main() {
     expect(again.single.rawId, next.single.rawId);
   });
 
+  // The Rust parser asserts the same id for the same line.
+  // covers: SC-07-02-91
+  test('SC-07-02-91 content id matches the Rust parser', () {
+    final rows = BankFileParser.parseText(':20:S\n:61:261118C1500,00NTRFNONREF\n:86:Gul aidat\n-');
+    expect(rows.single.rawId, 'AUTO-439484f3dda72ab5');
+  });
+
+  // covers: SC-07-02-93
+  test('SC-07-02-93 a data row naming the columns keeps the column mapping', () {
+    final rows = BankFileParser.parseText(
+      'Tarih;Referans;Açıklama;Tutar\n'
+      '18.11.2026;A1;tarih ve tutar düzeltme;10,00\n'
+      '18.11.2026;A2;b;20,00\n',
+    );
+    expect(rows.map((r) => r.rawId), ['A1', 'A2']);
+  });
+
   // covers: SC-07-02-92
   test('SC-07-02-92 quoted comma CSV reads the amount column, not the date', () {
     final rows = BankFileParser.parseText(
