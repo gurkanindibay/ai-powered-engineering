@@ -40,6 +40,7 @@ Feature: One-tap approval and resident credential provisioning
     When the manager approves it with a move-in date
     Then the tenant's occupancy starts on that date
     And a move-in date in the future is refused
+    And a move-in date before the flat became vacant is refused
 
   @SC-04-05-06 @layer:flutter @linked @role_manager
   Scenario: Approving a tenant application asks for confirmation first

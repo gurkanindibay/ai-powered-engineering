@@ -91,7 +91,10 @@ class _TenantApprovalPageState extends State<TenantApprovalPage> {
           TenantApprovalPage.confirmId,
           ElevatedButton(
             key: const Key(TenantApprovalPage.confirmId),
-            onPressed: () => Navigator.pop(context, _moveIn),
+            // A flat with a tenant refuses the approval, as the card explains.
+            onPressed: (widget.unit?.isTenantOccupied ?? false)
+                ? null
+                : () => Navigator.pop(context, _moveIn),
             child: const Text('Onayla'),
           ),
         ),

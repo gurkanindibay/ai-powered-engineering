@@ -259,7 +259,9 @@ impl From<crate::authorization::SecurityError> for AppError {
                 AppError::Forbidden(err.to_string())
             }
             SecurityError::NotFound => AppError::NotFound(err.to_string()),
-            SecurityError::BadRequest => AppError::Validation(err.to_string(), None),
+            SecurityError::BadRequest | SecurityError::RegistrationBeforeVacancy(_) => {
+                AppError::Validation(err.to_string(), None)
+            }
             SecurityError::Unavailable => AppError::Unavailable(err.to_string()),
             SecurityError::Conflict => AppError::Conflict(err.to_string()),
             SecurityError::RegistrationOwnerRequired => AppError::coded_conflict(

@@ -5,8 +5,8 @@
 
 use chrono::NaiveDate;
 use sitepulse_backend::domain::unit_state::{
-    allowed_commands, plan, validate_effective_date, Command, CommandKind, Occupancy, Occupant,
-    Ownership, SessionRole, TransitionError, TransitionPlan, UnitState,
+    allowed_commands, plan, validate_effective_date, validate_move_in_date, Command, CommandKind,
+    Occupancy, Occupant, Ownership, SessionRole, TransitionError, TransitionPlan, UnitState,
 };
 
 const VACANT: UnitState = UnitState::new(Ownership::Owned, Occupancy::Vacant);
@@ -555,4 +555,16 @@ fn transition_is_all_or_nothing() {
         takes_back.opens,
         Some((SessionRole::Owner, Occupant::OwnerOnRecord))
     );
+}
+
+#[test]
+fn move_in_date_cannot_precede_the_vacancy() {
+    let vacant_since = chrono::NaiveDate::from_ymd_opt(2026, 3, 10);
+    let day = |d| chrono::NaiveDate::from_ymd_opt(2026, 3, d).expect("fixture date");
+    assert!(matches!(
+        validate_move_in_date(day(9), vacant_since),
+        Err(TransitionError::BeforeVacancy { .. })
+    ));
+    assert_eq!(validate_move_in_date(day(10), vacant_since), Ok(()));
+    assert_eq!(validate_move_in_date(day(1), None), Ok(()));
 }
