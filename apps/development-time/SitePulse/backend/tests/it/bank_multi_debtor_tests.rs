@@ -90,6 +90,7 @@ async fn confirm(
     )
     .await
     .map(|(_, axum::Json(res))| res)
+    .map_err(|e| (e.0, e.1))
 }
 
 // covers: SC-07-03-03, SC-13-12-05

@@ -120,6 +120,7 @@ async fn confirm(
     )
     .await
     .map(|(_, axum::Json(res))| res)
+    .map_err(|e| (e.0, e.1))
 }
 
 async fn paid_principal(state: &AppState, due_id: &str) -> Decimal {
@@ -863,4 +864,49 @@ async fn when_confirm_reconciliation_runs_for_duplicate_reimport_and_distinct_st
     .unwrap_err();
     assert_eq!(err.0, StatusCode::CONFLICT);
     assert_eq!(state.inner.read().await.payment_receipts.len(), 2);
+}
+
+// covers: SC-09-10-22
+#[tokio::test]
+async fn when_a_batch_partly_fails_then_error_carries_settled_count_and_notification_summary() {
+    let state = state_with(vec![due("partial-due", DebtorType::Tenant, "100.00")]).await;
+    let first = import_unmatched(&state, "TXN-PARTIAL-1", "40.00").await;
+    let second = import_unmatched(&state, "TXN-PARTIAL-2", "40.00").await;
+    for id in [&first, &second] {
+        assign(&state, id, SITE, UNIT, DebtorType::Tenant)
+            .await
+            .expect("assignment is accepted");
+    }
+    // A zero amount is refused at ingestion, after the first line has settled.
+    for m in state.inner.write().await.reconciliation_queue.iter_mut() {
+        if m.match_id == second {
+            m.transaction.amount = Decimal::ZERO;
+        }
+    }
+    let err = sitepulse_backend::handlers::confirm_reconciliation(
+        axum::extract::State(state.clone()),
+        sitepulse_backend::tenancy::TenantScope::platform(),
+        axum::Json(ConfirmReconciliationRequest {
+            site_id: SITE.to_string(),
+            match_ids: vec![first, second],
+            matches: Vec::new(),
+            optional_message: Some("Ödemeniz alındı".to_string()),
+            remember_sender_iban: None,
+            owner_capital_match_ids: Vec::new(),
+            debtor_assignments: Default::default(),
+        }),
+    )
+    .await
+    .expect_err("the second line fails");
+
+    let response = axum::response::IntoResponse::into_response(err);
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("error body");
+    let body: serde_json::Value = serde_json::from_slice(&bytes).expect("JSON error body");
+    assert_eq!(body["error"]["code"], "BATCH_PARTLY_SETTLED");
+    assert_eq!(body["error"]["details"]["settled_count"], 1);
+    assert!(body["error"]["details"]["notification_summary"]
+        .as_str()
+        .is_some_and(|s| s.contains("bildirim")));
 }

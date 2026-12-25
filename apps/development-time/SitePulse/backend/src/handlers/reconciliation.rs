@@ -41,6 +41,7 @@ fn payer_identified(
         })
 }
 
+mod confirm_support;
 mod debt_quote;
 mod match_actions;
 mod payer_matching;
@@ -50,6 +51,7 @@ mod stage_queue_tests;
 mod statement_parser;
 mod webhook_http;
 mod webhook_process;
+pub use confirm_support::*;
 pub use debt_quote::*;
 pub use match_actions::*;
 pub(crate) use payer_matching::*;
