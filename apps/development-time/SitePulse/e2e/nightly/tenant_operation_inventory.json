@@ -362,6 +362,22 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/saas/companies/{id}/members",
+      "applicability": "outside_scope",
+      "reason": "Platform administration is governed by TenantManage permissions.",
+      "evidence": "backend/src/app.rs: handlers::list_company_members (Require(TenantManage))",
+      "runtime_tests": []
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/saas/companies/{id}/members/{membership_id}",
+      "applicability": "outside_scope",
+      "reason": "Platform administration is governed by TenantManage permissions.",
+      "evidence": "backend/src/app.rs: handlers::remove_company_member (Require(TenantManage))",
+      "runtime_tests": []
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/saas/company-options",
       "applicability": "outside_scope",
       "reason": "Platform administration is governed by TenantManage permissions.",
@@ -810,6 +826,16 @@
       "applicability": "tenant_reference",
       "reason": "The query accepts site_id and pins it to the caller's tenant scope.",
       "evidence": "backend/src/app.rs: handlers::get_reconciliation_debt_quote (Require(ReconciliationConfirm))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/bank/statements/payer-preview",
+      "applicability": "tenant_reference",
+      "reason": "The body accepts site_id and pins it to the caller's tenant scope.",
+      "evidence": "backend/src/app.rs: handlers::preview_statement_payers (Require(ReconciliationConfirm))",
       "runtime_tests": [
         "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
       ]
@@ -2162,6 +2188,16 @@
       "applicability": "tenant_reference",
       "reason": "Route accepts tenant resource path parameter id.",
       "evidence": "backend/src/app.rs: handlers::cancel_plan (Require(FinanceManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_implicit_reads_follow_manager_site"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/payment-plans/{id}/decide",
+      "applicability": "tenant_reference",
+      "reason": "Route accepts tenant resource path parameter id.",
+      "evidence": "backend/src/app.rs: handlers::decide_plan (RequireAny(&[FinanceManage, FinanceRead]))",
       "runtime_tests": [
         "e2e/nightly/test_tenant_contract.py::test_implicit_reads_follow_manager_site"
       ]

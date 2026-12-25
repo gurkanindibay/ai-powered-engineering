@@ -58,3 +58,15 @@ Feature: Real-time bank webhook and payment notification listener
     When a bank webhook delivers a transfer that matches no unit
     Then the transfer is queued as unmatched for the account's site
     And the receiving bank account scopes the persisted transaction
+
+  @SC-07-03-92 @layer:backend @linked
+  Scenario: A stranger's transfer to the flat IBAN settles the current debtor's charge
+    Given a flat with an open charge of its current debtor
+    When a sender who is not on the flat pays the flat's virtual IBAN
+    Then the charge is settled instead of being kept as advance
+
+  @SC-07-03-93 @layer:backend @linked
+  Scenario: The payer preview names the role that posting would use
+    Given a flat whose owner sends money while the tenant owes
+    When the import preview asks whose debt each line settles
+    Then the owner role is returned

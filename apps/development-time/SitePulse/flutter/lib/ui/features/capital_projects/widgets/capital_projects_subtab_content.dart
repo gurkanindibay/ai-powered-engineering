@@ -1,3 +1,4 @@
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
@@ -286,7 +287,7 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                         borderRadius: BorderRadius.circular(AppRadius.chip),
                       ),
                       child: Text(
-                        '${share.block} D:${share.unitNumber}',
+                        unitLabel(share.block, share.unitNumber),
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           color: AppColors.primaryText(context),

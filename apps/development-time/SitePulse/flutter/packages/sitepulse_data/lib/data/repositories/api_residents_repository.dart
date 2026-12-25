@@ -1,3 +1,4 @@
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:sitepulse_domain/domain/models/household_relationship.dart';
 import 'dart:convert';
 
@@ -136,7 +137,7 @@ class ApiResidentsRepository implements ResidentsRepository {
     return ResidentInviteLink(
       url: data['invite_url'] as String,
       token: data['token'] as String,
-      scopeName: '${data['building']} D:${data['unit_number']}',
+      scopeName: unitLabel('${data['building']}', '${data['unit_number']}'),
       siteName: data['site_name']?.toString() ?? '',
       expiresAt: DateTime.parse(data['expires_at'] as String).toLocal(),
       securityNotice: data['security_notice'] as String,

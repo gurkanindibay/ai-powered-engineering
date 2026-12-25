@@ -39,6 +39,13 @@ Feature: Payment plans, waivers and write-offs
     When a waiver is requested and approved by a second person
     Then the fee shown on the screen is waived and the ledger still balances
 
+  @SC-11-10-91 @layer:backend @linked
+  Scenario: A payment plan waits for the second person who approves it
+    Given a site manager who requests an installment plan
+    When nobody has decided it yet
+    Then the plan is pending and the requester cannot approve it
+    And a second manager or the auditor approves it only after password step-up
+
   @SC-11-10-07 @layer:backend @linked
   Scenario: A manager's waiver request is refused with a waiver-specific reason
     Given a site with an assigned accountant

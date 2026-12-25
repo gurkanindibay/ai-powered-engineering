@@ -2,6 +2,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
@@ -297,6 +298,17 @@ class _DebtorCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 10),
+            Text(
+              debtor.penaltyOutstanding > Decimal.zero
+                  ? AppStrings.statementPrincipalAgingExclPenalty
+                  : AppStrings.statementPrincipalAging,
+              style: TextStyle(
+                color: AppColors.textSecondary(context),
+                fontSize: SpFontSize.caption,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 6),
             Wrap(
               spacing: 8,
               runSpacing: 8,

@@ -175,6 +175,7 @@ routes! {
     post "/api/v1/bank/statements/parse" => handlers::parse_bank_statement, Require(ReconciliationConfirm);
     get "/api/v1/bank/statements/reconciliation-queue" => handlers::get_reconciliation_queue, Require(ReconciliationConfirm);
     post "/api/v1/bank/statements/reconciliation-queue" => handlers::stage_reconciliation_queue, Require(ReconciliationConfirm);
+    post "/api/v1/bank/statements/payer-preview" => handlers::preview_statement_payers, Require(ReconciliationConfirm);
     get "/api/v1/bank/statements/debt-quote" => handlers::get_reconciliation_debt_quote, Require(ReconciliationConfirm);
     post "/api/v1/bank/statements/confirm-reconciliation" => handlers::confirm_reconciliation, Require(ReconciliationConfirm);
     post "/api/v1/bank/statements/reconciliation-queue/{match_id}/assign" => handlers::assign_reconciliation_match, Require(ReconciliationConfirm);
@@ -388,6 +389,7 @@ routes! {
     get "/api/v1/payment-plans" => handlers::list_plans, Require(FinanceRead);
     post "/api/v1/payment-plans" => handlers::create_plan, Require(FinanceManage);
     post "/api/v1/payment-plans/run" => handlers::run_plans, Require(FinanceManage);
+    post "/api/v1/payment-plans/{id}/decide" => handlers::decide_plan, RequireAny(&[FinanceManage, FinanceRead]);
     post "/api/v1/payment-plans/{id}/cancel" => handlers::cancel_plan, Require(FinanceManage);
     get "/api/v1/adjustments" => handlers::list_adjustments, Require(FinanceRead);
     post "/api/v1/adjustments" => handlers::request_adjustment, RequireAny(&[FinanceManage, AdjustmentPost]);
@@ -459,6 +461,8 @@ routes! {
     put "/api/v1/saas/companies/{id}/sites/{site_id}" => handlers::update_company_site, Require(TenantManage);
     delete "/api/v1/saas/companies/{id}/sites/{site_id}" => handlers::detach_company_site, Require(TenantManage);
     post "/api/v1/saas/companies/{id}/members" => handlers::add_company_member, Require(TenantManage);
+    get "/api/v1/saas/companies/{id}/members" => handlers::list_company_members, Require(TenantManage);
+    delete "/api/v1/saas/companies/{id}/members/{membership_id}" => handlers::remove_company_member, Require(TenantManage);
     get "/api/v1/saas/companies/{id}/summary" => handlers::portfolio_summary, Require(TenantManage);
     get "/api/v1/saas/companies/{id}/fee-invoices" => handlers::list_fee_invoices, Require(TenantManage);
     post "/api/v1/saas/companies/{id}/fee-invoices" => handlers::issue_fee_invoices, Require(TenantManage);

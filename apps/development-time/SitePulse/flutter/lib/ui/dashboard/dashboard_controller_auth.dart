@@ -305,7 +305,7 @@ extension DashboardControllerAuth on DashboardController {
       customPhone: owner.phone,
     );
     _isAuthenticated = true;
-    _authMessage = '${owner.ownerFullName} (${owner.block} D:${owner.unitNo}) olarak giriş yapıldı.';
+    _authMessage = '${owner.ownerFullName} (${unitLabel(owner.block, owner.unitNo)}) olarak giriş yapıldı.';
     fetchResidentDashboard(_activeUnit.id);
     notify();
   }
@@ -334,7 +334,7 @@ extension DashboardControllerAuth on DashboardController {
       customPhone: p.phone,
     );
     _isAuthenticated = true;
-    _authMessage = '${p.ownerName} (${p.block} D:${p.unitNo}) olarak giriş yapıldı.';
+    _authMessage = '${p.ownerName} (${unitLabel(p.block, p.unitNo)}) olarak giriş yapıldı.';
     fetchResidentDashboard(_activeUnit.id);
     notify();
   }
