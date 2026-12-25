@@ -73,30 +73,36 @@ class AccountantBoardSummary extends StatelessWidget {
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.all(AppSpacing.md),
-        child: Wrap(
-          spacing: AppSpacing.xl,
-          runSpacing: AppSpacing.md,
-          crossAxisAlignment: WrapCrossAlignment.end,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            figure(
-              'outstanding',
-              'Toplam açık borç',
-              formatTry(outstanding),
-              SpTone.neutral,
+            Text('Tüm siteler', style: Theme.of(context).textTheme.titleSmall),
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(
+              spacing: AppSpacing.xl,
+              runSpacing: AppSpacing.md,
+              crossAxisAlignment: WrapCrossAlignment.end,
+              children: [
+                figure(
+                  'outstanding',
+                  'Toplam açık borç',
+                  formatTry(outstanding),
+                  SpTone.neutral,
+                ),
+                figure(
+                  'months',
+                  'Kapatılmayı bekleyen ay',
+                  '$months',
+                  months > 0 ? SpTone.warning : SpTone.neutral,
+                ),
+                figure(
+                  'blocked',
+                  'Engelli site',
+                  '$blocked',
+                  blocked > 0 ? SpTone.danger : SpTone.neutral,
+                ),
+              ],
             ),
-            figure(
-              'months',
-              'Kapatılmayı bekleyen ay',
-              '$months',
-              months > 0 ? SpTone.warning : SpTone.neutral,
-            ),
-            figure(
-              'blocked',
-              'Engelli site',
-              '$blocked',
-              blocked > 0 ? SpTone.danger : SpTone.neutral,
-            ),
-            Text('Tüm siteler', style: Theme.of(context).textTheme.bodySmall),
           ],
         ),
       ),
@@ -286,6 +292,14 @@ class AccountantBoardSites extends StatelessWidget {
           ),
           label: accountantChecklistLabel(row),
         ),
+        if (row.waitingPeriods.length > 1)
+          testId(
+            'accountant_waiting_${row.siteId}',
+            Text(
+              'Bekleyen aylar: ${row.waitingPeriods.join(', ')}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
         const SizedBox(height: AppSpacing.xs),
         Wrap(
           spacing: AppSpacing.sm,

@@ -254,6 +254,11 @@ pub enum TransitionError {
     MoveInAtTransferNotAllowed,
     #[error("The effective date {date} is in the future")]
     FutureDate { date: NaiveDate },
+    #[error("The effective date {date} is before the unit became vacant on {vacant_since}")]
+    BeforeVacancy {
+        date: NaiveDate,
+        vacant_since: NaiveDate,
+    },
 }
 
 fn illegal(command: Command, state: UnitState) -> TransitionError {
@@ -384,6 +389,24 @@ pub fn validate_effective_date(date: NaiveDate, today: NaiveDate) -> Result<(), 
         return Err(TransitionError::FutureDate { date });
     }
     Ok(())
+}
+
+/// A move into a vacant unit cannot start before the previous session ended.
+/// Sessions end exclusively, so the same day is allowed; `vacant_since` is
+/// `None` for a unit that was never occupied.
+pub fn validate_move_in_date(
+    effective_date: NaiveDate,
+    vacant_since: Option<NaiveDate>,
+) -> Result<(), TransitionError> {
+    match vacant_since {
+        Some(vacant_since) if effective_date < vacant_since => {
+            Err(TransitionError::BeforeVacancy {
+                date: effective_date,
+                vacant_since,
+            })
+        }
+        _ => Ok(()),
+    }
 }
 
 #[cfg(test)]

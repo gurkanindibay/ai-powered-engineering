@@ -534,7 +534,7 @@ def test_f5_checkout_shows_tenant_debt_and_owner_remains_collectible(
         target_day.click()
         page.get_by_role("button", name="Tamam", exact=True).click()
         by_id(page, "module_confirm_move_out_btn").click()
-        by_id(page, "module_confirm_move_out_btn").wait_for(state="detached", timeout=15_000)
+        Occupancy(page).close_completion()
 
         before = api.resident_statement(fixture.manager, unit)
         tenant_receipt_numbers = [

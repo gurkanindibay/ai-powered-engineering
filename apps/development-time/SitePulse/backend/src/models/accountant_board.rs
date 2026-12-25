@@ -51,6 +51,9 @@ pub struct AccountantBoardRow {
     pub advance_balance: Decimal,
     /// Open months that have already ended.
     pub months_awaiting_close: u32,
+    /// The names of those months, oldest first.
+    #[serde(default)]
+    pub waiting_periods: Vec<String>,
     /// The day the oldest open month should have been closed by.
     pub close_due_date: Option<NaiveDate>,
     /// The month can be closed and the site screen offers it as a task.

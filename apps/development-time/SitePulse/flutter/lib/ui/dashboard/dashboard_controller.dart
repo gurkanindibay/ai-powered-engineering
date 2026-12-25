@@ -140,6 +140,36 @@ class DashboardController extends ChangeNotifier {
             ),
       )..addListener(PaymentsPhase3Api.forgetCollectionRequests)
         ..addListener(notifyListeners);
+  /// EPIC-08 §3.3: one guarded occupancy command.
+  Future<OccupancyTransitionResult> applyOccupancyTransition(
+    String unitId, {
+    required OccupancyCommand command,
+    int? personId,
+    String? fullName,
+    String? email,
+    String? phone,
+    int? ownerPersonId,
+    PersonRef? person,
+    String? notes,
+    DateTime? effectiveDate,
+  }) => residentsController.applyOccupancyTransition(
+    unitId: unitId,
+    command: command,
+    personId: personId,
+    fullName: fullName,
+    email: email,
+    phone: phone,
+    ownerPersonId: ownerPersonId,
+    person: person,
+    notes: notes,
+    effectiveDate: effectiveDate == null
+        ? null
+        : formatEffectiveDate(effectiveDate),
+  );
+
+  Future<UnitOccupancyState?> fetchOccupancyState(String unitId) =>
+      residentsController.fetchOccupancyState(unitId);
+
   ResidentsController get residentsController => _residentsController ??=
       ResidentsController(
         repository: _resolveResidentsRepository(),

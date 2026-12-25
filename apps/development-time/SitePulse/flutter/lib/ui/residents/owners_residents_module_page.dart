@@ -32,6 +32,7 @@ import '../components/sp_dialog_pages.dart';
 import '../components/sp_effective_date_field.dart';
 import '../components/step_up_prompt.dart';
 import '../dashboard/dashboard_controller.dart';
+import '../dashboard/dialogs/community_dialogs.dart' show showInviteDialog;
 import '../design_system/sp_clipboard.dart';
 import '../design_system/sp_error_state.dart';
 import '../payments/resident_statement_page.dart';
@@ -55,6 +56,7 @@ part 'owners_residents_unit_details.dart';
 part 'owners_residents_registration.dart';
 part 'owners_residents_edit.dart';
 part 'owners_residents_occupancy.dart';
+part 'owners_residents_occupancy_details.dart';
 part 'owners_residents_ownership.dart';
 part 'owners_residents_units_tab.dart';
 
