@@ -491,9 +491,13 @@ class _DebtorCard extends StatelessWidget {
                               ),
                               Text(
                                 [
-                                  paid.paidByRole == 'OWNER'
-                                      ? AppStrings.jointLiabilityPaidByOwner
-                                      : AppStrings.jointLiabilityPaidByTenant,
+                                  switch (paid.paidByRole) {
+                                    'OWNER' =>
+                                      AppStrings.jointLiabilityPaidByOwner,
+                                    'TENANT' =>
+                                      AppStrings.jointLiabilityPaidByTenant,
+                                    _ => AppStrings.jointLiabilityPaidNeutral,
+                                  },
                                   if (paid.paidAt != null)
                                     DateFormat('dd.MM.yyyy')
                                         .format(paid.paidAt!),

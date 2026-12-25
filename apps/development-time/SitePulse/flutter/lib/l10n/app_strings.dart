@@ -123,6 +123,7 @@ class AppStrings {
       'Müşterek sorumluluk $amount';
   static const jointLiabilityPaidByTenant = 'Kiracı ödedi';
   static const jointLiabilityPaidByOwner = 'Siz ödediniz';
+  static const jointLiabilityPaidNeutral = 'Ödendi';
   static const statementSharedWithOwner =
       'Kat maliki ile müşterek sorumluluk';
   static const payerRoleOwner = 'Kat maliki';

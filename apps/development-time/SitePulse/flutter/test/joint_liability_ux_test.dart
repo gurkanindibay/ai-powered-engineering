@@ -219,4 +219,128 @@ void main() {
       expect(find.textContaining('Ödeyen: Kat maliki'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'Owner statement renders unknown attribution neutrally without defaulting to tenant',
+    (tester) async {
+      final st = ResidentStatement(
+        unitId: 'u-1',
+        unitLabel: 'A Blok D:14',
+        asOf: DateTime(2026, 11, 20),
+        debtors: [
+          StatementDebtor(
+            debtorType: 'OWNER',
+            name: 'Can Öztürk',
+            currentDue: Decimal.zero,
+            overdue1To30: Decimal.zero,
+            overdue31To60: Decimal.zero,
+            overdue61To90: Decimal.zero,
+            overdue90Plus: Decimal.zero,
+            principalOutstanding: Decimal.zero,
+            penaltyOutstanding: Decimal.zero,
+            totalOutstanding: Decimal.zero,
+            advanceBalance: Decimal.zero,
+            heldAdvanceBalance: Decimal.zero,
+            openItems: const [],
+            jointlyLiableTotal: Decimal.zero,
+            jointlyLiableOpenItems: const [],
+            jointlyLiablePaidItems: [
+              StatementJointPaidItem(
+                dueId: 'ten-paid-unknown',
+                period: 'Eylül 2026',
+                expenseType: 'OPERATIONAL_DUES',
+                amountPaid: Decimal.parse('1500.00'),
+                paidByRole: 'UNKNOWN',
+                paidAt: null,
+              ),
+            ],
+          ),
+        ],
+        receipts: const [],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ResidentStatementPage(
+            unitId: 'u-1',
+            subtitle: 'A Blok D:14',
+            repository: _FakeStatementRepo(st),
+            staffView: true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Eylül 2026'), findsOneWidget);
+      expect(find.text('Ödendi'), findsOneWidget);
+      expect(find.textContaining('Kiracı ödedi'), findsNothing);
+      expect(find.textContaining('1.500,00'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Owner statement renders split payments with both owner and tenant attributions',
+    (tester) async {
+      final st = ResidentStatement(
+        unitId: 'u-1',
+        unitLabel: 'A Blok D:14',
+        asOf: DateTime(2026, 11, 20),
+        debtors: [
+          StatementDebtor(
+            debtorType: 'OWNER',
+            name: 'Can Öztürk',
+            currentDue: Decimal.zero,
+            overdue1To30: Decimal.zero,
+            overdue31To60: Decimal.zero,
+            overdue61To90: Decimal.zero,
+            overdue90Plus: Decimal.zero,
+            principalOutstanding: Decimal.zero,
+            penaltyOutstanding: Decimal.zero,
+            totalOutstanding: Decimal.zero,
+            advanceBalance: Decimal.zero,
+            heldAdvanceBalance: Decimal.zero,
+            openItems: const [],
+            jointlyLiableTotal: Decimal.zero,
+            jointlyLiableOpenItems: const [],
+            jointlyLiablePaidItems: [
+              StatementJointPaidItem(
+                dueId: 'ten-paid-split',
+                period: 'Ekim 2026',
+                expenseType: 'OPERATIONAL_DUES',
+                amountPaid: Decimal.parse('600.00'),
+                paidByRole: 'OWNER',
+                paidAt: DateTime(2026, 10, 17),
+              ),
+              StatementJointPaidItem(
+                dueId: 'ten-paid-split',
+                period: 'Ekim 2026',
+                expenseType: 'OPERATIONAL_DUES',
+                amountPaid: Decimal.parse('900.00'),
+                paidByRole: 'TENANT',
+                paidAt: DateTime(2026, 10, 18),
+              ),
+            ],
+          ),
+        ],
+        receipts: const [],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ResidentStatementPage(
+            unitId: 'u-1',
+            subtitle: 'A Blok D:14',
+            repository: _FakeStatementRepo(st),
+            staffView: true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Siz ödediniz · 17.10.2026'), findsOneWidget);
+      expect(find.text('Kiracı ödedi · 18.10.2026'), findsOneWidget);
+      expect(find.textContaining('600,00'), findsOneWidget);
+      expect(find.textContaining('900,00'), findsOneWidget);
+    },
+  );
 }

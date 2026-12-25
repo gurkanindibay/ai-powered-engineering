@@ -65,6 +65,8 @@ pub(super) fn joint_items_for_owner(
     joint_items
 }
 
+const PAID_BY_UNKNOWN: &str = "UNKNOWN";
+
 /// Settled tenant charges that `owner_pid` was jointly liable for, without
 /// exposing the tenant's payment receipt PII.
 pub(super) fn joint_paid_items_for_owner(
@@ -72,7 +74,7 @@ pub(super) fn joint_paid_items_for_owner(
     unit: &IndependentUnit,
     owner_pid: i64,
 ) -> Vec<StatementJointPaidItem> {
-    let mut paid_entries: Vec<(NaiveDate, StatementJointPaidItem)> = inner
+    let mut settled_dues: Vec<_> = inner
         .dues
         .iter()
         .filter(|due| {
@@ -84,49 +86,73 @@ pub(super) fn joint_paid_items_for_owner(
                     .get(&due.id)
                     .is_some_and(|owners| owners.iter().any(|owner| owner.person_id == owner_pid))
         })
-        .filter_map(|due| {
+        .filter(|due| {
             let amount_paid = due.paid_principal + due.paid_penalty;
             let outstanding = dues_ledger::outstanding(due);
-            if amount_paid <= Decimal::ZERO || outstanding > Decimal::ZERO {
-                return None;
-            }
-            let latest_receipt = inner
-                .payment_receipts
-                .iter()
-                .filter(|r| {
-                    crate::auth::same_id(&r.unit_id, &unit.id)
-                        && r.receipt_type == LEDGER_KIND_COLLECTION
-                        && !inner
-                            .payment_receipts
-                            .iter()
-                            .any(|x| x.reverses_receipt_id == Some(r.id))
-                        && r.allocation_breakdown.iter().any(|line| {
-                            line.due_id
-                                .as_deref()
-                                .is_some_and(|id| crate::auth::same_id(id, &due.id))
-                        })
-                })
-                .max_by_key(|r| r.issued_at);
-            let (paid_by_role, paid_at) = match latest_receipt {
-                Some(receipt) => (
-                    receipt.payer_role.as_str().to_string(),
-                    Some(site_today_at(inner, &unit.site_id, receipt.issued_at)),
-                ),
-                None => (DEBTOR_TENANT.to_string(), None),
-            };
-            Some((
-                due.due_date,
-                StatementJointPaidItem {
-                    due_id: due.id.clone(),
-                    period: due.period.clone(),
-                    expense_type: due.expense_type.as_str().to_string(),
-                    amount_paid,
-                    paid_by_role,
-                    paid_at,
-                },
-            ))
+            amount_paid > Decimal::ZERO && outstanding <= Decimal::ZERO
         })
         .collect();
-    paid_entries.sort_by_key(|(due_date, _)| *due_date);
-    paid_entries.into_iter().map(|(_, item)| item).collect()
+    settled_dues.sort_by_key(|due| due.due_date);
+
+    let mut paid_items = Vec::new();
+    for due in settled_dues {
+        let amount_paid = due.paid_principal + due.paid_penalty;
+        let mut matching_receipts: Vec<_> = inner
+            .payment_receipts
+            .iter()
+            .filter(|r| {
+                crate::auth::same_id(&r.unit_id, &unit.id)
+                    && r.receipt_type == LEDGER_KIND_COLLECTION
+                    && !inner
+                        .payment_receipts
+                        .iter()
+                        .any(|x| x.reverses_receipt_id == Some(r.id))
+                    && r.allocation_breakdown.iter().any(|line| {
+                        line.due_id
+                            .as_deref()
+                            .is_some_and(|id| crate::auth::same_id(id, &due.id))
+                    })
+            })
+            .collect();
+        matching_receipts.sort_by_key(|r| r.issued_at);
+
+        let mut attributed_total = Decimal::ZERO;
+        for receipt in matching_receipts {
+            let allocated: Decimal = receipt
+                .allocation_breakdown
+                .iter()
+                .filter(|line| {
+                    line.due_id
+                        .as_deref()
+                        .is_some_and(|id| crate::auth::same_id(id, &due.id))
+                })
+                .map(|line| line.principal_paid + line.penalty_paid)
+                .filter(|&amt| amt > Decimal::ZERO)
+                .sum();
+            if allocated <= Decimal::ZERO {
+                continue;
+            }
+            attributed_total += allocated;
+            paid_items.push(StatementJointPaidItem {
+                due_id: due.id.clone(),
+                period: due.period.clone(),
+                expense_type: due.expense_type.as_str().to_string(),
+                amount_paid: allocated,
+                paid_by_role: receipt.payer_role.as_str().to_string(),
+                paid_at: Some(site_today_at(inner, &unit.site_id, receipt.issued_at)),
+            });
+        }
+
+        if attributed_total < amount_paid {
+            paid_items.push(StatementJointPaidItem {
+                due_id: due.id.clone(),
+                period: due.period.clone(),
+                expense_type: due.expense_type.as_str().to_string(),
+                amount_paid: amount_paid - attributed_total,
+                paid_by_role: PAID_BY_UNKNOWN.to_string(),
+                paid_at: None,
+            });
+        }
+    }
+    paid_items
 }
