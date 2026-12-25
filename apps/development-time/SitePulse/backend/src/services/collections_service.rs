@@ -155,7 +155,7 @@ impl CollectionsService {
         req: OpenCaseRequest,
     ) -> FinanceResult<CaseView> {
         let debtor = parse_debtor(req.debtor_type.as_deref())?;
-        let (unit, due_ids, amount, today) = self
+        let (unit, due_ids, amount, today, notice_sent) = self
             .store
             .read(|inner| {
                 let unit = find_unit(inner, &caller.site_id, &req.unit_id)?;
@@ -208,14 +208,31 @@ impl CollectionsService {
                         )));
                     }
                 }
+                let notice_sent = inner.finance.dunning_actions.iter().any(|a| {
+                    crate::auth::same_id(&a.site_id, &caller.site_id)
+                        && a.kind == "IHTARNAME"
+                        && a.outcome == NOTIFY_SENT
+                        && chosen
+                            .iter()
+                            .any(|d| crate::auth::same_id(&d.id, &a.due_id))
+                });
                 Ok((
                     unit,
                     chosen.iter().map(|d| d.id.clone()).collect::<Vec<_>>(),
                     chosen.iter().map(dues_ledger::outstanding).sum::<Decimal>(),
                     today,
+                    notice_sent,
                 ))
             })
             .await?;
+        let (initial_status, event_note) = if notice_sent {
+            (
+                "NOTICE_SENT",
+                "Takip dosyası açıldı (ihtarname daha önce gönderildi)",
+            )
+        } else {
+            ("REMINDED", "Takip dosyası açıldı")
+        };
         let case = CollectionCase {
             id: 0,
             site_id: caller.site_id.clone(),
@@ -223,7 +240,7 @@ impl CollectionsService {
             debtor_type: debtor.to_string(),
             due_ids,
             opened_amount: amount,
-            status: "REMINDED".into(),
+            status: initial_status.into(),
             lawyer_name: None,
             lawyer_contact: None,
             lawyer_token_digest: None,
@@ -237,8 +254,8 @@ impl CollectionsService {
             id: 0,
             case_id: 0,
             from_status: None,
-            to_status: "REMINDED".into(),
-            note: Some("Takip dosyası açıldı".into()),
+            to_status: initial_status.into(),
+            note: Some(event_note.into()),
             actor: caller.actor(),
             occurred_on: today,
             created_at: Utc::now(),

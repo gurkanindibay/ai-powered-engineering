@@ -194,6 +194,11 @@ class AppStrings {
   static const auditorClosedPeriodsError = 'Kapalı dönemler yüklenemedi.';
   static const auditorPeriodLocked = 'Kilitli';
   static const auditorClosedPeriodsRetry = 'Lütfen yeniden deneyin.';
+  static String auditorClosedPeriodsShowAll(int count) =>
+      'Tüm kapalı dönemler ($count)';
+  static const auditorClosedPeriodsShowLess = 'Daha az göster';
+  static String auditorClosedPeriodsPending(int count) =>
+      '$count dönem işlem bekliyor';
   static const auditorReviewMarkReviewed = 'İncelendi olarak işaretle';
   static String auditorReviewMarked(String periodName) =>
       '$periodName incelendi olarak işaretlendi.';

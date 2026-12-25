@@ -3696,3 +3696,94 @@ fn when_flats_go_past_nine_then_they_sort_by_number() {
     labels.sort_by(|a, b| flat_key(a).cmp(&flat_key(b)));
     assert_eq!(labels, ["A D:1", "A D:3", "A D:10", "B D:1"]);
 }
+
+#[tokio::test]
+async fn when_an_ihtarname_was_sent_then_workspace_shows_its_date_and_new_case_starts_at_notice_sent(
+) {
+    let state = fixture().await;
+    let due_id = "d-14-ihtar".to_string();
+    push_due(
+        &state,
+        liability(
+            &due_id,
+            "d-14",
+            "Eylül 2026",
+            "1675.00",
+            days_ago(90),
+            DebtorType::Owner,
+            ExpenseType::OperationalDues,
+        ),
+    )
+    .await;
+    let sent_on = days_ago(2);
+    let now = sitepulse_backend::e2e_clock::now_utc();
+    let unit = state
+        .inner
+        .read()
+        .await
+        .units
+        .iter()
+        .find(|u| u.id == "d-14")
+        .unwrap()
+        .clone();
+    let recipient = NotificationService::new(&state)
+        .debtor_recipient(&unit, "OWNER")
+        .await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.finance.notifications.push(Notification {
+            id: 9901,
+            site_id: unit.site_id.clone(),
+            unit_id: Some("d-14".into()),
+            recipient_ref: recipient.reference,
+            recipient_name: recipient.name,
+            channel: "LETTER".into(),
+            category: "DEBT_NOTICE".into(),
+            subject: "İhtarname: Eylül 2026 borcu".into(),
+            body: "İhtarname taslağı".into(),
+            status: NOTIFY_SENT.into(),
+            block_reason: None,
+            provider_ref: None,
+            dedupe_key: "dunning:d-14-ihtar:2".into(),
+            created_at: now,
+            sent_at: Some(now),
+            withdrawn_at: None,
+            withdrawn_by: None,
+        });
+        inner.finance.dunning_actions.push(DunningAction {
+            id: 9902,
+            site_id: unit.site_id.clone(),
+            due_id: due_id.clone(),
+            step_index: 2,
+            kind: "IHTARNAME".into(),
+            channel: "LETTER".into(),
+            notification_id: Some(9901),
+            executed_on: sent_on,
+            outcome: NOTIFY_SENT.into(),
+        });
+    }
+
+    let ws = workspace(&state, WorkspaceFilter::default()).await;
+    let row = ws
+        .rows
+        .iter()
+        .find(|r| r.unit_id == "d-14" && r.debtor_type == "OWNER")
+        .unwrap();
+    assert_eq!(row.last_reminder_on, Some(sent_on));
+
+    let case = CollectionsService::new(&state)
+        .open_case(
+            &manager(),
+            OpenCaseRequest {
+                unit_id: "d-14".into(),
+                debtor_type: Some("OWNER".into()),
+                due_ids: vec![due_id],
+                note: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(case.case.status, "NOTICE_SENT");
+    assert_eq!(case.events.len(), 1);
+    assert_eq!(case.events[0].to_status, "NOTICE_SENT");
+}

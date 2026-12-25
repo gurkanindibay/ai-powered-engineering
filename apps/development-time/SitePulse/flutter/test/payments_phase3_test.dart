@@ -524,7 +524,7 @@ void main() {
             'unit_id': '9', 'unit_label': 'B Blok D:9', 'block_id': 'B', 'block_label': 'B Blok',
             'debtor_type': 'TENANT', 'resident_name': 'Mehmet Demir',
             'periods': [
-              {'period': 'Kasım 2026', 'outstanding': '1080.00'},
+              {'period': 'Kasım 2026', 'period_status': 'CLOSED', 'outstanding': '1080.00'},
             ],
             'bucket': '60_plus', 'oldest_days_overdue': 70,
             'principal_outstanding': '1000.00', 'accrued_penalty': '80.00', 'total_outstanding': '1080.00',
@@ -547,6 +547,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Son hatırlatma: 01.12.2026'), findsOneWidget);
     expect(find.textContaining('Ödeme sözü: ₺50,00 · 15.12.2026'), findsOneWidget);
+    expect(
+      find.text('Kasım 2026 · KAPALI — kalan borç ₺1.080,00'),
+      findsOneWidget,
+    );
 
     expect(find.byKey(const Key('collections_row_7_owner')), findsOneWidget);
     expect(find.byKey(const Key('collections_row_9_tenant')), findsOneWidget);

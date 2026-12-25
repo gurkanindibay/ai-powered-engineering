@@ -449,7 +449,7 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
                 row.periods
                     .map(
                       (p) =>
-                          '${DuesPeriodLifecycle.monthTitle(p.period, p.periodStatus)}: ${formatTry(p.outstanding)}',
+                          '${DuesPeriodLifecycle.monthTitle(p.period, p.periodStatus)} — kalan borç ${formatTry(p.outstanding)}',
                     )
                     .join(' | '),
                 style: muted,

@@ -178,7 +178,7 @@ fn last_reminder(
         .notifications
         .iter()
         .filter(|n| {
-            n.category == "DEBT_REMINDER"
+            matches!(n.category.as_str(), "DEBT_REMINDER" | "DEBT_NOTICE")
                 && n.status == NOTIFY_SENT
                 && crate::auth::same_id(&n.site_id, site_id)
                 && crate::auth::same_id(&n.recipient_ref, recipient_ref)
