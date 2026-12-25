@@ -261,6 +261,19 @@ void main() {
     });
   });
 
+  // covers: SC-07-18-21
+  testWidgets('a read-only heating split offers no change', (tester) async {
+    final repo = _FinanceRepository();
+    await _open(
+      tester,
+      (context) => showHeatPeriods(context, repo, readOnly: true),
+    );
+    expect(find.byKey(const Key('finance_ops_new_heat')), findsNothing);
+    await _tap(tester, 'finance_ops_heat_11');
+    expect(find.byKey(const Key('finance_ops_heat_reading')), findsNothing);
+    expect(find.byKey(const Key('finance_ops_heat_approve')), findsNothing);
+  });
+
   // covers: SC-11-11-02
   testWidgets('heat readings preserve fractional precision', (tester) async {
     final repo = _FinanceRepository();
@@ -284,23 +297,24 @@ void main() {
   });
 
   // covers: SC-11-11-06
-  testWidgets('a current reading below the previous one is named on the field', (
-    tester,
-  ) async {
-    final repo = _FinanceRepository();
-    await _open(tester, (context) => showHeatPeriods(context, repo));
-    await _tap(tester, 'finance_ops_heat_11');
-    await _tap(tester, 'finance_ops_heat_reading');
-    await _selectUnit(tester);
-    await _enter(tester, 'previous_reading', '200');
-    await _enter(tester, 'current_reading', '100');
-    await _tap(tester, 'finance_ops_save');
-    expect(
-      find.text('Güncel endeks önceki endeksten küçük olamaz.'),
-      findsOneWidget,
-    );
-    expect(repo.saved, isNull);
-  });
+  testWidgets(
+    'a current reading below the previous one is named on the field',
+    (tester) async {
+      final repo = _FinanceRepository();
+      await _open(tester, (context) => showHeatPeriods(context, repo));
+      await _tap(tester, 'finance_ops_heat_11');
+      await _tap(tester, 'finance_ops_heat_reading');
+      await _selectUnit(tester);
+      await _enter(tester, 'previous_reading', '200');
+      await _enter(tester, 'current_reading', '100');
+      await _tap(tester, 'finance_ops_save');
+      expect(
+        find.text('Güncel endeks önceki endeksten küçük olamaz.'),
+        findsOneWidget,
+      );
+      expect(repo.saved, isNull);
+    },
+  );
 
   // covers: SC-11-11-07
   testWidgets('approval waits for every reading, then lists the charges', (
@@ -338,7 +352,7 @@ void main() {
     await tester.pumpAndSettle();
     await _tap(tester, 'finance_ops_heat_11');
     await _tap(tester, 'finance_ops_heat_approve');
-    expect(find.text('Son ödeme günü · 2026-02-01'), findsOneWidget);
+    expect(find.text('Son ödeme günü · 01.02.2026'), findsOneWidget);
     expect(find.text('A Blok D:2'), findsWidgets);
   });
 
@@ -561,7 +575,10 @@ void main() {
     Navigator.pop(tester.element(_key('finance_ops_edit_company')));
     await tester.pumpAndSettle();
     expect(view.value, 'companies');
-    expect(AppRoutes.adminView(Uri.parse('/admin/companies/44')), 'companies/44');
+    expect(
+      AppRoutes.adminView(Uri.parse('/admin/companies/44')),
+      'companies/44',
+    );
   });
 
   // covers: SC-11-13-91
