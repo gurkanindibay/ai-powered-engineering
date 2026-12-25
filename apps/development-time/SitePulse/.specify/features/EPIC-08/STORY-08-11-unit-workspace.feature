@@ -43,6 +43,7 @@ Feature: Actions-first unit workspace
     When the Site Manager chooses delete in the unit workspace
     Then the confirmation says the flat "B Blok Daire 24" itself will be deleted
     And the confirmation lists the owner and the tenant who will be detached
+    And a different household resident who shares the owner's name is still listed
 
   @SC-08-11-07 @layer:backend @linked @core @role_manager
   Scenario: Deleting a flat never removes another flat that shares a number with a user
