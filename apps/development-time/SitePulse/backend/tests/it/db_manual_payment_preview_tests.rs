@@ -123,26 +123,29 @@ async fn a_preview_consumes_nothing_and_a_stored_receipt_reads_back_with_its_uni
 #[ignore = "requires PostgreSQL and DB_PASS"]
 async fn a_preview_reports_the_amount_above_the_selected_debt_instead_of_refusing() {
     let db = crate::test_db::create("manual_preview_excess").await;
-    let state = AppState::with_pool(Some(db.pool.clone()));
-    state.reload_from_db().await.expect("load seeded data");
-    let row = db
-        .owner
-        .get()
+    let client = db.owner.get().await.expect("test connection");
+    let unit = client
+        .query_one("SELECT id, site_id FROM units ORDER BY id LIMIT 1", &[])
         .await
-        .expect("test connection")
+        .expect("seeded unit");
+    let (unit_id, site_id): (i64, i64) = (unit.get(0), unit.get(1));
+    let period = "January 2026".to_string();
+    // Not yet due, so no late fee changes what is owed.
+    let due = client
         .query_one(
-            "SELECT id, site_id, unit_id, billing_period,
-                    principal_amount - paid_principal + penalty_amount - paid_penalty
-             FROM dues_liabilities
-             WHERE debtor_type = 'OWNER' AND principal_amount > paid_principal
-             ORDER BY id LIMIT 1",
-            &[],
+            "INSERT INTO dues_liabilities
+                 (unit_id, period, debtor_type, expense_type, principal_amount, due_date)
+             VALUES ($1, $2, 'OWNER', 'OPERATIONAL_DUES', 10.00, CURRENT_DATE + 5)
+             RETURNING id",
+            &[&unit_id, &period],
         )
         .await
-        .expect("seeded open due");
-    let (due_id, site_id, unit_id): (i64, i64, i64) = (row.get(0), row.get(1), row.get(2));
-    let period: String = row.get(3);
-    let owed: Decimal = row.get(4);
+        .expect("open due");
+    let due_id: i64 = due.get(0);
+    let owed = Decimal::new(1000, 2);
+    drop(client);
+    let state = AppState::with_pool(Some(db.pool.clone()));
+    state.reload_from_db().await.expect("load seeded data");
     let extra = Decimal::new(100_000_000, 2);
     let request = RecordManualPaymentRequest {
         site_id: Some(site_id.to_string()),
