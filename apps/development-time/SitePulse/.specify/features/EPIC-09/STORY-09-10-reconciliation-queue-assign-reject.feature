@@ -83,3 +83,9 @@ Feature: Reconciliation queue manual assign and reject
     Given the server settles some lines of a batch and refuses a later one
     When the refusal reaches the manager
     Then the reason is shown together with the notification summary
+
+  @SC-09-10-23 @layer:flutter @core @role_manager @linked
+  Scenario: Approving a bank match refreshes the period summary
+    Given a matched bank transfer waiting for approval
+    When the site manager approves it
+    Then the dues period summary shows the collected amount without signing in again

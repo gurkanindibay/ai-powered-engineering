@@ -84,7 +84,7 @@ class DuesUnmatchedSection extends StatelessWidget {
                   ),
                   SizedBox(height: 2),
                   Text(
-                    'Tüm gelen transferler daireleriyle başarıyla eşleştirildi.',
+                    'Eşleşme bekleyen transfer yok.',
                     style: TextStyle(color: Colors.grey, fontSize: 12),
                   ),
                 ],

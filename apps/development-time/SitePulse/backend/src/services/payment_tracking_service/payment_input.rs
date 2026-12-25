@@ -108,6 +108,7 @@ pub(super) fn allocate_payment(
     amount: Decimal,
     designation: Option<&crate::models::PaymentDesignation>,
     named_transfer: bool,
+    previewing: bool,
 ) -> PaymentResult<(Vec<dues_ledger::AllocationLine>, Decimal, bool)> {
     if let Some(target) = designation.filter(|target| target.exact) {
         if !target.due_ids.iter().all(|id| {
@@ -121,7 +122,8 @@ pub(super) fn allocate_payment(
             ));
         }
         let (lines, remainder) = dues_ledger::allocate_waterfall(dues, designated, amount);
-        if remainder > Decimal::ZERO {
+        // A preview reports the surplus instead of refusing it.
+        if remainder > Decimal::ZERO && !previewing {
             return Err(PaymentError::Invalid(
                 "The payment exceeds the selected outstanding balance".to_string(),
             ));
