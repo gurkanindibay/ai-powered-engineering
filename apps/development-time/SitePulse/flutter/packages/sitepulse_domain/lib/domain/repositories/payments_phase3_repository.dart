@@ -235,6 +235,8 @@ abstract interface class PaymentsPhase3Repository {
     String? note,
   });
 
+  Future<List<PaymentPlanApprover>> paymentPlanApprovers();
+
   /// Approves or rejects a pending payment plan as the second person.
   Future<void> decidePaymentPlan(int id, bool approve, {String? note});
 

@@ -6,7 +6,7 @@
 //! Persisted records carry an `i64` id assigned by the store; site, unit and
 //! liability references are the string ids used everywhere else.
 
-use super::DebtorType;
+use super::{DebtorType, Role};
 use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -1270,6 +1270,13 @@ pub struct PaymentPlanInstallment {
     pub seq: i32,
     pub due_date: NaiveDate,
     pub amount: Decimal,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PaymentPlanApprover {
+    pub id: String,
+    pub full_name: String,
+    pub role: Role,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -212,3 +212,63 @@ fn when_the_document_is_committed_then_it_matches_the_generated_spec() {
         "docs/api/openapi.json is stale; regenerate it with `cargo run --bin generate-openapi`"
     );
 }
+
+#[test]
+fn payment_plan_approvers_openapi_schema_accepts_empty_and_populated_arrays() {
+    let spec: serde_json::Value =
+        serde_json::from_str(sitepulse_backend::openapi::get_openapi_spec_json()).unwrap();
+    let schema = &spec["paths"]["/api/v1/payment-plans/approvers"]["get"]["responses"]["200"]
+        ["content"]["application/json"]["schema"];
+    assert_eq!(schema["type"], "array");
+    let item = &schema["items"];
+    assert_eq!(item["type"], "object");
+    let required: Vec<&str> = item["required"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    assert_eq!(required, vec!["id", "full_name", "role"]);
+    let role_enum: Vec<&str> = item["properties"]["role"]["enum"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    assert_eq!(role_enum, vec!["SITE_MANAGER", "AUDITOR"]);
+
+    let validate = |payload: serde_json::Value| {
+        let rows = payload.as_array().expect("response must be a JSON array");
+        for row in rows {
+            let obj = row.as_object().expect("item must be a JSON object");
+            for key in &required {
+                assert!(obj.contains_key(*key), "missing required field: {key}");
+                assert!(obj[*key].is_string(), "field {key} must be a string");
+            }
+            let role = obj["role"].as_str().unwrap();
+            assert!(
+                role_enum.contains(&role),
+                "unexpected role value in response: {role}"
+            );
+        }
+    };
+
+    // Empty list
+    let empty: Vec<sitepulse_backend::models::PaymentPlanApprover> = vec![];
+    validate(serde_json::to_value(&empty).unwrap());
+
+    // Populated list
+    let populated = vec![
+        sitepulse_backend::models::PaymentPlanApprover {
+            id: "usr-mgr-2".into(),
+            full_name: "Ayşe Yılmaz".into(),
+            role: sitepulse_backend::models::Role::SiteManager,
+        },
+        sitepulse_backend::models::PaymentPlanApprover {
+            id: "usr-aud-1".into(),
+            full_name: "Ali Denetçi".into(),
+            role: sitepulse_backend::models::Role::Auditor,
+        },
+    ];
+    validate(serde_json::to_value(&populated).unwrap());
+}
