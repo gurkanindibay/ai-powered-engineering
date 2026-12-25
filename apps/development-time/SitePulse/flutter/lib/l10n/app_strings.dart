@@ -201,6 +201,8 @@ class AppStrings {
       '$period dönemi için şu bulgu denetim kaydına yazılacak ve geri alınamaz: “$comment”';
   static const auditorReviewSubmitFinding = 'Bildir';
   static const auditorReviewFindingCommentLabel = 'Bulgu açıklaması';
+  static const auditorReviewVotePending =
+      'Oyunuz kaydedildi; diğer denetçilerin oyu bekleniyor.';
   static const auditorReviewSaveFailed =
       'İnceleme kaydedilemedi. Tekrar deneyin.';
   static const auditorReviewIntervalTitle = 'Denetim inceleme aralığı';
@@ -413,6 +415,8 @@ class AppStrings {
         'Görevden ayrılan hesap devir teslim tutanaklarını okuyamaz.',
       'only an auditor can review a closed period' =>
         'Kapalı dönemi yalnızca denetçi inceleyebilir.',
+      'only a site manager or the accountant can withdraw a reopen request' =>
+        'Yeniden açma isteğini yalnızca site yöneticisi veya muhasebeci geri çekebilir.',
       'only the requester can withdraw a reopen request' =>
         'Yeniden açma talebini yalnızca talebi oluşturan kişi geri çekebilir.',
       'email and password are required.' => 'E-posta ve parola zorunludur.',

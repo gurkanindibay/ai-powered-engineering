@@ -12,6 +12,8 @@ import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/platform_env.dart';
+import '../components/dues/billing_period_close_controller.dart';
+import '../components/dues/reopen_approval_confirm.dart';
 import '../components/issue_report_list.dart';
 import '../components/audit_labels.dart';
 import '../components/tr_formats.dart';
@@ -532,6 +534,19 @@ class _FinanceHubViewState extends State<FinanceHubView> {
 
   // ---- requests ----------------------------------------------------------
 
+  Future<void> _approveReopen(PeriodReopenRequest request) async {
+    final confirmed = await confirmReopenApproval(context, request);
+    if (!confirmed || !mounted) return;
+    await _run(
+      () async {
+        await _repo.decideBillingPeriodReopen(request.id, true);
+        BillingPeriodCloseController.periodsRevision.value++;
+      },
+      'Dönem yeniden açıldı.',
+      stepUpReason: _manage ? 'Tek yönetici onayı için şifrenizi doğrulayın.' : null,
+    );
+  }
+
   Widget _requests(BuildContext context, (List<VirmanRequestItem>, List<DisputeItem>, List<PeriodReopenRequest>) data) {
     final (virman, disputes, reopens) = data;
     return Column(
@@ -562,7 +577,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
               if (r.isPending && r.requestedByCaller && _manage)
                 FinanceHubAction('reopen_withdraw_${r.id}', 'Geri çek', () => _run(() => _repo.withdrawBillingPeriodReopen(r.id), 'Talep geri çekildi.')),
               if (r.isPending && r.callerCanDecide) ...[
-                FinanceHubAction('reopen_approve_${r.id}', 'Onayla', () => _run(() => _repo.decideBillingPeriodReopen(r.id, true), 'Dönem yeniden açıldı.', stepUpReason: _manage ? 'Tek yönetici onayı için şifrenizi doğrulayın.' : null)),
+                FinanceHubAction('reopen_approve_${r.id}', 'Onayla', () => _approveReopen(r)),
                 FinanceHubAction('reopen_reject_${r.id}', 'Reddet', () => _run(() => _repo.decideBillingPeriodReopen(r.id, false), 'Talep reddedildi.')),
               ],
             ],

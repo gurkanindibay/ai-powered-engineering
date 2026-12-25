@@ -276,12 +276,11 @@ pub async fn get_resident_statement_logged(
 pub async fn get_payment_receipt_pdf_logged(
     State(state): State<AppState>,
     ctx: AuthzContext,
-    claims: axum::Extension<crate::auth::Claims>,
     path: Path<String>,
     query: Query<super::SiteQuery>,
 ) -> Result<Response, ApiError> {
     let id = path.0.clone();
-    let response = super::get_payment_receipt_pdf(State(state.clone()), claims, path, query)
+    let response = super::get_payment_receipt_pdf(State(state.clone()), ctx.clone(), path, query)
         .await
         .map_err(|(s, m)| api_error(s, m))?;
     KvkkService::new(&state)

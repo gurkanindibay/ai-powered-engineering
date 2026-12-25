@@ -408,6 +408,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('reopen_approve_r1')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reopen_confirm_r1')));
+    await tester.pumpAndSettle();
 
     expect(find.textContaining('aidat dönemleri tablosundan birlikte isteyin'), findsOneWidget);
   });

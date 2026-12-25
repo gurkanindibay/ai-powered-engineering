@@ -118,6 +118,21 @@ impl AuthzContext {
         }
         Ok(())
     }
+
+    /// Access to one receipt of the session's site. Returns whether the caller
+    /// is limited to their own units: a role that reads the books (the auditor,
+    /// #1754) reads every receipt of the site.
+    ///
+    /// # Errors
+    /// Rejects a caller with neither permission, or another tenant's site.
+    pub fn receipt_access(&self, site: &str) -> Result<bool, SecurityError> {
+        if self.permissions.contains(&Permission::UnitRead) {
+            self.require(Permission::UnitRead, site)?;
+            return Ok(true);
+        }
+        self.require(Permission::FinanceRead, site)?;
+        Ok(false)
+    }
 }
 impl<S: Send + Sync> FromRequestParts<S> for AuthzContext {
     type Rejection = SecurityError;

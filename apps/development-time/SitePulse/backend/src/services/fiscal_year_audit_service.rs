@@ -181,15 +181,7 @@ pub async fn sign_audit_report(
     let (mut report, finalized, has_open_blocking, updated_snapshot, planned_notifications) = {
         let inner = state.inner.read().await;
         let active_auditors = year_auditors.as_ref().map_or_else(
-            || {
-                inner
-                    .users
-                    .iter()
-                    .filter(|u| {
-                        crate::auth::same_id(&u.site_id, site_id) && u.role == Role::Auditor
-                    })
-                    .count()
-            },
+            || crate::services::profile_service::auditor_accounts(&inner, site_id).len(),
             Vec::len,
         );
         if req.no_independent_review && active_auditors > 0 {
