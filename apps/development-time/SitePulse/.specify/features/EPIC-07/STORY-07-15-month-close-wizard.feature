@@ -57,3 +57,10 @@ Feature: Month close wizard
     When the manager reviews and expands the later month's checklist summary
     Then the passed count excludes that prerequisite from its numerator
     And the checklist shows it will be checked again after the earlier month closes
+
+  # Pending: not automated in Gherkin yet; covered by unit or integration tests.
+  @SC-07-15-10 @pending @role_accountant
+  Scenario: A statement receipt of the closing day is counted once
+    Given a bank statement line dated today is approved
+    When the month is closed the same day
+    Then nothing is shown as collected after the close

@@ -702,10 +702,3 @@ Feature: Billing period lifecycle and close
     When the manager views period actions
     Then reopened months can close and locked or unrecognised months cannot be changed
     And a later reopened month prevents an earlier closed month from reopening
-
-  # Pending: not automated in Gherkin yet; covered by unit or integration tests.
-  @SC-07-12-100 @pending @role_accountant
-  Scenario: A statement receipt of the closing day is counted once
-    Given a bank statement line dated today is approved
-    When the month is closed the same day
-    Then nothing is shown as collected after the close
