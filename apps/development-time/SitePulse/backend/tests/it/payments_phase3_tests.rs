@@ -2230,6 +2230,15 @@ async fn when_a_plan_is_kept_it_completes_and_waives_the_penalty_and_when_late_i
     )
     .await;
     let plans = PlanService::new(&state);
+    let approvers = plans.eligible_approvers(&manager()).await;
+    assert!(
+        !approvers.iter().any(|a| a.id == "usr-site-manager-1"),
+        "caller must not appear as an eligible approver"
+    );
+    assert!(
+        approvers.iter().any(|a| a.id == "usr-site-manager-2"),
+        "second site manager must appear as an eligible approver"
+    );
     let req = |approver: &str| CreatePaymentPlanRequest {
         unit_id: "d-14".into(),
         debtor_type: None,

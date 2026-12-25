@@ -78,6 +78,20 @@ class ReconciliationController extends ChangeNotifier {
       .map((s) => ' Satır ${s.lineNumber}: ${s.reason}.')
       .join();
 
+  /// Actionable internet-branch export hint for a refused statement format.
+  static String formatRejectionHint(String? expectedFormat) {
+    return switch (expectedFormat?.toUpperCase()) {
+      'EXCEL' =>
+        ' İpucu: Banka internet şubesinden hesap hareketlerini "Excel (.xlsx)" olarak dışa aktarın veya içe aktarma penceresinden örnek Excel şablonunu indirin.',
+      'CSV' =>
+        ' İpucu: Banka internet şubesinden hesap hareketlerini "CSV (.csv)" olarak dışa aktarın veya farklı bir format kullanmak için banka hesabını değiştirin.',
+      'MT940' =>
+        ' İpucu: Banka internet şubesinden hesap hareketlerini "SWIFT MT940 (.sta / .txt)" olarak dışa aktarın veya farklı bir format kullanmak için banka hesabını değiştirin.',
+      _ =>
+        ' İpucu: Banka internet şubesinden Excel (.xlsx / .xls), CSV (.csv) veya SWIFT MT940 (.sta) formatında dışa aktarım yapın.',
+    };
+  }
+
   String? _bankStatementError;
   String? get bankStatementError => _bankStatementError;
   set bankStatementError(String? value) => _bankStatementError = value;
@@ -307,7 +321,13 @@ class ReconciliationController extends ChangeNotifier {
     try {
       final account = await _repository.bankAccount(effectiveSiteId);
       if (!requestIsCurrent(requestGeneration)) return;
+      final changed = account?.bankCode != _siteBankAccount?.bankCode ||
+          account?.statementFormat != _siteBankAccount?.statementFormat ||
+          account?.iban != _siteBankAccount?.iban;
       _siteBankAccount = account;
+      if (changed) {
+        _bankStatementError = null;
+      }
       notifyListeners();
     } catch (error) {
       AppLogger.warn(

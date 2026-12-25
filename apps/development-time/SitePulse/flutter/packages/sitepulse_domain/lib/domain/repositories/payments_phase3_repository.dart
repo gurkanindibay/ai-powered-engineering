@@ -235,6 +235,8 @@ abstract interface class PaymentsPhase3Repository {
     String? note,
   });
 
+  Future<List<PaymentPlanApprover>> paymentPlanApprovers();
+
   Future<void> createPaymentPlan(
     String unitId, {
     required String debtorType,

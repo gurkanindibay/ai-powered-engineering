@@ -305,6 +305,33 @@ class PlanInstallmentItem {
   static String labelForStatus(String status) => CollectionStatusLabels.installmentStatus(status);
 }
 
+class PaymentPlanApprover {
+  final String id;
+  final String fullName;
+  final String role;
+
+  const PaymentPlanApprover({
+    required this.id,
+    required this.fullName,
+    required this.role,
+  });
+
+  factory PaymentPlanApprover.fromJson(Map<String, dynamic> j) =>
+      PaymentPlanApprover(
+        id: _s(j, 'id'),
+        fullName: _s(j, 'full_name'),
+        role: _s(j, 'role'),
+      );
+
+  String get roleLabel => switch (role) {
+    'SITE_MANAGER' => 'Site Yöneticisi',
+    'AUDITOR' => 'Denetçi',
+    _ => role,
+  };
+
+  String get displayLabel => '$fullName ($roleLabel)';
+}
+
 class PlanItem {
   final int id;
   final String unitLabel, debtorType, status;

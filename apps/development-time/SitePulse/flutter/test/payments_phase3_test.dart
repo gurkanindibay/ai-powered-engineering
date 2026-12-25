@@ -584,7 +584,19 @@ void main() {
     };
     ApiClient.transport = MockClient((request) async {
       if (request.method == 'GET') {
-        return _json(request.url.path == '/api/v1/collections/workspace' ? workspaceResponse : []);
+        if (request.url.path == '/api/v1/collections/workspace') {
+          return _json(workspaceResponse);
+        }
+        if (request.url.path == '/api/v1/payment-plans/approvers') {
+          return _json([
+            {
+              'id': 'usr-site-manager-2',
+              'full_name': 'Ayşe Yılmaz',
+              'role': 'SITE_MANAGER',
+            },
+          ]);
+        }
+        return _json([]);
       }
       actions[request.url.path] = jsonDecode(request.body) as Map<String, dynamic>;
       return _json({}, 201);
@@ -610,12 +622,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Zeynep Kaya (Kiracı)'), findsOneWidget);
     expect(find.textContaining(formatTry(d('1000.00'))), findsOneWidget);
-    await tester.enterText(find.byKey(const Key('field_plan_approver')), 'manager-2');
+    await tester.tap(find.byKey(const Key('field_plan_approver')));
     await tester.pumpAndSettle();
+    expect(find.text('Ayşe Yılmaz'), findsOneWidget);
+    expect(find.text('Site Yöneticisi'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('option_plan_approver_usr-site-manager-2')));
+    await tester.pumpAndSettle();
+    expect(find.text('Ayşe Yılmaz (Site Yöneticisi)'), findsOneWidget);
     expect(tester.widget<FilledButton>(find.byKey(const Key('btn_plan_submit'))).onPressed, isNotNull);
     await tester.tap(find.byKey(const Key('btn_plan_submit')));
     await tester.pumpAndSettle();
     expect(actions['/api/v1/payment-plans']?['debtor_type'], 'TENANT');
+    expect(actions['/api/v1/payment-plans']?['approved_by'], 'usr-site-manager-2');
 
     await tester.tap(find.byKey(const Key('btn_collections_remind_15_tenant')));
     await tester.pumpAndSettle();
@@ -633,6 +651,159 @@ void main() {
     await tester.pumpAndSettle();
     expect(actions['/api/v1/collections/cases']?['debtor_type'], 'TENANT');
     expect(find.text('Takip dosyaları'), findsOneWidget);
+  });
+
+  testWidgets('payment plan explains missing approver on single-manager site', (tester) async {
+    final workspaceResponse = {
+      'as_of_date': '2026-12-06',
+      'total_outstanding': '1000.00',
+      'rows': [
+        {
+          'unit_id': '2',
+          'debtor_type': 'OWNER',
+          'unit_label': 'A Blok D:2',
+          'block_id': 'A',
+          'block_label': 'A Blok',
+          'resident_name': 'Mehmet Demir',
+          'periods': [
+            {'period': 'Kasım 2026', 'outstanding': '1000.00'},
+          ],
+          'bucket': '1_30',
+          'oldest_days_overdue': 12,
+          'principal_outstanding': '1000.00',
+          'accrued_penalty': '0.00',
+          'total_outstanding': '1000.00',
+          'overdue_outstanding': '1000.00',
+          'plan_outstanding': '1000.00',
+          'last_reminder_on': null,
+          'promise': null,
+          'plan_id': null,
+          'case_id': null,
+          'case_status': null,
+        },
+      ],
+    };
+    ApiClient.transport = MockClient((request) async {
+      if (request.url.path == '/api/v1/collections/workspace') {
+        return _json(workspaceResponse);
+      }
+      if (request.url.path == '/api/v1/payment-plans/approvers') {
+        return _json([]);
+      }
+      return _json([]);
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: CollectionsWorkspacePanel(
+              repository: ApiPaymentsPhase3Repository(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('btn_collections_plan_2_owner')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining('Bu sitede uygun ikinci onaylayan bulunmadığı için'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('field_plan_approver')), findsNothing);
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const Key('btn_plan_submit')))
+          .onPressed,
+      isNull,
+    );
+  });
+
+  testWidgets('payment plan keeps form open and shows inline error on submit failure', (tester) async {
+    final workspaceResponse = {
+      'as_of_date': '2026-12-06',
+      'total_outstanding': '1000.00',
+      'rows': [
+        {
+          'unit_id': '2',
+          'debtor_type': 'OWNER',
+          'unit_label': 'A Blok D:2',
+          'block_id': 'A',
+          'block_label': 'A Blok',
+          'resident_name': 'Mehmet Demir',
+          'periods': [
+            {'period': 'Kasım 2026', 'outstanding': '1000.00'},
+          ],
+          'bucket': '1_30',
+          'oldest_days_overdue': 12,
+          'principal_outstanding': '1000.00',
+          'accrued_penalty': '0.00',
+          'total_outstanding': '1000.00',
+          'overdue_outstanding': '1000.00',
+          'plan_outstanding': '1000.00',
+          'last_reminder_on': null,
+          'promise': null,
+          'plan_id': null,
+          'case_id': null,
+          'case_status': null,
+        },
+      ],
+    };
+    ApiClient.transport = MockClient((request) async {
+      if (request.method == 'GET') {
+        if (request.url.path == '/api/v1/collections/workspace') {
+          return _json(workspaceResponse);
+        }
+        if (request.url.path == '/api/v1/payment-plans/approvers') {
+          return _json([
+            {
+              'id': 'usr-auditor-1',
+              'full_name': 'Ali Denetçi',
+              'role': 'AUDITOR',
+            },
+          ]);
+        }
+        return _json([]);
+      }
+      return _json({
+        'error': 'approved_by must be another site manager or the auditor of this site',
+      }, 400);
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: CollectionsWorkspacePanel(
+              repository: ApiPaymentsPhase3Repository(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('btn_collections_plan_2_owner')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('field_plan_approver')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('option_plan_approver_usr-auditor-1')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('btn_plan_submit')));
+    await tester.pumpAndSettle();
+
+    // Form stays open with the inline error and selected approver preserved.
+    expect(find.byKey(const Key('btn_plan_submit')), findsOneWidget);
+    expect(find.text('Ali Denetçi (Denetçi)'), findsOneWidget);
+    expect(
+      find.text('Onaylayan kişi bu sitenin farklı bir yöneticisi veya denetçisi olmalıdır.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('promise submitted from a debtor row includes that debtor type', (tester) async {

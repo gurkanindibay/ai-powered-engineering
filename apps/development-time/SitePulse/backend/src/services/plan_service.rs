@@ -309,6 +309,43 @@ impl PlanService {
     // Plans
     // -----------------------------------------------------------------------
 
+    /// Other active site managers or auditors who may approve a payment plan
+    /// created by `caller` (four-eyes).
+    pub async fn eligible_approvers(&self, caller: &Caller) -> Vec<PaymentPlanApprover> {
+        let today =
+            crate::services::management_term_service::today(&self.state, &caller.site_id).await;
+        self.store
+            .read(|inner| {
+                let mut seen = std::collections::HashSet::new();
+                let mut out: Vec<PaymentPlanApprover> = [Role::SiteManager, Role::Auditor]
+                    .into_iter()
+                    .flat_map(|role| {
+                        crate::services::management_term_service::role_holders(
+                            inner,
+                            &caller.site_id,
+                            role,
+                            today,
+                        )
+                    })
+                    .filter(|u| !crate::auth::same_id(&u.id, &caller.user_id))
+                    .filter(|u| seen.insert(u.id.clone()))
+                    .map(|u| PaymentPlanApprover {
+                        id: u.id.clone(),
+                        full_name: u.full_name.clone(),
+                        role: u.role,
+                    })
+                    .collect();
+                out.sort_by(|a, b| {
+                    a.full_name
+                        .to_lowercase()
+                        .cmp(&b.full_name.to_lowercase())
+                        .then_with(|| a.id.cmp(&b.id))
+                });
+                out
+            })
+            .await
+    }
+
     pub async fn create_plan(
         &self,
         caller: &Caller,
