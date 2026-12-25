@@ -547,7 +547,7 @@ class _PromisePage extends StatefulWidget {
 class _PromisePageState extends State<_PromisePage> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _amount = TextEditingController(
-    text: widget.row.totalOutstanding.toStringAsFixed(2),
+    text: formatTry(widget.row.totalOutstanding),
   );
   final _note = TextEditingController();
   late DateTime _date = DateTime.now().add(const Duration(days: 7));
@@ -564,7 +564,9 @@ class _PromisePageState extends State<_PromisePage> {
     return SpDialogPage(
       title:
           'Ödeme sözü · ${widget.row.unitLabel} · ${_debtorLabel(widget.row.debtorType)}',
-      child: Form(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(AppSpacing.screenGutter),
+        child: Form(
         key: _formKey,
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -627,6 +629,7 @@ class _PromisePageState extends State<_PromisePage> {
           ],
         ),
       ),
+      ),
     );
   }
 }
@@ -662,7 +665,9 @@ class _PlanPageState extends State<_PlanPage> {
     return SpDialogPage(
       title:
           'Taksit planı · ${widget.row.unitLabel} · ${_debtorLabel(widget.row.debtorType)}',
-      child: Column(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(AppSpacing.screenGutter),
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -731,6 +736,7 @@ class _PlanPageState extends State<_PlanPage> {
             ),
           ),
         ],
+      ),
       ),
     );
   }

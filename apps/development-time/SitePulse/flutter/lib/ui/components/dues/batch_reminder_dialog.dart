@@ -51,23 +51,19 @@ class BatchReminderConfirmDialog extends StatelessWidget {
         brackets.length,
         formatTry(total),
       ),
-      bottomBar: Row(
+      bottomBar: AppFullscreenPage.buildBottomBar(
+        context: context,
         children: [
-          Expanded(
-            child: OutlinedButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text(AppStrings.cancelLabel),
-            ),
+          OutlinedButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text(AppStrings.cancelLabel),
           ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: testId(
-              'btn_confirm_remind_batch',
-              ElevatedButton(
-                key: const Key('btn_confirm_remind_batch'),
-                onPressed: () => Navigator.of(context).pop(true),
-                child: const Text(AppStrings.batchReminderConfirmLabel),
-              ),
+          testId(
+            'btn_confirm_remind_batch',
+            FilledButton(
+              key: const Key('btn_confirm_remind_batch'),
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text(AppStrings.batchReminderConfirmLabel),
             ),
           ),
         ],

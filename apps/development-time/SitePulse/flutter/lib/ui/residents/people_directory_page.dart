@@ -643,6 +643,28 @@ class _PersonRow extends StatelessWidget {
       PersonLogin.pending => SpTone.warning,
       PersonLogin.none => SpTone.neutral,
     };
+    final badges = Wrap(
+      spacing: AppSpacing.xs,
+      runSpacing: AppSpacing.xs,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (_hasNoUnitOrRole)
+          testId(
+            'person_unassigned_badge_${person.personId}',
+            const SpStatusBadge(
+              label: 'Daire / rol yok',
+              tone: SpTone.warning,
+              icon: Icons.warning_amber_rounded,
+            ),
+          ),
+        SpStatusBadge(
+          label: personRoleLabel(person.role),
+          tone: SpTone.info,
+        ),
+        SpStatusBadge(label: person.login.label, tone: loginTone),
+      ],
+    );
+    final contact = [person.email, person.phone].where((v) => v.isNotEmpty);
     return testId(
       'people_row_${person.personId}',
       Container(
@@ -653,38 +675,31 @@ class _PersonRow extends StatelessWidget {
                 border: Border.all(color: SpTone.info.accent(context)),
               )
             : null,
-        child: ListTile(
-          key: Key('people_row_${person.personId}'),
-          contentPadding: highlighted
-              ? const EdgeInsets.symmetric(horizontal: AppSpacing.sm)
-              : EdgeInsets.zero,
-          minVerticalPadding: AppSpacing.sm,
-          onTap: onTap,
-          title: Text(person.fullName),
-          subtitle: Text(
-            [person.email, person.phone].where((v) => v.isNotEmpty).join(' • '),
-          ),
-          trailing: Wrap(
-            spacing: AppSpacing.xs,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              if (_hasNoUnitOrRole)
-                testId(
-                  'person_unassigned_badge_${person.personId}',
-                  const SpStatusBadge(
-                    label: 'Daire / rol yok',
-                    tone: SpTone.warning,
-                    icon: Icons.warning_amber_rounded,
-                  ),
-                ),
-              SpStatusBadge(
-                label: personRoleLabel(person.role),
-                tone: SpTone.info,
-              ),
-              SpStatusBadge(label: person.login.label, tone: loginTone),
-            ],
-          ),
-        ),
+        child: LayoutBuilder(builder: (context, constraints) {
+          final narrow = constraints.maxWidth < 560;
+          return ListTile(
+            key: Key('people_row_${person.personId}'),
+            contentPadding: highlighted
+                ? const EdgeInsets.symmetric(horizontal: AppSpacing.sm)
+                : EdgeInsets.zero,
+            minVerticalPadding: AppSpacing.sm,
+            onTap: onTap,
+            title: Text(person.fullName),
+            // On phones the badges get their own line under the contact lines.
+            subtitle: narrow
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final line in contact)
+                        Text(line, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      const SizedBox(height: AppSpacing.xs),
+                      badges,
+                    ],
+                  )
+                : Text(contact.join(' • ')),
+            trailing: narrow ? null : badges,
+          );
+        }),
       ),
       label: person.fullName,
     );

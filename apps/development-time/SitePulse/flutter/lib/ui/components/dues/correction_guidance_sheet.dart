@@ -64,12 +64,18 @@ class CorrectionGuidanceSheet extends StatelessWidget {
                       'correction_path_${descriptor.ruleCode}',
                       ListTile(
                         title: Text(descriptor.titleTr),
-                        subtitle: Text(
-                          location == null
-                              ? descriptor.descriptionTr
-                              : '${descriptor.descriptionTr}\n$location',
+                        // The approval tag sits below so the text keeps the full width.
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              location == null
+                                  ? descriptor.descriptionTr
+                                  : '${descriptor.descriptionTr}\n$location',
+                            ),
+                            Chip(label: Text(descriptor.approvalBadgeTr)),
+                          ],
                         ),
-                        trailing: Chip(label: Text(descriptor.approvalBadgeTr)),
                         onTap: onSelectPath == null || location != null
                             ? null
                             : () => onSelectPath!(path),

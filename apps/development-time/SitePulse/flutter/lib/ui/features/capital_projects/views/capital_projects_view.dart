@@ -13,6 +13,7 @@ import '../../../dashboard/dashboard_controller.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
 import '../../../components/sp_dialog_pages.dart';
 
@@ -93,6 +94,28 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
     );
   }
 
+  Widget _budget(BuildContext context, CapitalProjectItem project, CrossAxisAlignment align) => Column(
+    crossAxisAlignment: align,
+    children: [
+      Text(
+        'Bütçe: ${formatTry(project.totalBudget)}',
+        style: TextStyle(
+          fontWeight: FontWeight.bold,
+          fontSize: 15,
+          color: AppColors.textPrimary(context),
+        ),
+      ),
+      const SizedBox(height: 4),
+      Text(
+        '${project.installmentsCount} Taksit',
+        style: TextStyle(
+          color: AppColors.textSecondary(context),
+          fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
+        ),
+      ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -170,11 +193,17 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Row(
+                  // Buttons move to their own line when they do not fit.
+                  SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.sm,
+                      children: [
+                      Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
                             Container(
                               padding: const EdgeInsets.all(AppSpacing.sm),
@@ -201,13 +230,10 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                                   fontSize: 15,
                                   fontWeight: FontWeight.bold,
                                 ),
-                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
                           ],
                         ),
-                      ),
-                      const SizedBox(width: 8),
                       if (widget.controller.activeCapitalProject != null) ...[
                         testId(
                           'btn_export_capital_audit',
@@ -223,7 +249,6 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
                       ],
                       testId(
                         'btn_open_capital_project_wizard',
@@ -252,7 +277,8 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                           ),
                         ),
                       ),
-                    ],
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 16),
                   LayoutBuilder(
@@ -484,7 +510,9 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                     // Project Title & Meta Header
                     Padding(
                       padding: const EdgeInsets.all(AppSpacing.lg),
-                      child: Column(
+                      child: LayoutBuilder(builder: (context, card) {
+                        final narrow = card.maxWidth < 460;
+                        return Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
@@ -571,32 +599,13 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                                   ],
                                 ),
                               ),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Text(
-                                    'Bütçe: ${formatTry(activeProj.totalBudget)}',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 15,
-                                      color: AppColors.textPrimary(context),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    '${activeProj.installmentsCount} Taksit',
-                                    style: TextStyle(
-                                      color: AppColors.textSecondary(context),
-                                      fontSize: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall!
-                                          .fontSize,
-                                    ),
-                                  ),
-                                ],
-                              ),
+                              if (!narrow) _budget(context, activeProj, CrossAxisAlignment.end),
                             ],
                           ),
+                          if (narrow) ...[
+                            const SizedBox(height: AppSpacing.sm),
+                            _budget(context, activeProj, CrossAxisAlignment.start),
+                          ],
                           if (activeProj.description != null &&
                               activeProj.description!.isNotEmpty) ...[
                             const SizedBox(height: 10),
@@ -660,7 +669,8 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                             ),
                           ),
                         ],
-                      ),
+                      );
+                      }),
                     ),
 
                     const Divider(height: 1),
