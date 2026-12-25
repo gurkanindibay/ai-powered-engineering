@@ -415,7 +415,8 @@ void main() {
       await _hub(tester, FinanceSection.collections, route, accountant: true);
       expect(_id('finance_dunning_policy'), findsNothing);
       expect(_id('finance_tab_kvkk'), findsNothing);
-      expect(_id('finance_tab_corrections'), findsNothing);
+      // The accountant follows their own correction requests (#1781).
+      expect(_id('finance_tab_corrections'), findsOneWidget);
       await _tap(tester, _id('finance_request_adjustment'));
       await _tap(tester, find.text('Anapara silme'));
       await _field(tester, 'Borç referansı', 'missing');

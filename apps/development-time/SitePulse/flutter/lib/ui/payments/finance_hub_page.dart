@@ -211,7 +211,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
     // The auditor decides period reopen requests (dual control).
     FinanceSection.requests => _manage || widget.readOnly,
     FinanceSection.operations => _manage,
-    FinanceSection.kvkk || FinanceSection.corrections => !widget.accountant,
+    FinanceSection.kvkk => !widget.accountant,
     _ => true,
   };
 

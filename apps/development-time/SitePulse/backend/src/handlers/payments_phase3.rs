@@ -1469,6 +1469,52 @@ pub async fn list_corrections(
     )
 }
 
+#[derive(Debug, Deserialize)]
+pub struct CorrectionDebtsQuery {
+    pub unit_id: String,
+}
+
+/// The debts of one flat of the caller's site, for picking the one to correct.
+/// Receipts and corrections are left out: the accountant needs the debts only.
+///
+/// # Errors
+/// Refuses a flat that is not in the caller's site.
+pub async fn list_correction_debts(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Query(q): Query<CorrectionDebtsQuery>,
+) -> Result<Json<ResidentStatement>, ApiError> {
+    let statement = {
+        let inner = state.inner.read().await;
+        let unit = inner
+            .units
+            .iter()
+            .find(|u| {
+                crate::auth::same_id(&u.id, &q.unit_id)
+                    && crate::auth::same_id(&u.site_id, &ctx.claims.site_id)
+            })
+            .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "Unit not found".to_string()))?;
+        let mut statement = crate::services::resident_statement::build_statement(
+            &inner,
+            unit,
+            None,
+            crate::services::finance_common::site_today(&inner, &unit.site_id),
+        );
+        statement.receipts.clear();
+        statement.corrections.clear();
+        statement
+    };
+    log(
+        &state,
+        &caller(&ctx),
+        ACCESS_VIEW,
+        "STATEMENT",
+        Some(&q.unit_id),
+    )
+    .await?;
+    Ok(Json(statement))
+}
+
 pub async fn request_correction(
     State(state): State<AppState>,
     ctx: AuthzContext,

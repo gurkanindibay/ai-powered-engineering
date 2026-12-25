@@ -36,3 +36,9 @@ Feature: Resident view separates operational and capital dues
     When the owner opens the project detail
     Then each row shows the flat's own amount and status, and a payment action is offered while debt remains
 
+  @SC-10-06-06 @layer:flutter @core @linked @role_homeowner
+  Scenario: A paid installment keeps the project reachable and up to date
+    Given an owner's flat has paid the first installment of an active capital project
+    When the payment is captured
+    Then the project screen no longer offers the paid installment
+    And the home screen still lists the project with its coming installments

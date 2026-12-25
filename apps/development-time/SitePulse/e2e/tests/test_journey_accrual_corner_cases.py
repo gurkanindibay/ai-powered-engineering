@@ -130,7 +130,10 @@ def test_move_out_with_an_advance_needs_a_second_approver(request, api, actors, 
 
         def tenant_advance() -> str:  # the statement drops a departed tenant, so read the ledger
             return stack.sql(
-                f"SELECT COALESCE(SUM(balance), 0) FROM advance_balances WHERE unit_id = {int(a2)} AND debtor_type = 'TENANT';"
+                "SELECT (SELECT COALESCE(SUM(balance), 0) FROM advance_balances "
+                f"WHERE unit_id = {int(a2)} AND debtor_type = 'TENANT') + "
+                "(SELECT COALESCE(SUM(balance), 0) FROM person_advance_holds "
+                f"WHERE unit_id = {int(a2)} AND debtor_type = 'TENANT');"
             )
 
         api.call("POST", f"/api/v1/site-admin/units/{a2}/move-out?site_id={fixture.site_id}", manager.token,
@@ -156,9 +159,7 @@ def test_move_out_with_an_advance_needs_a_second_approver(request, api, actors, 
         assert tenant_advance() == "300.00"
 
         api.call("POST", decide, reviewer.token, body=approval)
-        assert stack.sql(
-            f"SELECT COALESCE(SUM(balance), 0) FROM advance_balances WHERE unit_id = {int(a2)} AND debtor_type = 'TENANT';"
-        ) == "0.00"
+        assert D(tenant_advance()) == D("0.00")
         owner_advance = stack.sql(
             f"SELECT COALESCE(SUM(balance), 0) FROM advance_balances WHERE unit_id = {int(a2)} AND debtor_type = 'OWNER';"
         )

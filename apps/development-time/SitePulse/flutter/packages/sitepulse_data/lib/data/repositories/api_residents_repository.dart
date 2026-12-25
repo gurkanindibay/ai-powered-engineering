@@ -410,6 +410,7 @@ class ApiResidentsRepository implements ResidentsRepository {
     int? ownerPersonId,
     PersonRef? person,
     String? notes,
+    String? effectiveDate,
   }) async {
     final response = await _client
         .post(
@@ -427,6 +428,7 @@ class ApiResidentsRepository implements ResidentsRepository {
             if (phone != null) 'phone': phone,
             if (ownerPersonId != null) 'owner_person_id': ownerPersonId,
             if (notes != null) 'notes': notes,
+            if (effectiveDate != null) 'effective_date': effectiveDate,
           }),
         )
         .timeout(const Duration(seconds: 8));

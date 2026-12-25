@@ -1189,6 +1189,10 @@ def test_additional_tenant_resource_reads_require_membership(api, stack, actors,
         "total_cost": "104.29", "due_date": "2026-11-15",
         "allocation_key": "LAND_SHARE",
     })
+    assert_read_is_site_scoped(
+        api, paths, "/api/v1/accrual-corrections/debts",
+        "/api/v1/accrual-corrections/debts?unit_id=" + str(ids["unit"]), second, first,
+    )
     project_path = "/api/v1/capital-projects/" + str(ids["project"])
     assert_write_is_site_scoped(
         api, project_path + "/accrue-installment?site_id=" + str(ids["site"]),

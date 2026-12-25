@@ -394,7 +394,10 @@ pub async fn resource(
                             }
                         }
                         "HOME_RESIDENT" => {
-                            if payer_role != "TENANT" {
+                            // Paid on the tenant's behalf: her proof of payment.
+                            if on_behalf_of_person_id == Some(actor_person_id) {
+                                true
+                            } else if payer_role != "TENANT" {
                                 false
                             } else if let Some(pid) = payer_person_id {
                                 pid == actor_person_id
@@ -471,8 +474,9 @@ pub async fn resource(
                             && on_behalf_of_person_id == Some(actor_person_id))
                 }
                 crate::models::Role::HomeResident => {
-                    payer_role == crate::models::DebtorType::Tenant
-                        && payer_person_id == Some(actor_person_id)
+                    (payer_role == crate::models::DebtorType::Tenant
+                        && payer_person_id == Some(actor_person_id))
+                        || on_behalf_of_person_id == Some(actor_person_id)
                 }
                 _ => false,
             };

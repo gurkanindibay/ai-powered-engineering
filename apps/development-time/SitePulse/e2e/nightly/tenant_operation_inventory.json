@@ -179,6 +179,16 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/v1/accrual-corrections/debts",
+      "applicability": "tenant_reference",
+      "reason": "The unit_id query parameter names a flat; it is matched against the caller's site.",
+      "evidence": "backend/src/app.rs: handlers::list_correction_debts (RequireAny(FinanceManage, AdjustmentPost))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_additional_tenant_resource_reads_require_membership"
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/v1/accrual-corrections",
       "applicability": "tenant_reference",

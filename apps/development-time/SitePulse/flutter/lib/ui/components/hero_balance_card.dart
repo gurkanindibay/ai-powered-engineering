@@ -1,3 +1,5 @@
+import 'package:sitepulse/ui/components/sp_dialog_pages.dart';
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import '../../testing/test_id.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
@@ -26,6 +28,11 @@ class HeroBalanceCard extends StatelessWidget {
   /// Off for a tenant, whose dues are their own.
   final bool showOwnerBadge;
 
+  /// The resident's flats; empty unless there is more than one.
+  final List<MyUnit> myUnits;
+  final String unitId;
+  final ValueChanged<MyUnit>? onSwitchUnit;
+
   const HeroBalanceCard({
     super.key,
     required this.dues,
@@ -40,7 +47,22 @@ class HeroBalanceCard extends StatelessWidget {
     this.onCapitalProjectPressed,
     this.isLoadingCapitalProjectDetails = false,
     this.showOwnerBadge = true,
+    this.myUnits = const [],
+    this.unitId = '',
+    this.onSwitchUnit,
   });
+
+  Future<void> _pickUnit(BuildContext context) async {
+    final chosen = await showSpSelection<MyUnit>(
+      context: context,
+      title: 'Daire Seçin',
+      options: myUnits,
+      labelOf: (u) =>
+          '${unitLabel(u.block, u.unitNo)} · ${MoneyFormatter.format(u.outstanding)} borç',
+      idOf: (u) => 'hero_unit_option_${u.unitId}',
+    );
+    if (chosen != null) onSwitchUnit?.call(chosen);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -65,6 +87,18 @@ class HeroBalanceCard extends StatelessWidget {
     final mainLabel = hasAdvance
         ? 'Toplam Hesap Bakiyesi (Artı Bakiye)'
         : (debt > Decimal.zero ? 'Ödenecek Toplam Tutar' : 'Toplam Hesap Bakiyesi');
+    // With several flats a single-flat figure is never called a total.
+    final several = myUnits.length > 1;
+    final label = several && !hasAdvance ? 'Bu Dairenin Hesap Bakiyesi' : mainLabel;
+    final others = several
+        ? myUnits
+              .where((u) => u.unitId != unitId && u.outstanding > Decimal.zero)
+              .toList()
+        : const <MyUnit>[];
+    final allFlatsTotal = others.fold<Decimal>(
+      debt,
+      (total, unit) => total + unit.outstanding,
+    );
 
     return Container(
       decoration: BoxDecoration(
@@ -93,7 +127,16 @@ class HeroBalanceCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           // ── 1. Unit Selector Capsule ──────────────────────────────────
-          Container(
+          testId(
+            'hero_unit_selector',
+            Semantics(
+              button: several,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: several && onSwitchUnit != null
+                    ? () => _pickUnit(context)
+                    : null,
+                child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
             decoration: BoxDecoration(
               color: isDark
@@ -125,14 +168,45 @@ class HeroBalanceCard extends StatelessWidget {
                     fontSize: 12,
                   ),
                 ),
-                const SizedBox(width: 4),
-                Icon(
-                  Icons.keyboard_arrow_down,
-                  size: 15,
-                  color: AppColors.textSecondary(context),
-                ),
+                if (several) ...[
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.keyboard_arrow_down,
+                    size: 15,
+                    color: AppColors.textSecondary(context),
+                  ),
+                ],
               ]),
           ),
+              ),
+            ),
+          ),
+          if (others.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            testId(
+              'hero_all_flats_total',
+              Text(
+                'Tüm dairelerinizin açık borcu: ${MoneyFormatter.format(allFlatsTotal)}',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: AppColors.textPrimary(context),
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            for (final unit in others)
+              testId(
+                'hero_other_flat_${unit.unitId}',
+                TextButton(
+                  onPressed: onSwitchUnit == null
+                      ? null
+                      : () => onSwitchUnit!(unit),
+                  child: Text(
+                    '${unitLabel(unit.block, unit.unitNo)}: ${MoneyFormatter.format(unit.outstanding)} borç',
+                  ),
+                ),
+              ),
+          ],
           // Only capital items are the owner's alone; dues may be the tenant's.
           if (showOwnerBadge && capitalDues.isNotEmpty) ...[
             const SizedBox(height: 8),
@@ -149,7 +223,7 @@ class HeroBalanceCard extends StatelessWidget {
 
           // ── 2. Label ─────────────────────────────────────────────────
           testId('hero_balance_label', Text(
-            mainLabel,
+            label,
             style: TextStyle(
               color: hasAdvance ? AppColors.successText(context) : AppColors.textSecondary(context),
               fontSize: 12,
@@ -252,7 +326,9 @@ class HeroBalanceCard extends StatelessWidget {
                   Icon(Icons.verified_outlined, size: 13, color: AppColors.accentGreen),
                   SizedBox(width: 4),
                   Text(
-                    'Aktif Aidat Borcu Bulunmuyor',
+                    several
+                        ? 'Bu dairede aktif aidat borcu yok'
+                        : 'Aktif Aidat Borcu Bulunmuyor',
                     style: TextStyle(
                       color: AppColors.successText(context),
                       fontSize: 12,
