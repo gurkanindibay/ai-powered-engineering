@@ -345,7 +345,8 @@ pub fn check_rows(
                 phone,
                 tenant_full_name: has_tenant.then(|| tenant_name.clone()),
                 tenant_email: has_tenant.then(|| tenant_email.clone()),
-                tenant_phone: Some(tenant_phone.clone()).filter(|p| !p.is_empty()),
+                tenant_phone: (has_tenant && !tenant_phone.is_empty())
+                    .then(|| tenant_phone.clone()),
                 land_share: Some(land_share).filter(|v| !v.is_empty()),
                 monthly_dues,
                 house_type: None,

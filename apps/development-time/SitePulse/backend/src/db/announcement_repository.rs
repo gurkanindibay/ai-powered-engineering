@@ -2,6 +2,7 @@
 
 use deadpool_postgres::Pool;
 
+use super::audit_in_tx::{self, SuccessAudit};
 use super::{require_id, tenant_guard, DbResult};
 use chrono::{DateTime, Utc};
 
@@ -47,26 +48,15 @@ pub async fn update_with_audit(
     if updated == 0 {
         return Ok(false);
     }
-    let context = crate::audit::current_context();
-    let request_id = context.as_ref().map_or_else(
-        || uuid::Uuid::new_v4().to_string(),
-        |c| c.request_id.clone(),
-    );
-    let role = context.and_then(|c| c.actor_role);
-    tx.execute(
-        "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) \
-         VALUES ($1,'USER',$2,$3,$4,$5,'announcement',$6,'SUCCESS',$7)",
-        &[
-            &request_id,
-            &actor_id,
-            &role,
-            &site,
-            &action,
-            &id.to_string(),
-            changes,
-        ],
-    )
-    .await?;
+    let event = SuccessAudit {
+        site_id: site,
+        actor_id,
+        action,
+        resource_type: "announcement",
+        resource_id: id,
+        changes,
+    };
+    audit_in_tx::insert(&tx, event).await?;
     tx.commit().await?;
     Ok(true)
 }

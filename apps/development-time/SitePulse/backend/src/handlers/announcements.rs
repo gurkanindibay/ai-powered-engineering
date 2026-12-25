@@ -30,7 +30,7 @@ pub struct AnnouncementSiteQuery {
 }
 
 /// The caller acting on the site the request names, once the scope allows it.
-fn acting_on(
+pub(super) fn acting_on(
     scope: TenantScope,
     ctx: &AuthzContext,
     site_id: Option<String>,

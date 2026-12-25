@@ -40,6 +40,7 @@ use crate::services::receipt_document::{render_text_document, TextDocument};
 use crate::services::resident_request_service::ResidentRequestService;
 use crate::services::sale_clearance_service::SaleClearanceService;
 use crate::state::AppState;
+use crate::tenancy::TenantScope;
 
 pub(super) type ApiError = (StatusCode, Json<serde_json::Value>);
 pub(super) type ApiResult<T> = Result<Json<T>, ApiError>;
@@ -673,13 +674,19 @@ pub async fn site_issue_reports(
 
 pub async fn update_issue_report(
     State(state): State<AppState>,
+    scope: TenantScope,
     ctx: AuthzContext,
     Path(id): Path<i64>,
     Json(req): Json<UpdateIssueReportRequest>,
-) -> ApiResult<ResidentIssueReport> {
+) -> Response {
+    let actor = match super::announcements::acting_on(scope, &ctx, req.site_id.clone()) {
+        Ok(actor) => actor,
+        Err(denied) => return denied.json().into_response(),
+    };
     ok(ResidentRequestService::new(&state)
-        .update_issue_report(&caller(&ctx), id, req)
+        .update_issue_report(&actor, id, req)
         .await)
+    .into_response()
 }
 
 pub async fn unit_announcements(
