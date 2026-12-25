@@ -127,7 +127,7 @@ Feature: Fiscal year assembly decision capture (Y4, Y6, T7, FY-5)
     When the assembly approval is recorded
     Then the snapshot and unit statements are FINAL
 
-  @SC-07-26-09 @layer:flutter @linked @edge @role_auditor
+  @SC-07-26-19 @layer:flutter @linked @edge @role_auditor
   Scenario: A reader sees the management term settings as text
     Given an auditor opens the management term screen
     Then the term length is shown as text without selection controls

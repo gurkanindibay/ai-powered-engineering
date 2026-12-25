@@ -219,7 +219,7 @@ void main() {
     expect(terms.termYears, 2);
   });
 
-  // covers: SC-07-26-09
+  // covers: SC-07-26-19
   testWidgets('the auditor sees the warning and cannot change terms', (
     tester,
   ) async {

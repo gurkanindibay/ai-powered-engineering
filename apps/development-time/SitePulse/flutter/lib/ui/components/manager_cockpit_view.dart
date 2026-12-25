@@ -8,7 +8,6 @@ import 'package:decimal/decimal.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../dashboard/dashboard_controller.dart';
-
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import '../payments/operating_budget_page.dart';
 import '../payments/finance_hub_page.dart';
@@ -24,6 +23,7 @@ import 'dues/dues_close_wizard.dart';
 import 'dues/open_receivable_banner.dart';
 import 'registration/pending_registration_warnings.dart';
 import 'submission_age.dart';
+import 'setup_steps_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import '../../l10n/app_strings.dart';
@@ -56,12 +56,7 @@ class ManagerCockpitView extends StatelessWidget {
     final summary = controller.collectionSummary;
     final pendingList = controller.pendingRegistrations;
     final isDark = AppColors.isDark(context);
-    // A new site: no amount, no debt and no accrual in any period (#1741).
-    final nothingBilled =
-        summary.totalExpected == Decimal.zero &&
-        summary.totalAdvanceBalance == Decimal.zero &&
-        summary.olderDebtTotal == Decimal.zero &&
-        controller.duesPeriods.every((p) => p.accruedUnitsCount == 0);
+    final nothingBilled = hasNothingBilled(summary, controller.duesPeriods);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -126,28 +121,8 @@ class ManagerCockpitView extends StatelessWidget {
             loadOverview: controller.fetchSiteManagerOverview,
           ),
         ),
-        if (nothingBilled &&
-            (controller.currentManagedSite?.id.isNotEmpty ?? false)) ...[
-          testId(
-            'cockpit_setup_guidance',
-            SpGuidanceCard(
-              icon: Icons.checklist,
-              title: 'Kurulum adımları',
-              message:
-                  'Henüz hiç tahakkuk yapılmadı. Sırasıyla: 1) Daireleri ekleyin, '
-                  '2) Kişileri ekleyin, 3) Aidat planını (daire tipi tarifeleri) '
-                  'tanımlayın, 4) İlk tahakkuku yapın.',
-              action: onNavigateToDuesTab == null
-                  ? null
-                  : TextButton(
-                      key: const Key('cockpit_setup_open_dues'),
-                      onPressed: onNavigateToDuesTab,
-                      child: const Text('Aidat Yönetimine Git'),
-                    ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-        ],
+        if (nothingBilled && (controller.currentManagedSite?.id ?? '') != '')
+          SetupStepsCard(onOpenDues: onNavigateToDuesTab),
         // 1. Tahsilat Özeti Card
         Container(
           decoration: BoxDecoration(
@@ -519,9 +494,7 @@ class ManagerCockpitView extends StatelessWidget {
             ),
           ),
         )),
-
         const SizedBox(height: 20),
-
         // 2. Onay Bekleyen Sakin Başvuruları
         Wrap(
           alignment: WrapAlignment.spaceBetween,
