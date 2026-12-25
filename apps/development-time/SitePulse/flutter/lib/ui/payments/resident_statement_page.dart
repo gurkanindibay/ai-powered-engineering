@@ -11,6 +11,7 @@ import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase2_repository.dart';
 
+import 'package:sitepulse/l10n/app_strings.dart';
 import '../../domain/logging/app_logger.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
@@ -428,6 +429,9 @@ class _DebtorCard extends StatelessWidget {
                                   'işletme projesi #${i.operatingBudgetId}',
                                 if (i.limitationWarning)
                                   '5 yıllık zamanaşımı riski',
+                                if (debtor.debtorType == 'TENANT' &&
+                                    i.isJointlyLiable)
+                                  AppStrings.statementSharedWithOwner,
                               ].join(' · '),
                               style: TextStyle(
                                 color: i.limitationWarning
@@ -462,7 +466,9 @@ class _DebtorCard extends StatelessWidget {
               ),
               for (final entry in debtor.timeline) _timelineRow(context, entry),
             ],
-            if (debtor.debtorType == 'OWNER' && jointTotal > Decimal.zero) ...[
+            if (debtor.debtorType == 'OWNER' &&
+                (jointTotal > Decimal.zero ||
+                    debtor.jointlyLiablePaidItems.isNotEmpty)) ...[
               const Divider(height: 20),
               Text(
                 'Kiracı borçlarında müşterek sorumluluk',
@@ -497,13 +503,65 @@ class _DebtorCard extends StatelessWidget {
                     ],
                   ),
                 ),
-              _line(
-                context,
-                'Müşterek sorumluluk toplamı',
-                jointTotal,
-                bold: true,
-                id: 'statement_joint_liability_total$idSuffix',
-              ),
+              if (jointTotal > Decimal.zero)
+                _line(
+                  context,
+                  'Müşterek sorumluluk toplamı',
+                  jointTotal,
+                  bold: true,
+                  id: 'statement_joint_liability_total$idSuffix',
+                ),
+              for (final paid in debtor.jointlyLiablePaidItems)
+                testId(
+                  'statement_joint_paid_${paid.dueId}',
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                paid.period,
+                                style: TextStyle(
+                                  color: AppColors.textSecondary(context),
+                                  fontSize: SpFontSize.body,
+                                ),
+                              ),
+                              Text(
+                                [
+                                  switch (paid.paidByRole) {
+                                    'OWNER' =>
+                                      AppStrings.jointLiabilityPaidByOwner,
+                                    'TENANT' =>
+                                      AppStrings.jointLiabilityPaidByTenant,
+                                    _ => AppStrings.jointLiabilityPaidNeutral,
+                                  },
+                                  if (paid.paidAt != null)
+                                    DateFormat('dd.MM.yyyy')
+                                        .format(paid.paidAt!),
+                                ].join(' · '),
+                                style: TextStyle(
+                                  color: AppColors.successText(context),
+                                  fontSize: SpFontSize.caption,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Text(
+                          formatTry(paid.amountPaid),
+                          style: TextStyle(
+                            color: AppColors.textSecondary(context),
+                            fontSize: SpFontSize.body,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
             ],
           ],
         ),
@@ -615,9 +673,15 @@ class _ReceiptRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final payerLabel = switch (receipt.payerRole.toUpperCase()) {
+      'OWNER' => AppStrings.payerRoleOwner,
+      'TENANT' => AppStrings.payerRoleTenant,
+      _ => null,
+    };
     final subtitle = [
       if (receipt.issuedAt != null)
         DateFormat('dd.MM.yyyy HH:mm').format(receipt.issuedAt!.toLocal()),
+      if (payerLabel != null) AppStrings.receiptPayerLabel(payerLabel),
       if (receipt.isReversal) 'İptal / iade makbuzu',
       if (receipt.isAdvanceOffset) 'Avanstan mahsup (yeni ödeme değil)',
       if (receipt.reversed) 'iptal edildi',

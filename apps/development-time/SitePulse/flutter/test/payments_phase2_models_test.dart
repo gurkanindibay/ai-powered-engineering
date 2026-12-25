@@ -39,6 +39,17 @@ void main() {
                 'total_outstanding': '4797.50',
                 'operating_budget_id': null,
                 'limitation_warning': false,
+                'is_jointly_liable': true,
+              },
+            ],
+            'jointly_liable_paid_items': [
+              {
+                'due_id': 'tenant-due-paid',
+                'period': 'Ağustos 2026',
+                'expense_type': 'OPERATIONAL_DUES',
+                'amount_paid': '3100.00',
+                'paid_by_role': 'TENANT',
+                'paid_at': '2026-08-20',
               },
             ],
             'open_items': [
@@ -75,6 +86,17 @@ void main() {
       expect(owner.openItems.single.operatingBudgetId, '3');
       expect(owner.jointlyLiableTotal, Decimal.parse('4797.50'));
       expect(owner.jointlyLiableOpenItems.single.dueId, 'tenant-due-1');
+      expect(owner.jointlyLiableOpenItems.single.isJointlyLiable, isTrue);
+      expect(owner.jointlyLiablePaidItems.single.dueId, 'tenant-due-paid');
+      expect(
+        owner.jointlyLiablePaidItems.single.amountPaid,
+        Decimal.parse('3100.00'),
+      );
+      expect(owner.jointlyLiablePaidItems.single.paidByRole, 'TENANT');
+      expect(
+        owner.jointlyLiablePaidItems.single.paidAt,
+        DateTime(2026, 8, 20),
+      );
       expect(st.receipts.single.isReversal, isTrue);
     },
   );

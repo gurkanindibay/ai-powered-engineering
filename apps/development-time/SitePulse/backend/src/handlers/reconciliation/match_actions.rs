@@ -670,6 +670,12 @@ pub async fn reject_reconciliation_match(
 pub struct StageReconciliationQueueRequest {
     pub site_id: String,
     pub matches: Vec<ReconciliationMatch>,
+    /// When `true`, allows re-staging a bank line whose earlier row with the
+    /// same `(reference, date, amount)` (or legacy positional `TXN-MT940-nnn`
+    /// content) was `Rejected` or `AlreadyProcessed`. Never overrides
+    /// `Approved` rows, active waiting rows, or `match_id` collisions.
+    #[serde(default)]
+    pub override_duplicate: bool,
 }
 
 /// Persists unapproved statement rows parsed by the client (including binary
@@ -700,75 +706,12 @@ pub async fn stage_reconciliation_queue(
 
     let candidates: Vec<ReconciliationMatch> = {
         let inner = state.inner.read().await;
-        // match_id is globally unique in reconciliation_queue (PK), so deduplicate
-        // against all sites to prevent cross-site conflicts or silent memory drops.
-        let mut existing_match_ids: std::collections::HashSet<String> = inner
-            .reconciliation_queue
-            .iter()
-            .map(|m| m.match_id.clone())
-            .collect();
-
-        // A line uploaded again (same reference, date, amount) is not stored twice,
-        // whatever its status. Positional FILE-ROW-*/TXN-ROW-* ids are not compared.
-        let line_key = |m: &ReconciliationMatch| {
-            let id = m.transaction.transaction_id.trim();
-            (!id.is_empty() && !id.starts_with("FILE-ROW-") && !id.starts_with("TXN-ROW-")).then(
-                || {
-                    (
-                        id.to_string(),
-                        m.transaction.date,
-                        m.transaction.amount.normalize(),
-                    )
-                },
-            )
-        };
-        let existing_lines: std::collections::HashSet<_> = inner
-            .reconciliation_queue
-            .iter()
-            .filter(|m| crate::auth::same_id(&m.site_id, &payload.site_id))
-            .filter_map(line_key)
-            .collect();
-        let mut added = Vec::new();
-        for mut m in payload.matches {
-            let match_id = m.match_id.trim().to_string();
-            if match_id.is_empty() {
-                tracing::debug!(
-                    site_id = %payload.site_id,
-                    "Skipping staged reconciliation row with empty match_id"
-                );
-                continue;
-            }
-            if existing_match_ids.contains(&match_id) {
-                tracing::debug!(
-                    site_id = %payload.site_id,
-                    match_id = %match_id,
-                    "Skipping already-staged reconciliation row"
-                );
-                continue;
-            }
-            if line_key(&m).is_some_and(|key| existing_lines.contains(&key)) {
-                tracing::info!(
-                    site_id = %payload.site_id,
-                    match_id = %match_id,
-                    "Skipping bank line that is already in the queue"
-                );
-                continue;
-            }
-            m.match_id = match_id.clone();
-            m.site_id = payload.site_id.clone();
-            // Staging never allows spoofing an already-approved or rejected payment.
-            let staged_status = match m.status {
-                ReconciliationStatus::Unmatched => ReconciliationStatus::Unmatched,
-                ReconciliationStatus::AlreadyProcessed => ReconciliationStatus::AlreadyProcessed,
-                _ => ReconciliationStatus::PendingApproval,
-            };
-            m.status = staged_status;
-            m.status_code = staged_status.as_str().to_string();
-
-            existing_match_ids.insert(match_id);
-            added.push(m);
-        }
-        added
+        super::duplicate_check::select_staged_candidates(
+            &inner.reconciliation_queue,
+            &payload.site_id,
+            payload.matches,
+            payload.override_duplicate,
+        )
     };
 
     // Persist each row before appending it to in-memory state so a partial batch

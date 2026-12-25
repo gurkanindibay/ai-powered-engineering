@@ -145,6 +145,7 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
       HeroBalanceCard(
         dues: dues,
         showOwnerBadge: isOwner,
+        jointlyLiableTotal: isOwner ? unit.jointlyLiableTotal : null,
         myUnits: controller.myUnits,
         unitId: unit.id,
         onSwitchUnit: _switchUnit,
