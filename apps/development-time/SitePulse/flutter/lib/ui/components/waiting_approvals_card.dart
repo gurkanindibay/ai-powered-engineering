@@ -90,17 +90,24 @@ class _WaitingApprovalsCardState extends State<WaitingApprovalsCard> {
     future: _future,
     builder: (context, snapshot) {
       if (snapshot.hasError) {
-        return ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Onay bekleyen talepler okunamadı'),
-          subtitle: Text(AppStrings.userErrorMessage(snapshot.error)),
-          trailing: testId(
-            'waiting_approvals_retry',
-            TextButton(
-              key: const Key('waiting_approvals_retry'),
-              onPressed: _reload,
-              child: const Text('Yeniden dene'),
-            ),
+        return Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Onay bekleyen talepler okunamadı. '
+                '${AppStrings.userErrorMessage(snapshot.error)}',
+              ),
+              testId(
+                'waiting_approvals_retry',
+                TextButton(
+                  key: const Key('waiting_approvals_retry'),
+                  onPressed: _reload,
+                  child: const Text('Yeniden dene'),
+                ),
+              ),
+            ],
           ),
         );
       }

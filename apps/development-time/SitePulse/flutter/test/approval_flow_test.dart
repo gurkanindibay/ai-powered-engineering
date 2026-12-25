@@ -18,9 +18,8 @@ class _Repository extends Fake implements PaymentsPhase3Repository {
   Future<List<WaitingApproval>> waitingApprovals() async => waiting;
 
   @override
-  Future<SiteModeStatus> siteMode() async => SiteModeStatus.fromJson({
-    'has_accountant': hasAccountant,
-  });
+  Future<SiteModeStatus> siteMode() async =>
+      SiteModeStatus.fromJson({'has_accountant': hasAccountant});
 }
 
 DisputeItem _dispute(String status, {String open = '1675.00'}) => DisputeItem(
@@ -39,7 +38,9 @@ DisputeItem _dispute(String status, {String open = '1675.00'}) => DisputeItem(
 
 Future<void> _pump(WidgetTester tester, Widget child) async {
   await tester.pumpWidget(
-    MaterialApp(home: Scaffold(body: SingleChildScrollView(child: child))),
+    MaterialApp(
+      home: Scaffold(body: SingleChildScrollView(child: child)),
+    ),
   );
   await tester.pumpAndSettle();
 }

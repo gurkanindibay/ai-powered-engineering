@@ -174,6 +174,7 @@ Map<String, dynamic> _statementSectionsFixture() {
 
 Future<void> _pumpStatementSections(WidgetTester tester) async {
   ApiClient.transport = MockClient((request) async {
+    if (request.url.path.endsWith('/disputes')) return _json(<Object>[]);
     expect(request.url.path, '/api/v1/residents/14/statement');
     return _json(_statementSectionsFixture());
   });
@@ -877,6 +878,7 @@ void main() {
           'checkout_url': 'https://payments.example.test/checkout/i1',
         });
       }
+      if (request.url.path.endsWith('/disputes')) return _json(<Object>[]);
       statementReads++;
       return _json(_statementSectionsFixture());
     });

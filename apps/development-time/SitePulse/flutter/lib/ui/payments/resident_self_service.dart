@@ -296,7 +296,7 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
             ),
           ),
         ResidentDisputeList(
-          key: ValueKey('disputes_${_disputeRevision}_${widget.unitId}'),
+          key: ValueKey('disputes_${_disputeRevision}_${widget.unitId}'), // testid-lint: ignore
           load: () => _repo.unitDisputes(widget.unitId),
         ),
         const SizedBox(height: AppSpacing.md),

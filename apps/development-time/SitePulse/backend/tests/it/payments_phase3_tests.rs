@@ -8,9 +8,9 @@ use sitepulse_backend::domain::TrIban;
 use sitepulse_backend::models::*;
 use sitepulse_backend::services::accounting_service::AccountingService;
 use sitepulse_backend::services::analytics_service::AnalyticsService;
+use sitepulse_backend::services::announcement_service::AnnouncementService;
 use sitepulse_backend::services::approval_queue_service::waiting_approvals;
 use sitepulse_backend::services::approval_views;
-use sitepulse_backend::services::announcement_service::AnnouncementService;
 use sitepulse_backend::services::assembly_service::AssemblyService;
 use sitepulse_backend::services::autopay_service::AutopayService;
 use sitepulse_backend::services::bank_matching_service::BankMatchingService;
@@ -3735,7 +3735,8 @@ async fn when_a_dispute_is_listed_then_it_names_the_flat_person_month_and_amount
 
 #[tokio::test]
 // covers: SC-11-05-21
-async fn when_requests_wait_then_each_approver_counts_only_the_queues_and_requests_they_can_decide() {
+async fn when_requests_wait_then_each_approver_counts_only_the_queues_and_requests_they_can_decide()
+{
     let state = fixture().await;
     push_due(
         &state,
@@ -3785,5 +3786,8 @@ async fn when_requests_wait_then_each_approver_counts_only_the_queues_and_reques
     let audit = waiting_approvals(&state, &auditor()).await.unwrap();
     assert_eq!(count(&audit, ApprovalQueue::Adjustments), None);
     assert_eq!(count(&audit, ApprovalQueue::Disputes), None);
-    assert!(waiting_approvals(&state, &owner()).await.unwrap().is_empty());
+    assert!(waiting_approvals(&state, &owner())
+        .await
+        .unwrap()
+        .is_empty());
 }

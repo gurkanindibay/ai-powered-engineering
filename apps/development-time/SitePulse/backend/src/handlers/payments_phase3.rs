@@ -674,8 +674,8 @@ pub async fn unit_disputes(
     Path(unit_id): Path<String>,
 ) -> Json<Vec<DisputeView>> {
     let disputes = ResidentRequestService::new(&state)
-            .disputes(&caller(&ctx), Some(&unit_id))
-            .await;
+        .disputes(&caller(&ctx), Some(&unit_id))
+        .await;
     Json(approval_views::dispute_views(&state, disputes).await)
 }
 
@@ -765,8 +765,8 @@ pub async fn site_disputes(
     ctx: AuthzContext,
 ) -> Json<Vec<DisputeView>> {
     let disputes = ResidentRequestService::new(&state)
-            .disputes(&caller(&ctx), None)
-            .await;
+        .disputes(&caller(&ctx), None)
+        .await;
     Json(approval_views::dispute_views(&state, disputes).await)
 }
 

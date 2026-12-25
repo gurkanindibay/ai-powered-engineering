@@ -156,9 +156,7 @@ class _DisputeCardsState extends State<DisputeCards> {
       future: _accountantFiles,
       builder: (context, snapshot) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final d in widget.disputes) _card(d, snapshot.data),
-        ],
+        children: [for (final d in widget.disputes) _card(d, snapshot.data)],
       ),
     );
   }
