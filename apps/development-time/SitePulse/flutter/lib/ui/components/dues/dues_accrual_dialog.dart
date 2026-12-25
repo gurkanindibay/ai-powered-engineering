@@ -1,5 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
@@ -70,16 +71,22 @@ String accrualTariffSummary(
   ].join('\n');
 }
 
-/// Names the flats with no registered owner or resident, which the server does
-/// not charge; null when every flat has someone to bill.
-String? accrualOwnerlessWarning(List<FlatPaymentStatus> flats) {
+/// Names the flats the server does not charge: those with no registered owner or
+/// resident, or with [prorationEnabled] those with no titled owner. Null when
+/// every flat has someone to bill.
+String? accrualOwnerlessWarning(
+  List<FlatPaymentStatus> flats, {
+  bool prorationEnabled = false,
+}) {
   final names = [
     for (final flat in flats)
-      if (!flat.hasOwner && flat.residentName.trim().isEmpty)
+      if (!flat.hasOwner &&
+          (prorationEnabled || flat.residentName.trim().isEmpty))
         unitLabel(flat.block, flat.unitNo),
   ];
   if (names.isEmpty) return null;
-  return '${names.length} dairede kayıtlı malik veya sakin yok, bu dairelere '
+  final missing = prorationEnabled ? 'malik' : 'malik veya sakin';
+  return '${names.length} dairede kayıtlı $missing yok, bu dairelere '
       'tahakkuk yapılmaz: ${names.join(', ')}';
 }
 
@@ -97,6 +104,12 @@ Future<void> showAccrueDuesDialog(
     15,
   );
   final isDark = AppColors.isDark(context);
+  // An unreadable policy falls back to the rule without proration.
+  final proration = Future.sync(
+    () => RepositoryRegistry.accrualSettings().prorationPolicy(
+      siteId: controller.currentManagedSite?.id,
+    ),
+  ).catchError((Object _) => false);
 
   await showSpPage<Object?>(
     context: context,
@@ -287,8 +300,17 @@ Future<void> showAccrueDuesDialog(
                     ],
                   ),
                 ),
-                if (accrualOwnerlessWarning(controller.monthFlats)
-                    case final warning?) ...[
+                FutureBuilder<bool>(
+                  future: proration,
+                  builder: (context, snapshot) {
+                    final warning = accrualOwnerlessWarning(
+                      controller.monthFlats,
+                      prorationEnabled: snapshot.data ?? false,
+                    );
+                    if (warning == null) return const SizedBox.shrink();
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                   const SizedBox(height: 12),
                   testId(
                     'accrual_dialog_ownerless',
@@ -302,6 +324,9 @@ Future<void> showAccrueDuesDialog(
                     ),
                   ),
                 ],
+                    );
+                  },
+                ),
                 const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.all(10),

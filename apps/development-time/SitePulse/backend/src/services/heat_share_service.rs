@@ -268,7 +268,7 @@ impl HeatShareService {
         let label = non_empty(&req.label, 3, "label")?;
         money(req.total_cost, "total_cost")?;
         if req.period_end < req.period_start {
-            return Err(invalid("period_end is before period_start"));
+            return Err(invalid("Dönem bitişi başlangıçtan önce olamaz."));
         }
         if req.due_date < req.period_end {
             return Err(invalid("Son ödeme tarihi dönem bitişinden önce olamaz."));

@@ -186,6 +186,7 @@ class _FinanceRepository implements FinanceOperationsRepository {
       throw const ApiException(
         message: 'A company with tax id 1234567890 exists',
         statusCode: 409,
+        code: 'COMPANY_TAX_ID_EXISTS',
       );
 
   @override

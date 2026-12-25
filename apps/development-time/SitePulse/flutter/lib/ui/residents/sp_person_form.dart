@@ -121,6 +121,9 @@ class _SpPersonFormState extends State<SpPersonForm> {
     });
   }
 
+  bool _lacksRequiredEmail(DuplicateCandidate candidate) =>
+      widget.requireEmail && candidate.person.email.trim().isEmpty;
+
   Future<void> _save() async {
     if (_checkingDuplicates) {
       setState(
@@ -290,11 +293,18 @@ class _SpPersonFormState extends State<SpPersonForm> {
           ListTile(
             leading: const Icon(Icons.person_search_outlined),
             title: Text(candidate.person.fullName),
-            subtitle: Text('Benzerlik: ${candidate.reasonText}'),
+            subtitle: Text(
+              _lacksRequiredEmail(candidate)
+                  ? 'Benzerlik: ${candidate.reasonText}. E-posta kayıtlı değil; '
+                        'kişiyi aramadan seçip e-posta ekleyin.'
+                  : 'Benzerlik: ${candidate.reasonText}',
+            ),
             trailing: testId(
               'person_form_use_${candidate.person.personId}',
               TextButton(
-                onPressed: () => Navigator.pop(context, candidate.person),
+                onPressed: _lacksRequiredEmail(candidate)
+                    ? null
+                    : () => Navigator.pop(context, candidate.person),
                 child: const Text('Kullan'),
               ),
             ),
