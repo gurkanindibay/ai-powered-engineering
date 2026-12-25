@@ -6,7 +6,7 @@
 //! remaining balances appear in `opening_balance` and `carried_forward_debts`.
 
 mod pdf;
-pub(crate) use pdf::format_audit_finding;
+pub(crate) use pdf::{format_audit_finding, same_finding};
 pub use pdf::{unit_year_statement_pdf, year_end_pack, YearEndPack};
 
 use std::collections::HashMap;

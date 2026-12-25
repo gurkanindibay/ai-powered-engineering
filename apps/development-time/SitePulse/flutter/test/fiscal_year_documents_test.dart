@@ -23,6 +23,7 @@ class _Periods extends Fake implements PaymentsPhase3Repository {}
 
 class _Documents extends Fake implements FiscalYearDocumentRepository {
   final List<String> requests = [];
+  FiscalYearAuditReport? report;
 
   static final statement = FiscalYearUnitStatement.fromJson({
     'period_start': '2025-01-01',
@@ -71,6 +72,7 @@ class _Documents extends Fake implements FiscalYearDocumentRepository {
   @override
   Future<FiscalYearAuditReport> auditReport(int year) async {
     requests.add('audit:$year');
+    if (report case final report?) return report;
     return const FiscalYearAuditReport(
       status: 'PENDING',
       snapshotVersion: 2,
@@ -199,7 +201,7 @@ void main() {
   testWidgets('audit report shows the figures the auditor signs', (
     tester,
   ) async {
-    final report = FiscalYearAuditReport.fromJson({
+    repository.report = FiscalYearAuditReport.fromJson({
       'status': 'PENDING',
       'snapshot_version': 1,
       'no_independent_review': false,
@@ -218,9 +220,23 @@ void main() {
       },
       'open_findings': ['Gelecek yılın işletme projesi hazır olmalı. [Uyarı]'],
     });
-    expect(report.signatures.single.signerName, 'Ayşe Yılmaz');
-    expect(report.figures?.netResult.toString(), '1000.5');
-    expect(report.openFindings, hasLength(1));
+
+    await open(tester, UserRole.auditor);
+    await tap(tester, 'fiscal_year_audit_report_open');
+
+    for (final label in [
+      'Toplam gelir',
+      'Toplam gider',
+      'Net fark',
+      'Yedek akçe bakiyesi',
+      'Daire alacakları',
+      'Borçlu daire sayısı',
+      'Gelecek yılın işletme projesi hazır olmalı. [Uyarı]',
+      'Ayşe Yılmaz',
+    ]) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+    expect(find.textContaining('1.000,50'), findsOneWidget);
   });
 
   // covers: SC-07-24-07
