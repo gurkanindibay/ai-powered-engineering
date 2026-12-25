@@ -68,7 +68,10 @@ abstract interface class ResidentsRepository {
   Future<bool> rejectRegistration(String requestId, {String? reason});
 
   /// Throws when the server refuses approval, leaving the request pending.
-  Future<RegistrationApprovalResult> approveRegistration(String requestId);
+  Future<RegistrationApprovalResult> approveRegistration(
+    String requestId, {
+    String? effectiveDate,
+  });
 
   Future<ResidentInviteLink> unitInviteLink(String unitId);
 
@@ -175,7 +178,7 @@ abstract interface class ResidentsRepository {
     required String siteId,
   });
 
-  Future<bool> moveOutResident({
+  Future<OccupancyTransitionResult> moveOutResident({
     required String unitId,
     required String siteId,
     String? notes,

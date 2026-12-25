@@ -138,7 +138,10 @@ impl SiteAdminService {
                 owner_full_name: user.full_name.clone(),
                 email: user.email.clone(),
                 phone: user.phone.clone(),
-                land_share: "1/24".to_string(),
+                land_share: super::land_share_label(
+                    matching_unit.map_or(1, |u| u.land_share.max(1)),
+                    super::site_land_share_total(&inner.units, site_id),
+                ),
                 monthly_dues,
                 house_type: matching_unit.and_then(|u| u.house_type.clone()),
                 is_resident: user.role == Role::HomeResident

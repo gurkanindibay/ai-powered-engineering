@@ -554,7 +554,7 @@ void main() {
       expect(find.text('Kiracı Girişi'), findsOneWidget);
       expect(find.byKey(const Key('module_move_in_role_selector')), findsNothing);
       expect(find.byKey(const Key('module_move_in_pick_existing_btn')), findsOneWidget);
-      // covers: SC-08-04-03
+      // covers: SC-08-04-04
       expect(find.byKey(const Key('module_move_in_effective_date')), findsOneWidget);
       expect(find.text('Taşınma Tarihi'), findsOneWidget);
       expect(find.byType(TextField), findsNothing);

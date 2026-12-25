@@ -610,6 +610,7 @@ async fn when_accountant_calls_any_person_read_route_without_grant_then_no_conta
     assert_eq!(dup_status, StatusCode::FORBIDDEN);
 }
 
+// covers: SC-11-10-07
 #[tokio::test]
 async fn when_site_has_assigned_accountant_then_manual_adjustment_requires_accountant() {
     let state = AppState::new();
@@ -626,7 +627,7 @@ async fn when_site_has_assigned_accountant_then_manual_adjustment_requires_accou
     let mgr_creds = security::create(&state, &manager, None).await.unwrap();
     let app = build_router(state.clone());
 
-    let (status, _) = send_json(
+    let (status, body) = send_json(
         &app,
         Method::POST,
         "/api/v1/adjustments",
@@ -639,6 +640,11 @@ async fn when_site_has_assigned_accountant_then_manual_adjustment_requires_accou
     )
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
+    assert!(
+        body.to_string()
+            .contains("only the accountant can request waivers or write-offs"),
+        "unexpected refusal: {body}"
+    );
 }
 
 // covers: SC-07-21-06
@@ -678,4 +684,123 @@ async fn when_periods_are_listed_then_each_says_whether_the_accountant_closes_it
         assert_eq!(status, StatusCode::OK);
         assert_eq!(periods[0]["accountant_closes"], json!(expected));
     }
+}
+
+// covers: SC-11-10-04
+#[tokio::test]
+async fn when_accountant_files_a_waiver_then_the_debt_picker_reads_open_dues() {
+    let state = AppState::new_with_test_fixtures();
+    let accountant = user_record(
+        "usr-acc-waiver",
+        "acc.waiver@example.test",
+        Role::Accountant,
+        "site-1",
+    );
+    {
+        let mut inner = state.inner.write().await;
+        inner.users.push(accountant.clone());
+        inner.user_site_roles.push(UserSiteRoleRecord {
+            user_id: accountant.id.clone(),
+            site_id: "site-1".to_string(),
+            role: Role::Accountant,
+        });
+        let today = sitepulse_backend::services::finance_common::site_today(&inner, "site-1");
+        inner.dues.push(DuesLiability {
+            id: "due-waiver".to_string(),
+            unit_id: "d-14".to_string(),
+            period: "Ekim 2026".to_string(),
+            principal_amount: Decimal::new(101_613, 2),
+            delay_penalty: Decimal::ZERO,
+            total_amount: Decimal::new(101_613, 2),
+            due_date: today - chrono::Days::new(30),
+            status: DebtStatus::Pending,
+            paid_principal: Decimal::ZERO,
+            paid_penalty: Decimal::ZERO,
+            debtor_type: DebtorType::Owner,
+            expense_type: ExpenseType::OperationalDues,
+            penalty_accrued_through: Some(today),
+            grace_days: 0,
+            effective_due_date: None,
+            liable_person_id: None,
+        });
+    }
+    crate::accountant_fixtures::record_agreements(&state).await;
+    let creds = security::create(&state, &accountant, None).await.unwrap();
+    let app = build_router(state.clone());
+    let token = creds.access_token.as_str();
+
+    let (status, _) = send_json(
+        &app,
+        Method::GET,
+        "/api/v1/residents/d-14/statement",
+        token,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let (status, workspace) = send_json(
+        &app,
+        Method::GET,
+        "/api/v1/collections/workspace",
+        token,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(workspace["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|row| row["unit_id"] == "d-14"));
+
+    let (status, open) = send_json(
+        &app,
+        Method::GET,
+        "/api/v1/collections/open-dues/d-14",
+        token,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{open}");
+    assert_eq!(open["receipts"], json!([]));
+    let picked = open["debtors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|d| d["open_items"].as_array().unwrap().clone())
+        .find(|item| item["due_id"] == "due-waiver")
+        .expect("open due offered");
+    assert!(state
+        .inner
+        .read()
+        .await
+        .finance
+        .access_log
+        .iter()
+        .any(|e| e.resource == "OPEN_DUES" && e.subject_unit_id.as_deref() == Some("d-14")));
+
+    let (status, filed) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/adjustments",
+        token,
+        Some(json!({
+            "due_id": picked["due_id"],
+            "kind": "PRINCIPAL_WRITE_OFF",
+            "reason": "Board decision",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{filed}");
+
+    let (status, _) = send_json(
+        &app,
+        Method::GET,
+        "/api/v1/collections/open-dues/999999",
+        token,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }

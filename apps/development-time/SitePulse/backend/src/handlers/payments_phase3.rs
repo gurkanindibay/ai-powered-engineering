@@ -273,6 +273,41 @@ pub async fn get_resident_statement_logged(
     Ok(statement)
 }
 
+/// The open debts of one unit of the session's site, for picking the debt of a
+/// waiver or write-off (CL-3), with a KVKK access-log row. Receipts, corrections
+/// and timelines of the statement are not returned.
+pub async fn get_unit_open_dues(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Path(id): Path<String>,
+) -> Result<Json<ResidentStatement>, ApiError> {
+    let statement = {
+        let inner = state.inner.read().await;
+        let unit = inner
+            .units
+            .iter()
+            .find(|u| {
+                crate::auth::same_id(&u.id, &id)
+                    && crate::authorization::same_site(&u.site_id, &ctx.claims.site_id)
+            })
+            .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "Unit not found".to_string()))?;
+        let today = crate::services::finance_common::site_today(&inner, &unit.site_id);
+        let mut statement = crate::services::resident_statement::build_statement_for_person(
+            &inner, unit, None, None, today,
+        );
+        statement.receipts.clear();
+        statement.corrections.clear();
+        statement.debtors.retain(|d| !d.open_items.is_empty());
+        for debtor in &mut statement.debtors {
+            debtor.timeline.clear();
+        }
+        statement
+    };
+    // Own resource name so KVKK audit rows of open-dues picks are not mistaken for full statement reads.
+    log(&state, &caller(&ctx), ACCESS_VIEW, "OPEN_DUES", Some(&id)).await?;
+    Ok(Json(statement))
+}
+
 /// The SPEC-007 receipt PDF, with a KVKK access-log row.
 pub async fn get_payment_receipt_pdf_logged(
     State(state): State<AppState>,

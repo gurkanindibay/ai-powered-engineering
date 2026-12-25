@@ -426,7 +426,8 @@ impl RegistrationApprovalService {
         ctx: &crate::authorization::AuthzContext,
         request_id: &str,
     ) -> Result<ApprovalResultResponse, crate::authorization::SecurityError> {
-        self.approve_registration_with(ctx, request_id, None).await
+        self.approve_registration_with(ctx, request_id, None, None)
+            .await
     }
 
     /// Approves a request, optionally linking it to an existing person card of the
@@ -436,6 +437,7 @@ impl RegistrationApprovalService {
         ctx: &crate::authorization::AuthzContext,
         request_id: &str,
         person_id: Option<i64>,
+        effective_date: Option<chrono::NaiveDate>,
     ) -> Result<ApprovalResultResponse, crate::authorization::SecurityError> {
         use crate::authorization::SecurityError;
         ctx.require(
@@ -446,6 +448,10 @@ impl RegistrationApprovalService {
             let inner = self.state.inner.read().await;
             crate::services::finance_common::site_today(&inner, &ctx.claims.site_id)
         };
+        let effective_date = effective_date.unwrap_or(today);
+        if effective_date > today {
+            return Err(SecurityError::BadRequest);
+        }
         let password = generate_resident_temporary_password();
         let hash = crate::auth::hash_password_async(password.clone())
             .await
@@ -463,7 +469,10 @@ impl RegistrationApprovalService {
                 request_id,
                 person_id,
                 &hash,
-                today,
+                crate::db::registration_repository::ApprovalDates {
+                    effective_date,
+                    today,
+                },
             )
             .await
             .map_err(map_registration_db_error)?

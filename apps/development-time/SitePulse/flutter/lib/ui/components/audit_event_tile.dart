@@ -51,7 +51,7 @@ class AuditEventTile extends StatelessWidget {
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(auditTimeLabel(event.occurredAt, now: now)),
+            Text(auditTimestampLabel(event.occurredAt, now: now)),
             Text(auditActorLabel(event)),
             if (auditResourceLabel(event) case final resource?) Text(resource),
             if (auditSiteLabel(event) case final site?) Text(site),

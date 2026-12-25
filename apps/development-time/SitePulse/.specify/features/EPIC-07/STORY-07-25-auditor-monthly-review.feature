@@ -130,3 +130,41 @@ Feature: Auditor monthly review
     Given closed months of an open year and locked months of an approved year
     When the auditor reads the closed periods
     Then both are listed by year and locked months offer no review actions
+
+  @SC-07-25-20 @layer:flutter @linked @edge
+  Scenario: A deleted site is marked in the audit records
+    Given an audit event of a deleted site
+    When the audit records name its site
+    Then the site is marked as deleted and no internal id is shown
+
+  @SC-07-25-21 @layer:flutter @linked @core @role_auditor
+  Scenario: The audit records name what a month review did
+    When a finding is raised, resolved or a month is reviewed
+    Then each record and vote is titled by the status it set
+
+  @SC-07-25-22 @layer:flutter @linked
+  Scenario: Audit records show the date and time of an event
+    When a recent audit record is read
+    Then its date and clock time are shown beside the relative time
+
+  @SC-07-25-23 @layer:flutter @linked @edge @role_auditor
+  Scenario: An unavailable closed month link says so
+    Given an auditor opens a link to a month they cannot read
+    Then a not found message is shown and the address returns to the home page
+
+  @SC-07-25-24 @layer:flutter @linked @edge @role_auditor
+  Scenario: A closing pack has one file name wherever it is downloaded
+    When the pack is downloaded from the closed month list or the month screen
+    Then the file name carries the version of the closing record
+
+  @SC-07-25-25 @layer:backend @linked @edge
+  Scenario: The audit list says whether the event's site was deleted
+    Given a site that was deleted
+    When its audit events are listed
+    Then each of them is flagged as belonging to a deleted site
+
+  @SC-07-25-26 @layer:flutter @linked @edge
+  Scenario: Sites that share a name are told apart in the site filter
+    Given audit events of two sites with the same name
+    When the site filter lists its choices
+    Then both choices carry their site number

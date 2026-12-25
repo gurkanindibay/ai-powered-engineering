@@ -3,6 +3,9 @@ import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse_domain/domain/models/correction_guidance.dart';
 
 import '../../../testing/test_id.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 /// Displays only the correction paths allowed for a closed-month debt
 /// according to rules CR-1..CR-7 and EC-6.
@@ -73,7 +76,16 @@ class CorrectionGuidanceSheet extends StatelessWidget {
                                   ? descriptor.descriptionTr
                                   : '${descriptor.descriptionTr}\n$location',
                             ),
-                            Chip(label: Text(descriptor.approvalBadgeTr)),
+                            // Information only, not a control (#1722).
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                top: AppSpacing.xs,
+                              ),
+                              child: SpStatusBadge(
+                                label: descriptor.approvalBadgeTr,
+                                tone: SpTone.neutral,
+                              ),
+                            ),
                           ],
                         ),
                         onTap: onSelectPath == null || location != null

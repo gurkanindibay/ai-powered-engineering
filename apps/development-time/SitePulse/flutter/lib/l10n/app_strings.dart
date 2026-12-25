@@ -80,6 +80,11 @@ class AppStrings {
   static const receiptDownloadPdf = 'PDF İndir';
   static const receiptApproved = 'ONAYLANDI';
   static const receiptHeading = 'TAHSİLAT MAKBUZU';
+  static const advanceOffsetHeading = 'AVANS MAHSUP BELGESİ';
+  static const advanceOffsetNote =
+      'Bu belge yeni bir para girişi değildir; tutar avans bakiyesinden '
+      'karşılanmıştır.';
+  static const receiptRowAdvanceOwner = 'Avans sahibi:';
   static const receiptAllocationHeading = 'Aidat Tahsisatı';
   static const receiptUnavailable =
       'Resmi makbuz bilgileri şu anda alınamıyor.';
@@ -192,6 +197,7 @@ class AppStrings {
   static const auditorReviewMarkReviewed = 'İncelendi olarak işaretle';
   static String auditorReviewMarked(String periodName) =>
       '$periodName incelendi olarak işaretlendi.';
+  static const auditorPeriodNotFound = 'Bu dönem bulunamadı.';
   static const auditorRestrictedPage =
       'Bu sayfa yalnızca yöneticilere açıktır. Salt okunur denetçi görünümüne döndünüz.';
   static const auditorReviewRaiseFinding = 'Bulgu bildir';
@@ -390,6 +396,9 @@ class AppStrings {
       'authentication required' =>
         'Oturum açmanız gerekiyor. Lütfen tekrar giriş yapın.',
       'permission denied' => 'Bu işlem için yetkiniz bulunmuyor.',
+      'the designated liability is already paid' =>
+        'Seçilen borç zaten ödenmiş.',
+      'the designated liability is cancelled' => 'Seçilen borç iptal edilmiş.',
       'resource not found' => 'İstenen kayıt veya kaynak bulunamadı.',
       'a tax id contains digits only' =>
         'Vergi numarası yalnızca rakam içermelidir.',
@@ -455,6 +464,13 @@ class AppStrings {
     if (fixedSecurityMessage != null) return fixedSecurityMessage;
     if (normalized.contains('server rejected login input')) {
       return 'Girilen bilgiler geçersiz veya eksik.';
+    }
+    final futureDate = RegExp(
+      r'^the effective date (\d{4}-\d{2}-\d{2}) is in the future$',
+    ).firstMatch(normalized);
+    if (futureDate != null) {
+      return 'Geçerlilik tarihi (${futureDate.group(1)}) sunucunun bugününden '
+          'sonra olamaz. Daha erken bir tarih seçin.';
     }
     final ownAdvance = _ownAdvanceMessagePattern.firstMatch(text);
     if (ownAdvance != null) {
@@ -574,6 +590,11 @@ class AppStrings {
       'an accountant is assigned to this site; only the accountant can close periods or years',
     )) {
       return 'Bu siteye atanmış bir muhasebeci var; dönem veya yıl kapatma işlemini yalnızca muhasebeci yapabilir.';
+    }
+    if (normalized.contains(
+      'only the accountant can request waivers or write-offs',
+    )) {
+      return 'Bu siteye atanmış bir muhasebeci var; vazgeçme veya silme talebini yalnızca muhasebeci açabilir.';
     }
     if (normalized.contains(
       'only a site manager can grant accountant contact access',

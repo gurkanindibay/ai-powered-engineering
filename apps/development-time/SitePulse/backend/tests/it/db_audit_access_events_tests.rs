@@ -81,6 +81,7 @@ fn actions(body: &serde_json::Value) -> Vec<String> {
 }
 
 // covers: SC-06-08-07
+// covers: SC-07-25-25
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn audit_access_events_are_hidden_by_default_but_still_recorded() {
@@ -228,6 +229,7 @@ async fn audit_events_resolve_actor_name_inside_the_tenant_only() {
 
     let state = AppState::with_pool(Some(db.pool.clone()));
     state.reload_from_db().await.expect("load state");
+    let state_after = state.clone();
     let app = build_router(state);
     let token = login(&app, &format!("manager{}@audit.test", site_a)).await;
     let (status, body) = get(&app, "/api/v1/audit/events", &token).await;
@@ -257,6 +259,33 @@ async fn audit_events_resolve_actor_name_inside_the_tenant_only() {
         !body.to_string().contains("@audit.test"),
         "email must never be returned"
     );
+    // #1750: a deleted site's events are flagged, read by the platform admin
+    // because a deleted site's own sessions are refused.
+    assert_eq!(body["events"][0]["site_deleted"], false, "{body}");
+    client
+        .execute(
+            "WITH p AS (INSERT INTO persons (full_name, email)
+                        VALUES ('Platform Admin', 'platform@audit.test')
+                        RETURNING id, email)
+             INSERT INTO users (site_id, person_id, email, password_hash, role, must_change_password)
+             SELECT NULL, id, email, $1, 'SAAS_ADMIN', FALSE FROM p",
+            &[&hash],
+        )
+        .await
+        .expect("seed platform admin");
+    client
+        .batch_execute(&format!(
+            "INSERT INTO audit_events(request_id,actor_kind,site_id,action,resource_type,resource_id,outcome)
+             VALUES ('seed-del','SERVICE',NULL,'SITE_DELETED','sites','{site_b}','SUCCESS');
+             UPDATE sites SET status = 'DELETED', deleted_at = CURRENT_TIMESTAMP WHERE id = {site_b}"
+        ))
+        .await
+        .expect("delete site b");
+    state_after.reload_from_db().await.expect("reload state");
+    let admin = login(&app, "platform@audit.test").await;
+    let (status, platform) = get(&app, &other, &admin).await;
+    assert_eq!(status, StatusCode::OK, "{platform}");
+    assert_eq!(platform["events"][0]["site_deleted"], true, "{platform}");
     drop(client);
     db.drop_db().await;
 }

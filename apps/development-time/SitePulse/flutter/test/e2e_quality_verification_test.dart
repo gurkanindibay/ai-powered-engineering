@@ -171,6 +171,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(approveBtn);
       await tester.pumpAndSettle();
+      final confirm = find.byKey(const Key('btn_confirm_tenant_approval'));
+      if (confirm.evaluate().isNotEmpty) {
+        await tester.tap(confirm);
+        await tester.pumpAndSettle();
+      }
 
       // Dismiss approval modal
       expect(find.text('Başvuru Onaylandı!'), findsOneWidget);

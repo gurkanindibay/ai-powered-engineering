@@ -173,6 +173,8 @@ pub struct UnitOccupancyStateResponse {
     pub owners: Vec<UnitOwnerDto>,
     pub occupant: Option<UnitOccupantDto>,
     pub allowed_commands: Vec<crate::domain::unit_state::CommandKind>,
+    /// The site's current date; an effective date may not be later.
+    pub today: NaiveDate,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -447,7 +447,8 @@ Every action on a period has one role that does it and, where money changes, a d
 | Run the monthly accrual | Yes | No | No | No |
 | Record and allocate a payment | Yes | No | No | Pays online |
 | Match bank lines | Yes | Yes | No | No |
-| Request a correction or waiver | Yes | Yes | No | Opens a dispute |
+| Request a correction | Yes | Yes | No | Opens a dispute |
+| Request a waiver/write-off | Fallback | Yes | No | Opens a dispute |
 | Request a bulk tariff correction (`FinanceManage`) | Yes | No | No | No |
 | Approve a correction or waiver | Yes, not their own | Yes, not their own | No | No |
 | Post a prior-period adjustment | Fallback | Yes | No | No |

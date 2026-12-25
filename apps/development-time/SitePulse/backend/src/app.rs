@@ -365,6 +365,8 @@ routes! {
     get "/api/v1/collections/workspace" => handlers::collections_workspace, Require(FinanceRead);
     post "/api/v1/collections/promises" => handlers::record_payment_promise, Require(FinanceManage);
     post "/api/v1/collections/reminders" => handlers::send_collection_reminder, Require(FinanceManage);
+    // The waiver/write-off debt picker (CL-3): the accountant has no UnitRead.
+    get "/api/v1/collections/open-dues/{id}" => handlers::get_unit_open_dues, Require(FinanceRead);
     get "/api/v1/collections/cases" => handlers::list_cases, Require(FinanceRead);
     post "/api/v1/collections/cases" => handlers::open_case, Require(FinanceManage);
     get "/api/v1/collections/cases/{id}" => handlers::get_case, Require(FinanceRead);

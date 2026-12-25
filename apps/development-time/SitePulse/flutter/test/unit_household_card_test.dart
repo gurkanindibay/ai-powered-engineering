@@ -75,7 +75,7 @@ final _remove = find.byKey(const Key('btn_delete_resident_m-1'));
 final _note = find.byKey(const Key('household_owner_only_note'));
 
 void main() {
-  // covers: SC-08-04-04
+  // covers: SC-08-04-05
   testWidgets('the owner sees the tenant name and move-in date', (
     tester,
   ) async {

@@ -93,7 +93,7 @@ void main() {
       final earlier = DateTime(2026, 1, 15);
 
       final ok = await controller.moveOutResident(first.unitId, effectiveDate: earlier);
-      expect(ok, isTrue);
+      expect(ok.ok, isTrue);
 
       final history = await controller.fetchOccupancyHistory(first.unitId);
       final closed = history.where((h) => !h.isActive && h.endDate != null);
@@ -115,7 +115,7 @@ void main() {
 
       // Execute move out
       final outSuccess = await controller.moveOutResident(first.unitId, notes: 'Contract ended');
-      expect(outSuccess, isTrue);
+      expect(outSuccess.ok, isTrue);
 
       final updated = controller.homeOwners.firstWhere((h) => h.unitId == first.unitId);
       expect(updated.occupancyStatus, 'VACANT');

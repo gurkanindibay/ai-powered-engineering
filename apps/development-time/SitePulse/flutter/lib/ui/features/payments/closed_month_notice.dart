@@ -19,3 +19,16 @@ String? closedMonthNotice(
   return '$periodName dönemi kapalı; kapanış raporu değişmez. Tahsilat '
       '$day.$month.${bookedOn.year} tarihiyle $booked ayına kaydedilir.';
 }
+
+/// The notice for every closed month among [periodNames], or null.
+String? closedMonthsNotice(
+  Iterable<DuesPeriodItem> periods,
+  Iterable<String> periodNames,
+  DateTime bookedOn,
+) {
+  final notices = periodNames
+      .toSet()
+      .map((name) => closedMonthNotice(periods, name, bookedOn))
+      .nonNulls;
+  return notices.isEmpty ? null : notices.join('\n');
+}

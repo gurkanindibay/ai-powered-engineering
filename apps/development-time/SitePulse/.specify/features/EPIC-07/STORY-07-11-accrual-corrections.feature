@@ -147,3 +147,9 @@ Feature: Accrual corrections with cancel, re-issue and credit note
     Given the caller's own pending correction
     When the card is shown
     Then it names the flat and debtor without internal ids and has no approve button
+
+  @SC-07-11-93 @layer:flutter @linked @edge
+  Scenario: Approval tags on correction paths are information, not controls
+    Given the correction paths of a closed month
+    When the manager reads the guidance
+    Then each approval tag is static text and not a checkbox or chip

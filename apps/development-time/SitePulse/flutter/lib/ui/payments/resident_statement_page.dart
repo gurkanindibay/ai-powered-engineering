@@ -10,8 +10,10 @@ import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase2_repository.dart';
 
+import '../../domain/logging/app_logger.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
+import '../design_system/sp_feedback.dart';
 import 'receipt_actions.dart';
 import 'resident_self_service.dart';
 
@@ -50,7 +52,7 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
       widget.repository ?? RepositoryRegistry.paymentsPhase2();
 
   late final AppLifecycleListener _lifecycle;
-  bool _awaitingPayment = false;
+  String? _awaitedIntent;
 
   @override
   void initState() {
@@ -59,9 +61,30 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
     // The card is approved in another tab: reload when the resident returns.
     _lifecycle = AppLifecycleListener(
       onResume: () {
-        if (_awaitingPayment) _reload();
+        final intentId = _awaitedIntent;
+        if (intentId == null) return;
+        _reload();
+        _reportRefusedPayment(intentId);
       },
     );
+  }
+
+  /// A payment the provider or the ledger refused would otherwise pass without
+  /// a word: the debts simply stay as they were.
+  Future<void> _reportRefusedPayment(String intentId) async {
+    try {
+      final intent = await _repo.cardPayment(widget.unitId, intentId);
+      if (!mounted || !intent.isFinished) return;
+      _awaitedIntent = null;
+      if (intent.isFailed) {
+        SpToast.error(
+          context,
+          'Ödeme tamamlanmadı: ${intent.failureReason ?? 'sağlayıcı reddetti'}',
+        );
+      }
+    } catch (e) {
+      AppLogger.warn('card payment status unavailable', tag: 'Payments');
+    }
   }
 
   void _reload() => setState(() {
@@ -188,8 +211,12 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                   unitId: widget.unitId,
                   statement: st,
                   onChanged: _reload,
-                  onCheckoutOpened: () => _awaitingPayment = true,
+                  onCheckoutOpened: (intentId) => _awaitedIntent = intentId,
                 ),
+              if (st.receipts.any(_movesAdvance)) ...[
+                const SizedBox(height: 14),
+                _AdvanceMovements(receipts: st.receipts),
+              ],
               const SizedBox(height: 14),
               Text(
                 'Makbuzlar',
@@ -534,6 +561,7 @@ class _ReceiptRow extends StatelessWidget {
       if (receipt.issuedAt != null)
         DateFormat('dd.MM.yyyy HH:mm').format(receipt.issuedAt!.toLocal()),
       if (receipt.isReversal) 'İptal / iade makbuzu',
+      if (receipt.isAdvanceOffset) 'Avanstan mahsup (yeni ödeme değil)',
       if (receipt.reversed) 'iptal edildi',
     ].join(' · ');
     return testId(
@@ -571,4 +599,56 @@ class _ReceiptRow extends StatelessWidget {
       ),
     );
   }
+}
+
+bool _movesAdvance(StatementReceipt receipt) =>
+    (receipt.advanceChange ?? Decimal.zero) != Decimal.zero;
+
+/// Top-ups and offsets behind the advance balance shown above (#1751).
+class _AdvanceMovements extends StatelessWidget {
+  final List<StatementReceipt> receipts;
+  const _AdvanceMovements({required this.receipts});
+
+  @override
+  Widget build(BuildContext context) => testId(
+    'statement_advance_movements',
+    Column(
+      key: const Key('statement_advance_movements'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Avans hareketleri',
+          style: TextStyle(
+            color: AppColors.textPrimary(context),
+            fontSize: SpFontSize.title,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        for (final receipt in receipts.where(_movesAdvance))
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            title: Text(
+              receipt.isReversal
+                  ? 'İptal / iade'
+                  : receipt.isAdvanceOffset
+                  ? 'Avanstan mahsup'
+                  : 'Avans yükleme',
+            ),
+            subtitle: Text(
+              [
+                if (receipt.issuedAt != null)
+                  DateFormat('dd.MM.yyyy').format(receipt.issuedAt!.toLocal()),
+                receipt.payerRole == 'TENANT' ? 'Kiracı' : 'Kat maliki',
+                receipt.receiptNumber,
+              ].join(' · '),
+            ),
+            trailing: Text(
+              '${receipt.advanceChange! > Decimal.zero ? '+' : '-'}'
+              '${formatTry(receipt.advanceChange!.abs())}',
+            ),
+          ),
+      ],
+    ),
+  );
 }
