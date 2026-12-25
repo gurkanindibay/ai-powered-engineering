@@ -212,7 +212,26 @@ pub async fn apply_occupancy_command(
     let plan = unit_state::plan(snapshot.state, command)?;
     let incoming = incoming_person(&snapshot, &plan, input)?;
     unit_state::validate_effective_date(input.effective_date, input.today)?;
+    if plan.closes.is_none() && plan.opens.is_some() {
+        let vacant_since = vacant_since(tx, unit_id).await?;
+        unit_state::validate_move_in_date(input.effective_date, vacant_since)?;
+    }
     execute_plan(tx, &snapshot, plan, incoming, input).await
+}
+
+/// The end of the unit's latest closed session, if it ever had one.
+async fn vacant_since(
+    tx: &Transaction<'_>,
+    unit_id: i64,
+) -> Result<Option<NaiveDate>, OccupancyError> {
+    let row = tx
+        .query_one(
+            // person-scope: person — the unit id is resolved within the site before the snapshot
+            "SELECT MAX(end_date) FROM unit_occupancies WHERE unit_id = $1 AND NOT is_active",
+            &[&unit_id],
+        )
+        .await?;
+    Ok(row.get(0))
 }
 
 /// The person whose session the plan opens, validated against the owners.

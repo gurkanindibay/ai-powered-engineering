@@ -11,7 +11,7 @@ import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import Route
 
-from pages import DuesManagement, ManagerCockpit, PersonPicker, ResidentsTab, Shell, UnitWorkspace
+from pages import DuesManagement, ManagerCockpit, Occupancy, PersonPicker, ResidentsTab, Shell, UnitWorkspace
 from pages.login import LoginPage
 from support.flutter import by_id, by_id_prefix, fill, track_text_connections
 from support.journey_attempts import JourneyManifest, site_in_state, teardown_with_evidence
@@ -376,7 +376,7 @@ def test_stale_move_in_refreshes_to_the_first_managers_occupancy(
         assert response.status == 200, (
             f"move-in failed on backend date {_backend_today(api)}: {response.status} {response.text()}"
         )
-        by_id(page, "module_confirm_move_in_btn").wait_for(state="detached", timeout=15_000)
+        Occupancy(page).close_completion()
         page.unroute("**/occupancy-transitions*", pin_transition_date)
 
         with second_page.expect_response(

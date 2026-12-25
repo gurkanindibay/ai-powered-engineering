@@ -212,6 +212,11 @@ pub enum RegistrationDbError {
     NotFound,
     Conflict,
     OwnerRequired,
+    /// The tenant's move-in date precedes the flat's vacancy.
+    BeforeVacancy {
+        date: chrono::NaiveDate,
+        vacant_since: chrono::NaiveDate,
+    },
     Unavailable,
 }
 
@@ -427,13 +432,15 @@ async fn approve_registration_occupancy(
         }
         other => {
             tracing::warn!(unit_id = unit, reason = %other, "Registration approval refused by unit state");
-            if matches!(
-                other,
-                OccupancyError::Rule(unit_state::TransitionError::OwnerRequired)
-            ) {
-                RegistrationDbError::OwnerRequired
-            } else {
-                RegistrationDbError::Conflict
+            match other {
+                OccupancyError::Rule(unit_state::TransitionError::OwnerRequired) => {
+                    RegistrationDbError::OwnerRequired
+                }
+                OccupancyError::Rule(unit_state::TransitionError::BeforeVacancy {
+                    date,
+                    vacant_since,
+                }) => RegistrationDbError::BeforeVacancy { date, vacant_since },
+                _ => RegistrationDbError::Conflict,
             }
         }
     };

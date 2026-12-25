@@ -32,7 +32,7 @@ def _move_out_with_advance_choice(page, unit_id: str, choice_id: str, amount: st
 
         fill(page, "exit_advance_amount", amount)
     by_id(page, "module_confirm_move_out_btn").click()
-    by_id(page, "module_confirm_move_out_btn").wait_for(state="detached", timeout=15_000)
+    Occupancy(page).close_completion()
     UnitWorkspace(page).close()
 
 

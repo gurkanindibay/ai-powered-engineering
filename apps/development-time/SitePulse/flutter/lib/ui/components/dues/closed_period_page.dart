@@ -174,6 +174,35 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
     }
   }
 
+  List<AccrualCorrection> _pendingCorrections = const [];
+
+  /// Corrections of this month that still wait for a decision (#1781).
+  Future<void> _loadPendingCorrections() async {
+    if (!widget.accountant) return;
+    try {
+      final repository =
+          widget.accrualCorrectionRepository ??
+          RepositoryRegistry.accrualCorrections();
+      final all = await repository.listCorrections();
+      if (!mounted) return;
+      setState(() {
+        _pendingCorrections = [
+          for (final c in all)
+            if (c.status == 'PENDING' && c.period == widget.period.periodName)
+              c,
+        ];
+      });
+    } catch (error, stackTrace) {
+      // The month stays readable; the corrections tab lists them too.
+      AppLogger.warn(
+        'Pending corrections request failed',
+        tag: 'DuesPeriods',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+  }
+
   Future<void> _withdrawReopen(PeriodReopenRequest request) async {
     try {
       await widget.repository.withdrawBillingPeriodReopen(request.id);
@@ -283,6 +312,7 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
     controller = ClosedPeriodController(widget.repository, widget.period.id)
       ..load();
     _loadPendingReopens();
+    _loadPendingCorrections();
   }
 
   @override
@@ -342,6 +372,29 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
               ]),
             ],
           ),
+          if (_pendingCorrections.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            testId(
+              'closed_period_pending_corrections',
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Onay bekleyen düzeltme: ${_pendingCorrections.length}',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  for (final c in _pendingCorrections)
+                    Text(
+                      [
+                        if (c.unitLabel.isNotEmpty) c.unitLabel,
+                        c.kindLabelTr,
+                        if (c.amount > Decimal.zero) formatTry(c.amount),
+                      ].join(' · '),
+                    ),
+                ],
+              ),
+            ),
+          ],
           if (live.perUnit.isNotEmpty) ...[
             const SizedBox(height: 24),
             Text(
@@ -467,7 +520,10 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
               ? AccrualCorrectionKind.responsibilityTransfer
               : AccrualCorrectionKind.creditNote,
         ),
-      ).whenComplete(vm.dispose);
+      ).whenComplete(() {
+        vm.dispose();
+        _loadPendingCorrections();
+      });
       return;
     }
     if (path == CorrectionPath.ec6BulkTariffCorrection) {
@@ -483,7 +539,10 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
           viewModel: vm,
           initialPeriodId: widget.period.id,
         ),
-      ).whenComplete(vm.dispose);
+      ).whenComplete(() {
+        vm.dispose();
+        _loadPendingCorrections();
+      });
       return;
     }
   }

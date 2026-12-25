@@ -18,7 +18,8 @@
     },
     "antigravity": {
       "transport": "cli",
-      "argv": ["agy", "--print", "{prompt}", "--model", "{model}", "--output-format", "json"]
+      "argv": ["agy", "--print", "{prompt}", "--model", "{model}", "--output-format", "json"],
+      "review_argv": ["agy", "--print", "{prompt}", "--model", "{model}", "--output-format", "json", "--settings", "config/engineering-harness/agy-review-settings.json"]
     },
     "copilot": {
       "transport": "copilot_cli",

@@ -23,3 +23,10 @@ Feature: Move-in and historical occupancy audit trail
     When the manager opens a move-in or move-out form
     Then the date defaults to the server's today
     And a refused future date is explained in Turkish next to the date field
+
+  @SC-08-04-04 @layer:flutter @linked @role_manager
+  Scenario: A manager can share a site registration invitation after tenant move-in
+    Given the manager has completed a tenant move-in
+    When the manager creates an application invitation
+    Then the site registration link is available to share
+    And the invitation explains that registration requires manager approval
