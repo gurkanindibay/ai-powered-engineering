@@ -515,7 +515,12 @@ async fn an_owner_of_two_flats_is_imported_as_one_person() {
                 B Blok,2,1,Ayşe Kaya,ayse@example.com,,,,evet,,,";
     let report = import(&state, rows, false).await;
 
-    assert_eq!((report.created, report.invalid), (2, 0), "{:?}", report.rows);
+    assert_eq!(
+        (report.created, report.invalid),
+        (2, 0),
+        "{:?}",
+        report.rows
+    );
     let first = flat(&state, "B Blok", 1).await;
     let second = flat(&state, "B Blok", 2).await;
     assert_eq!(first.owner_user_id, second.owner_user_id);

@@ -282,8 +282,8 @@ fn unit_balances(
         if due.due_date < start {
             // As of year end, like the closing balance: late fees and payments
             // booked afterwards are left out (#1814).
-            let owed =
-                due.principal_amount + due.delay_penalty - late_fees_after(inner, site_id, due, end);
+            let owed = due.principal_amount + due.delay_penalty
+                - late_fees_after(inner, site_id, due, end);
             let paid = due.paid_principal + due.paid_penalty
                 - paid_later.get(due.id.as_str()).copied().unwrap_or_default();
             let remaining = (owed - paid).max(Decimal::ZERO);

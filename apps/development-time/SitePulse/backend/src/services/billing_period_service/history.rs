@@ -27,9 +27,10 @@ impl BillingPeriodService<'_> {
         let inner = self.state.inner.read().await;
         find_period(&inner, site_id, period_id)
             .ok_or_else(|| not_found("Billing period was not found"))?;
-        let timezone: chrono_tz::Tz = crate::services::finance_common::site_timezone(&inner, site_id)
-            .parse()
-            .unwrap_or(chrono_tz::Europe::Istanbul);
+        let timezone: chrono_tz::Tz =
+            crate::services::finance_common::site_timezone(&inner, site_id)
+                .parse()
+                .unwrap_or(chrono_tz::Europe::Istanbul);
         let mut snapshots: Vec<_> = inner
             .dues_period_snapshots
             .iter()

@@ -3878,7 +3878,10 @@ async fn a_same_day_statement_receipt_is_not_counted_again_after_the_close() {
         })
         .await
         .unwrap();
-    assert_eq!(receipt.issued_at, day.and_hms_opt(0, 0, 0).unwrap().and_utc());
+    assert_eq!(
+        receipt.issued_at,
+        day.and_hms_opt(0, 0, 0).unwrap().and_utc()
+    );
 
     let service = BillingPeriodService::new(&state);
     service

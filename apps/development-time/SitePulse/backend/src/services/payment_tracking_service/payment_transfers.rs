@@ -490,10 +490,7 @@ impl PaymentTrackingService {
                     "REFUND",
                     original.allocated_advance,
                     Some(&reversal.receipt_number),
-                    Some(&format!(
-                        "{} iptali: {}",
-                        original.receipt_number, reason
-                    )),
+                    Some(&format!("{} iptali: {}", original.receipt_number, reason)),
                 )
                 .await
                 .map_err(db_err)?;
