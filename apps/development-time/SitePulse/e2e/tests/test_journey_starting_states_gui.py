@@ -102,7 +102,7 @@ def test_f1_units_without_people_show_as_unassigned(request, api, actors, stack,
 
         lines = _units_page_lines(page)
         assert "Boş Daire (7)" in lines and "Tümü (7)" in lines
-        assert [f"A Blok {n}" for n in range(1, 8)] == [line for line in lines if re.fullmatch(r"A Blok \d+", line)]
+        assert [f"A Blok D:{n}" for n in range(1, 8)] == [line for line in lines if re.fullmatch(r"A Blok D:\d+", line)]
         assert _count(lines, "Sakin kaydı yok") == 7
         assert _count(lines, "Sorumlu: Boş Daire") == 7
 
@@ -230,7 +230,7 @@ def test_f0_site_grows_to_f2_through_the_screens(request, api, actors, stack, pa
         assert_site_equals_f1(stack, site)
         lines = _units_page_lines(page)
         assert "Boş Daire (7)" in lines and "Tümü (7)" in lines
-        assert [f"A Blok {n}" for n in range(1, 8)] == [line for line in lines if re.fullmatch(r"A Blok \d+", line)]
+        assert [f"A Blok D:{n}" for n in range(1, 8)] == [line for line in lines if re.fullmatch(r"A Blok D:\d+", line)]
         assert _count(lines, "Sakin kaydı yok") == 7
         assert _count(lines, "Sorumlu: Boş Daire") == 7
 
