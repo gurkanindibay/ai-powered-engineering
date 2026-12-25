@@ -240,7 +240,7 @@ void main() {
           matching: find.byType(EditableText),
         ),
       );
-      expect(dues.controller.text, '1400,00');
+      expect(dues.controller.text, '1.400,00');
     });
 
     testWidgets('a tariff without a house type is refused before any call', (

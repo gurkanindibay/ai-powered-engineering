@@ -638,6 +638,11 @@ fn map_registration_db_error(
         RegistrationDbError::Conflict => SecurityError::Conflict,
         RegistrationDbError::InvalidUnit => SecurityError::RegistrationInvalidUnit,
         RegistrationDbError::OwnerRequired => SecurityError::RegistrationOwnerRequired,
+        RegistrationDbError::BeforeVacancy { date, vacant_since } => {
+            SecurityError::RegistrationBeforeVacancy(
+                crate::domain::unit_state::TransitionError::BeforeVacancy { date, vacant_since },
+            )
+        }
         RegistrationDbError::Unavailable => SecurityError::Unavailable,
     }
 }

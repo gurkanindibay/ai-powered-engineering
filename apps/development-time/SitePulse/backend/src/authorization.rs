@@ -35,6 +35,8 @@ pub enum SecurityError {
     Conflict,
     #[error("Register an owner for the unit before approving the tenant application")]
     RegistrationOwnerRequired,
+    #[error(transparent)]
+    RegistrationBeforeVacancy(crate::domain::unit_state::TransitionError),
     #[error("Registration address no longer matches one existing flat")]
     RegistrationInvalidUnit,
     #[error("Too many authentication attempts")]
@@ -58,6 +60,7 @@ impl IntoResponse for SecurityError {
             Self::RegistrationOwnerRequired => {
                 (StatusCode::CONFLICT, "REGISTRATION_OWNER_REQUIRED")
             }
+            Self::RegistrationBeforeVacancy(_) => (StatusCode::BAD_REQUEST, "INVALID_REQUEST"),
             Self::RegistrationInvalidUnit => (StatusCode::CONFLICT, "REGISTRATION_INVALID_UNIT"),
             Self::RateLimited => (StatusCode::TOO_MANY_REQUESTS, "RATE_LIMITED"),
         };
