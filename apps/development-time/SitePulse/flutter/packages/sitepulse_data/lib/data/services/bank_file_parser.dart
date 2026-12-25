@@ -4,6 +4,9 @@ import 'package:archive/archive.dart';
 import 'package:decimal/decimal.dart';
 
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
+import 'package:sitepulse_domain/domain/models/skipped_bank_line.dart';
+
+export 'package:sitepulse_domain/domain/models/skipped_bank_line.dart';
 
 class ParsedBankRow {
   final String rawId;
@@ -23,27 +26,72 @@ class ParsedBankRow {
     this.paymentNote,
     this.isIncoming = true,
   });
+
+  /// The fields roster matching reads.
+  ({String rawId, DateTime date, Decimal amount, String description, String? senderName, bool isIncoming}) get match =>
+      (rawId: rawId, date: date, amount: amount, description: description, senderName: senderName, isIncoming: isIncoming);
+}
+
+/// The rows read from a statement and every line that was left out.
+class BankParseReport {
+  final List<ParsedBankRow> rows = [];
+  final List<SkippedBankLine> skipped = [];
+
+  /// Transaction lines found in the file.
+  int get lineCount => rows.length + skipped.length;
+
+  void _skip(int lineNumber, String reason, String content) => skipped.add(
+    SkippedBankLine(lineNumber: lineNumber, reason: reason, content: content),
+  );
 }
 
 class BankFileParser {
+  static const _badAmount = 'Tutar okunamadı';
+  static const _badDate = 'Tarih okunamadı veya takvimde yok';
   /// Parses raw bytes of .xlsx, .xls, or text/csv bank statements.
   static List<ParsedBankRow> parseBytes({
     required String fileName,
     required Uint8List bytes,
+  }) => parseBytesReport(fileName: fileName, bytes: bytes).rows;
+
+  static BankParseReport parseBytesReport({
+    required String fileName,
+    required Uint8List bytes,
   }) {
-    final lowerName = fileName.toLowerCase();
-    if (lowerName.endsWith('.xlsx')) {
-      return parseXlsxBytes(bytes);
-    } else {
-      // Plain text, CSV, or exported XLS text
-      final text = utf8.decode(bytes, allowMalformed: true);
-      return parseText(text);
+    if (fileName.toLowerCase().endsWith('.xlsx')) {
+      return _parseXlsxReport(bytes);
+    }
+    // Plain text, CSV, or exported XLS text
+    return parseTextReport(decodeText(bytes));
+  }
+
+  /// UTF-8 when the bytes are valid UTF-8, else Windows-1254 (the Turkish
+  /// Windows default, a superset of ISO-8859-9's letters).
+  static String decodeText(Uint8List bytes) {
+    try {
+      return utf8.decode(bytes);
+    } on FormatException {
+      return String.fromCharCodes(bytes.map((b) => _cp1254[b] ?? b));
     }
   }
 
+  static const _cp1254 = <int, int>{
+    0x80: 0x20AC, 0x82: 0x201A, 0x83: 0x0192, 0x84: 0x201E, 0x85: 0x2026,
+    0x86: 0x2020, 0x87: 0x2021, 0x88: 0x02C6, 0x89: 0x2030, 0x8A: 0x0160,
+    0x8B: 0x2039, 0x8C: 0x0152, 0x91: 0x2018, 0x92: 0x2019, 0x93: 0x201C,
+    0x94: 0x201D, 0x95: 0x2022, 0x96: 0x2013, 0x97: 0x2014, 0x98: 0x02DC,
+    0x99: 0x2122, 0x9A: 0x0161, 0x9B: 0x203A, 0x9C: 0x0153, 0x9F: 0x0178,
+    0xD0: 0x011E, 0xDD: 0x0130, 0xDE: 0x015E, 0xF0: 0x011F, 0xFD: 0x0131,
+    0xFE: 0x015F,
+  };
+
   /// Parses OpenXML XLSX binary (e.g. Kuveyt Türk hesap-ekstresi.xlsx)
-  static List<ParsedBankRow> parseXlsxBytes(Uint8List bytes) {
-    final List<ParsedBankRow> results = [];
+  static List<ParsedBankRow> parseXlsxBytes(Uint8List bytes) =>
+      _parseXlsxReport(bytes).rows;
+
+  static BankParseReport _parseXlsxReport(Uint8List bytes) {
+    final report = BankParseReport();
+    final results = report.rows;
     try {
       final archive = ZipDecoder().decodeBytes(bytes);
 
@@ -63,7 +111,7 @@ class BankFileParser {
 
       // 2. Worksheet sheet1.xml
       final sheetFile = archive.findFile('xl/worksheets/sheet1.xml');
-      if (sheetFile == null) return results;
+      if (sheetFile == null) return report;
 
       final sheetXml = utf8.decode(sheetFile.content as List<int>, allowMalformed: true);
       final rowReg = RegExp(r'<row\s+r="(\d+)"[^>]*>(.*?)</row>', dotAll: true);
@@ -113,28 +161,26 @@ class BankFileParser {
           continue;
         }
 
-        // Parse date (Excel date serial or DD.MM.YYYY)
-        DateTime parsedDate = DateTime.now();
+        // Parse date (Excel date serial or a written calendar date)
         final intDate = int.tryParse(dateVal);
-        if (intDate != null && intDate > 30000 && intDate < 60000) {
-          // Excel epoch: Dec 30 1899
-          parsedDate = DateTime(1899, 12, 30).add(Duration(days: intDate));
-        } else if (dateVal.contains('.')) {
-          final parts = dateVal.split('.');
-          if (parts.length == 3) {
-            parsedDate = DateTime(
-              int.tryParse(parts[2]) ?? 2026,
-              int.tryParse(parts[1]) ?? 9,
-              int.tryParse(parts[0]) ?? 1,
-            );
-          }
-        }
+        final DateTime? parsedDate =
+            intDate != null && intDate > 30000 && intDate < 60000
+            // Excel epoch: Dec 30 1899
+            ? DateTime(1899, 12, 30 + intDate)
+            : _tryParseDate(dateVal);
 
         // Parse amount
         // Text cells use Turkish grouping (`1.423,33`); numeric cells use a
         // plain dot (`1423.33`). parseAmount handles both.
         final unsignedAmt = parseAmount(amtStr);
-        if (unsignedAmt == null) continue;
+        if (parsedDate == null || unsignedAmt == null || unsignedAmt == Decimal.zero) {
+          report._skip(
+            rowNum,
+            parsedDate == null ? _badDate : _badAmount,
+            '$dateVal $desc $amtStr',
+          );
+          continue;
+        }
         final amt = amtStr.trim().startsWith('-') ? -unsignedAmt : unsignedAmt;
 
         // Extract sender name from Turkish bank format:
@@ -161,10 +207,10 @@ class BankFileParser {
         ));
       }
     } catch (e) {
-      // Fallback
+      report._skip(0, 'Excel dosyası okunamadı', '');
     }
 
-    return results;
+    return report;
   }
 
   static final _senderMarker = RegExp(
@@ -220,49 +266,81 @@ class BankFileParser {
   ///
   /// `C`/`CR`/`RD` entries are credits (incoming); `D`/`DR`/`RC` are debits.
   /// The value date (`YYMMDD`) becomes [ParsedBankRow.date]; the bank
-  /// reference after `//` becomes [ParsedBankRow.rawId] when present.
-  static List<ParsedBankRow> parseMt940(String content) {
-    final results = <ParsedBankRow>[];
-    final entries = _mt940Line61.allMatches(content).toList();
+  /// reference after `//` becomes [ParsedBankRow.rawId] when present, else the
+  /// id is derived from the line's content, so that it is the same when the
+  /// line is uploaded again and different for another payment.
+  static List<ParsedBankRow> parseMt940(String content) =>
+      _parseMt940Report(content).rows;
+
+  static BankParseReport _parseMt940Report(String content) {
+    final report = BankParseReport();
+    final fallbackCounts = <String, int>{};
+    final entries = ':61:'.allMatches(content).toList();
     for (var i = 0; i < entries.length; i++) {
-      final m61 = entries[i];
+      final start = entries[i].start;
+      final nextStart = i + 1 < entries.length ? entries[i + 1].start : content.length;
+      final lineNumber = '\n'.allMatches(content.substring(0, start)).length + 1;
+      final statementLine = content.substring(start, nextStart).split('\n').first.trim();
+
+      final m61 = _mt940Line61.matchAsPrefix(content, start);
+      if (m61 == null) {
+        report._skip(lineNumber, ':61: satırı okunamadı (tarih, yön veya tutar)', statementLine);
+        continue;
+      }
+      final date = _calendarDate(
+        2000 + int.parse(m61.group(1)!),
+        int.parse(m61.group(2)!),
+        int.parse(m61.group(3)!),
+      );
+      if (date == null) {
+        report._skip(lineNumber, _badDate, statementLine);
+        continue;
+      }
       final rawAmount = m61.group(5)!;
       // MT940 allows a bare trailing comma (`1423,` means 1423,00).
       final amount = parseAmount(rawAmount.endsWith(',') ? '${rawAmount}00' : rawAmount);
-      if (amount == null) continue;
+      if (amount == null || amount == Decimal.zero) {
+        report._skip(lineNumber, _badAmount, statementLine);
+        continue;
+      }
 
-      final nextStart = i + 1 < entries.length ? entries[i + 1].start : content.length;
       final m86 = _mt940Line86.firstMatch(content.substring(m61.end, nextStart));
       final narrative = (m86?.group(1) ?? '').replaceAll(RegExp(r'\s*\r?\n\s*'), ' ').trim();
 
       final mark = m61.group(4)!;
       final isIncoming = mark == 'C' || mark == 'CR' || mark == 'RD';
-      final tail = m61.group(6) ?? '';
+      final tail = (m61.group(6) ?? '').trim();
       final refIndex = tail.indexOf('//');
       final reference = refIndex >= 0 ? tail.substring(refIndex + 2).trim() : '';
+      final description = narrative.isNotEmpty ? narrative : tail;
 
-      final year = 2000 + int.parse(m61.group(1)!);
-      final date = DateTime(year, int.parse(m61.group(2)!), int.parse(m61.group(3)!));
-
-      final sender = senderOf(narrative);
-
-      results.add(ParsedBankRow(
-        rawId: reference.isNotEmpty ? reference : 'TXN-MT940-${(i + 1).toString().padLeft(3, '0')}',
+      report.rows.add(ParsedBankRow(
+        rawId: reference.isNotEmpty
+            ? reference
+            : _nextFallbackId(
+                fallbackCounts,
+                '${_isoDate(date)}|$amount|$description',
+              ),
         date: date,
         amount: amount,
-        description: narrative.isNotEmpty ? narrative : tail.trim(),
-        senderName: sender,
+        description: description,
+        senderName: senderOf(narrative),
         isIncoming: isIncoming,
       ));
     }
-    return results;
+    return report;
   }
 
   /// Parses MT940, CSV/TSV, or free-form statement text.
-  static List<ParsedBankRow> parseText(String content) {
-    if (isMt940(content)) return parseMt940(content);
-    final List<ParsedBankRow> results = [];
-    final lines = content.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
+  static List<ParsedBankRow> parseText(String content) =>
+      parseTextReport(content).rows;
+
+  /// Like [parseText], and lists every line that was not imported. An amount or
+  /// date is never guessed from another column.
+  static BankParseReport parseTextReport(String content) {
+    if (isMt940(content)) return _parseMt940Report(content);
+    final report = BankParseReport();
+    final lines = content.split('\n');
 
     String? headerDelim;
     int? dateCol;
@@ -272,7 +350,10 @@ class BankFileParser {
 
     final Map<String, int> fallbackCounts = {};
 
-    for (final line in lines) {
+    for (var index = 0; index < lines.length; index++) {
+      final line = lines[index].replaceAll('\uFEFF', '').trim();
+      if (line.isEmpty) continue;
+      final lineNumber = index + 1;
       final lower = line.toLowerCase();
       // Skip header lines (and capture column positions when delimited)
       if ((lower.contains('tarih') || lower.contains('date')) &&
@@ -280,7 +361,7 @@ class BankFileParser {
         final delim = _detectDelimiter(line);
         if (delim != null) {
           headerDelim = delim;
-          final headers = line.split(delim).map(_normalizeHeader).toList();
+          final headers = _splitDelimited(line, delim).map(_normalizeHeader).toList();
           dateCol = _findHeaderIndex(headers, const ['tarih', 'date', 'islem tarihi', 'valor']);
           refCol = _findHeaderIndex(headers, const [
             'referans',
@@ -303,104 +384,158 @@ class BankFileParser {
         continue;
       }
 
-      final String? delim = (headerDelim != null && line.contains(headerDelim))
-          ? headerDelim
-          : _detectDelimiter(line);
+      final amountColumn = amountCol;
+      if (headerDelim != null && amountColumn != null) {
+        // The header names the columns: read only those.
+        final cols = _splitDelimited(line, headerDelim);
+        String at(int? i) => i != null && i < cols.length ? cols[i] : '';
+        final amount = _tryParseSignedAmount(at(amountColumn));
+        final date = dateCol == null ? DateTime.now() : _tryParseDate(at(dateCol));
+        if (amount == null || date == null) {
+          report._skip(lineNumber, amount == null ? _badAmount : _badDate, line);
+          continue;
+        }
+        final desc = at(descCol).isNotEmpty ? at(descCol) : line;
+        final ref = at(refCol);
+        report.rows.add(ParsedBankRow(
+          rawId: ref.isNotEmpty
+              ? ref
+              : _nextFallbackId(fallbackCounts, '${at(dateCol)}|${amount.abs()}|$desc'),
+          date: date,
+          amount: amount.abs(),
+          description: desc,
+          senderName: senderOf(desc),
+          isIncoming: amount > Decimal.zero,
+        ));
+        continue;
+      }
 
+      if (_impossibleDate(line)) {
+        report._skip(lineNumber, _badDate, line);
+        continue;
+      }
+
+      final delim = _detectDelimiter(line);
       if (delim != null) {
-        final cols = line.split(delim).map((c) => c.replaceAll('"', '').trim()).toList();
-        if (cols.length >= 3) {
-          Decimal? foundAmt;
-          String desc = '';
-          String ref = '';
-          String rawDateStr = '';
-          DateTime date = DateTime.now();
-
-          if (dateCol != null && dateCol < cols.length) {
-            rawDateStr = cols[dateCol];
-            date = _tryParseDate(rawDateStr) ?? date;
-          }
-
-          if (amountCol != null && amountCol < cols.length) {
-            foundAmt = _tryParseSignedAmount(cols[amountCol]);
-          }
-
-          if (descCol != null && descCol < cols.length) {
-            desc = cols[descCol];
-          }
-
-          if (refCol != null && refCol < cols.length) {
-            ref = cols[refCol];
-          }
-
-          for (int i = 0; i < cols.length; i++) {
-            final col = cols[i];
-            if (rawDateStr.isEmpty) {
-              final parsedDate = _tryParseDate(col);
-              if (parsedDate != null) {
-                rawDateStr = col;
-                date = parsedDate;
-                continue;
-              }
-            }
-            if (foundAmt == null) {
-              final val = _tryParseSignedAmount(col);
-              if (val != null) {
-                foundAmt = val;
-                continue;
-              }
-            }
-            if (descCol == null && col.length > desc.length && !col.contains('2026-') && !col.startsWith('TR')) {
-              desc = col;
-            }
-            if (refCol == null && ref.isEmpty && i != amountCol && i != dateCol && col.length > 10 && col.contains(RegExp(r'^\d+$'))) {
-              ref = col;
-            }
-          }
-
-          if (foundAmt != null && desc.isNotEmpty) {
-            final effectiveRef = ref.isNotEmpty
-                ? ref
-                : _nextFallbackId(fallbackCounts, '$rawDateStr|${foundAmt.abs()}|$desc');
-            final sender = senderOf(desc);
-
-            results.add(ParsedBankRow(
-              rawId: effectiveRef,
-              date: date,
-              amount: foundAmt.abs(),
-              description: desc,
-              senderName: sender,
-              isIncoming: foundAmt > Decimal.zero,
-            ));
-            continue;
-          }
+        final row = _parseUnlabelledColumns(_splitDelimited(line, delim), fallbackCounts);
+        if (row != null) {
+          report.rows.add(row);
+          continue;
         }
       }
 
-      // Free-form regex extraction
-      final amtReg = RegExp(r'₺?\s*([0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2}|[0-9]+[.,][0-9]{2})');
-      final amtMatch = amtReg.firstMatch(line);
-      if (amtMatch != null) {
-        final amt = parseAmount(amtMatch.group(1)!);
-        if (amt == null) continue;
-
-        final sender = senderOf(line);
-
-        results.add(ParsedBankRow(
-          rawId: _nextFallbackId(fallbackCounts, line),
-          date: DateTime.now(),
-          amount: amt,
-          description: line,
-          senderName: sender,
-          isIncoming: !line.contains(' -500') && !line.contains('-1000') && !line.contains('-14.000'),
-        ));
+      // Free-form line: dates are removed first so they are never read as money.
+      DateTime? date;
+      final withoutDates = line.replaceAllMapped(_dateInText, (m) {
+        date ??= _tryParseDate(m.group(0)!);
+        return ' ';
+      });
+      final amtMatch = _amountInText.firstMatch(withoutDates);
+      final amt = amtMatch == null
+          ? null
+          : parseAmount(amtMatch.group(2) ?? amtMatch.group(3)!);
+      if (amt == null || amt == Decimal.zero) {
+        report._skip(lineNumber, _badAmount, line);
+        continue;
       }
+      report.rows.add(ParsedBankRow(
+        rawId: _nextFallbackId(fallbackCounts, line),
+        date: date ?? DateTime.now(),
+        amount: amt,
+        description: line,
+        senderName: senderOf(line),
+        isIncoming: amtMatch!.group(1) == null,
+      ));
     }
 
-    return results;
+    return report;
   }
 
-  static String? _detectDelimiter(String line) {
+  /// A delimited line of a file without a header row. Null when no column holds
+  /// an amount.
+  static ParsedBankRow? _parseUnlabelledColumns(
+    List<String> cols,
+    Map<String, int> fallbackCounts,
+  ) {
+    if (cols.length < 3) return null;
+    DateTime? date;
+    var rawDate = '';
+    final decimals = <int>[];
+    final integers = <int>[];
+    for (var i = 0; i < cols.length; i++) {
+      final parsed = _tryParseDate(cols[i]);
+      if (parsed != null) {
+        if (date == null) {
+          date = parsed;
+          rawDate = cols[i];
+        }
+      } else if (_tryParseSignedAmount(cols[i]) != null) {
+        (RegExp(r'[.,₺]|TL|TRY').hasMatch(cols[i]) ? decimals : integers).add(i);
+      }
+    }
+    // A bare integer is money only when it is the single candidate.
+    final amountIndex = decimals.isNotEmpty
+        ? decimals.first
+        : (integers.length == 1 ? integers.first : null);
+    if (amountIndex == null) return null;
+    final amount = _tryParseSignedAmount(cols[amountIndex])!;
+
+    var desc = '';
+    var ref = '';
+    for (var i = 0; i < cols.length; i++) {
+      final col = cols[i];
+      if (i == amountIndex || _tryParseDate(col) != null) continue;
+      if (ref.isEmpty && col.length > 10 && RegExp(r'^\d+$').hasMatch(col)) {
+        ref = col;
+      } else if (col.length > desc.length && !col.startsWith('TR')) {
+        desc = col;
+      }
+    }
+    if (desc.isEmpty) return null;
+    return ParsedBankRow(
+      rawId: ref.isNotEmpty
+          ? ref
+          : _nextFallbackId(fallbackCounts, '$rawDate|${amount.abs()}|$desc'),
+      date: date ?? DateTime.now(),
+      amount: amount.abs(),
+      description: desc,
+      senderName: senderOf(desc),
+      isIncoming: amount > Decimal.zero,
+    );
+  }
+
+  /// Splits a CSV/TSV line; a quoted field may hold the delimiter and `""`.
+  static List<String> _splitDelimited(String line, String delim) {
+    final fields = <String>[];
+    final field = StringBuffer();
+    var quoted = false;
+    for (var i = 0; i < line.length; i++) {
+      final c = line[i];
+      if (quoted) {
+        if (c != '"') {
+          field.write(c);
+        } else if (i + 1 < line.length && line[i + 1] == '"') {
+          field.write('"');
+          i++;
+        } else {
+          quoted = false;
+        }
+      } else if (c == '"' && field.toString().trim().isEmpty) {
+        quoted = true;
+      } else if (c == delim) {
+        fields.add(field.toString().trim());
+        field.clear();
+      } else {
+        field.write(c);
+      }
+    }
+    fields.add(field.toString().trim());
+    return fields;
+  }
+
+  static String? _detectDelimiter(String raw) {
+    // Delimiters inside quoted fields do not count.
+    final line = raw.replaceAll(RegExp(r'"[^"]*"'), '""');
     if (line.contains('\t')) return '\t';
     if (line.contains(';')) return ';';
     if (line.contains(',') && line.split(',').length >= 3) return ',';
@@ -434,38 +569,66 @@ class BankFileParser {
     return null;
   }
 
+  static final _amountField = RegExp(
+    r'^([+-])?\s*(?:₺\s*)?([+-])?\s*(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(?:₺|TL|TRY)?\s*(-)?$',
+    caseSensitive: false,
+  );
+
+  /// A whole amount column, or null when it is not one non-zero amount.
   static Decimal? _tryParseSignedAmount(String raw) {
-    final cleaned = raw.replaceAll('₺', '').trim();
-    final amtReg = RegExp(r'^-?\s*([0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2}|[0-9]+[.,][0-9]{2}|[0-9]+)$');
-    if (!amtReg.hasMatch(cleaned)) return null;
-    final compact = cleaned.replaceAll(' ', '');
-    final isNeg = compact.startsWith('-');
-    final val = parseAmount(compact);
-    if (val == null || val <= Decimal.zero) return null;
-    return isNeg ? -val : val;
+    final match = _amountField.firstMatch(raw.trim());
+    if (match == null) return null;
+    final value = parseAmount(match.group(3)!);
+    if (value == null || value == Decimal.zero) return null;
+    final negative =
+        match.group(1) == '-' || match.group(2) == '-' || match.group(4) == '-';
+    return negative ? -value : value;
   }
 
+  /// Money inside free text: with kuruş, or a whole number followed by TL.
+  /// Group 1 is a minus sign, groups 2 and 3 the number.
+  static final _amountInText = RegExp(
+    r'(?<![\w.,])(-)?₺?\s*(?<![0-9.,])(?:'
+    r'((?:\d{1,3}(?:\.\d{3})+|\d+)[.,]\d{2}(?![\d]|[.,]\d))'
+    r'|((?:\d{1,3}(?:\.\d{3})+|\d+)(?=\s*(?:TL\b|TRY\b|₺))))',
+    caseSensitive: false,
+  );
+
+  static final _dateInText = RegExp(
+    r'(?<![\d.,/])(?:\d{1,2}[./]\d{1,2}[./](?:\d{4}|\d{2})|\d{4}-\d{2}-\d{2})(?![\d/]|[.,]\d)',
+  );
+
+  static bool _impossibleDate(String line) =>
+      _dateInText.allMatches(line).any((m) => _tryParseDate(m.group(0)!) == null);
+
+  /// Null for a day that does not exist (31.02, month 13).
+  static DateTime? _calendarDate(int year, int month, int day) {
+    final date = DateTime(year, month, day);
+    return date.year == year && date.month == month && date.day == day ? date : null;
+  }
+
+  static String _isoDate(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
   static DateTime? _tryParseDate(String raw) {
-    final s = raw.trim();
-    final dmy = RegExp(r'^(\d{1,2})[./](\d{1,2})[./](\d{4})$').firstMatch(s);
+    // A time of day after the date is allowed.
+    final s = raw.trim().split(RegExp(r'[ T]')).first;
+    final dmy = RegExp(r'^(\d{1,2})[./-](\d{1,2})[./-](\d{4}|\d{2})$').firstMatch(s);
     if (dmy != null) {
-      final d = int.parse(dmy.group(1)!);
-      final m = int.parse(dmy.group(2)!);
-      final y = int.parse(dmy.group(3)!);
-      if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
-        return DateTime(y, m, d);
-      }
+      final year = int.parse(dmy.group(3)!);
+      return _calendarDate(
+        year < 100 ? 2000 + year : year,
+        int.parse(dmy.group(2)!),
+        int.parse(dmy.group(1)!),
+      );
     }
     final ymd = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(s);
-    if (ymd != null) {
-      final y = int.parse(ymd.group(1)!);
-      final m = int.parse(ymd.group(2)!);
-      final d = int.parse(ymd.group(3)!);
-      if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
-        return DateTime(y, m, d);
-      }
-    }
-    return null;
+    if (ymd == null) return null;
+    return _calendarDate(
+      int.parse(ymd.group(1)!),
+      int.parse(ymd.group(2)!),
+      int.parse(ymd.group(3)!),
+    );
   }
 
   static String _nextFallbackId(Map<String, int> counts, String seed) {
