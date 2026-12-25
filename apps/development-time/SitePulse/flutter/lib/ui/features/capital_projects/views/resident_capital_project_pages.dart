@@ -156,27 +156,40 @@ class _ResidentCapitalProjectDetailsPageState
     });
   }
 
-  /// Estimates the flat's total project share from accrued dues or equal split.
-  (Decimal, String)? _flatTotalShare() {
+  /// Returns the first accrued installment with both a matching positive
+  /// principal due and a positive installment budget.
+  (DuesLiability, CapitalProjectInstallmentItem)? _accruedShareAnchor() {
     for (final inst in details.installments) {
       final due = _dueFor(inst.installmentNumber);
       if (due != null &&
           due.principalAmount > Decimal.zero &&
-          inst.percentage > Decimal.zero) {
-        final share =
-            (due.principalAmount * Decimal.fromInt(100) / inst.percentage)
-                .toDecimal(scaleOnInfinitePrecision: 4)
-                .round(scale: 2);
-        return (share, 'Tahakkuk eden taksitten hesaplandı');
+          inst.installmentBudget > Decimal.zero) {
+        return (due, inst);
       }
     }
+    return null;
+  }
+
+  /// Estimates the flat's total project share from actual budgets
+  /// (`accruedPrincipal * totalBudget / accruedInstallmentBudget`) or equal split.
+  (Decimal, String)? _flatTotalShare() {
     final project = details.project;
+    final anchor = _accruedShareAnchor();
+    if (anchor != null && project.totalBudget > Decimal.zero) {
+      final (due, inst) = anchor;
+      final share = (due.principalAmount *
+              project.totalBudget /
+              inst.installmentBudget)
+          .toDecimal(scaleOnInfinitePrecision: 12)
+          .round(scale: 2);
+      return (share, 'Tahakkuk eden taksitten hesaplandı');
+    }
     if (project.allocationBasis != 'BY_LAND_SHARE' &&
         project.totalUnitsCount > 0 &&
         project.totalBudget > Decimal.zero) {
       final share = (project.totalBudget /
               Decimal.fromInt(project.totalUnitsCount))
-          .toDecimal(scaleOnInfinitePrecision: 4)
+          .toDecimal(scaleOnInfinitePrecision: 12)
           .round(scale: 2);
       return (share, 'Eşit paylaşım (${project.totalUnitsCount} daire)');
     }
@@ -184,19 +197,22 @@ class _ResidentCapitalProjectDetailsPageState
   }
 
   Decimal? _estimatedAmountFor(CapitalProjectInstallmentItem installment) {
-    final totalShare = _flatTotalShare();
-    if (totalShare != null && installment.percentage > Decimal.zero) {
-      return (totalShare.$1 * installment.percentage / Decimal.fromInt(100))
-          .toDecimal(scaleOnInfinitePrecision: 4)
+    if (installment.installmentBudget <= Decimal.zero) return null;
+    final anchor = _accruedShareAnchor();
+    if (anchor != null) {
+      final (due, inst) = anchor;
+      return (due.principalAmount *
+              installment.installmentBudget /
+              inst.installmentBudget)
+          .toDecimal(scaleOnInfinitePrecision: 12)
           .round(scale: 2);
     }
     final project = details.project;
     if (project.allocationBasis != 'BY_LAND_SHARE' &&
-        project.totalUnitsCount > 0 &&
-        installment.installmentBudget > Decimal.zero) {
+        project.totalUnitsCount > 0) {
       return (installment.installmentBudget /
               Decimal.fromInt(project.totalUnitsCount))
-          .toDecimal(scaleOnInfinitePrecision: 4)
+          .toDecimal(scaleOnInfinitePrecision: 12)
           .round(scale: 2);
     }
     return null;

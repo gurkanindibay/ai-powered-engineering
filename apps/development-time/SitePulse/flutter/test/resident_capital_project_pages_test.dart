@@ -226,4 +226,155 @@ void main() {
       expect(paidDueId, 'due-cap-1');
     },
   );
+
+  testWidgets(
+    'uses installment budgets for unequal installments even when percentages are equal',
+    (tester) async {
+      final unequalProject = CapitalProjectItem(
+        id: 'project-unequal',
+        siteId: 'site-1',
+        title: 'Asansör Yenileme',
+        category: 'ELEVATOR',
+        totalBudget: Decimal.parse('105000.00'),
+        allocationBasis: 'EQUAL',
+        targetStartDate: DateTime(2026, 11),
+        status: 'ACTIVE',
+        collectedAmount: Decimal.parse('35000.00'),
+        disbursedAmount: Decimal.zero,
+        remainingFundBalance: Decimal.parse('35000.00'),
+        totalUnitsCount: 7,
+        installmentsCount: 2,
+      );
+      final details = ResidentCapitalProjectDetails(
+        project: unequalProject,
+        installments: [
+          CapitalProjectInstallmentItem(
+            id: 'inst-1',
+            projectId: unequalProject.id,
+            installmentNumber: 1,
+            totalInstallments: 2,
+            dueDate: DateTime(2026, 11, 30),
+            installmentBudget: Decimal.parse('35000.00'),
+            percentage: Decimal.parse('50.00'),
+            isAccrued: true,
+          ),
+          CapitalProjectInstallmentItem(
+            id: 'inst-2',
+            projectId: unequalProject.id,
+            installmentNumber: 2,
+            totalInstallments: 2,
+            dueDate: DateTime(2026, 12, 30),
+            installmentBudget: Decimal.parse('70000.00'),
+            percentage: Decimal.parse('50.00'),
+            isAccrued: false,
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ResidentCapitalProjectDetailsPage(
+            details: details,
+            outstandingBalance: Decimal.parse('5000.00'),
+            flatDues: [
+              DuesLiability(
+                id: 'due-u1',
+                unitId: 'unit-1',
+                period: '${unequalProject.title}: Taksit 1/2',
+                principalAmount: Decimal.parse('5000.00'),
+                delayPenalty: Decimal.zero,
+                totalAmount: Decimal.parse('5000.00'),
+                dueDate: DateTime(2026, 11, 30),
+                status: DebtStatus.pending,
+              ),
+            ],
+          ),
+        ),
+      );
+
+      expect(find.text('Dairenizin Toplam Payı'), findsOneWidget);
+      expect(find.text('₺15.000,00'), findsOneWidget);
+      expect(find.text('Tahmini ₺10.000,00'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'uses installment budgets for three installments with rounded percentages',
+    (tester) async {
+      final threeInstProject = CapitalProjectItem(
+        id: 'project-3',
+        siteId: 'site-1',
+        title: 'Dış Cephe Boya',
+        category: 'ROOF_FACADE',
+        totalBudget: Decimal.parse('30000.00'),
+        allocationBasis: 'BY_LAND_SHARE',
+        targetStartDate: DateTime(2026, 11),
+        status: 'ACTIVE',
+        collectedAmount: Decimal.parse('10000.00'),
+        disbursedAmount: Decimal.zero,
+        remainingFundBalance: Decimal.parse('10000.00'),
+        totalUnitsCount: 6,
+        installmentsCount: 3,
+      );
+      final details = ResidentCapitalProjectDetails(
+        project: threeInstProject,
+        installments: [
+          CapitalProjectInstallmentItem(
+            id: 'inst-3-1',
+            projectId: threeInstProject.id,
+            installmentNumber: 1,
+            totalInstallments: 3,
+            dueDate: DateTime(2026, 11, 30),
+            installmentBudget: Decimal.parse('10000.00'),
+            percentage: Decimal.parse('33.33'),
+            isAccrued: true,
+          ),
+          CapitalProjectInstallmentItem(
+            id: 'inst-3-2',
+            projectId: threeInstProject.id,
+            installmentNumber: 2,
+            totalInstallments: 3,
+            dueDate: DateTime(2026, 12, 30),
+            installmentBudget: Decimal.parse('10000.00'),
+            percentage: Decimal.parse('33.33'),
+            isAccrued: false,
+          ),
+          CapitalProjectInstallmentItem(
+            id: 'inst-3-3',
+            projectId: threeInstProject.id,
+            installmentNumber: 3,
+            totalInstallments: 3,
+            dueDate: DateTime(2027, 1, 30),
+            installmentBudget: Decimal.parse('10000.00'),
+            percentage: Decimal.parse('33.34'),
+            isAccrued: false,
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ResidentCapitalProjectDetailsPage(
+            details: details,
+            outstandingBalance: Decimal.parse('5000.00'),
+            flatDues: [
+              DuesLiability(
+                id: 'due-3-1',
+                unitId: 'unit-1',
+                period: '${threeInstProject.title}: Taksit 1/3',
+                principalAmount: Decimal.parse('5000.00'),
+                delayPenalty: Decimal.zero,
+                totalAmount: Decimal.parse('5000.00'),
+                dueDate: DateTime(2026, 11, 30),
+                status: DebtStatus.pending,
+              ),
+            ],
+          ),
+        ),
+      );
+
+      expect(find.text('₺15.000,00'), findsOneWidget);
+      expect(find.text('Tahmini ₺5.000,00'), findsNWidgets(2));
+    },
+  );
 }

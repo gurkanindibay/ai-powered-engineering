@@ -342,6 +342,70 @@ void main() {
     expect(find.textContaining('önce gecikme ve en eski borç'), findsOneWidget);
   });
 
+  testWidgets(
+    'showPaymentDialog ignores capital installments when deriving monthly top-up chips',
+    (tester) async {
+      _phone(tester);
+      final controller = DashboardController(
+        startAuthenticated: true,
+        isTestMode: true,
+      )..loadTestFixtures();
+      final unitId = controller.activeUnit.id;
+      final paidZero = DuesLiability(
+        id: 'due-zero',
+        unitId: unitId,
+        period: 'Kasım 2026',
+        principalAmount: Decimal.zero,
+        delayPenalty: Decimal.zero,
+        totalAmount: Decimal.zero,
+        dueDate: DateTime(2026, 11, 15),
+        status: DebtStatus.paid,
+      );
+      controller.setDuesForTesting([
+        DuesLiability(
+          id: 'due-monthly',
+          unitId: unitId,
+          period: 'Ekim 2026',
+          principalAmount: d('1500.00'),
+          delayPenalty: Decimal.zero,
+          totalAmount: Decimal.zero,
+          dueDate: DateTime(2026, 10, 15),
+          status: DebtStatus.paid,
+          expenseType: ExpenseType.operationalDues,
+        ),
+        DuesLiability(
+          id: 'due-capital',
+          unitId: unitId,
+          period: 'Çatı Yalıtımı: Taksit 1/2',
+          principalAmount: d('5000.00'),
+          delayPenalty: Decimal.zero,
+          totalAmount: Decimal.zero,
+          dueDate: DateTime(2026, 12, 1),
+          status: DebtStatus.paid,
+          expenseType: ExpenseType.capitalDues,
+        ),
+      ]);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showPaymentDialog(context, controller, paidZero),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('1 ay (₺1.500,00)'), findsOneWidget);
+      expect(find.text('3 ay (₺4.500,00)'), findsOneWidget);
+      expect(find.textContaining('5.000,00'), findsNothing);
+    },
+  );
+
   testWidgets('the period line on the pay screen wraps instead of truncating', (
     tester,
   ) async {
