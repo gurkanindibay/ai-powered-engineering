@@ -41,5 +41,14 @@ abstract interface class ReconciliationRepository {
     String? optionalMessage,
     required bool rememberSenderIban,
     required bool settlesOwnerCapitalDues,
+
+    /// Debtor role per match id when the manager overrides the sender's role.
+    Map<String, String> debtorAssignments,
+  });
+
+  /// The debtor role posting would settle for each line, by match id.
+  Future<Map<String, String>> payerRoles({
+    required String siteId,
+    required List<ReconciliationQueueItem> items,
   });
 }

@@ -625,7 +625,7 @@ pub async fn unit_virman_requests(
     State(state): State<AppState>,
     ctx: AuthzContext,
     Path(unit_id): Path<String>,
-) -> Json<Vec<VirmanRequest>> {
+) -> Json<Vec<VirmanRequestView>> {
     Json(
         ResidentRequestService::new(&state)
             .virman_requests(&caller(&ctx), Some(&unit_id))
@@ -636,7 +636,7 @@ pub async fn unit_virman_requests(
 pub async fn site_virman_requests(
     State(state): State<AppState>,
     ctx: AuthzContext,
-) -> Json<Vec<VirmanRequest>> {
+) -> Json<Vec<VirmanRequestView>> {
     Json(
         ResidentRequestService::new(&state)
             .virman_requests(&caller(&ctx), None)
@@ -1409,7 +1409,7 @@ pub async fn list_plans(
 ) -> Json<Vec<PaymentPlanView>> {
     Json(
         PlanService::new(&state)
-            .plans(&ctx.claims.site_id, None)
+            .plans_for(&caller(&ctx), None)
             .await,
     )
 }
@@ -1424,6 +1424,17 @@ pub async fn unit_plans(
             .plans(&ctx.claims.site_id, Some(&unit_id))
             .await,
     )
+}
+
+pub async fn decide_plan(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Path(id): Path<i64>,
+    Json(req): Json<DecideRequest>,
+) -> ApiResult<PaymentPlan> {
+    ok(PlanService::new(&state)
+        .decide_plan(&caller(&ctx), id, req, ctx.stepped_up)
+        .await)
 }
 
 pub async fn create_plan(
@@ -1972,6 +1983,24 @@ pub async fn add_company_member(
     Json(req): Json<AddMemberRequest>,
 ) -> Result<(StatusCode, Json<ManagementCompanyMember>), ApiError> {
     created(PortfolioService::new(&state).add_member(id, req).await)
+}
+
+pub async fn list_company_members(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> ApiResult<Vec<CompanyMember>> {
+    ok(PortfolioService::new(&state).members(id).await)
+}
+
+pub async fn remove_company_member(
+    State(state): State<AppState>,
+    Path((id, membership_id)): Path<(i64, i64)>,
+) -> Result<StatusCode, ApiError> {
+    PortfolioService::new(&state)
+        .remove_member(id, membership_id)
+        .await
+        .map_err(fail)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn portfolio_summary(

@@ -73,6 +73,9 @@ pub const CASE_STATUSES: [&str; 7] = [
 ];
 
 pub const PLAN_ACTIVE: &str = "ACTIVE";
+/// Requested, waiting for the second person (four-eyes).
+pub const PLAN_PENDING: &str = "PENDING";
+pub const PLAN_REJECTED: &str = "REJECTED";
 pub const PLAN_COMPLETED: &str = "COMPLETED";
 pub const PLAN_BROKEN: &str = "BROKEN";
 pub const PLAN_CANCELLED: &str = "CANCELLED";
@@ -490,6 +493,16 @@ pub struct VirmanRequest {
     pub decision_note: Option<String>,
     pub receipt_number: Option<String>,
     pub created_at: DateTime<Utc>,
+}
+
+/// A virman request with the labels a person reads.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VirmanRequestView {
+    #[serde(flatten)]
+    pub request: VirmanRequest,
+    pub unit_label: String,
+    #[serde(default)]
+    pub requester_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1242,9 +1255,12 @@ pub struct PaymentPlan {
     pub status: String,
     pub opened_on: NaiveDate,
     pub created_by: String,
-    pub approved_by: String,
+    /// The second person who approved (or rejected) the request.
+    pub approved_by: Option<String>,
     pub closed_on: Option<NaiveDate>,
     pub note: Option<String>,
+    #[serde(default)]
+    pub decision_note: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -1270,8 +1286,6 @@ pub struct CreatePaymentPlanRequest {
     pub grace_days: Option<i32>,
     #[serde(default)]
     pub waive_penalty_on_completion: bool,
-    /// The second person who approves the plan (four-eyes).
-    pub approved_by: String,
     #[serde(default)]
     pub note: Option<String>,
 }
@@ -1293,6 +1307,8 @@ pub struct PaymentPlanView {
     pub paid: Decimal,
     pub required_to_date: Decimal,
     pub installments: Vec<PlanInstallmentView>,
+    /// The caller may approve or reject this pending plan.
+    pub can_decide: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -1825,6 +1841,16 @@ pub struct CompanyMemberCandidate {
     pub email: String,
 }
 
+/// A management company member. `membership_id` identifies the membership;
+/// `user_ref` is free text and therefore never travels in a URL.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CompanyMember {
+    pub membership_id: i64,
+    pub user_ref: String,
+    pub full_name: String,
+    pub email: String,
+}
+
 /// What the company forms need to offer: managers, and sites already bound.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CompanyOptions {
@@ -1836,6 +1862,9 @@ pub struct CompanyOptions {
 pub struct IssueFeeInvoicesRequest {
     /// `YYYY-MM`.
     pub period: String,
+    /// Only list what would be invoiced; nothing is issued or stored (#1763).
+    #[serde(default)]
+    pub preview: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

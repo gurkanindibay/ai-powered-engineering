@@ -5,6 +5,7 @@ use crate::models::*;
 use crate::services::accounting_service::expense_awaits;
 use crate::services::advance_exit_settlement_service::AdvanceExitSettlementService;
 use crate::services::finance_common::*;
+use crate::services::plan_service::PlanService;
 use crate::services::sale_clearance_service::SaleClearanceService;
 use crate::services::BillingPeriodService;
 use crate::state::AppState;
@@ -112,6 +113,12 @@ pub async fn waiting_approvals(
             ));
         }
     }
+    // `can_decide` is the rule `decide_plan` applies, without the own request.
+    let plans = PlanService::new(state).plans_for(caller, None).await;
+    counts.push((
+        ApprovalQueue::PaymentPlans,
+        plans.iter().filter(|p| p.can_decide).count(),
+    ));
     counts.sort_by_key(|(queue, _)| *queue as u8);
     Ok(counts
         .into_iter()

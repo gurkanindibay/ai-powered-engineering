@@ -614,6 +614,10 @@ def test_tenant_resources_require_membership(api, stack, two_sites, record_prope
         api, "/api/v1/bank/statements/confirm-reconciliation", second, first,
         {"site_id": ids["site"], "match_ids": [], "matches": []}, success={200},
     )
+    assert_write_is_site_scoped(
+        api, "/api/v1/bank/statements/payer-preview", second, first,
+        {"site_id": ids["site"], "lines": []}, success={200},
+    )
     assert_read_is_site_scoped(
         api, paths, "/api/v1/bank/statements/debt-quote",
         f"/api/v1/bank/statements/debt-quote?site_id={ids['site']}&value_date={date.today().isoformat()}",
@@ -652,6 +656,7 @@ def test_tenant_resources_require_membership(api, stack, two_sites, record_prope
     assert foreign_decision["site_id"] != owner_decision["site_id"], (
         "Foreign caller's assembly decision was stored in the other site's scope"
     )
+    arrange_tenant_debt(stack, ids)
     virman_path = "/api/v1/residents/" + str(ids["unit"]) + "/virman-requests"
     virman_body = {"source_debtor": "OWNER", "amount": "1.00", "note": "Nightly scope virman"}
     virman_status, virman_response = get_response(
@@ -1782,6 +1787,24 @@ def arrange_open_due(api, stack, ids) -> tuple[str, date]:
     return due_id, as_of
 
 
+def arrange_tenant_debt(stack, ids) -> None:
+    """A virman request is only accepted when the other account owes something (#1861)."""
+    stack.sql(f"""
+        INSERT INTO dues_liabilities (
+            unit_id, period, period_key, dues_period_id, debtor_type, expense_type,
+            liable_person_id, principal_amount, due_date, effective_due_date, status, created_at,
+            operating_budget_id
+        )
+        SELECT u.id, p.period_name, p.period_key, p.id, 'TENANT', 'OPERATIONAL_DUES',
+               {int(ids["person"])}, 10.00, p.due_date, p.due_date, 'PENDING', p.due_date,
+               {int(ids["budget"])}
+          FROM units u
+          JOIN dues_periods p ON p.site_id = u.site_id
+         WHERE u.id = {int(ids["unit"])} AND p.id = {int(ids["period"])};
+    """)
+    stack.restart_backend()
+
+
 def arrange_implicit_read(api, stack, manager, ids, arrangement: str | None) -> tuple[str, str]:
     marker = SECOND_SITE_MARKER
     site, unit = ids["site"], str(ids["unit"])
@@ -1878,6 +1901,7 @@ def arrange_implicit_read(api, stack, manager, ids, arrangement: str | None) -> 
         })
         return "subject", marker
     if arrangement == "virman":
+        arrange_tenant_debt(stack, ids)
         post(f"/residents/{unit}/virman-requests", {"source_debtor": "OWNER", "amount": "1.00", "note": marker})
         return "note", marker
     if arrangement == "exit-settlement":
@@ -2000,6 +2024,12 @@ def test_implicit_reads_follow_manager_site(api, stack, actors, two_sites, path,
         plans = json.loads(owner_body)
         plan = next(item for item in plans if item.get("note") == marker)
         plan_id = plan["id"]
+        approver = api.login("nightly-plan-reviewer@example.test", "Nightly-Manager-2026!")
+        api.call("POST", "/api/v1/auth/step-up", approver.token, body={"password": "Nightly-Manager-2026!"})
+        assert_write_is_site_scoped(
+            api, f"/api/v1/payment-plans/{plan_id}/decide", approver, first,
+            {"approve": True}, success={200},
+        )
         cancel_plan = next(item for item in plans if item.get("note") == marker + " cancellation")
         assert_write_is_site_scoped(
             api, f"/api/v1/payment-plans/{cancel_plan['id']}/cancel", second, first,

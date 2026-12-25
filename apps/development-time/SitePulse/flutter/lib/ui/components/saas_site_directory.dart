@@ -1,6 +1,8 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
@@ -16,7 +18,16 @@ List<String> siteWarnings(TenantSiteItem site) => [
       if (site.totalUnits == 0) 'Dairesi yok',
       if (site.adminName.isEmpty) 'Yönetici yok',
       if (site.overdueAmount > Decimal.zero) 'Gecikmiş borç',
+      // The manager cannot sign in, so the platform has to renew the password.
+      if (site.adminCredential?.temporaryPasswordExpired ?? false)
+        'Yönetici şifresi süresi doldu',
     ];
+
+/// Collected share of what was billed, or a dash when nothing was billed.
+String collectionRateLabel(Decimal collected, Decimal billed) => billed >
+        Decimal.zero
+    ? '%${(collected * Decimal.fromInt(100) / billed).toDecimal(scaleOnInfinitePrecision: 4).toStringAsFixed(1).replaceAll('.', ',')}'
+    : '—';
 
 Widget siteWarningBadges(TenantSiteItem site) => Wrap(
       spacing: 6,
@@ -178,8 +189,13 @@ class _SaasSiteDirectoryState extends State<SaasSiteDirectory> {
   }
 }
 
-/// Read-only health view of one tenant.
-void showSiteDetail(BuildContext context, TenantSiteItem site) {
+/// Health view of one tenant, with the actions a platform admin can take on it.
+void showSiteDetail(
+  BuildContext context,
+  TenantSiteItem site, {
+  void Function(TenantSiteItem site)? onEdit,
+  void Function(TenantSiteItem site)? onResetPassword,
+}) {
   final rows = <(String, String)>[
     ('Durum', _statusLabel(site.status)),
     ('Paket', TenantPlanType.labelFor(site.planType)),
@@ -190,25 +206,72 @@ void showSiteDetail(BuildContext context, TenantSiteItem site) {
     ('İletişim', [site.adminPhone, site.adminEmail].where((v) => v.isNotEmpty).join(' • ')),
     ('Tahakkuk', formatTry(site.monthlyCollectionVolume)),
     ('Tahsilat', formatTry(site.collectedAmount)),
-    ('Gecikmiş', formatTry(site.overdueAmount)),
+    (
+      'Tahsilat Oranı',
+      collectionRateLabel(site.collectedAmount, site.monthlyCollectionVolume)
+    ),
   ];
   AppFullscreenPage.push<Object?>(
     context: context,
-    builder: (ctx) => AppFullscreenPage(
-      title: site.name,
-      subtitle: 'Site sağlık özeti',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          siteWarningBadges(site),
-          for (final (label, value) in rows)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(label),
-              subtitle: Text(value),
+    builder: (ctx) {
+      // The page holds a snapshot of the site, so it closes before an action.
+      void act(void Function(TenantSiteItem site) action) {
+        Navigator.pop(ctx);
+        action(site);
+      }
+
+      return AppFullscreenPage(
+        title: site.name,
+        subtitle: 'Site sağlık özeti',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            siteWarningBadges(site),
+            const SizedBox(height: AppSpacing.sm),
+            SpMetricValue(
+              label: 'Gecikmiş',
+              value: formatTry(site.overdueAmount),
+              tone: site.overdueAmount > Decimal.zero
+                  ? SpTone.danger
+                  : SpTone.neutral,
+              large: true,
             ),
-        ],
-      ),
-    ),
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              children: [
+                if (onResetPassword != null && site.adminName.isNotEmpty)
+                  testId(
+                    'btn_detail_reset_password',
+                    FilledButton.icon(
+                      key: const Key('btn_detail_reset_password'),
+                      onPressed: () => act(onResetPassword),
+                      icon: const Icon(SpIcons.accessKey, size: 18),
+                      label: const Text('Şifre Yenile'),
+                    ),
+                  ),
+                if (onEdit != null)
+                  testId(
+                    'btn_detail_edit_site',
+                    OutlinedButton.icon(
+                      key: const Key('btn_detail_edit_site'),
+                      onPressed: () => act(onEdit),
+                      icon: const Icon(SpIcons.edit, size: 18),
+                      label: const Text('Düzenle'),
+                    ),
+                  ),
+              ],
+            ),
+            for (final (label, value) in rows)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(label),
+                subtitle: Text(value),
+              ),
+          ],
+        ),
+      );
+    },
   );
 }

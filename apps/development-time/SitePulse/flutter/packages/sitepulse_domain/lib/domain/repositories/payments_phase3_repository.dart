@@ -238,12 +238,14 @@ abstract interface class PaymentsPhase3Repository {
     String? note,
   });
 
+  /// Approves or rejects a pending payment plan as the second person.
+  Future<void> decidePaymentPlan(int id, bool approve, {String? note});
+
   Future<void> createPaymentPlan(
     String unitId, {
     required String debtorType,
     required int installmentCount,
     required DateTime firstDueDate,
-    required String approvedBy,
   });
 
   Future<void> openCollectionCase(

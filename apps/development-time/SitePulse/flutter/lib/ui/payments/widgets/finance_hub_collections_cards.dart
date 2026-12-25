@@ -126,8 +126,12 @@ class PaymentPlanCard extends StatefulWidget {
   final SpTone statusTone;
   final SpTone Function(String status) installmentTone;
 
+  /// Set when the signed-in person can decide a pending request.
+  final void Function(bool approve)? onDecide;
+
   const PaymentPlanCard({
     super.key,
+    this.onDecide,
     required this.plan,
     required this.statusTone,
     required this.installmentTone,
@@ -147,7 +151,8 @@ class _PaymentPlanCardState extends State<PaymentPlanCard> {
         ? null
         : (p.debtorType == 'TENANT' ? 'Kiracı' : 'Kat maliki');
     final title = debtorLabel == null ? p.unitLabel : '${p.unitLabel} · $debtorLabel';
-    final hasFourEyes = (p.createdBy?.isNotEmpty ?? false) &&
+    final hasFourEyes = p.status != 'REJECTED' &&
+        (p.createdBy?.isNotEmpty ?? false) &&
         (p.approvedBy?.isNotEmpty ?? false);
     final hasCreatorOnly = (p.createdBy?.isNotEmpty ?? false) &&
         !(p.approvedBy?.isNotEmpty ?? false);
@@ -219,6 +224,36 @@ class _PaymentPlanCardState extends State<PaymentPlanCard> {
                 ],
               ),
             ),
+            if (p.status == 'REJECTED' && (p.decisionNote?.isNotEmpty ?? false))
+              Text(
+                'Ret gerekçesi: ${p.decisionNote}',
+                style: TextStyle(
+                  color: AppColors.textSecondary(context),
+                  fontSize: SpFontSize.caption,
+                ),
+              ),
+            if (p.canDecide && widget.onDecide != null)
+              Wrap(
+                spacing: AppSpacing.sm,
+                children: [
+                  testId(
+                    'plan_approve_${p.id}',
+                    FilledButton(
+                      key: Key('plan_approve_${p.id}'),
+                      onPressed: () => widget.onDecide!(true),
+                      child: const Text('Onayla'),
+                    ),
+                  ),
+                  testId(
+                    'plan_reject_${p.id}',
+                    OutlinedButton(
+                      key: Key('plan_reject_${p.id}'),
+                      onPressed: () => widget.onDecide!(false),
+                      child: const Text('Reddet'),
+                    ),
+                  ),
+                ],
+              ),
             if (_expanded) ...[
               const Divider(height: AppSpacing.lg),
               testId(

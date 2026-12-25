@@ -23,6 +23,7 @@ const Map<String, (String, FinanceSection?)> _queues = {
   'PERIOD_REOPENS': ('Dönem yeniden açma talepleri', FinanceSection.requests),
   'VIRMAN_REQUESTS': ('Virman talepleri', FinanceSection.requests),
   'DISPUTES': ('Borç itirazları', FinanceSection.requests),
+  'PAYMENT_PLANS': ('Ödeme planı talepleri', FinanceSection.collections),
   'SELLER_PAYS_OVERRIDES': ('Satıcı öder talepleri', null),
   'ADVANCE_EXIT_SETTLEMENTS': ('Çıkış avans talepleri', null),
 };

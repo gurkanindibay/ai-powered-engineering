@@ -194,10 +194,27 @@ class AppStrings {
   static const auditorClosedPeriodsError = 'Kapalı dönemler yüklenemedi.';
   static const auditorPeriodLocked = 'Kilitli';
   static const auditorClosedPeriodsRetry = 'Lütfen yeniden deneyin.';
+  static String auditorClosedPeriodsShowAll(int count) =>
+      'Tüm kapalı dönemler ($count)';
+  static const auditorClosedPeriodsShowLess = 'Daha az göster';
+  static String auditorClosedPeriodsPending(int count) =>
+      '$count dönem işlem bekliyor';
+  static const statementPrincipalAging = 'Anapara yaşlandırması';
+  static const statementPrincipalAgingExclPenalty =
+      'Anapara yaşlandırması (gecikme tazminatı hariç)';
+  static String collectionsPeriodRemainingDebt(
+    String periodTitle,
+    String formattedAmount,
+  ) => '$periodTitle — kalan borç $formattedAmount';
+  static const registeredPayerNameLabel = 'Kayıtlı Gönderen Adı';
+  static const registeredPayerNameOwnerLabel = 'Kayıtlı Gönderen Adı / Malik';
   static const auditorReviewMarkReviewed = 'İncelendi olarak işaretle';
   static String auditorReviewMarked(String periodName) =>
       '$periodName incelendi olarak işaretlendi.';
   static const auditorPeriodNotFound = 'Bu dönem bulunamadı.';
+  static const sessionEndedTitle = 'Oturumunuz sonlandı';
+  static const sessionEndedNotice =
+      'Devam etmek için tekrar giriş yapın.';
   static const auditorRestrictedPage =
       'Bu sayfa yalnızca yöneticilere açıktır. Salt okunur denetçi görünümüne döndünüz.';
   static const auditorReviewRaiseFinding = 'Bulgu bildir';
@@ -534,10 +551,26 @@ class AppStrings {
     if (normalized.contains('a plan is approved by a second person')) {
       return 'Plan için farklı bir yöneticinin onayı gerekir.';
     }
-    if (normalized.contains(
-      'approved_by must be another site manager or the auditor of this site',
-    )) {
-      return 'Onaylayan kişi bu sitenin farklı bir yöneticisi veya denetçisi olmalıdır.';
+    if (normalized.contains('only a site manager or the auditor of this site can decide a plan')) {
+      return 'Ödeme planını yalnızca bu sitenin yöneticisi veya denetçisi karara bağlayabilir.';
+    }
+    if (normalized.contains('confirm your password to approve a payment plan')) {
+      return 'Ödeme planını onaylamak için şifrenizi doğrulayın.';
+    }
+    if (normalized.contains('the first instalment date has passed')) {
+      return 'İlk taksit tarihi geçti; talebi reddedip yeni bir plan oluşturun.';
+    }
+    if (normalized.contains('the debt changed since the request')) {
+      return 'Borç talepten sonra değişti; talebi reddedip yeni bir plan oluşturun.';
+    }
+    if (normalized.contains('already in an active or pending plan')) {
+      return 'Bu borç için yürürlükte veya onay bekleyen bir plan var.';
+    }
+    if (normalized.contains('the other account has no open debt to offset')) {
+      return 'Diğer hesabın açık borcu olmadığı için aktarım yapılamaz.';
+    }
+    if (normalized.contains('a transfer request for this account is already waiting')) {
+      return 'Bu hesap için karar bekleyen bir virman talebi zaten var.';
     }
     if (normalized.contains('the link is invalid or has expired')) {
       return 'Bağlantı geçersiz veya süresi dolmuş. Yeni bir bağlantı için site yöneticinizle iletişime geçin.';

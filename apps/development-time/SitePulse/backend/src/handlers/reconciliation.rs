@@ -45,6 +45,7 @@ mod confirm_support;
 mod debt_quote;
 mod match_actions;
 mod payer_matching;
+mod payer_preview;
 mod sender_accounts;
 #[cfg(test)]
 mod stage_queue_tests;
@@ -55,6 +56,7 @@ pub use confirm_support::*;
 pub use debt_quote::*;
 pub use match_actions::*;
 pub(crate) use payer_matching::*;
+pub use payer_preview::*;
 pub use sender_accounts::*;
 pub use statement_parser::*;
 pub use webhook_http::*;

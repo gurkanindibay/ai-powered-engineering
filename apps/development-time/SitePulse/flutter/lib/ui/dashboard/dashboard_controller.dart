@@ -212,7 +212,7 @@ class DashboardController extends ChangeNotifier {
       _restoredFromOfflineCache = false;
       _clearSessionAndSiteData();
       _isAuthenticated = false;
-      _authMessage = 'Session expired. Please sign in again.';
+      authSessionStore.sessionNotice = AppStrings.sessionEndedNotice;
       notifyListeners();
     });
     _passwordChangeSubscription = ApiClient.passwordChangeRequired.listen((_) {
