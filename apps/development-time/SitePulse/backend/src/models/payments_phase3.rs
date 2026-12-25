@@ -877,6 +877,9 @@ pub struct JournalLineView {
 /// A generated or manual journal entry.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct JournalEntryView {
+    /// Unique within one journal response; list views key their rows by it.
+    #[serde(default)]
+    pub id: String,
     pub date: NaiveDate,
     /// `ACCRUAL`, `PENALTY`, `RECEIPT`, `REVERSAL`, `ADVANCE_USE`, `WAIVER`,
     /// `WRITE_OFF`, `EXPENSE`, `EXPENSE_PAYMENT`, `CAPITAL_DISBURSEMENT` or a manual kind.

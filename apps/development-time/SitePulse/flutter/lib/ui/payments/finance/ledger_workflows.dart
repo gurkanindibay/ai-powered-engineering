@@ -391,18 +391,17 @@ class _JournalPageState extends State<_JournalPage> {
               if (visible.isEmpty) const Text('Yevmiye kaydı yok.'),
               for (final entry in visible)
                 ExpansionTile(
-                  key: ValueKey((
-                    entry.source,
-                    entry.reference,
-                    entry.date,
-                  )), // testid-lint: ignore
+                  key: entry.id.isEmpty
+                      ? null
+                      : ValueKey(entry.id), // testid-lint: ignore
                   title: Text(entry.description),
                   subtitle: Text(
                     [
-                      entry.date,
+                      _journalDate(entry.date),
                       if (entry.unitLabel case final unit?) unit,
                       _sourceLabel(entry.source),
-                      entry.reference,
+                      if (!_internalReferences.contains(entry.source))
+                        entry.reference,
                     ].join(' · '),
                   ),
                   trailing: Text(
@@ -439,6 +438,25 @@ class _JournalPageState extends State<_JournalPage> {
       ),
     ],
   );
+}
+
+/// Sources whose reference is an internal row number, not a document number.
+const _internalReferences = {
+  'ACCRUAL',
+  'PENALTY',
+  'PENALTY_REVERSAL',
+  'ADVANCE_USE',
+  'WAIVER',
+  'WRITE_OFF',
+  'CANCELLATION',
+  'CREDIT_NOTE',
+  'EXPENSE_PAYMENT',
+};
+
+/// `2026-11-19` as `19.11.2026`.
+String _journalDate(String isoDate) {
+  final date = DateTime.tryParse(isoDate);
+  return date == null ? isoDate : financeDateText(date);
 }
 
 String _sourceLabel(String source) => switch (source) {

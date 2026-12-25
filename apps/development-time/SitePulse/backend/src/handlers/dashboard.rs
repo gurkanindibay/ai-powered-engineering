@@ -229,6 +229,7 @@ fn paid_transactions(
                 amount: receipt.total_amount,
                 date: date.format("%d.%m.%Y").to_string(),
                 is_credit: true,
+                is_advance_offset: receipt.payment_channel == PaymentChannel::InterLedger,
                 receipt_number: Some(receipt.receipt_number.clone()),
             };
             (date, row)
@@ -259,6 +260,7 @@ fn paid_transactions(
                     amount: m.transaction.amount,
                     date: m.transaction.date.format("%d.%m.%Y").to_string(),
                     is_credit: true,
+                    is_advance_offset: true,
                     receipt_number: None,
                 };
                 (m.transaction.date, row)
@@ -275,7 +277,8 @@ fn receipt_display(receipt: &PaymentReceipt) -> (String, String) {
         PaymentChannel::CreditCard | PaymentChannel::OnlinePayment => "Kart",
         PaymentChannel::Cash | PaymentChannel::ManualCash => "Nakit",
         PaymentChannel::Fast => "FAST",
-        PaymentChannel::InterLedger => "Virman",
+        // Returned above.
+        PaymentChannel::InterLedger => "Avans",
         PaymentChannel::BankTransfer
         | PaymentChannel::BankStatement
         | PaymentChannel::VirtualIban => "Havale",
@@ -293,6 +296,18 @@ fn receipt_display(receipt: &PaymentReceipt) -> (String, String) {
             format!("{method} ile Avans Yükleme"),
             "Tutar avans bakiyenize aktarıldı".to_string(),
         );
+    }
+    // A virman moves money the resident already paid in (#1751).
+    if receipt.payment_channel == PaymentChannel::InterLedger {
+        let subtitle = if periods.is_empty() {
+            "Avans bakiyenizden borca mahsup edildi; yeni ödeme değil".to_string()
+        } else {
+            format!(
+                "{} borcu avans bakiyenizden karşılandı; yeni ödeme değil",
+                periods.join(", ")
+            )
+        };
+        return ("Avanstan mahsup".to_string(), subtitle);
     }
     let mut subtitle = if periods.is_empty() {
         "Aidat borcuna mahsup edildi".to_string()
@@ -447,6 +462,7 @@ pub async fn get_resident_dashboard(
                 amount: due.principal_amount,
                 date: due.due_date.format("%d.%m.%Y").to_string(),
                 is_credit: false,
+                is_advance_offset: false,
                 receipt_number: None,
             });
             // Itemized KMK delay penalty row
@@ -457,6 +473,7 @@ pub async fn get_resident_dashboard(
                 amount: due.delay_penalty,
                 date: today.format("%d.%m.%Y").to_string(),
                 is_credit: false,
+                is_advance_offset: false,
                 receipt_number: None,
             });
         } else {
@@ -472,6 +489,7 @@ pub async fn get_resident_dashboard(
                 amount: due.total_amount,
                 date: due.due_date.format("%d.%m.%Y").to_string(),
                 is_credit: false,
+                is_advance_offset: false,
                 receipt_number: None,
             });
         }

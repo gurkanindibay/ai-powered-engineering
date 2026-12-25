@@ -80,6 +80,11 @@ class AppStrings {
   static const receiptDownloadPdf = 'PDF İndir';
   static const receiptApproved = 'ONAYLANDI';
   static const receiptHeading = 'TAHSİLAT MAKBUZU';
+  static const advanceOffsetHeading = 'AVANS MAHSUP BELGESİ';
+  static const advanceOffsetNote =
+      'Bu belge yeni bir para girişi değildir; tutar avans bakiyesinden '
+      'karşılanmıştır.';
+  static const receiptRowAdvanceOwner = 'Avans sahibi:';
   static const receiptAllocationHeading = 'Aidat Tahsisatı';
   static const receiptUnavailable =
       'Resmi makbuz bilgileri şu anda alınamıyor.';
@@ -391,6 +396,9 @@ class AppStrings {
       'authentication required' =>
         'Oturum açmanız gerekiyor. Lütfen tekrar giriş yapın.',
       'permission denied' => 'Bu işlem için yetkiniz bulunmuyor.',
+      'the designated liability is already paid' =>
+        'Seçilen borç zaten ödenmiş.',
+      'the designated liability is cancelled' => 'Seçilen borç iptal edilmiş.',
       'resource not found' => 'İstenen kayıt veya kaynak bulunamadı.',
       'a tax id contains digits only' =>
         'Vergi numarası yalnızca rakam içermelidir.',

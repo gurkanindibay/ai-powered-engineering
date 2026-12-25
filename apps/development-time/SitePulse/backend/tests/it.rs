@@ -198,6 +198,9 @@ mod payment_compliance_tests;
 #[path = "it/payment_ledger_hardening_tests.rs"]
 mod payment_ledger_hardening_tests;
 
+#[path = "it/payment_collection_batch_tests.rs"]
+mod payment_collection_batch_tests;
+
 #[path = "it/payments_phase2_tests.rs"]
 mod payments_phase2_tests;
 

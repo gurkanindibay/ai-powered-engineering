@@ -741,18 +741,13 @@ pub fn build_statement_for_access(
 
     let mut receipts: Vec<StatementReceipt> =
         visible_receipts(inner, unit, viewer, viewer_person_id)
-            .map(|r| StatementReceipt {
-                receipt_number: r.receipt_number.clone(),
-                receipt_type: r.receipt_type.clone(),
-                issued_at: r.issued_at,
-                payer_role: r.payer_role.as_str().to_string(),
-                payment_channel: r.payment_channel.as_str().to_string(),
-                total_amount: r.total_amount,
-                reversed: r.receipt_type == LEDGER_KIND_COLLECTION
+            .map(|r| {
+                let reversed = r.receipt_type == LEDGER_KIND_COLLECTION
                     && inner
                         .payment_receipts
                         .iter()
-                        .any(|x| x.reverses_receipt_id == Some(r.id)),
+                        .any(|x| x.reverses_receipt_id == Some(r.id));
+                StatementReceipt::of(r, reversed)
             })
             .collect();
     receipts.sort_by_key(|r| std::cmp::Reverse(r.issued_at));
