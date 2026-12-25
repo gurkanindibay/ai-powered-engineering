@@ -1,5 +1,8 @@
+use super::confirm_support::mark_approved;
 use super::*;
-use crate::services::payment_confirmation_notice::send_payment_confirmation;
+use crate::services::payment_confirmation_notice::{
+    notification_summary, send_payment_confirmation,
+};
 
 pub async fn get_reconciliation_queue(
     State(state): State<AppState>,
@@ -13,53 +16,6 @@ pub async fn get_reconciliation_queue(
         .get_queue(site_id)
         .await?;
     Ok(Json(queue))
-}
-
-/// What a batch had already done when a later line failed.
-#[derive(Debug)]
-pub struct PartialSettlement {
-    pub settled_count: usize,
-    pub notification_summary: Option<String>,
-}
-
-/// A refused confirmation: HTTP status, reason and, when some lines had already
-/// settled, what happened to them.
-#[derive(Debug)]
-pub struct ConfirmError(pub StatusCode, pub String, pub Option<PartialSettlement>);
-
-impl From<(StatusCode, String)> for ConfirmError {
-    fn from((status, message): (StatusCode, String)) -> Self {
-        Self(status, message, None)
-    }
-}
-
-impl From<crate::tenancy::TenantDenied> for ConfirmError {
-    fn from(denied: crate::tenancy::TenantDenied) -> Self {
-        Self::from(<(StatusCode, String)>::from(denied))
-    }
-}
-
-impl axum::response::IntoResponse for ConfirmError {
-    fn into_response(self) -> axum::response::Response {
-        let Self(status, message, partial) = self;
-        let Some(partial) = partial else {
-            return (status, message).into_response();
-        };
-        let envelope = crate::error::ErrorEnvelope {
-            error: crate::error::ErrorBody {
-                code: "BATCH_PARTLY_SETTLED".to_string(),
-                message,
-                details: Some(serde_json::json!({
-                    "settled_count": partial.settled_count,
-                    "notification_summary": partial.notification_summary,
-                })),
-                trace_id: crate::audit::current_request_id()
-                    .unwrap_or_else(|| format!("req-{}", uuid::Uuid::new_v4())),
-                timestamp: chrono::Utc::now(),
-            },
-        };
-        (status, Json(envelope)).into_response()
-    }
 }
 
 /// Confirms reconciliation matches atomically in Phase 1: all requested
@@ -325,41 +281,15 @@ pub async fn confirm_reconciliation(
             .iter_mut()
             .find(|m| m.match_id == line.match_id)
         {
-            m.matched_due_id = receipt
-                .allocation_breakdown
-                .first()
-                .and_then(|line| line.due_id.clone());
             if m.matched_unit_id.is_none() && m.assigned_unit_id.is_none() {
                 m.assigned_unit_id = line.item.assigned_unit_id.clone();
                 m.assigned_debtor_role = line.item.assigned_debtor_role;
             }
-            m.status = ReconciliationStatus::Approved;
-            m.status_code = ReconciliationStatus::Approved.as_str().to_string();
-            m.notes = Some(format!(
-                "Makbuz {}: {} borca, {} avansa işlendi",
-                receipt.receipt_number,
-                crate::services::receipt_document::try_amount(
-                    receipt.allocated_principal + receipt.allocated_penalty
-                ),
-                crate::services::receipt_document::try_amount(receipt.allocated_advance)
-            ));
+            mark_approved(m, receipt);
             confirmed_matches.push(m.clone());
         } else {
             let mut m = line.item.clone();
-            m.matched_due_id = receipt
-                .allocation_breakdown
-                .first()
-                .and_then(|line| line.due_id.clone());
-            m.status = ReconciliationStatus::Approved;
-            m.status_code = ReconciliationStatus::Approved.as_str().to_string();
-            m.notes = Some(format!(
-                "Makbuz {}: {} borca, {} avansa işlendi",
-                receipt.receipt_number,
-                crate::services::receipt_document::try_amount(
-                    receipt.allocated_principal + receipt.allocated_penalty
-                ),
-                crate::services::receipt_document::try_amount(receipt.allocated_advance)
-            ));
+            mark_approved(&mut m, receipt);
             inner.reconciliation_queue.push(m.clone());
             confirmed_matches.push(m);
         }
@@ -431,17 +361,16 @@ pub async fn confirm_reconciliation(
         }
     }
     // Tell the payer of every settled line, when the manager asked for it (#1826).
-    // Keyed by receipt, so re-confirming never sends the same message twice.
     let message = payload
         .optional_message
         .as_deref()
         .map(str::trim)
         .filter(|m| !m.is_empty());
-    let mut notified = 0;
-    let mut not_notified = 0;
+    let (mut notified, mut not_notified) = (0, 0);
     if let Some(body) = message {
         for (line, receipt) in &confirmed {
-            if send_payment_confirmation(
+            // Keyed by receipt, so re-confirming never sends the same message twice.
+            let sent = send_payment_confirmation(
                 &state,
                 &line.unit,
                 line.payer_role,
@@ -449,8 +378,8 @@ pub async fn confirm_reconciliation(
                 body,
                 &receipt.receipt_number,
             )
-            .await
-            {
+            .await;
+            if sent {
                 notified += 1;
             } else {
                 not_notified += 1;
@@ -458,17 +387,7 @@ pub async fn confirm_reconciliation(
         }
     }
     let message_sent = notified > 0;
-    let notification_summary = message.map(|_| {
-        let mut parts = Vec::new();
-        if notified > 0 {
-            parts.push(format!("{notified} kişiye uygulama bildirimi gönderildi."));
-        }
-        if not_notified > 0 {
-            parts.push(format!("{not_notified} kişiye bildirim ulaştırılamadı."));
-        }
-        parts.join(" ")
-    });
-
+    let summary = message.map(|_| notification_summary(notified, not_notified));
     if let Some((code, msg)) = failure {
         // Lines before the failing one are settled and recorded; retrying the
         // whole batch is safe (each line is idempotent).
@@ -477,7 +396,7 @@ pub async fn confirm_reconciliation(
             format!("{msg} ({confirmed_count} line(s) settled before the failure)"),
             (confirmed_count > 0).then_some(PartialSettlement {
                 settled_count: confirmed_count,
-                notification_summary,
+                notification_summary: summary,
             }),
         ));
     }
@@ -490,7 +409,7 @@ pub async fn confirm_reconciliation(
             updated_unit_ids,
             confirmed_matches,
             message_sent,
-            notification_summary,
+            notification_summary: summary,
             remembered_ibans_count: remembered.len(),
         }),
     ))
