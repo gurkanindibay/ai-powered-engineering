@@ -384,7 +384,8 @@ class _JournalPageState extends State<_JournalPage> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (widget.unitId == null && unitOptions.isNotEmpty) ...[
+              if (widget.unitId == null &&
+                  (unitOptions.isNotEmpty || _unitFilter != null)) ...[
                 Wrap(
                   spacing: AppSpacing.sm,
                   runSpacing: AppSpacing.sm,

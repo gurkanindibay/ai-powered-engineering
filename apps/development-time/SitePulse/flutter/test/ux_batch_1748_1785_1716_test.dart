@@ -10,6 +10,7 @@ import 'package:sitepulse/ui/components/dues/dues_period_figures.dart';
 import 'package:sitepulse/ui/components/manager_cockpit_view.dart';
 import 'package:sitepulse/ui/components/manager_setup_checklist.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
+import 'package:sitepulse/ui/features/residents/view_models/residents_controller.dart';
 import 'package:sitepulse/ui/payments/finance/ledger_workflows.dart';
 import 'package:sitepulse/ui/residents/person_import_page.dart';
 import 'package:sitepulse/ui/residents/sp_person_card.dart';
@@ -78,13 +79,77 @@ class _JournalRepo implements PaymentsPhase3Repository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _SiteWideAfterDateRepo implements PaymentsPhase3Repository {
+  @override
+  Future<List<FinanceJournalEntry>> journalEntries({
+    DateTime? from,
+    DateTime? to,
+  }) async {
+    if (from != null && from.isAfter(DateTime(2026, 11, 25))) {
+      return [
+        (
+          id: 'j-site',
+          date: '2026-12-01',
+          source: 'EXPENSE',
+          reference: '99',
+          description: 'Site geneli elektrik',
+          unitId: null,
+          unitLabel: null,
+          lines: [
+            (
+              code: '770',
+              name: 'Genel gider',
+              debit: Decimal.fromInt(500),
+              credit: Decimal.zero,
+            ),
+            (
+              code: '102',
+              name: 'Banka',
+              debit: Decimal.zero,
+              credit: Decimal.fromInt(500),
+            ),
+          ],
+        ),
+      ];
+    }
+    return _JournalRepo().journalEntries(from: from, to: to);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _CountingResidentsController extends Fake implements ResidentsController {
+  int fetchCalls = 0;
+
+  @override
+  List<HomeOwnerItem> get homeOwners => const [];
+
+  @override
+  List<RegistrationRequestItem> get pendingRegistrations => const [];
+
+  @override
+  Future<void> fetchHomeOwners({String? siteId, int? requestGeneration}) async {
+    fetchCalls++;
+  }
+}
+
 class _FakeCockpitController extends DashboardController {
   _FakeCockpitController() : super(isTestMode: true) {
     loadZeroDataFixtures(role: UserRole.siteManager);
+    _ready = true;
   }
 
+  bool _ready = false;
   List<HomeOwnerItem> _homeOwners = const [];
   List<HouseTypeTariff> _houseTypes = const [];
+  final _residents = _CountingResidentsController();
+
+  @override
+  ResidentsController get residentsController =>
+      _ready ? _residents : super.residentsController;
+
+  int get fetchHomeOwnersCalls => _residents.fetchCalls;
 
   @override
   List<HomeOwnerItem> get homeOwners => _homeOwners;
@@ -355,6 +420,102 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('setup_step_first_accrual')));
       expect(duesTapped, isTrue);
+    },
+  );
+
+  testWidgets(
+    'journal keeps clear action visible on site-wide-only date range',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: LedgerWorkflowActions(
+                repository: _SiteWideAfterDateRepo(),
+                canManage: false,
+                refreshLedger: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('finance_journal')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('finance_journal_unit_filter')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('A Blok D:1').last);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Başlangıç tarihi'),
+        '01.12.2026',
+      );
+      await tester.tap(find.byKey(const Key('finance_journal_filter')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Yevmiye kaydı yok.'), findsOneWidget);
+      expect(find.text('Temizle'), findsOneWidget);
+
+      await tester.tap(find.text('Temizle'));
+      await tester.pumpAndSettle();
+      expect(find.text('Site geneli elektrik'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'cockpit production import shortcut refreshes homeOwners when import pops true',
+    (tester) async {
+      final controller = _FakeCockpitController();
+      addTearDown(controller.dispose);
+      controller.fakeHomeOwners = [
+        HomeOwnerItem(
+          unitId: 'u1',
+          siteId: 's1',
+          block: 'A',
+          unitNo: 1,
+          floor: 1,
+          ownerFullName: '',
+          email: '',
+          phone: '',
+          landShare: '10',
+          monthlyDues: Decimal.parse('1000.00'),
+          houseType: '2+1',
+          isResident: false,
+          mustChangePassword: false,
+          createdAt: DateTime(2026),
+        ),
+      ];
+      controller.fakeHouseTypes = [
+        HouseTypeTariff(
+          id: 't1',
+          siteId: 's1',
+          typeName: '2+1',
+          duesAmount: Decimal.parse('1000.00'),
+        ),
+      ];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ManagerCockpitView(
+                controller: controller,
+                onAddResidentTap: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byKey(const Key('setup_step_residents')));
+      await tester.pumpAndSettle();
+      expect(find.byType(PersonImportPage), findsOneWidget);
+
+      Navigator.of(tester.element(find.byType(PersonImportPage))).pop(true);
+      await tester.pumpAndSettle();
+      expect(controller.fetchHomeOwnersCalls, 1);
+      expect(find.byKey(const Key('setup_step_first_accrual')), findsOneWidget);
     },
   );
 }

@@ -132,10 +132,15 @@ class ManagerCockpitView extends StatelessWidget {
             onManageUnitsTap: onManageHomeOwnersTap,
             onImportResidentsTap:
                 onImportResidentsTap ??
-                () => AppFullscreenPage.push<bool>(
-                  context: context,
-                  builder: (_) => const PersonImportPage(),
-                ),
+                () async {
+                  final imported = await AppFullscreenPage.push<bool>(
+                    context: context,
+                    builder: (_) => const PersonImportPage(),
+                  );
+                  if (imported == true) {
+                    await controller.fetchHomeOwners();
+                  }
+                },
             onFirstAccrualTap: onNavigateToDuesTab,
           ),
         SimpleModeYearCard(
