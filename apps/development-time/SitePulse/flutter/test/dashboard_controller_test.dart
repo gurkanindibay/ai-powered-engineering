@@ -516,7 +516,8 @@ void main() {
       expect(controller.collectionSummary.totalCollected, Decimal.zero);
       expect(controller.collectionSummary.totalOverdueAmount, Decimal.parse('16800.00'));
       expect(controller.collectionSummary.paidUnitsCount, 0);
-      expect(controller.collectionSummary.overdueUnitsCount, 12);
+      expect(controller.collectionSummary.unpaidUnitsCount, 12);
+      expect(controller.collectionSummary.overdueUnitsCount, 0);
 
       // Clean up after test
       await controller.resetAllDemoData();

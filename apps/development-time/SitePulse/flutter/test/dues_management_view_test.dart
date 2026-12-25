@@ -33,7 +33,8 @@ void main() {
       final sepSummary = controller.currentMonthSummary;
       expect(sepSummary.totalUnitsCount, 12);
       expect(sepSummary.paidUnitsCount, 3);
-      expect(sepSummary.overdueUnitsCount, 9);
+      expect(sepSummary.unpaidUnitsCount, 9);
+      expect(sepSummary.overdueUnitsCount, 3);
 
       // Switch to Ağustos 2026
       controller.setSelectedDuesMonth('Ağustos 2026');

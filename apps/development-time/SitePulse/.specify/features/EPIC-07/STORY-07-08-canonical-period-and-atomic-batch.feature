@@ -39,3 +39,10 @@ Feature: Canonical billing period and atomic accrual batch
     When the manager accrues period "2026-10"
     Then every flat is charged to its own owner or tenant
     And the server holds the same parties a restart would load
+
+  @SC-07-08-06 @layer:backend @linked @edge @role_manager
+  Scenario: A flat with no owner and no tenant is never charged
+    Given a site without proration has a flat with no owner and no tenant
+    When the manager accrues the month
+    Then the response lists that flat as without owner and no liability is created for it
+    And the other flats are charged

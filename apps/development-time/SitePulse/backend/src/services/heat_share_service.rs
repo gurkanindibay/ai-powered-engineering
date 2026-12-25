@@ -5,6 +5,7 @@
 //! the period's allocation key (default floor area in m²). Approval stores the shares and accrues
 //! one operational liability per unit for its occupant.
 
+use crate::services::dues_accrual_service::primary_debtor;
 use chrono::Utc;
 use rust_decimal::Decimal;
 
@@ -575,12 +576,29 @@ impl HeatShareService {
             )));
         }
         let tenanted = self.store.tenanted_units(&caller.site_id).await?;
-        for s in shares {
-            let debtor = if tenanted.iter().any(|t| crate::auth::same_id(t, &s.unit_id)) {
-                DebtorType::Tenant
-            } else {
-                DebtorType::Owner
+        let owned = self.store.owned_units(&caller.site_id).await?;
+        let debtor_of = |unit_id: &str| {
+            let has = |ids: &std::collections::HashSet<String>| {
+                ids.iter().any(|id| crate::auth::same_id(id, unit_id))
             };
+            primary_debtor(has(&owned), has(&tenanted))
+        };
+        // Checked before anything is posted, so a refusal leaves no partial charges.
+        let ownerless: Vec<&str> = shares
+            .iter()
+            .filter(|s| s.total_amount > Decimal::ZERO && debtor_of(&s.unit_id).is_none())
+            .filter_map(|s| units.iter().find(|u| u.id == s.unit_id))
+            .map(|u| u.label.as_str())
+            .collect();
+        if !ownerless.is_empty() {
+            return Err(conflict(format!(
+                "No owner or tenant is registered for: {}. Register one before approving",
+                ownerless.join(", ")
+            )));
+        }
+        for s in shares {
+            // A zero share posts no charge, so its debtor type is never stored.
+            let debtor = debtor_of(&s.unit_id).unwrap_or(DebtorType::Owner);
             let mut due_id = None;
             if s.total_amount > Decimal::ZERO {
                 let due = DuesLiability {

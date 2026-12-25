@@ -33,7 +33,7 @@ ComplexCollectionSummary summarizeFlats(List<FlatPaymentStatus> list) {
   var advance = Decimal.zero;
   var olderDebtTotal = Decimal.zero;
   var paid = 0;
-  var overdue = 0;
+  var unpaid = 0;
   var totalDebtUnits = 0;
   for (final flat in list) {
     billed += flat.billedAmount;
@@ -43,7 +43,7 @@ ComplexCollectionSummary summarizeFlats(List<FlatPaymentStatus> list) {
     final owesThisPeriod = !flat.isPaid && flat.billedAmount > Decimal.zero;
     if (flat.isPaid && flat.billedAmount > Decimal.zero) paid++;
     if (owesThisPeriod) {
-      overdue++;
+      unpaid++;
       remaining += flat.amountDue;
     }
     if (owesThisPeriod || flat.hasOlderDebt) {
@@ -57,7 +57,9 @@ ComplexCollectionSummary summarizeFlats(List<FlatPaymentStatus> list) {
     totalAdvanceBalance: advance,
     olderDebtTotal: olderDebtTotal,
     paidUnitsCount: paid,
-    overdueUnitsCount: overdue,
+    // The same rule as the "Geciken" chip: past due, or owing from earlier.
+    overdueUnitsCount: filterFlats(list, 'OVERDUE').length,
+    unpaidUnitsCount: unpaid,
     totalDebtUnitsCount: totalDebtUnits,
     totalUnitsCount: list.length,
   );

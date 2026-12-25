@@ -121,7 +121,7 @@ extension DashboardControllerAuth on DashboardController {
           landShare: 1,
           ownerName: flat.residentLabel,
           tenantName: '',
-          virtualIban: 'TR91 0020 5000 0986 3791 6000 01',
+          virtualIban: flat.virtualIban,
           advancePayment: Decimal.zero,
         );
         if (fetchDashboard) fetchResidentDashboard(_activeUnit.id);
@@ -137,7 +137,6 @@ extension DashboardControllerAuth on DashboardController {
         landShare: 1,
         ownerName: email,
         tenantName: '',
-        virtualIban: 'TR91 0020 5000 0986 3791 6000 01',
         advancePayment: Decimal.zero,
       );
       if (fetchDashboard) fetchResidentDashboard(_activeUnit.id);
@@ -179,7 +178,6 @@ extension DashboardControllerAuth on DashboardController {
         landShare: 1,
         ownerName: _provisionedHomeOwner!.ownerName,
         tenantName: '',
-        virtualIban: 'TR91 0020 5000 0986 3791 6000 01',
         advancePayment: Decimal.zero,
       );
       if (fetchDashboard) fetchResidentDashboard(_activeUnit.id);
@@ -203,7 +201,7 @@ extension DashboardControllerAuth on DashboardController {
           landShare: 1,
           ownerName: f.residentName,
           tenantName: '',
-          virtualIban: 'TR91 0020 5000 0986 3791 6000 01',
+          virtualIban: f.virtualIban,
           advancePayment: Decimal.zero,
         );
         if (fetchDashboard) fetchResidentDashboard(_activeUnit.id);
@@ -232,7 +230,7 @@ extension DashboardControllerAuth on DashboardController {
               landShare: 1,
               ownerName: f.residentName,
               tenantName: '',
-              virtualIban: 'TR91 0020 5000 0986 3791 6000 01',
+              virtualIban: f.virtualIban,
               advancePayment: Decimal.zero,
             );
             fetchResidentDashboard(_activeUnit.id);
@@ -326,7 +324,6 @@ extension DashboardControllerAuth on DashboardController {
       landShare: 1,
       ownerName: p.ownerName,
       tenantName: '',
-      virtualIban: 'TR91 0020 5000 0986 3791 6000 01',
       advancePayment: Decimal.zero,
     );
     _userSession = _createSession(

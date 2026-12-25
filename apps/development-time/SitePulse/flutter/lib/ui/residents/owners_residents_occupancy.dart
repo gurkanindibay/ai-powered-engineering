@@ -662,23 +662,23 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Text(
-                    widget.controller.activeUnit.virtualIban ??
-                        'TR91 0020 5000 0986 3791 6000 01',
-                    style: TextStyle(
-                      color: AppColors.textPrimary(ctx),
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                    ),
+                  SpIbanCopyRow(
+                    iban: widget.controller.activeUnit.virtualIban ?? '',
+                    compact: true,
+                    copyButtonId: 'btn_unit_iban_copy',
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Bu IBAN numarasına gönderilen tüm FAST/Havale ödemeleri %100 doğrulukla doğrudan bu dairenin aidat borcuna mahsup edilir.',
-                    style: TextStyle(
-                      color: AppColors.textSecondary(ctx),
-                      fontSize: 12,
+                  if ((widget.controller.activeUnit.virtualIban ?? '')
+                      .trim()
+                      .isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Bu IBAN numarasına gönderilen tüm FAST/Havale ödemeleri %100 doğrulukla doğrudan bu dairenin aidat borcuna mahsup edilir.',
+                      style: TextStyle(
+                        color: AppColors.textSecondary(ctx),
+                        fontSize: 12,
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),

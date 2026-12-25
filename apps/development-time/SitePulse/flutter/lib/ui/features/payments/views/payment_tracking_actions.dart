@@ -56,10 +56,21 @@ class PaymentTrackingActions {
     DateTime paymentDate = DateTime.now();
     bool offerAlternative = false;
 
+    // The general form has no per-role debts, so the occupancy decides.
+    final tenantUnitIds = {
+      if (!targeted)
+        for (final unit in controller.homeOwners)
+          if (unit.isTenantOccupied) unit.unitId,
+    };
+    bool offersTenant() =>
+        tenantUnitIds.contains(unitId) || initialRole == 'TENANT';
+
     void selectDebtor() {
       final flat = flatsById[unitId];
       final roles = flat?.collectableDueIds.keys.toList() ?? const [];
-      role = targeted ? (roles.length == 1 ? roles.single : null) : 'TENANT';
+      role = targeted
+          ? (roles.length == 1 ? roles.single : null)
+          : (tenantUnitIds.contains(unitId) ? 'TENANT' : 'OWNER');
       if (flat != null) {
         amountCtrl.text = role == null
             ? ''
@@ -342,10 +353,11 @@ class PaymentTrackingActions {
                                           border: OutlineInputBorder(),
                                         ),
                                         items: [
-                                          if (!targeted ||
-                                              collectableDueIds.containsKey(
-                                                'TENANT',
-                                              ))
+                                          if (targeted
+                                              ? collectableDueIds.containsKey(
+                                                  'TENANT',
+                                                )
+                                              : offersTenant())
                                             DropdownMenuItem(
                                               value: 'TENANT',
                                               child: testId(

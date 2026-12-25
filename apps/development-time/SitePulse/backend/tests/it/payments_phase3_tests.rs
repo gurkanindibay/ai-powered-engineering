@@ -3551,6 +3551,61 @@ async fn sole_manager_self_approves_waiver_with_step_up_and_blocked_by_accountan
 
 #[tokio::test]
 // covers: SC-11-11-08
+async fn when_a_flat_has_nobody_registered_then_heating_approval_charges_no_one() {
+    let state = fixture().await;
+    {
+        let mut inner = state.inner.write().await;
+        let unit = inner.units.iter_mut().find(|u| u.id == "d-15").unwrap();
+        unit.owner_user_id = None;
+        unit.tenant_user_id = None;
+    }
+    let heat = HeatShareService::new(&state);
+    let period = heat
+        .create_period(
+            &manager(),
+            CreateHeatPeriodRequest {
+                label: "Ocak".into(),
+                period_start: days_ago(40),
+                period_end: days_ago(10),
+                total_cost: d("7000.00"),
+                consumption_share_percent: None,
+                allocation_key: Some("EQUAL".into()),
+                due_date: today() + Days::new(15),
+            },
+        )
+        .await
+        .unwrap();
+    let id = period.period.id;
+    let reading = |unit: &str| MeterReadingInput {
+        unit_id: unit.into(),
+        area_weight: Some(100),
+        previous_reading: d("10"),
+        current_reading: d("20"),
+    };
+    heat.record_readings(
+        &manager(),
+        id,
+        RecordReadingsRequest {
+            readings: vec![reading("d-14"), reading("d-15")],
+        },
+    )
+    .await
+    .unwrap();
+
+    let refused = heat.approve(&manager(), id).await;
+
+    assert!(
+        matches!(&refused, Err(FinanceError::Conflict(m)) if m.contains("15")),
+        "the refusal names the flat"
+    );
+    assert!(
+        state.inner.read().await.dues.is_empty(),
+        "nothing is posted"
+    );
+}
+
+#[tokio::test]
+// covers: SC-11-11-09
 async fn when_the_due_date_precedes_the_period_end_then_the_heating_period_is_refused() {
     let state = fixture().await;
     let result = HeatShareService::new(&state)

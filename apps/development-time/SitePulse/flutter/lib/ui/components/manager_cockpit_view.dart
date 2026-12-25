@@ -297,7 +297,7 @@ class ManagerCockpitView extends StatelessWidget {
                   testId(
                     'cockpit_paid_units',
                     SpMetricValue(
-                      label: 'Ödeyen',
+                      label: AppStrings.periodPaidUnits,
                       value: '${summary.paidUnitsCount}',
                       tone: SpTone.success,
                     ),
@@ -305,7 +305,7 @@ class ManagerCockpitView extends StatelessWidget {
                   testId(
                     'cockpit_overdue_units',
                     SpMetricValue(
-                      label: 'Geciken',
+                      label: AppStrings.overdueUnitsAllPeriods,
                       value: '${summary.overdueUnitsCount}',
                       tone: SpTone.danger,
                     ),

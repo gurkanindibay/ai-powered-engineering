@@ -64,3 +64,9 @@ Feature: Forced password change gate before any operation
     Given a new password that repeats or runs through a sequence
     When it is submitted
     Then it is refused
+
+  @SC-06-06-90 @layer:flutter @linked @core @role_saas
+  Scenario: The password fields survive the error banner closing
+    Given a password change was refused with an error banner
+    When the user types in the new password field
+    Then every typed character stays in the focused field

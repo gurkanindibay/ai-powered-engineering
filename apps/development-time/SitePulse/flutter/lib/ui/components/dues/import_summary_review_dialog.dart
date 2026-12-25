@@ -115,267 +115,285 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
     return SpDialogPage(
       backgroundColor: isDark ? AppColors.darkSurface : AppColors.lightSurface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(AppSpacing.sm),
-                  decoration: BoxDecoration(
-                    color: SpTone.info.tint(context),
-                    borderRadius: BorderRadius.circular(AppRadius.control),
-                  ),
-                  child: Icon(
-                    Icons.analytics_outlined,
-                    color: SpTone.info.accent(context),
-                    size: 22,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'İçe Aktarma Ara Sonucu',
-                        style: TextStyle(
-                          color: AppColors.textPrimary(context),
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            // The rows' borders and ink are painted on the nearest Material:
+            // this one keeps them inside the scroll area, above the actions.
+            child: Material(
+              type: MaterialType.transparency,
+              clipBehavior: Clip.hardEdge,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(AppSpacing.sm),
+                          decoration: BoxDecoration(
+                            color: SpTone.info.tint(context),
+                            borderRadius: BorderRadius.circular(AppRadius.control),
+                          ),
+                          child: Icon(
+                            Icons.analytics_outlined,
+                            color: SpTone.info.accent(context),
+                            size: 22,
+                          ),
                         ),
-                      ),
-                      Text(
-                        widget.fileName,
-                        style: TextStyle(
-                          color: AppColors.textSecondary(context),
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            _SummaryTile(
-              id: 'import_summary_matched',
-              tone: SpTone.success,
-              icon: Icons.check_circle,
-              label: selectedMatched.length == _matchedItems.length
-                  ? 'Eşleşen Daireler (${_matchedItems.length})'
-                  : 'Eşleşen Daireler (${selectedMatched.length}/${_matchedItems.length})',
-              amountText: formatTry(selectedSum),
-            ),
-            if (_matchedItems.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.sm),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 240),
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  itemCount: _matchedItems.length,
-                  separatorBuilder: (_, _) =>
-                      const SizedBox(height: AppSpacing.xs),
-                  itemBuilder: (context, index) {
-                    final item = _matchedItems[index];
-                    final checked = _selectedIds.contains(item.matchId);
-                    final sender = item.transaction.senderName?.trim();
-                    final resident = item.matchedResidentName?.trim();
-                    final payerText = (sender != null && sender.isNotEmpty)
-                        ? sender
-                        : (resident != null && resident.isNotEmpty
-                              ? resident
-                              : 'Bilinmeyen gönderici');
-                    return testId(
-                      'import_matched_row_${item.matchId}',
-                      CheckboxListTile(
-                        key: Key('import_matched_row_${item.matchId}'),
-                        dense: true,
-                        controlAffinity: ListTileControlAffinity.leading,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.sm,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(AppRadius.chip),
-                          side: BorderSide(color: AppColors.border(context)),
-                        ),
-                        value: checked,
-                        onChanged: (value) {
-                          setState(() {
-                            if (value == true) {
-                              _selectedIds.add(item.matchId);
-                            } else {
-                              _selectedIds.remove(item.matchId);
-                            }
-                          });
-                        },
-                        title: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                '${_flatLabel(item)} · $payerText',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                        const SizedBox(width: AppSpacing.md),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'İçe Aktarma Ara Sonucu',
                                 style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
                                   color: AppColors.textPrimary(context),
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: AppSpacing.sm),
-                            Text(
-                              formatTry(item.transaction.amount),
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.textPrimary(context),
+                              Text(
+                                widget.fileName,
+                                style: TextStyle(
+                                  color: AppColors.textSecondary(context),
+                                  fontSize: 12,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                        subtitle: ImportRowDebt(
-                          quote: _quoteFor(item.transaction.date),
-                          unitId: item.matchedUnitId,
-                          paying: item.transaction.amount,
-                          estimate: (owed) => Text(
-                            'Tahmini: ${describeImportAllocation(item, owed: owed)}',
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    _SummaryTile(
+                      id: 'import_summary_matched',
+                      tone: SpTone.success,
+                      icon: Icons.check_circle,
+                      label: selectedMatched.length == _matchedItems.length
+                          ? 'Eşleşen Daireler (${_matchedItems.length})'
+                          : 'Eşleşen Daireler (${selectedMatched.length}/${_matchedItems.length})',
+                      amountText: formatTry(selectedSum),
+                    ),
+                    if (_matchedItems.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      ListView.separated(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          itemCount: _matchedItems.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: AppSpacing.xs),
+                          itemBuilder: (context, index) {
+                            final item = _matchedItems[index];
+                            final checked = _selectedIds.contains(item.matchId);
+                            final sender = item.transaction.senderName?.trim();
+                            final resident = item.matchedResidentName?.trim();
+                            final payerText = (sender != null && sender.isNotEmpty)
+                                ? sender
+                                : (resident != null && resident.isNotEmpty
+                                      ? resident
+                                      : 'Bilinmeyen gönderici');
+                            return testId(
+                              'import_matched_row_${item.matchId}',
+                              CheckboxListTile(
+                                key: Key('import_matched_row_${item.matchId}'),
+                                dense: true,
+                                controlAffinity: ListTileControlAffinity.leading,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.sm,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(AppRadius.chip),
+                                  side: BorderSide(color: AppColors.border(context)),
+                                ),
+                                value: checked,
+                                onChanged: (value) {
+                                  setState(() {
+                                    if (value == true) {
+                                      _selectedIds.add(item.matchId);
+                                    } else {
+                                      _selectedIds.remove(item.matchId);
+                                    }
+                                  });
+                                },
+                                title: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '${_flatLabel(item)} · $payerText',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.textPrimary(context),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: AppSpacing.sm),
+                                    Text(
+                                      formatTry(item.transaction.amount),
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.bold,
+                                        color: AppColors.textPrimary(context),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                subtitle: ImportRowDebt(
+                                  quote: _quoteFor(item.transaction.date),
+                                  unitId: item.matchedUnitId,
+                                  paying: item.transaction.amount,
+                                  estimate: (owed) => Text(
+                                    'Tahmini: ${describeImportAllocation(item, owed: owed)}',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.textSecondary(context),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                      ),
+                    ],
+                    const SizedBox(height: AppSpacing.sm),
+                    _SummaryTile(
+                      id: 'import_summary_unmatched',
+                      tone: SpTone.warning,
+                      icon: Icons.help_outline,
+                      label: 'Eşleşemeyen (${_unmatchedItems.length})',
+                      amountText: formatTry(unmatchedSum),
+                    ),
+                    if (_alreadyUploadedItems.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      _SummaryTile(
+                        id: 'import_summary_already_uploaded',
+                        tone: SpTone.info,
+                        icon: Icons.history,
+                        label:
+                            'Mükerrer / Zaten Yüklendi (${_alreadyUploadedItems.length})',
+                        amountText: formatTry(alreadyUploadedSum),
+                      ),
+                    ],
+                    if (_expenseItems.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      _SummaryTile(
+                        tone: SpTone.neutral,
+                        icon: Icons.receipt_long,
+                        label: 'Gider / Masraf (${_expenseItems.length})',
+                        amountText: 'Aidattan Düşüldü',
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, AppSpacing.sm, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_matchedItems.isNotEmpty)
+                  SizedBox(
+                    width: double.infinity,
+                    child: testId(
+                      'btn_confirm_matched_import',
+                      ElevatedButton.icon(
+                        key: const Key('btn_confirm_matched_import'),
+                        onPressed: selectedMatched.isEmpty
+                            ? null
+                            : () async {
+                                final ids =
+                                    selectedMatched.map((m) => m.matchId).toList();
+                                final messenger = ScaffoldMessenger.of(context);
+                                Navigator.pop(context);
+                                final ok = await widget.onConfirm(ids);
+                                if (ok) {
+                                  SpToast.showOn(
+                                    messenger,
+                                    '${ids.length} dairenin aidat tahsilatı onaylandı!',
+                                    ToastKind.success,
+                                  );
+                                } else {
+                                  SpToast.showOn(
+                                    messenger,
+                                    'Aidat tahsilatı onaylanamadı. Lütfen tekrar deneyin.',
+                                    ToastKind.error,
+                                  );
+                                }
+                              },
+                        icon: const Icon(Icons.done_all, size: 16),
+                        label: Text(
+                          'Seçili Eşleşenleri Onayla & Kaydet (${selectedMatched.length})',
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.successFill,
+                          foregroundColor: AppColors.onFill,
+                          padding: const EdgeInsets.symmetric(
+                            vertical: AppSpacing.md,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(AppRadius.control),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: AppSpacing.sm),
+                Row(
+                  children: [
+                    if (_unmatchedItems.isNotEmpty)
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () {
+                            Navigator.pop(context);
+                            widget.onShowUnmatched();
+                          },
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: SpTone.warning.accent(context),
+                            side: BorderSide(color: SpTone.warning.accent(context)),
+                            shape: RoundedRectangleBorder(
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.control),
+                            ),
+                          ),
+                          child: const Text(
+                            'Eşleşmeyenleri Gör',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      ),
+                    if (_unmatchedItems.isNotEmpty)
+                      const SizedBox(width: AppSpacing.sm),
+                    if (widget.onOpenDetail != null)
+                      Expanded(
+                        child: TextButton(
+                          onPressed: () {
+                            Navigator.pop(context);
+                            widget.onOpenDetail!();
+                          },
+                          child: Text(
+                            'Tam Ekran Detay',
                             style: TextStyle(
                               fontSize: 12,
-                              color: AppColors.textSecondary(context),
+                              color: AppColors.primaryText(context),
                             ),
                           ),
                         ),
                       ),
-                    );
-                  },
-                ),
-              ),
-            ],
-            const SizedBox(height: AppSpacing.sm),
-            _SummaryTile(
-              id: 'import_summary_unmatched',
-              tone: SpTone.warning,
-              icon: Icons.help_outline,
-              label: 'Eşleşemeyen (${_unmatchedItems.length})',
-              amountText: formatTry(unmatchedSum),
-            ),
-            if (_alreadyUploadedItems.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.sm),
-              _SummaryTile(
-                id: 'import_summary_already_uploaded',
-                tone: SpTone.info,
-                icon: Icons.history,
-                label:
-                    'Mükerrer / Zaten Yüklendi (${_alreadyUploadedItems.length})',
-                amountText: formatTry(alreadyUploadedSum),
-              ),
-            ],
-            if (_expenseItems.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.sm),
-              _SummaryTile(
-                tone: SpTone.neutral,
-                icon: Icons.receipt_long,
-                label: 'Gider / Masraf (${_expenseItems.length})',
-                amountText: 'Aidattan Düşüldü',
-              ),
-            ],
-            const SizedBox(height: AppSpacing.lg),
-            if (_matchedItems.isNotEmpty)
-              SizedBox(
-                width: double.infinity,
-                child: testId(
-                  'btn_confirm_matched_import',
-                  ElevatedButton.icon(
-                    key: const Key('btn_confirm_matched_import'),
-                    onPressed: selectedMatched.isEmpty
-                        ? null
-                        : () async {
-                            final ids =
-                                selectedMatched.map((m) => m.matchId).toList();
-                            final messenger = ScaffoldMessenger.of(context);
-                            Navigator.pop(context);
-                            final ok = await widget.onConfirm(ids);
-                            if (ok) {
-                              SpToast.showOn(
-                                messenger,
-                                '${ids.length} dairenin aidat tahsilatı onaylandı!',
-                                ToastKind.success,
-                              );
-                            } else {
-                              SpToast.showOn(
-                                messenger,
-                                'Aidat tahsilatı onaylanamadı. Lütfen tekrar deneyin.',
-                                ToastKind.error,
-                              );
-                            }
-                          },
-                    icon: const Icon(Icons.done_all, size: 16),
-                    label: Text(
-                      'Seçili Eşleşenleri Onayla & Kaydet (${selectedMatched.length})',
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.successFill,
-                      foregroundColor: AppColors.onFill,
-                      padding: const EdgeInsets.symmetric(
-                        vertical: AppSpacing.md,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppRadius.control),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            const SizedBox(height: AppSpacing.sm),
-            Row(
-              children: [
-                if (_unmatchedItems.isNotEmpty)
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () {
-                        Navigator.pop(context);
-                        widget.onShowUnmatched();
-                      },
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: SpTone.warning.accent(context),
-                        side: BorderSide(color: SpTone.warning.accent(context)),
-                        shape: RoundedRectangleBorder(
-                          borderRadius:
-                              BorderRadius.circular(AppRadius.control),
-                        ),
-                      ),
-                      child: const Text(
-                        'Eşleşmeyenleri Gör',
-                        style: TextStyle(fontSize: 12),
-                      ),
-                    ),
-                  ),
-                if (_unmatchedItems.isNotEmpty)
-                  const SizedBox(width: AppSpacing.sm),
-                if (widget.onOpenDetail != null)
-                  Expanded(
-                    child: TextButton(
-                      onPressed: () {
-                        Navigator.pop(context);
-                        widget.onOpenDetail!();
-                      },
-                      child: Text(
-                        'Tam Ekran Detay',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppColors.primaryText(context),
-                        ),
-                      ),
-                    ),
-                  ),
               ],
             ),
-          ],
-        ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

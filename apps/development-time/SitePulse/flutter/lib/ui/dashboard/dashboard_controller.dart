@@ -1598,6 +1598,8 @@ class DashboardController extends ChangeNotifier {
             : overview.summary!.copyWith(
                 olderDebtTotal: derived.olderDebtTotal,
                 totalDebtUnitsCount: derived.totalDebtUnitsCount,
+                overdueUnitsCount: derived.overdueUnitsCount,
+                unpaidUnitsCount: derived.unpaidUnitsCount,
               );
       }
       if (includeAncillaryData && overview.siteId.isNotEmpty) {
