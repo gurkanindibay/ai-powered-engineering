@@ -140,11 +140,14 @@ fn readings_of(inner: &AppStateInner, period_id: i64) -> Vec<HeatMeterReading> {
 }
 
 /// Flat order as people count: `A D:2` before `A D:10`.
-fn flat_key(label: &str) -> Vec<(&str, u64)> {
+#[must_use]
+pub fn flat_key(label: &str) -> Vec<(&str, u64)> {
     let mut key = Vec::new();
     let mut rest = label;
     while !rest.is_empty() {
-        let start = rest.find(|c: char| c.is_ascii_digit()).unwrap_or(rest.len());
+        let start = rest
+            .find(|c: char| c.is_ascii_digit())
+            .unwrap_or(rest.len());
         let (text, tail) = rest.split_at(start);
         let end = tail
             .find(|c: char| !c.is_ascii_digit())
@@ -657,19 +660,6 @@ impl HeatShareService {
         period.approved_at = Some(Utc::now());
         let saved = self.store.update(period, col::heat_periods).await?;
         self.store.read(|inner| view(inner, &saved, &units)).await
-    }
-}
-
-#[cfg(test)]
-mod flat_order_tests {
-    use super::flat_key;
-
-    // covers: SC-07-18-20
-    #[test]
-    fn flats_sort_by_number_not_by_text() {
-        let mut labels = vec!["A D:10", "B D:1", "A D:3", "A D:1"];
-        labels.sort_by(|a, b| flat_key(a).cmp(&flat_key(b)));
-        assert_eq!(labels, ["A D:1", "A D:3", "A D:10", "B D:1"]);
     }
 }
 
