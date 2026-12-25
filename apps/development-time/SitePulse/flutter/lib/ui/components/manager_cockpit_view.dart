@@ -1,6 +1,6 @@
 import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
 import 'announcement_actions.dart';
-import '../residents/tenant_approval_page.dart';
+import '../residents/approve_registration_button.dart';
 import '../../testing/test_id.dart';
 import 'package:flutter/material.dart';
 import 'package:decimal/decimal.dart';
@@ -700,10 +700,14 @@ class ManagerCockpitView extends StatelessWidget {
               // Only actions that can succeed are offered.
               if (!warnings.any((w) => w.code == ownerExistsWarningCode)) ...[
                 Expanded(
-                  child: _ApproveRegistrationButton(
+                  child: ApproveRegistrationButton(
                     key: ValueKey(req.id),
-                    controller: controller,
                     request: req,
+                    homeOwners: () => controller.homeOwners,
+                    loadHomeOwners: controller.fetchHomeOwners,
+                    occupancyState: controller.fetchOccupancyState,
+                    approve: (date) =>
+                        controller.approveRegistration(req.id, moveInDate: date),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -745,66 +749,6 @@ class ManagerCockpitView extends StatelessWidget {
             ],
           ),
         ],
-      ),
-    ));
-  }
-}
-
-class _ApproveRegistrationButton extends StatefulWidget {
-  const _ApproveRegistrationButton({
-    super.key,
-    required this.controller,
-    required this.request,
-  });
-
-  final DashboardController controller;
-  final RegistrationRequestItem request;
-
-  @override
-  State<_ApproveRegistrationButton> createState() =>
-      _ApproveRegistrationButtonState();
-}
-
-class _ApproveRegistrationButtonState extends State<_ApproveRegistrationButton> {
-  bool _submitting = false;
-
-  Future<void> _approve() async {
-    setState(() => _submitting = true);
-    try {
-      DateTime? moveInDate;
-      if (widget.request.isResident) {
-        // A tenant approval changes who lives in the flat: confirm it first.
-        moveInDate = await confirmTenantApproval(
-          context,
-          widget.controller,
-          widget.request,
-        );
-        if (moveInDate == null) return;
-      }
-      await widget.controller.approveRegistration(
-        widget.request.id,
-        moveInDate: moveInDate,
-      );
-    } catch (error) {
-      if (mounted) {
-        SpToast.error(context, AppStrings.registrationApprovalErrorMessage(error));
-      }
-    } finally {
-      if (mounted) setState(() => _submitting = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return testId('btn_approve_${widget.request.id}', ElevatedButton.icon(
-      onPressed: _submitting ? null : _approve,
-      icon: const Icon(Icons.check, size: 16),
-      label: const Text('Onayla & Şifre Üret', style: TextStyle(fontSize: 12)),
-      style: ElevatedButton.styleFrom(
-        backgroundColor: AppColors.successFill,
-        foregroundColor: Colors.white,
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
     ));
   }

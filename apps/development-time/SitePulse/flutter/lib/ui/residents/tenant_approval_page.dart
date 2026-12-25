@@ -8,7 +8,6 @@ import '../../l10n/app_strings.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
 import '../components/sp_effective_date_field.dart';
-import '../dashboard/dashboard_controller.dart';
 
 /// The recorded flat of a pending application, if the directory knows it.
 HomeOwnerItem? applicationUnit(
@@ -25,32 +24,6 @@ HomeOwnerItem? applicationUnit(
             code(h.block) == code(request.block) && h.unitNo == request.unitNo,
       )
       .firstOrNull;
-}
-
-/// Asks the manager to confirm a tenant application: what the flat records
-/// now, what approval changes and the move-in date. Returns that date, or
-/// null when the manager cancels.
-Future<DateTime?> confirmTenantApproval(
-  BuildContext context,
-  DashboardController controller,
-  RegistrationRequestItem request,
-) async {
-  if (applicationUnit(controller.homeOwners, request) == null) {
-    await controller.fetchHomeOwners();
-  }
-  final unit = applicationUnit(controller.homeOwners, request);
-  final state = unit == null
-      ? null
-      : await controller.fetchOccupancyState(unit.unitId);
-  if (!context.mounted) return null;
-  return AppFullscreenPage.push<DateTime>(
-    context: context,
-    builder: (_) => TenantApprovalPage(
-      request: request,
-      unit: unit,
-      serverToday: state?.today,
-    ),
-  );
 }
 
 class TenantApprovalPage extends StatefulWidget {

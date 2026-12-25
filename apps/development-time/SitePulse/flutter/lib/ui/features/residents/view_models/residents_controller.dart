@@ -420,7 +420,7 @@ class ResidentsController extends ChangeNotifier {
 
   Future<ApprovedRegistrationRequest?> approveRegistration(
     String requestId, {
-    String? effectiveDate,
+    DateTime? moveInDate,
   }) async {
     final index = pendingRegistrations.indexWhere(
       (request) => request.id == requestId,
@@ -434,7 +434,7 @@ class ResidentsController extends ChangeNotifier {
       try {
         final result = await _repository.approveRegistration(
           requestId,
-          effectiveDate: effectiveDate,
+          effectiveDate: moveInDate?.toIso8601String().split('T').first,
         );
         if (!result.approved) return null;
         if (result.temporaryPassword?.isNotEmpty ?? false) {

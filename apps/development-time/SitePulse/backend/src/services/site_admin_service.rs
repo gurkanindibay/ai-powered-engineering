@@ -57,7 +57,7 @@ pub enum SiteAdminError {
     Internal(String),
 }
 
-pub use crate::domain::text::block_code;
+pub use crate::domain::text::{block_code, land_share_label};
 
 pub type SiteAdminResult<T> = Result<T, SiteAdminError>;
 
@@ -83,11 +83,6 @@ pub fn parse_land_share(value: Option<&str>) -> Result<Option<i32>, InvalidLandS
         .filter(|n| *n > 0)
         .map(Some)
         .ok_or(InvalidLandShare)
-}
-
-/// A flat's share out of the site's total shares (`x/total`).
-pub fn land_share_label(share: i32, site_total: i64) -> String {
-    format!("{share}/{}", site_total.max(i64::from(share)))
 }
 
 /// The sum of the land shares of a site's cached units.

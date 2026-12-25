@@ -296,10 +296,7 @@ pub async fn load_home_owners_in_db(
             owner_full_name: r.get("full_name"),
             email: r.get("email"),
             phone: r.get("phone"),
-            land_share: crate::services::site_admin_service::land_share_label(
-                land_share_val,
-                site_land_share,
-            ),
+            land_share: crate::domain::text::land_share_label(land_share_val, site_land_share),
             monthly_dues: r.get("monthly_dues"),
             house_type: r.get("house_type"),
             is_resident: r.get("is_resident"),
