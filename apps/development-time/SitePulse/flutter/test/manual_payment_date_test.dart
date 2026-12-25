@@ -12,7 +12,10 @@ import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse/ui/components/sp_effective_date_field.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/features/payments/views/payment_tracking_page.dart';
+import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+
+import 'test_fixtures.dart';
 
 void main() {
   // covers: SC-07-27-05
@@ -254,6 +257,46 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining(':00:00'), findsNothing);
+  });
+
+  testWidgets('a cancelled receipt says so and cannot be cancelled again', (
+    tester,
+  ) async {
+    final controller = DashboardController(isTestMode: true)
+      ..loadZeroDataFixtures(role: UserRole.siteManager);
+    addTearDown(controller.dispose);
+    tester.view.physicalSize = const Size(1280, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    final receipt = PaymentReceiptDto.fromJson(const {
+      'id': 1,
+      'unit_id': '19',
+      'receipt_number': 'TAH-2026-000010',
+      'payer_name': 'Can Öztürk',
+      'total_amount': '1522.50',
+      'issued_at': '2026-12-22T00:00:00Z',
+      'cancelled': true,
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => ElevatedButton(
+            onPressed: () => PaymentTrackingReceiptActions.openReceiptViewer(
+              context,
+              controller: controller,
+              identifier: receipt.receiptNumber,
+              confirmedReceipt: receipt,
+            ),
+            child: const Text('Open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('receipt_cancelled_banner')), findsOneWidget);
+    expect(find.byKey(const Key('btn_reverse_receipt')), findsNothing);
   });
 
   // covers: SC-09-04-90

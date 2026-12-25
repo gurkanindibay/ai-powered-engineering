@@ -35,13 +35,13 @@ import '../../../payments/receipt_actions.dart';
 import '../../../payments/advance_exit_settlement_queue.dart';
 import '../../../payments/seller_pays_override_queue.dart';
 
+import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_semantics.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
-import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 
 import '../../../components/tr_formats.dart';
 import '../closed_month_notice.dart';

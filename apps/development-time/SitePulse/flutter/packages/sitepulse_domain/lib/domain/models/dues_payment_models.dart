@@ -518,6 +518,9 @@ class PaymentReceiptDto {
   final DateTime? valueDate;
   final String? issuerTaxId;
 
+  /// A reversal has cancelled this receipt.
+  final bool cancelled;
+
   const PaymentReceiptDto({
     required this.id,
     required this.siteId,
@@ -542,6 +545,7 @@ class PaymentReceiptDto {
     required this.issuedAt,
     this.valueDate,
     this.issuerTaxId,
+    this.cancelled = false,
   });
 
   DebtorType get payerType => DebtorType.fromCode(payerRole);
@@ -579,6 +583,7 @@ class PaymentReceiptDto {
     }
 
     return PaymentReceiptDto(
+      cancelled: json['cancelled'] == true,
       id: (json['id'] as num?)?.toInt() ?? 0,
       siteId: json['site_id']?.toString() ?? '',
       unitId: json['unit_id']?.toString() ?? '',

@@ -894,7 +894,7 @@ pub async fn get_payment_receipt(
     ctx: crate::authorization::AuthzContext,
     Path(id): Path<String>,
     Query(q): Query<SiteIdParam>,
-) -> Result<Json<crate::models::PaymentReceipt>, crate::authorization::SecurityError> {
+) -> Result<Json<ReceiptView>, crate::authorization::SecurityError> {
     let site = q.site_id.unwrap_or_else(|| ctx.claims.site_id.clone());
     ctx.require(crate::models::Permission::UnitRead, &site)?;
     crate::authorization::resource(&state, &ctx.claims, "receipt", &id).await?;
@@ -903,7 +903,26 @@ pub async fn get_payment_receipt(
         .await
         .map_err(|_| crate::authorization::SecurityError::NotFound)?;
     crate::authorization::unit(&state, &ctx.claims, &receipt.unit_id).await?;
-    Ok(Json(receipt))
+    Ok(Json(receipt_view(&state, receipt).await))
+}
+
+/// A receipt as read back: whether a reversal has cancelled it since (#1804).
+#[derive(serde::Serialize)]
+pub struct ReceiptView {
+    #[serde(flatten)]
+    pub receipt: crate::models::PaymentReceipt,
+    pub cancelled: bool,
+}
+
+async fn receipt_view(state: &AppState, receipt: crate::models::PaymentReceipt) -> ReceiptView {
+    let cancelled = state
+        .inner
+        .read()
+        .await
+        .payment_receipts
+        .iter()
+        .any(|other| other.reverses_receipt_id == Some(receipt.id));
+    ReceiptView { receipt, cancelled }
 }
 
 /// Any receipt of the session's site, for roles that read the books.
@@ -911,14 +930,14 @@ pub async fn get_finance_receipt(
     State(state): State<AppState>,
     ctx: crate::authorization::AuthzContext,
     Path(id): Path<String>,
-) -> Result<Json<crate::models::PaymentReceipt>, crate::authorization::SecurityError> {
+) -> Result<Json<ReceiptView>, crate::authorization::SecurityError> {
     // An empty site would search every tenant's receipts, so it is refused.
     crate::authorization::SiteId::parse(&ctx.claims.site_id)?;
-    crate::services::PaymentTrackingService::new(state)
+    let receipt = crate::services::PaymentTrackingService::new(state.clone())
         .get_receipt(&ctx.claims.site_id, &id)
         .await
-        .map(Json)
-        .map_err(|_| crate::authorization::SecurityError::NotFound)
+        .map_err(|_| crate::authorization::SecurityError::NotFound)?;
+    Ok(Json(receipt_view(&state, receipt).await))
 }
 
 pub async fn transfer_unit_ownership(

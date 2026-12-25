@@ -521,7 +521,7 @@ fn build_contra_entry(
         payment_channel: original.payment_channel,
         settlement_status: SettlementStatus::Reversed,
         description: Some(format!(
-            "Reversal of {}: {}",
+            "{} iptali: {}",
             original.receipt_number, reason
         )),
         external_reference: None,

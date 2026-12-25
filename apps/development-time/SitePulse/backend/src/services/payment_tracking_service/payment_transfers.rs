@@ -491,7 +491,7 @@ impl PaymentTrackingService {
                     original.allocated_advance,
                     Some(&reversal.receipt_number),
                     Some(&format!(
-                        "Reversal of {}: {}",
+                        "{} iptali: {}",
                         original.receipt_number, reason
                     )),
                 )
@@ -507,7 +507,7 @@ impl PaymentTrackingService {
                     original.total_amount,
                     Some(&reversal.receipt_number),
                     Some(&format!(
-                        "Reversal of virman {}: {}",
+                        "{} virman iptali: {}",
                         original.receipt_number, reason
                     )),
                 )
