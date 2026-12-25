@@ -11,6 +11,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sitepulse/ui/payments/finance_hub_page.dart';
 import 'package:sitepulse_data/data/datasources/sitepulse_api_client.dart';
+import 'package:sitepulse_data/data/repositories/api_payments_phase2_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_payments_phase3_repository.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 
@@ -135,6 +136,18 @@ Map<String, dynamic> _body(http.Request request) =>
 
 void main() {
   _assemblyCta();
+
+  // covers: SC-11-10-04
+  test('the waiver picker reads the finance open-dues route', () async {
+    final client = SitePulseApiClient(
+      baseUrlOverride: 'https://example.test',
+      transport: MockClient((request) async {
+        expect(request.url.path, '/api/v1/collections/open-dues/4');
+        return _json({'unit_id': '4', 'debtors': []});
+      }),
+    );
+    await ApiPaymentsPhase2Repository(client: client).openDues('4');
+  });
 
   // covers: SC-11-07-04
   testWidgets('creates a vendor and an expense and edits the approval limit', (
