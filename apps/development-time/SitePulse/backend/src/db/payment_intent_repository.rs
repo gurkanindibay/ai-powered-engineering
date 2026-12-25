@@ -7,7 +7,7 @@ use crate::models::{PaymentDesignation, PaymentIntent};
 
 const INTENT_COLUMNS: &str = "id, site_id, unit_id, debtor_type, pays_tenant_liability, payer_name, amount, currency, provider, provider_ref, status, \
      checkout_url, three_ds_status, fee_amount, failure_reason, receipt_number, designation::text, created_by, created_at, \
-     updated_at, captured_at";
+     updated_at, captured_at, refusal_detail";
 
 fn designation_json(d: &Option<PaymentDesignation>) -> Option<String> {
     d.as_ref().and_then(|d| serde_json::to_string(d).ok())
@@ -58,10 +58,10 @@ pub async fn update_payment_intent(pool: &Pool, i: &PaymentIntent) -> DbResult<(
         .execute(
             r#"
             UPDATE payment_intents SET status = $2, three_ds_status = $3, fee_amount = $4, failure_reason = $5,
-                   receipt_number = $6, captured_at = $7, updated_at = $8
+                   receipt_number = $6, captured_at = $7, updated_at = $8, refusal_detail = $9
             WHERE id = $1
             "#,
-            &[&id, &i.status, &i.three_ds_status, &i.fee_amount, &i.failure_reason, &i.receipt_number, &i.captured_at, &i.updated_at],
+            &[&id, &i.status, &i.three_ds_status, &i.fee_amount, &i.failure_reason, &i.receipt_number, &i.captured_at, &i.updated_at, &i.refusal_detail],
         )
         .await?;
     if n != 1 {
@@ -108,6 +108,7 @@ pub async fn load_payment_intents(pool: &Pool) -> DbResult<Vec<PaymentIntent>> {
             created_at: r.get(18),
             updated_at: r.get(19),
             captured_at: r.get(20),
+            refusal_detail: r.get(21),
         })
         .collect())
 }

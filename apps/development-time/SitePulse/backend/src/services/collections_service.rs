@@ -10,6 +10,7 @@
 use chrono::{Days, Months, NaiveDate, Utc};
 use rust_decimal::Decimal;
 
+use crate::domain::dunning::DunningKind;
 use crate::domain::limitation;
 use crate::finance_book::col;
 use crate::models::*;
@@ -210,7 +211,7 @@ impl CollectionsService {
                 }
                 let notice_sent = inner.finance.dunning_actions.iter().any(|a| {
                     crate::auth::same_id(&a.site_id, &caller.site_id)
-                        && a.kind == "IHTARNAME"
+                        && a.kind == DunningKind::Ihtarname.as_str()
                         && a.outcome == NOTIFY_SENT
                         && chosen
                             .iter()

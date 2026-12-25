@@ -1,3 +1,4 @@
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -322,7 +323,9 @@ class _RowResultState extends State<_RowResult> {
   Widget build(BuildContext context) {
     final row = widget.row;
     final tone = !row.ok ? SpTone.danger : (row.warnings.isNotEmpty ? SpTone.warning : SpTone.success);
-    final where = [row.block, if (row.unitNo != null) 'Daire ${row.unitNo}'].where((v) => v.isNotEmpty).join(' • ');
+    final where = row.unitNo != null && row.block.isNotEmpty
+        ? unitLabel(row.block, row.unitNo!)
+        : [row.block, if (row.unitNo != null) 'Daire ${row.unitNo}'].where((v) => v.isNotEmpty).join(' • ');
     final lines = [
       ...row.errors,
       ...row.warnings.map(registrationWarningMessage),

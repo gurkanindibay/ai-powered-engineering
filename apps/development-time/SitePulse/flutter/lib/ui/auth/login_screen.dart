@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:sitepulse/repository_registry.dart';
 
 import 'package:flutter/material.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
@@ -182,6 +183,19 @@ class _LoginScreenState extends State<LoginScreen> {
                   children: [
                     _buildWelcome(context),
                     const SizedBox(height: 16),
+                    if (widget.controller.authSessionStore.sessionNotice
+                        case final notice?) ...[
+                      testId(
+                        'login_session_notice',
+                        SpGuidanceCard(
+                          key: const Key('login_session_notice'),
+                          icon: Icons.lock_clock_outlined,
+                          title: AppStrings.sessionEndedTitle,
+                          message: notice,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
                     _buildSignInForm(context),
                     if (DevQuickLoginPanel.isAvailable(widget.controller)) ...[
                       const SizedBox(height: 16),

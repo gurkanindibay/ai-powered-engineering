@@ -349,6 +349,16 @@ class _ManagementTermsPageState extends State<ManagementTermsPage> {
         ],
         const SizedBox(height: 16),
         Text(AppStrings.managementTermLength, style: headline),
+        if (!widget.canManage)
+          testId(
+            'management_term_years_value',
+            Text(
+              overview.termYears == 2
+                  ? AppStrings.managementTermTwoYears
+                  : AppStrings.managementTermOneYear,
+            ),
+          )
+        else
         Wrap(
           spacing: 8,
           children: [
@@ -362,7 +372,7 @@ class _ManagementTermsPageState extends State<ManagementTermsPage> {
                   key: Key('management_term_years_$years'),
                   label: Text(label),
                   selected: overview.termYears == years,
-                  onSelected: !widget.canManage || _saving
+                  onSelected: _saving
                       ? null
                       : (_) =>
                             _save(() => widget.repository.setTermYears(years)),
@@ -372,8 +382,14 @@ class _ManagementTermsPageState extends State<ManagementTermsPage> {
         ),
         const SizedBox(height: 16),
         Text('Genel kurul zamanı', style: headline),
-        if (overview.assemblyDeadline != null)
-          Text('Son tarih: ${overview.assemblyDeadline}'),
+        testId(
+          'assembly_deadline_value',
+          Text(
+            overview.assemblyDeadline == null
+                ? 'Son tarih belirlenmedi'
+                : 'Son tarih: ${overview.assemblyDeadline}',
+          ),
+        ),
         if (widget.canManage) ...[
           testId(
             'assembly_plan_month',

@@ -1846,6 +1846,16 @@ pub struct CompanyMemberCandidate {
     pub email: String,
 }
 
+/// A management company member. `membership_id` identifies the membership;
+/// `user_ref` is free text and therefore never travels in a URL.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CompanyMember {
+    pub membership_id: i64,
+    pub user_ref: String,
+    pub full_name: String,
+    pub email: String,
+}
+
 /// What the company forms need to offer: managers, and sites already bound.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CompanyOptions {

@@ -55,9 +55,9 @@ class SaasAdminView extends StatelessWidget {
         sites.fold<Decimal>(Decimal.zero, (sum, s) => sum + s.collectedAmount);
     final overdue = stats?.overdueAmount ??
         sites.fold<Decimal>(Decimal.zero, (sum, s) => sum + s.overdueAmount);
-    final collectionRate = monthlyVolume > Decimal.zero
-        ? '%${(collected * Decimal.fromInt(100) / monthlyVolume).toDecimal(scaleOnInfinitePrecision: 4).toStringAsFixed(1).replaceAll('.', ',')}'
-        : '—';
+    final collectionRate = collectionRateLabel(collected, monthlyVolume);
+    final attentionCount =
+        sites.where((s) => siteWarnings(s).isNotEmpty).length;
     final isDark = AppColors.isDark(context);
 
     return Column(
@@ -189,6 +189,11 @@ class SaasAdminView extends StatelessWidget {
                   ),
                   SpMetricValue(label: 'Tahsilat Oranı', value: collectionRate),
                   SpMetricValue(label: 'Aktif Site', value: '$activeSites / $siteCount', tone: SpTone.info),
+                  SpMetricValue(
+                    label: 'Dikkat Gerektiren Site',
+                    value: '$attentionCount',
+                    tone: attentionCount > 0 ? SpTone.danger : SpTone.neutral,
+                  ),
                 ]),
               const SizedBox(height: 8),
               Text(
@@ -279,12 +284,19 @@ class SaasAdminView extends StatelessWidget {
     );
   }
 
+  void _openDetail(BuildContext context, TenantSiteItem site) => showSiteDetail(
+        context,
+        site,
+        onEdit: onEditSiteTap,
+        onResetPassword: onResetPasswordTap,
+      );
+
   Widget _buildTenantSiteCard(BuildContext context, TenantSiteItem site) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       // Pointer shortcut only; assistive technology uses the "Detay" button.
       excludeFromSemantics: true,
-      onTap: () => showSiteDetail(context, site),
+      onTap: () => _openDetail(context, site),
       child: Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
@@ -470,7 +482,7 @@ class SaasAdminView extends StatelessWidget {
                   children: [
                     testId('btn_site_detail_${site.id}', TextButton(
                       key: Key('btn_site_detail_${site.id}'),
-                      onPressed: () => showSiteDetail(context, site),
+                      onPressed: () => _openDetail(context, site),
                       child: const Text('Detay'),
                     )),
                     if (onEditSiteTap != null) ...[

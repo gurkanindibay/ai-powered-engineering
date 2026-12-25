@@ -15,7 +15,7 @@ extension _OccupancyDetails on _OwnersResidentsModulePageState {
 
           return AppFullscreenPage(
             title: 'Daire Sakin & İkamet Tarihçesi',
-            subtitle: '${blockLabel(ho.block)} Daire ${ho.unitNo}',
+            subtitle: unitLabel(ho.block, ho.unitNo),
             bottomBar: AppFullscreenPage.buildBottomBar(
               context: ctx,
               children: [
@@ -93,7 +93,7 @@ extension _OccupancyDetails on _OwnersResidentsModulePageState {
       context: context,
       builder: (ctx) => AppFullscreenPage(
         title: 'Sanal IBAN & Banka Eşleşme',
-        subtitle: '${blockLabel(ho.block)} Daire ${ho.unitNo}',
+        subtitle: unitLabel(ho.block, ho.unitNo),
         bottomBar: AppFullscreenPage.buildBottomBar(
           context: ctx,
           children: [
