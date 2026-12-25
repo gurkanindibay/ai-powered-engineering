@@ -2,6 +2,7 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/models/finance_hub_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
@@ -111,12 +112,12 @@ class AdjustmentRequestButton extends StatelessWidget {
   const AdjustmentRequestButton({
     super.key,
     required this.repository,
-    required this.loadDues,
+    this.loadDues,
     required this.onSaved,
   });
 
   final PaymentsPhase3Repository repository;
-  final FinanceDueLookup loadDues;
+  final FinanceDueLookup? loadDues;
   final VoidCallback onSaved;
 
   @override
@@ -131,13 +132,16 @@ class AdjustmentRequestButton extends StatelessWidget {
         labelOf: adjustmentKindLabel,
       );
       if (kind == null || !context.mounted) return;
-      final due = await selectFinanceDue(
-        context,
-        repository,
-        loadDues,
-        eligible: (item) => _openAmount(item, kind) > Decimal.zero,
-      );
-      if (due == null || !context.mounted) return;
+      StatementOpenItem? due;
+      if (loadDues case final lookup?) {
+        due = await selectFinanceDue(
+          context,
+          repository,
+          lookup,
+          eligible: (item) => _openAmount(item, kind) > Decimal.zero,
+        );
+        if (due == null || !context.mounted) return;
+      }
       final saved = await openFinancePage<bool>(
         context,
         adjustmentKindLabel(kind),
@@ -162,18 +166,20 @@ class _AdjustmentForm extends StatefulWidget {
 
   final PaymentsPhase3Repository repository;
   final AdjustmentKind kind;
-  final StatementOpenItem due;
+  final StatementOpenItem? due;
 
   @override
   State<_AdjustmentForm> createState() => _AdjustmentFormState();
 }
 
 class _AdjustmentFormState extends State<_AdjustmentForm> {
+  final _due = TextEditingController();
   final _amount = TextEditingController();
   final _reason = TextEditingController();
 
   @override
   void dispose() {
+    _due.dispose();
     _amount.dispose();
     _reason.dispose();
     super.dispose();
@@ -182,20 +188,36 @@ class _AdjustmentFormState extends State<_AdjustmentForm> {
   @override
   Widget build(BuildContext context) {
     final due = widget.due;
-    final max = _openAmount(due, widget.kind);
+    final max = due == null ? null : _openAmount(due, widget.kind);
     return FinanceForm(
       submitLabel: 'Onaya gönder',
       successMessage: 'Talep onaya gönderildi.',
       submit: () async {
-        await widget.repository.requestAdjustment(
-          due.dueId,
-          widget.kind,
-          _reason.text.trim(),
-          amount: MoneyInput.parse(_amount.text).amount,
-        );
+        try {
+          await widget.repository.requestAdjustment(
+            due?.dueId ?? _due.text.trim(),
+            widget.kind,
+            _reason.text.trim(),
+            amount: MoneyInput.parse(_amount.text).amount,
+          );
+        } on ApiException catch (error) {
+          if (due == null && error.isNotFound) {
+            throw const FormatException(
+              'Borç referansı bulunamadı. Referansı kontrol edin.',
+            );
+          }
+          rethrow;
+        }
       },
       children: [
-        Text('${due.period} · ${expenseTypeLabel(due.expenseType)} · Açık tutar ${formatTry(max)}'),
+        if (due == null)
+          TextFormField(
+            controller: _due,
+            decoration: const InputDecoration(labelText: 'Borç referansı'),
+            validator: requiredText,
+          )
+        else
+          Text('${due.period} · ${expenseTypeLabel(due.expenseType)} · Açık tutar ${formatTry(max!)}'),
         SpMoneyFormField(
           controller: _amount,
           required: false,
@@ -204,7 +226,7 @@ class _AdjustmentFormState extends State<_AdjustmentForm> {
             helperText: 'Açık tutarın tamamı için boş bırakın.',
           ),
           extraValidator: (amount) =>
-              amount > max ? 'Tutar açık tutarı aşamaz.' : null,
+              max != null && amount > max ? 'Tutar açık tutarı aşamaz.' : null,
         ),
         TextFormField(
           controller: _reason,

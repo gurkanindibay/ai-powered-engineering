@@ -386,6 +386,9 @@ void main() {
             });
           case ('POST', '/api/v1/adjustments'):
             final body = _body(request);
+            if (body['due_id'] == 'missing') {
+              return _json({'message': 'Resource not found'}, 404);
+            }
             requests.add(body);
             return _json({});
           default:
@@ -416,10 +419,14 @@ void main() {
       expect(_id('finance_tab_corrections'), findsOneWidget);
       await _tap(tester, _id('finance_request_adjustment'));
       await _tap(tester, find.text('Anapara silme'));
-      // The accountant picks the debt like the manager does (#1848).
-      await _tap(tester, find.text('A Blok 4'));
-      await _tap(tester, find.text('2026-10 · Deniz Yılmaz'));
+      await _field(tester, 'Borç referansı', 'missing');
       await _field(tester, 'Gerekçe', 'Yönetim kararı');
+      await _tap(tester, _id('finance_form_submit'));
+      expect(
+        find.text('Borç referansı bulunamadı. Referansı kontrol edin.'),
+        findsOneWidget,
+      );
+      await _field(tester, 'Borç referansı', '29');
       await _tap(tester, _id('finance_form_submit'));
       expect(requests.last, {
         'due_id': '29',

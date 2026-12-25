@@ -69,7 +69,7 @@ async fn fixture_with_unwritten_fee() -> AppState {
 }
 
 #[tokio::test]
-// covers: SC-11-10-05
+// covers: SC-11-10-06
 async fn when_the_fee_is_not_written_yet_then_it_can_still_be_waived() {
     let state = fixture_with_unwritten_fee().await;
     let plans = PlanService::new(&state);
