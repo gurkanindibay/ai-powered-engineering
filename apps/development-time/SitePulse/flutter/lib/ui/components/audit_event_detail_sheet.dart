@@ -63,13 +63,15 @@ class AuditEventDetailSheet extends StatelessWidget {
           _row(
             context,
             auditDetailTimeLabel,
-            auditTimeLabel(event.occurredAt, now: now),
+            auditTimestampLabel(event.occurredAt, now: now),
           ),
           _row(context, auditDetailActorLabel, auditActorLabel(event)),
           if (role != null)
             _row(context, auditDetailRoleLabel, auditEnumLabel(role)),
           if (auditResourceLabel(event) case final resource?)
             _row(context, auditDetailResourceLabel, resource),
+          if (auditSiteLabel(event) case final site?)
+            _row(context, auditDetailSiteLabel, site),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
             child: Row(
@@ -164,7 +166,8 @@ class AuditEventDetailSheet extends StatelessWidget {
           width: _labelWidth,
           child: Text(label, style: _labelStyle(context)),
         ),
-        Expanded(child: SelectableText(value)),
+        // Plain text: a selectable field is announced as a text box (#1740).
+        Expanded(child: Text(value)),
       ],
     ),
   );

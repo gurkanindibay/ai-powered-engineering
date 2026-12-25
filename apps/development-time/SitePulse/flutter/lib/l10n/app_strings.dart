@@ -192,6 +192,7 @@ class AppStrings {
   static const auditorReviewMarkReviewed = 'İncelendi olarak işaretle';
   static String auditorReviewMarked(String periodName) =>
       '$periodName incelendi olarak işaretlendi.';
+  static const auditorPeriodNotFound = 'Bu dönem bulunamadı.';
   static const auditorRestrictedPage =
       'Bu sayfa yalnızca yöneticilere açıktır. Salt okunur denetçi görünümüne döndünüz.';
   static const auditorReviewRaiseFinding = 'Bulgu bildir';
@@ -581,6 +582,11 @@ class AppStrings {
       'an accountant is assigned to this site; only the accountant can close periods or years',
     )) {
       return 'Bu siteye atanmış bir muhasebeci var; dönem veya yıl kapatma işlemini yalnızca muhasebeci yapabilir.';
+    }
+    if (normalized.contains(
+      'only the accountant can request waivers or write-offs',
+    )) {
+      return 'Bu siteye atanmış bir muhasebeci var; vazgeçme veya silme talebini yalnızca muhasebeci açabilir.';
     }
     if (normalized.contains(
       'only a site manager can grant accountant contact access',

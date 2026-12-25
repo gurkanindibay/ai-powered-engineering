@@ -187,7 +187,7 @@ void main() {
         ),
       );
       expect(find.text('Ödeme geri alındı'), findsOneWidget);
-      expect(find.text('30 dk önce'), findsOneWidget);
+      expect(find.textContaining('30 dk önce'), findsOneWidget);
       expect(find.text('Ayşe Demir'), findsOneWidget);
       expect(find.text('Ödeme kaydı'), findsOneWidget);
       expect(find.text('Reddedildi'), findsOneWidget);

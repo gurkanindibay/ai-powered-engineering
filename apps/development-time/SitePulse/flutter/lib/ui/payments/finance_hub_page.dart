@@ -62,14 +62,15 @@ class FinanceHubPage extends StatelessWidget {
   final FinanceSection initialSection;
   final bool accountant;
   final bool readOnly;
-  const FinanceHubPage({super.key, required this.siteName, this.repository, this.initialSection = FinanceSection.expenses, this.accountant = false, this.readOnly = false});
+  final String? siteId;
+  const FinanceHubPage({super.key, required this.siteName, this.repository, this.initialSection = FinanceSection.expenses, this.accountant = false, this.readOnly = false, this.siteId});
 
   @override
   Widget build(BuildContext context) => AppFullscreenPage(
         title: 'Finans Masası',
         subtitle: siteName,
         icon: const Icon(Icons.account_balance_outlined, color: AppColors.accentCyan),
-        child: FinanceHubView(repository: repository, initialSection: initialSection, accountant: accountant, readOnly: readOnly),
+        child: FinanceHubView(repository: repository, initialSection: initialSection, accountant: accountant, readOnly: readOnly, siteId: siteId),
       );
 }
 
@@ -83,7 +84,8 @@ class FinanceHubView extends StatefulWidget {
   final PaymentsPhase3Repository? repository;
   final PaymentsRepository? payments;
   final FinanceSection initialSection;
-  const FinanceHubView({super.key, this.readOnly = false, this.accountant = false, this.loadDues, this.repository, this.payments, this.initialSection = FinanceSection.expenses});
+  final String? siteId;
+  const FinanceHubView({super.key, this.readOnly = false, this.accountant = false, this.loadDues, this.repository, this.payments, this.initialSection = FinanceSection.expenses, this.siteId});
 
   @override
   State<FinanceHubView> createState() => _FinanceHubViewState();
@@ -433,17 +435,11 @@ class _FinanceHubViewState extends State<FinanceHubView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (widget.readOnly || widget.accountant) ...[
+        if (widget.accountant)
+          AccountantQueuesSection(payments: widget.payments, collections: _repo, siteId: widget.siteId)
+        else if (widget.readOnly)
           PaymentTraceSection(repository: widget.payments),
-          const SizedBox(height: AppSpacing.lg),
-          if (widget.accountant) ...[
-            AccountantQueuesSection(
-              payments: widget.payments,
-              collections: _repo,
-            ),
-            const SizedBox(height: AppSpacing.lg),
-          ],
-        ],
+        if (widget.readOnly || widget.accountant) const SizedBox(height: AppSpacing.lg),
         if (_manage) testId('finance_run_dunning', FilledButton.icon(
           key: const Key('finance_run_dunning'),
           icon: const Icon(Icons.notifications_active_outlined),
@@ -519,7 +515,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
           ),
         const SizedBox(height: AppSpacing.lg),
         _heading(context, 'Vazgeçme ve silme onayları'),
-        if (_adjustments) AdjustmentRequestButton(repository: _repo, loadDues: _manage ? _statement : null, onSaved: _refresh),
+        if (_adjustments) AdjustmentRequestEntry(repository: _repo, accountant: widget.accountant, loadDues: widget.loadDues ?? (id) => RepositoryRegistry.paymentsPhase2().openDues(id), onSaved: _refresh),
         AdjustmentApprovals(
           items: adjustments,
           canDecide: _adjustments,

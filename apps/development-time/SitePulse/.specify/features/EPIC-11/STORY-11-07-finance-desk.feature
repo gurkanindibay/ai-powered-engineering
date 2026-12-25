@@ -40,7 +40,7 @@ Feature: Vendors, invoices, ledger and yearly account report
 
   @SC-11-07-07 @layer:flutter @linked @core @role_accountant
   Scenario: The accountant sees daily queues on the finance desk
-    Then recent payments, unmatched bank lines and overdue flats are listed
+    Then unmatched bank lines, overdue flats and the payments are listed
 
   @SC-11-07-90 @layer:flutter @linked
   Scenario: The manager reaches the transfer approval queues from the finance desk
@@ -86,3 +86,19 @@ Feature: Vendors, invoices, ledger and yearly account report
     When the card is shown
     Then it has a reject button and no approve button
     And it says that fee accrued after the request stays open
+
+  @SC-11-07-95 @layer:flutter @linked @core @role_accountant @role_auditor
+  Scenario: A receipt can be checked and handed over from the finance desk
+    When the accountant or auditor opens a receipt imported from a bank statement
+    Then its date, flat, channel, covered months, statement line and PDF are shown
+
+  @SC-11-07-96 @layer:flutter @linked @core @role_accountant
+  Scenario: The finance desk summarises its queues and lists each payment once
+    When the accountant opens the finance desk
+    Then the exception, overdue and today's payment totals are at the top
+    And each payment appears once, today's apart from older ones
+
+  @SC-11-07-97 @layer:flutter @linked @core @role_accountant
+  Scenario: The accountant opens an overdue flat
+    When the accountant picks a flat in the overdue list
+    Then its debts by month and visible contacts are shown

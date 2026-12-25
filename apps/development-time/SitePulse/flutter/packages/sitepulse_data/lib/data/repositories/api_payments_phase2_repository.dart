@@ -20,6 +20,10 @@ class ApiPaymentsPhase2Repository implements PaymentsPhase2Repository {
       _datasource.statement(unitId);
 
   @override
+  Future<ResidentStatement> openDues(String unitId) =>
+      _datasource.openDues(unitId);
+
+  @override
   Future<List<int>> receiptPdf(String receiptNumber, {String? siteId}) =>
       _datasource.receiptPdf(receiptNumber, siteId: siteId);
 
