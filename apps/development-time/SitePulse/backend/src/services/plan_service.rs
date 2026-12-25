@@ -465,10 +465,6 @@ impl PlanService {
                 "A plan is approved by a second person (four-eyes)".into(),
             ));
         }
-        let today = self
-            .store
-            .read(|inner| site_today(inner, &caller.site_id))
-            .await;
         if decision.approve {
             if !stepped_up {
                 return Err(FinanceError::StepUp(
