@@ -129,6 +129,8 @@ extension _DashboardTabs on _DashboardScreenState {
                       widget.controller.generateSiteInviteLink,
                   onCreateAnnouncementTap: () =>
                       showCreateAnnouncementPage(context, widget.controller),
+                  onManageAnnouncementsTap: () =>
+                      showManageAnnouncementsPage(context, widget.controller),
                   onManageHouseTypesTap: _showManageHouseTypesDialog,
                   onManageHomeOwnersTap: () => _selectTab(2),
                   onNavigateToDuesTab: () => _selectTab(1),
@@ -195,8 +197,7 @@ extension _DashboardTabs on _DashboardScreenState {
           const SizedBox(height: 16),
           VirtualIbanCard(
             iban:
-                widget.controller.activeUnit.virtualIban ??
-                'TR64 0020 5000 0986 3791 6000 14',
+                widget.controller.activeUnit.virtualIban ?? '',
             unitDesc: unitLabel(
               widget.controller.activeUnit.block,
               widget.controller.activeUnit.unitNo,
@@ -222,8 +223,7 @@ extension _DashboardTabs on _DashboardScreenState {
             const SizedBox(height: 16),
             VirtualIbanCard(
               iban:
-                  widget.controller.activeUnit.virtualIban ??
-                  'TR91 0020 5000 0986 3791 6000 01',
+                  widget.controller.activeUnit.virtualIban ?? '',
               unitDesc: unitLabel(
                 widget.controller.activeUnit.block,
                 widget.controller.activeUnit.unitNo,

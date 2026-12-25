@@ -279,6 +279,16 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/api/v1/resident-requests/issue-reports/{id}/status",
+      "applicability": "tenant_reference",
+      "reason": "The path names a report, which must belong to the caller's site.",
+      "evidence": "backend/src/app.rs: handlers::update_issue_report (Require(FinanceManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/v1/residents/{unit_id}/announcements",
       "applicability": "tenant_reference",
@@ -406,6 +416,36 @@
       "evidence": "backend/src/app.rs: handlers::collection_analytics (Require(FinanceRead))",
       "runtime_tests": [
         "e2e/nightly/test_tenant_contract.py::test_implicit_reads_follow_manager_site"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/announcements",
+      "applicability": "tenant_reference",
+      "reason": "A site_id query selects the site.",
+      "evidence": "backend/src/app.rs: handlers::list_announcements (Require(AnnouncementBroadcast))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/announcements/{id}",
+      "applicability": "tenant_reference",
+      "reason": "The body supplies a site ID and the path names an announcement.",
+      "evidence": "backend/src/app.rs: handlers::update_announcement (Require(AnnouncementBroadcast))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/announcements/{id}",
+      "applicability": "tenant_reference",
+      "reason": "A site_id query selects the site and the path names an announcement.",
+      "evidence": "backend/src/app.rs: handlers::withdraw_announcement (Require(AnnouncementBroadcast))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
       ]
     },
     {

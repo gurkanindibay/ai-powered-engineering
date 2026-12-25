@@ -90,6 +90,8 @@ pub(crate) async fn add_successful_close_notice(state: &AppState, period_key: &s
             dedupe_key: format!("period-close-reminder:{SITE}:{period_key}:{date}:manager-notice"),
             created_at: sent_at,
             sent_at: Some(sent_at),
+            withdrawn_at: None,
+            withdrawn_by: None,
         });
 }
 

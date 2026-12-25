@@ -299,7 +299,8 @@ def test_manager_grows_a_site_collects_dues_and_closes_a_period(request, api, ac
                 assert "6 daireye" in message, message
             _open_cockpit(page)
             assert amount_of(page, "cockpit_remaining_debt") == D("9750.00")
-            assert id_text(page, "cockpit_overdue_units").endswith("6"), id_text(page, "cockpit_overdue_units")
+            # Accrued on 1 September, due on the 10th: open, not yet overdue.
+            assert id_text(page, "cockpit_overdue_units").endswith(")0"), id_text(page, "cockpit_overdue_units")
             assert stack.sql(
                 "SELECT COUNT(*) || '|' || SUM(principal_amount)::text FROM dues_liabilities d "
                 f"JOIN units u ON u.id = d.unit_id WHERE u.site_id = {site};"

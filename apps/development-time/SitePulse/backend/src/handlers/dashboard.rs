@@ -30,6 +30,12 @@ fn overdue_days(due_date: chrono::NaiveDate, today: chrono::NaiveDate, is_paid: 
 /// Both sides use principal only: delay penalties are not part of the billed
 /// amount, so counting a paid penalty as collected would push the collection
 /// rate above 100%.
+/// A flat is overdue when it owes from an earlier period, or owes the selected
+/// period and is past the effective due date. Not-yet-due debt is only open.
+fn is_flat_overdue(is_paid: bool, days_overdue: i32, older_debt: Decimal) -> bool {
+    older_debt > Decimal::ZERO || (!is_paid && days_overdue > 0)
+}
+
 fn collection_amounts(principal: Decimal, paid_principal: Decimal) -> (Decimal, Decimal) {
     (principal, paid_principal.min(principal).max(Decimal::ZERO))
 }
@@ -830,14 +836,21 @@ pub async fn get_site_overview(
                 (Decimal::ZERO, Decimal::ZERO, Decimal::ZERO, true, 0, None)
             };
 
+        let older_debt = older_debts
+            .get(unit.id.as_str())
+            .copied()
+            .unwrap_or_default();
+        if is_flat_overdue(is_paid, days_overdue, older_debt) {
+            overdue_count += 1;
+        }
         if billed_amount > Decimal::ZERO {
             total_expected += billed_amount;
             total_collected += collected_amount;
             if is_paid {
                 paid_count += 1;
             } else {
+                // Despite its wire name, this is the period's open amount, due or not.
                 total_overdue += amount_due;
-                overdue_count += 1;
             }
         }
 
@@ -881,10 +894,7 @@ pub async fn get_site_overview(
             paid_date_str,
             virtual_iban: unit.virtual_iban.clone(),
             advance_balance: advance,
-            older_debt: older_debts
-                .get(unit.id.as_str())
-                .copied()
-                .unwrap_or_default(),
+            older_debt,
             overdue_debtor_types,
             registered_payer_names: inner
                 .unit_payer_names
@@ -992,7 +1002,10 @@ fn resolve_overview_block_code(
 
 #[cfg(test)]
 mod tests {
-    use super::{collection_amounts, overdue_days, resolve_overview_block_code, site_ids_match};
+    use super::{
+        collection_amounts, is_flat_overdue, overdue_days, resolve_overview_block_code,
+        site_ids_match,
+    };
     use chrono::NaiveDate;
     use rust_decimal::Decimal;
 
@@ -1002,6 +1015,15 @@ mod tests {
         let today = NaiveDate::from_ymd_opt(2026, 11, 11).expect("valid test date");
 
         assert_eq!(overdue_days(due_date, today, false), 27);
+    }
+
+    #[test]
+    fn only_past_due_or_older_debt_makes_a_flat_overdue() {
+        let none = rust_decimal::Decimal::ZERO;
+        assert!(!is_flat_overdue(false, 0, none), "open but not yet due");
+        assert!(is_flat_overdue(false, 1, none));
+        assert!(!is_flat_overdue(true, 0, none));
+        assert!(is_flat_overdue(true, 0, rust_decimal::Decimal::ONE));
     }
 
     #[test]

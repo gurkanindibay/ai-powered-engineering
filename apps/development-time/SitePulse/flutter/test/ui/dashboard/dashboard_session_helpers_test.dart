@@ -48,6 +48,7 @@ FlatPaymentStatus _flat(
   String advance = '0',
   String olderDebt = '0',
   required bool paid,
+  int? daysOverdue,
 }) =>
     FlatPaymentStatus(
       id: id,
@@ -59,7 +60,7 @@ FlatPaymentStatus _flat(
       collectedAmount: Decimal.parse(collected),
       advanceBalance: Decimal.parse(advance),
       olderDebt: Decimal.parse(olderDebt),
-      daysOverdue: paid ? 0 : 3,
+      daysOverdue: daysOverdue ?? (paid ? 0 : 3),
       isPaid: paid,
     );
 
@@ -110,7 +111,8 @@ void main() {
       expect(s.totalOverdueWithInterest, Decimal.parse('600.10'));
       expect(s.totalAdvanceBalance, Decimal.parse('5.06'));
       expect(s.paidUnitsCount, 1);
-      expect(s.overdueUnitsCount, 1);
+      expect(s.overdueUnitsCount, 2);
+      expect(s.unpaidUnitsCount, 1);
       expect(s.totalDebtUnitsCount, 1);
       expect(s.olderDebtTotal, Decimal.zero);
       expect(s.totalOpenReceivable, Decimal.parse('600.10'));
@@ -144,10 +146,21 @@ void main() {
       expect(s.olderDebtTotal, Decimal.parse('6550.00'));
       expect(s.totalOpenReceivable, Decimal.parse('8117.50'));
       expect(s.hasOlderDebt, isTrue);
-      expect(s.overdueUnitsCount, 1);
+      // Both older-debt flats, as under the "Geciken" chip.
+      expect(s.overdueUnitsCount, 2);
+      expect(s.unpaidUnitsCount, 1);
       expect(s.totalDebtUnitsCount, 2);
       expect(s.paidUnitsCount, 2);
       expect(s.totalUnitsCount, 3);
+    });
+
+    // covers: SC-02-01-09
+    test('debt that is not yet due is unpaid but not overdue', () {
+      final s = summarizeFlats([
+        _flat('1', due: '1500', billed: '1500', paid: false, daysOverdue: 0),
+      ]);
+      expect(s.unpaidUnitsCount, 1);
+      expect(s.overdueUnitsCount, 0);
     });
   });
 

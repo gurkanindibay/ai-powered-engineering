@@ -172,4 +172,40 @@ void main() {
     expect(find.text('D:5 · Fatma Demir'), findsOneWidget);
     expect(find.text('Daire eşleşmesi · Bilinmeyen gönderici'), findsOneWidget);
   });
+
+  // covers: SC-07-02-90
+  testWidgets('long match lists scroll above the fixed actions', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 500);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ImportSummaryReviewDialog(
+          queue: [
+            for (var i = 1; i <= 7; i++)
+              _matched('m$i', block: 'A Blok', unitNo: i, sender: 'Kişi $i',
+                  amount: '1500.00', balance: '1500.00'),
+          ],
+          fileName: 'statement.xlsx',
+          onConfirm: (_) async => true,
+          onShowUnmatched: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final area = tester.getRect(find.byType(SingleChildScrollView));
+    final button = find.byKey(const Key('btn_confirm_matched_import'));
+    final before = tester.getRect(button);
+    expect(area.bottom, lessThanOrEqualTo(before.top));
+    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -900));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(button), before);
+    expect(
+      tester.getRect(find.byKey(const Key('import_matched_row_m7'))).bottom,
+      lessThanOrEqualTo(area.bottom),
+    );
+  });
 }

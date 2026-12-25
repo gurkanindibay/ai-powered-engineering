@@ -5,6 +5,7 @@ library;
 
 import 'dart:convert';
 
+import 'package:sitepulse/ui/components/change_password_form.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -247,5 +248,40 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
   });
-}
 
+  // covers: SC-06-06-90
+  testWidgets('removing the error banner keeps the password fields', (
+    tester,
+  ) async {
+    final controller = DashboardController(isTestMode: true);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: ChangePasswordForm(
+            controller: controller,
+            currentLabel: 'Geçici Şifre',
+            submitLabel: 'Kaydet',
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('Kaydet'));
+    await tester.pumpAndSettle();
+    expect(find.text('Şifre güncellenemedi'), findsOneWidget);
+
+    Finder input() => find.descendant(
+          of: find.byType(TextFormField).at(1),
+          matching: find.byType(EditableText),
+        );
+    await tester.tap(input());
+    await tester.pump();
+    final before = tester.state<EditableTextState>(input());
+    await tester.enterText(input(), 'Y');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Şifre güncellenemedi'), findsNothing);
+    expect(tester.state<EditableTextState>(input()), same(before));
+    expect(before.widget.focusNode.hasFocus, isTrue);
+  });
+}

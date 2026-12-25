@@ -31,11 +31,7 @@ void showPaymentDialog(
         controller.activeUnit.block,
         controller.activeUnit.unitNo,
       ),
-      virtualIban:
-          controller.userRole == UserRole.siteManager &&
-              controller.siteAdminPath == SiteAdminActivePath.myFlatOwner
-          ? 'TR12 0006 2000 0000 0000 0001'
-          : 'TR12 0006 2000 0000 0000 0014',
+      virtualIban: controller.activeUnit.virtualIban ?? '',
       initialMethod: initialMethod,
       unitId: controller.activeUnit.id,
       onCardPaymentCaptured: (intent) {

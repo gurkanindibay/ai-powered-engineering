@@ -5,6 +5,7 @@
 //! committed (so a failed write leaves both unchanged); without a database the
 //! store assigns ids from the in-memory collection.
 
+use crate::db::announcement_repository::AnnouncementChange;
 use deadpool_postgres::Pool;
 
 use crate::db::finance_records::{self as rec, Record};
@@ -148,6 +149,52 @@ impl FinanceStore {
             None => return Err(format!("{} {} is not loaded", T::TABLE, record.id()).into()),
         }
         Ok(record)
+    }
+
+    /// Changes a published announcement and writes its audit event in the same
+    /// transaction. `false` means it is no longer published; nothing changed.
+    pub async fn change_announcement(
+        &self,
+        site_id: &str,
+        id: i64,
+        change: AnnouncementChange,
+        actor_id: &str,
+        action: &str,
+        changes: serde_json::Value,
+    ) -> DbResult<bool> {
+        // One change at a time, so the cache is updated in commit order.
+        static ORDER: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+        let _order = ORDER.lock().await;
+        if let Some(pool) = self.pool() {
+            let written = crate::db::announcement_repository::update_with_audit(
+                pool, site_id, id, &change, actor_id, action, &changes,
+            )
+            .await?;
+            if !written {
+                return Ok(false);
+            }
+        }
+        let mut inner = self.state.inner.write().await;
+        let Some(slot) = inner
+            .finance
+            .notifications
+            .iter_mut()
+            .find(|n| n.id == id && n.withdrawn_at.is_none())
+        else {
+            // With a database the commit above decides; the cache may lag it.
+            return Ok(self.pool().is_some());
+        };
+        match change {
+            AnnouncementChange::Edit { title, body } => {
+                slot.subject = title;
+                slot.body = body;
+            }
+            AnnouncementChange::Withdraw { at, by } => {
+                slot.withdrawn_at = Some(at);
+                slot.withdrawn_by = Some(by);
+            }
+        }
+        Ok(true)
     }
 
     /// Inserts a record with no id yet, or updates one that has an id.
@@ -411,6 +458,25 @@ impl FinanceStore {
                 .iter()
                 .filter(|u| {
                     crate::domain::same_id(&u.site_id, site_id) && u.tenant_user_id.is_some()
+                })
+                .map(|u| u.id.clone())
+                .collect()),
+        }
+    }
+
+    /// Units with a titled owner.
+    pub async fn owned_units(&self, site_id: &str) -> DbResult<std::collections::HashSet<String>> {
+        match self.pool() {
+            Some(pool) => db::owned_unit_ids(pool, site_id).await,
+            None => Ok(self
+                .state
+                .inner
+                .read()
+                .await
+                .units
+                .iter()
+                .filter(|u| {
+                    crate::domain::same_id(&u.site_id, site_id) && u.owner_user_id.is_some()
                 })
                 .map(|u| u.id.clone())
                 .collect()),

@@ -119,3 +119,9 @@ Feature: Official digital payment receipt and voucher export
     Given an issued receipt
     When a browser opens its verification address
     Then a Turkish page states whether the receipt is valid or cancelled, without payer data
+
+  @SC-09-04-90 @layer:flutter @linked @core @role_manager
+  Scenario: The general collection defaults the payer role from occupancy
+    Given an owner-occupied flat without a tenant
+    When the manager opens the general cash collection
+    Then the payer role is the owner and no tenant role is offered

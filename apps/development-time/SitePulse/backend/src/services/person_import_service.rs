@@ -53,13 +53,9 @@ pub const COLUMNS: [&str; 12] = [
     "tenant_email",
     "tenant_phone",
 ];
-const REQUIRED: [&str; 5] = [
-    "block",
-    "unit_no",
-    "owner_full_name",
-    "owner_email",
-    "owner_phone",
-];
+// Phone is optional, as on a person card. The e-mail stays required because an
+// imported owner gets a login whose activation invitation is sent to it.
+const REQUIRED: [&str; 4] = ["block", "unit_no", "owner_full_name", "owner_email"];
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum PersonImportError {
@@ -278,7 +274,7 @@ pub fn check_rows(
         if let Err(e) = validate_email(&email) {
             errors.push(format!("Malik e-postası: {e}"));
         }
-        if let Err(e) = validate_phone(&phone) {
+        if let Some(Err(e)) = (!phone.is_empty()).then(|| validate_phone(&phone)) {
             errors.push(format!("Malik telefonu: {e}"));
         }
         let land_share = get("land_share");
@@ -313,7 +309,8 @@ pub fn check_rows(
             if let Err(e) = validate_email(&tenant_email) {
                 errors.push(format!("Kiracı e-postası: {e}"));
             }
-            if let Err(e) = validate_phone(&tenant_phone) {
+            if let Some(Err(e)) = (!tenant_phone.is_empty()).then(|| validate_phone(&tenant_phone))
+            {
                 errors.push(format!("Kiracı telefonu: {e}"));
             }
             if is_resident == Some(true) {
@@ -348,7 +345,7 @@ pub fn check_rows(
                 phone,
                 tenant_full_name: has_tenant.then(|| tenant_name.clone()),
                 tenant_email: has_tenant.then(|| tenant_email.clone()),
-                tenant_phone: has_tenant.then(|| tenant_phone.clone()),
+                tenant_phone: Some(tenant_phone.clone()).filter(|p| !p.is_empty()),
                 land_share: Some(land_share).filter(|v| !v.is_empty()),
                 monthly_dues,
                 house_type: None,
@@ -682,12 +679,22 @@ mod tests {
     }
 
     #[test]
+    fn an_owner_row_needs_no_phone() {
+        let (header, records) =
+            parse_csv("block,unit_no,owner_full_name,owner_email\nA,1,Ali Veli,ali@x.io\n")
+                .expect("parses");
+        let rows = check_rows(&header, &records).expect("checks");
+        assert!(rows[0].row.errors.is_empty());
+        assert!(rows[0].request.as_ref().is_some_and(|r| r.phone.is_empty()));
+    }
+
+    #[test]
     fn missing_required_columns_are_named() {
         let (header, records) = parse_csv("block,unit_no\nA,1\n").expect("parses");
         assert_eq!(
             check_rows(&header, &records).err(),
             Some(PersonImportError::MissingColumns(
-                "owner_full_name, owner_email, owner_phone".into()
+                "owner_full_name, owner_email".into()
             ))
         );
     }

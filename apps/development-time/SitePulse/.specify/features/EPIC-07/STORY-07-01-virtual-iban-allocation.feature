@@ -15,3 +15,9 @@ Feature: Flat-specific virtual IBAN allocation
     Given unit "A Blok D:14" has an allocated virtual IBAN
     When the resident dashboard is queried
     Then the dashboard contains the dedicated virtual IBAN of the unit
+
+  @SC-07-01-03 @layer:flutter @linked @edge @role_homeowner
+  Scenario: A flat without a virtual IBAN shows none
+    Given a flat has no virtual IBAN
+    When the resident opens its payment details
+    Then no IBAN number and no copy button are shown, only that none is allocated

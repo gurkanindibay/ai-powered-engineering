@@ -132,7 +132,7 @@ class DuesMonthSummaryCard extends StatelessWidget {
               ),
               SpMetricValue(
                 label: AppStrings.periodUnpaidUnits,
-                value: '${summary.overdueUnitsCount} Daire',
+                value: '${summary.unpaidUnitsCount} Daire',
                 tone: SpTone.danger,
               ),
               SpMetricValue(

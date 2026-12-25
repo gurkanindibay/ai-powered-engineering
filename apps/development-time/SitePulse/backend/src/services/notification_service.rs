@@ -648,6 +648,8 @@ impl NotificationService {
             dedupe_key: message.dedupe_key.clone(),
             created_at: now,
             sent_at: None,
+            withdrawn_at: None,
+            withdrawn_by: None,
         };
         match check_delivery(
             message.channel,
@@ -784,8 +786,7 @@ impl NotificationService {
                         caller.is_staff()
                             || caller.is_auditor() && n.category == "SYSTEM"
                             || mine(&n.recipient_ref)
-                            || n.category == "ANNOUNCEMENT"
-                                && n.recipient_ref == format!("site:{}:all", caller.site_id)
+                            || crate::services::announcement_service::is_live(n, &caller.site_id)
                     })
                     .cloned()
                     .collect();

@@ -1,6 +1,7 @@
 @Tags(['finance', 'ui'])
 library;
 
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/features/finance_operations/assembly_workflow.dart';
@@ -17,6 +18,18 @@ class _FinanceRepository implements FinanceOperationsRepository {
 
   @override
   Future<List<FinanceRecord>> issueReports({String? unitId}) async => const [];
+
+  @override
+  Future<List<FinanceRecord>> announcements(String siteId) async => const [];
+
+  @override
+  Future<void> updateAnnouncement(int id, FinanceRecord body) async {}
+
+  @override
+  Future<void> withdrawAnnouncement(int id, String siteId) async {}
+
+  @override
+  Future<void> updateIssueReport(int id, FinanceRecord body) async {}
 
   @override
   Future<List<FinanceRecord>> units() async => [
@@ -167,6 +180,13 @@ class _FinanceRepository implements FinanceOperationsRepository {
   @override
   Future<List<FinanceRecord>> feeInvoices(int id) async => invoices;
   List<FinanceRecord> invoices = [];
+
+  @override
+  Future<void> createCompany(FinanceRecord body) async =>
+      throw const ApiException(
+        message: 'A company with tax id 1234567890 exists',
+        statusCode: 409,
+      );
 
   @override
   Future<void> issueFeeInvoices(int id, FinanceRecord body) async =>
@@ -541,5 +561,49 @@ void main() {
     await tester.pumpAndSettle();
     expect(view.value, 'companies');
     expect(AppRoutes.adminView(Uri.parse('/admin/companies/44')), 'companies/44');
+  });
+
+  // covers: SC-11-13-91
+  testWidgets('a duplicate tax number is marked on its field', (tester) async {
+    final repo = _FinanceRepository();
+    await _open(tester, (context) => showCompanies(context, repo, const []));
+    await _tap(tester, 'finance_ops_create_company');
+    await _enter(tester, 'name', 'Yeni Yönetim');
+    await _enter(tester, 'tax_id', '1234567890');
+    await _enter(tester, 'tax_office', 'Kadıköy');
+    await _tap(tester, 'finance_ops_save');
+    expect(
+      find.descendant(
+        of: _key('finance_ops_tax_id'),
+        matching: find.text('Bu vergi numarasıyla kayıtlı bir şirket var.'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  // covers: SC-11-13-92
+  testWidgets('an invoiced company says why it cannot be deleted', (
+    tester,
+  ) async {
+    final repo = _FinanceRepository()
+      ..invoices = [
+        {
+          'id': 5,
+          'site_id': '9',
+          'period': '2026-11',
+          'total_amount': '1200.60',
+          'status': 'ISSUED',
+        },
+      ];
+    await _open(tester, (context) => showCompanies(context, repo, const []));
+    await _tap(tester, 'finance_ops_company_44');
+    expect(
+      find.text('Hizmet faturası kesilmiş bir şirket silinemez.'),
+      findsOneWidget,
+    );
+    final delete = tester.widget<OutlinedButton>(
+      find.byKey(const ValueKey('finance_ops_delete_company')),
+    );
+    expect(delete.onPressed, isNull);
   });
 }

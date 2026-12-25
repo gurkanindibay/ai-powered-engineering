@@ -182,7 +182,7 @@ where
         crate::db::person_repository::resolve_new_site_person(
             &client,
             &request.owner_full_name,
-            Some(&request.phone),
+            Some(request.phone.as_str()).filter(|phone| !phone.is_empty()),
             Some(email_norm),
             person_type,
             site_numeric_id,

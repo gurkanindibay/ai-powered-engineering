@@ -255,4 +255,54 @@ void main() {
     );
     expect(find.textContaining(':00:00'), findsNothing);
   });
+
+  // covers: SC-09-04-90
+  testWidgets('general collection picks the payer role from occupancy', (
+    tester,
+  ) async {
+    final controller = DashboardController(isTestMode: true);
+    addTearDown(controller.dispose);
+    controller.residentsController.homeOwners = [
+      for (final json in const [
+        {'unit_id': '1', 'block': 'A', 'unit_no': 4},
+        {
+          'unit_id': '2',
+          'block': 'A',
+          'unit_no': 5,
+          'occupancy_status': 'TENANT_OCCUPIED',
+          'tenant_full_name': 'Deniz Arslan',
+        },
+      ])
+        HomeOwnerItem.fromJson(json),
+    ];
+    tester.view.physicalSize = const Size(1280, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () => PaymentTrackingActions.openRecordManualPayment(
+                context,
+                controller: controller,
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kat Maliki'), findsOneWidget);
+    expect(find.text('Kiracı'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('payment_manual_unit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('D:5').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Kiracı'), findsOneWidget);
+  });
 }

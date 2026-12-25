@@ -178,7 +178,7 @@ void main() {
 
   // covers: SC-07-25-01
   testWidgets(
-    'auditor inbox lists closed months oldest first and excludes open months',
+    'auditor inbox lists closed months newest first and excludes open months',
     (tester) async {
       await tester.pumpWidget(
         MaterialApp(
@@ -193,7 +193,7 @@ void main() {
       expect(find.text('2026-02'), findsNothing);
       final olderY = tester.getTopLeft(find.text('2025-12')).dy;
       final newerY = tester.getTopLeft(find.text('2026-01')).dy;
-      expect(olderY, lessThan(newerY));
+      expect(newerY, lessThan(olderY));
     },
   );
 

@@ -313,6 +313,9 @@ routes! {
     // SPEC-009 R4: notifications and dunning
     get "/api/v1/notifications" => handlers::list_notifications, RequireAny(&[FinanceManage, FinanceRead, UnitRead]);
     post "/api/v1/announcements" => handlers::create_announcement, Require(AnnouncementBroadcast);
+    get "/api/v1/announcements" => handlers::list_announcements, Require(AnnouncementBroadcast);
+    put "/api/v1/announcements/{id}" => handlers::update_announcement, Require(AnnouncementBroadcast);
+    delete "/api/v1/announcements/{id}" => handlers::withdraw_announcement, Require(AnnouncementBroadcast);
     post "/api/v1/notifications/broadcast" => handlers::broadcast_notification, Require(AnnouncementBroadcast);
     get "/api/v1/dunning/policy" => handlers::get_dunning_policy, Require(FinanceManage);
     put "/api/v1/dunning/policy" => handlers::set_dunning_policy, Require(FinanceManage);
@@ -329,6 +332,7 @@ routes! {
     get "/api/v1/residents/{unit_id}/issue-reports" => handlers::unit_issue_reports, Require(UnitRead);
     get "/api/v1/residents/{unit_id}/announcements" => handlers::unit_announcements, Require(UnitRead);
     get "/api/v1/resident-requests/issue-reports" => handlers::site_issue_reports, Require(FinanceManage);
+    post "/api/v1/resident-requests/issue-reports/{id}/status" => handlers::update_issue_report, Require(FinanceManage);
     get "/api/v1/residents/{unit_id}/payment-plans" => handlers::unit_plans, Require(UnitRead);
     get "/api/v1/resident-requests/virman" => handlers::site_virman_requests, Require(FinanceManage);
     post "/api/v1/resident-requests/virman/{id}/decide" => handlers::decide_virman_request, Require(FinanceManage);

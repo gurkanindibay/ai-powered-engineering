@@ -53,3 +53,9 @@ Feature: Person import from Excel
     When a row names a flat number the block does not have
     Then the preview names the type and monthly dues the new flat will get
     And the import creates it with that type
+
+  @SC-12-09-09 @layer:backend @linked @edge @role_manager
+  Scenario: An imported owner needs no phone number
+    Given a file whose row has no owner phone
+    When the manager imports the file
+    Then the owner is registered without a phone, as a person card allows
