@@ -348,6 +348,46 @@ void main() {
     expect(find.text('Siteler'), findsOneWidget);
     expect(find.text('Toplam Tahsilat'), findsNothing);
   });
+
+  // covers: SC-03-02-90
+  testWidgets('a phone-width site card shows the whole manager contact', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(375, 812);
+    addTearDown(tester.view.reset);
+    final controller = DashboardController(isTestMode: true);
+    addTearDown(controller.dispose);
+    controller.setSaasSitesForTesting([
+      TenantSiteItem(
+        id: '1',
+        name: 'Site 1',
+        city: 'İstanbul',
+        address: '',
+        status: 'ACTIVE',
+        planType: 'STANDARD',
+        totalUnits: 0,
+        monthlyCollectionVolume: Decimal.zero,
+        adminName: 'Yönetici',
+        adminEmail: 'po.manager@example.com',
+        adminPhone: '0532 123 45 67',
+      ),
+    ]);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: SaasAdminView(controller: controller, onAddSiteTap: () {}),
+        ),
+      ),
+    ));
+    final contact = find.byKey(const Key('site_card_contact_1'));
+    expect(tester.widget<SelectableText>(contact).data,
+        '0532 123 45 67 • po.manager@example.com');
+    expect(
+      tester.getTopLeft(contact).dy,
+      greaterThan(tester.getBottomLeft(find.text('Yönetici')).dy),
+    );
+  });
 }
 
 class _FakeSecurity extends Fake implements AuthSecurityRepository {

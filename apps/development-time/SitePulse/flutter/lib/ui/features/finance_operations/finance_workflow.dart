@@ -153,6 +153,9 @@ typedef FinanceBreakdown = Widget? Function(FinanceRecord values);
 /// Live summary of the typed texts, keyed by field name; `null` hides it.
 typedef FinancePreview = String? Function(Map<String, String> texts);
 
+/// A server refusal as messages keyed by field name; empty if unrecognised.
+typedef FinanceFieldErrors = Map<String, String> Function(Object error);
+
 Future<bool> showFinanceForm(
   BuildContext context, {
   required String title,
@@ -160,6 +163,8 @@ Future<bool> showFinanceForm(
   required Future<void> Function(FinanceRecord) save,
   FinancePreview? preview,
   FinanceBreakdown? breakdown,
+  String submitLabel = 'Devam et',
+  FinanceFieldErrors? fieldErrors,
 }) async =>
     await AppFullscreenPage.push<bool>(
       context: context,
@@ -169,6 +174,8 @@ Future<bool> showFinanceForm(
         save: save,
         preview: preview,
         breakdown: breakdown,
+        submitLabel: submitLabel,
+        fieldErrors: fieldErrors,
       ),
     ) ??
     false;
@@ -180,8 +187,12 @@ class _FinanceForm extends StatefulWidget {
     required this.save,
     this.preview,
     this.breakdown,
+    required this.submitLabel,
+    this.fieldErrors,
   });
 
+  final String submitLabel;
+  final FinanceFieldErrors? fieldErrors;
   final FinanceBreakdown? breakdown;
   final String title;
   final List<FinanceField> fields;
@@ -199,6 +210,7 @@ class _FinanceFormState extends State<_FinanceForm> {
       field.name: TextEditingController(text: field.initial),
   };
   bool _busy = false;
+  final _serverErrors = <String, String>{};
 
   @override
   void dispose() {
@@ -293,7 +305,14 @@ class _FinanceFormState extends State<_FinanceForm> {
       }
     } catch (error) {
       if (!mounted) return;
-      SpToast.error(context, AppStrings.userErrorMessage(error));
+      final refused = widget.fieldErrors?.call(error) ?? const {};
+      setState(() => _serverErrors.addAll(refused));
+      SpToast.error(
+        context,
+        refused.isEmpty
+            ? AppStrings.userErrorMessage(error)
+            : refused.values.first,
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -398,9 +417,14 @@ class _FinanceFormState extends State<_FinanceForm> {
                 ),
               ),
             ),
-      onChanged: widget.preview == null && widget.breakdown == null
-          ? null
-          : (_) => setState(() {}),
+      forceErrorText: _serverErrors[field.name],
+      onChanged: (_) {
+        if (_serverErrors.remove(field.name) != null ||
+            widget.preview != null ||
+            widget.breakdown != null) {
+          setState(() {});
+        }
+      },
       validator: (value) {
         final text = value?.trim() ?? '';
         if (field.kind == FinanceFieldKind.taxId) return validateTaxId(text);
@@ -434,7 +458,7 @@ class _FinanceFormState extends State<_FinanceForm> {
             FilledButton(
               key: const ValueKey('finance_ops_save'),
               onPressed: _busy ? null : _save,
-              child: Text(_busy ? 'Kaydediliyor…' : 'Devam et'),
+              child: Text(_busy ? 'Kaydediliyor…' : widget.submitLabel),
             ),
           ),
         ],
@@ -485,6 +509,8 @@ Future<void> openFinanceForm(
   required Future<void> Function(FinanceRecord) save,
   FinancePreview? preview,
   FinanceBreakdown? breakdown,
+  String submitLabel = 'Devam et',
+  FinanceFieldErrors? fieldErrors,
 }) async {
   if (await showFinanceForm(
     context,
@@ -493,6 +519,8 @@ Future<void> openFinanceForm(
     save: save,
     preview: preview,
     breakdown: breakdown,
+    submitLabel: submitLabel,
+    fieldErrors: fieldErrors,
   )) {
     if (context.mounted) reload();
   }

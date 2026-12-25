@@ -266,13 +266,14 @@ class _PublicRegistrationScreenState extends State<PublicRegistrationScreen> {
           icon: Icons.verified_outlined,
           title: 'Kaydınız Tamamlandı',
           message:
-              '${result.fullName} için daire sakini hesabınız oluşturuldu. İlk girişinizde geçici şifrenizi değiştirmeniz istenecektir.',
+              '${result.fullName} için daire sakini hesabınız oluşturuldu. İlk girişinizde geçici şifrenizi değiştirmeniz istenecektir.'
+              '${hasTempPassword ? ' Bu şifre yalnızca şimdi gösterilir; e-posta adresinizle giriş yapın.' : ''}',
           tone: SpTone.success,
           prominent: true,
           tonedBorder: true,
-          tip: result.permissionScope.isNotEmpty
-              ? 'Yetki Kapsamı: ${result.permissionScope}'
-              : 'Yetki Kapsamı: Yalnızca Davet Edilen Daire',
+          // `permissionScope` is an internal code; name the flat instead.
+          tip:
+              'Yetki: yalnızca ${_viewModel.preview?.unitLabel ?? 'davet edildiğiniz daire'}',
         ),
       ),
       if (hasTempPassword) ...[
