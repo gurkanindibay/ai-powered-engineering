@@ -182,7 +182,7 @@ class DashboardController extends ChangeNotifier {
       _restoredFromOfflineCache = false;
       _clearSessionAndSiteData();
       _isAuthenticated = false;
-      _authMessage = 'Session expired. Please sign in again.';
+      _sessionNotice = AppStrings.sessionEndedNotice;
       notifyListeners();
     });
     _passwordChangeSubscription = ApiClient.passwordChangeRequired.listen((_) {
@@ -382,6 +382,11 @@ class DashboardController extends ChangeNotifier {
 
   set _authMessage(String? value) => authSessionStore.authMessage = value;
   String? get authMessage => authSessionStore.authMessage;
+
+  String? _sessionNotice;
+
+  /// Why the sign-in screen is showing after a session ended; null otherwise.
+  String? get sessionNotice => _isAuthenticated ? null : _sessionNotice;
   String? get _lastSiteRegistrationError =>
       authSessionStore.lastSiteRegistrationError;
   String? get lastSiteRegistrationError => authSessionStore.lastSiteRegistrationError;

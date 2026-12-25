@@ -366,6 +366,58 @@ impl PortfolioService {
         Ok(self.store.insert(member, col::company_members).await?)
     }
 
+    /// Every member of the company, including accounts that have since been
+    /// deactivated, so that their access can still be seen and removed.
+    pub async fn members(&self, company_id: i64) -> FinanceResult<Vec<CompanyMemberCandidate>> {
+        self.company(company_id).await?;
+        if let Some(members) = self.store.company_members(company_id).await? {
+            return Ok(members);
+        }
+        Ok(self
+            .store
+            .read(|inner| {
+                inner
+                    .finance
+                    .company_members
+                    .iter()
+                    .filter(|m| m.company_id == company_id)
+                    .map(|m| {
+                        let user = inner
+                            .users
+                            .iter()
+                            .find(|u| crate::auth::same_id(&u.id, &m.user_ref));
+                        CompanyMemberCandidate {
+                            id: m.user_ref.clone(),
+                            full_name: user.map(|u| u.full_name.clone()).unwrap_or_default(),
+                            email: user.map(|u| u.email.clone()).unwrap_or_default(),
+                        }
+                    })
+                    .collect()
+            })
+            .await)
+    }
+
+    pub async fn remove_member(&self, company_id: i64, user_ref: &str) -> FinanceResult<()> {
+        let member = self
+            .store
+            .read(|inner| {
+                inner
+                    .finance
+                    .company_members
+                    .iter()
+                    .find(|m| {
+                        m.company_id == company_id && crate::auth::same_id(&m.user_ref, user_ref)
+                    })
+                    .cloned()
+            })
+            .await
+            .ok_or_else(|| not_found("The user is not a member of this company"))?;
+        Ok(self
+            .store
+            .delete(&[member.id], col::company_members)
+            .await?)
+    }
+
     /// SaaS admins see every company; anyone else must be a member.
     pub async fn summary(
         &self,

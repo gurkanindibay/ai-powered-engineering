@@ -14,6 +14,7 @@ import 'package:sitepulse_data/data/repositories/api_payments_phase2_repository.
 import 'package:sitepulse_data/data/repositories/api_person_repository.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/ui/auth/account_link_screen.dart';
+import 'package:sitepulse/ui/auth/login_screen.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/payments/card_payment_panel.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
@@ -434,6 +435,45 @@ void main() {
     );
     expect(notRestored, isFalse);
     expect(failedController.isAuthenticated, isFalse);
+  });
+
+  // covers: SC-06-05-11
+  testWidgets('a session that cannot be restored is explained on sign-in', (
+    tester,
+  ) async {
+    writePreference(sessionHintPreferenceKey, '1');
+    addTearDown(() => writePreference(sessionHintPreferenceKey, null));
+    final controller = DashboardController(startAuthenticated: false);
+    addTearDown(controller.dispose);
+    await restoreWebSessionIfPresent(
+      controller,
+      isWebOverride: true,
+      authSecurityRepository: _FakeWebAuthSecurityRepository(false),
+      professionalRepository: _FakeWebProfessionalRepository(),
+    );
+    await tester.pumpWidget(
+      MaterialApp(home: LoginScreen(controller: controller)),
+    );
+    expect(find.text('Oturumunuz sonlandı'), findsOneWidget);
+    expect(find.text('Devam etmek için tekrar giriş yapın.'), findsOneWidget);
+
+    controller.logout();
+    await tester.pumpAndSettle();
+    expect(find.text('Oturumunuz sonlandı'), findsNothing);
+  });
+
+  // covers: SC-06-05-12
+  test('a browser that never signed in gets no session notice', () async {
+    writePreference(sessionHintPreferenceKey, null);
+    final controller = DashboardController(startAuthenticated: false);
+    addTearDown(controller.dispose);
+    await restoreWebSessionIfPresent(
+      controller,
+      isWebOverride: true,
+      authSecurityRepository: _FakeWebAuthSecurityRepository(false),
+      professionalRepository: _FakeWebProfessionalRepository(),
+    );
+    expect(controller.sessionNotice, isNull);
   });
 }
 

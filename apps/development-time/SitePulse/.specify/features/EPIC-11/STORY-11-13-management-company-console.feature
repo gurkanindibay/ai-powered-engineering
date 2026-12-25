@@ -44,3 +44,23 @@ Feature: Portfolio summary and fee invoices
     Given a company has issued service invoices
     When the admin opens the company
     Then the delete action is disabled with the reason
+
+  @SC-11-13-93 @layer:flutter @linked @core @role_saas
+  Scenario: Company members are listed and adding one is confirmed
+    Given a platform administrator has opened a management company
+    When the administrator adds a site manager as a member
+    Then a success message is shown
+    And the company page lists its members by name and e-mail
+    And an existing member is not offered again
+
+  @SC-11-13-94 @layer:flutter @linked @core @role_saas
+  Scenario: A company member is removed after confirmation
+    Given a management company has a member
+    When the administrator removes the member and confirms
+    Then the member no longer has access and is not listed
+
+  @SC-11-13-95 @layer:backend @linked
+  Scenario: Company membership is stored, listed and removed
+    Given a management company with a member in the database
+    When the members are read and the member is removed
+    Then the list is empty and removing again reports not found

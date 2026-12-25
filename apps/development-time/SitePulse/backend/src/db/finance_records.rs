@@ -377,6 +377,34 @@ pub async fn active_site_managers(
         .collect()
 }
 
+/// A management company's members by name. A member whose account is gone keeps
+/// an empty name and e-mail so that the membership stays removable.
+pub async fn company_members(
+    client: &impl tokio_postgres::GenericClient,
+    company_id: i64,
+) -> DbResult<Vec<CompanyMemberCandidate>> {
+    // person-scope: platform — company members belong to any site
+    let rows = client
+        .query(
+            "SELECT m.user_ref, COALESCE(p.full_name, ''), COALESCE(u.email, '')
+             FROM management_company_members m
+             LEFT JOIN users u ON u.id::text = m.user_ref
+             LEFT JOIN persons p ON p.id = u.person_id
+             WHERE m.company_id = $1 ORDER BY 2, m.user_ref",
+            &[&company_id],
+        )
+        .await?;
+    rows.iter()
+        .map(|row| {
+            Ok(CompanyMemberCandidate {
+                id: row.try_get(0)?,
+                full_name: row.try_get(1)?,
+                email: row.try_get(2)?,
+            })
+        })
+        .collect()
+}
+
 pub async fn load_all<T: Record>(client: &impl tokio_postgres::GenericClient) -> DbResult<Vec<T>> {
     let sql = format!(
         "SELECT id, {} FROM {} ORDER BY id",

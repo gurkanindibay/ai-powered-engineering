@@ -284,6 +284,22 @@ impl FinanceStore {
         Ok(Some(users))
     }
 
+    /// A company's members from the database (`None` without one).
+    pub async fn company_members(
+        &self,
+        company_id: i64,
+    ) -> DbResult<Option<Vec<CompanyMemberCandidate>>> {
+        let Some(p) = self.pool() else {
+            return Ok(None);
+        };
+        // tenant-guard: platform — companies span several sites.
+        let mut client = p.get().await?;
+        let tx = tenant_guard::begin_platform_read(&mut client).await?;
+        let members = rec::company_members(&*tx, company_id).await?;
+        tx.commit().await?;
+        Ok(Some(members))
+    }
+
     /// Lowers what a liability owes (approved waiver or write-off) in the
     /// database and in memory.
     pub async fn apply_due_adjustment(

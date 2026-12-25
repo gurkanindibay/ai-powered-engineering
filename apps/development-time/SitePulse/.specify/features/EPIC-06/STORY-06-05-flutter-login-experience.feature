@@ -66,3 +66,15 @@ Feature: Cross-platform Flutter login and registration experience
     Given the backend is configured for production with developer routes enabled
     When an unauthenticated client requests the developer user list or quick-login endpoint
     Then both developer endpoints return not found
+
+  @SC-06-05-11 @linked @layer:flutter @edge
+  Scenario: A lost session is explained on the sign-in screen
+    Given this browser was signed in
+    When the page is reloaded and the session cannot be restored
+    Then the sign-in screen says the session ended
+
+  @SC-06-05-12 @linked @layer:flutter @edge
+  Scenario: A first visit shows no session message
+    Given this browser never signed in
+    When the sign-in screen opens
+    Then no session message is shown

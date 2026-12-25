@@ -49,6 +49,8 @@ abstract interface class FinanceOperationsRepository {
   Future<FinanceRecord> portfolioSummary(int id);
   Future<void> attachSite(int id, FinanceRecord body);
   Future<void> addCompanyMember(int id, FinanceRecord body);
+  Future<List<FinanceRecord>> companyMembers(int id);
+  Future<void> removeCompanyMember(int id, String userRef);
   Future<List<FinanceRecord>> feeInvoices(int id);
   Future<void> issueFeeInvoices(int id, FinanceRecord body);
 }

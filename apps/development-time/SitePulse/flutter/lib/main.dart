@@ -9,6 +9,8 @@ import 'package:intl/intl.dart';
 import 'package:sitepulse/platform_env.dart';
 import 'package:sitepulse/register_data_repositories.dart';
 import 'package:sitepulse/repository_registry.dart';
+import 'package:sitepulse_data/data/datasources/sitepulse_api_client.dart'
+    show sessionHintPreferenceKey;
 import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/professional_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/public_registration_repository.dart';
@@ -37,20 +39,29 @@ Future<bool> restoreWebSessionIfPresent(
   if (!(isWebOverride ?? kIsWeb) || controller.isTestMode) {
     return false;
   }
+  // Read before restoring, which drops the hint when the server rejects it.
+  final hadSession = readPreference(sessionHintPreferenceKey) != null;
   // The E2E build restores sessions from its own stored session and runs the
   // web app and API on different ports, where the refresh cookie is never sent:
   // the probe could only answer 401 there (#1407).
-  if (kE2E) return false;
+  if (kE2E) {
+    if (hadSession) controller.noticeSessionEnded();
+    return false;
+  }
   try {
     final securityRepo =
         authSecurityRepository ?? RepositoryRegistry.authSecurity();
     final restored = await securityRepo.restoreSession();
-    if (!restored) return false;
-    await controller.refreshSession(repository: professionalRepository);
-    return controller.isAuthenticated;
+    if (restored) {
+      await controller.refreshSession(repository: professionalRepository);
+    }
   } catch (_) {
-    return false;
+    // Fall through to the sign-in screen with the notice below.
   }
+  if (!controller.isAuthenticated && hadSession) {
+    controller.noticeSessionEnded();
+  }
+  return controller.isAuthenticated;
 }
 
 /// Restores a resident's cached offline dashboard on native cold start when
