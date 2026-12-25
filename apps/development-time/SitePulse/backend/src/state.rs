@@ -295,7 +295,7 @@ impl AppStateInner {
             blocks: Vec::new(),
             kuveyt_turk_client_id: std::env::var("KT_CLIENT_ID").ok(),
             kuveyt_turk_client_secret: std::env::var("KT_CLIENT_SECRET").ok(),
-            auto_scheduler_enabled: std::env::var("SITEPULSE_E2E").is_ok_and(|v| v == "true"),
+            auto_scheduler_enabled: crate::config::auto_scheduler_enabled(),
             unit_occupancies: HashMap::new(),
             payment_receipts: Vec::new(),
             payment_entries: Vec::new(),
@@ -829,12 +829,12 @@ impl AppStateInner {
         self.site_modes.clear();
         self.payment_intents.clear();
         self.finance = crate::finance_book::FinanceBook::default();
-        self.auto_scheduler_enabled = std::env::var("SITEPULSE_E2E").is_ok_and(|v| v == "true");
+        self.auto_scheduler_enabled = crate::config::auto_scheduler_enabled();
         self.seed_system_lookups();
     }
 
     pub fn reset_all_payments_and_balances(&mut self) {
-        self.auto_scheduler_enabled = std::env::var("SITEPULSE_E2E").is_ok_and(|v| v == "true");
+        self.auto_scheduler_enabled = crate::config::auto_scheduler_enabled();
         self.advance_balances.clear();
         self.person_advance_holds.clear();
         self.pending_exit_advance_reservations.clear();
