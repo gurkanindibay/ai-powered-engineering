@@ -12,7 +12,7 @@ use printpdf::{
 use rust_decimal::Decimal;
 use sitepulse_domain::domain::round_money;
 
-use crate::models::{PaymentReceipt, ReceiptVerification, LEDGER_KIND_REVERSAL};
+use crate::models::{PaymentChannel, PaymentReceipt, ReceiptVerification, LEDGER_KIND_REVERSAL};
 
 const FONT_REGULAR: &[u8] = include_bytes!("../../assets/fonts/DejaVuSans.ttf");
 const FONT_BOLD: &[u8] = include_bytes!("../../assets/fonts/DejaVuSans-Bold.ttf");
@@ -195,6 +195,8 @@ pub fn render_receipt_pdf(
         "İPTAL / İADE MAKBUZU"
     } else if cancelled {
         "TAHSİLAT MAKBUZU - İPTAL EDİLDİ"
+    } else if receipt.payment_channel == PaymentChannel::InterLedger {
+        "AVANS MAHSUP BELGESİ"
     } else {
         "TAHSİLAT MAKBUZU"
     };
@@ -255,7 +257,12 @@ pub fn render_receipt_pdf(
         Some(role) => format!("{} ({})", receipt.payer_name, role_tr(role.as_str())),
         None => receipt.payer_name.clone(),
     };
-    pen.row("Ödeyen", &payer);
+    let payer_label = if receipt.payment_channel == PaymentChannel::InterLedger {
+        "Avans sahibi"
+    } else {
+        "Ödeyen"
+    };
+    pen.row(payer_label, &payer);
     if let Some(ref on_behalf) = receipt.on_behalf_of_name {
         pen.row(
             "Adına ödenen",

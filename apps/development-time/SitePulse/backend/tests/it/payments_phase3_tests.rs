@@ -1013,7 +1013,7 @@ async fn when_an_issue_report_targets_an_unknown_unit_then_it_is_refused() {
 
 #[tokio::test]
 // covers: SC-11-05-01
-// covers: SC-11-05-91
+// covers: SC-11-05-95
 async fn when_a_tenant_requests_a_virman_and_staff_approve_then_the_owner_debt_is_settled_from_the_tenant_advance(
 ) {
     let state = fixture().await;
