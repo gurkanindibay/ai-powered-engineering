@@ -3645,6 +3645,29 @@ async fn when_the_recorder_is_the_only_manager_then_the_auditor_may_approve_belo
 }
 
 #[tokio::test]
+// covers: SC-11-07-08
+async fn when_the_site_has_no_active_manager_then_the_auditor_may_approve_below_the_limit() {
+    let state = fixture().await;
+    let acc = AccountingService::new(&state);
+    let v = vendor(&state).await;
+    let small = acc
+        .create_expense(&manager(), expense(v.id, "F-10", "400.00", "CLEANING"))
+        .await
+        .unwrap();
+    state
+        .inner
+        .write()
+        .await
+        .users
+        .retain(|u| u.role != Role::SiteManager);
+    let approved = acc
+        .approve_expense(&auditor(), small.invoice.id)
+        .await
+        .unwrap();
+    assert_eq!(approved.invoice.status, EXPENSE_APPROVED);
+}
+
+#[tokio::test]
 // covers: SC-11-11-09
 async fn when_the_due_date_precedes_the_period_end_then_the_heating_period_is_refused() {
     let state = fixture().await;

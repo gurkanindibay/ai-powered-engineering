@@ -59,6 +59,7 @@ Feature: Vendors, invoices, ledger and yearly account report
     When the auditor tries to approve it
     Then the approval is refused and the other manager can approve it
     And on a site whose only manager recorded the invoice the auditor may approve it
+    And on a site with no active manager the auditor may approve it
 
   @SC-11-07-09 @layer:flutter @linked @core @role_auditor
   Scenario: The auditor's desk hides approval where the auditor may not sign
