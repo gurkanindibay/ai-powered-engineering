@@ -249,7 +249,7 @@ class ReconciliationQueueItem {
       final clean = matchedBlock!
           .replaceAll(RegExp(r'\s*blok\b', caseSensitive: false), '')
           .trim();
-      return '$clean Blok D:$matchedUnitNumber';
+      return unitLabel(clean, matchedUnitNumber!);
     }
     return 'Belirlenemedi';
   }

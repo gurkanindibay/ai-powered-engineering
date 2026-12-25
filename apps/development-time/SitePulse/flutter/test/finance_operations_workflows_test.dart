@@ -154,6 +154,24 @@ class _FinanceRepository implements FinanceOperationsRepository {
   Future<void> addCompanyMember(int id, FinanceRecord body) async =>
       saved = {'id': id, ...body};
 
+  List<FinanceRecord> members = [
+    {
+      'membership_id': 71,
+      'user_ref': 'u-7',
+      'full_name': 'Ayşe Yılmaz',
+      'email': 'ayse@example.test',
+    },
+  ];
+
+  @override
+  Future<List<FinanceRecord>> companyMembers(int id) async => [...members];
+
+  @override
+  Future<void> removeCompanyMember(int id, int membershipId) async {
+    members.removeWhere((m) => m['membership_id'] == membershipId);
+    saved = {'id': id, 'removed': membershipId};
+  }
+
   @override
   Future<void> detachCompanySite(int id, String siteId) async =>
       saved = {'id': id, 'site_id': siteId};
@@ -645,5 +663,35 @@ void main() {
       find.byKey(const ValueKey('finance_ops_delete_company')),
     );
     expect(delete.onPressed, isNull);
+  });
+
+  // covers: SC-11-13-98
+  testWidgets('members are listed and an addition is confirmed', (tester) async {
+    final repo = _FinanceRepository();
+    await _open(tester, (context) => showCompanies(context, repo, const []));
+    await _tap(tester, 'finance_ops_company_44');
+    expect(find.text('Üyeler'), findsOneWidget);
+    expect(find.text('ayse@example.test'), findsOneWidget);
+    await _tap(tester, 'finance_ops_add_member');
+    await _tap(tester, 'finance_ops_user_ref');
+    // Someone who is already a member is not offered again.
+    expect(_key('finance_ops_user_ref_u-7'), findsNothing);
+    await _tap(tester, 'finance_ops_user_ref_u-8');
+    await _tap(tester, 'finance_ops_save');
+    expect(repo.saved, {'id': 44, 'user_ref': 'u-8'});
+    expect(find.text('Üye eklendi.'), findsOneWidget);
+  });
+
+  // covers: SC-11-13-94
+  testWidgets('a member is removed only after confirmation', (tester) async {
+    final repo = _FinanceRepository();
+    await _open(tester, (context) => showCompanies(context, repo, const []));
+    await _tap(tester, 'finance_ops_company_44');
+    await _tap(tester, 'finance_ops_remove_member_71');
+    expect(repo.saved, isNull);
+    await _tap(tester, 'btn_confirm_remove_member');
+    expect(repo.saved, {'id': 44, 'removed': 71});
+    expect(find.text('Üye çıkarıldı.'), findsOneWidget);
+    expect(find.text('Şirkette üye yok'), findsOneWidget);
   });
 }

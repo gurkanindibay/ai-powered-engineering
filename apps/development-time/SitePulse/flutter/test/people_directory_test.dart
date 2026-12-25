@@ -160,7 +160,7 @@ void main() {
     final api = _FakeApi();
     await tester.pumpWidget(_host(PersonProfilePage(personId: 4, api: api)));
     await tester.pumpAndSettle();
-    expect(find.text('A Blok • Daire 14'), findsOneWidget);
+    expect(find.text('A Blok D:14'), findsOneWidget);
     expect(find.text('01.01.2025 – devam ediyor'), findsOneWidget);
     expect(find.text('01.03.2022 – 31.12.2024'), findsOneWidget);
     await tester.tap(find.byKey(const Key('person_resend_activation_btn')));

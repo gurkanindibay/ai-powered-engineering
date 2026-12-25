@@ -86,6 +86,13 @@ Feature: Accountant board across sites
     Then that month's details and closing checks are shown
     And a failed check load offers a retry
 
+  @SC-07-18-15 @layer:flutter @linked @edge @role_accountant
+  Scenario: A missed automatic close names the unmet checks
+    Given an open month is past its automatic closing date with a blocked close check
+    When the accountant opens the board
+    Then the site says automatic closing did not happen and names the unmet check
+    And no past date is announced as a coming automatic close
+
   @SC-07-18-16 @layer:backend @linked @core @role_accountant
   Scenario: The board row names every month that waits to be closed
     Given an assigned site has ended months that are still open
