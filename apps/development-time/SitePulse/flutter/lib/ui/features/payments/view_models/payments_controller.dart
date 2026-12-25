@@ -535,8 +535,9 @@ class PaymentsController extends ChangeNotifier {
           rethrow;
         }
         manualPaymentError = AppStrings.userErrorMessage(e);
+        // Only a rejected input keeps the form; 401/403 are not correctable there.
         manualPaymentRefused =
-            e is ApiException && e.statusCode >= 400 && e.statusCode < 500;
+            e is ApiException && const {400, 409, 422}.contains(e.statusCode);
         AppLogger.error(
           'recordManualPayment error',
           tag: 'PaymentsController',
