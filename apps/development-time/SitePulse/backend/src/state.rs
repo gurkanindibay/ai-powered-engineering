@@ -793,6 +793,16 @@ impl AppStateInner {
         }
     }
 
+    /// Moves a unit's role advance to a hold for the person leaving that role,
+    /// so the next holder of the role never inherits it.
+    pub fn hold_role_advance(&mut self, unit_id: &str, person_id: &str, debtor_type: &str) {
+        let balance = self.advance_of(unit_id, debtor_type);
+        if balance > Decimal::ZERO {
+            self.adjust_advance(unit_id, debtor_type, -balance);
+            self.hold_advance(unit_id, person_id, debtor_type, balance);
+        }
+    }
+
     pub fn seed(&mut self) {
         self.seed_test_fixtures();
     }

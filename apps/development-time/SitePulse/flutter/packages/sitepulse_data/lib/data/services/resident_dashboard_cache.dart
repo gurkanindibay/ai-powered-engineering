@@ -13,6 +13,23 @@ class ResidentDashboardCache {
 
   static void clear() => writePreference(_key, null);
 
+  /// Keeps the live answer for the offline view of this resident's flat.
+  static void remember(
+    UserSession session,
+    ApartmentUnit unit,
+    Map<String, dynamic> data,
+  ) => save(
+    email: session.email,
+    residentId: session.id,
+    role: session.role.name,
+    siteId: unit.siteId,
+    unitId: unit.id,
+    data: data,
+    fullName: session.fullName,
+    siteName: unit.siteName,
+    unitName: unit.displayLabel,
+  );
+
   static void save({
     required String email,
     required String residentId,
@@ -219,6 +236,7 @@ class CachedResidentSession {
 class ResidentDashboardSnapshot {
   final String? siteTitle;
   final List<CapitalDuesSummary> capitalDues;
+  final List<MyUnit> myUnits;
   final String? virtualIban;
   final Decimal advancePayment;
 
@@ -233,6 +251,7 @@ class ResidentDashboardSnapshot {
   const ResidentDashboardSnapshot({
     this.siteTitle,
     required this.capitalDues,
+    this.myUnits = const [],
     required this.virtualIban,
     required this.advancePayment,
     required this.jointlyLiableTotal,
@@ -262,11 +281,14 @@ class ResidentDashboardSnapshot {
     Map<String, dynamic> data,
     String unitId,
   ) {
+    // A paid project stays listed at zero, so it remains reachable (#1782).
     final capitalDues = (data['capital_dues'] as List<dynamic>? ?? const [])
         .map(
           (item) => CapitalDuesSummary.fromJson(item as Map<String, dynamic>),
         )
-        .where((item) => item.outstandingBalance > Decimal.zero)
+        .toList();
+    final myUnits = (data['my_units'] as List<dynamic>? ?? const [])
+        .map((item) => MyUnit.fromJson(item as Map<String, dynamic>))
         .toList();
     final dues = (data['dues'] as List<dynamic>? ?? const []).map((raw) {
       final item = raw as Map<String, dynamic>;
@@ -311,6 +333,7 @@ class ResidentDashboardSnapshot {
     return ResidentDashboardSnapshot(
       siteTitle: data['site_title'] as String?,
       capitalDues: capitalDues,
+      myUnits: myUnits,
       virtualIban: data['virtual_iban'] as String?,
       advancePayment: readDecimal(data, 'advance_payment'),
       jointlyLiableTotal: readDecimal(data, 'jointly_liable_total'),

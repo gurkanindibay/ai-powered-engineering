@@ -35,6 +35,7 @@ pub mod reconciliation_service;
 pub mod registration_approval_service;
 pub mod resident_statement;
 mod resident_statement_timeline;
+pub mod resident_units;
 pub mod saas_tenant_service;
 pub mod site_admin_service;
 pub mod site_bank_account_service;

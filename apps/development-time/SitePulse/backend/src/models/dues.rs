@@ -655,6 +655,19 @@ pub struct ResidentDashboardDto {
     pub transactions: Vec<AccountTransactionDto>,
     #[serde(default)]
     pub capital_dues: Vec<CapitalDuesSummaryDto>,
+    /// Every flat of the site the signed-in resident is tied to, with what they
+    /// owe on each; empty when there is only one, and for site staff (#1711).
+    #[serde(default)]
+    pub my_units: Vec<MyUnitDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MyUnitDto {
+    pub unit_id: String,
+    pub block: String,
+    pub unit_number: i32,
+    pub outstanding: Decimal,
+    pub virtual_iban: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

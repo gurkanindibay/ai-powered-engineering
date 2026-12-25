@@ -40,8 +40,8 @@ pub async fn fetch_unit_capital_dues_from_db(
              AND dl.unit_id = $2
              AND dl.status <> 'CANCELLED'
             WHERE cp.site_id = $1
-            GROUP BY cp.id, cp.title
-            HAVING COALESCE(SUM(GREATEST(
+            GROUP BY cp.id, cp.title, cp.status
+            HAVING (cp.status = 'ACTIVE' AND COUNT(dl.id) > 0) OR COALESCE(SUM(GREATEST(
                        dl.principal_amount + dl.delay_penalty
                        - dl.paid_principal - dl.paid_penalty, 0
                    )), 0) > 0
