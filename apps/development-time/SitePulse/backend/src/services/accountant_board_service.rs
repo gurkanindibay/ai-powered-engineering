@@ -236,12 +236,17 @@ fn site_row(
         .map(|year| year.year)
         .min();
 
-    let months_awaiting_close = periods
+    let mut waiting: Vec<(NaiveDate, String)> = periods
         .clone()
         .filter(|period| period.status.is_open())
-        .filter_map(|period| BillingPeriod::parse(&period.period_name).ok())
-        .filter(|month| month.last_day() < today)
-        .count();
+        .filter_map(|period| {
+            BillingPeriod::parse(&period.period_name)
+                .ok()
+                .filter(|month| month.last_day() < today)
+                .map(|month| (month.first_day(), period.period_name.clone()))
+        })
+        .collect();
+    waiting.sort();
 
     let row = AccountantBoardRow {
         site_id: site_id.to_string(),
@@ -263,7 +268,8 @@ fn site_row(
         month_collected: None,
         month_outstanding: None,
         advance_balance: Decimal::ZERO,
-        months_awaiting_close: u32::try_from(months_awaiting_close).unwrap_or(u32::MAX),
+        months_awaiting_close: u32::try_from(waiting.len()).unwrap_or(u32::MAX),
+        waiting_periods: waiting.into_iter().map(|(_, name)| name).collect(),
         close_due_date: deadline,
         close_available: false,
     };

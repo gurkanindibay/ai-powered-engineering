@@ -6,7 +6,10 @@ import 'package:intl/intl.dart';
 import 'package:sitepulse/ui/components/dues/closed_period_page.dart';
 import 'package:sitepulse/ui/components/dues/auditor_closed_periods.dart';
 import 'package:sitepulse_domain/domain/repositories/accountant_repository.dart';
+import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
+import 'package:sitepulse_domain/domain/models/accrual_correction.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/repositories/accrual_correction_repository.dart';
 import 'package:sitepulse_domain/domain/models/period_snapshot.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
@@ -485,6 +488,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(repository.downloadedVersions, [1]);
   });
+
+  // covers: SC-07-18-19
+  testWidgets('a closed month shows the corrections waiting for a decision', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ClosedPeriodDetails(
+              period: DuesPeriodItem(
+                id: 'p',
+                siteId: '1',
+                periodName: 'Ekim 2026',
+                dueDate: DateTime(2026, 10, 28),
+                status: 'CLOSED',
+              ),
+              accountant: true,
+              repository: _Repository(),
+              accrualCorrectionRepository: _Corrections(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Onay bekleyen düzeltme: 1'), findsOneWidget);
+    expect(find.textContaining(formatTry(Decimal.parse('100'))), findsWidgets);
+  });
 }
 
 class _LockedInboxRepository extends _PeriodRepository {
@@ -505,4 +537,21 @@ class _LockedInboxRepository extends _PeriodRepository {
       status: 'LOCKED',
     ),
   ];
+}
+
+class _Corrections implements AccrualCorrectionRepository {
+  @override
+  Future<List<AccrualCorrection>> listCorrections() async => [
+    AccrualCorrection.fromJson({
+      'id': 1,
+      'period': 'Ekim 2026',
+      'kind': 'CREDIT_NOTE',
+      'amount': '100.00',
+      'status': 'PENDING',
+      'unit_label': 'A D:1',
+    }),
+  ];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
