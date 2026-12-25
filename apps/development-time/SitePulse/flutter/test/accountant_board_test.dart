@@ -344,6 +344,32 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  // covers: SC-07-18-15
+  testWidgets('a missed automatic close names the unmet check', (tester) async {
+    final repository = _FakeAccountantRepository()
+      ..rows = [
+        AccountantBoardRow.fromJson({
+          'site_id': '1',
+          'site_name': 'Akasya',
+          'checklist_status': 'BLOCKED',
+          'period_name': '2026-10',
+          'blocked_checks': ['C6'],
+          'days_overdue': 3,
+          'close_due_date': '2026-11-10',
+          'auto_close_date': '2026-11-10',
+        }),
+      ];
+    await pumpBoard(tester, repository, const Size(375, 800));
+
+    expect(
+      find.text(
+        'Otomatik kapanış tamamlanmadı: Bu ayın ödemeleri dağıtılmalı.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Otomatik kapanış 10.11.2026'), findsNothing);
+  });
+
   // covers: SC-07-18-11
   testWidgets('shows totals and each site amounts on a phone', (tester) async {
     await pumpBoard(tester, _FakeAccountantRepository(), const Size(375, 800));

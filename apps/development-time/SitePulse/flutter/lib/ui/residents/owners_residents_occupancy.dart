@@ -45,7 +45,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
             final effectiveDate = pickedDate ?? serverToday ?? DateTime.now();
             return AppFullscreenPage(
               title: 'Sakin Ayrılışı (Tahliye)',
-              subtitle: '${blockLabel(ho.block)} Daire ${ho.unitNo}',
+              subtitle: unitLabel(ho.block, ho.unitNo),
               bottomBar: AppFullscreenPage.buildBottomBar(
                 context: ctx,
                 children: [
@@ -296,7 +296,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
             final effectiveDate = pickedDate ?? serverToday ?? DateTime.now();
             return AppFullscreenPage(
               title: title,
-              subtitle: '${blockLabel(ho.block)} Daire ${ho.unitNo}',
+              subtitle: unitLabel(ho.block, ho.unitNo),
               bottomBar: AppFullscreenPage.buildBottomBar(
                 context: ctx,
                 children: [
@@ -502,7 +502,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                 title: takesBack
                     ? 'Kat Maliki Daireyi Geri Alsın'
                     : 'Kat Maliki Taşınsın',
-                subtitle: '${blockLabel(ho.block)} Daire ${ho.unitNo}',
+                subtitle: unitLabel(ho.block, ho.unitNo),
                 bottomBar: AppFullscreenPage.buildBottomBar(
                   context: ctx,
                   children: [
@@ -638,7 +638,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
 
           return AppFullscreenPage(
             title: 'Daire Sakin & İkamet Tarihçesi',
-            subtitle: '${blockLabel(ho.block)} Daire ${ho.unitNo}',
+            subtitle: unitLabel(ho.block, ho.unitNo),
             bottomBar: AppFullscreenPage.buildBottomBar(
               context: ctx,
               children: [
@@ -716,7 +716,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
       context: context,
       builder: (ctx) => AppFullscreenPage(
         title: 'Sanal IBAN & Banka Eşleşme',
-        subtitle: '${blockLabel(ho.block)} Daire ${ho.unitNo}',
+        subtitle: unitLabel(ho.block, ho.unitNo),
         bottomBar: AppFullscreenPage.buildBottomBar(
           context: ctx,
           children: [

@@ -320,7 +320,7 @@ class _OwnersResidentsModulePageState extends State<OwnersResidentsModulePage>
       title: '${person.fullName} için daire seçin',
       options: units,
       labelOf: (h) => h.unitNo > 0
-          ? '${h.block} • Daire ${h.unitNo}'
+          ? unitLabel(h.block, h.unitNo)
           : '${h.block} • Daire Atanmadı',
       idOf: (h) => 'person_assign_unit_${h.unitId}',
     );

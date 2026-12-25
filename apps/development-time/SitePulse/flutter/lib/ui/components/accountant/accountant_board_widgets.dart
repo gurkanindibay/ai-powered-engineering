@@ -8,6 +8,7 @@ import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/accountant_models.dart';
 
 import '../../../testing/test_id.dart';
+import '../dues/month_check_labels.dart';
 
 /// Width from which the sites are compared column by column.
 const double _tableWidth = 900;
@@ -36,6 +37,13 @@ String _overdueLabel(AccountantBoardRow row) {
   return '${row.periodName} kapanışı ${row.daysOverdue} gün gecikti'
       '${deadline == null ? '' : ' (son gün ${_day(deadline)})'}';
 }
+
+/// The automatic close did not happen: say which checks are unmet.
+String _missedAutoCloseLabel(AccountantBoardRow row) => [
+  'Otomatik kapanış tamamlanmadı',
+  if (row.blockedChecks.isNotEmpty)
+    row.blockedChecks.map((id) => monthCheckWording(id).$2).join(' '),
+].join(': ');
 
 /// Totals over all assigned sites, whatever filter is selected.
 class AccountantBoardSummary extends StatelessWidget {
@@ -297,7 +305,7 @@ class AccountantBoardSites extends StatelessWidget {
               SpStatusBadge(
                 // Past its day, the plan did not happen (#1718).
                 label: row.daysOverdue > 0
-                    ? 'Otomatik kapanış tamamlanmadı'
+                    ? _missedAutoCloseLabel(row)
                     : 'Otomatik kapanış ${_day(row.autoCloseDate!)}',
                 tone: SpTone.neutral,
               ),

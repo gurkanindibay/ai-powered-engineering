@@ -30,7 +30,7 @@ class PaymentTrackingActions {
       else
         for (final unit in controller.homeOwners)
           unit.unitId:
-              '${unit.block}${unit.block.toUpperCase().contains('BLOK') ? '' : ' Blok'} D:${unit.unitNo}',
+              unitLabel(unit.block, unit.unitNo),
     };
     if (units.isEmpty ||
         (targeted &&

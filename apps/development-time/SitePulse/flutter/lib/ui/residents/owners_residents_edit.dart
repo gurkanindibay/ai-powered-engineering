@@ -29,7 +29,7 @@ extension _OwnerEdits on _OwnersResidentsModulePageState {
           });
           return AppFullscreenPage(
             title: 'Sakin Bilgilerini Düzenle',
-            subtitle: '${blockLabel(ho.block)} Daire ${ho.unitNo}',
+            subtitle: unitLabel(ho.block, ho.unitNo),
             bottomBar: AppFullscreenPage.buildBottomBar(
               context: ctx,
               children: [
@@ -354,7 +354,7 @@ extension _OwnerEdits on _OwnersResidentsModulePageState {
         builder: (context, setDlgState) {
           return AppFullscreenPage(
             title: 'Hane Sakini Ekle',
-            subtitle: '${blockLabel(ho.block)} Daire ${ho.unitNo}',
+            subtitle: unitLabel(ho.block, ho.unitNo),
             bottomBar: AppFullscreenPage.buildBottomBar(
               context: ctx,
               children: [
@@ -526,7 +526,7 @@ extension _OwnerEdits on _OwnersResidentsModulePageState {
       context: context,
       builder: (ctx) => AppFullscreenPage(
         title: 'Hane Sakinini Düzenle',
-        subtitle: '${blockLabel(ho.block)} Daire ${ho.unitNo}',
+        subtitle: unitLabel(ho.block, ho.unitNo),
         bottomBar: AppFullscreenPage.buildBottomBar(
           context: ctx,
           children: [

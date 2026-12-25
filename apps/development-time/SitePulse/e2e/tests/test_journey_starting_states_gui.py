@@ -446,7 +446,7 @@ def test_f5_unit_search_zero_matches_is_recoverable(request, api, actors, stack,
         lines = page_lines_until(page, EMPTY_STATE)
         assert any("bulunamadı" in line.lower() or "bulunamadi" in line.lower() or "bulunmuyor" in line.lower() for line in lines), \
             f"the directory reports no zero-match message; it shows: {lines[:20]}"
-        assert not any("A Blok 1" in line or "Ayşe Kaya" in line or "A-01" in line or "A-1" in line for line in lines)
+        assert not any("A Blok D:1" in line or "Ayşe Kaya" in line or "A-01" in line or "A-1" in line for line in lines)
 
         # Clear search
         clear_btn = by_id(page, "resident_search_clear_btn")
@@ -459,8 +459,8 @@ def test_f5_unit_search_zero_matches_is_recoverable(request, api, actors, stack,
             fill(page, "module_search_input", "")
 
         # All units reappear and site unit count remains 7
-        refreshed_lines = page_lines_until(page, re.compile(r"A Blok 1|Ayşe Kaya|A-01|A-1"))
-        assert any("A Blok 1" in line or "Ayşe Kaya" in line or "A-01" in line or "A-1" in line for line in refreshed_lines), \
+        refreshed_lines = page_lines_until(page, re.compile(r"A Blok D:1|Ayşe Kaya|A-01|A-1"))
+        assert any("A Blok D:1" in line or "Ayşe Kaya" in line or "A-01" in line or "A-1" in line for line in refreshed_lines), \
             f"the directory stayed empty after clearing the search; it shows: {refreshed_lines[:20]}"
         assert stack.sql(f"SELECT COUNT(*) FROM units WHERE site_id = {int(fixture.site_id)};") == "7"
 

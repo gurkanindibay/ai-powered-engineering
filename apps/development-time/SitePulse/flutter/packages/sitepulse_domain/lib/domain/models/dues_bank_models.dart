@@ -168,7 +168,7 @@ class ReconciliationHostMessage {
     required this.sentAt,
   });
 
-  String get flatDesc => '$block Blok D:$unitNo';
+  String get flatDesc => unitLabel(block, unitNo);
 }
 
 class ManualAssignmentResult {
@@ -236,7 +236,7 @@ class UnitMatchingCriteria {
     required this.recommendedDescription,
   });
 
-  String get flatDesc => '$block Blok D:$unitNumber';
+  String get flatDesc => unitLabel(block, unitNumber);
 
   factory UnitMatchingCriteria.fromJson(Map<String, dynamic> json) {
     return UnitMatchingCriteria(

@@ -219,6 +219,7 @@ void main() {
     expect(terms.termYears, 2);
   });
 
+  // covers: SC-07-26-09
   testWidgets('the auditor sees the warning and cannot change terms', (
     tester,
   ) async {
@@ -226,9 +227,10 @@ void main() {
     await _open(tester, terms, canManage: false);
 
     expect(find.byKey(const Key('election_save')), findsNothing);
-    await tester.tap(find.byKey(const Key('management_term_years_2')));
-    await tester.pumpAndSettle();
-    expect(terms.termYears, 1);
+    // A reader sees the value as text, not as unusable choice chips (#1737).
+    expect(find.byKey(const Key('management_term_years_2')), findsNothing);
+    expect(find.text(AppStrings.managementTermOneYear), findsOneWidget);
+    expect(find.text('Son tarih: 2027-01-31'), findsOneWidget);
   });
 
   testWidgets(

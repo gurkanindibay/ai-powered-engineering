@@ -1,3 +1,4 @@
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
 import 'announcement_actions.dart';
 import '../residents/approve_registration_button.dart';
@@ -55,6 +56,12 @@ class ManagerCockpitView extends StatelessWidget {
     final summary = controller.collectionSummary;
     final pendingList = controller.pendingRegistrations;
     final isDark = AppColors.isDark(context);
+    // A new site: no amount, no debt and no accrual in any period (#1741).
+    final nothingBilled =
+        summary.totalExpected == Decimal.zero &&
+        summary.totalAdvanceBalance == Decimal.zero &&
+        summary.olderDebtTotal == Decimal.zero &&
+        controller.duesPeriods.every((p) => p.accruedUnitsCount == 0);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -119,6 +126,28 @@ class ManagerCockpitView extends StatelessWidget {
             loadOverview: controller.fetchSiteManagerOverview,
           ),
         ),
+        if (nothingBilled &&
+            (controller.currentManagedSite?.id.isNotEmpty ?? false)) ...[
+          testId(
+            'cockpit_setup_guidance',
+            SpGuidanceCard(
+              icon: Icons.checklist,
+              title: 'Kurulum adımları',
+              message:
+                  'Henüz hiç tahakkuk yapılmadı. Sırasıyla: 1) Daireleri ekleyin, '
+                  '2) Kişileri ekleyin, 3) Aidat planını (daire tipi tarifeleri) '
+                  'tanımlayın, 4) İlk tahakkuku yapın.',
+              action: onNavigateToDuesTab == null
+                  ? null
+                  : TextButton(
+                      key: const Key('cockpit_setup_open_dues'),
+                      onPressed: onNavigateToDuesTab,
+                      child: const Text('Aidat Yönetimine Git'),
+                    ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+        ],
         // 1. Tahsilat Özeti Card
         Container(
           decoration: BoxDecoration(
@@ -213,7 +242,7 @@ class ManagerCockpitView extends StatelessWidget {
                       summary.totalExpected == Decimal.zero
                           ? (summary.totalAdvanceBalance > Decimal.zero
                               ? '${formatTry(summary.totalAdvanceBalance)} Avans Mevcut'
-                              : '₺0 Borç — Güncel')
+                              : (nothingBilled ? 'Henüz tahakkuk yok' : '₺0 Borç — Güncel'))
                           : '%${summary.collectionPercentage} Tahsil Edildi',
                       style: TextStyle(
                         color: summary.totalExpected == Decimal.zero && summary.totalAdvanceBalance > Decimal.zero
@@ -663,7 +692,7 @@ class ManagerCockpitView extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Flexible(child: Text(
-                '${req.block} D:${req.unitNo} • ${req.isResident ? 'Ev Sakini' : 'Kat Maliki'}',
+                '${unitLabel(req.block, req.unitNo)} • ${req.isResident ? 'Ev Sakini' : 'Kat Maliki'}',
                 style: TextStyle(
                   color: AppColors.primaryText(context),
                   fontSize: 13,
