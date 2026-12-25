@@ -3,6 +3,7 @@ import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 
 import '../payments/unit_balances.dart';
 
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
 
@@ -693,7 +694,7 @@ class _TimelineEntry extends StatelessWidget {
         : '${_date(unit.startDate)} – ${_date(unit.endDate)}';
     final entry = Semantics(
       label:
-          '${unit.block} daire ${unit.unitNo}, ${unit.relationLabel}, $period${balance == null ? '' : ', bakiye borcu ${formatTry(balance!)}'}',
+          '${unitLabel(unit.block, unit.unitNo)}, ${unit.relationLabel}, $period${balance == null ? '' : ', bakiye borcu ${formatTry(balance!)}'}',
       button: onTap != null,
       child: IntrinsicHeight(
         child: Row(
@@ -717,7 +718,7 @@ class _TimelineEntry extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        Expanded(child: Text('${unit.block} • Daire ${unit.unitNo}', style: Theme.of(context).textTheme.titleSmall)),
+                        Expanded(child: Text(unitLabel(unit.block, unit.unitNo), style: Theme.of(context).textTheme.titleSmall)),
                         SpStatusBadge(label: unit.relationLabel, tone: tone),
                       ],
                     ),
@@ -748,7 +749,7 @@ class _TimelineEntry extends StatelessWidget {
     return testId(
       'person_unit_${unit.unitId}',
       InkWell(key: Key('person_unit_${unit.unitId}'), onTap: onTap, child: entry),
-      label: '${unit.block} daire ${unit.unitNo} çalışma alanını aç',
+      label: '${unitLabel(unit.block, unit.unitNo)} çalışma alanını aç',
     );
   }
 }

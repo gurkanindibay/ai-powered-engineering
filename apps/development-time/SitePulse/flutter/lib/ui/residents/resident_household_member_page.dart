@@ -104,7 +104,7 @@ void showResidentHouseholdMemberPage(
         return AppFullscreenPage(
           title: 'Yeni Hane Sakini Ekle',
           subtitle:
-              '$effectiveBlock Blok Daire $effectiveUnitNo • Birlikte Yaşayan Kişi',
+              '${unitLabel(effectiveBlock, effectiveUnitNo)} • Birlikte Yaşayan Kişi',
           icon: Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(

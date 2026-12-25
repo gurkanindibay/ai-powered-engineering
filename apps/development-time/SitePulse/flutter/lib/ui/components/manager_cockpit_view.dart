@@ -7,7 +7,6 @@ import 'package:decimal/decimal.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../dashboard/dashboard_controller.dart';
-
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import '../payments/operating_budget_page.dart';
 import '../payments/finance_hub_page.dart';
@@ -24,6 +23,7 @@ import 'dues/open_receivable_banner.dart';
 import 'registration/pending_registration_warnings.dart';
 import 'registration/registration_history_page.dart';
 import 'submission_age.dart';
+import 'setup_steps_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import '../../l10n/app_strings.dart';
@@ -58,6 +58,7 @@ class ManagerCockpitView extends StatelessWidget {
     // Stable across rebuilds, so the banner can scroll to the queue below.
     final queueAnchor = GlobalObjectKey(controller);
     final isDark = AppColors.isDark(context);
+    final nothingBilled = hasNothingBilled(summary, controller.duesPeriods);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -147,6 +148,8 @@ class ManagerCockpitView extends StatelessWidget {
             loadOverview: controller.fetchSiteManagerOverview,
           ),
         ),
+        if (nothingBilled && (controller.currentManagedSite?.id ?? '') != '')
+          SetupStepsCard(onOpenDues: onNavigateToDuesTab),
         // 1. Tahsilat Özeti Card
         Container(
           decoration: BoxDecoration(
@@ -241,7 +244,7 @@ class ManagerCockpitView extends StatelessWidget {
                       summary.totalExpected == Decimal.zero
                           ? (summary.totalAdvanceBalance > Decimal.zero
                               ? '${formatTry(summary.totalAdvanceBalance)} Avans Mevcut'
-                              : '₺0 Borç — Güncel')
+                              : (nothingBilled ? 'Henüz tahakkuk yok' : '₺0 Borç — Güncel'))
                           : '%${summary.collectionPercentage} Tahsil Edildi',
                       style: TextStyle(
                         color: summary.totalExpected == Decimal.zero && summary.totalAdvanceBalance > Decimal.zero
@@ -518,9 +521,7 @@ class ManagerCockpitView extends StatelessWidget {
             ),
           ),
         )),
-
         const SizedBox(height: 20),
-
         // 2. Onay Bekleyen Sakin Başvuruları
         Wrap(
           key: queueAnchor,

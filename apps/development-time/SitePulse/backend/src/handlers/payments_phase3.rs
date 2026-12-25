@@ -1987,6 +1987,24 @@ pub async fn add_company_member(
     created(PortfolioService::new(&state).add_member(id, req).await)
 }
 
+pub async fn list_company_members(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> ApiResult<Vec<CompanyMember>> {
+    ok(PortfolioService::new(&state).members(id).await)
+}
+
+pub async fn remove_company_member(
+    State(state): State<AppState>,
+    Path((id, membership_id)): Path<(i64, i64)>,
+) -> Result<StatusCode, ApiError> {
+    PortfolioService::new(&state)
+        .remove_member(id, membership_id)
+        .await
+        .map_err(fail)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub async fn portfolio_summary(
     State(state): State<AppState>,
     ctx: AuthzContext,

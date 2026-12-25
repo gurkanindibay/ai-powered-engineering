@@ -325,7 +325,7 @@ class _OwnersResidentsModulePageState extends State<OwnersResidentsModulePage>
       title: '${person.fullName} için daire seçin',
       options: units,
       labelOf: (h) => h.unitNo > 0
-          ? '${h.block} • Daire ${h.unitNo}'
+          ? unitLabel(h.block, h.unitNo)
           : '${h.block} • Daire Atanmadı',
       idOf: (h) => 'person_assign_unit_${h.unitId}',
     );
@@ -587,7 +587,7 @@ class _OwnersResidentsModulePageState extends State<OwnersResidentsModulePage>
                       message:
                           '${outliers.length} dairenin arsa payı sitedeki olağan '
                           'paydan (${usualLandShare(homeOwners.map((h) => h.landShare))}) çok farklı: '
-                          '${outliers.take(5).map((h) => '${blockLabel(h.block)} D:${h.unitNo} (${landShareValue(h.landShare)})').join(', ')}'
+                          '${outliers.take(5).map((h) => '${unitLabel(h.block, h.unitNo)} (${landShareValue(h.landShare)})').join(', ')}'
                           '${outliers.length > 5 ? ' ve diğerleri' : ''}. '
                           'Paylaşımlar ve genel kurul nisabı bu paylara göre hesaplanır.',
                     ),

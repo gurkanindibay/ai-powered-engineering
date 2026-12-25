@@ -719,8 +719,7 @@ extension DashboardControllerResidents on DashboardController {
     errorMessage: (r) => extractErrorMessage(r, fallback: 'Talebiniz iletilemedi.'),
   );
 
-  Future<List<RegistrationDecisionItem>> registrationHistory() =>
-      residentsController.registrationHistory(currentManagedSite?.id);
+  Future<List<RegistrationDecisionItem>> registrationHistory() => residentsController.registrationHistory(currentManagedSite?.id);
 
   Future<({bool rejected, String? error})> rejectRegistration(
     String requestId, {
@@ -735,7 +734,7 @@ extension DashboardControllerResidents on DashboardController {
   Future<void> generateUnitInviteLink() async {
     final generated = await residentsController.generateUnitInviteLink(
       unitId: _activeUnit.id,
-      unitLabel: '${_activeUnit.block} D:${_activeUnit.unitNo}',
+      unitLabel: unitLabel(_activeUnit.block, _activeUnit.unitNo),
     );
     if (!generated) _authMessage = residentsController.inviteErrorMessage;
   }
