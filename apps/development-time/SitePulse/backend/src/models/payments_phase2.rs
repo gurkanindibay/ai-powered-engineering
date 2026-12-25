@@ -434,6 +434,33 @@ pub struct StatementReceipt {
     pub advance_change: Decimal,
 }
 
+impl StatementReceipt {
+    /// The statement's line for `receipt`; `reversed` says a reversal cancels it.
+    pub fn of(receipt: &crate::models::PaymentReceipt, reversed: bool) -> Self {
+        // A virman spends the advance on debt; every other collection adds its
+        // surplus to it; a reversal undoes either.
+        let change = if receipt.payment_channel == crate::models::PaymentChannel::InterLedger {
+            -(receipt.allocated_principal + receipt.allocated_penalty)
+        } else {
+            receipt.allocated_advance
+        };
+        Self {
+            receipt_number: receipt.receipt_number.clone(),
+            receipt_type: receipt.receipt_type.clone(),
+            issued_at: receipt.issued_at,
+            payer_role: receipt.payer_role.as_str().to_string(),
+            payment_channel: receipt.payment_channel.as_str().to_string(),
+            total_amount: receipt.total_amount,
+            reversed,
+            advance_change: if receipt.receipt_type == crate::models::LEDGER_KIND_COLLECTION {
+                change
+            } else {
+                -change
+            },
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ResidentStatement {
     pub unit_id: String,

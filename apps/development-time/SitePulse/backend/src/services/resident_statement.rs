@@ -8,9 +8,9 @@ use chrono::NaiveDate;
 use rust_decimal::Decimal;
 
 use crate::models::{
-    IndependentUnit, PaymentChannel, PaymentReceipt, ResidentStatement, Role, StatementCorrection,
-    StatementDebtor, StatementOpenItem, StatementReceipt, CORRECTION_REISSUE,
-    CORRECTION_SPLIT_REISSUE, LEDGER_KIND_COLLECTION, REQUEST_APPROVED,
+    IndependentUnit, PaymentReceipt, ResidentStatement, Role, StatementCorrection, StatementDebtor,
+    StatementOpenItem, StatementReceipt, CORRECTION_REISSUE, CORRECTION_SPLIT_REISSUE,
+    LEDGER_KIND_COLLECTION, REQUEST_APPROVED,
 };
 use crate::services::dues_ledger::{self, DEBTOR_OWNER, DEBTOR_TENANT};
 use crate::services::finance_common::period_status_of;
@@ -741,19 +741,13 @@ pub fn build_statement_for_access(
 
     let mut receipts: Vec<StatementReceipt> =
         visible_receipts(inner, unit, viewer, viewer_person_id)
-            .map(|r| StatementReceipt {
-                receipt_number: r.receipt_number.clone(),
-                receipt_type: r.receipt_type.clone(),
-                issued_at: r.issued_at,
-                payer_role: r.payer_role.as_str().to_string(),
-                payment_channel: r.payment_channel.as_str().to_string(),
-                total_amount: r.total_amount,
-                advance_change: advance_change(r),
-                reversed: r.receipt_type == LEDGER_KIND_COLLECTION
+            .map(|r| {
+                let reversed = r.receipt_type == LEDGER_KIND_COLLECTION
                     && inner
                         .payment_receipts
                         .iter()
-                        .any(|x| x.reverses_receipt_id == Some(r.id)),
+                        .any(|x| x.reverses_receipt_id == Some(r.id));
+                StatementReceipt::of(r, reversed)
             })
             .collect();
     receipts.sort_by_key(|r| std::cmp::Reverse(r.issued_at));
@@ -797,20 +791,5 @@ pub fn build_statement_for_access(
         as_of: today,
         debtors,
         receipts,
-    }
-}
-
-/// What one receipt did to the advance balance. A virman spends the advance on
-/// debt; every other collection adds its surplus; a reversal undoes either.
-fn advance_change(receipt: &PaymentReceipt) -> Decimal {
-    let change = if receipt.payment_channel == PaymentChannel::InterLedger {
-        -(receipt.allocated_principal + receipt.allocated_penalty)
-    } else {
-        receipt.allocated_advance
-    };
-    if receipt.receipt_type == LEDGER_KIND_COLLECTION {
-        change
-    } else {
-        -change
     }
 }
