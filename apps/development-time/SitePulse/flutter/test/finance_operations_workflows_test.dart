@@ -190,8 +190,20 @@ class _FinanceRepository implements FinanceOperationsRepository {
       );
 
   @override
-  Future<void> issueFeeInvoices(int id, FinanceRecord body) async =>
-      saved = {'id': id, ...body};
+  Future<List<FinanceRecord>> issueFeeInvoices(
+    int id,
+    FinanceRecord body,
+  ) async {
+    saved = {'id': id, ...body};
+    return [
+      {
+        'site_id': '9',
+        'net_amount': '5000.00',
+        'vat_amount': '1000.00',
+        'total_amount': '6000.00',
+      },
+    ];
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -451,17 +463,27 @@ void main() {
     expect(repo.saved, {'id': 33});
   });
 
-  // covers: SC-11-13-02
-  testWidgets('company console issues fees scoped to the company and month', (
+  // covers: SC-11-13-02, SC-11-13-93
+  testWidgets('company console previews the month before issuing fees', (
     tester,
   ) async {
     final repo = _FinanceRepository();
     await _open(tester, (context) => showCompanies(context, repo, const []));
     await _tap(tester, 'finance_ops_company_44');
     await _tap(tester, 'finance_ops_issue_fees');
-    await _enter(tester, 'period', '2026-01');
+    final now = DateTime.now();
+    final month = DateTime(
+      now.year,
+      now.month,
+    ).toIso8601String().substring(0, 7);
+    await _tap(tester, 'finance_ops_period');
+    await _tap(tester, 'finance_ops_period_$month');
     await _tap(tester, 'finance_ops_save');
-    expect(repo.saved, {'id': 44, 'period': '2026-01'});
+    expect(repo.saved, {'id': 44, 'period': month, 'preview': true});
+
+    await _tap(tester, 'btn_confirm_ok');
+    expect(repo.saved, {'id': 44, 'period': month});
+    expect(find.text('1 fatura kesildi.'), findsOneWidget);
   });
 
   // covers: SC-11-13-90

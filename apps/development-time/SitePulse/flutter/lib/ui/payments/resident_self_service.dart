@@ -56,6 +56,7 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
   final Set<String> _selected = {};
   bool _saveCard = false;
   bool _busy = false;
+  int _virmanRevision = 0;
 
   PaymentsPhase3Repository get _repo =>
       widget.repository ?? RepositoryRegistry.paymentsPhase3();
@@ -164,7 +165,11 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
         debtor.advanceBalance,
         note: note,
       );
-      if (mounted) SpToast.success(context, 'Virman talebi gönderildi.');
+      if (mounted) {
+        SpToast.success(context, 'Virman talebi gönderildi.');
+        setState(() => _virmanRevision++);
+        widget.onChanged();
+      }
       widget.onChanged();
     } catch (e) {
       if (mounted) SpToast.error(context, AppStrings.userErrorMessage(e));
@@ -273,7 +278,7 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
           ),
         ],
         for (final d in widget.statement.debtors.where(
-          (d) => d.advanceBalance > Decimal.zero,
+          (d) => d.canRequestVirman,
         ))
           Padding(
             padding: const EdgeInsets.only(top: AppSpacing.sm),
@@ -289,6 +294,11 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
               ),
             ),
           ),
+        VirmanRequestList(
+          // testid-lint: ignore
+          key: ValueKey('virman_list_${_virmanRevision}_${widget.unitId}'),
+          load: () => _repo.unitVirmanRequests(widget.unitId),
+        ),
         const SizedBox(height: AppSpacing.md),
         Wrap(
           spacing: AppSpacing.sm,
@@ -585,4 +595,53 @@ class _ResidentPrivacyPageState extends State<ResidentPrivacyPage> {
       ),
     );
   }
+}
+
+/// The resident's transfer requests with their outcome.
+class VirmanRequestList extends StatefulWidget {
+  const VirmanRequestList({super.key, required this.load});
+
+  final Future<List<VirmanRequestItem>> Function() load;
+
+  @override
+  State<VirmanRequestList> createState() => _VirmanRequestListState();
+}
+
+class _VirmanRequestListState extends State<VirmanRequestList> {
+  late final Future<List<VirmanRequestItem>> _requests = widget.load();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<VirmanRequestItem>>(
+    future: _requests,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return const Text('Virman talepleri yüklenemedi.');
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final r in snapshot.data ?? const <VirmanRequestItem>[])
+            testId(
+              'my_virman_${r.id}',
+              Padding(
+                key: Key('my_virman_${r.id}'),
+                padding: const EdgeInsets.only(top: AppSpacing.xs),
+                child: Text(
+                  [
+                    'Virman talebi ${formatTry(r.amount)}',
+                    switch (r.status) {
+                      'APPROVED' => 'Onaylandı',
+                      'REJECTED' => 'Reddedildi',
+                      _ => 'Onay bekliyor',
+                    },
+                    if (r.status == 'REJECTED' && r.decisionNote != null)
+                      r.decisionNote!,
+                  ].join(' · '),
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
 }

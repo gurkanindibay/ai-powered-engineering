@@ -225,9 +225,8 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
         debtorType: row.debtorType,
         installmentCount: result.count,
         firstDueDate: result.firstDue,
-        approvedBy: result.approvedBy,
       ),
-      'Taksit planı oluşturuldu.',
+      'Taksit planı onaya gönderildi.',
     );
   }
 
@@ -637,8 +636,7 @@ class _PromisePageState extends State<_PromisePage> {
 class _PlanInput {
   final int count;
   final DateTime firstDue;
-  final String approvedBy;
-  const _PlanInput(this.count, this.firstDue, this.approvedBy);
+  const _PlanInput(this.count, this.firstDue);
 }
 
 class _PlanPage extends StatefulWidget {
@@ -652,14 +650,6 @@ class _PlanPage extends StatefulWidget {
 class _PlanPageState extends State<_PlanPage> {
   int _count = 3;
   late DateTime _firstDue = DateTime.now().add(const Duration(days: 7));
-  final _approver = TextEditingController();
-
-  @override
-  void dispose() {
-    _approver.dispose();
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
     return SpDialogPage(
@@ -674,7 +664,8 @@ class _PlanPageState extends State<_PlanPage> {
           Text(
             '${widget.row.residentName} (${_debtorLabel(widget.row.debtorType)}) için açık borç '
             '${formatTry(widget.row.planOutstanding)} eşit taksitlere bölünür. '
-            'Planı oluşturandan farklı ikinci bir yönetici onaylamalıdır.',
+            'Plan, ikinci bir yönetici veya denetçi Ödeme planları listesinde '
+            'onaylayana kadar yürürlüğe girmez.',
           ),
           const SizedBox(height: 12),
           testId(
@@ -711,28 +702,12 @@ class _PlanPageState extends State<_PlanPage> {
           ),
           const SizedBox(height: 12),
           testId(
-            'field_plan_approver',
-            TextField(
-              key: const Key('field_plan_approver'),
-              controller: _approver,
-              decoration: const InputDecoration(
-                labelText: 'Onaylayan yönetici (kullanıcı kimliği)',
-              ),
-              onChanged: (_) => setState(() {}),
-            ),
-          ),
-          const SizedBox(height: 12),
-          testId(
             'btn_plan_submit',
             FilledButton(
               key: const Key('btn_plan_submit'),
-              onPressed: _approver.text.trim().isEmpty
-                  ? null
-                  : () => Navigator.pop(
-                      context,
-                      _PlanInput(_count, _firstDue, _approver.text.trim()),
-                    ),
-              child: const Text('Planı oluştur'),
+              onPressed: () =>
+                  Navigator.pop(context, _PlanInput(_count, _firstDue)),
+              child: const Text('Onaya gönder'),
             ),
           ),
         ],

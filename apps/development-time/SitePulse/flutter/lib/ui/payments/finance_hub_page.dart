@@ -39,6 +39,7 @@ import 'finance/expense_workflows.dart';
 import 'finance/finance_workflow.dart' show managerAddsRecords;
 import 'finance/ledger_workflows.dart';
 import 'finance/retention_workflows.dart';
+import 'finance/virman_request_rows.dart';
 import '../features/finance_operations/assembly_workflow.dart';
 import '../features/finance_operations/bank_workflows.dart';
 import '../features/finance_operations/company_workflow.dart';
@@ -512,6 +513,11 @@ class _FinanceHubViewState extends State<FinanceHubView> {
             plan: p,
             statusTone: _planTone(p.status),
             installmentTone: _installmentTone,
+            onDecide: (approve) => _run(
+              () => _repo.decidePaymentPlan(p.id, approve),
+              approve ? 'Plan onaylandı.' : 'Plan reddedildi.',
+              stepUpReason: 'Taksit planı onayı için şifrenizi doğrulayın.',
+            ),
           ),
         const SizedBox(height: AppSpacing.lg),
         _heading(context, 'Vazgeçme ve silme onayları'),
@@ -588,20 +594,14 @@ class _FinanceHubViewState extends State<FinanceHubView> {
         const SizedBox(height: AppSpacing.lg),
         _heading(context, 'Virman talepleri'),
         if (virman.isEmpty) _empty(context, 'Virman talebi yok.'),
-        for (final v in virman)
-          FinanceHubRow(
-            id: 'virman_request_${v.id}',
-            title: 'Daire ${v.unitId}: ${debtorLabel(v.sourceDebtor)} → ${debtorLabel(v.targetDebtor)}',
-            subtitle: v.note ?? '',
-            amount: v.amount,
-            badge: SpStatusBadge(label: recordStatusLabel(v.status), tone: _tone(v.status)),
-            actions: [
-              if (v.status == 'PENDING') ...[
-                FinanceHubAction('virman_approve_${v.id}', 'Onayla', () => _run(() => _repo.decideVirman(v.id, true), 'Virman yapıldı.')),
-                FinanceHubAction('virman_reject_${v.id}', 'Reddet', () => _run(() => _repo.decideVirman(v.id, false), 'Talep reddedildi.')),
-              ],
-            ],
+        VirmanRequestRows(
+          requests: virman,
+          toneOf: _tone,
+          onDecide: (id, approve, reason) => _run(
+            () => _repo.decideVirman(id, approve, note: reason),
+            approve ? 'Virman yapıldı.' : 'Talep reddedildi.',
           ),
+        ),
         const SizedBox(height: AppSpacing.lg),
         _heading(context, 'İtirazlar'),
         if (disputes.isEmpty) _empty(context, 'İtiraz yok.'),

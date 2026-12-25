@@ -242,7 +242,11 @@ void _showImportSummaryModal(
       statementLineCount: controller.reconciliationController.statementLineCount,
       alreadyWaitingCount:
           controller.reconciliationController.alreadyWaitingCount,
-      onConfirm: controller.confirmReconciliation,
+      onConfirm: (ids, debtors) => controller.confirmReconciliation(
+        ids,
+        debtorAssignments: debtors,
+      ),
+      loadPayerRoles: controller.reconciliationController.payerRoles,
       failureReason: () => controller.reconciliationController.confirmationError,
       loadDebtQuote: controller.reconciliationController.debtQuote,
       onShowUnmatched: onShowUnmatched,

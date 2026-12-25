@@ -96,3 +96,15 @@ Feature: Zero-approval bank statement parser
     Given a statement with a waiting line and a rejected line
     When the manager uploads the same statement again
     Then the waiting line keeps its row and the rejected line is reported as handled
+
+  @SC-07-02-97 @layer:flutter @linked
+  Scenario: A large statement is saved in batches
+    Given a statement with 1200 unmatched lines
+    When it is saved to the server
+    Then it is sent in requests of at most 500 lines
+
+  @SC-07-02-98 @layer:flutter @linked
+  Scenario: An owner transfer announces that the tenant debt stays open
+    Given an owner transfer for a flat whose tenant owes
+    When the import summary is shown
+    Then it says the tenant debt stays open and offers to apply the money to it

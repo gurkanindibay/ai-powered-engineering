@@ -535,7 +535,6 @@ async fn every_spec009_record_round_trips_through_postgresql() {
                 first_due_date: today,
                 grace_days: None,
                 waive_penalty_on_completion: false,
-                approved_by: "990001".into(),
                 note: None,
             },
         )
@@ -732,6 +731,7 @@ async fn every_spec009_record_round_trips_through_postgresql() {
         .issue_invoices(
             company.id,
             IssueFeeInvoicesRequest {
+                preview: false,
                 period: format!("20{:02}-01", (Utc::now().timestamp() % 90) + 10),
             },
         )
