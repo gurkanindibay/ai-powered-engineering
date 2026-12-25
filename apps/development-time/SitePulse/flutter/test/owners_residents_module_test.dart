@@ -7,6 +7,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/person_ref.dart';
+import 'package:sitepulse_domain/domain/models/unit_state.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_screen.dart';
@@ -26,6 +31,47 @@ Future<void> _openUnitActions(WidgetTester tester, String unitId) async {
   await _scrollToDirectoryItem(tester, action);
   await tester.tap(action);
   await tester.pumpAndSettle();
+}
+
+class _ServerDateController extends DashboardController {
+  _ServerDateController() : super(isTestMode: true);
+
+  DateTime? submittedDate;
+  int attempts = 0;
+  bool rejectFirst = true;
+
+  @override
+  Future<UnitOccupancyState?> fetchOccupancyState(String unitId) async =>
+      UnitOccupancyState(
+        today: DateTime(2020, 1, 2),
+        ownership: 'OWNED',
+        occupancy: OccupancyStatus.tenantOccupied,
+        owners: const [],
+        allowedCommands: const [OccupancyCommand.moveOut],
+      );
+
+  @override
+  Future<OccupancyTransitionResult> applyOccupancyTransition(
+    String unitId, {
+    required OccupancyCommand command,
+    int? personId,
+    String? fullName,
+    String? email,
+    String? phone,
+    int? ownerPersonId,
+    PersonRef? person,
+    String? notes,
+    DateTime? effectiveDate,
+  }) async {
+    submittedDate = effectiveDate;
+    attempts++;
+    if (rejectFirst && attempts == 1) {
+      return const OccupancyTransitionResult.failure(
+        'The effective date 2020-01-02 is in the future',
+      );
+    }
+    return const OccupancyTransitionResult.success();
+  }
 }
 
 void main() {
@@ -513,6 +559,136 @@ void main() {
       expect(unitField.controller?.text, '61');
       expect(unitField.enabled, isFalse);
     });
+
+    // covers: SC-08-04-03
+    testWidgets('move-out uses the server date and explains a refusal inline', (
+      tester,
+    ) async {
+      final datedController = _ServerDateController();
+      datedController.loadTestFixtures();
+      datedController.switchSessionRole(UserRole.siteManager);
+      await datedController.fetchHomeOwners(siteId: 'site-1');
+      datedController.homeOwners.insert(0, controller.homeOwners.first);
+      final previousTransport = ApiClient.transport;
+      addTearDown(() => ApiClient.transport = previousTransport);
+      addTearDown(datedController.dispose);
+      ApiClient.transport = MockClient(
+        (request) async => http.Response(
+          '{"unit_id":"1","unit_label":"A Blok 1","debtors":[],"receipts":[]}',
+          200,
+          headers: {'content-type': 'application/json'},
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: OwnersResidentsModulePage(
+                controller: datedController,
+                personRepository: people,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _openUnitActions(tester, 'unit-rented-kpi');
+      final row = find.byKey(
+        const Key('workspace_action_move_out_unit-rented-kpi'),
+      );
+      await tester.scrollUntilVisible(
+        row,
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(find.text('2020-01-02'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('module_confirm_move_out_btn')));
+      await tester.pumpAndSettle();
+      expect(datedController.submittedDate, DateTime(2020, 1, 2));
+      expect(
+        find.textContaining('Geçerlilik tarihi (2020-01-02)'),
+        findsWidgets,
+      );
+      await tester.tap(find.byKey(const Key('module_confirm_move_out_btn')));
+      await tester.pumpAndSettle();
+      expect(find.text('Tahliye tamamlandı'), findsOneWidget);
+      expect(
+        find.textContaining('Avans iade veya aktarım talebi oluşturulmadı'),
+        findsOneWidget,
+      );
+    });
+
+    // covers: SC-08-04-04
+    testWidgets(
+      'tenant move-in offers a site registration invitation to the manager',
+      (tester) async {
+        final datedController = _ServerDateController()..rejectFirst = false;
+        datedController.loadTestFixtures();
+        datedController.switchSessionRole(UserRole.siteManager);
+        await datedController.fetchHomeOwners(siteId: 'site-1');
+        addTearDown(datedController.dispose);
+        final vacant = HomeOwnerItem(
+          unitId: 'unit-invite-test',
+          siteId: 'site-1',
+          block: 'A',
+          unitNo: 50,
+          floor: 12,
+          ownerFullName: 'Hasan Malik',
+          email: 'hasan@example.com',
+          phone: '0544 111 22 33',
+          occupancyStatus: 'VACANT',
+          landShare: '1/24',
+          monthlyDues: Decimal.parse('1400.00'),
+          houseType: '2+1',
+          isResident: false,
+          mustChangePassword: false,
+          createdAt: DateTime.now(),
+        );
+        datedController.homeOwners.insert(0, vacant);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: OwnersResidentsModulePage(
+                  controller: datedController,
+                  personRepository: people,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await _openUnitActions(tester, vacant.unitId);
+        final row = find.byKey(
+          const Key('workspace_action_tenant_move_in_unit-invite-test'),
+        );
+        await tester.scrollUntilVisible(
+          row,
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.tap(row);
+        await tester.pumpAndSettle();
+        expect(find.text('2020-01-02'), findsOneWidget);
+        await pickPerson(tester, 'module_move_in_pick_existing_btn', 4);
+        await tester.tap(find.byKey(const Key('module_confirm_move_in_btn')));
+        await tester.pumpAndSettle();
+        expect(datedController.submittedDate, DateTime(2020, 1, 2));
+        expect(find.text('Kiracı girişi tamamlandı'), findsOneWidget);
+        final invite = find.byKey(const Key('module_invite_tenant_btn'));
+        await tester.ensureVisible(invite);
+        await tester.tap(invite);
+        await tester.pumpAndSettle();
+        expect(find.text('Site Sakinlerini Davet Et'), findsOneWidget);
+        expect(
+          find.textContaining('Bu bağlantı siteye kayıt başvurusu oluşturur'),
+          findsOneWidget,
+        );
+        expect(datedController.unitInviteInfo, isNull);
+      },
+    );
 
     testWidgets('OwnersResidentsModulePage vacant unit offers tenant move-in and owner move-in separately', (tester) async {
       // Inject a vacant unit
