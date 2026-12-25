@@ -79,3 +79,10 @@ Feature: Vendors, invoices, ledger and yearly account report
     When a second person opens the list
     Then each card shows the flat, debtor, month and the debt before and after
     And approval is confirmed, rejection records a reason and decisions stay as history
+
+  @SC-11-07-94 @layer:flutter @linked
+  Scenario: A waiver card offers no approval on the own request
+    Given the caller's own pending delay-fee waiver
+    When the card is shown
+    Then it has a reject button and no approve button
+    And it says that fee accrued after the request stays open

@@ -19,6 +19,8 @@ pub struct AdjustmentView {
     /// Outstanding debt of the liability today and after approval; only while pending.
     pub debt_before: Option<Decimal>,
     pub debt_after: Option<Decimal>,
+    /// False on the caller's own request unless the sole-manager exception applies.
+    pub caller_can_approve: bool,
 }
 
 /// An accrual correction with its flat and debtor.
