@@ -17,7 +17,6 @@ import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
 import '../../../components/sp_dialog_pages.dart';
 
-
 import 'capital_project_wizard_page.dart';
 import 'record_disbursement_page.dart';
 import '../widgets/capital_projects_subtab_content.dart';
@@ -255,7 +254,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                           when active.projectStatus !=
                               CapitalProjectStatus.cancelled)
                         CapitalProjectActions(
-                          controller: widget.controller,
+                          controller: widget.controller.capitalProjectsController,
                           project: active,
                         ),
                       testId(

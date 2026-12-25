@@ -23,8 +23,8 @@ pub async fn update_project_in_db(
     let Some(pool) = pool else {
         return Ok(());
     };
-    let site_num = crate::db::require_id("site", &project.site_id)
-        .map_err(CapitalProjectDbError::Invalid)?;
+    let site_num =
+        crate::db::require_id("site", &project.site_id).map_err(CapitalProjectDbError::Invalid)?;
     let project_id = crate::db::require_id("capital project", &project.id)
         .map_err(CapitalProjectDbError::Invalid)?;
     let mut client = pool.get().await.map_err(|e| capital_db_error(OP, &e))?;
@@ -126,8 +126,8 @@ pub async fn cancel_project_in_db(
     let Some(pool) = pool else {
         return Ok(false);
     };
-    let site_num = crate::db::require_id("site", &project.site_id)
-        .map_err(CapitalProjectDbError::Invalid)?;
+    let site_num =
+        crate::db::require_id("site", &project.site_id).map_err(CapitalProjectDbError::Invalid)?;
     let project_id = crate::db::require_id("capital project", &project.id)
         .map_err(CapitalProjectDbError::Invalid)?;
     let mut client = pool.get().await.map_err(|e| capital_db_error(OP, &e))?;
@@ -193,4 +193,3 @@ pub async fn load_due_links(
         .await?;
     Ok(rows.iter().map(|r| (r.get(0), r.get(1))).collect())
 }
-

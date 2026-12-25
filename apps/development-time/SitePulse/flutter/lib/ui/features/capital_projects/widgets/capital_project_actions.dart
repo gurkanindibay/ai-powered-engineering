@@ -3,7 +3,7 @@ import '../../../../testing/test_id.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
-import '../../../dashboard/dashboard_controller.dart';
+import '../view_models/capital_projects_controller.dart';
 import '../views/cancel_capital_project_page.dart';
 import '../views/capital_project_wizard_page.dart';
 
@@ -15,7 +15,7 @@ class CapitalProjectActions extends StatelessWidget {
     required this.project,
   });
 
-  final DashboardController controller;
+  final CapitalProjectsController controller;
   final CapitalProjectItem project;
 
   void _edit(BuildContext context) {
@@ -25,7 +25,6 @@ class CapitalProjectActions extends StatelessWidget {
           existing: project,
           existingInstallments: controller.capitalInstallments,
           updateCapitalProject: (draft, decision) => controller
-              .capitalProjectsController
               .updateCapitalProject(project.id, draft, decision),
         ),
       ),
@@ -37,7 +36,7 @@ class CapitalProjectActions extends StatelessWidget {
       MaterialPageRoute<Object?>(
         builder: (_) => CancelCapitalProjectPage(
           project: project,
-          cancelProject: (reason) => controller.capitalProjectsController
+          cancelProject: (reason) => controller
               .cancelCapitalProject(project.id, reason),
         ),
       ),

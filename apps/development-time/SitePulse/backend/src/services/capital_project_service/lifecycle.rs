@@ -11,17 +11,6 @@ use crate::models::{
 use crate::state::AppStateInner;
 
 impl AppStateInner {
-    /// A unit's land share over the sum of its site's shares, e.g. `1/12`.
-    pub(crate) fn land_share_ratio(&self, site_id: &str, share: i32) -> String {
-        let total: i64 = self
-            .units
-            .iter()
-            .filter(|unit| crate::auth::same_id(&unit.site_id, site_id))
-            .map(|unit| i64::from(unit.land_share))
-            .sum();
-        format!("{share}/{}", total.max(i64::from(share)))
-    }
-
     /// The live (not cancelled) liabilities linked to a capital project.
     pub(crate) fn capital_dues<'a>(
         &'a self,
@@ -50,8 +39,7 @@ fn conflict(message: &str) -> CapitalProjectError {
 }
 
 fn percentage(part: Decimal, total: Decimal) -> Decimal {
-    (part * Decimal::from(100) / total)
-        .round_dp(2)
+    crate::domain::round_money(part * Decimal::from(100) / total)
         .clamp(Decimal::new(1, 2), Decimal::from(100))
 }
 
