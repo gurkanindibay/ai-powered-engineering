@@ -134,7 +134,7 @@ async fn logged(state: &AppState, resource: &str) -> usize {
         .count()
 }
 
-// covers: SC-08-04-05
+// covers: SC-08-04-06
 #[tokio::test]
 async fn when_owner_reads_tenant_then_only_name_and_move_in_date_are_returned_and_logged() {
     let (state, users) = rented_flat().await;

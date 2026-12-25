@@ -216,7 +216,7 @@ pub async fn load_home_owners_in_db(
             COALESCE(po.email, '') as email,
             COALESCE(po.phone, '') as phone,
             COALESCE(u.land_share, 24) as land_share,
-            (SELECT COALESCE(SUM(COALESCE(s.land_share, 24)), 0) FROM units s WHERE s.site_id = u.site_id AND s.deleted_at IS NULL)::bigint as site_land_share,
+            site_share.total as site_land_share,
             u.house_type,
             COALESCE(
                 u.monthly_tariff_override,
@@ -239,6 +239,10 @@ pub async fn load_home_owners_in_db(
                 ELSE true
             END as is_resident
         FROM units u
+        CROSS JOIN (
+            SELECT COALESCE(SUM(COALESCE(s.land_share, 24)), 0)::bigint AS total
+            FROM units s WHERE s.site_id = $1 AND s.deleted_at IS NULL
+        ) site_share
         LEFT JOIN blocks b ON u.block_id = b.id
         LEFT JOIN persons po ON u.owner_person_id = po.id
         LEFT JOIN persons pt ON u.tenant_person_id = pt.id

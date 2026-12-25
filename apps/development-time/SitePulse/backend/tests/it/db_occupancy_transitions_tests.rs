@@ -871,7 +871,15 @@ async fn when_a_tenant_approval_names_a_move_in_date_then_the_occupancy_starts_t
     let site = t.site().await;
     let (unit, _) = t.unit_and_owner().await;
     let (app, token) = t.app().await;
-    vacate(&app, &token, site, unit).await;
+    let (status, body) = command(
+        &app,
+        &token,
+        site,
+        unit,
+        json!({ "command": "MOVE_OUT", "effective_date": "2026-01-10" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "owner move-out: {body}");
     t.exec(&format!(
         "INSERT INTO pending_registrations (request_id, site_id, block, unit_no, floor, full_name, email, phone, is_resident, status)
          VALUES ('approval-dated', {site}, 'A', 14, 4, 'New Tenant', 'approval.dated@x.test', '05321112255', TRUE, 'PENDING')"
@@ -886,6 +894,33 @@ async fn when_a_tenant_approval_names_a_move_in_date_then_the_occupancy_starts_t
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/api/v1/registration/approve/approval-dated",
+        Some(&token),
+        Some(serde_json::json!({ "effective_date": "2026-01-09" })),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "before the vacancy: {body}"
+    );
+    let (status, refused) = command(
+        &app,
+        &token,
+        site,
+        unit,
+        json!({ "command": "TENANT_MOVE_IN", "full_name": "Early Tenant",
+                "email": "early.tenant@x.test", "effective_date": "2026-01-09" }),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "move-in command: {refused}"
+    );
     let (status, body) = send(
         &app,
         "POST",

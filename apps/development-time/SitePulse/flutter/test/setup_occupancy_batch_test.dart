@@ -172,4 +172,45 @@ void main() {
       contains('Geçerlilik tarihi (2026-12-24)'),
     );
   });
+
+  // covers: SC-08-04-03
+  test('a move-in before the vacancy is explained in Turkish', () {
+    expect(
+      AppStrings.localizedErrorMessage(
+        null,
+        fallback:
+            'The effective date 2026-12-01 is before the unit became vacant '
+            'on 2026-12-24',
+      ),
+      contains('(2026-12-24) önce olamaz'),
+    );
+  });
+
+  // covers: SC-04-05-06
+  testWidgets('a flat that has a tenant cannot be confirmed', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TenantApprovalPage(
+          request: RegistrationRequestItem(
+            id: 'r2',
+            block: 'A Blok',
+            unitNo: 3,
+            floor: 1,
+            fullName: 'Deniz Ak',
+            email: 'deniz@example.com',
+            phone: '05320000001',
+            isResident: true,
+            duesAmount: Decimal.fromInt(1000),
+            timeAgoStr: '',
+          ),
+          unit: _flat(3, '1/1', tenant: 'Selin Demir'),
+          serverToday: DateTime(2026, 12, 20),
+        ),
+      ),
+    );
+    final confirm = tester.widget<ElevatedButton>(
+      find.byKey(const Key(TenantApprovalPage.confirmId)),
+    );
+    expect(confirm.onPressed, isNull);
+  });
 }

@@ -176,9 +176,7 @@ class _BlockUnitsCreatePageState extends State<BlockUnitsCreatePage> {
     if (type == null || !mounted) return;
     setState(() {
       _houseTypeController.text = type.typeName;
-      _duesController.text = type.duesAmount
-          .toStringAsFixed(2)
-          .replaceAll('.', ',');
+      _duesController.text = MoneyFormatter.formatPlain(type.duesAmount);
       _monthlyDues = type.duesAmount;
       _error = null;
     });
