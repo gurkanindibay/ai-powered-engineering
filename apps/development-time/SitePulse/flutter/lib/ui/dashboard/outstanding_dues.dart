@@ -1,6 +1,19 @@
 import 'package:decimal/decimal.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
-import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
+
+/// Formats a span of period labels concisely without repeating status tags.
+/// E.g. `("Ekim 2026", "Kasım 2026")` -> `"Ekim–Kasım 2026"`.
+String formatPeriodRange(String first, String last) {
+  final a = first.trim();
+  final b = last.trim();
+  if (a == b) return a;
+  final aParts = a.split(' ');
+  final bParts = b.split(' ');
+  if (aParts.length == 2 && bParts.length == 2 && aParts[1] == bParts[1]) {
+    return '${aParts[0]}–${bParts[0]} ${aParts[1]}';
+  }
+  return '$a – $b';
+}
 
 /// The months still owed, oldest first.
 List<DuesLiability> openDues(Iterable<DuesLiability> dues) =>
@@ -20,11 +33,9 @@ DuesLiability? outstandingDues(Iterable<DuesLiability> dues) {
   if (open.length == 1) return open.single;
   Decimal sum(Decimal Function(DuesLiability) pick) =>
       open.fold(Decimal.zero, (total, d) => total + pick(d));
-  String title(DuesLiability d) =>
-      DuesPeriodLifecycle.monthTitle(d.period, d.periodStatus);
   return open.first.copyWith(
     id: '',
-    period: '${title(open.first)} – ${title(open.last)}',
+    period: formatPeriodRange(open.first.period, open.last.period),
     principalAmount: sum((d) => d.principalAmount),
     delayPenalty: sum((d) => d.delayPenalty),
     totalAmount: sum((d) => d.totalAmount),

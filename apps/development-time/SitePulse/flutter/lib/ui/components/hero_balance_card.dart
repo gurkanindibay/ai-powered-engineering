@@ -248,7 +248,9 @@ class HeroBalanceCard extends StatelessWidget {
 
           if (dues.period.isNotEmpty && debt > Decimal.zero) ...[
             testId('hero_debt_month', Text(
-              DuesPeriodLifecycle.monthTitle(dues.period, dues.periodStatus),
+              dues.period.contains('–')
+                  ? dues.period
+                  : DuesPeriodLifecycle.monthTitle(dues.period, dues.periodStatus),
               style: TextStyle(
                 color: AppColors.textSecondary(context),
                 fontSize: 12,
@@ -279,6 +281,11 @@ class HeroBalanceCard extends StatelessWidget {
                   fontWeight: FontWeight.w700,
                 ),
               )),
+            )
+          else if (dues.status == DebtStatus.overdue && debt > Decimal.zero)
+            testId(
+              'hero_overdue_status_chip',
+              const SpStatusBadge(label: 'Vadesi geçti', tone: SpTone.danger),
             )
           else if (hasAdvance)
             testId('hero_advance_pill', Container(
@@ -640,10 +647,7 @@ class _IbanRow extends StatelessWidget {
   @override
   Widget build(BuildContext ctx) {
     final hasIban = iban.trim().isNotEmpty;
-    return testId('btn_copy_iban', Semantics(
-      button: hasIban,
-      hint: hasIban ? 'IBAN\'ı kopyalamak için dokunun' : null,
-      child: GestureDetector(
+    final row = GestureDetector(
       onTap: hasIban ? _copyIban : null,
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -674,6 +678,17 @@ class _IbanRow extends StatelessWidget {
           ],
         ],
       ),
-    )));
+    );
+    return testId(
+      'btn_copy_iban',
+      Semantics(
+        button: hasIban,
+        label: hasIban
+            ? 'Daire IBAN\'ını kopyala: $iban'
+            : 'Sanal IBAN henüz tahsis edilmedi',
+        hint: hasIban ? 'IBAN\'ı kopyalamak için dokunun' : null,
+        child: hasIban ? Tooltip(message: 'IBAN\'ı kopyala', child: row) : row,
+      ),
+    );
   }
 }

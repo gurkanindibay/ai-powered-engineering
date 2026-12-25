@@ -101,48 +101,50 @@ extension _CheckoutAmount on _PaymentCheckoutDialogState {
           const SizedBox(height: 8),
 
           // Quick Preset Chips
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                if (debt > Decimal.zero) ...[
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              if (debt > Decimal.zero) ...[
+                _buildQuickPresetChip(
+                  label: 'Borcun Tamamı (${formatTry(debt)})',
+                  amount: debt,
+                ),
+                _buildQuickPresetChip(
+                  label: '+₺500 Avans',
+                  amount: debt + Decimal.parse('500.00'),
+                ),
+                _buildQuickPresetChip(
+                  label: '+₺1.000 Avans',
+                  amount: debt + Decimal.parse('1000.00'),
+                ),
+              ] else if (widget.monthlyDue != null &&
+                  widget.monthlyDue! > Decimal.zero) ...[
+                for (final months in const [1, 3, 6])
                   _buildQuickPresetChip(
-                    label: 'Borcun Tamamı (${formatTry(debt)})',
-                    amount: debt,
+                    label:
+                        '$months ay (${formatTry(widget.monthlyDue! * Decimal.fromInt(months))})',
+                    amount: widget.monthlyDue! * Decimal.fromInt(months),
                   ),
-                  const SizedBox(width: 6),
-                  _buildQuickPresetChip(
-                    label: '+₺500 Avans',
-                    amount: debt + Decimal.parse('500.00'),
-                  ),
-                  const SizedBox(width: 6),
-                  _buildQuickPresetChip(
-                    label: '+₺1.000 Avans',
-                    amount: debt + Decimal.parse('1000.00'),
-                  ),
-                ] else ...[
-                  _buildQuickPresetChip(
-                    label: '₺500',
-                    amount: Decimal.parse('500.00'),
-                  ),
-                  const SizedBox(width: 6),
-                  _buildQuickPresetChip(
-                    label: '₺1.000',
-                    amount: Decimal.parse('1000.00'),
-                  ),
-                  const SizedBox(width: 6),
-                  _buildQuickPresetChip(
-                    label: '₺2.000',
-                    amount: Decimal.parse('2000.00'),
-                  ),
-                  const SizedBox(width: 6),
-                  _buildQuickPresetChip(
-                    label: '₺5.000',
-                    amount: Decimal.parse('5000.00'),
-                  ),
-                ],
+              ] else ...[
+                _buildQuickPresetChip(
+                  label: '₺500',
+                  amount: Decimal.parse('500.00'),
+                ),
+                _buildQuickPresetChip(
+                  label: '₺1.000',
+                  amount: Decimal.parse('1000.00'),
+                ),
+                _buildQuickPresetChip(
+                  label: '₺2.000',
+                  amount: Decimal.parse('2000.00'),
+                ),
+                _buildQuickPresetChip(
+                  label: '₺5.000',
+                  amount: Decimal.parse('5000.00'),
+                ),
               ],
-            ),
+            ],
           ),
           const SizedBox(height: 10),
 
@@ -240,7 +242,7 @@ extension _CheckoutAmount on _PaymentCheckoutDialogState {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  'Kısmi Ödeme: ${formatTry(_enteredAmount)} borçtan düşülecek • Kalan borç: ${formatTry(remaining)}',
+                  'Kısmi Ödeme: ${formatTry(_enteredAmount)} borçtan düşülecek (önce gecikme ve en eski borç) • Kalan borç: ${formatTry(remaining)}',
                   style: const TextStyle(
                     color: Colors.orange,
                     fontSize: 12,
@@ -303,7 +305,7 @@ extension _CheckoutAmount on _PaymentCheckoutDialogState {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  '${formatTry(debt)} borç kapatılacak • ${formatTry(surplus)} avans bakiyenize (Avans Bakiye) aktarılacak.',
+                  '${formatTry(debt)} borç kapatılacak • ${formatTry(surplus)} avans bakiyenize aktarılacak${_advanceMonthsNote(surplus)}',
                   style: TextStyle(
                     color: AppColors.primaryText(context),
                     fontSize: 12,
@@ -335,7 +337,7 @@ extension _CheckoutAmount on _PaymentCheckoutDialogState {
             const SizedBox(width: 6),
             Expanded(
               child: Text(
-                'Borcunuz bulunmuyor. ${formatTry(_enteredAmount)} tutarının tamamı avans bakiyenize (Avans Bakiye) aktarılacak.',
+                'Borcunuz bulunmuyor. ${formatTry(_enteredAmount)} tutarının tamamı avans bakiyenize aktarılacak${_advanceMonthsNote(_enteredAmount)}',
                 style: TextStyle(
                   color: AppColors.successText(context),
                   fontSize: 12,
@@ -347,5 +349,18 @@ extension _CheckoutAmount on _PaymentCheckoutDialogState {
         ),
       );
     }
+  }
+
+  String _advanceMonthsNote(Decimal amount) {
+    final monthly = widget.monthlyDue;
+    if (monthly == null || monthly <= Decimal.zero || amount <= Decimal.zero) {
+      return '.';
+    }
+    final months = (amount / monthly).toDecimal(scaleOnInfinitePrecision: 4);
+    final whole = months.floor().toBigInt().toInt();
+    if (whole >= 1) {
+      return ' (yaklaşık $whole aylık aidatı karşılar).';
+    }
+    return '.';
   }
 }
