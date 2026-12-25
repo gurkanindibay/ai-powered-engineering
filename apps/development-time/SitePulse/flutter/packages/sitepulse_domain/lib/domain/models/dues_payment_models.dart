@@ -520,8 +520,6 @@ class PaymentReceiptDto {
 
   /// A reversal has cancelled this receipt.
   final bool cancelled;
-
-  /// Present only on the finance read of a receipt imported from a statement.
   final ReceiptBankLineDto? bankLine;
 
   const PaymentReceiptDto({

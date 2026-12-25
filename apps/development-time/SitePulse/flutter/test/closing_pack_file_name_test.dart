@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse_domain/domain/models/period_snapshot.dart';
 import 'package:sitepulse/ui/components/dues/closing_pack_download.dart';
-import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
 class _Packs implements PaymentsPhase3Repository {
