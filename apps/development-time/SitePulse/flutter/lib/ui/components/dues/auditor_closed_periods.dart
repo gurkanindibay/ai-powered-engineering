@@ -3,6 +3,7 @@ import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_skeleton.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tonal_button.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
@@ -32,8 +33,11 @@ class AuditorClosedPeriods extends StatefulWidget {
 }
 
 class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
+  static const int _collapseThreshold = 2;
+
   late Future<List<DuesPeriodItem>> _periods = _load();
   final Set<String> _submitting = {};
+  bool _expanded = false;
   ValueNotifier<String?>? _view;
 
   @override
@@ -198,16 +202,42 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
       }
       if (!snapshot.hasData) return const SpSkeletonList();
       final periods = snapshot.data!;
+      final canCollapse = periods.length > _collapseThreshold;
+      final visiblePeriods =
+          canCollapse && !_expanded ? periods.take(1).toList() : periods;
+      final hiddenPendingCount = canCollapse && !_expanded
+          ? periods.skip(1).where((period) {
+              if (period.periodStatus == DuesPeriodStatus.locked) return false;
+              final status = PeriodReviewStatus.fromCode(period.reviewStatus);
+              return status == PeriodReviewStatus.awaitingReview ||
+                  status == PeriodReviewStatus.findingRaised;
+            }).length
+          : 0;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            AppStrings.auditorClosedPeriods,
-            style: Theme.of(context).textTheme.titleLarge,
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                AppStrings.auditorClosedPeriods,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              if (hiddenPendingCount > 0)
+                SpStatusBadge(
+                  label: AppStrings.auditorClosedPeriodsPending(
+                    hiddenPendingCount,
+                  ),
+                  tone: SpTone.warning,
+                ),
+            ],
           ),
           if (periods.isEmpty) const Text(AppStrings.auditorClosedPeriodsEmpty),
-          for (final (index, period) in periods.indexed) ...[
-            if (index == 0 || _year(periods[index - 1]) != _year(period))
+          for (final (index, period) in visiblePeriods.indexed) ...[
+            if (index == 0 ||
+                _year(visiblePeriods[index - 1]) != _year(period))
               Padding(
                 padding: const EdgeInsets.only(top: AppSpacing.sm),
                 child: Text(
@@ -369,6 +399,21 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
               },
             ),
           ],
+          if (canCollapse)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.sm),
+              child: SpTonalButton(
+                id: 'auditor_closed_periods_toggle',
+                label: _expanded
+                    ? AppStrings.auditorClosedPeriodsShowLess
+                    : AppStrings.auditorClosedPeriodsShowAll(periods.length),
+                icon: _expanded ? Icons.expand_less : Icons.expand_more,
+                tone: hiddenPendingCount > 0
+                    ? SpTone.warning
+                    : SpTone.neutral,
+                onPressed: () => setState(() => _expanded = !_expanded),
+              ),
+            ),
         ],
       );
     },

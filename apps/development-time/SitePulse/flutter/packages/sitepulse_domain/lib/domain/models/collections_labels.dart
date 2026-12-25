@@ -26,6 +26,7 @@ abstract final class CollectionStatusLabels {
         'COMPLETED' => 'Tamamlandı',
         'BROKEN' => 'Bozuldu',
         'CANCELLED' => 'İptal edildi',
+        'REJECTED' => 'Reddedildi',
         _ => status,
       };
 

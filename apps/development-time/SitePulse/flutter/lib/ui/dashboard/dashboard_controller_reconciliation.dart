@@ -281,6 +281,7 @@ extension DashboardControllerReconciliation on DashboardController {
     String? optionalHostMessage,
     bool rememberSenderIban = true,
     bool settlesOwnerCapitalDues = false,
+    Map<String, String> debtorAssignments = const {},
   }) async {
     if (matchIds.isEmpty) return false;
     _reconciliationSuccessMessage = null;
@@ -293,6 +294,7 @@ extension DashboardControllerReconciliation on DashboardController {
         optionalMessage: optionalHostMessage,
         rememberSenderIban: rememberSenderIban,
         settlesOwnerCapitalDues: settlesOwnerCapitalDues,
+        debtorAssignments: debtorAssignments,
       );
       if (!sent) {
         if (reconciliationController.confirmationPartlySettled) {

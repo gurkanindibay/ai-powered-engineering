@@ -39,7 +39,15 @@ class ImportSummaryReviewDialog extends StatefulWidget {
   final List<SkippedBankLine> skippedLines;
   final int statementLineCount;
   final int alreadyWaitingCount;
-  final Future<bool> Function(List<String> matchIds) onConfirm;
+  final Future<bool> Function(
+    List<String> matchIds,
+    Map<String, String> debtorAssignments,
+  )
+  onConfirm;
+
+  /// Whose debt posting each line settles, by match id.
+  final Future<Map<String, String>> Function(List<ReconciliationQueueItem>)?
+  loadPayerRoles;
   final VoidCallback onShowUnmatched;
   final VoidCallback? onOpenDetail;
 
@@ -61,6 +69,7 @@ class ImportSummaryReviewDialog extends StatefulWidget {
     this.onOpenDetail,
     this.failureReason,
     this.loadDebtQuote,
+    this.loadPayerRoles,
   });
 
   @override
@@ -74,6 +83,10 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
   late final List<ReconciliationQueueItem> _alreadyUploadedItems;
   late final List<ReconciliationQueueItem> _expenseItems;
   late final Set<String> _selectedIds;
+  late final Future<Map<String, String>> _payerRoles;
+
+  /// Match id to the debtor role the manager moved the line to.
+  final Map<String, String> _movedTo = {};
 
   /// One quote per value date in the statement.
   final Map<DateTime, Future<ReconciliationDebtQuote?>> _quotes = {};
@@ -95,6 +108,9 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
     _alreadyUploadedItems = queue.where((q) => q.isAlreadyUploaded).toList();
     _expenseItems = queue.where((q) => q.status == 'GIDER').toList();
     _selectedIds = _matchedItems.map((m) => m.matchId).toSet();
+    _payerRoles =
+        (widget.loadPayerRoles?.call(_matchedItems) ?? Future.value(const {}))
+          ..ignore();
   }
 
   static String _valueDate(DateTime d) =>
@@ -274,6 +290,16 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
                                       quote: _quoteFor(item.transaction.date),
                                       unitId: item.matchedUnitId,
                                       paying: item.transaction.amount,
+                                      matchId: item.matchId,
+                                      payerRoles: _payerRoles,
+                                      movedTo: _movedTo[item.matchId],
+                                      onMove: (role) => setState(() {
+                                        if (role == null) {
+                                          _movedTo.remove(item.matchId);
+                                        } else {
+                                          _movedTo[item.matchId] = role;
+                                        }
+                                      }),
                                       estimate: (owed) => Text(
                                         'Tahmini: ${describeImportAllocation(item, owed: owed)}',
                                         style: TextStyle(
@@ -346,7 +372,10 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
                                     selectedMatched.map((m) => m.matchId).toList();
                                 final messenger = ScaffoldMessenger.of(context);
                                 Navigator.pop(context);
-                                final ok = await widget.onConfirm(ids);
+                                final ok = await widget.onConfirm(ids, {
+                                  for (final id in ids)
+                                    if (_movedTo[id] case final role?) id: role,
+                                });
                                 if (ok) {
                                   SpToast.showOn(
                                     messenger,

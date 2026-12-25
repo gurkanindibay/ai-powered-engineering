@@ -44,3 +44,10 @@ Feature: Portfolio summary and fee invoices
     Given a company has issued service invoices
     When the admin opens the company
     Then the delete action is disabled with the reason
+
+  @SC-11-13-93 @layer:flutter @linked
+  Scenario: Service invoices are previewed before they are issued
+    Given a company with linked sites
+    When the administrator picks a month
+    Then each site's base, VAT and total are shown for confirmation
+    And the number of invoices issued is announced

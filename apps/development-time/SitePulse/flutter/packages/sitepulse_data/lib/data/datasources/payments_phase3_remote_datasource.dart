@@ -603,14 +603,17 @@ class PaymentsPhase3RemoteDatasource {
     required String debtorType,
     required int installmentCount,
     required DateTime firstDueDate,
-    required String approvedBy,
   }) => _post('/api/v1/payment-plans', {
     'unit_id': unitId,
     'debtor_type': debtorType,
     'installment_count': installmentCount,
     'first_due_date': _date(firstDueDate),
-    'approved_by': approvedBy,
   });
+
+  Future<void> decidePaymentPlan(int id, bool approve, {String? note}) => _post(
+    '/api/v1/payment-plans/$id/decide',
+    {'approve': approve, 'note': ?note},
+  );
 
   Future<void> openCollectionCase(
     String unitId, {
