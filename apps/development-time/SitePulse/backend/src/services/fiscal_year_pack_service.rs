@@ -6,6 +6,7 @@
 //! remaining balances appear in `opening_balance` and `carried_forward_debts`.
 
 mod pdf;
+pub(crate) use pdf::format_audit_finding;
 pub use pdf::{unit_year_statement_pdf, year_end_pack, YearEndPack};
 
 use std::collections::HashMap;
@@ -108,7 +109,7 @@ pub async fn capture_year_snapshot(
     Ok(snapshot)
 }
 
-/// Finalizes the latest non-voided `Draft` snapshot for `fiscal_year` (Y4 helper).
+/// Finalizes the year snapshot in memory and returns it.
 pub async fn finalize_year_snapshot(
     state: &AppState,
     site_id: &str,
@@ -117,7 +118,19 @@ pub async fn finalize_year_snapshot(
     finalized_at: DateTime<Utc>,
 ) -> FinanceResult<FiscalYearSnapshot> {
     let mut inner = state.inner.write().await;
-    let snapshot = inner
+    finalize_latest_draft(&mut inner, site_id, fiscal_year, actor, finalized_at);
+    select_snapshot(&inner, site_id, fiscal_year, None).cloned()
+}
+
+/// Marks the latest non-voided `Draft` snapshot of `fiscal_year` `Final` (Y4).
+pub(crate) fn finalize_latest_draft(
+    inner: &mut AppStateInner,
+    site_id: &str,
+    fiscal_year: i32,
+    actor: &str,
+    finalized_at: DateTime<Utc>,
+) {
+    let latest = inner
         .fiscal_year_snapshots
         .iter_mut()
         .filter(|s| {
@@ -125,14 +138,13 @@ pub async fn finalize_year_snapshot(
                 && s.fiscal_year == fiscal_year
                 && s.snapshot_status != FiscalYearSnapshotStatus::Voided
         })
-        .max_by_key(|s| s.snapshot_version)
-        .ok_or_else(|| not_found("No year snapshot was found for this fiscal year"))?;
-    if snapshot.snapshot_status == FiscalYearSnapshotStatus::Draft {
+        .max_by_key(|s| s.snapshot_version);
+    if let Some(snapshot) = latest.filter(|s| s.snapshot_status == FiscalYearSnapshotStatus::Draft)
+    {
         snapshot.snapshot_status = FiscalYearSnapshotStatus::Final;
         snapshot.finalized_by = Some(actor.to_string());
         snapshot.finalized_at = Some(finalized_at);
     }
-    Ok(snapshot.clone())
 }
 
 /// Lists per-unit year statements solely from the stored `FiscalYearSnapshot` (FY-4).
@@ -182,15 +194,15 @@ pub(super) fn effective_snapshot_status(
     if snapshot.snapshot_status == FiscalYearSnapshotStatus::Voided {
         return FiscalYearSnapshotStatus::Voided;
     }
-    let year_voided = inner.fiscal_years.iter().any(|y| {
-        crate::auth::same_id(&y.site_id, &snapshot.site_id)
-            && y.year == snapshot.fiscal_year
-            && y.snapshot_voided
+    let year = inner.fiscal_years.iter().find(|y| {
+        crate::auth::same_id(&y.site_id, &snapshot.site_id) && y.year == snapshot.fiscal_year
     });
-    if year_voided {
-        return FiscalYearSnapshotStatus::Voided;
+    match year {
+        Some(y) if y.snapshot_voided => FiscalYearSnapshotStatus::Voided,
+        // Years locked before the snapshot was finalized on Y4 read as final too (#1812).
+        Some(y) if y.state == FiscalYearState::Locked => FiscalYearSnapshotStatus::Final,
+        _ => snapshot.snapshot_status,
     }
-    snapshot.snapshot_status
 }
 
 pub(super) fn select_snapshot<'a>(

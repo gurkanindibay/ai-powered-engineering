@@ -17,6 +17,7 @@ use crate::models::*;
 use crate::services::accounting_service::AccountingService;
 use crate::services::advance_exit_settlement_service::AdvanceExitSettlementService;
 use crate::services::analytics_service::AnalyticsService;
+use crate::services::approval_views;
 use crate::services::assembly_service::AssemblyService;
 use crate::services::autopay_service::AutopayService;
 use crate::services::bank_matching_service::BankMatchingService;
@@ -586,8 +587,13 @@ pub async fn create_seller_pays_override(
 pub async fn list_seller_pays_overrides(
     State(state): State<AppState>,
     ctx: AuthzContext,
-) -> ApiResult<Vec<SellerPaysOverride>> {
-    ok(SaleClearanceService::new(&state).list(&caller(&ctx)).await)
+) -> ApiResult<Vec<SellerPaysOverrideView>> {
+    let caller = caller(&ctx);
+    let listed = SaleClearanceService::new(&state).list(&caller).await;
+    ok(match listed {
+        Ok(requests) => Ok(approval_views::seller_pays_views(&state, &caller, requests).await),
+        Err(error) => Err(error),
+    })
 }
 
 pub async fn decide_seller_pays_override(
@@ -1457,12 +1463,11 @@ pub async fn run_plans(
 pub async fn list_adjustments(
     State(state): State<AppState>,
     ctx: AuthzContext,
-) -> Json<Vec<LedgerAdjustment>> {
-    Json(
-        PlanService::new(&state)
-            .adjustments(&ctx.claims.site_id)
-            .await,
-    )
+) -> Json<Vec<AdjustmentView>> {
+    let adjustments = PlanService::new(&state)
+        .adjustments(&ctx.claims.site_id)
+        .await;
+    Json(approval_views::adjustment_views(&state, &caller(&ctx), adjustments).await)
 }
 
 pub async fn request_adjustment(
@@ -1495,12 +1500,11 @@ pub async fn decide_adjustment(
 pub async fn list_corrections(
     State(state): State<AppState>,
     ctx: AuthzContext,
-) -> Json<Vec<AccrualCorrection>> {
-    Json(
-        CorrectionService::new(&state)
-            .list(&ctx.claims.site_id)
-            .await,
-    )
+) -> Json<Vec<AccrualCorrectionView>> {
+    let corrections = CorrectionService::new(&state)
+        .list(&ctx.claims.site_id)
+        .await;
+    Json(approval_views::correction_views(&state, &caller(&ctx), corrections).await)
 }
 
 #[derive(Debug, Deserialize)]

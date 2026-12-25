@@ -234,6 +234,8 @@ fn stored_managers(
     };
     role_holders(inner, site_id, Role::SiteManager, today)
         .into_iter()
+        // A person record's in-memory account is the same manager again (#1811).
+        .filter(|user| !user.id.starts_with(SYNTHETIC_PERSON_ID_PREFIX))
         .map(|user| AccountableTerm {
             user_id: user.id.clone(),
             full_name: user.full_name.clone(),

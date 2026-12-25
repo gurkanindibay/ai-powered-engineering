@@ -650,8 +650,11 @@ class PaymentsPhase3RemoteDatasource {
           .map(AdjustmentItem.fromJson)
           .toList();
 
-  Future<void> decideAdjustment(int id, bool approve) =>
-      _post('/api/v1/adjustments/$id/decide', {'approve': approve});
+  Future<void> decideAdjustment(int id, bool approve, {String? note}) =>
+      _post('/api/v1/adjustments/$id/decide', {
+        'approve': approve,
+        if (note != null) 'note': note,
+      });
 
   Future<Map<String, dynamic>> runDunning({bool preview = false}) async =>
       (await _post('/api/v1/dunning/run', {'preview': preview}))

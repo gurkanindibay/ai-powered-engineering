@@ -37,6 +37,10 @@ pub struct DebtQuote {
 pub struct ManualPaymentPreview {
     pub items: Vec<ManualPaymentPreviewItem>,
     pub advance: Decimal,
+    /// Part of the amount above what the selected debts owe on the payment
+    /// date. Recording such an amount is refused.
+    #[serde(default)]
+    pub excess: Decimal,
 }
 
 impl PaymentReceipt {

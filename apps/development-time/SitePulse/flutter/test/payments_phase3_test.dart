@@ -34,9 +34,9 @@ class _TrackingPaymentsRepository extends ApiPaymentsPhase3Repository {
   bool sawStepUpFailure = false;
 
   @override
-  Future<void> decideAdjustment(int id, bool approve) async {
+  Future<void> decideAdjustment(int id, bool approve, {String? note}) async {
     try {
-      await super.decideAdjustment(id, approve);
+      await super.decideAdjustment(id, approve, note: note);
     } on ApiFailure catch (error) {
       sawStepUpFailure = error.code == 'STEP_UP_REQUIRED';
       rethrow;
@@ -388,7 +388,7 @@ void main() {
         };
     ApiClient.transport = MockClient((request) async {
       if (request.url.path == '/api/v1/accounting/expenses') {
-        return _json([invoice(1, false), invoice(2, true)]);
+        return _json([invoice(1, false), invoice(2, true), invoice(3, true)..remove('auditor_may_approve')]);
       }
       return _json([]);
     });
@@ -396,6 +396,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('expense_approve_1')), findsNothing);
     expect(find.byKey(const Key('expense_approve_2')), findsOneWidget);
+    expect(find.byKey(const Key('expense_approve_3')), findsNothing);
   });
 
   testWidgets('when a reopen approval is refused with RC-7 then the hub says '
@@ -1080,6 +1081,8 @@ void main() {
       await tester.ensureVisible(approval);
       await tester.tap(approval);
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('adjustment_confirm_approve')));
+      await tester.pumpAndSettle();
 
       expect(repository.sawStepUpFailure, isTrue);
       expect(find.byKey(const Key('step_up_password')), findsOneWidget);
@@ -1124,6 +1127,8 @@ void main() {
 
       await tester.ensureVisible(approval);
       await tester.tap(approval);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('adjustment_confirm_approve')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('step_up_password')), findsOneWidget);
       Navigator.of(tester.element(find.byKey(const Key('step_up_password')))).pop(false);

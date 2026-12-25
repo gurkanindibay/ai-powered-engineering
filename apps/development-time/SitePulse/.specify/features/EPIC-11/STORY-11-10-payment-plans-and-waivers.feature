@@ -33,8 +33,15 @@ Feature: Payment plans, waivers and write-offs
     When the manager opens the waiver and write-off approvals
     Then no request button is shown and the screen says the accountant files these
 
-  @SC-11-10-06 @layer:backend @linked
+  @SC-11-10-07 @layer:backend @linked
   Scenario: A manager's waiver request is refused with a waiver-specific reason
     Given a site with an assigned accountant
     When the manager sends a waiver request
     Then it is refused and the reason names waivers and write-offs, not period closing
+
+
+  @SC-11-10-06 @layer:backend @linked
+  Scenario: A delay fee not yet written by the daily job can be waived
+    Given an overdue debt whose delay fee is only computed on read
+    When a waiver is requested and approved by a second person
+    Then the fee shown on the screen is waived and the ledger still balances

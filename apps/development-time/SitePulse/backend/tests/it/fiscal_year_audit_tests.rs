@@ -7,7 +7,8 @@ use sitepulse_backend::domain::fiscal_year::FiscalYearState;
 use sitepulse_backend::models::*;
 use sitepulse_backend::services::finance_common::{Caller, FinanceError};
 use sitepulse_backend::services::fiscal_year_audit_service::{
-    audit_report_pdf, get_audit_report, save_audit_board_settings, sign_audit_report,
+    audit_report_pdf, audit_report_view, get_audit_report, save_audit_board_settings,
+    sign_audit_report,
 };
 use sitepulse_backend::services::fiscal_year_pack_service::{capture_year_snapshot, year_end_pack};
 use sitepulse_backend::services::receipt_document::render_text_document;
@@ -86,6 +87,7 @@ async fn closed_year_fixture(auditor_ids: &[&str]) -> AppState {
 }
 
 // covers: SC-07-24-01
+// covers: SC-07-24-12
 #[tokio::test]
 async fn y3_single_auditor_signs_audit_report_and_moves_year_to_audited() {
     let state = closed_year_fixture(&["auditor-1"]).await;
@@ -119,7 +121,18 @@ async fn y3_single_auditor_signs_audit_report_and_moves_year_to_audited() {
         .is_some_and(|a| !a.no_independent_review));
     drop(inner);
 
+    let view = audit_report_view(&state, report).await;
+    assert!(view.figures.is_some());
+    assert!(view.signer_names.values().all(|name| !name.contains('@')));
+
     let pdf_doc = audit_report_pdf(&state, SITE, 2026).await.unwrap();
+    let rows = &pdf_doc.document.sections[0].rows;
+    for label in ["Toplam gelir", "Toplam gider", "Yedek akçe bakiyesi"] {
+        assert!(rows.iter().any(|(key, _)| key == label), "{label}");
+    }
+    assert!(rows
+        .iter()
+        .any(|(key, value)| key == "Durum" && value == "İmzalandı"));
     let bytes = render_text_document(&pdf_doc.document).unwrap();
     assert!(bytes.starts_with(b"%PDF-"));
 }

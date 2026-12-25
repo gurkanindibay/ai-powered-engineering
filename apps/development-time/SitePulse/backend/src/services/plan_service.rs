@@ -18,7 +18,9 @@ use crate::models::*;
 use crate::services::dues_ledger;
 use crate::services::finance_common::*;
 use crate::services::finance_store::FinanceStore;
+use crate::services::late_fee_service::LateFeeService;
 use crate::services::notification_service::{Message, NotificationService};
+use crate::services::DuesCalculationService;
 use crate::state::{AppState, AppStateInner};
 
 /// Principal and penalty paid on `due_ids` by receipts issued on or after `since`
@@ -135,9 +137,16 @@ impl PlanService {
             ADJUSTMENT_WRITE_OFF => ADJUSTMENT_WRITE_OFF,
             other => return Err(invalid(format!("Unknown adjustment kind '{}'", other))),
         };
+        // The screens show the late fee evaluated up to today, which the daily job
+        // may not have written yet (#1849).
         let due = self
             .store
-            .read(|inner| find_due(inner, &caller.site_id, &req.due_id).cloned())
+            .read(|inner| {
+                find_due(inner, &caller.site_id, &req.due_id).map(|stored| {
+                    DuesCalculationService::new()
+                        .calculate_delay_penalty(stored.clone(), site_today(inner, &caller.site_id))
+                })
+            })
             .await?;
         let open = if kind == ADJUSTMENT_PENALTY_WAIVER {
             dues_ledger::outstanding_penalty(&due)
@@ -252,6 +261,9 @@ impl PlanService {
             })
             .await?;
         if decision.approve {
+            LateFeeService::new(&self.state)
+                .run_liability(&adj.site_id, &adj.due_id)
+                .await;
             self.apply(&mut adj).await?;
             adj.status = REQUEST_APPROVED.to_string();
         } else {

@@ -105,7 +105,7 @@ void main() {
   });
 
   testWidgets('a pending request is approved from the queue with the decision note', (tester) async {
-    // covers: SC-08-05-06, SC-13-03-05
+    // covers: SC-08-05-06, SC-08-05-11, SC-13-03-05
     (int, bool, String?)? decision;
     await tester.pumpWidget(MaterialApp(
       theme: AppTheme.light(),
@@ -114,6 +114,10 @@ void main() {
           SellerPaysOverrideItem(
             id: 5,
             unitId: '4',
+            unitLabel: 'A Blok 4',
+            sellerName: 'Deniz Yılmaz',
+            buyerName: 'Ece Kaya',
+            installmentsTotal: null,
             reason: 'Sözleşme gereği',
             requestedBy: 'm1',
             status: 'PENDING',
@@ -131,9 +135,15 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('seller_pays_override_5')), findsOneWidget);
-    expect(find.byKey(const Key('seller_pays_override_6')), findsNothing);
+    expect(find.textContaining('Satıcı: Deniz Yılmaz · Alıcı: Ece Kaya'), findsOneWidget);
+    // The decided request stays as history, without decision buttons.
+    expect(find.text('Karar geçmişi'), findsOneWidget);
+    expect(find.byKey(const Key('seller_pays_approve_6')), findsNothing);
     await tester.enterText(find.byKey(const Key('seller_pays_decision_note')), 'Sözleşme görüldü');
     await tester.tap(find.byKey(const Key('seller_pays_approve_5')));
+    await tester.pumpAndSettle();
+    expect(decision, isNull);
+    await tester.tap(find.byKey(const Key('seller_pays_confirm')));
     // The confirmation toast animates on a timer, so settle with fixed pumps.
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));

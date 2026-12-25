@@ -6,16 +6,21 @@ use crate::db::fiscal_year_audit_repository::FiscalYearAuditRepository;
 use crate::domain::finance_error::FinanceError;
 use crate::domain::fiscal_year::{FiscalYearState, FiscalYearTransition};
 use crate::models::{
-    AuditBoardMemberSignature, AuditBoardSettings, AuditBoardVote, FiscalYearAuditReport, Role,
-    SignAuditReportRequest, YearAuditFindingSnapshot, YearAuditReportSnapshot,
+    AuditBoardMemberSignature, AuditBoardSettings, AuditBoardVote, AuditReportFigures,
+    FiscalYearAuditReport, FiscalYearAuditReportView, Role, SignAuditReportRequest,
+    YearAuditFindingSnapshot, YearAuditReportSnapshot,
 };
-use crate::services::finance_common::{conflict, invalid, not_found, Caller, FinanceResult};
+use crate::services::finance_common::{
+    actor_display_name, conflict, invalid, not_found, user_display_name, Caller, FinanceResult,
+};
+use crate::services::fiscal_year_pack_service::format_audit_finding;
 use crate::services::period_notification_service::{
     deliver_prepared_notifications, prepare_role_notifications, PeriodNotificationEvent,
     RoleNotificationPayload,
 };
-use crate::services::receipt_document::{DocSection, DocTable, TextDocument};
+use crate::services::receipt_document::{try_amount, DocSection, DocTable, TextDocument};
 use crate::state::{AppState, AppStateInner};
+use rust_decimal::Decimal;
 
 /// Rendered Y3 audit report PDF ready to return from HTTP handlers.
 pub struct AuditReportPdf {
@@ -54,6 +59,60 @@ pub async fn get_audit_report(
         signed_by: None,
         signed_at: None,
     })
+}
+
+/// Adds the year-end figures, open findings and signer names to `report`.
+pub async fn audit_report_view(
+    state: &AppState,
+    report: FiscalYearAuditReport,
+) -> FiscalYearAuditReportView {
+    let inner = state.inner.read().await;
+    view_of(&inner, report)
+}
+
+fn view_of(inner: &AppStateInner, report: FiscalYearAuditReport) -> FiscalYearAuditReportView {
+    let snapshot = inner.fiscal_year_snapshots.iter().find(|s| {
+        crate::auth::same_id(&s.site_id, &report.site_id)
+            && s.fiscal_year == report.fiscal_year
+            && s.snapshot_version == report.snapshot_version
+    });
+    let figures = snapshot.map(|s| AuditReportFigures {
+        total_income: s.total_income,
+        total_expense: s.total_expense,
+        net_result: s.total_income - s.total_expense,
+        reserve_balance: s.reserve_balance,
+        receivables: s
+            .units
+            .iter()
+            .map(|u| u.closing_balance)
+            .filter(|balance| *balance > Decimal::ZERO)
+            .sum(),
+        debtor_count: s.debtors.len(),
+    });
+    let open_findings = snapshot
+        .and_then(|s| s.audit_report.as_ref())
+        .iter()
+        .flat_map(|a| &a.findings)
+        .filter(|f| f.severity != "RESOLVED")
+        .filter(|f| !report.findings.iter().any(|own| own.id == f.check_id))
+        .map(format_audit_finding)
+        .collect();
+    let signer_names = report
+        .signatures
+        .iter()
+        .map(|s| {
+            (
+                s.user_id.clone(),
+                user_display_name(inner, &s.user_id, &s.email),
+            )
+        })
+        .collect();
+    FiscalYearAuditReportView {
+        report,
+        figures,
+        open_findings,
+        signer_names,
+    }
 }
 
 /// Updates the RL-5 site setting controlling whether all audit board members
@@ -423,37 +482,71 @@ pub async fn audit_report_pdf(
     let report = get_audit_report(state, site_id, fiscal_year).await?;
     let inner = state.inner.read().await;
     let site_name = crate::services::finance_common::site_name(&inner, site_id);
+    let FiscalYearAuditReportView {
+        report,
+        figures,
+        open_findings,
+        signer_names,
+    } = view_of(&inner, report);
 
+    let status = match report.status.as_str() {
+        "SIGNED" => "İmzalandı",
+        "VOIDED" => "Geçersiz",
+        _ => "İmza bekliyor",
+    };
     let mut summary_rows = vec![
         ("Mali yıl".to_string(), fiscal_year.to_string()),
-        ("Durum".to_string(), report.status.clone()),
+        ("Durum".to_string(), status.to_string()),
         (
             "Bağımsız denetim".to_string(),
             if report.no_independent_review {
-                "Bağımsız denetim yok (no independent review)".to_string()
+                "Bağımsız denetim yok".to_string()
             } else {
                 "Denetçi / Denetim Kurulu".to_string()
             },
         ),
     ];
     if let Some(signed_by) = &report.signed_by {
-        summary_rows.push(("İmzalayan".to_string(), signed_by.clone()));
+        summary_rows.push((
+            "İmzalayan".to_string(),
+            actor_display_name(&inner, signed_by),
+        ));
+    }
+    if let Some(f) = figures {
+        summary_rows.extend([
+            ("Toplam gelir".to_string(), try_amount(f.total_income)),
+            ("Toplam gider".to_string(), try_amount(f.total_expense)),
+            ("Net fark".to_string(), try_amount(f.net_result)),
+            (
+                "Yedek akçe bakiyesi".to_string(),
+                try_amount(f.reserve_balance),
+            ),
+            ("Daire alacakları".to_string(), try_amount(f.receivables)),
+            (
+                "Borçlu daire sayısı".to_string(),
+                f.debtor_count.to_string(),
+            ),
+        ]);
     }
     let mut paragraphs = Vec::new();
     if let Some(summary) = &report.summary {
         paragraphs.push(summary.clone());
     }
+    paragraphs.extend(open_findings);
 
     let sig_rows = report
         .signatures
         .iter()
         .map(|s| {
             let vote = match s.vote {
-                AuditBoardVote::Approve => "Onay (APPROVE)",
-                AuditBoardVote::Dissent => "Şerh (DISSENT)",
+                AuditBoardVote::Approve => "Onay",
+                AuditBoardVote::Dissent => "Şerh",
             };
             vec![
-                s.email.clone(),
+                signer_names
+                    .get(&s.user_id)
+                    .cloned()
+                    .unwrap_or_else(|| s.email.clone()),
                 vote.to_string(),
                 s.dissent_note.clone().unwrap_or_else(|| "—".to_string()),
             ]

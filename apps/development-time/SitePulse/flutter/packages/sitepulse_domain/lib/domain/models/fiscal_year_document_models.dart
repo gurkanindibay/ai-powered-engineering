@@ -71,10 +71,27 @@ class FiscalYearAuditReport {
     required this.findings,
     required this.signatures,
     this.summary,
+    this.figures,
+    this.openFindings = const [],
   });
 
   factory FiscalYearAuditReport.fromJson(Map<String, dynamic> json) =>
       FiscalYearAuditReport(
+        figures: switch (json['figures']) {
+          final Map<String, dynamic> figures => (
+            totalIncome: readDecimal(figures, 'total_income'),
+            totalExpense: readDecimal(figures, 'total_expense'),
+            netResult: readDecimal(figures, 'net_result'),
+            reserveBalance: readDecimal(figures, 'reserve_balance'),
+            receivables: readDecimal(figures, 'receivables'),
+            debtorCount: figures['debtor_count'] as int,
+          ),
+          _ => null,
+        },
+        openFindings: [
+          for (final finding in json['open_findings'] as List? ?? [])
+            finding as String,
+        ],
         status: json['status'] as String,
         snapshotVersion: json['snapshot_version'] as int,
         noIndependentReview: json['no_independent_review'] as bool,
@@ -91,7 +108,10 @@ class FiscalYearAuditReport {
         signatures: [
           for (final signature in json['signatures'] as List)
             (
-              email: signature['email'] as String,
+              signerName:
+                  (json['signer_names'] as Map?)?[signature['user_id']]
+                      as String? ??
+                  signature['email'] as String,
               vote: FiscalYearAuditVote.values.byName(
                 (signature['vote'] as String).toLowerCase(),
               ),
@@ -107,11 +127,23 @@ class FiscalYearAuditReport {
   final int snapshotVersion;
   final bool noIndependentReview;
   final String? summary;
+  final ({
+    Decimal totalIncome,
+    Decimal totalExpense,
+    Decimal netResult,
+    Decimal reserveBalance,
+    Decimal receivables,
+    int debtorCount,
+  })?
+  figures;
+
+  /// Year-close warnings and findings not yet resolved, ready to print.
+  final List<String> openFindings;
   final List<({String checkId, String message, bool blocking, bool resolved})>
   findings;
   final List<
     ({
-      String email,
+      String signerName,
       FiscalYearAuditVote vote,
       String? dissentNote,
       DateTime? signedAt,
