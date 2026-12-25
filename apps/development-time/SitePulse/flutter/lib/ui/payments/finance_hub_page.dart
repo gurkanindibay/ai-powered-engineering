@@ -518,7 +518,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
           ),
         const SizedBox(height: AppSpacing.lg),
         _heading(context, 'Vazgeçme ve silme onayları'),
-        if (_adjustments) AdjustmentRequestButton(repository: _repo, loadDues: _manage ? _statement : null, onSaved: _refresh),
+        if (_adjustments) AdjustmentRequestEntry(repository: _repo, accountant: widget.accountant, loadDues: _statement, onSaved: _refresh),
         if (adjustments.where((a) => a.status == 'PENDING').isEmpty) _empty(context, 'Onay bekleyen kayıt yok.'),
         for (final a in adjustments.where((a) => a.status == 'PENDING'))
           FinanceHubRow(

@@ -1,8 +1,8 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
-import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/models/finance_hub_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
@@ -38,14 +38,14 @@ Future<StatementOpenItem?> selectFinanceDue(
           );
           final days = rows.fold(
             0,
-            (oldest, r) => r.oldestDaysOverdue > oldest
-                ? r.oldestDaysOverdue
-                : oldest,
+            (oldest, r) =>
+                r.oldestDaysOverdue > oldest ? r.oldestDaysOverdue : oldest,
           );
           final names = rows.map((r) => r.residentName).toSet().join(', ');
           return '$names · ${formatTry(total)}'
               '${days > 0 ? ' · en eski $days gün gecikmiş' : ''}';
         }
+
         return Column(
           children: [
             if (units.isEmpty) const Text('Açık borcu olan daire yok.'),
@@ -108,16 +108,68 @@ String adjustmentLabel(AdjustmentItem item) =>
     ? adjustmentKindLabel(AdjustmentKind.penaltyWaiver)
     : adjustmentKindLabel(AdjustmentKind.principalWriteOff);
 
-class AdjustmentRequestButton extends StatelessWidget {
-  const AdjustmentRequestButton({
+/// The request entry. A site with an accountant files these through the
+/// accountant (CL-3), so its manager is told that instead of being offered a
+/// form the server refuses (#1846).
+class AdjustmentRequestEntry extends StatefulWidget {
+  const AdjustmentRequestEntry({
     super.key,
     required this.repository,
-    this.loadDues,
+    required this.accountant,
+    required this.loadDues,
     required this.onSaved,
   });
 
   final PaymentsPhase3Repository repository;
-  final FinanceDueLookup? loadDues;
+  final bool accountant;
+  final FinanceDueLookup loadDues;
+  final VoidCallback onSaved;
+
+  @override
+  State<AdjustmentRequestEntry> createState() => _AdjustmentRequestEntryState();
+}
+
+class _AdjustmentRequestEntryState extends State<AdjustmentRequestEntry> {
+  late final Future<bool> _accountantFiles = _load();
+
+  Future<bool> _load() async {
+    if (widget.accountant) return false;
+    try {
+      return (await widget.repository.siteMode()).hasAccountant;
+    } catch (error) {
+      // The server still enforces the rule; keep the entry available.
+      AppLogger.warn('Site mode could not be read: $error', tag: 'FinanceHub');
+      return false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<bool>(
+    future: _accountantFiles,
+    builder: (context, snapshot) => switch (snapshot.data) {
+      null => const SizedBox.shrink(),
+      true => const Text(
+        'Vazgeçme ve silme taleplerini sitenin muhasebecisi açar.',
+      ),
+      false => AdjustmentRequestButton(
+        repository: widget.repository,
+        loadDues: widget.loadDues,
+        onSaved: widget.onSaved,
+      ),
+    },
+  );
+}
+
+class AdjustmentRequestButton extends StatelessWidget {
+  const AdjustmentRequestButton({
+    super.key,
+    required this.repository,
+    required this.loadDues,
+    required this.onSaved,
+  });
+
+  final PaymentsPhase3Repository repository;
+  final FinanceDueLookup loadDues;
   final VoidCallback onSaved;
 
   @override
@@ -132,16 +184,13 @@ class AdjustmentRequestButton extends StatelessWidget {
         labelOf: adjustmentKindLabel,
       );
       if (kind == null || !context.mounted) return;
-      StatementOpenItem? due;
-      if (loadDues case final lookup?) {
-        due = await selectFinanceDue(
-          context,
-          repository,
-          lookup,
-          eligible: (item) => _openAmount(item, kind) > Decimal.zero,
-        );
-        if (due == null || !context.mounted) return;
-      }
+      final due = await selectFinanceDue(
+        context,
+        repository,
+        loadDues,
+        eligible: (item) => _openAmount(item, kind) > Decimal.zero,
+      );
+      if (due == null || !context.mounted) return;
       final saved = await openFinancePage<bool>(
         context,
         adjustmentKindLabel(kind),
@@ -166,20 +215,18 @@ class _AdjustmentForm extends StatefulWidget {
 
   final PaymentsPhase3Repository repository;
   final AdjustmentKind kind;
-  final StatementOpenItem? due;
+  final StatementOpenItem due;
 
   @override
   State<_AdjustmentForm> createState() => _AdjustmentFormState();
 }
 
 class _AdjustmentFormState extends State<_AdjustmentForm> {
-  final _due = TextEditingController();
   final _amount = TextEditingController();
   final _reason = TextEditingController();
 
   @override
   void dispose() {
-    _due.dispose();
     _amount.dispose();
     _reason.dispose();
     super.dispose();
@@ -188,36 +235,20 @@ class _AdjustmentFormState extends State<_AdjustmentForm> {
   @override
   Widget build(BuildContext context) {
     final due = widget.due;
-    final max = due == null ? null : _openAmount(due, widget.kind);
+    final max = _openAmount(due, widget.kind);
     return FinanceForm(
       submitLabel: 'Onaya gönder',
       successMessage: 'Talep onaya gönderildi.',
-      submit: () async {
-        try {
-          await widget.repository.requestAdjustment(
-            due?.dueId ?? _due.text.trim(),
-            widget.kind,
-            _reason.text.trim(),
-            amount: MoneyInput.parse(_amount.text).amount,
-          );
-        } on ApiException catch (error) {
-          if (due == null && error.isNotFound) {
-            throw const FormatException(
-              'Borç referansı bulunamadı. Referansı kontrol edin.',
-            );
-          }
-          rethrow;
-        }
-      },
+      submit: () => widget.repository.requestAdjustment(
+        due.dueId,
+        widget.kind,
+        _reason.text.trim(),
+        amount: MoneyInput.parse(_amount.text).amount,
+      ),
       children: [
-        if (due == null)
-          TextFormField(
-            controller: _due,
-            decoration: const InputDecoration(labelText: 'Borç referansı'),
-            validator: requiredText,
-          )
-        else
-          Text('${due.period} · ${expenseTypeLabel(due.expenseType)} · Açık tutar ${formatTry(max!)}'),
+        Text(
+          '${due.period} · ${expenseTypeLabel(due.expenseType)} · Açık tutar ${formatTry(max)}',
+        ),
         SpMoneyFormField(
           controller: _amount,
           required: false,
@@ -226,7 +257,7 @@ class _AdjustmentFormState extends State<_AdjustmentForm> {
             helperText: 'Açık tutarın tamamı için boş bırakın.',
           ),
           extraValidator: (amount) =>
-              max != null && amount > max ? 'Tutar açık tutarı aşamaz.' : null,
+              amount > max ? 'Tutar açık tutarı aşamaz.' : null,
         ),
         TextFormField(
           controller: _reason,

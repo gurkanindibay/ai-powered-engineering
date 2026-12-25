@@ -69,6 +69,7 @@ Future<void> _hub(
   Future<http.Response> Function(http.Request) handle, {
   bool auditor = false,
   bool accountant = false,
+  bool hasAccountant = false,
 }) async {
   tester.view.physicalSize = const Size(900, 1100);
   tester.view.devicePixelRatio = 1;
@@ -86,6 +87,8 @@ Future<void> _hub(
             '/api/v1/kvkk/access-log',
           ].contains(request.url.path))
         return _json([]);
+      if (request.method == 'GET' && request.url.path == '/api/v1/site-mode')
+        return _json({'mode': 'STANDARD', 'has_accountant': hasAccountant});
       return handle(request);
     }),
   );
@@ -386,9 +389,6 @@ void main() {
             });
           case ('POST', '/api/v1/adjustments'):
             final body = _body(request);
-            if (body['due_id'] == 'missing') {
-              return _json({'message': 'Resource not found'}, 404);
-            }
             requests.add(body);
             return _json({});
           default:
@@ -419,20 +419,34 @@ void main() {
       expect(_id('finance_tab_corrections'), findsOneWidget);
       await _tap(tester, _id('finance_request_adjustment'));
       await _tap(tester, find.text('Anapara silme'));
-      await _field(tester, 'Borç referansı', 'missing');
+      // #1842: the accountant picks the debt; no internal reference is typed.
+      await _tap(tester, find.text('A Blok 4'));
+      await _tap(tester, find.text('2026-10 · Deniz Yılmaz'));
+      expect(find.text('Borç referansı'), findsNothing);
+      expect(find.textContaining('· Açık tutar'), findsOneWidget);
       await _field(tester, 'Gerekçe', 'Yönetim kararı');
-      await _tap(tester, _id('finance_form_submit'));
-      expect(
-        find.text('Borç referansı bulunamadı. Referansı kontrol edin.'),
-        findsOneWidget,
-      );
-      await _field(tester, 'Borç referansı', '29');
       await _tap(tester, _id('finance_form_submit'));
       expect(requests.last, {
         'due_id': '29',
         'kind': 'PRINCIPAL_WRITE_OFF',
         'reason': 'Yönetim kararı',
       });
+    },
+  );
+
+  // covers: SC-11-10-05
+  testWidgets(
+    'a manager on a site with an accountant is told who files waivers',
+    (tester) async {
+      await _hub(tester, FinanceSection.collections, (request) async {
+        return _json({'rows': []});
+      }, hasAccountant: true);
+      await tester.pumpAndSettle();
+      expect(_id('finance_request_adjustment'), findsNothing);
+      expect(
+        find.text('Vazgeçme ve silme taleplerini sitenin muhasebecisi açar.'),
+        findsOneWidget,
+      );
     },
   );
 

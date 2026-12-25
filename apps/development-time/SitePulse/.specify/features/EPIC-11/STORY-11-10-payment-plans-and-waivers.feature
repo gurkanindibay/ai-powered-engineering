@@ -25,4 +25,16 @@ Feature: Payment plans, waivers and write-offs
     Given a staff member authorized to request an adjustment
     When the member selects a waiver or write-off and records the reason
     Then an adjustment request is sent for approval with the selected due and amount
-    And an unknown debt reference shows a specific error
+    And the accountant picks the debt from the same list as the manager, with no typed reference
+
+  @SC-11-10-05 @layer:flutter @linked
+  Scenario: A manager on a site with an accountant is not offered a waiver request
+    Given a site with an assigned accountant
+    When the manager opens the waiver and write-off approvals
+    Then no request button is shown and the screen says the accountant files these
+
+  @SC-11-10-06 @layer:backend @linked
+  Scenario: A manager's waiver request is refused with a waiver-specific reason
+    Given a site with an assigned accountant
+    When the manager sends a waiver request
+    Then it is refused and the reason names waivers and write-offs, not period closing
