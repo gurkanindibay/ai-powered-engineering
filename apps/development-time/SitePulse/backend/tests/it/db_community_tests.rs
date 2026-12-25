@@ -3,6 +3,8 @@
 
 use axum::http::StatusCode;
 use sitepulse_backend::app::build_router;
+use sitepulse_backend::db::announcement_repository::AnnouncementChange;
+use sitepulse_backend::services::finance_store::FinanceStore;
 
 use crate::db_person_api_tests::{call, manager_token, TestDb};
 
@@ -44,6 +46,8 @@ async fn a_manager_edits_and_withdraws_a_published_announcement() {
     let (_, listed) = call(&app, "GET", &listed_url, &token, None).await;
     assert_eq!(listed["items"][0]["body"], "Çarşamba", "{listed}");
 
+    // An edit that read the announcement before the withdrawal and writes after it.
+    let stale = t.state().await;
     let withdraw = format!("{one}?site_id={a}");
     let (status, gone) = call(&app, "DELETE", &withdraw, &token, None).await;
     assert_eq!(status, StatusCode::OK, "{gone}");
@@ -51,6 +55,27 @@ async fn a_manager_edits_and_withdraws_a_published_announcement() {
     assert_eq!(status, StatusCode::NOT_FOUND, "{again}");
     let (_, listed) = call(&app, "GET", &listed_url, &token, None).await;
     assert_eq!(listed["count"], 0, "{listed}");
+
+    let written = FinanceStore::new(&stale)
+        .change_announcement(
+            &a.to_string(),
+            made["id"].as_i64().expect("id"),
+            AnnouncementChange::Edit {
+                title: "Su kesintisi".into(),
+                body: "Perşembe".into(),
+            },
+            "stale-editor",
+            "ANNOUNCEMENT_EDITED",
+            serde_json::json!({}),
+        )
+        .await
+        .expect("stale edit");
+    assert!(!written, "a withdrawn announcement is not editable");
+    for app in [app, build_router(t.state().await)] {
+        let token = manager_token(&app, a).await;
+        let (_, listed) = call(&app, "GET", &listed_url, &token, None).await;
+        assert_eq!(listed["count"], 0, "{listed}");
+    }
 
     // Soft delete: the row stays, and both changes are in the audit log.
     assert_eq!(

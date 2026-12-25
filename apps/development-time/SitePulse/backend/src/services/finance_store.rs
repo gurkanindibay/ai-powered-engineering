@@ -5,6 +5,7 @@
 //! committed (so a failed write leaves both unchanged); without a database the
 //! store assigns ids from the in-memory collection.
 
+use crate::db::announcement_repository::AnnouncementChange;
 use deadpool_postgres::Pool;
 
 use crate::db::finance_records::{self as rec, Record};
@@ -150,31 +151,50 @@ impl FinanceStore {
         Ok(record)
     }
 
-    /// Replaces a published announcement and writes its audit event in the
-    /// same transaction.
+    /// Changes a published announcement and writes its audit event in the same
+    /// transaction. `false` means it is no longer published; nothing changed.
     pub async fn change_announcement(
         &self,
-        record: crate::models::Notification,
+        site_id: &str,
+        id: i64,
+        change: AnnouncementChange,
         actor_id: &str,
         action: &str,
         changes: serde_json::Value,
-    ) -> DbResult<()> {
+    ) -> DbResult<bool> {
+        // One change at a time, so the cache is updated in commit order.
+        static ORDER: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+        let _order = ORDER.lock().await;
         if let Some(pool) = self.pool() {
-            crate::db::announcement_repository::update_with_audit(
-                pool, &record, actor_id, action, &changes,
+            let written = crate::db::announcement_repository::update_with_audit(
+                pool, site_id, id, &change, actor_id, action, &changes,
             )
             .await?;
+            if !written {
+                return Ok(false);
+            }
         }
         let mut inner = self.state.inner.write().await;
-        if let Some(slot) = inner
+        let Some(slot) = inner
             .finance
             .notifications
             .iter_mut()
-            .find(|n| n.id == record.id)
-        {
-            *slot = record;
+            .find(|n| n.id == id && n.withdrawn_at.is_none())
+        else {
+            // With a database the commit above decides; the cache may lag it.
+            return Ok(self.pool().is_some());
+        };
+        match change {
+            AnnouncementChange::Edit { title, body } => {
+                slot.subject = title;
+                slot.body = body;
+            }
+            AnnouncementChange::Withdraw { at, by } => {
+                slot.withdrawn_at = Some(at);
+                slot.withdrawn_by = Some(by);
+            }
         }
-        Ok(())
+        Ok(true)
     }
 
     /// Inserts a record with no id yet, or updates one that has an id.

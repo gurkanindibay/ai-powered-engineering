@@ -1,5 +1,6 @@
 //! Site announcements as residents read them (STORY-01-04, STORY-02-05).
 
+use crate::db::announcement_repository::AnnouncementChange;
 use crate::models::{Notification, SiteAnnouncementDto, SiteAnnouncementList};
 use crate::services::finance_common::{find_unit, invalid, Caller, FinanceError, FinanceResult};
 use crate::services::finance_store::FinanceStore;
@@ -33,28 +34,54 @@ impl AnnouncementService {
         body: &str,
     ) -> FinanceResult<()> {
         validate_announcement(title, body)?;
-        let mut record = self.published(&caller.site_id, id).await?;
+        let record = self.published(&caller.site_id, id).await?;
         let changes = serde_json::json!({
             "previous_title": record.subject,
             "previous_body": record.body,
         });
-        record.subject = title.trim().to_string();
-        record.body = body.trim().to_string();
-        self.store
-            .change_announcement(record, &caller.actor(), "ANNOUNCEMENT_EDITED", changes)
-            .await?;
-        Ok(())
+        let change = AnnouncementChange::Edit {
+            title: title.trim().to_string(),
+            body: body.trim().to_string(),
+        };
+        self.apply(caller, id, change, "ANNOUNCEMENT_EDITED", changes)
+            .await
     }
 
     /// Soft delete: hidden from residents, kept as the record of what was sent.
     pub async fn withdraw(&self, caller: &Caller, id: i64) -> FinanceResult<()> {
-        let mut record = self.published(&caller.site_id, id).await?;
-        record.withdrawn_at = Some(Utc::now());
-        record.withdrawn_by = Some(caller.actor());
+        let record = self.published(&caller.site_id, id).await?;
         let changes = serde_json::json!({ "title": record.subject });
-        self.store
-            .change_announcement(record, &caller.actor(), "ANNOUNCEMENT_WITHDRAWN", changes)
+        let change = AnnouncementChange::Withdraw {
+            at: Utc::now(),
+            by: caller.actor(),
+        };
+        self.apply(caller, id, change, "ANNOUNCEMENT_WITHDRAWN", changes)
+            .await
+    }
+
+    /// Writes one change; an announcement withdrawn since it was read is `NotFound`.
+    async fn apply(
+        &self,
+        caller: &Caller,
+        id: i64,
+        change: AnnouncementChange,
+        action: &str,
+        changes: serde_json::Value,
+    ) -> FinanceResult<()> {
+        let applied = self
+            .store
+            .change_announcement(
+                &caller.site_id,
+                id,
+                change,
+                &caller.actor(),
+                action,
+                changes,
+            )
             .await?;
+        if !applied {
+            return Err(FinanceError::NotFound("announcement".into()));
+        }
         Ok(())
     }
 
