@@ -52,3 +52,9 @@ Feature: Vendors, invoices, ledger and yearly account report
     Given a manual collection that has been cancelled
     Then the original payment reads "İptal edildi"
     And the reversal reads "İptal (iade) kaydı" with a negative amount
+
+  @SC-11-07-92 @layer:flutter @linked @core @role_manager
+  Scenario: Trial balance amounts stay on one line on phones
+    Given the screen is 375 pixels wide
+    When the manager opens the ledger
+    Then each account lists debit, credit and balance on separate unbroken lines
