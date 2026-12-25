@@ -194,6 +194,15 @@ Future<String?> showAddResidentRegistrationPage(
                         return;
                       }
 
+                      // The flat owner gets a login, so the server needs an e-mail.
+                      if (ownerPerson != null &&
+                          (ownerPerson!.email ?? '').trim().isEmpty) {
+                        setDlgState(() {
+                          formError = 'Kat Maliki için e-posta gerekli. "Değiştir" ile kişiyi yeniden seçip e-posta ekleyin.';
+                        });
+                        return;
+                      }
+
                       final landShareError = validateLandShare(
                         landShareCtrl.text,
                       );
@@ -661,6 +670,7 @@ Future<String?> showAddResidentRegistrationPage(
                           onChanged: (value) =>
                               setDlgState(() => ownerRef = value),
                           id: 'module_new_resident_name',
+                          requireEmail: true,
                         ),
                         const SizedBox(height: 10),
                         testId(

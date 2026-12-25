@@ -3603,3 +3603,24 @@ async fn when_a_flat_has_nobody_registered_then_heating_approval_charges_no_one(
         "nothing is posted"
     );
 }
+
+#[tokio::test]
+// covers: SC-11-11-09
+async fn when_the_due_date_precedes_the_period_end_then_the_heating_period_is_refused() {
+    let state = fixture().await;
+    let result = HeatShareService::new(&state)
+        .create_period(
+            &manager(),
+            CreateHeatPeriodRequest {
+                label: "Erken vade".into(),
+                period_start: days_ago(40),
+                period_end: days_ago(10),
+                total_cost: d("10000.00"),
+                consumption_share_percent: None,
+                allocation_key: Some("LAND_SHARE".into()),
+                due_date: days_ago(11),
+            },
+        )
+        .await;
+    assert!(matches!(result, Err(FinanceError::Invalid(_))));
+}

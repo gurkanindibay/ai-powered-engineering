@@ -335,6 +335,27 @@ const COMMON_PASSWORDS: &[&str] = &[
     "zxcvbnm123",
 ];
 
+/// Longest repeated unit still refused, e.g. `abc1abc1abc1`.
+const MAX_REPEATED_UNIT: usize = 4;
+
+/// True for one repeated character, a short unit repeated throughout, or one
+/// ascending or descending run such as `abcdefghijkl`. Digits wrap (`9`, `0`).
+fn is_predictable_pattern(password: &str) -> bool {
+    let chars: Vec<char> = password.chars().collect();
+    let repeats = (1..=MAX_REPEATED_UNIT.min(chars.len() / 2))
+        .any(|unit| chars.iter().skip(unit).zip(&chars).all(|(a, b)| a == b));
+    let run = |step: i64| {
+        chars.windows(2).all(|pair| match pair {
+            [a, b] if a.is_ascii_digit() && b.is_ascii_digit() => {
+                (i64::from(u32::from(*b)) - i64::from(u32::from(*a)) - step).rem_euclid(10) == 0
+            }
+            [a, b] => i64::from(u32::from(*b)) - i64::from(u32::from(*a)) == step,
+            _ => false,
+        })
+    };
+    repeats || run(1) || run(-1)
+}
+
 /// Rejects passwords that repeat the account's own identity or a well-known weak value.
 ///
 /// # Errors
@@ -357,6 +378,12 @@ pub fn validate_password_for_account(
     }
     if COMMON_PASSWORDS.contains(&lower.as_str()) {
         return Err("Password is too common. Choose a less predictable one.".to_string());
+    }
+    if is_predictable_pattern(&lower) {
+        return Err(
+            "Şifre çok kolay tahmin edilebilir. Tekrar eden veya sıralı karakterler kullanmayın."
+                .to_string(),
+        );
     }
     Ok(())
 }

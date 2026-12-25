@@ -326,7 +326,7 @@ class SaasAdminView extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                         )),
                         Text(
-                          '${site.city} • ${site.totalUnits} Daire',
+                          [if (site.city.isNotEmpty) site.city, '${site.totalUnits} Daire'].join(' • '),
                           style: TextStyle(
                               color: AppColors.textSecondary(context),
                               fontSize: 12),

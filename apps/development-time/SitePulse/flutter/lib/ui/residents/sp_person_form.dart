@@ -16,12 +16,16 @@ class SpPersonForm extends StatefulWidget {
   final String initialQuery;
   final ValueChanged<PersonSummary>? onSaved;
 
+  /// Set where the person will get a login, such as a flat assignment.
+  final bool requireEmail;
+
   const SpPersonForm({
     super.key,
     required this.repository,
     this.person,
     this.initialQuery = '',
     this.onSaved,
+    this.requireEmail = false,
   });
 
   @override
@@ -126,6 +130,10 @@ class _SpPersonFormState extends State<SpPersonForm> {
     }
     if (_name.text.trim().isEmpty) {
       setState(() => _error = 'Ad soyad gerekli.');
+      return;
+    }
+    if (widget.requireEmail && _email.text.trim().isEmpty) {
+      setState(() => _error = 'Daire ataması için e-posta gerekli.');
       return;
     }
     if (_duplicates.any(
@@ -264,9 +272,9 @@ class _SpPersonFormState extends State<SpPersonForm> {
             controller: _email,
             onChanged: (_) => _checkDuplicates(),
             keyboardType: TextInputType.emailAddress,
-            decoration: const InputDecoration(
-              labelText: 'E-posta',
-              prefixIcon: Icon(Icons.email_outlined),
+            decoration: InputDecoration(
+              labelText: widget.requireEmail ? 'E-posta *' : 'E-posta',
+              prefixIcon: const Icon(Icons.email_outlined),
             ),
           ),
         ),
