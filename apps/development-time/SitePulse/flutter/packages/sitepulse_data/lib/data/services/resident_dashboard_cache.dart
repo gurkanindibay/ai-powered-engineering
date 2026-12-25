@@ -13,6 +13,23 @@ class ResidentDashboardCache {
 
   static void clear() => writePreference(_key, null);
 
+  /// Keeps the live answer for the offline view of this resident's flat.
+  static void remember(
+    UserSession session,
+    ApartmentUnit unit,
+    Map<String, dynamic> data,
+  ) => save(
+    email: session.email,
+    residentId: session.id,
+    role: session.role.name,
+    siteId: unit.siteId,
+    unitId: unit.id,
+    data: data,
+    fullName: session.fullName,
+    siteName: unit.siteName,
+    unitName: unit.displayLabel,
+  );
+
   static void save({
     required String email,
     required String residentId,

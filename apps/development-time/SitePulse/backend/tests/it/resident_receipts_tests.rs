@@ -673,12 +673,7 @@ async fn when_an_owner_has_two_flats_then_the_dashboard_lists_both_with_their_de
     let state = let_unit().await;
     {
         let mut inner = state.inner.write().await;
-        let mut second = inner
-            .units
-            .iter()
-            .find(|u| u.id == UNIT)
-            .unwrap()
-            .clone();
+        let mut second = inner.units.iter().find(|u| u.id == UNIT).unwrap().clone();
         second.id = "d-99".to_string();
         second.unit_number = 99;
         second.owner_user_id = Some(OWNER.to_string());
@@ -690,7 +685,12 @@ async fn when_an_owner_has_two_flats_then_the_dashboard_lists_both_with_their_de
             .find(|u| u.id == UNIT)
             .unwrap()
             .owner_user_id = Some(OWNER.to_string());
-        let mut due = inner.dues.iter().find(|x| x.id == "own-1448").unwrap().clone();
+        let mut due = inner
+            .dues
+            .iter()
+            .find(|x| x.id == "own-1448")
+            .unwrap()
+            .clone();
         due.id = "own-99".to_string();
         due.unit_id = "d-99".to_string();
         inner.dues.push(due);
@@ -714,4 +714,20 @@ async fn when_an_owner_has_two_flats_then_the_dashboard_lists_both_with_their_de
 
     let tenant = dashboard(&state, TENANT, Role::HomeResident).await;
     assert!(tenant["my_units"].as_array().unwrap().is_empty());
+}
+
+// covers: SC-08-03-05
+#[tokio::test]
+async fn when_a_tenant_leaves_then_their_advance_does_not_pass_to_the_next_tenant() {
+    let state = let_unit_with_advances().await;
+    let mut inner = state.inner.write().await;
+
+    inner.hold_role_advance(UNIT, &TENANT_PERSON.to_string(), "TENANT");
+
+    assert_eq!(inner.advance_of(UNIT, "TENANT"), Decimal::ZERO);
+    assert_eq!(
+        inner.held_advance_of(UNIT, &TENANT_PERSON.to_string(), "TENANT"),
+        d("30.00")
+    );
+    assert_eq!(inner.advance_of(UNIT, "OWNER"), d("70.00"));
 }

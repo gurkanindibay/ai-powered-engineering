@@ -164,6 +164,16 @@ class ApartmentUnit {
       block.isNotEmpty && unitNo > 0 ? unitLabel(block, unitNo) : '';
   String get unitNumber => unitNo > 0 ? unitNo.toString() : '';
 
+  /// Another of the resident's flats; money of the previous one is dropped.
+  ApartmentUnit viewing(MyUnit other) => copyWith(
+    id: other.unitId,
+    block: other.block,
+    unitNo: other.unitNo,
+    virtualIban: other.virtualIban ?? '',
+    advancePayment: Decimal.zero,
+    jointlyLiableTotal: Decimal.zero,
+  );
+
   ApartmentUnit copyWith({
     String? id,
     String? siteId,

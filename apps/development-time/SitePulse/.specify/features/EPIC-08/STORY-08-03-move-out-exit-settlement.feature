@@ -35,7 +35,7 @@ Feature: Zero-data-loss move-out and exit settlement
     And approval debits 500.00 from tenant advance and credits 500.00 to owner advance
     And no outgoing payment is created
 
-  @SC-08-03-05 @layer:integration @linked @role_manager
+  @SC-08-03-05 @layer:backend @linked @role_manager
   Scenario: A new tenant never inherits the departed tenant's advance
     Given departing Tenant "Zeynep Kaya" has 800.00 in the tenant advance ledger
     When the Site Manager moves her out and moves a new tenant in

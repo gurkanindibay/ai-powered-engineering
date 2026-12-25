@@ -516,7 +516,7 @@ pub async fn get_resident_dashboard(
     } else {
         Vec::new()
     };
-    let my_units = resident_statement::viewer_units(
+    let my_units = crate::services::resident_units::viewer_units(
         &inner,
         &ctx.claims,
         &unit.site_id,

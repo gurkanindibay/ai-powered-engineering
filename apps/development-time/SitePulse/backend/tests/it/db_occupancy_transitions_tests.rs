@@ -446,7 +446,7 @@ async fn when_command_is_illegal_for_the_state_then_nothing_changes() {
     t.drop_db().await;
 }
 
-// covers: SC-08-08-01, SC-08-08-02, SC-08-08-03, SC-08-10-04, SC-08-03-05
+// covers: SC-08-08-01, SC-08-08-02, SC-08-08-03, SC-08-10-04
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn when_tenant_is_replaced_then_outgoing_tenant_is_settled() {
@@ -507,17 +507,11 @@ async fn when_tenant_is_replaced_then_outgoing_tenant_is_settled() {
     // The next tenant starts at zero; the money stays with the departed one.
     assert_eq!(
         t.text(&format!(
-            "SELECT balance::text FROM advance_balances WHERE unit_id = {unit} AND debtor_type = 'TENANT'"
+            "SELECT (SELECT balance::text FROM advance_balances WHERE unit_id = {unit} AND debtor_type = 'TENANT') \
+             || '|' || (SELECT balance::text FROM person_advance_holds WHERE unit_id = {unit} AND person_id = {tenant} AND debtor_type = 'TENANT')"
         ))
         .await,
-        "0.00"
-    );
-    assert_eq!(
-        t.text(&format!(
-            "SELECT balance::text FROM person_advance_holds WHERE unit_id = {unit} AND person_id = {tenant} AND debtor_type = 'TENANT'"
-        ))
-        .await,
-        "800.00"
+        "0.00|800.00"
     );
 
     // C3: the owner takes the unit back.

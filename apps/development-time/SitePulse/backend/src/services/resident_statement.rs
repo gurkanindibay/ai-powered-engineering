@@ -156,61 +156,6 @@ pub fn caller_debtor_role(
     }
 }
 
-/// The flats of `site_id` the resident owns, rents or still owes on, each with
-/// what they owe there. Empty for site staff and for a single flat.
-pub fn viewer_units(
-    inner: &AppStateInner,
-    claims: &crate::auth::Claims,
-    site_id: &str,
-    viewer_person_id: Option<i64>,
-    today: NaiveDate,
-) -> Vec<crate::models::MyUnitDto> {
-    let Some(person_id) = viewer_person_id else {
-        return Vec::new();
-    };
-    if claims.is_site_staff() {
-        return Vec::new();
-    }
-    let person_ref = format!("person-{person_id}");
-    let is_viewer = |holder: &Option<String>| {
-        holder.as_deref().is_some_and(|id| {
-            id == person_ref
-                || crate::auth::find_account(&inner.users, id)
-                    .is_some_and(|u| u.person_id == Some(person_id))
-        })
-    };
-    let mut units: Vec<crate::models::MyUnitDto> = inner
-        .units
-        .iter()
-        .filter(|unit| crate::auth::same_id(&unit.site_id, site_id))
-        .filter(|unit| {
-            is_viewer(&unit.owner_user_id)
-                || is_viewer(&unit.tenant_user_id)
-                || inner.dues.iter().any(|due| {
-                    due.status.is_collectable()
-                        && due.liable_person_id == Some(person_id)
-                        && crate::auth::same_id(&due.unit_id, &unit.id)
-                })
-        })
-        .map(|unit| {
-            let viewer = caller_debtor_role(inner, claims, unit, viewer_person_id);
-            crate::models::MyUnitDto {
-                unit_id: unit.id.clone(),
-                block: inner.block_label(&unit.block_id),
-                unit_number: unit.unit_number,
-                outstanding: DebtScope::for_viewer(inner, unit, viewer, viewer_person_id, today)
-                    .map_or(Decimal::ZERO, |scope| scope.outstanding()),
-                virtual_iban: unit.virtual_iban.clone(),
-            }
-        })
-        .collect();
-    if units.len() < 2 {
-        return Vec::new();
-    }
-    units.sort_by(|a, b| (&a.block, a.unit_number).cmp(&(&b.block, b.unit_number)));
-    units
-}
-
 /// The unit's receipts `viewer` may read: every one for site staff, and for a
 /// resident those they paid, those paid on their behalf, and those no person is
 /// named on that fall to them (a relative's bank transfer, for instance).
@@ -353,11 +298,6 @@ impl DebtScope {
                 today,
             ),
         })
-    }
-
-    /// What the viewer owes on the unit, late fees included.
-    pub fn outstanding(&self) -> Decimal {
-        self.sections.iter().map(|s| s.total_outstanding).sum()
     }
 
     pub fn includes(&self, due: &crate::models::DuesLiability) -> bool {
