@@ -45,6 +45,21 @@ class ApiCapitalProjectsRepository implements CapitalProjectsRepository {
       _datasource.createProject(draft);
 
   @override
+  Future<CapitalProjectItem> updateProject(
+    String projectId,
+    CapitalProjectDraft draft, {
+    String? decisionReference,
+  }) => _datasource.updateProject(
+    projectId,
+    draft,
+    decisionReference: decisionReference,
+  );
+
+  @override
+  Future<CapitalProjectItem> cancelProject(String projectId, String reason) =>
+      _datasource.cancelProject(projectId, reason);
+
+  @override
   Future<Map<String, dynamic>> accrueInstallment(
     String projectId,
     int installmentNumber,

@@ -583,6 +583,9 @@ async fn when_a_tenant_reads_the_dashboard_then_the_owners_capital_balance_is_hi
         let owner_due = inner.dues.iter_mut().find(|x| x.id == "own-1448").unwrap();
         owner_due.expense_type = ExpenseType::CapitalDues;
         owner_due.period = "Roof: Taksit 1".to_string();
+        inner
+            .capital_due_links
+            .insert("own-1448".to_string(), "cproj-1463".to_string());
     }
 
     let staff = dashboard(&state, "usr-site-manager-1", Role::SiteManager).await;

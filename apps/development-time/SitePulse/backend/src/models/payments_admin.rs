@@ -560,6 +560,11 @@ pub struct CapitalProject {
     /// Authenticated user who created the project (audit trail).
     #[serde(default)]
     pub created_by: Option<String>,
+    /// Owners' decision behind the last budget change after an accrual.
+    #[serde(default)]
+    pub decision_reference: Option<String>,
+    #[serde(default)]
+    pub cancel_reason: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

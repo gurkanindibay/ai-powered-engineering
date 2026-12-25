@@ -232,6 +232,8 @@ routes! {
     get "/api/v1/capital-projects" => handlers::list_capital_projects, Require(UnitRead);
     post "/api/v1/capital-projects" => handlers::create_capital_project, Require(SiteManage);
     get "/api/v1/capital-projects/{id}" => handlers::get_capital_project, Require(UnitRead);
+    put "/api/v1/capital-projects/{id}" => handlers::update_capital_project, Require(SiteManage);
+    post "/api/v1/capital-projects/{id}/cancel" => handlers::cancel_capital_project, Require(SiteManage);
     get "/api/v1/capital-projects/{id}/installments" => handlers::list_capital_installments, Require(UnitRead);
     post "/api/v1/capital-projects/{id}/accrue-installment" => handlers::accrue_capital_installment, Require(LedgerManageAll);
     get "/api/v1/capital-projects/{id}/disbursements" => handlers::list_capital_disbursements, Require(SiteManage);

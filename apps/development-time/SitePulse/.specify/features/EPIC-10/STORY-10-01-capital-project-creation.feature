@@ -31,3 +31,24 @@ Feature: Capital project creation and budget allocation
     When the manager views the unit capital shares
     Then each share displays the owner name and formatted block and unit label
     And a missing owner is shown as Kat Maliki without a phone number
+
+  @SC-10-01-05 @linked @layer:backend @role_manager
+  Scenario: Projects with the same title keep their collections apart
+    Given two capital projects of one site have the same title
+    When an owner pays an installment of the first project
+    Then only the first project shows the collected amount
+
+  @SC-10-01-06 @linked @layer:api @role_manager
+  Scenario: A project is edited or cancelled freely before its first accrual
+    Given a capital project has no accrued installment
+    When the manager changes its budget and then cancels it
+    Then the installments follow the new budget
+    And no installment of the cancelled project can be accrued
+
+  @SC-10-01-07 @linked @layer:backend @role_manager
+  Scenario: After an accrual the budget needs a decision and cancelling needs reversal
+    Given a capital project has an accrued and an open installment
+    When the manager changes the budget
+    Then the change is refused without a decision reference
+    And with it only the open installment is rebudgeted
+    And the project cannot be cancelled until its liabilities are cancelled

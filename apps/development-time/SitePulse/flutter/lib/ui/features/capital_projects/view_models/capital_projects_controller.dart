@@ -478,6 +478,53 @@ class CapitalProjectsController extends ChangeNotifier {
     return newProject;
   }
 
+  /// Saves an edited project. Returns the error message, or null on success.
+  Future<String?> updateCapitalProject(
+    String projectId,
+    CapitalProjectDraft draft,
+    String? decisionReference,
+  ) => _changeProject(
+    projectId,
+    () => _repository.updateProject(
+      projectId,
+      draft,
+      decisionReference: decisionReference,
+    ),
+    'Proje güncellenemedi.',
+  );
+
+  /// Cancels a project. Returns the error message, or null on success.
+  Future<String?> cancelCapitalProject(String projectId, String reason) =>
+      _changeProject(
+        projectId,
+        () => _repository.cancelProject(projectId, reason),
+        'Proje iptal edilemedi.',
+      );
+
+  Future<String?> _changeProject(
+    String projectId,
+    Future<CapitalProjectItem> Function() change,
+    String fallback,
+  ) async {
+    if (isTestMode) return fallback;
+    try {
+      final project = await change();
+      await fetchCapitalProjects(siteId: project.siteId);
+      await selectCapitalProject(project);
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    } catch (e, stackTrace) {
+      AppLogger.warn(
+        'Capital project change failed',
+        tag: 'CapitalProjects',
+        error: e,
+        stackTrace: stackTrace,
+      );
+      return fallback;
+    }
+  }
+
   /// CSV bytes of the project audit report, or null when the export failed.
   Future<List<int>?> exportCapitalProjectAudit(String projectId) async {
     if (isTestMode) {

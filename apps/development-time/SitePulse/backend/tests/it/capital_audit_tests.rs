@@ -6,7 +6,9 @@ use rust_decimal::Decimal;
 use sitepulse_backend::{
     app::build_router,
     daily_scheduler::run_daily_collections,
-    models::{CreateCapitalProjectRequest, CreateInstallmentItem, Role},
+    models::{
+        CreateCapitalProjectRequest, CreateInstallmentItem, Role, UpdateCapitalProjectRequest,
+    },
     services::capital_project_service::{CapitalProjectError, CapitalProjectService},
     state::AppState,
 };
@@ -208,4 +210,124 @@ async fn partial_payments_show_in_the_owner_table_and_the_audit_report() {
             .any(|l| l.starts_with("Kat maliki,") && l.contains("\"25,00\"")),
         "{csv}"
     );
+}
+
+async fn fund_accrued_dues(state: &AppState, project_id: &str) {
+    let mut inner = state.inner.write().await;
+    let linked: Vec<String> = inner
+        .capital_due_links
+        .iter()
+        .filter(|(_, project)| project.as_str() == project_id)
+        .map(|(due, _)| due.clone())
+        .collect();
+    for due in inner.dues.iter_mut().filter(|d| linked.contains(&d.id)) {
+        due.paid_principal = due.principal_amount;
+    }
+}
+
+// covers: SC-10-01-05
+#[tokio::test]
+async fn projects_with_the_same_title_keep_their_collections_apart() {
+    let state = AppState::new_with_test_fixtures();
+    let service = CapitalProjectService::new(state.clone());
+    let first = service.create_project(project_request(0)).await.unwrap();
+    let second = service.create_project(project_request(0)).await.unwrap();
+    service.accrue_installment(&first.id, 1).await.unwrap();
+    fund_accrued_dues(&state, &first.id).await;
+
+    let collected = |id: String| {
+        let service = service.clone();
+        async move { service.get_project(&id).await.unwrap().collected_amount }
+    };
+    assert_eq!(collected(first.id.clone()).await, Decimal::from(1200));
+    assert_eq!(collected(second.id.clone()).await, Decimal::ZERO);
+}
+
+// covers: SC-10-01-06
+#[tokio::test]
+async fn a_project_is_edited_freely_before_the_first_accrual() {
+    let state = AppState::new_with_test_fixtures();
+    let token = support::token(&state, "mgr-edit", Role::SiteManager, "site-1", None).await;
+    let service = CapitalProjectService::new(state.clone());
+    let project = service.create_project(project_request(30)).await.unwrap();
+    let path = format!("/api/v1/capital-projects/{}", project.id);
+
+    let (status, _, body) = call(
+        &state,
+        "PUT",
+        &path,
+        &token,
+        Some(serde_json::json!({"title": "New roof", "total_budget": "900.00"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let installments = service.list_installments(&project.id).await;
+    assert_eq!(installments[0].installment_budget, Decimal::from(900));
+
+    let (status, _, body) = call(
+        &state,
+        "POST",
+        &format!("{path}/cancel"),
+        &token,
+        Some(serde_json::json!({"reason": "Not needed"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        service
+            .accrue_installment(&project.id, 1)
+            .await
+            .unwrap_err(),
+        CapitalProjectError::Conflict(
+            "İptal edilmiş demirbaş projesinde işlem yapılamaz.".to_string()
+        )
+    );
+}
+
+// covers: SC-10-01-07
+#[tokio::test]
+async fn after_an_accrual_budget_needs_a_decision_and_cancel_needs_reversal() {
+    let state = AppState::new_with_test_fixtures();
+    let service = CapitalProjectService::new(state.clone());
+    let mut request = project_request(0);
+    request.installments = Some(
+        (1..=2)
+            .map(|number| CreateInstallmentItem {
+                installment_number: number,
+                total_installments: 2,
+                due_date: support::site_today(),
+                installment_budget: Decimal::from(600),
+                percentage: None,
+            })
+            .collect(),
+    );
+    let project = service.create_project(request).await.unwrap();
+    service.accrue_installment(&project.id, 1).await.unwrap();
+
+    let mut update = UpdateCapitalProjectRequest {
+        total_budget: Some(Decimal::from(1500)),
+        ..Default::default()
+    };
+    assert!(matches!(
+        service.update_project(&project.id, update.clone()).await,
+        Err(CapitalProjectError::Invalid(_))
+    ));
+    update.decision_reference = Some("2026/04".to_string());
+    service.update_project(&project.id, update).await.unwrap();
+    let budgets: Vec<Decimal> = service
+        .list_installments(&project.id)
+        .await
+        .iter()
+        .map(|i| i.installment_budget)
+        .collect();
+    assert_eq!(budgets, vec![Decimal::from(600), Decimal::from(900)]);
+
+    assert!(matches!(
+        service.cancel_project(&project.id, "Stop").await,
+        Err(CapitalProjectError::Conflict(_))
+    ));
+    for due in state.inner.write().await.dues.iter_mut() {
+        due.status = sitepulse_backend::models::DebtStatus::Cancelled;
+    }
+    service.cancel_project(&project.id, "Stop").await.unwrap();
 }

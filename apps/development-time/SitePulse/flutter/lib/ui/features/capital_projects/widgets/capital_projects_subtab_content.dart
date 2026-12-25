@@ -175,7 +175,8 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                               ),
                             ),
                           )
-                        else
+                        else if (proj.projectStatus !=
+                            CapitalProjectStatus.cancelled)
                           testId(
                             'btn_accrue_installment_${inst.installmentNumber}',
                             ElevatedButton(
@@ -314,7 +315,7 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                           testId(
                             'unit_share_${share.block}_${share.unitNumber}',
                             Text(
-                              'Arsa Payı: ${share.landShare}/1000 • Toplam Pay: ${formatTry(share.totalProjectShare)}',
+                              'Arsa Payı: ${share.landShare}/${shares.fold(0, (sum, s) => sum + s.landShare)} • Toplam Pay: ${formatTry(share.totalProjectShare)}',
                               style: TextStyle(
                                 color: AppColors.textSecondary(context),
                                 fontSize: Theme.of(context)

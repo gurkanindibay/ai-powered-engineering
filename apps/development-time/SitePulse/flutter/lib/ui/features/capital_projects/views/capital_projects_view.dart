@@ -21,6 +21,7 @@ import '../../../components/sp_dialog_pages.dart';
 import 'capital_project_wizard_page.dart';
 import 'record_disbursement_page.dart';
 import '../widgets/capital_projects_subtab_content.dart';
+import '../widgets/capital_project_actions.dart';
 import '../widgets/capital_projects_widgets.dart';
 
 class CapitalProjectsView extends StatefulWidget {
@@ -250,6 +251,13 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                           ),
                         ),
                       ],
+                      if (widget.controller.activeCapitalProject case final active?
+                          when active.projectStatus !=
+                              CapitalProjectStatus.cancelled)
+                        CapitalProjectActions(
+                          controller: widget.controller,
+                          project: active,
+                        ),
                       testId(
                         'btn_open_capital_project_wizard',
                         ElevatedButton.icon(

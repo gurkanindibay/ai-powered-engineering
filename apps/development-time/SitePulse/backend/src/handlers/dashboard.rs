@@ -487,13 +487,11 @@ pub async fn get_resident_dashboard(
             .iter()
             .filter(|project| crate::auth::same_id(&project.site_id, &unit.site_id))
             .filter_map(|project| {
-                let period_prefix = format!("{}: Taksit ", project.title);
                 let project_dues: Vec<_> = unit_dues
                     .iter()
                     .filter(|due| {
                         due.status != DebtStatus::Cancelled
-                            && due.expense_type == ExpenseType::CapitalDues
-                            && due.period.starts_with(&period_prefix)
+                            && inner.capital_due_links.get(&due.id) == Some(&project.id)
                     })
                     .collect();
                 let outstanding: Decimal = project_dues

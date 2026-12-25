@@ -10,9 +10,14 @@ use tracing::warn;
 
 use crate::models::{
     AllocationBasis, CapitalContractorDisbursement, CapitalProject, CapitalProjectCategory,
-    CapitalProjectInstallment, CreateCapitalProjectRequest, DebtStatus, DebtorType,
-    DisbursementMethod, DuesLiability, ExpenseType, RecordDisbursementRequest,
+    CapitalProjectInstallment, CapitalProjectStatus, CreateCapitalProjectRequest, DebtStatus,
+    DebtorType, DisbursementMethod, DuesLiability, ExpenseType, RecordDisbursementRequest,
 };
+
+pub const CANCELLED_MESSAGE: &str = "İptal edilmiş demirbaş projesinde işlem yapılamaz.";
+
+mod lifecycle;
+pub use lifecycle::{cancel_blocker, cancel_project_in_db, load_due_links, update_project_in_db};
 
 /// Repository-level error mapping cleanly to `CapitalProjectError`.
 pub enum CapitalProjectDbError {
@@ -41,6 +46,7 @@ const PROJECT_QUERY: &str = r#"
                 cp.allocation_basis, cp.target_start_date, cp.target_completion_date,
                 cp.contractor_name, cp.contractor_tax_no, cp.contractor_iban,
                 cp.contract_amount, cp.status, cp.created_at, cp.created_by,
+                cp.decision_reference, cp.cancel_reason,
                 COALESCE((
                     SELECT SUM(paid_amount) FROM dues_liabilities
                     WHERE capital_project_id = cp.id AND status <> 'CANCELLED'
@@ -88,6 +94,8 @@ fn project_from_row(r: &Row) -> CapitalProject {
         created_by: r
             .get::<_, Option<i64>>("created_by")
             .map(|id| id.to_string()),
+        decision_reference: r.get("decision_reference"),
+        cancel_reason: r.get("cancel_reason"),
     }
 }
 
@@ -353,6 +361,19 @@ where
     crate::db::tx_bind_tenant(&tx, site_num)
         .await
         .map_err(|e| capital_db_error("tenant binding", &e))?;
+    let status: Option<CapitalProjectStatus> = tx
+        .query_opt(
+            "SELECT status FROM capital_projects WHERE id = $1 AND site_id = $2 FOR UPDATE",
+            &[&project_id, &site_num],
+        )
+        .await
+        .map_err(|e| capital_db_error("project lock", &e))?
+        .map(|row| row.get("status"));
+    if status == Some(CapitalProjectStatus::Cancelled) {
+        return Err(CapitalProjectDbError::Conflict(
+            CANCELLED_MESSAGE.to_string(),
+        ));
+    }
     // Serialize concurrent accruals (manual trigger vs. scheduler): the row lock
     // makes the second caller see `is_accrued` and refuse instead of duplicating.
     let already_accrued: Option<bool> = tx
@@ -482,7 +503,7 @@ pub async fn record_disbursement_in_db(
         })?;
     let project = tx
         .query_opt(
-            "SELECT id FROM capital_projects WHERE id = $1 AND site_id = $2 FOR UPDATE",
+            "SELECT id, status FROM capital_projects WHERE id = $1 AND site_id = $2 FOR UPDATE",
             &[&project_id, &site_num],
         )
         .await
@@ -493,6 +514,11 @@ pub async fn record_disbursement_in_db(
             CapitalProjectDbError::NotFound("Demirbaş projesi bulunamadı.".to_string())
         })?;
     let locked_project_id: i64 = project.get("id");
+    if project.get::<_, CapitalProjectStatus>("status") == CapitalProjectStatus::Cancelled {
+        return Err(CapitalProjectDbError::Conflict(
+            CANCELLED_MESSAGE.to_string(),
+        ));
+    }
     let balances = tx
         .query_one(
             r#"
