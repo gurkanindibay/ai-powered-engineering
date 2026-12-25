@@ -129,3 +129,9 @@ Feature: Accrual corrections with cancel, re-issue and credit note
     Then the accountant can request a reopen from the month screen
     And the correction paths show no rule codes
     And each path without its own form says where it is carried out
+
+  @SC-07-11-19 @layer:backend @linked @core @role_manager
+  Scenario: A correction on a capital installment keeps its long period label
+    Given a capital installment charge whose period label is longer than 20 characters
+    When a responsibility transfer is requested for it
+    Then the request is stored with the full period label

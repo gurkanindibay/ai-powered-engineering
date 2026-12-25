@@ -52,3 +52,16 @@ Feature: Vendors, invoices, ledger and yearly account report
     Given a manual collection that has been cancelled
     Then the original payment reads "İptal edildi"
     And the reversal reads "İptal (iade) kaydı" with a negative amount
+
+  @SC-11-07-08 @layer:backend @linked @core @role_auditor
+  Scenario: The auditor cannot be the only approver of an invoice within the manager limit
+    Given a site with a second manager and a pending invoice within the manager limit
+    When the auditor tries to approve it
+    Then the approval is refused and the other manager can approve it
+    And on a site whose only manager recorded the invoice the auditor may approve it
+
+  @SC-11-07-09 @layer:flutter @linked @core @role_auditor
+  Scenario: The auditor's desk hides approval where the auditor may not sign
+    Given pending invoices within and beyond the auditor's approval
+    When the auditor opens the finance desk
+    Then approve is offered only for invoices the auditor may sign

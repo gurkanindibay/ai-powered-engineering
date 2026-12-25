@@ -385,11 +385,26 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
   }
 
   void _openDeleteUnit(HomeOwnerItem ho) async {
+    // The command removes the whole flat, so the dialog names it and everyone
+    // who is detached with it, not only the owner.
+    final detached = [
+      if (ho.ownerFullName.trim().isNotEmpty) 'Kat maliki: ${ho.ownerFullName}',
+      if (ho.tenantFullName?.trim().isNotEmpty ?? false)
+        'Kiracı: ${ho.tenantFullName}',
+      for (final resident in ho.householdResidents)
+        if (resident.fullName != ho.ownerFullName &&
+            resident.fullName != ho.tenantFullName)
+          'Sakin: ${resident.fullName}',
+    ];
     final confirmed = await AppFullscreenPage.pushConfirmation(
       context: context,
-      title: 'Kat Malikini Sil',
-      message:
-          '${ho.ownerFullName} isimli kat malikini silmek istediğinize emin misiniz?',
+      title: 'Daireyi Sil',
+      message: [
+        '${blockLabel(ho.block)} Daire ${ho.unitNo} tamamen silinecek.',
+        if (detached.isNotEmpty)
+          'Daireyle bağlantısı kaldırılacak kişiler:\n${detached.join('\n')}',
+        'Silmek istediğinize emin misiniz?',
+      ].join('\n\n'),
       confirmLabel: 'Evet, Sil',
     );
     if (confirmed == true) {
@@ -400,9 +415,9 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
         SpToast.show(
           context,
           success
-              ? 'Kat maliki başarıyla silindi.'
+              ? 'Daire silindi.'
               : (widget.controller.lastDeleteHomeOwnerError ??
-                    'Kat maliki silinirken bir hata oluştu.'),
+                    'Daire silinirken bir hata oluştu.'),
           success ? ToastKind.success : ToastKind.error,
         );
       }

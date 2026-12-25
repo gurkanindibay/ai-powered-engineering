@@ -722,8 +722,22 @@ fn expense_view(inner: &AppStateInner, e: &ExpenseInvoice) -> ExpenseView {
         needs_auditor: e.status == EXPENSE_PENDING
             && e.total_amount > limit
             && !e.approvals.iter().any(|a| a.role == Role::Auditor.as_str()),
+        auditor_may_approve: e.status == EXPENSE_PENDING && auditor_may_approve(inner, e, limit),
         invoice: e.clone(),
     }
+}
+
+/// Separation of duties (#1830): the auditor audits this spending later, so below
+/// the manager limit the management side approves it. Only when the recorder is the
+/// site's sole manager may the auditor sign instead, so the invoice is not stuck.
+fn auditor_may_approve(inner: &AppStateInner, e: &ExpenseInvoice, limit: Decimal) -> bool {
+    if e.total_amount > limit {
+        return true;
+    }
+    let today = site_today(inner, &e.site_id);
+    active_site_managers(inner, &e.site_id, today)
+        .iter()
+        .all(|id| same_actor(&format!("user:{id}"), &e.created_by))
 }
 
 fn manager_limit(inner: &AppStateInner, site_id: &str) -> Decimal {
@@ -993,6 +1007,17 @@ impl AccountingService {
             .any(|a| same_actor(&a.approver, &caller.actor()))
         {
             return Err(conflict("You have already approved this invoice"));
+        }
+        if caller.is_auditor() {
+            let allowed = self
+                .store
+                .read(|inner| auditor_may_approve(inner, &e, manager_limit(inner, &caller.site_id)))
+                .await;
+            if !allowed {
+                return Err(FinanceError::Forbidden(
+                    "An invoice within the manager limit is approved by a site manager".into(),
+                ));
+            }
         }
         let role = if caller.is_auditor() {
             Role::Auditor

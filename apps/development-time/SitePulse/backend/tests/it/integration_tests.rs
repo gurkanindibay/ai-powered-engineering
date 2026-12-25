@@ -6015,3 +6015,37 @@ async fn when_sites_differ_in_time_zone_then_global_overdue_uses_each_sites_date
     let stats = SaasTenantService::new(state).get_global_stats().await;
     assert_eq!(stats.overdue_amount, Decimal::new(7, 0));
 }
+
+#[tokio::test]
+// covers: SC-08-11-07
+async fn when_deleting_unit_whose_id_collides_with_a_user_id_then_other_unit_survives() {
+    let state = AppState::new();
+    let service = SiteAdminService::new(state.clone());
+    let (deleted_id, survivor_id) = {
+        let mut inner = state.inner.write().await;
+        let mut empty = inner.units.first().expect("seeded unit").clone();
+        empty.id = "990007".to_string();
+        empty.site_id = "site-1".to_string();
+        empty.unit_number = 97;
+        empty.owner_user_id = None;
+        empty.tenant_user_id = None;
+        // The survivor's owner happens to carry the deleted unit's number.
+        let mut survivor = empty.clone();
+        survivor.id = "990005".to_string();
+        survivor.unit_number = 95;
+        survivor.owner_user_id = Some(empty.id.clone());
+        let ids = (empty.id.clone(), survivor.id.clone());
+        inner.units.push(empty);
+        inner.units.push(survivor);
+        ids
+    };
+
+    service
+        .delete_home_owner("site-1", &deleted_id)
+        .await
+        .expect("empty unit is deletable");
+
+    let inner = state.inner.read().await;
+    assert!(!inner.units.iter().any(|u| u.id == deleted_id));
+    assert!(inner.units.iter().any(|u| u.id == survivor_id));
+}

@@ -206,7 +206,8 @@ class ExpenseItem {
   final Decimal open;
   final String status;
   final bool needsAuditor;
-  const ExpenseItem({required this.id, required this.vendorName, required this.invoiceNumber, this.invoiceDate, required this.category, required this.total, required this.open, required this.status, required this.needsAuditor});
+  final bool auditorMayApprove;
+  const ExpenseItem({required this.id, required this.vendorName, required this.invoiceNumber, this.invoiceDate, required this.category, required this.total, required this.open, required this.status, required this.needsAuditor, this.auditorMayApprove = true});
   factory ExpenseItem.fromJson(Map<String, dynamic> j) => ExpenseItem(
         id: _i(j, 'id'),
         vendorName: _s(j, 'vendor_name'),
@@ -217,6 +218,7 @@ class ExpenseItem {
         open: readDecimal(j, 'open_amount'),
         status: _s(j, 'status'),
         needsAuditor: j['needs_auditor'] == true,
+        auditorMayApprove: j['auditor_may_approve'] != false,
       );
 }
 

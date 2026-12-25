@@ -73,6 +73,21 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    // covers: SC-08-11-06
+    testWidgets('deleting a unit names the flat and everyone detached from it', (tester) async {
+      await openModule(tester);
+      await openUnitActions(tester, 'unit-ws');
+      final delete = find.byKey(const Key('workspace_action_delete_unit-ws'));
+      await tester.ensureVisible(delete);
+      await tester.tap(delete);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Daireyi Sil'), findsWidgets);
+      expect(find.textContaining('Daire 24 tamamen silinecek'), findsOneWidget);
+      expect(find.textContaining('Kat maliki: Kemal Ev Sahibi'), findsOneWidget);
+      expect(find.textContaining('Kiracı: Ayşe Kiracı'), findsOneWidget);
+    });
+
     // covers: SC-08-11-01, SC-08-11-04
     testWidgets('actions follow the allowed commands of a tenant-occupied unit in one tap', (tester) async {
       await openModule(tester);

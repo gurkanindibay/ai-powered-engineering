@@ -468,18 +468,11 @@ impl SiteAdminService {
             .filter(|u| {
                 (u.site_id == site_id
                     || crate::db::parse_id_to_i64(&u.site_id) == Some(site_numeric))
+                    // Unit id only: the route authorizes `:id` as a unit, and unit
+                    // ids share their numbers with user ids (#1837).
                     && (u.id == unit_or_user_id
-                        || crate::db::parse_id_to_i64(&u.id) == id_numeric
-                        || u.owner_user_id.as_deref() == Some(unit_or_user_id)
-                        || u.owner_user_id
-                            .as_ref()
-                            .and_then(|uid| crate::db::parse_id_to_i64(uid))
-                            == id_numeric
-                        || u.tenant_user_id.as_deref() == Some(unit_or_user_id)
-                        || u.tenant_user_id
-                            .as_ref()
-                            .and_then(|uid| crate::db::parse_id_to_i64(uid))
-                            == id_numeric)
+                        || (id_numeric.is_some()
+                            && crate::db::parse_id_to_i64(&u.id) == id_numeric))
             })
             .cloned()
             .collect();
@@ -628,22 +621,10 @@ impl SiteAdminService {
             });
             Ok(())
         } else {
-            // Also check if id is a user
-            if let Some(usridx) = inner.users.iter().position(|u| {
-                (u.site_id == site_id
-                    || crate::db::parse_id_to_i64(&u.site_id) == Some(site_numeric))
-                    && (u.id == unit_or_user_id
-                        || crate::db::parse_id_to_i64(&u.id) == id_numeric
-                        || u.email.eq_ignore_ascii_case(unit_or_user_id))
-            }) {
-                inner.users.remove(usridx);
-                Ok(())
-            } else {
-                Err(SiteAdminError::NotFound(format!(
-                    "Kat maliki / daire '{}' bulunamadı.",
-                    unit_or_user_id
-                )))
-            }
+            Err(SiteAdminError::NotFound(format!(
+                "Kat maliki / daire '{}' bulunamadı.",
+                unit_or_user_id
+            )))
         }
     }
 }
