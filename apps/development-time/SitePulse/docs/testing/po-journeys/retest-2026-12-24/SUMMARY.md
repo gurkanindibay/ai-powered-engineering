@@ -102,6 +102,10 @@ A tester saw that a page reload signs the user out. The chain tester traced it t
 | [J-SAAS-06](J-SAAS-06.md) | management company console across several sites | 100 | 64 | Works but painful |
 | [J-CHAIN-01](J-CHAIN-01.md) | one new site through all eight stages (cross-role) | 15 | 50 | Rework |
 
+## Follow-up: untested paths
+
+Bank imports, second-person approvals and full phone walks were tested afterwards: see [the gap run](gaps/SUMMARY.md). It found 5 more critical defects. The list below is what this first run did not cover.
+
 ## What was not tested
 
 - Real e-mail, SMS, Google sign-in, bank feeds and payment providers.

@@ -305,7 +305,7 @@ A test level of this strategy: an agent plays a product owner, operator or resid
 | Merge gate | None. LLM judgement is not deterministic |
 | What it cannot prove | That a rule holds: an agent pass never marks a scenario verified (principle 1) |
 | Closing the loop | A confirmed defect becomes an issue and, when fixed, a deterministic test in the cheapest layer; a UX finding names its `UX-xx` rule |
-| Latest run | [2026-12-24 retest](po-journeys/retest-2026-12-24/SUMMARY.md): 45 journeys, UX grade 64/100, execution 85/100, with [ambiguities](po-journeys/retest-2026-12-24/AMBIGUITIES.md) reported apart |
+| Latest run | [2026-12-24 retest](po-journeys/retest-2026-12-24/SUMMARY.md): 45 journeys, UX grade 64/100, execution 85/100, with [ambiguities](po-journeys/retest-2026-12-24/AMBIGUITIES.md) reported apart; a [gap run](po-journeys/retest-2026-12-24/gaps/SUMMARY.md) covered bank imports, second-person approvals and phone screens |
 
 The headless runner (`scripts/po_journey_run.py`, charters in `e2e/agentic/journeys/`) is the unattended form of the same lane and needs a model API key; the design and rollout are in [AGENTIC_PO_JOURNEY_TESTING_PLAN.md](AGENTIC_PO_JOURNEY_TESTING_PLAN.md). Run `python3 scripts/po_journey_run.py lint` after editing a charter. Its browser reaches only the local Workbench and read-only font downloads from `fonts.gstatic.com`.
 

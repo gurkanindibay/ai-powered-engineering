@@ -21,6 +21,19 @@ Kept apart from defects. Each row in the first table needs a product decision; t
 | 13 | Should a contractor payment need a password or second approval? | None required today; not filed | J-MGR-08 |
 | 14 | Is a 10-character rule enough for passwords ("aaaaaaaaaaaa" is accepted)? | Treated as policy by this run | J-RES-09 |
 
+## Added by the gap run
+
+| Question | Choice used in testing | Path |
+| --- | --- | --- |
+| Is the automatic accrual and collections scheduler meant to be off in production (#1864)? | Filed as a bug to confirm | G-APPR-03 |
+| May the recorder reject their own pending invoice? | Allowed | G-APPR-01 |
+| May the auditor alone approve below the manager limit? | No (#1830) | G-APPR-01 |
+| Who files waivers when an accountant is assigned? | The accountant | G-APPR-03 |
+| Does an installment due after a sale date stay with the seller, as the statement says, or move to the buyer, as the code tries? | Not decided | G-APPR-06 |
+| Are identical undated pasted bank lines a month apart duplicates? | Noted, not filed | G-BANK-03 |
+| May an owner's capital contribution transfer settle operating dues? | Acceptable | G-BANK |
+| What is the largest statement file that must be accepted? | 5.000 lines used as a large case | G-BANK-08 |
+
 ## All notes by journey
 
 As each tester recorded them; the journey report has the context.
