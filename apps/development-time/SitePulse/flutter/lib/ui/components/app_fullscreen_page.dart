@@ -12,6 +12,8 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 /// page (`Scaffold`), and upon completion or dismissal return cleanly to the
 /// calling screen.
 class AppFullscreenPage extends StatelessWidget {
+  static const double _phoneWidth = 480;
+
   final String title;
   final String? subtitle;
 
@@ -212,6 +214,8 @@ class AppFullscreenPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Long page titles wrap on phones instead of being cut off.
+    final titleLines = MediaQuery.sizeOf(context).width < _phoneWidth && title.length > 26 ? 2 : 1;
     return Scaffold(
       backgroundColor: AppColors.background(context),
       resizeToAvoidBottomInset: resizeToAvoidBottomInset,
@@ -220,7 +224,9 @@ class AppFullscreenPage extends StatelessWidget {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         centerTitle: false,
-        toolbarHeight: subtitleMaxLines > 1 ? 72 : null,
+        toolbarHeight: subtitle != null && (subtitleMaxLines > 1 || titleLines > 1)
+            ? 40.0 + 16.0 * subtitleMaxLines + (titleLines - 1) * 24.0
+            : null,
         leading: leading ??
             IconButton(
               icon: Icon(
@@ -249,6 +255,7 @@ class AppFullscreenPage extends StatelessWidget {
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
                     ),
+                    maxLines: titleLines,
                     overflow: TextOverflow.ellipsis,
                   ),
                   if (subtitle != null) ...[
