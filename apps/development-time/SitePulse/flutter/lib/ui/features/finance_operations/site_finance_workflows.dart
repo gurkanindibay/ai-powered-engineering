@@ -1,5 +1,3 @@
-import '../../components/tr_formats.dart';
-
 import 'dart:async';
 
 import 'package:decimal/decimal.dart';
@@ -13,6 +11,7 @@ import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:sitepulse_domain/domain/formatting/json_decimal.dart';
 import 'package:sitepulse_domain/domain/repositories/finance_operations_repository.dart';
 
+import '../../components/tr_formats.dart';
 import 'finance_workflow.dart';
 
 String _unitName(FinanceRecord unit) => unit.text('block_name').isEmpty
