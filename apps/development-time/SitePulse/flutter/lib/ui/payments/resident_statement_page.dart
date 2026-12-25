@@ -511,10 +511,13 @@ class _DebtorCard extends StatelessWidget {
                   bold: true,
                   id: 'statement_joint_liability_total$idSuffix',
                 ),
-              for (final paid in debtor.jointlyLiablePaidItems)
-                testId(
-                  'statement_joint_paid_${paid.dueId}',
-                  Padding(
+              ...() {
+                final dueRowCounts = <String, int>{};
+                return [
+                  for (final paid in debtor.jointlyLiablePaidItems)
+                    testId(
+                      'statement_joint_paid_${paid.dueId}_${dueRowCounts[paid.dueId] = (dueRowCounts[paid.dueId] ?? -1) + 1}',
+                      Padding(
                     padding: const EdgeInsets.only(top: 6),
                     child: Row(
                       children: [
@@ -562,6 +565,8 @@ class _DebtorCard extends StatelessWidget {
                     ),
                   ),
                 ),
+                ];
+              }(),
             ],
           ],
         ),

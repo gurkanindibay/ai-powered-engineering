@@ -91,7 +91,7 @@ class StatementJointPaidItem {
         period: j['period']?.toString() ?? '',
         expenseType: j['expense_type']?.toString() ?? '',
         amountPaid: _dec(j['amount_paid']),
-        paidByRole: j['paid_by_role']?.toString() ?? 'TENANT',
+        paidByRole: j['paid_by_role']?.toString() ?? 'UNKNOWN',
         paidAt: _date(j['paid_at']),
       );
 }
