@@ -124,6 +124,7 @@ impl BankStatementParser {
             let lower = line.to_lowercase();
             if (lower.contains("tarih") || lower.contains("date"))
                 && (lower.contains("tutar") || lower.contains("amount") || lower.contains("alacak"))
+                && !Self::has_amount_field(line)
             {
                 columns = Self::header_columns(line);
                 continue;
@@ -192,6 +193,15 @@ impl BankStatementParser {
         }
         fields.push(field.trim().to_string());
         fields
+    }
+
+    /// True for a data row: header cells are names, never amounts.
+    fn has_amount_field(line: &str) -> bool {
+        Self::delimiter_of(line).is_some_and(|delimiter| {
+            Self::split_delimited(line, delimiter)
+                .iter()
+                .any(|field| Self::extract_amount(field).is_some())
+        })
     }
 
     fn header_columns(line: &str) -> Option<Columns> {
@@ -490,6 +500,31 @@ mod import_batch_tests {
         };
         assert_ne!(id("261018", "Ayse")?, id("261118", "Gul")?);
         assert_eq!(id("261118", "Gul")?, id("261118", "Gul")?);
+        Ok(())
+    }
+
+    // The Flutter parser asserts the same id for the same line.
+    #[test]
+    fn content_id_matches_the_flutter_parser() -> TestResult {
+        let parsed = report(":20:S\n:61:261118C1500,00NTRFNONREF\n:86:Gul aidat\n-")?;
+        let first = parsed.transactions.first().ok_or("no transaction")?;
+        assert_eq!(first.transaction_id, "AUTO-439484f3dda72ab5");
+        Ok(())
+    }
+
+    #[test]
+    fn data_row_naming_the_columns_keeps_the_column_mapping() -> TestResult {
+        let parsed = report(
+            "Tarih;Referans;Açıklama;Tutar\n\
+             18.11.2026;REF-1;tarih ve tutar düzeltme;10,00\n\
+             18.11.2026;REF-2;b;20,00\n",
+        )?;
+        let ids: Vec<&str> = parsed
+            .transactions
+            .iter()
+            .map(|t| t.transaction_id.as_str())
+            .collect();
+        assert_eq!(ids, ["REF-1", "REF-2"]);
         Ok(())
     }
 

@@ -181,10 +181,18 @@ extension DashboardControllerReconciliation on DashboardController {
     final previous = _reconciliationQueue;
     _reconciliationQueue = ReconciliationController.buildQueueFromRows(
       [for (final r in report.rows) r.match],
-      fallbackPrefix: fallbackPrefix, existingQueue: previous, flatsList: _flatsList,
-      processedTransactionIds: _processedTransactionIds, processedUnitKeys: _processedUnitKeys,
+      fallbackPrefix: fallbackPrefix,
+      existingQueue: previous,
+      flatsList: _flatsList,
+      processedTransactionIds: _processedTransactionIds,
+      processedUnitKeys: _processedUnitKeys,
     );
-    reconciliationController.recordStatement(previous: previous, next: _reconciliationQueue, skipped: report.skipped, lineCount: report.lineCount);
+    reconciliationController.recordStatement(
+      previous: previous,
+      next: _reconciliationQueue,
+      skipped: report.skipped,
+      lineCount: report.lineCount,
+    );
   }
 
   static String cleanBlock(String? b) => ReconciliationController.cleanBlock(b);

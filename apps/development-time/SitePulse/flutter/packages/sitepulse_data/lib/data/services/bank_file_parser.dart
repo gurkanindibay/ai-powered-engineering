@@ -359,9 +359,11 @@ class BankFileParser {
       if ((lower.contains('tarih') || lower.contains('date')) &&
           (lower.contains('tutar') || lower.contains('amount') || lower.contains('bakiye') || lower.contains('alacak'))) {
         final delim = _detectDelimiter(line);
-        if (delim != null) {
+        final fields = delim == null ? const <String>[] : _splitDelimited(line, delim);
+        // A row with an amount is data whose text happens to name the columns.
+        if (delim != null && fields.every((f) => _tryParseSignedAmount(f) == null)) {
           headerDelim = delim;
-          final headers = _splitDelimited(line, delim).map(_normalizeHeader).toList();
+          final headers = fields.map(_normalizeHeader).toList();
           dateCol = _findHeaderIndex(headers, const ['tarih', 'date', 'islem tarihi', 'valor']);
           refCol = _findHeaderIndex(headers, const [
             'referans',
@@ -377,8 +379,9 @@ class BankFileParser {
           ]);
           descCol = _findHeaderIndex(headers, const ['aciklama', 'description', 'detay', 'detail', 'islem aciklamasi']);
           amountCol = _findHeaderIndex(headers, const ['tutar', 'amount', 'alacak', 'miktar', 'credit']);
+          continue;
         }
-        continue;
+        if (delim == null) continue;
       }
       if (lower.contains('müşteri numarası') || lower.contains('büyük mükellefler') || lower.contains('hesap özeti')) {
         continue;
