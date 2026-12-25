@@ -32,6 +32,8 @@ Future<void> handleStatementFileUpload(
   final acceptFilter = activeAccount?.supportedBank?.fileExtension;
   final picked = await pickBankFile(accept: acceptFilter);
   if (picked != null) {
+    // Lines already waiting on the server must be known before parsing.
+    if (!controller.isTestMode) await controller.fetchReconciliationQueue();
     final success = controller.parseBankStatementFile(
       fileName: picked.name,
       bytes: picked.bytes,
@@ -236,6 +238,10 @@ void _showImportSummaryModal(
     builder: (_) => ImportSummaryReviewDialog(
       queue: imported,
       fileName: fileName,
+      skippedLines: controller.reconciliationController.skippedLines,
+      statementLineCount: controller.reconciliationController.statementLineCount,
+      alreadyWaitingCount:
+          controller.reconciliationController.alreadyWaitingCount,
       onConfirm: controller.confirmReconciliation,
       loadDebtQuote: controller.reconciliationController.debtQuote,
       onShowUnmatched: onShowUnmatched,

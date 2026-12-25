@@ -1,6 +1,7 @@
 use chrono::NaiveDate;
 use regex::Regex;
 use rust_decimal::Decimal;
+use std::collections::HashMap;
 use std::str::FromStr;
 
 use crate::models::{BankTransactionItem, SkippedStatementEntry};
@@ -23,6 +24,31 @@ pub enum StatementParseError {
     Invalid(String),
     #[error("{0}")]
     Internal(String),
+}
+
+/// Ids for lines that carry no bank reference. They are derived from the line's
+/// content (not its position), so the same line keeps its id when uploaded again
+/// and another payment gets another one. Same scheme as the Flutter parser.
+#[derive(Default)]
+pub(crate) struct FallbackIds(HashMap<String, usize>);
+
+impl FallbackIds {
+    pub(crate) fn next(&mut self, date: NaiveDate, amount: Decimal, text: &str) -> String {
+        let seed = format!("{date}|{}|{text}", amount.normalize());
+        let (mut h1, mut h2) = (0x811c_9dc5_u32, 0x9e37_79b9_u32);
+        for byte in seed.bytes() {
+            h1 = (h1 ^ u32::from(byte)).wrapping_mul(0x0100_0193);
+            h2 = (h2 ^ u32::from(byte.wrapping_add(0x5a))).wrapping_mul(0x85eb_ca6b);
+        }
+        let base = format!("AUTO-{h1:08x}{h2:08x}");
+        let count = self.0.entry(base.clone()).or_insert(0);
+        *count += 1;
+        if *count == 1 {
+            base
+        } else {
+            format!("{base}-{count}")
+        }
+    }
 }
 
 pub struct Mt940Engine;
@@ -66,10 +92,9 @@ impl Mt940Engine {
             .as_ref()
             .map_err(|e| StatementParseError::Internal(e.to_string()))?;
 
-        let mut tx_seq = 0usize;
+        let mut fallback_ids = FallbackIds::default();
         let mut finalize_transaction =
             |t_61: &str, t_86: &[String]| -> Result<BankTransactionItem, StatementParseError> {
-                tx_seq += 1;
                 let parsed_61 = Self::parse_tag_61(t_61).ok_or_else(|| {
                     StatementParseError::Invalid(
                         "Unrecognized :61: statement line (date, mark or amount missing)."
@@ -100,9 +125,13 @@ impl Mt940Engine {
                         .unwrap_or_else(|| "MT940 Transaction".to_string())
                 };
 
-                let fallback_ref = format!("TXN-MT940-{:03}", tx_seq);
+                // `NTRFNONREF` without `//` is the customer field, not a bank reference.
+                let bank_reference = parsed_61.reference.clone().filter(|_| t_61.contains("//"));
+                let transaction_id = bank_reference.unwrap_or_else(|| {
+                    fallback_ids.next(parsed_61.date, parsed_61.amount, &narrative)
+                });
                 Ok(BankTransactionItem {
-                    transaction_id: parsed_61.reference.clone().unwrap_or(fallback_ref),
+                    transaction_id,
                     date: parsed_61.date,
                     amount: parsed_61.amount,
                     currency: "TRY".to_string(),

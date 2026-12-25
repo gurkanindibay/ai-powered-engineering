@@ -708,8 +708,26 @@ pub async fn stage_reconciliation_queue(
             .map(|m| m.match_id.clone())
             .collect();
 
-        // Deduplicate only on match_id (not transaction_id), because client-parsed
-        // statements without bank references use repeating FILE-ROW-*/TXN-ROW-* IDs.
+        // A line uploaded again (same reference, date, amount) is not stored twice,
+        // whatever its status. Positional FILE-ROW-*/TXN-ROW-* ids are not compared.
+        let line_key = |m: &ReconciliationMatch| {
+            let id = m.transaction.transaction_id.trim();
+            (!id.is_empty() && !id.starts_with("FILE-ROW-") && !id.starts_with("TXN-ROW-")).then(
+                || {
+                    (
+                        id.to_string(),
+                        m.transaction.date,
+                        m.transaction.amount.normalize(),
+                    )
+                },
+            )
+        };
+        let existing_lines: std::collections::HashSet<_> = inner
+            .reconciliation_queue
+            .iter()
+            .filter(|m| crate::auth::same_id(&m.site_id, &payload.site_id))
+            .filter_map(line_key)
+            .collect();
         let mut added = Vec::new();
         for mut m in payload.matches {
             let match_id = m.match_id.trim().to_string();
@@ -725,6 +743,14 @@ pub async fn stage_reconciliation_queue(
                     site_id = %payload.site_id,
                     match_id = %match_id,
                     "Skipping already-staged reconciliation row"
+                );
+                continue;
+            }
+            if line_key(&m).is_some_and(|key| existing_lines.contains(&key)) {
+                tracing::info!(
+                    site_id = %payload.site_id,
+                    match_id = %match_id,
+                    "Skipping bank line that is already in the queue"
                 );
                 continue;
             }

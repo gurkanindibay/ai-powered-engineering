@@ -1,5 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:sitepulse_domain/domain/models/skipped_bank_line.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
@@ -10,6 +11,7 @@ import '../../../testing/test_id.dart';
 import '../../design_system/sp_feedback.dart';
 import '../../features/reconciliation/widgets/reconciliation_debt_view.dart';
 import '../sp_dialog_pages.dart';
+import 'skipped_statement_lines.dart';
 
 /// Client-side estimate of how a matched transfer will be applied to [owed],
 /// the debt on its value date, or else the listed `outstandingBalance`
@@ -34,6 +36,9 @@ String describeImportAllocation(ReconciliationQueueItem item, {Decimal? owed}) {
 class ImportSummaryReviewDialog extends StatefulWidget {
   final List<ReconciliationQueueItem> queue;
   final String fileName;
+  final List<SkippedBankLine> skippedLines;
+  final int statementLineCount;
+  final int alreadyWaitingCount;
   final Future<bool> Function(List<String> matchIds) onConfirm;
   final VoidCallback onShowUnmatched;
   final VoidCallback? onOpenDetail;
@@ -45,6 +50,9 @@ class ImportSummaryReviewDialog extends StatefulWidget {
     super.key,
     required this.queue,
     required this.fileName,
+    this.skippedLines = const [],
+    this.statementLineCount = 0,
+    this.alreadyWaitingCount = 0,
     required this.onConfirm,
     required this.onShowUnmatched,
     this.onOpenDetail,
@@ -84,6 +92,9 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
     _expenseItems = queue.where((q) => q.status == 'GIDER').toList();
     _selectedIds = _matchedItems.map((m) => m.matchId).toSet();
   }
+
+  static String _valueDate(DateTime d) =>
+      '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
 
   Decimal _sum(Iterable<ReconciliationQueueItem> items) {
     var total = Decimal.zero;
@@ -245,17 +256,29 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
                                     ),
                                   ],
                                 ),
-                                subtitle: ImportRowDebt(
-                                  quote: _quoteFor(item.transaction.date),
-                                  unitId: item.matchedUnitId,
-                                  paying: item.transaction.amount,
-                                  estimate: (owed) => Text(
-                                    'Tahmini: ${describeImportAllocation(item, owed: owed)}',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: AppColors.textSecondary(context),
+                                subtitle: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Valör: ${_valueDate(item.transaction.date)}',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: AppColors.textSecondary(context),
+                                      ),
                                     ),
-                                  ),
+                                    ImportRowDebt(
+                                      quote: _quoteFor(item.transaction.date),
+                                      unitId: item.matchedUnitId,
+                                      paying: item.transaction.amount,
+                                      estimate: (owed) => Text(
+                                        'Tahmini: ${describeImportAllocation(item, owed: owed)}',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: AppColors.textSecondary(context),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             );
@@ -290,6 +313,11 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
                         amountText: 'Aidattan Düşüldü',
                       ),
                     ],
+                    SkippedStatementLines(
+                      skipped: widget.skippedLines,
+                      lineCount: widget.statementLineCount,
+                      alreadyWaiting: widget.alreadyWaitingCount,
+                    ),
                   ],
                 ),
               ),

@@ -4,7 +4,7 @@ use rust_decimal::Decimal;
 use std::str::FromStr;
 
 use crate::models::{BankStatementFormat, BankTransactionItem, SkippedStatementEntry};
-use crate::services::mt940_engine::{Mt940Engine, StatementParseError};
+use crate::services::mt940_engine::{FallbackIds, Mt940Engine, StatementParseError};
 use std::sync::LazyLock;
 
 /// Compiled once; `all_patterns_compile` guarantees it is `Ok`.
@@ -14,6 +14,16 @@ static DATE_IN_TEXT_RE: LazyLock<Result<Regex, regex::Error>> =
 static AMOUNT_IN_TEXT_RE: LazyLock<Result<Regex, regex::Error>> = LazyLock::new(|| {
     Regex::new(r"₺?\s*([0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2}|[0-9]+[.,][0-9]{2})\s*(?:TL|TRY)?")
 });
+
+const BAD_AMOUNT: &str = "No transaction amount could be recognized on this line.";
+const BAD_DATE: &str = "The date is unreadable or does not exist in the calendar.";
+
+/// Columns named by a CSV header row.
+struct Columns {
+    delimiter: char,
+    date: Option<usize>,
+    amount: usize,
+}
 
 /// Result of parsing a statement: imported transactions plus every entry that
 /// was skipped and why.
@@ -65,8 +75,8 @@ impl BankStatementParser {
     /// result is deterministic for a given input and import context.
     ///
     /// Limits: `Excel` content is read as delimited text (binary `.xlsx` is not
-    /// decoded), delimited rows are split without CSV quote handling, and
-    /// currency is assumed to be TRY.
+    /// decoded), a quoted CSV field may not span lines, and currency is assumed
+    /// to be TRY.
     pub fn parse_statement_report(
         &self,
         content: &str,
@@ -102,31 +112,158 @@ impl BankStatementParser {
     /// Parses tabular text, CSV, TSV, or single/multi-line Turkish bank transaction statements.
     fn parse_tabular_or_lines(&self, content: &str, fallback_date: NaiveDate) -> ParseReport {
         let mut report = ParseReport::default();
+        let mut columns: Option<Columns> = None;
+        let mut ids = FallbackIds::default();
 
         for (idx, raw_line) in content.lines().enumerate() {
-            let line = raw_line.trim();
+            let line = raw_line.trim_start_matches('\u{feff}').trim();
             if line.is_empty() {
                 continue;
             }
-            // Skip common table headers
+            // Common table headers name the columns.
             let lower = line.to_lowercase();
             if (lower.contains("tarih") || lower.contains("date"))
                 && (lower.contains("tutar") || lower.contains("amount") || lower.contains("alacak"))
             {
+                columns = Self::header_columns(line);
                 continue;
             }
 
-            match self.parse_single_line(line, idx + 1, fallback_date) {
-                Some(item) => report.transactions.push(item),
-                None => report.skipped.push(SkippedStatementEntry {
+            let parsed = match columns {
+                // A row too short to reach the amount column is read by content.
+                Some(ref named)
+                    if Self::split_delimited(line, named.delimiter).len() > named.amount =>
+                {
+                    self.parse_named_columns(line, named, fallback_date)
+                }
+                _ => self.parse_single_line(line, idx + 1, fallback_date),
+            };
+            match parsed {
+                Ok(mut item) => {
+                    if item.transaction_id.is_empty() {
+                        item.transaction_id = ids.next(item.date, item.amount, &item.description);
+                    }
+                    report.transactions.push(item);
+                }
+                Err(reason) => report.skipped.push(SkippedStatementEntry {
                     line_number: idx + 1,
-                    reason: "No transaction amount could be recognized on this line.".to_string(),
+                    reason: reason.to_string(),
                     content: line.to_string(),
                 }),
             }
         }
 
         report
+    }
+
+    fn delimiter_of(line: &str) -> Option<char> {
+        // Delimiters inside quoted fields do not count.
+        let outside: String = line.split('"').step_by(2).collect();
+        ['\t', ';', '|']
+            .into_iter()
+            .find(|d| outside.contains(*d))
+            // Only if multiple commas and not just decimal comma
+            .or_else(|| (outside.matches(',').count() >= 2).then_some(','))
+    }
+
+    /// Splits a CSV/TSV line; a quoted field may hold the delimiter and `""`.
+    fn split_delimited(line: &str, delimiter: char) -> Vec<String> {
+        let mut fields = Vec::new();
+        let mut field = String::new();
+        let mut quoted = false;
+        let mut chars = line.chars().peekable();
+        while let Some(c) = chars.next() {
+            if quoted {
+                if c != '"' {
+                    field.push(c);
+                } else if chars.next_if_eq(&'"').is_some() {
+                    field.push('"');
+                } else {
+                    quoted = false;
+                }
+            } else if c == '"' && field.trim().is_empty() {
+                quoted = true;
+            } else if c == delimiter {
+                fields.push(field.trim().to_string());
+                field.clear();
+            } else {
+                field.push(c);
+            }
+        }
+        fields.push(field.trim().to_string());
+        fields
+    }
+
+    fn header_columns(line: &str) -> Option<Columns> {
+        let delimiter = Self::delimiter_of(line)?;
+        let names: Vec<String> = Self::split_delimited(line, delimiter)
+            .iter()
+            .map(|name| name.to_lowercase())
+            .collect();
+        let find = |keys: &[&str]| {
+            names
+                .iter()
+                .position(|n| keys.iter().any(|k| n.contains(k)))
+        };
+        Some(Columns {
+            delimiter,
+            date: find(&["tarih", "date", "valor"]),
+            amount: find(&["tutar", "amount", "alacak", "miktar", "credit"])?,
+        })
+    }
+
+    /// Reads the amount and date from the header's columns only.
+    fn parse_named_columns(
+        &self,
+        line: &str,
+        columns: &Columns,
+        fallback_date: NaiveDate,
+    ) -> Result<BankTransactionItem, &'static str> {
+        let parts = Self::split_delimited(line, columns.delimiter);
+        let amount = parts
+            .get(columns.amount)
+            .and_then(|field| Self::extract_amount(field))
+            .filter(|amount| !amount.is_zero())
+            .ok_or(BAD_AMOUNT)?;
+        let date = match columns.date {
+            Some(at) => parts
+                .get(at)
+                .and_then(|field| field.split([' ', 'T']).next())
+                .and_then(Self::extract_date)
+                .ok_or(BAD_DATE)?,
+            None => fallback_date,
+        };
+        let rest: Vec<&str> = parts
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i != columns.amount && Some(*i) != columns.date)
+            .map(|(_, part)| part.as_str())
+            .collect();
+        let reference = rest.iter().find(|p| Self::is_reference(p));
+        let description = rest
+            .iter()
+            .filter(|p| p.len() > 3 && !Self::is_reference(p))
+            .copied()
+            .collect::<Vec<_>>()
+            .join(" ");
+        Ok(BankTransactionItem {
+            transaction_id: reference.map_or_else(String::new, |r| r.to_string()),
+            date,
+            amount,
+            currency: "TRY".to_string(),
+            description: if description.is_empty() {
+                line.to_string()
+            } else {
+                description
+            },
+            sender_name: None,
+            sender_iban: None,
+            reference_no: None,
+        })
+    }
+
+    fn is_reference(part: &str) -> bool {
+        part.starts_with("TXN-") || part.starts_with("DEC-") || part.starts_with("REF-")
     }
 
     /// Parses a single line representing a transaction.
@@ -137,30 +274,28 @@ impl BankStatementParser {
         line: &str,
         row_num: usize,
         fallback_date: NaiveDate,
-    ) -> Option<BankTransactionItem> {
-        // Detect delimiter if present
-        let delimiter = if line.contains('\t') {
-            Some('\t')
-        } else if line.contains(';') {
-            Some(';')
-        } else if line.contains('|') {
-            Some('|')
-        } else if line.contains(',') && line.matches(',').count() >= 2 {
-            // Only if multiple commas and not just decimal comma
-            Some(',')
-        } else {
-            None
-        };
+    ) -> Result<BankTransactionItem, &'static str> {
+        let impossible_date = DATE_IN_TEXT_RE.as_ref().is_ok_and(|re| {
+            re.find_iter(line)
+                .any(|m| Self::extract_date(m.as_str()).is_none())
+        });
+        if impossible_date {
+            return Err(BAD_DATE);
+        }
 
-        if let Some(delim) = delimiter {
-            let parts: Vec<&str> = line.split(delim).map(|p| p.trim()).collect();
+        if let Some(delimiter) = Self::delimiter_of(line) {
+            let parts = Self::split_delimited(line, delimiter);
+            let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
             if parts.len() >= 2 {
-                return self.parse_delimited_parts(&parts, row_num, fallback_date);
+                return self
+                    .parse_delimited_parts(&parts, row_num, fallback_date)
+                    .ok_or(BAD_AMOUNT);
             }
         }
 
         // Unstructured free-form line parsing (e.g. "HAVALE - AHMET YILMAZ A BLOK D:14 EYLUL AIDAT - ₺1.423,33")
-        self.parse_freeform_line(line, row_num, fallback_date)
+        self.parse_freeform_line(line, fallback_date)
+            .ok_or(BAD_AMOUNT)
     }
 
     fn parse_delimited_parts(
@@ -189,7 +324,7 @@ impl BankStatementParser {
                 }
             }
 
-            if part.starts_with("TXN-") || part.starts_with("DEC-") || part.starts_with("REF-") {
+            if Self::is_reference(part) {
                 detected_ref = Some(part.to_string());
                 continue;
             }
@@ -207,7 +342,8 @@ impl BankStatementParser {
         let date = detected_date.unwrap_or(fallback_date);
         let description =
             detected_desc.unwrap_or_else(|| format!("Banka İşlemi Satır {}", row_num));
-        let txn_id = detected_ref.unwrap_or_else(|| format!("TXN-EXCEL-{:03}", row_num));
+        // Empty: the caller derives an id from the line's content.
+        let txn_id = detected_ref.unwrap_or_default();
 
         Some(BankTransactionItem {
             transaction_id: txn_id,
@@ -224,18 +360,18 @@ impl BankStatementParser {
     fn parse_freeform_line(
         &self,
         line: &str,
-        row_num: usize,
         fallback_date: NaiveDate,
     ) -> Option<BankTransactionItem> {
-        let amount = Self::extract_amount_from_text(line)?;
+        // Dates are removed first so they are never read as money.
+        let without_dates = DATE_IN_TEXT_RE.as_ref().ok()?.replace_all(line, " ");
+        let amount = Self::extract_amount_from_text(&without_dates).filter(|a| !a.is_zero())?;
         let date = Self::extract_date_from_text(line).unwrap_or(fallback_date);
 
         // Clean amount and currency tokens from description
         let description = line.to_string();
-        let txn_id = format!("TXN-ROW-{:03}", row_num);
 
         Some(BankTransactionItem {
-            transaction_id: txn_id,
+            transaction_id: String::new(),
             date,
             amount,
             currency: "TRY".to_string(),
@@ -327,5 +463,52 @@ mod pattern_tests {
                 pattern.as_ref().err()
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod import_batch_tests {
+    use super::*;
+
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+    fn report(content: &str) -> Result<ParseReport, StatementParseError> {
+        BankStatementParser::new().parse_statement_report(content, None, NaiveDate::default())
+    }
+
+    #[test]
+    fn mt940_lines_without_bank_reference_get_content_ids() -> TestResult {
+        let id = |date: &str, name: &str| -> Result<String, Box<dyn std::error::Error>> {
+            let content = format!(":20:S\n:61:{date}C1500,00NTRFNONREF\n:86:{name}\n-");
+            let parsed = report(&content)?;
+            Ok(parsed
+                .transactions
+                .first()
+                .ok_or("no transaction")?
+                .transaction_id
+                .clone())
+        };
+        assert_ne!(id("261018", "Ayse")?, id("261118", "Gul")?);
+        assert_eq!(id("261118", "Gul")?, id("261118", "Gul")?);
+        Ok(())
+    }
+
+    #[test]
+    fn quoted_csv_reads_named_columns_and_lists_bad_lines() -> TestResult {
+        let parsed = report(
+            "\"Tarih\",\"Referans\",\"Açıklama\",\"Tutar\"\n\
+             \"18.11.2026\",\"REF-1\",\"Ayşe Kaya, A Blok Daire 1\",\"1.500,00\"\n\
+             \"18.11.2026\",\"REF-2\",\"x\",\"bin\"\n\
+             \"31.02.2027\",\"REF-3\",\"x\",\"10,00\"\n",
+        )?;
+        let amounts: Vec<String> = parsed
+            .transactions
+            .iter()
+            .map(|t| t.amount.to_string())
+            .collect();
+        assert_eq!(amounts, ["1500.00"]);
+        let lines: Vec<usize> = parsed.skipped.iter().map(|s| s.line_number).collect();
+        assert_eq!(lines, [3, 4]);
+        Ok(())
     }
 }

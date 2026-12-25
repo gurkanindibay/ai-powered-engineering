@@ -233,3 +233,35 @@ async fn stage_skips_empty_and_duplicate_match_ids_and_enforces_tenant_pin(
     assert!(cross_site.is_empty());
     Ok(())
 }
+
+#[tokio::test]
+async fn stage_skips_a_bank_line_already_in_the_queue_whatever_its_status(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let state = AppState::new();
+    let line = |match_id: &str, date: &str, status| {
+        sample_match(match_id, "A004", "site-1", "250.00", date, status)
+    };
+    state.inner.write().await.reconciliation_queue.push(line(
+        "m-old",
+        "2026-11-10",
+        ReconciliationStatus::Rejected,
+    )?);
+
+    let (_, Json(staged)) = stage_reconciliation_queue(
+        State(state.clone()),
+        site_scope("site-1"),
+        Json(StageReconciliationQueueRequest {
+            site_id: "site-1".to_string(),
+            matches: vec![
+                line("m-again", "2026-11-10", ReconciliationStatus::Unmatched)?,
+                line("m-later", "2026-12-10", ReconciliationStatus::Unmatched)?,
+            ],
+        }),
+    )
+    .await
+    .map_err(|(_, msg)| msg)?;
+
+    let ids: Vec<&str> = staged.iter().map(|m| m.match_id.as_str()).collect();
+    assert_eq!(ids, ["m-later"]);
+    Ok(())
+}

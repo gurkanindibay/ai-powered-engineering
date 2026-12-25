@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:decimal/decimal.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show DateUtils;
+import 'package:sitepulse_domain/domain/models/skipped_bank_line.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
@@ -37,6 +39,44 @@ class ReconciliationController extends ChangeNotifier {
   SiteBankAccount? _siteBankAccount;
   SiteBankAccount? get siteBankAccount => _siteBankAccount;
   set siteBankAccount(SiteBankAccount? value) => _siteBankAccount = value;
+
+  /// Lines of the last parsed statement that were not imported.
+  List<SkippedBankLine> skippedLines = const [];
+
+  /// Transaction lines found in the last parsed statement.
+  int statementLineCount = 0;
+
+  /// Lines of the last statement that were already waiting in the queue.
+  int alreadyWaitingCount = 0;
+
+  void resetStatementReport() {
+    skippedLines = const [];
+    statementLineCount = 0;
+    alreadyWaitingCount = 0;
+  }
+
+  /// Keeps what the last parse left out, and how many of its rows ([next]) were
+  /// already waiting in the queue ([previous]).
+  void recordStatement({
+    required List<ReconciliationQueueItem> previous,
+    required List<ReconciliationQueueItem> next,
+    required List<SkippedBankLine> skipped,
+    required int lineCount,
+  }) {
+    final waiting = previous
+        .where((e) => e.isPendingApproval || e.status == 'ESLESTIRILEMEDI')
+        .map((e) => e.matchId)
+        .toSet();
+    skippedLines = skipped;
+    statementLineCount = lineCount;
+    alreadyWaitingCount = next.where((e) => waiting.contains(e.matchId)).length;
+  }
+
+  /// The first skipped lines, for the message of a refused statement.
+  static String firstSkipped(List<SkippedBankLine> skipped) => skipped
+      .take(3)
+      .map((s) => ' Satır ${s.lineNumber}: ${s.reason}.')
+      .join();
 
   String? _bankStatementError;
   String? get bankStatementError => _bankStatementError;
@@ -112,6 +152,15 @@ class ReconciliationController extends ChangeNotifier {
     final merged = List<ReconciliationQueueItem>.from(liveItems);
     final seenMatchIds = liveItems.map((item) => item.matchId).toSet();
     for (final item in localItems) {
+      // A waiting line that the latest upload could match (same row, no
+      // duplicate) keeps that match over the stored unmatched one.
+      final index = merged.indexWhere((live) => live.matchId == item.matchId);
+      if (index != -1 &&
+          item.isPendingApproval &&
+          merged[index].status == 'ESLESTIRILEMEDI') {
+        merged[index] = item;
+        continue;
+      }
       final keepLocally =
           item.status == 'ESLESTIRILEMEDI' ||
           item.status == 'ONAY_BEKLIYOR' ||
@@ -332,11 +381,28 @@ class ReconciliationController extends ChangeNotifier {
     );
     final List<ReconciliationQueueItem> parsedMatches = [];
     final Set<String> seenIdsInBatch = {};
+    final earlier = existingQueue
+        .where(
+          (e) =>
+              e.isRejected ||
+              e.isPendingApproval ||
+              e.status == 'ESLESTIRILEMEDI',
+        )
+        .toList();
     for (int i = 0; i < rows.length; i++) {
       final r = rows[i];
       final rawId = r.rawId.isNotEmpty ? r.rawId : '$fallbackPrefix-${i + 1}';
       final isDuplicateInBatch = !seenIdsInBatch.add(rawId);
-      parsedMatches.add(
+      // The same line uploaded again (reference, date and amount) keeps its
+      // stored row instead of becoming a second one.
+      final found = earlier.indexWhere(
+        (e) =>
+            e.transaction.transactionId == rawId &&
+            e.transaction.amount == r.amount &&
+            DateUtils.isSameDay(e.transaction.date, r.date),
+      );
+      final stored = found == -1 ? null : earlier.removeAt(found);
+      final matched =
         matchTransactionToRoster(
           description: r.description,
           amount: r.amount,
@@ -349,8 +415,22 @@ class ReconciliationController extends ChangeNotifier {
           isIncoming: r.isIncoming,
           isDuplicateInBatch: isDuplicateInBatch,
           rowIndex: i,
-        ),
-      );
+          existingMatchId: stored?.matchId,
+        );
+      if (stored != null && stored.isRejected) {
+        parsedMatches.add(
+          matched.copyWith(
+            status: 'ZATEN_YUKLENDI',
+            notes: 'Bu satır daha önce reddedildi.',
+          ),
+        );
+      } else if (stored != null &&
+          stored.isPendingApproval &&
+          matched.status == 'ESLESTIRILEMEDI') {
+        parsedMatches.add(stored);
+      } else {
+        parsedMatches.add(matched);
+      }
     }
     return parsedMatches;
   }
@@ -374,6 +454,7 @@ class ReconciliationController extends ChangeNotifier {
     bool isIncoming = true,
     bool isDuplicateInBatch = false,
     int rowIndex = 0,
+    String? existingMatchId,
   }) {
     String? matchedBlock;
     int? matchedUnitNo;
@@ -473,7 +554,7 @@ class ReconciliationController extends ChangeNotifier {
 
     if (!isIncoming) {
       return ReconciliationQueueItem(
-        matchId:
+        matchId: existingMatchId ??
             'MATCH-${DateTime.now().millisecondsSinceEpoch}-$rowIndex-${rawId.hashCode.abs() % 1000}',
         transaction: BankStatementParsedItem(
           transactionId: rawId,
@@ -553,7 +634,7 @@ class ReconciliationController extends ChangeNotifier {
     }
 
     return ReconciliationQueueItem(
-      matchId:
+      matchId: existingMatchId ??
           'MATCH-${DateTime.now().millisecondsSinceEpoch}-$rowIndex-${rawId.hashCode.abs() % 1000}',
       transaction: BankStatementParsedItem(
         transactionId: rawId,
