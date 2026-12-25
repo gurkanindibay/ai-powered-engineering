@@ -34,9 +34,9 @@ class _TrackingPaymentsRepository extends ApiPaymentsPhase3Repository {
   bool sawStepUpFailure = false;
 
   @override
-  Future<void> decideAdjustment(int id, bool approve) async {
+  Future<void> decideAdjustment(int id, bool approve, {String? note}) async {
     try {
-      await super.decideAdjustment(id, approve);
+      await super.decideAdjustment(id, approve, note: note);
     } on ApiFailure catch (error) {
       sawStepUpFailure = error.code == 'STEP_UP_REQUIRED';
       rethrow;
@@ -1080,6 +1080,8 @@ void main() {
       await tester.ensureVisible(approval);
       await tester.tap(approval);
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('adjustment_confirm_approve')));
+      await tester.pumpAndSettle();
 
       expect(repository.sawStepUpFailure, isTrue);
       expect(find.byKey(const Key('step_up_password')), findsOneWidget);
@@ -1124,6 +1126,8 @@ void main() {
 
       await tester.ensureVisible(approval);
       await tester.tap(approval);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('adjustment_confirm_approve')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('step_up_password')), findsOneWidget);
       Navigator.of(tester.element(find.byKey(const Key('step_up_password')))).pop(false);

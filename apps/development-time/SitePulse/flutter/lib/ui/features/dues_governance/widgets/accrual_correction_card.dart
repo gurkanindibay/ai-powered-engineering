@@ -7,6 +7,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_tonal_button.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/accrual_correction.dart';
+
 import '../../../components/audit_labels.dart';
 
 /// Card presenting one [AccrualCorrection] request, its replacement shares
@@ -75,7 +76,8 @@ class AccrualCorrectionCard extends StatelessWidget {
                       children: [
                         SpStatusBadge(
                           label: correction.kindLabelTr,
-                          tone: correction.parsedKind ==
+                          tone:
+                              correction.parsedKind ==
                                   AccrualCorrectionKind.responsibilityTransfer
                               ? SpTone.accent
                               : SpTone.info,
@@ -103,8 +105,11 @@ class AccrualCorrectionCard extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.sm),
               Text(
-                'Dönem: ${correction.period} · Daire: ${correction.unitId} · '
-                'Borç #${correction.dueId} (${_debtorLabel(correction.debtorType)})',
+                [
+                  'Dönem: ${correction.period}',
+                  'Daire: ${correction.unitLabel.isEmpty ? correction.unitId : correction.unitLabel}',
+                  '${_debtorLabel(correction.debtorType)}${correction.debtorName.isEmpty ? '' : ': ${correction.debtorName}'}',
+                ].join(' · '),
                 style: textTheme.bodyMedium,
               ),
               const SizedBox(height: AppSpacing.xs),
@@ -218,13 +223,14 @@ class AccrualCorrectionCard extends StatelessWidget {
                   spacing: AppSpacing.sm,
                   runSpacing: AppSpacing.sm,
                   children: [
-                    SpTonalButton(
-                      id: 'correction_approve_${correction.id}',
-                      label: 'Onayla',
-                      icon: Icons.check_outlined,
-                      tone: SpTone.success,
-                      onPressed: busy ? null : onApprove,
-                    ),
+                    if (correction.callerCanApprove)
+                      SpTonalButton(
+                        id: 'correction_approve_${correction.id}',
+                        label: 'Onayla',
+                        icon: Icons.check_outlined,
+                        tone: SpTone.success,
+                        onPressed: busy ? null : onApprove,
+                      ),
                     SpTonalButton(
                       id: 'correction_reject_${correction.id}',
                       label: 'Reddet',

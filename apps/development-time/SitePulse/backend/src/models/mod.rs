@@ -7,7 +7,9 @@ pub use person_api::*;
 
 mod payments_phase2;
 pub use payments_phase2::*;
+mod approval_views;
 mod payments_phase3;
+pub use approval_views::*;
 pub use payments_phase3::*;
 mod fiscal_year_snapshot;
 pub use fiscal_year_snapshot::*;

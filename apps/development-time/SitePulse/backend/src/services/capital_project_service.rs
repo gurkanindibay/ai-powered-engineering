@@ -472,8 +472,9 @@ impl CapitalProjectService {
         Ok(AccrueInstallmentResponse {
             success: true,
             message: format!(
-                "₺{:.2} tutarındaki {}. taksit tüm kat maliklerine başarıyla tahakkuk ettirildi.",
-                installment_budget, installment_number
+                "{} tutarındaki {}. taksit tüm kat maliklerine başarıyla tahakkuk ettirildi.",
+                crate::services::receipt_document::format_try(installment_budget),
+                installment_number
             ),
             project_id: project_id.to_string(),
             installment_number,

@@ -151,7 +151,8 @@ class _RequestAccrualCorrectionPageState
         options: units,
         labelOf: (u) => [
           '${u.block} D:${u.unitNo}',
-          if (u.ownerFullName.trim().isNotEmpty) u.ownerFullName,
+          if (u.ownerFullName.trim().isNotEmpty) 'Malik: ${u.ownerFullName}',
+          if ((u.tenantFullName ?? '').trim().isNotEmpty) 'Kiracı: ${u.tenantFullName}',
         ].join(' · '),
         idOf: (u) => 'correction_unit_${u.unitId}',
       );

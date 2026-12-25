@@ -32,6 +32,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'finance/adjustment_approvals.dart';
 import 'finance/adjustment_workflows.dart';
 import 'finance/dunning_workflows.dart';
 import 'finance/expense_workflows.dart';
@@ -518,20 +519,16 @@ class _FinanceHubViewState extends State<FinanceHubView> {
           ),
         const SizedBox(height: AppSpacing.lg),
         _heading(context, 'Vazgeçme ve silme onayları'),
-        if (_adjustments) AdjustmentRequestButton(repository: _repo, loadDues: _manage ? _statement : null, onSaved: _refresh),
-        if (adjustments.where((a) => a.status == 'PENDING').isEmpty) _empty(context, 'Onay bekleyen kayıt yok.'),
-        for (final a in adjustments.where((a) => a.status == 'PENDING'))
-          FinanceHubRow(
-            id: 'adjustment_${a.id}',
-            title: adjustmentLabel(a),
-            subtitle: '${a.reason} · talep: ${accessActorLabel(a.requestedBy)}',
-            amount: a.amount,
-            badge: const SpStatusBadge(label: 'Onay bekliyor', tone: SpTone.warning),
-            actions: [
-              if (_adjustments) FinanceHubAction('adjustment_approve_${a.id}', 'Onayla', () => _run(() => _repo.decideAdjustment(a.id, true), 'Onaylandı.', stepUpReason: 'Tek yönetici onayı için şifrenizi doğrulayın.')),
-              if (_adjustments) FinanceHubAction('adjustment_reject_${a.id}', 'Reddet', () => _run(() => _repo.decideAdjustment(a.id, false), 'Reddedildi.')),
-            ],
+        if (_adjustments) AdjustmentRequestButton(repository: _repo, loadDues: _statement, onSaved: _refresh),
+        AdjustmentApprovals(
+          items: adjustments,
+          canDecide: _adjustments,
+          onDecide: (item, approve, note) => _run(
+            () => _repo.decideAdjustment(item.id, approve, note: note),
+            approve ? 'Onaylandı.' : 'Reddedildi.',
+            stepUpReason: 'Tek yönetici onayı için şifrenizi doğrulayın.',
           ),
+        ),
       ],
     );
   }

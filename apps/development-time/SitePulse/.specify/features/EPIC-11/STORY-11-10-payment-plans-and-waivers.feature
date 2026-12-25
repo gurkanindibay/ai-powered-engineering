@@ -25,4 +25,10 @@ Feature: Payment plans, waivers and write-offs
     Given a staff member authorized to request an adjustment
     When the member selects a waiver or write-off and records the reason
     Then an adjustment request is sent for approval with the selected due and amount
-    And an unknown debt reference shows a specific error
+    And an accountant picks the debt the same way, without typing a reference
+
+  @SC-11-10-05 @layer:backend @linked
+  Scenario: A delay fee not yet written by the daily job can be waived
+    Given an overdue debt whose delay fee is only computed on read
+    When a waiver is requested and approved by a second person
+    Then the fee shown on the screen is waived and the ledger still balances
