@@ -302,10 +302,10 @@ async fn accruing_a_capital_project_with_a_180_char_title_succeeds() {
         "site_id": site.to_string(),
         "title": title,
         "total_budget": "1000.00",
-        "total_installments": 1,
         "target_start_date": "2026-01-01",
         "installments": [{
             "installment_number": 1,
+            "total_installments": 1,
             "due_date": "2026-02-01",
             "installment_budget": "1000.00",
             "percentage": "100.00"
