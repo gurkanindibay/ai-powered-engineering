@@ -83,3 +83,28 @@ pub(super) async fn recording_dates(
         crate::services::finance_common::open_period_booking_date(&inner, site_id, operating_date);
     (today, booked_on)
 }
+
+/// A statement line is stamped at noon of its arrival day. One that arrives today
+/// takes the recording time instead, so a month closed earlier or later the same
+/// day counts it exactly once (#1810). `value_date` keeps the bank day.
+pub(super) async fn recorded_at(
+    state: &crate::state::AppState,
+    req: &crate::models::RecordManualPaymentRequest,
+    issued_at: DateTime<Utc>,
+    now: DateTime<Utc>,
+) -> DateTime<Utc> {
+    if !matches!(
+        req.payment_channel,
+        crate::models::PaymentChannel::BankStatement
+    ) {
+        return issued_at;
+    }
+    let inner = state.inner.read().await;
+    let site_id = req.site_id.as_deref().unwrap_or_default();
+    let day = |at| crate::services::finance_common::local_date(&inner, site_id, at);
+    if day(issued_at) == day(now) {
+        now
+    } else {
+        issued_at
+    }
+}

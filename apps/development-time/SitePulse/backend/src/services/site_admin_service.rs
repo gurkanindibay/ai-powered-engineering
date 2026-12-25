@@ -292,6 +292,15 @@ pub fn move_in_request(
 /// Copies the contact data of `owner` and `tenant` references into the legacy
 /// request fields, so validation and the in-memory projection see one shape. The
 /// references themselves are resolved later, inside the registration transaction.
+/// The account already held under `email`, for a later flat of the same imported owner.
+fn login_id_of(inner: &crate::state::AppStateInner, email: &str) -> Option<String> {
+    inner
+        .users
+        .iter()
+        .find(|u| crate::domain::email::same_email(&u.email, email))
+        .map(|u| u.id.clone())
+}
+
 async fn prefill_person_refs(
     state: &crate::state::AppState,
     site_id: &str,

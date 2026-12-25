@@ -1043,8 +1043,6 @@ class DashboardController extends ChangeNotifier {
       await fetchHouseTypes(siteId: siteId);
     }
     await fetchHomeOwners(siteId: siteId);
-    // The flat statuses feed the accrual confirmation's ownerless warning,
-    // which must list the flats just added (#1871).
     await fetchSiteManagerOverview(siteId: siteId, period: _selectedDuesMonth, includeAncillaryData: false);
   }
 
