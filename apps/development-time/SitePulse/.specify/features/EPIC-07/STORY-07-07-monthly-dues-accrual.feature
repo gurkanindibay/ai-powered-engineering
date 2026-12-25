@@ -43,3 +43,10 @@ Feature: Monthly dues periodic accrual and duplicate prevention
     When the manager views the period status row
     Then the row shows "Tahakkuk edildi" and "1 daire atlandı"
     And the accrual action is disabled
+
+  # Pending: not automated in Gherkin yet; covered by unit or integration tests.
+  @SC-07-07-07 @pending @role_manager
+  Scenario: Scheduled accrual and collections run in production
+    Given a production backend without an override
+    When the service starts
+    Then the monthly accrual and daily collections jobs are enabled

@@ -23,6 +23,30 @@ fn declared_production_mode() -> Option<Option<bool>> {
     parse_production_mode(raw.as_deref())
 }
 
+/// Whether the background dues accrual and daily collections jobs do their work
+/// (#1864): on in production, off elsewhere, and `SITEPULSE_AUTO_SCHEDULER`
+/// (`true`/`false`) overrides either. An E2E backend drives the same jobs from
+/// its test clock, so they are always on there.
+pub fn auto_scheduler_enabled_from(e2e: bool, setting: Option<&str>, production: bool) -> bool {
+    if e2e {
+        return true;
+    }
+    match setting.map(str::trim) {
+        Some(value) if value.eq_ignore_ascii_case("true") => true,
+        Some(value) if value.eq_ignore_ascii_case("false") => false,
+        _ => production,
+    }
+}
+
+/// [`auto_scheduler_enabled_from`] read from the environment.
+pub fn auto_scheduler_enabled() -> bool {
+    auto_scheduler_enabled_from(
+        std::env::var("SITEPULSE_E2E").is_ok_and(|v| v == "true"),
+        std::env::var("SITEPULSE_AUTO_SCHEDULER").ok().as_deref(),
+        is_production(),
+    )
+}
+
 /// Fails closed: production unless development was explicitly requested.
 /// Test binaries that run against seeded fixtures count as development
 /// when no mode is declared.
@@ -111,4 +135,18 @@ pub fn is_fixture_test_binary(file_name: &str) -> bool {
     file_name.starts_with("integration_tests-")
         || file_name.starts_with("sitepulse_backend-")
         || file_name.ends_with("test")
+}
+
+#[cfg(test)]
+mod auto_scheduler_tests {
+    use super::auto_scheduler_enabled_from;
+
+    #[test]
+    fn production_runs_the_jobs_unless_switched_off() {
+        assert!(auto_scheduler_enabled_from(false, None, true));
+        assert!(!auto_scheduler_enabled_from(false, Some("false"), true));
+        assert!(!auto_scheduler_enabled_from(false, None, false));
+        assert!(auto_scheduler_enabled_from(false, Some("true"), false));
+        assert!(auto_scheduler_enabled_from(true, Some("false"), false));
+    }
 }

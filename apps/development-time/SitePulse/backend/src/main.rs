@@ -72,6 +72,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let app = app::build_router(state.clone());
 
     if !e2e_enabled {
+        tracing::info!(
+            auto_accrual_and_collections = sitepulse_backend::config::auto_scheduler_enabled(),
+            "Scheduled jobs: monthly dues accrual and daily collections (SITEPULSE_AUTO_SCHEDULER)"
+        );
         tokio::spawn(sitepulse_backend::audit::CONTEXT.scope(
             sitepulse_backend::audit::AuditContext::service("dues-scheduler"),
             scheduler::start_automated_dues_accrual_scheduler(state.clone()),

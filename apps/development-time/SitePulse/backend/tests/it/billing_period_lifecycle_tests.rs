@@ -318,7 +318,7 @@ async fn snapshot_history_http_requires_permission_and_scopes_results() {
                 .unwrap();
             let rows: serde_json::Value = serde_json::from_slice(&body).unwrap();
             let row = rows[0].as_object().unwrap();
-            assert_eq!(row.len(), 7);
+            assert_eq!(row.len(), 8);
             assert_eq!(row["snapshot_version"], 1);
             assert!(!row.contains_key("journal_entries"));
         }
@@ -3846,6 +3846,54 @@ async fn y1_returns_a_reopened_ended_year_to_closing_and_keeps_its_pack_void() {
         sitepulse_domain::domain::FiscalYearState::Closing
     );
     assert!(year.snapshot_voided && year.audit_signature_voided);
+}
+
+/// #1810: a statement line of today is stamped with the recording time, so the
+/// month closed afterwards holds it in its snapshot and nothing is "after close".
+#[tokio::test]
+async fn a_same_day_statement_receipt_is_not_counted_again_after_the_close() {
+    let state = fixture(DuesPeriodStatus::Active, "1400.00", "0.00").await;
+    let day = NaiveDate::from_ymd_opt(2026, 11, 5).unwrap();
+    let state = state.with_clock(Arc::new(FixedClock(
+        day.and_hms_opt(0, 0, 0).unwrap().and_utc(),
+    )));
+    let due_id = state.inner.read().await.dues[0].id.clone();
+    let receipt = PaymentTrackingService::new(state.clone())
+        .record_and_allocate_payment(RecordManualPaymentRequest {
+            site_id: Some(SITE.to_string()),
+            unit_id: UNIT.to_string(),
+            amount: d("1400.00"),
+            payer_name: "A-14 owner".to_string(),
+            payer_role: DebtorType::Owner,
+            payment_channel: PaymentChannel::BankStatement,
+            payment_date: Some(day.and_hms_opt(9, 0, 0).unwrap().and_utc()),
+            value_date: Some(day),
+            designation: Some(PaymentDesignation {
+                due_ids: vec![due_id],
+                periods: vec!["Ekim 2026".into()],
+                exact: true,
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        receipt.issued_at,
+        day.and_hms_opt(0, 0, 0).unwrap().and_utc()
+    );
+
+    let service = BillingPeriodService::new(&state);
+    service
+        .close(&manager("manager-close"), PERIOD_ID, "close-request")
+        .await
+        .unwrap();
+    let inner = state.inner.read().await;
+    let snapshot = &inner.dues_period_snapshots[0];
+    assert!(inner
+        .payment_receipts
+        .iter()
+        .all(|r| r.issued_at <= snapshot.closed_at));
 }
 
 /// The read model also lists person cards, which keep the invited auditor's

@@ -5263,6 +5263,23 @@ async fn when_changing_password_then_policy_is_uniform_and_errors_do_not_enumera
         .unwrap_err()
         .to_string();
     assert!(!unknown.to_lowercase().contains("not found"));
+    // #1873: a wrong current password is a refused field, never a 401 sign-out.
+    let wrong = service
+        .change_password(ChangePasswordRequest {
+            email: "ahmet.yilmaz@begonya.com".to_string(),
+            current_password: format!("wrong-{}", uuid::Uuid::new_v4()),
+            new_password: format!("ValidPass-{}", uuid::Uuid::new_v4()),
+        })
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            wrong,
+            sitepulse_backend::services::auth_service::IdentityError::Invalid(ref message)
+                if message.contains("Mevcut şifre yanlış")
+        ),
+        "{wrong}"
+    );
 }
 
 #[test]

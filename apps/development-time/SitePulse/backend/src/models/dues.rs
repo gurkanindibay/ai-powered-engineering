@@ -141,6 +141,8 @@ pub struct PeriodSnapshotHistory {
     pub snapshot_version: i32,
     pub closed_by: String,
     pub closed_at: chrono::DateTime<chrono::Utc>,
+    /// `closed_at` on the site's wall clock, for display (#1810).
+    pub closed_at_local: chrono::NaiveDateTime,
     pub accrued: Decimal,
     pub collected: Decimal,
     pub outstanding: Decimal,

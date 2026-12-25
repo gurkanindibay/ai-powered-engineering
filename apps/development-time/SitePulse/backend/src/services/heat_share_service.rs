@@ -592,7 +592,7 @@ impl HeatShareService {
             .collect();
         if !ownerless.is_empty() {
             return Err(conflict(format!(
-                "No owner or tenant is registered for: {}. Register one before approving",
+                "Kayıtlı malik veya sakini olmayan daireler var: {}. Onaylamadan önce bu dairelere malik veya sakin ekleyin.",
                 ownerless.join(", ")
             )));
         }

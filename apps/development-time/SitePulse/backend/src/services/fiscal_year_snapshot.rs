@@ -167,6 +167,63 @@ pub(crate) fn advance_offsets(
     offsets
 }
 
+/// The part of a debt's stored late fee the books date after `end`.
+fn late_fees_after(
+    inner: &AppStateInner,
+    site_id: &str,
+    due: &crate::models::DuesLiability,
+    end: NaiveDate,
+) -> Decimal {
+    let mut booked = Decimal::ZERO;
+    let mut after = Decimal::ZERO;
+    for accrual in inner
+        .finance
+        .late_fee_accruals
+        .iter()
+        .filter(|a| a.due_id == due.id && a.daily_amount > Decimal::ZERO)
+    {
+        booked += accrual.daily_amount;
+        if accrual.booked_on.unwrap_or(accrual.accrual_date) > end {
+            after += accrual.daily_amount;
+        }
+    }
+    // What the daily rows do not explain is booked on the accrued-through date.
+    let rest = (due.delay_penalty - booked).max(Decimal::ZERO);
+    let rest_date = due
+        .penalty_accrued_through
+        .unwrap_or_else(|| crate::services::finance_common::site_today(inner, site_id))
+        .max(due.due_date);
+    if rest_date > end {
+        after += rest;
+    }
+    after.min(due.delay_penalty)
+}
+
+/// What receipts issued after `end` put on each debt.
+fn paid_after<'a>(
+    inner: &'a AppStateInner,
+    site_id: &str,
+    end: NaiveDate,
+) -> HashMap<&'a str, Decimal> {
+    let mut paid = HashMap::<&str, Decimal>::new();
+    for receipt in inner.payment_receipts.iter().filter(|r| {
+        crate::auth::same_id(&r.site_id, site_id)
+            && crate::services::finance_common::local_date(inner, site_id, r.issued_at) > end
+    }) {
+        let sign = if receipt.receipt_type == crate::models::LEDGER_KIND_REVERSAL {
+            -Decimal::ONE
+        } else {
+            Decimal::ONE
+        };
+        for item in &receipt.allocation_breakdown {
+            if let Some(id) = item.due_id.as_deref() {
+                *paid.entry(id).or_default() += sign * (item.principal_paid + item.penalty_paid);
+            }
+        }
+    }
+    paid
+}
+
 fn unit_balances(
     inner: &AppStateInner,
     site_id: &str,
@@ -216,15 +273,20 @@ fn unit_balances(
             row.paid += offset;
         }
     }
+    let paid_later = paid_after(inner, site_id, end);
     for due in inner
         .dues
         .iter()
         .filter(|d| d.status != DebtStatus::Cancelled)
     {
         if due.due_date < start {
-            let remaining =
-                (due.principal_amount + due.delay_penalty - due.paid_principal - due.paid_penalty)
-                    .max(Decimal::ZERO);
+            // As of year end, like the closing balance: late fees and payments
+            // booked afterwards are left out (#1814).
+            let owed = due.principal_amount + due.delay_penalty
+                - late_fees_after(inner, site_id, due, end);
+            let paid = due.paid_principal + due.paid_penalty
+                - paid_later.get(due.id.as_str()).copied().unwrap_or_default();
+            let remaining = (owed - paid).max(Decimal::ZERO);
             if remaining > Decimal::ZERO {
                 if let Some(row) = rows.get_mut(&due.unit_id) {
                     row.carried_forward_debts
@@ -232,7 +294,7 @@ fn unit_balances(
                             due_id: due.id.clone(),
                             period_key: due.period.clone(),
                             due_date: due.due_date,
-                            original_amount: due.principal_amount + due.delay_penalty,
+                            original_amount: owed,
                             remaining_amount: remaining,
                         });
                 }

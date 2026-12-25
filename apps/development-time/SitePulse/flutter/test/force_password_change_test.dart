@@ -124,6 +124,37 @@ void main() {
     });
   });
 
+  testWidgets('a wrong current password marks the field and keeps the session', (tester) async {
+    ApiClient.transport = MockClient((request) async {
+      if (request.url.path == '/api/v1/auth/login') {
+        return http.Response(jsonEncode(_auth('SITE_MANAGER', mustChange: true)), 200);
+      }
+      return http.Response.bytes(
+        utf8.encode(jsonEncode({
+          'message': 'Mevcut şifre yanlış.',
+          'error': {'code': 'VALIDATION_ERROR', 'message': 'Mevcut şifre yanlış.'},
+        })),
+        422,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    });
+    final controller = DashboardController();
+    addTearDown(controller.dispose);
+    await tester.runAsync(() => controller.loginWithPassword('temp@sitepulse.test', _temporary));
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: SingleChildScrollView(child: ChangePasswordForm(controller: controller))),
+    ));
+    await tester.enterText(find.byKey(const Key('change_password_current')), 'yanlis-sifre');
+    await tester.enterText(find.byKey(const Key('change_password_new')), _permanent);
+    await tester.enterText(find.byKey(const Key('change_password_confirm')), _permanent);
+    await tester.tap(find.byKey(const Key('btn_submit_change_password')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Mevcut Şifre yanlış.'), findsOneWidget);
+    expect(controller.isAuthenticated, isTrue);
+  });
+
   for (final entry in _roles.entries) {
     final role = entry.key;
     final apiRole = entry.value;

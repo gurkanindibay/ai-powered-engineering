@@ -53,7 +53,8 @@ class PaymentTrackingReceiptActions {
             ),
             // Site staff may reverse a collection or virman receipt (SPEC-006 O-2, SPEC-007 R1).
             if (controller.userRole == UserRole.siteManager &&
-                receipt.receiptNumber.startsWith('TAH-'))
+                receipt.receiptNumber.startsWith('TAH-') &&
+                !receipt.cancelled)
               testId(
                 'btn_reverse_receipt',
                 OutlinedButton.icon(
@@ -96,6 +97,22 @@ class PaymentTrackingReceiptActions {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (receipt.cancelled)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                  child: testId(
+                    'receipt_cancelled_banner',
+                    const SpGuidanceCard(
+                      key: Key('receipt_cancelled_banner'),
+                      icon: Icons.block,
+                      title: 'İptal edildi',
+                      message:
+                          'Bu makbuz iptal edildi; tahsilat geçerli değildir.',
+                      tone: SpTone.danger,
+                      tonedBorder: true,
+                    ),
+                  ),
+                ),
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(

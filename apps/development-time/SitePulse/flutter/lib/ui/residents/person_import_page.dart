@@ -16,6 +16,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'activation_status.dart';
 
 /// Registers many owners from a CSV file (person module F8). The file is checked
 /// first (a dry run that changes nothing); the import button is enabled only after
@@ -322,7 +323,11 @@ class _RowResultState extends State<_RowResult> {
     final row = widget.row;
     final tone = !row.ok ? SpTone.danger : (row.warnings.isNotEmpty ? SpTone.warning : SpTone.success);
     final where = [row.block, if (row.unitNo != null) 'Daire ${row.unitNo}'].where((v) => v.isNotEmpty).join(' • ');
-    final lines = [...row.errors, ...row.warnings, if (_expanded) ...row.details];
+    final lines = [
+      ...row.errors,
+      ...row.warnings.map(registrationWarningMessage),
+      if (_expanded) ...row.details,
+    ];
     final tile = testId(
       'person_import_row_${row.line}',
       ExcludeSemantics(

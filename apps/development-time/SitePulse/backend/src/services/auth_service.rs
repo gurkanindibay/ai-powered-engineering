@@ -13,6 +13,8 @@ use crate::models::{
 use crate::services::auth_store::AuthStore;
 use crate::state::AppState;
 
+/// Refusal of a password change whose current password does not match.
+const WRONG_CURRENT_PASSWORD: &str = "Mevcut şifre yanlış.";
 const INVALID_CREDENTIALS: &str = "Invalid email or password (kullanıcı adı veya şifre hatalı).";
 const TEMPORARY_PASSWORD_EXPIRED: &str =
     "Geçici şifrenizin süresi doldu. Platform yöneticisinden yeni bir geçici şifre isteyin.";
@@ -810,7 +812,9 @@ impl AuthService {
             .await
             .map_err(IdentityError::Internal)?
         {
-            return Err(IdentityError::Unauthorized(INVALID_CREDENTIALS.to_string()));
+            // The caller is signed in: a 401 would read as an expired session and
+            // sign them out (#1873).
+            return Err(IdentityError::Invalid(WRONG_CURRENT_PASSWORD.to_string()));
         }
         self.ensure_temporary_password_current(&user).await?;
         if request.new_password == request.current_password {
