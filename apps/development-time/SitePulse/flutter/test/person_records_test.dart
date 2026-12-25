@@ -28,6 +28,7 @@ class _FakeApi extends PersonDirectoryApi {
   List<String> details = const [];
   int invalidRows = 0;
   bool failCommit = false;
+  List<String> warnings = const [];
   bool stepUpNeeded = false;
   ContactPreferences preferences = const ContactPreferences();
   String? masked;
@@ -51,7 +52,7 @@ class _FakeApi extends PersonDirectoryApi {
           errors: invalidRows > 0 || commitFailed ? const ['Malik telefonu: geçersiz'] : const [],
           details: details,
         ),
-        const ImportRowResult(line: 3, block: 'A Blok', unitNo: 2, ownerName: 'İki'),
+        ImportRowResult(line: 3, block: 'A Blok', unitNo: 2, ownerName: 'İki', warnings: warnings),
       ],
     );
   }
@@ -134,6 +135,18 @@ void main() {
     await tester.enterText(find.byKey(const Key('person_import_text')), '${PersonImportPage.template()}x');
     await tester.pump();
     expect(commit().onPressed, isNull);
+  });
+
+  testWidgets('a server warning code is shown as a Turkish sentence', (tester) async {
+    final api = _FakeApi()..warnings = const ['LAND_SHARE_DEFAULTED'];
+    await tester.pumpWidget(_host(PersonImportPage(api: api)));
+    await tester.enterText(find.byKey(const Key('person_import_text')), PersonImportPage.template());
+    await tester.pump();
+    await tester.ensureVisible(find.byKey(const Key('person_import_check_btn')));
+    await tester.tap(find.byKey(const Key('person_import_check_btn')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('olağan pay kullanıldı'), findsOneWidget);
+    expect(find.textContaining('LAND_SHARE_DEFAULTED'), findsNothing);
   });
 
   testWidgets('a dry run with errors lists the row and commits only valid rows', (tester) async {

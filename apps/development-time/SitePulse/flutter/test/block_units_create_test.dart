@@ -428,6 +428,8 @@ void main() {
         expect(gets, contains('/api/v1/site-admin/blocks'));
         expect(gets, contains('/api/v1/site-admin/house-types'));
         expect(gets, contains('/api/v1/site-admin/home-owners'));
+        // The accrual confirmation reads the flat statuses (#1871).
+        expect(gets, contains('/api/v1/site-admin/overview'));
       },
     );
 

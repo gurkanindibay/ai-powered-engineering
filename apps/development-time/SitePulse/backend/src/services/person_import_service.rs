@@ -14,7 +14,7 @@
 //! A flat the import creates takes a given floor as it is, `0` (ground floor) included;
 //! only an empty cell derives the floor from the flat number.
 
-use std::collections::HashMap;
+use std::collections::{hash_map::Entry, HashMap, HashSet};
 
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -241,7 +241,8 @@ pub fn check_rows(
         .map(|(i, h)| (h.as_str(), i))
         .collect();
     let mut seen_units: HashMap<(String, i32), usize> = HashMap::new();
-    let mut seen_emails: HashMap<String, usize> = HashMap::new();
+    // Email -> line and, for an owner address, the owner's folded name.
+    let mut seen_emails: HashMap<String, (usize, Option<String>)> = HashMap::new();
     let mut checked = Vec::with_capacity(records.len());
     for (line, cells) in records {
         let get = |name: &str| -> String {
@@ -324,12 +325,22 @@ pub fn check_rows(
                 errors.push(format!("Bu daire dosyada {first}. satırda da var."));
             }
         }
-        for address in [&email, &tenant_email]
+        let owner_key = fold_turkish(owner.trim());
+        for (address, owner_name) in [(&email, Some(&owner_key)), (&tenant_email, None)]
             .into_iter()
-            .filter(|e| !e.is_empty())
+            .filter(|(e, _)| !e.is_empty())
         {
-            if let Some(first) = seen_emails.insert(NormalizedEmail::normalize(address), *line) {
-                errors.push(format!("{address} dosyada {first}. satırda da var."));
+            match seen_emails.entry(NormalizedEmail::normalize(address)) {
+                Entry::Vacant(slot) => {
+                    slot.insert((*line, owner_name.cloned()));
+                }
+                // The same owner on another flat is one person (#1817).
+                Entry::Occupied(slot) => {
+                    let (first, first_owner) = slot.get();
+                    if owner_name.is_none() || first_owner.as_ref() != owner_name {
+                        errors.push(format!("{address} dosyada {first}. satırda da var."));
+                    }
+                }
             }
         }
         let request = match (errors.is_empty(), unit_no, is_resident) {
@@ -494,6 +505,8 @@ impl PersonImportService {
             .map(|e| NormalizedEmail::normalize(&e))
             .collect();
         let facts = self.site_facts(site_id, &emails).await?;
+        // Line -> (dry-run note, note once the flat is added).
+        let mut new_flats: HashMap<usize, (String, String)> = HashMap::new();
         for c in &mut checked {
             let Some(req) = &c.request else { continue };
             let code = block_code(&req.block);
@@ -520,10 +533,16 @@ impl PersonImportService {
                             || "bu tip için aidat tanımlı değil".to_string(),
                             |d| format!("aylık aidat ₺{}", format_try(d)),
                         );
-                    c.row.warnings.push(format!(
+                    let planned = format!(
                         "{block}: {} numaralı daire yok; içe aktarılırsa {house_type} tipinde yeni bir daire eklenir ({dues}).",
                         req.unit_no
-                    ));
+                    );
+                    let added = format!(
+                        "{block}: {} numaralı daire {house_type} tipinde eklendi ({dues}).",
+                        req.unit_no
+                    );
+                    c.row.warnings.push(planned.clone());
+                    new_flats.insert(c.row.line, (planned, added));
                 }
             }
             for address in [Some(&req.email), req.tenant_email.as_ref()]
@@ -563,17 +582,29 @@ impl PersonImportService {
         let mut created = 0;
         if commit {
             let service = SiteAdminService::new(self.state.clone());
+            // Owner emails whose account this import has created.
+            let mut registered: HashSet<String> = HashSet::new();
             for c in &mut checked {
                 let Some(req) = c.request.take() else {
                     continue;
                 };
-                let values = ImportedFlatValues { floor: c.floor };
+                let owner_email = NormalizedEmail::normalize(&req.email);
+                let values = ImportedFlatValues {
+                    floor: c.floor,
+                    same_person: registered.contains(&owner_email),
+                };
                 match service
                     .register_imported_home_owner(site_id, req, values)
                     .await
                 {
                     Ok(response) => {
                         created += 1;
+                        registered.insert(owner_email);
+                        if let Some((planned, added)) = new_flats.remove(&c.row.line) {
+                            for note in c.row.warnings.iter_mut().filter(|w| **w == planned) {
+                                note.clone_from(&added);
+                            }
+                        }
                         c.row.unit_id = Some(response.unit_id);
                         c.row.activation = response.activation.map(|a| a.status);
                         c.row.warnings.extend(response.warnings);

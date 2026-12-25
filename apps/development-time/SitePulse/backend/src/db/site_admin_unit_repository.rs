@@ -51,6 +51,9 @@ pub struct IssuedActivationRecord {
 pub struct ImportedFlatValues {
     /// The floor, when the file gives one.
     pub floor: Option<i32>,
+    /// An earlier row of the same file created the account for this email and name,
+    /// so this flat goes to that person (#1817).
+    pub same_person: bool,
 }
 
 pub struct RegisterUnitDbOutcome {
@@ -129,6 +132,7 @@ where
         .map_err(|e| SiteAdminDbError::Internal(format!("DB query error: {}", e)))?;
     let reused_user_id: Option<i64> = match (&existing_user, owner_ref_pid) {
         (Some(row), Some(pid)) if row.get::<_, Option<i64>>(1) == Some(pid) => Some(row.get(0)),
+        (Some(row), None) if imported.is_some_and(|values| values.same_person) => Some(row.get(0)),
         (Some(_), _) => return Err(SiteAdminDbError::EmailNotAvailable),
         (None, _) => None,
     };

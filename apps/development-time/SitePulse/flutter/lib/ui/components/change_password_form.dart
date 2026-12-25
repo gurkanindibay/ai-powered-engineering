@@ -46,6 +46,9 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
   bool _obscure = true;
   String? _error;
 
+  /// The current password the server refused, to mark its field (#1873).
+  String? _refusedCurrent;
+
   @override
   void dispose() {
     _current.dispose();
@@ -66,8 +69,11 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
     return null;
   }
 
-  String? _validateCurrent(String? value) =>
-      (value ?? '').trim().isEmpty ? 'Mevcut şifrenizi girin.' : null;
+  String? _validateCurrent(String? value) {
+    final current = (value ?? '').trim();
+    if (current.isEmpty) return 'Mevcut şifrenizi girin.';
+    return current == _refusedCurrent ? '${widget.currentLabel} yanlış.' : null;
+  }
 
   String? _validateNew(String? value) {
     final next = (value ?? '').trim();
@@ -102,6 +108,8 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
       setState(() {
         _submitting = false;
         _error = widget.controller.authMessage ?? 'Şifre güncellenemedi.';
+        // Mirrors the server's WRONG_CURRENT_PASSWORD message.
+        if (_error!.contains('Mevcut şifre yanlış')) _refusedCurrent = _current.text.trim();
       });
     }
   }

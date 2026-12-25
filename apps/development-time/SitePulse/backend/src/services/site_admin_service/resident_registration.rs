@@ -75,8 +75,9 @@ impl SiteAdminService {
 
         let email_norm = crate::domain::email::NormalizedEmail::normalize(&request.email);
 
+        let same_person = imported.is_some_and(|values| values.same_person);
         // PostgreSQL owns active identity availability; cached people can outlive archival.
-        if self.state.pool.is_none() {
+        if self.state.pool.is_none() && !same_person {
             let inner = self.state.inner.read().await;
             if inner
                 .users
@@ -236,8 +237,19 @@ impl SiteAdminService {
         let mut inner = self.state.inner.write().await;
         let site_today = crate::services::finance_common::site_today(&inner, site_id);
 
+        let reused_login = same_person
+            .then(|| {
+                inner
+                    .users
+                    .iter()
+                    .find(|u| crate::domain::email::same_email(&u.email, &email_norm))
+                    .map(|u| u.id.clone())
+            })
+            .flatten();
         let user_id = if user_numeric_id > 0 {
             user_numeric_id.to_string()
+        } else if let Some(id) = reused_login.clone() {
+            id
         } else {
             let max_u = inner
                 .users
@@ -272,7 +284,7 @@ impl SiteAdminService {
             },
         };
         let mut memory_activations: Vec<(String, String, String, IssuedToken)> = Vec::new();
-        if !persisted {
+        if !persisted && reused_login.is_none() {
             let issued = activation::issue_in_memory(
                 &mut inner,
                 &user_id,
@@ -286,7 +298,9 @@ impl SiteAdminService {
                 issued,
             ));
         }
-        inner.users.push(resident_user.clone());
+        if reused_login.is_none() {
+            inner.users.push(resident_user.clone());
+        }
 
         let existing_unit_pos =
             find_unit_position(&inner, site_id, &effective_clean_block, request.unit_no);
