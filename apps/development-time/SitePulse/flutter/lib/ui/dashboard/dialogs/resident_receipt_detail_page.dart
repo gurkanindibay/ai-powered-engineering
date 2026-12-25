@@ -177,7 +177,9 @@ class _ResidentReceiptDetailPageState extends State<ResidentReceiptDetailPage> {
             children: [
               Flexible(
                 child: Text(
-                  AppStrings.receiptHeading,
+                  receipt.paymentChannel == 'INTER_LEDGER'
+                      ? AppStrings.advanceOffsetHeading
+                      : AppStrings.receiptHeading,
                   style: TextStyle(
                     color: AppColors.textSecondary(context),
                     fontSize: 12,
@@ -254,7 +256,20 @@ class _ResidentReceiptDetailPageState extends State<ResidentReceiptDetailPage> {
             widget.siteAndUnitLabel,
           ),
           const SizedBox(height: 8),
-          _receiptRow(context, AppStrings.receiptRowPayer, receipt.payerName),
+          _receiptRow(
+            context,
+            receipt.paymentChannel == 'INTER_LEDGER'
+                ? AppStrings.receiptRowAdvanceOwner
+                : AppStrings.receiptRowPayer,
+            receipt.payerName,
+          ),
+          if (receipt.paymentChannel == 'INTER_LEDGER') ...[
+            const SizedBox(height: 8),
+            testId(
+              'home_receipt_advance_note',
+              const Text(AppStrings.advanceOffsetNote),
+            ),
+          ],
           const SizedBox(height: 8),
           _receiptRow(
             context,

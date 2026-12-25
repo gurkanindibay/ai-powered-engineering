@@ -171,6 +171,9 @@ class StatementReceipt {
   final Decimal totalAmount;
   final bool reversed;
 
+  /// What this document did to the advance balance (signed).
+  final Decimal? advanceChange;
+
   const StatementReceipt({
     required this.receiptNumber,
     required this.receiptType,
@@ -179,7 +182,10 @@ class StatementReceipt {
     required this.paymentChannel,
     required this.totalAmount,
     required this.reversed,
+    this.advanceChange,
   });
+
+  bool get isAdvanceOffset => paymentChannel == 'INTER_LEDGER';
 
   bool get isReversal => receiptType == 'REVERSAL';
 
@@ -191,6 +197,7 @@ class StatementReceipt {
     paymentChannel: j['payment_channel']?.toString() ?? '',
     totalAmount: _dec(j['total_amount']),
     reversed: j['reversed'] == true,
+    advanceChange: _dec(j['advance_change']),
   );
 }
 
