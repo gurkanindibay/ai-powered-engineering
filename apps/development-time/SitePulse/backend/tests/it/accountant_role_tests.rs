@@ -729,6 +729,8 @@ async fn when_accountant_files_a_waiver_then_the_debt_picker_reads_open_dues() {
     let app = build_router(state.clone());
     let token = creds.access_token.as_str();
 
+    // The accountant opens the flat's statement read-only (#1742), and the view
+    // is access-logged.
     let (status, _) = send_json(
         &app,
         Method::GET,
@@ -737,7 +739,15 @@ async fn when_accountant_files_a_waiver_then_the_debt_picker_reads_open_dues() {
         None,
     )
     .await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(status, StatusCode::OK);
+    assert!(state
+        .inner
+        .read()
+        .await
+        .finance
+        .access_log
+        .iter()
+        .any(|e| e.resource == "STATEMENT" && e.subject_unit_id.as_deref() == Some("d-14")));
 
     let (status, workspace) = send_json(
         &app,
