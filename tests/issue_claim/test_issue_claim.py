@@ -588,6 +588,28 @@ class ClaimWorktreeGuardsTests(unittest.TestCase):
         )
         self.assertEqual(code3, 0)
 
+    def test_allow_multi_binds_own_issues_to_one_worktree_and_releases_them_separately(self):
+        fake = FakeRepo(i101=FakeGh(), i102=FakeGh())
+        owner = ("--harness", "claude", "--session", "s1")
+        self.assertEqual(self._run_guarded(fake, "claim", "101", *owner)[0], 0)
+        self.assertEqual(self._run_guarded(fake, "claim", "102", *owner)[0], 1)
+        self.assertEqual(self._run_guarded(fake, "claim", "102", *owner, "--allow-multi")[0], 0)
+        for harness, session in (("claude", "s2"), ("codex", "s1")):
+            code, out = self._run_guarded(
+                FakeGh(), "claim", "103", "--harness", harness, "--session", session, "--allow-multi"
+            )
+            self.assertEqual(code, 1)
+            self.assertIn("already bound", out["message"])
+        self.assertTrue(self._run_guarded(fake, "doctor")[1]["ok"])
+
+        self.assertEqual(self._run_guarded(fake, "release", "101", *owner)[0], 0)
+        self.assertIsNone(claim_guards.read_claim(self.state, 101))
+        self.assertEqual(claim_guards.read_claim(self.state, 102)["worktree"], str(self.wt))
+        self.assertTrue((self.state.parent / "sessions" / "claude-s1.json").is_file())
+        self.assertTrue(self._run_guarded(fake, "doctor")[1]["ok"])
+        self.assertEqual(self._run_guarded(fake, "release", "102", *owner)[0], 0)
+        self.assertFalse((self.state.parent / "sessions" / "claude-s1.json").exists())
+
     def test_claim_refuses_dirty_worktree_and_worktree_bound_to_other_issue(self):
         self._run_guarded(FakeGh(), "claim", "101", "--harness", "claude", "--session", "s1")
         code, out = self._run_guarded(FakeGh(), "claim", "105", "--harness", "codex", "--session", "c2")
