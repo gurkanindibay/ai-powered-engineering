@@ -46,7 +46,7 @@ from harness.loop.verification_gates import (  # noqa: E402
     run_command,
     run_gate,
 )
-from db_psql import ensure_runtime_identity  # noqa: E402
+from db_psql import default_container, ensure_runtime_identity  # noqa: E402
 from sandbox_env import force_log_sender  # noqa: E402
 
 # Fast Python-only gates come first so a lint violation fails in seconds, before any compile.
@@ -752,7 +752,7 @@ def main(argv=None) -> int:
 
     if args.from_dev_container:
         try:
-            container = os.environ.get("SITEPULSE_PG_CONTAINER", "sitepulse-postgres")
+            container = default_container()
             result = subprocess.run(
                 ["docker", "inspect", container], capture_output=True, text=True, timeout=15, check=True
             )

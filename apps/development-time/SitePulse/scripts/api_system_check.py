@@ -71,7 +71,7 @@ BACKEND = ROOT / "backend"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 # PostgreSQL access is shared with the gate runner (scripts/db_psql.py), so both
 # agree on the provisioning/runtime split and the psql transport.
-from db_psql import Psql, SetupError, load_env_file  # noqa: E402,F401
+from db_psql import Psql, SetupError, default_container, load_env_file  # noqa: E402,F401
 from sandbox_env import force_log_sender  # noqa: E402
 
 
@@ -1566,7 +1566,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--only", help="Comma-separated subset of checks to run")
     parser.add_argument("--json", action="store_true", help="Print a JSON report")
     parser.add_argument("--keep-db", action="store_true", help="Keep the throwaway database for debugging")
-    parser.add_argument("--pg-container", default=os.environ.get("SITEPULSE_PG_CONTAINER", "sitepulse-postgres"),
+    parser.add_argument("--pg-container", default=default_container(),
                         help="Container used for psql when psql is not on PATH")
     parser.add_argument("--log-dir", type=Path, default=Path(os.environ.get("TMPDIR", "/tmp")), help="Where backend boot logs go")
     args = parser.parse_args(argv)
