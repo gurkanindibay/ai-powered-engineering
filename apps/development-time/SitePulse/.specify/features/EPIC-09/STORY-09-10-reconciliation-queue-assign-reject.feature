@@ -77,3 +77,9 @@ Feature: Reconciliation queue manual assign and reject
     Given the manager approves a line with a message to the payer
     When the server reports that nobody could be reached
     Then the result banner says so and does not claim a message was delivered
+
+  @SC-09-10-22 @layer:flutter @linked @edge @role_manager
+  Scenario: A partly settled batch says who was notified
+    Given the server settles some lines of a batch and refuses a later one
+    When the refusal reaches the manager
+    Then the reason is shown together with the notification summary
