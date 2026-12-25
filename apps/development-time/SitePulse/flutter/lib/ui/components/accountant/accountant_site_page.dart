@@ -159,6 +159,7 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
             repository: widget.periodRepository,
             initialSection: FinanceSection.collections,
             accountant: true,
+            siteId: widget.site.siteId,
           ),
         ),
         builder: (context, open) => testId(

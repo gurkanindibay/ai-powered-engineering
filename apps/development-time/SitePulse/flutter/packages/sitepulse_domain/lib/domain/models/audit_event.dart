@@ -41,6 +41,7 @@ class AuditEvent {
   /// Site the event belongs to, when it is site scoped.
   final String? siteId;
   final String? siteName;
+  final bool siteDeleted;
   final Map<String, dynamic> changes;
 
   /// Unmodified server row, used for export so no fields are dropped.
@@ -63,6 +64,7 @@ class AuditEvent {
     this.requestId,
     this.siteId,
     this.siteName,
+    this.siteDeleted = false,
     this.changes = const {},
     this.raw = const {},
   });
@@ -91,6 +93,7 @@ class AuditEvent {
       requestId: _str(row['request_id']),
       siteId: _str(row['scope_site_id']) ?? _str(row['site_id']),
       siteName: _str(row['site_name']),
+      siteDeleted: row['site_deleted'] == true,
       changes: rawChanges is Map
           ? Map<String, dynamic>.from(rawChanges)
           : const {},
