@@ -653,7 +653,7 @@ void main() {
     expect(find.textContaining('A Blok D:7 · Kiracı'), findsOneWidget);
     expect(
       tester.widget<SpMoneyFormField>(find.byType(SpMoneyFormField)).controller!.text,
-      '120.00',
+      '₺120,00',
     );
     await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));
     await tester.pumpAndSettle();

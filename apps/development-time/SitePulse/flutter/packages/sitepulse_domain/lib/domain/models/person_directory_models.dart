@@ -17,6 +17,9 @@ String personRoleLabel(String role) => switch (role) {
       'HOME_OWNER' => 'Kat Maliki',
       'HOME_RESIDENT' => 'Sakin',
       'SITE_MANAGER' => 'Site Yöneticisi',
+      'ACCOUNTANT' => 'Muhasebeci',
+      'AUDITOR' => 'Denetçi',
+      'SAAS_ADMIN' => 'Platform Yöneticisi',
       _ => role,
     };
 

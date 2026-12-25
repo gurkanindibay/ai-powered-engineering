@@ -445,37 +445,48 @@ class _ScheduleSettingRow extends StatelessWidget {
           borderRadius: BorderRadius.circular(AppRadius.control),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(label, style: textTheme.bodyMedium),
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(
-                        helper,
-                        style: textTheme.bodySmall?.copyWith(
-                          color: AppColors.textSecondary(context),
+            child: LayoutBuilder(builder: (context, constraints) {
+              // Narrow rows put the value under the description.
+              final narrow = constraints.maxWidth < 480;
+              final valueText = Text(
+                value,
+                style: textTheme.titleSmall?.copyWith(
+                  color: SpTone.info.foreground(context),
+                ),
+              );
+              return Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(label, style: textTheme.bodyMedium),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          helper,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: AppColors.textSecondary(context),
+                          ),
                         ),
-                      ),
-                    ],
+                        if (narrow) ...[
+                          const SizedBox(height: AppSpacing.xs),
+                          valueText,
+                        ],
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: AppSpacing.md),
-                Text(
-                  value,
-                  style: textTheme.titleSmall?.copyWith(
-                    color: SpTone.info.foreground(context),
+                  const SizedBox(width: AppSpacing.md),
+                  if (!narrow) ...[
+                    valueText,
+                    const SizedBox(width: AppSpacing.xs),
+                  ],
+                  Icon(
+                    Icons.chevron_right,
+                    color: AppColors.textSecondary(context),
                   ),
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                Icon(
-                  Icons.chevron_right,
-                  color: AppColors.textSecondary(context),
-                ),
-              ],
-            ),
+                ],
+              );
+            }),
           ),
         ),
       ),

@@ -378,17 +378,36 @@ class _FinanceHubViewState extends State<FinanceHubView> {
     );
   }
 
-  Widget _trialBalanceLine(BuildContext context, String code, String name, List<String> figures) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-        child: Row(children: [
-          SizedBox(width: 40, child: Text(code, style: TextStyle(color: AppColors.textSecondary(context), fontSize: SpFontSize.caption))),
-          Expanded(flex: 2, child: Text(name, style: TextStyle(color: AppColors.textPrimary(context), fontSize: SpFontSize.body))),
-          for (final figure in figures)
-            Expanded(
-              child: Text(figure, textAlign: TextAlign.end, style: TextStyle(color: AppColors.textPrimary(context), fontSize: SpFontSize.caption, fontWeight: FontWeight.w600)),
-            ),
-        ]),
-      );
+  /// Money never wraps: narrow screens list each figure on its own line.
+  Widget _trialBalanceLine(BuildContext context, String code, String name, List<String> figures) {
+    final codeStyle = TextStyle(color: AppColors.textSecondary(context), fontSize: SpFontSize.caption);
+    final nameStyle = TextStyle(color: AppColors.textPrimary(context), fontSize: SpFontSize.body);
+    final figureStyle = TextStyle(color: AppColors.textPrimary(context), fontSize: SpFontSize.caption, fontWeight: FontWeight.w600);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+      child: LayoutBuilder(builder: (context, constraints) {
+        if (constraints.maxWidth >= 560) {
+          return Row(children: [
+            SizedBox(width: 40, child: Text(code, style: codeStyle)),
+            Expanded(flex: 2, child: Text(name, style: nameStyle)),
+            for (final figure in figures)
+              Expanded(child: Text(figure, textAlign: TextAlign.end, maxLines: 1, softWrap: false, style: figureStyle)),
+          ]);
+        }
+        // The column header row has no code and is not needed here.
+        if (code.isEmpty) return const SizedBox.shrink();
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text('$code  $name', style: nameStyle),
+          for (var i = 0; i < figures.length; i++)
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              Text(const ['Borç', 'Alacak', 'Bakiye'][i], style: codeStyle),
+              Text(figures[i], maxLines: 1, softWrap: false, style: figureStyle),
+            ]),
+          const Divider(height: AppSpacing.md),
+        ]);
+      }),
+    );
+  }
 
   Future<void> _download(Future<List<int>> Function() load, String filename) async {
     try {
