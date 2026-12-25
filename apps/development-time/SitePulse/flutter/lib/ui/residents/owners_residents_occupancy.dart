@@ -232,7 +232,8 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
     final Future<ResidentStatement>? statementFuture = replaces
         ? widget.paymentsRepository.statement(ho.unitId)
         : null;
-    var effectiveDate = DateTime.now();
+    // Stays null until picked, so the server applies the site's own today.
+    DateTime? pickedDate;
     var settlementChoice = AdvanceExitSettlementChoice.keep;
     Decimal? settlementAmount;
     var transitionDone = false;
@@ -308,9 +309,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                                     ho.unitId,
                                     command: command,
                                     person: person,
-                                    effectiveDate: replaces
-                                        ? effectiveDate
-                                        : null,
+                                    effectiveDate: pickedDate,
                                   );
                               if (!ctx.mounted) return;
                               if (!result.ok) {
@@ -366,18 +365,25 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                       fontSize: 12,
                     ),
                   ),
+                  const SizedBox(height: 12),
+                  testId(
+                    replaces
+                        ? 'module_tenant_change_effective_date'
+                        : 'module_move_in_effective_date',
+                    SpEffectiveDateField(
+                      key: Key(
+                        replaces
+                            ? 'module_tenant_change_effective_date'
+                            : 'module_move_in_effective_date',
+                      ),
+                      label: replaces ? 'Geçerlilik Tarihi' : 'Taşınma Tarihi',
+                      value: pickedDate ?? DateTime.now(),
+                      onChanged: (d) => setDlgState(() => pickedDate = d),
+                    ),
+                  ),
                   if (statementFuture != null) ...[
                     const SizedBox(height: 12),
                     TenantExitSection(statement: statementFuture),
-                    const SizedBox(height: 12),
-                    testId(
-                      'module_tenant_change_effective_date',
-                      SpEffectiveDateField(
-                        key: const Key('module_tenant_change_effective_date'),
-                        value: effectiveDate,
-                        onChanged: (d) => setDlgState(() => effectiveDate = d),
-                      ),
-                    ),
                     const SizedBox(height: 12),
                     _tenantAdvanceFields(
                       statementFuture,
@@ -416,6 +422,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
   }) {
     final stateFuture = widget.controller.fetchOccupancyState(ho.unitId);
     int? selectedOwner;
+    DateTime? pickedDate;
     bool isSaving = false;
     final takesBack = command == OccupancyCommand.ownerTakesBack;
 
@@ -467,6 +474,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                                     .applyOccupancyTransition(
                                       ho.unitId,
                                       command: command,
+                                      effectiveDate: pickedDate,
                                       ownerPersonId: owners.length > 1
                                           ? ownerId
                                           : null,
@@ -502,6 +510,21 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                     : Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: testId(
+                              'module_owner_move_in_effective_date',
+                              SpEffectiveDateField(
+                                key: const Key(
+                                  'module_owner_move_in_effective_date',
+                                ),
+                                label: 'Taşınma Tarihi',
+                                value: pickedDate ?? DateTime.now(),
+                                onChanged: (d) =>
+                                    setDlgState(() => pickedDate = d),
+                              ),
+                            ),
+                          ),
                           if (takesBack)
                             Padding(
                               padding: const EdgeInsets.only(bottom: 12),

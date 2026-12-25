@@ -1,3 +1,4 @@
+import 'package:sitepulse_domain/domain/models/household_relationship.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';

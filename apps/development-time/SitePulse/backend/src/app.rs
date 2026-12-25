@@ -271,7 +271,8 @@ routes! {
     post "/api/v1/payments/provider/webhook" => handlers::provider_webhook_v2, Public;
     get "/api/v1/payment-provider/sandbox/checkout/{reference}" => handlers::sandbox_checkout_page, Public;
     post "/api/v1/payment-provider/sandbox/checkout/{reference}/complete" => handlers::sandbox_checkout_complete, Public;
-    get "/api/v1/residents/{unit_id}/statement" => handlers::get_resident_statement_logged, Require(UnitRead);
+    get "/api/v1/residents/{unit_id}/statement" => handlers::get_resident_statement_logged, RequireAny(&[UnitRead, FinanceRead]);
+    get "/api/v1/residents/{unit_id}/tenant" => handlers::get_unit_tenant, Require(UnitManageHousehold);
     get "/api/v1/residents/{unit_id}/operating-budget" => handlers::get_resident_operating_budget, Require(UnitRead);
     post "/api/v1/residents/{unit_id}/payment-intents" => handlers::create_payment_intent_v2, Require(UnitPay);
     get "/api/v1/residents/{unit_id}/payment-intents/{intent_id}" => handlers::get_payment_intent, Require(UnitPay);

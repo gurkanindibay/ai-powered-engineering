@@ -1,3 +1,4 @@
+import 'package:sitepulse_domain/domain/models/household_relationship.dart';
 import 'package:flutter/foundation.dart';
 import 'package:decimal/decimal.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
@@ -40,6 +41,9 @@ class ResidentsController extends ChangeNotifier {
   }) : _repository = repository;
 
   final ResidentsRepository _repository;
+
+  Future<UnitTenant?> unitTenant(String unitId) =>
+      _repository.unitTenant(unitId);
   final bool Function() isTestModeProvider;
   final bool Function() canReadDirectoryProvider;
   final bool Function() isManagerMyFlatOwnerProvider;

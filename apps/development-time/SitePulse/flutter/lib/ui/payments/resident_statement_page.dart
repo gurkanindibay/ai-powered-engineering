@@ -26,12 +26,17 @@ class ResidentStatementPage extends StatefulWidget {
   /// the resident's own actions and are not offered to them.
   final bool staffView;
 
+  /// A staff role that only reads (the accountant): no manager instructions and
+  /// no receipt downloads, which the server refuses it.
+  final bool readOnlyRole;
+
   const ResidentStatementPage({
     super.key,
     required this.unitId,
     required this.subtitle,
     this.repository,
     this.staffView = false,
+    this.readOnlyRole = false,
   });
 
   @override
@@ -157,7 +162,16 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                 card,
                 const SizedBox(height: 14),
               ],
-              if (widget.staffView)
+              if (widget.readOnlyRole)
+                testId(
+                  'statement_read_only_note',
+                  const SpGuidanceCard(
+                    icon: Icons.visibility_outlined,
+                    title: 'Salt okunur görünüm',
+                    message: 'Bu dairenin hesap hareketleri yalnızca okunur.',
+                  ),
+                )
+              else if (widget.staffView)
                 testId(
                   'statement_staff_note',
                   const SpGuidanceCard(
@@ -194,7 +208,7 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                     fontSize: SpFontSize.body,
                   ),
                 ),
-              for (final r in st.receipts) _ReceiptRow(receipt: r),
+              for (final r in st.receipts) _ReceiptRow(receipt: r, canDownload: !widget.readOnlyRole),
             ],
           );
         },
@@ -511,7 +525,8 @@ class _DebtorCard extends StatelessWidget {
 
 class _ReceiptRow extends StatelessWidget {
   final StatementReceipt receipt;
-  const _ReceiptRow({required this.receipt});
+  final bool canDownload;
+  const _ReceiptRow({required this.receipt, required this.canDownload});
 
   @override
   Widget build(BuildContext context) {

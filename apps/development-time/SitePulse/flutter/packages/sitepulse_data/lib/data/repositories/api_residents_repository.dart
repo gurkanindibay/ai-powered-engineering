@@ -1,3 +1,4 @@
+import 'package:sitepulse_domain/domain/models/household_relationship.dart';
 import 'dart:convert';
 
 import 'package:decimal/decimal.dart';
@@ -320,6 +321,15 @@ class ApiResidentsRepository implements ResidentsRepository {
         .whereType<Map<String, dynamic>>()
         .map(UnitResidentMember.fromJson)
         .toList();
+  }
+
+  @override
+  Future<UnitTenant?> unitTenant(String unitId) async {
+    final response = await _client
+        .get(_client.uri('/api/v1/residents/$unitId/tenant'))
+        .timeout(const Duration(seconds: 3));
+    final tenant = _client.decodeMap(response)['tenant'];
+    return tenant is Map<String, dynamic> ? UnitTenant.fromJson(tenant) : null;
   }
 
   @override

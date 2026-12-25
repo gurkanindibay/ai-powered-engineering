@@ -1,3 +1,4 @@
+import 'package:sitepulse_domain/domain/models/household_relationship.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
@@ -9,6 +10,9 @@ import 'package:sitepulse_domain/domain/models/unit_state.dart';
 import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 
 class _FakeResidentsRepository implements ResidentsRepository {
+  @override
+  Future<UnitTenant?> unitTenant(String unitId) async => null;
+
   List<HomeOwnerItem> directory = [];
   String? requestedSiteId;
   List<UnitResidentMember> household = [];
