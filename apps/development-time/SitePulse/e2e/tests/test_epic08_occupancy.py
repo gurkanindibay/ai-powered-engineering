@@ -36,6 +36,12 @@ def _move_out_with_advance_choice(page, unit_id: str, choice_id: str, amount: st
     UnitWorkspace(page).close()
 
 
+def _held_tenant_advance(stack, unit_id):
+    return stack.sql(
+        f"SELECT balance FROM person_advance_holds WHERE unit_id = {int(unit_id)} AND debtor_type = 'TENANT';"
+    )
+
+
 def _second_manager(api, stack, actors):
     # Promote the seeded owner account only in this resettable e2e database.
     stack.sql("UPDATE users SET role = 'SITE_MANAGER' WHERE lower(email) = lower('ahmet.yilmaz@begonya.com');")
@@ -101,9 +107,7 @@ def test_move_out_keeps_tenant_advance_when_selected(login_as, page, api, actors
 
     _move_out_with_advance_choice(page, b3, "exit_advance_keep")
 
-    assert stack.sql(
-        f"SELECT balance FROM advance_balances WHERE unit_id = {int(b3)} AND debtor_type = 'TENANT';"
-    ) == "800.00"
+    assert _held_tenant_advance(stack, b3) == "800.00"
     assert stack.sql(f"SELECT count(*) FROM advance_exit_settlements WHERE unit_id = {int(b3)};") == "0"
 
 
@@ -128,9 +132,7 @@ def test_move_out_payout_waits_for_second_approver(login_as, page, api, actors, 
     assert stack.sql(
         f"SELECT kind || '|' || status || '|' || amount::text FROM advance_exit_settlements WHERE id = {int(settlement_id)};"
     ) == "PAYOUT|PENDING|500.00"
-    assert stack.sql(
-        f"SELECT balance FROM advance_balances WHERE unit_id = {int(b3)} AND debtor_type = 'TENANT';"
-    ) == "800.00"
+    assert _held_tenant_advance(stack, b3) == "800.00"
 
     api.call(
         "POST",
@@ -138,9 +140,7 @@ def test_move_out_payout_waits_for_second_approver(login_as, page, api, actors, 
         reviewer.token,
         body={"approve": True, "payment_reference": "E2E-PAYOUT-01", "note": None},
     )
-    assert stack.sql(
-        f"SELECT balance FROM advance_balances WHERE unit_id = {int(b3)} AND debtor_type = 'TENANT';"
-    ) == "300.00"
+    assert _held_tenant_advance(stack, b3) == "300.00"
     assert stack.sql(
         f"SELECT count(*) FROM advance_exit_disbursements WHERE settlement_id = {int(settlement_id)};"
     ) == "1"
@@ -168,9 +168,7 @@ def test_move_out_transfer_waits_for_second_approver(login_as, page, api, actors
         f"SELECT kind || '|' || status || '|' || source_debtor || '|' || target_debtor "
         f"FROM advance_exit_settlements WHERE id = {int(settlement_id)};"
     ) == "TRANSFER|PENDING|TENANT|OWNER"
-    assert stack.sql(
-        f"SELECT balance FROM advance_balances WHERE unit_id = {int(b3)} AND debtor_type = 'TENANT';"
-    ) == "800.00"
+    assert _held_tenant_advance(stack, b3) == "800.00"
     assert stack.sql(
         f"SELECT coalesce((SELECT balance FROM advance_balances WHERE unit_id = {int(b3)} AND debtor_type = 'OWNER'), 0)::text;"
     ) == "0"
@@ -181,9 +179,7 @@ def test_move_out_transfer_waits_for_second_approver(login_as, page, api, actors
         reviewer.token,
         body={"approve": True, "payment_reference": None, "note": None},
     )
-    assert stack.sql(
-        f"SELECT balance FROM advance_balances WHERE unit_id = {int(b3)} AND debtor_type = 'TENANT';"
-    ) == "300.00"
+    assert _held_tenant_advance(stack, b3) == "300.00"
     assert stack.sql(
         f"SELECT balance FROM advance_balances WHERE unit_id = {int(b3)} AND debtor_type = 'OWNER';"
     ) == "500.00"
