@@ -14,6 +14,8 @@ use crate::state::AppState;
 
 /// Status of a freshly filed issue report.
 pub const ISSUE_REPORT_OPEN: &str = "OPEN";
+/// Statuses the management can give a report (the database CHECK matches).
+pub const ISSUE_REPORT_STATUSES: [&str; 3] = [ISSUE_REPORT_OPEN, "IN_PROGRESS", "RESOLVED"];
 
 /// Categories the resident issue-report dialog offers. Must stay in sync with
 /// `kIssueReportCategories` in the Flutter community dialogs; the service
@@ -315,12 +317,54 @@ impl ResidentRequestService {
             reported_by: caller.actor(),
             status: ISSUE_REPORT_OPEN.to_string(),
             created_at: Utc::now(),
+            status_note: None,
+            status_updated_at: None,
+            status_updated_by: None,
         };
         let stored = self.store.insert(report, col::issue_reports).await?;
         Ok(IssueReportReceipt {
             reference: format!("TLP-{}", stored.id),
             report: stored,
         })
+    }
+
+    /// The management sets a report's status; an empty note clears the old one.
+    pub async fn update_issue_report(
+        &self,
+        caller: &Caller,
+        id: i64,
+        req: UpdateIssueReportRequest,
+    ) -> FinanceResult<ResidentIssueReport> {
+        if !ISSUE_REPORT_STATUSES.contains(&req.status.as_str()) {
+            return Err(invalid(format!(
+                "status must be one of: {}",
+                ISSUE_REPORT_STATUSES.join(", ")
+            )));
+        }
+        let note = req
+            .note
+            .map(|n| n.trim().to_string())
+            .filter(|n| !n.is_empty());
+        if note.as_ref().is_some_and(|n| n.chars().count() > 2_000) {
+            return Err(invalid("note must be at most 2000 characters"));
+        }
+        let mut report = self
+            .store
+            .read(|inner| {
+                inner
+                    .finance
+                    .issue_reports
+                    .iter()
+                    .find(|r| r.id == id && crate::auth::same_id(&r.site_id, &caller.site_id))
+                    .cloned()
+            })
+            .await
+            .ok_or_else(|| FinanceError::NotFound("issue report".into()))?;
+        report.status = req.status;
+        report.status_note = note;
+        report.status_updated_at = Some(Utc::now());
+        report.status_updated_by = Some(caller.actor());
+        Ok(self.store.update(report, col::issue_reports).await?)
     }
 
     /// Reports of one unit (residents) or of the whole site (staff, `unit_id` None).

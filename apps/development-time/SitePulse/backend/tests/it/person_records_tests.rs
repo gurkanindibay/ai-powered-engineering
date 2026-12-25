@@ -493,3 +493,16 @@ async fn the_import_route_answers_a_manager_with_a_report() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "{text}");
     assert!(text.contains("owner_full_name"), "{text}");
 }
+
+// covers: SC-12-09-09
+#[tokio::test]
+async fn an_imported_owner_needs_no_phone() {
+    let state = bulk_site().await;
+    let report = import(
+        &state,
+        "B,1,,Deniz Arslan,deniz.bulk@example.com,,,,evet,,,\n",
+        false,
+    )
+    .await;
+    assert_eq!(report.created, 1, "{:?}", report.rows);
+}

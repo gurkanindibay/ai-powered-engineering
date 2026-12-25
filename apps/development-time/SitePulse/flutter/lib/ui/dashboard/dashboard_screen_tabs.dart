@@ -129,6 +129,8 @@ extension _DashboardTabs on _DashboardScreenState {
                       widget.controller.generateSiteInviteLink,
                   onCreateAnnouncementTap: () =>
                       showCreateAnnouncementPage(context, widget.controller),
+                  onManageAnnouncementsTap: () =>
+                      showManageAnnouncementsPage(context, widget.controller),
                   onManageHouseTypesTap: _showManageHouseTypesDialog,
                   onManageHomeOwnersTap: () => _selectTab(2),
                   onNavigateToDuesTab: () => _selectTab(1),

@@ -66,6 +66,8 @@ pub use payments_phase2::*;
 
 mod payments_phase3;
 pub use payments_phase3::*;
+mod announcements;
+pub use announcements::*;
 
 mod auth;
 pub use auth::*;

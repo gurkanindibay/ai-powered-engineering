@@ -7,7 +7,16 @@ import 'app_fullscreen_page.dart';
 class AnnouncementComposerPage extends StatefulWidget {
   final Future<bool> Function(String title, String body) onSubmit;
 
-  const AnnouncementComposerPage({super.key, required this.onSubmit});
+  /// Set when correcting a published announcement instead of writing one.
+  final String? initialTitle;
+  final String? initialBody;
+
+  const AnnouncementComposerPage({
+    super.key,
+    required this.onSubmit,
+    this.initialTitle,
+    this.initialBody,
+  });
 
   @override
   State<AnnouncementComposerPage> createState() =>
@@ -16,8 +25,8 @@ class AnnouncementComposerPage extends StatefulWidget {
 
 class _AnnouncementComposerPageState extends State<AnnouncementComposerPage> {
   final _formKey = GlobalKey<FormState>();
-  final _titleController = TextEditingController();
-  final _bodyController = TextEditingController();
+  late final _titleController = TextEditingController(text: widget.initialTitle);
+  late final _bodyController = TextEditingController(text: widget.initialBody);
   bool _isSubmitting = false;
 
   @override
@@ -44,8 +53,9 @@ class _AnnouncementComposerPageState extends State<AnnouncementComposerPage> {
 
   @override
   Widget build(BuildContext context) {
+    final editing = widget.initialTitle != null;
     return AppFullscreenPage(
-      title: 'Site Duyurusu Yayınla',
+      title: editing ? 'Duyuruyu Düzenle' : 'Site Duyurusu Yayınla',
       subtitle: 'Duyuru, bu sitedeki sakinlerin ekranında gösterilir.',
       icon: const Icon(Icons.campaign_outlined, color: AppColors.accentCyan),
       bottomBar: AppFullscreenPage.buildBottomBar(
@@ -64,7 +74,7 @@ class _AnnouncementComposerPageState extends State<AnnouncementComposerPage> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.send_outlined),
-                label: const Text('Duyuruyu Yayınla'),
+                label: Text(editing ? 'Değişikliği Kaydet' : 'Duyuruyu Yayınla'),
               ),
             ),
           ),

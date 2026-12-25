@@ -12,8 +12,10 @@ class FinanceOperationsRemoteDatasource implements FinanceOperationsRepository {
   static const _timeout = Duration(seconds: 15);
   static const _json = {'Content-Type': 'application/json'};
 
-  Future<dynamic> _get(String path) async =>
-      _client.decode(await _client.get(_client.uri(path)).timeout(_timeout));
+  Future<dynamic> _get(String path, [Map<String, String>? query]) async =>
+      _client.decode(
+        await _client.get(_client.uri(path, query)).timeout(_timeout),
+      );
 
   Future<dynamic> _post(String path, [Object? body]) async => _client.decode(
     await _client
@@ -27,9 +29,10 @@ class FinanceOperationsRemoteDatasource implements FinanceOperationsRepository {
         .timeout(_timeout),
   );
 
-  Future<dynamic> _delete(String path) async => _client.decode(
-    await _client.delete(_client.uri(path)).timeout(_timeout),
-  );
+  Future<dynamic> _delete(String path, [Map<String, String>? query]) async =>
+      _client.decode(
+        await _client.delete(_client.uri(path, query)).timeout(_timeout),
+      );
 
   Future<List<int>> _bytes(String path) async {
     final response = await _client.get(_client.uri(path)).timeout(_timeout);
@@ -54,6 +57,28 @@ class FinanceOperationsRemoteDatasource implements FinanceOperationsRepository {
               )
               as List)
           .cast<FinanceRecord>();
+
+  @override
+  Future<List<FinanceRecord>> announcements(String siteId) async =>
+      ((await _get('/api/v1/announcements', {'site_id': siteId})
+                  as FinanceRecord)['items']
+              as List)
+          .cast<FinanceRecord>();
+
+  @override
+  Future<void> updateAnnouncement(int id, FinanceRecord body) async {
+    await _put('/api/v1/announcements/$id', body);
+  }
+
+  @override
+  Future<void> withdrawAnnouncement(int id, String siteId) async {
+    await _delete('/api/v1/announcements/$id', {'site_id': siteId});
+  }
+
+  @override
+  Future<void> updateIssueReport(int id, FinanceRecord body) async {
+    await _post('/api/v1/resident-requests/issue-reports/$id/status', body);
+  }
 
   @override
   Future<void> saveLease(FinanceRecord body) async {

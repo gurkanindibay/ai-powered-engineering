@@ -56,3 +56,9 @@ Feature: Material 3 resident dashboard screens
     Given a resident has filed a fault report
     When the resident opens the report form, or the manager opens the requests section
     Then the report is listed with its category, description and reference
+
+  @SC-01-04-10 @layer:backend @linked @core @role_manager
+  Scenario: Management answers a resident's fault report
+    Given a resident filed a fault report
+    When the manager sets its status and writes a note
+    Then the resident reads the new status and the note on the report

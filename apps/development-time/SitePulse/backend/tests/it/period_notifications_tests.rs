@@ -741,6 +741,8 @@ async fn auto_close_failure_notice_lists_failing_checks() {
             provider_ref: None,
             created_at: chrono::Utc.with_ymd_and_hms(2026, 12, 7, 9, 0, 0).unwrap(),
             sent_at: Some(chrono::Utc.with_ymd_and_hms(2026, 12, 7, 9, 0, 0).unwrap()),
+            withdrawn_at: None,
+            withdrawn_by: None,
         });
         // Add a closed earlier period and a pending reopen request (C4 blocker) on it so auto-close fails.
         inner.dues_periods.push(DuesPeriod {
