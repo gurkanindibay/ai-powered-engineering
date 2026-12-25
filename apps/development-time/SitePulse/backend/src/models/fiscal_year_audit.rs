@@ -1,7 +1,10 @@
 //! Y3 audit report signature, findings, RL-5 three-person audit board votes,
 //! and RL-3 "no independent review" models.
 
+use std::collections::BTreeMap;
+
 use chrono::{DateTime, Utc};
+use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -54,6 +57,31 @@ pub struct FiscalYearAuditReport {
     pub signed_by: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signed_at: Option<DateTime<Utc>>,
+}
+
+/// Year-end figures of the snapshot an audit report is signed against.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AuditReportFigures {
+    pub total_income: Decimal,
+    pub total_expense: Decimal,
+    pub net_result: Decimal,
+    pub reserve_balance: Decimal,
+    pub receivables: Decimal,
+    pub debtor_count: usize,
+}
+
+/// What the auditor reads before signing: the report, its figures, open close
+/// findings, and the signers' names.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FiscalYearAuditReportView {
+    #[serde(flatten)]
+    pub report: FiscalYearAuditReport,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub figures: Option<AuditReportFigures>,
+    #[serde(default)]
+    pub open_findings: Vec<String>,
+    #[serde(default)]
+    pub signer_names: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

@@ -369,6 +369,7 @@ class _AuditReportPageState extends State<_AuditReportPage> {
     final result = await AppFullscreenPage.push<FiscalYearAuditReport>(
       context: context,
       builder: (_) => _AuditSignaturePage(
+        report: current,
         initialSummary: current.summary,
         noIndependentReview: widget.canDeclareNoReview,
         submit: ({vote, summary, dissentNote, noIndependentReview = false}) =>
@@ -405,6 +406,7 @@ class _AuditReportPageState extends State<_AuditReportPage> {
             Text('Sürüm ${report.snapshotVersion}'),
             if (report.noIndependentReview)
               const Text('Bağımsız denetim yapılmadı.'),
+            _AuditFigures(report: report),
             if (report.summary case final summary?)
               ListTile(
                 title: const Text('Denetim özeti'),
@@ -423,7 +425,7 @@ class _AuditReportPageState extends State<_AuditReportPage> {
               ),
             for (final signature in report.signatures)
               ListTile(
-                title: Text(signature.email),
+                title: Text(signature.signerName),
                 subtitle: Text(
                   [
                     'Denetçi',
@@ -465,13 +467,45 @@ class _AuditReportPageState extends State<_AuditReportPage> {
   );
 }
 
+/// The figures and open findings the auditor signs against.
+class _AuditFigures extends StatelessWidget {
+  const _AuditFigures({required this.report});
+
+  final FiscalYearAuditReport report;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      if (report.figures case final figures?)
+        for (final (label, value) in [
+          ('Toplam gelir', formatTry(figures.totalIncome)),
+          ('Toplam gider', formatTry(figures.totalExpense)),
+          ('Net fark', formatTry(figures.netResult)),
+          ('Yedek akçe bakiyesi', formatTry(figures.reserveBalance)),
+          ('Daire alacakları', formatTry(figures.receivables)),
+          ('Borçlu daire sayısı', '${figures.debtorCount}'),
+        ])
+          ListTile(dense: true, title: Text(label), trailing: Text(value)),
+      for (final finding in report.openFindings)
+        ListTile(
+          dense: true,
+          leading: const Icon(Icons.flag_outlined),
+          title: Text(finding),
+        ),
+    ],
+  );
+}
+
 class _AuditSignaturePage extends StatefulWidget {
   const _AuditSignaturePage({
+    required this.report,
     required this.initialSummary,
     required this.noIndependentReview,
     required this.submit,
   });
 
+  final FiscalYearAuditReport report;
   final String? initialSummary;
   final bool noIndependentReview;
   final Future<FiscalYearAuditReport> Function({
@@ -502,6 +536,15 @@ class _AuditSignaturePageState extends State<_AuditSignaturePage> {
 
   Future<void> _submit() async {
     if (!_form.currentState!.validate()) return;
+    final confirmed = await showSpConfirmDialog(
+      context,
+      title: widget.noIndependentReview ? 'Kayıt onayı' : 'İmza onayı',
+      message: widget.noIndependentReview
+          ? 'Bağımsız denetim yapılmadığı kalıcı olarak kaydedilecek.'
+          : 'İmzanız ve oyunuz denetim raporuna kaydedilecek.',
+      confirmLabel: widget.noIndependentReview ? 'Kaydet' : 'İmzala',
+    );
+    if (!confirmed || !mounted) return;
     setState(() => _submitting = true);
     try {
       final summary = _summary.text.trim();
@@ -547,6 +590,8 @@ class _AuditSignaturePageState extends State<_AuditSignaturePage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            _AuditFigures(report: widget.report),
+            const SizedBox(height: AppSpacing.md),
             if (widget.noIndependentReview)
               const Text(
                 'Bu kayıt yalnızca yıl için atanmış denetçi yoksa yapılabilir.',
@@ -584,7 +629,7 @@ class _AuditSignaturePageState extends State<_AuditSignaturePage> {
                 controller: _dissent,
                 enabled: !_submitting,
                 decoration: const InputDecoration(
-                  labelText: 'Karşı oy gerekçesi',
+                  labelText: 'Karşı oy gerekçesi (zorunlu)',
                 ),
                 maxLines: 3,
                 validator: (value) => (value ?? '').trim().isEmpty

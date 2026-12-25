@@ -1,0 +1,160 @@
+//! Part 6 of the year-end pack: the audit report, its votes and findings.
+
+use crate::models::{FiscalYearAuditReport, FiscalYearSnapshot, YearAuditReportSnapshot};
+use crate::services::finance_common::user_display_name;
+use crate::services::receipt_document::DocSection;
+use crate::state::AppStateInner;
+
+/// The stored audit report of the snapshot's version, which may hold votes and a
+/// summary the snapshot does not get until the report is signed.
+pub(super) fn live_audit_report<'a>(
+    inner: &'a AppStateInner,
+    snapshot: &FiscalYearSnapshot,
+) -> Option<&'a FiscalYearAuditReport> {
+    inner.fiscal_year_audit_reports.iter().find(|r| {
+        crate::auth::same_id(&r.site_id, &snapshot.site_id)
+            && r.fiscal_year == snapshot.fiscal_year
+            && r.snapshot_version == snapshot.snapshot_version
+            && r.status != "VOIDED"
+    })
+}
+
+pub(super) fn part6_audit_report(
+    inner: &AppStateInner,
+    snapshot: &FiscalYearSnapshot,
+    live: Option<&FiscalYearAuditReport>,
+) -> DocSection {
+    let stored: Option<&YearAuditReportSnapshot> = snapshot.audit_report.as_ref();
+    // "No independent review" is only true once the manager has recorded it (RL-3).
+    // A snapshot taken at close carries the flag merely because nobody signed yet.
+    let declared_none = live.map_or_else(
+        || stored.is_some_and(|a| a.no_independent_review && a.signed_at.is_some()),
+        |r| r.no_independent_review,
+    );
+    let signed = live.map_or_else(
+        || stored.is_some_and(|a| a.signed_at.is_some()),
+        |r| r.status == "SIGNED",
+    );
+    let mut paragraphs = vec![if declared_none {
+        "Bağımsız denetim yok."
+    } else if signed {
+        "Denetim raporu imzalandı."
+    } else {
+        "Denetim raporu henüz imzalanmadı (imza bekliyor)."
+    }
+    .to_string()];
+
+    let summary = live
+        .and_then(|r| r.summary.as_ref())
+        .or_else(|| stored.and_then(|a| a.summary.as_ref()));
+    paragraphs.extend(summary.cloned());
+    let signatures = live.map_or_else(
+        || stored.map_or(&[][..], |a| &a.signatures),
+        |r| &r.signatures,
+    );
+    for sig in signatures {
+        let vote = match sig.vote {
+            crate::models::AuditBoardVote::Approve => "Onay",
+            crate::models::AuditBoardVote::Dissent => "Şerh",
+        };
+        let note = sig
+            .dissent_note
+            .as_deref()
+            .map(|n| format!(" · Şerh notu: {n}"))
+            .unwrap_or_default();
+        let name = user_display_name(inner, &sig.user_id, &sig.email);
+        paragraphs.push(format!("Kurul üyesi {name} [{vote}]{note}"));
+    }
+    for f in stored.iter().flat_map(|a| &a.findings) {
+        paragraphs.push(format_audit_finding(f));
+    }
+    // Findings recorded on a still unsigned report are not in the snapshot yet.
+    for f in live.iter().flat_map(|r| &r.findings) {
+        if !stored.is_some_and(|a| a.findings.iter().any(|s| s.check_id == f.id)) {
+            paragraphs.push(format_audit_finding(
+                &crate::models::YearAuditFindingSnapshot {
+                    check_id: f.id.clone(),
+                    period_key: f.period_key.clone(),
+                    severity: f.severity.clone(),
+                    message: f.message.clone(),
+                    reason: None,
+                },
+            ));
+        }
+    }
+    if stored.is_none() {
+        for w in &snapshot.accepted_warnings {
+            paragraphs.push(format!(
+                "{} [Uyarı] · Gerekçe: {}",
+                accepted_warning_label(&w.check_id),
+                w.reason
+            ));
+        }
+    }
+    DocSection {
+        heading: Some("6. Denetim raporu ve bulgular".to_string()),
+        rows: Vec::new(),
+        paragraphs,
+        table: None,
+    }
+}
+
+/// Turkish label for a year-close check id printed in part 6, never the raw code.
+fn accepted_warning_label(check_id: &str) -> &'static str {
+    match check_id {
+        "YC1" => "Yılın bütün ayları kapalı olmalı.",
+        "YC2" => "Bekleyen yeniden açma isteği olmamalı.",
+        "YC3" => "Yıl sonu banka bakiyeleri ekstre ile tutmalı.",
+        "YC4" => "Yedek akçe ve proje bakiyeleri defterle tutmalı.",
+        "YC5" => "Her inceleme döneminin denetçi incelemesi tamamlanmalı.",
+        "YC6" => "Gelecek yılın işletme projesi hazır olmalı.",
+        _ => "Kontrol uyarısı.",
+    }
+}
+
+fn is_year_check_id(check_id: &str) -> bool {
+    matches!(check_id, "YC1" | "YC2" | "YC3" | "YC4" | "YC5" | "YC6")
+}
+
+/// Turkish word for a finding severity printed in part 6, never the raw code.
+fn finding_severity_label(severity: &str) -> &'static str {
+    match severity.to_ascii_uppercase().as_str() {
+        "WARNING" => "Uyarı",
+        "FINDING" => "Bulgu",
+        "RESOLVED" => "Çözüldü",
+        "BLOCKING" => "Engelleyici",
+        "INFO" => "Bilgi",
+        _ => "Bulgu",
+    }
+}
+
+pub(crate) fn format_audit_finding(finding: &crate::models::YearAuditFindingSnapshot) -> String {
+    let severity = finding_severity_label(&finding.severity);
+    let reason = finding
+        .reason
+        .as_deref()
+        .map(|r| format!(" · Gerekçe: {r}"))
+        .unwrap_or_default();
+    let period = finding
+        .period_key
+        .as_deref()
+        .map(|p| format!(" ({p})"))
+        .unwrap_or_default();
+
+    if is_year_check_id(&finding.check_id) {
+        let label = accepted_warning_label(&finding.check_id);
+        return format!("{label}{period} [{severity}]{reason}");
+    }
+
+    let message = finding.message.trim();
+    let label = if finding.check_id == "T3" {
+        "Dönem inceleme bulgusu"
+    } else {
+        "Denetim bulgusu"
+    };
+    if message.is_empty() {
+        format!("{label}{period} [{severity}]{reason}")
+    } else {
+        format!("{label}{period} [{severity}]: {message}{reason}")
+    }
+}
