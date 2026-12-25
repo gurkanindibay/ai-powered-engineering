@@ -17,6 +17,10 @@ pub struct ReceiptBankLine {
 /// The approved queue line of the receipt's site and flat that carries its bank
 /// reference. Lines whose reference is the receipt number are the ledger's own
 /// digital receipt lines, not statement lines, and are skipped.
+///
+/// The line amount must equal the receipt total, so a statement line split
+/// across or partly allocated to several receipts matches none of them. This is
+/// intentional for now.
 #[must_use]
 pub fn find(queue: &[ReconciliationMatch], receipt: &PaymentReceipt) -> Option<ReceiptBankLine> {
     if !matches!(

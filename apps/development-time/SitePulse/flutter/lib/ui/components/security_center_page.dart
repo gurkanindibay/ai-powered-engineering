@@ -242,6 +242,15 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
     ),
   );
 
+  /// Two sites may share a name; only then is the id needed, on each of them.
+  Map<String, String> _siteChoices() {
+    final names = _sites.values.toList();
+    return {
+      for (final MapEntry(key: id, value: name) in _sites.entries)
+        id: names.where((n) => n == name).length > 1 ? '$name (#$id)' : name,
+    };
+  }
+
   Widget _buildFilters() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
@@ -313,7 +322,7 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
             _seenPicker(
               id: 'security_filter_site',
               title: 'Site',
-              seen: _sites,
+              seen: _siteChoices(),
               selected: _siteId,
               assign: (v) => _siteId = v,
             ),
@@ -379,14 +388,7 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
         _events = [..._events, ...rows];
         for (final row in rows) {
           if (row.siteId case final id?) {
-            final label = auditSiteLabel(row)!;
-            // Two sites may share a name; only then is the id needed.
-            _sites[id] =
-                _sites.entries.any(
-                  (other) => other.key != id && other.value == label,
-                )
-                ? '$label (#$id)'
-                : label;
+            _sites[id] = auditSiteLabel(row)!;
           }
           if (row.actorId case final id?) _actors[id] = auditActorLabel(row);
           if (auditTableLabels[row.resourceType.toLowerCase()]

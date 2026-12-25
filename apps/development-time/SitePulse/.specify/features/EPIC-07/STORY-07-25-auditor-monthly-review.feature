@@ -162,3 +162,9 @@ Feature: Auditor monthly review
     Given a site that was deleted
     When its audit events are listed
     Then each of them is flagged as belonging to a deleted site
+
+  @SC-07-25-26 @layer:flutter @linked @edge
+  Scenario: Sites that share a name are told apart in the site filter
+    Given audit events of two sites with the same name
+    When the site filter lists its choices
+    Then both choices carry their site number

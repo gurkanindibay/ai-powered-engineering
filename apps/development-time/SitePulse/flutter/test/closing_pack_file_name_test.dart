@@ -10,7 +10,7 @@ class _Packs implements PaymentsPhase3Repository {
   @override
   Future<List<PeriodSnapshot>> billingPeriodSnapshots(String periodId) async =>
       [
-        for (final version in const [1, 2]) _snapshot(version),
+        for (final version in const [2, 1]) _snapshot(version),
       ];
 
   static PeriodSnapshot _snapshot(int version) => PeriodSnapshot.fromJson({
