@@ -155,16 +155,21 @@ class _FinanceRepository implements FinanceOperationsRepository {
       saved = {'id': id, ...body};
 
   List<FinanceRecord> members = [
-    {'id': 'u-7', 'full_name': 'Ayşe Yılmaz', 'email': 'ayse@example.test'},
+    {
+      'membership_id': 71,
+      'user_ref': 'u-7',
+      'full_name': 'Ayşe Yılmaz',
+      'email': 'ayse@example.test',
+    },
   ];
 
   @override
   Future<List<FinanceRecord>> companyMembers(int id) async => [...members];
 
   @override
-  Future<void> removeCompanyMember(int id, String userRef) async {
-    members.removeWhere((m) => m['id'] == userRef);
-    saved = {'id': id, 'removed': userRef};
+  Future<void> removeCompanyMember(int id, int membershipId) async {
+    members.removeWhere((m) => m['membership_id'] == membershipId);
+    saved = {'id': id, 'removed': membershipId};
   }
 
   @override
@@ -660,10 +665,10 @@ void main() {
     final repo = _FinanceRepository();
     await _open(tester, (context) => showCompanies(context, repo, const []));
     await _tap(tester, 'finance_ops_company_44');
-    await _tap(tester, 'finance_ops_remove_member_u-7');
+    await _tap(tester, 'finance_ops_remove_member_71');
     expect(repo.saved, isNull);
     await _tap(tester, 'btn_confirm_remove_member');
-    expect(repo.saved, {'id': 44, 'removed': 'u-7'});
+    expect(repo.saved, {'id': 44, 'removed': 71});
     expect(find.text('Üye çıkarıldı.'), findsOneWidget);
     expect(find.text('Şirkette üye yok'), findsOneWidget);
   });

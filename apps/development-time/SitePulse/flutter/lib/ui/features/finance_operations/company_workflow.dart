@@ -214,7 +214,7 @@ Future<void> _showCompany(
       for (final s in sites)
         if (!bound.contains(s.id)) s,
     ];
-    final memberIds = {for (final m in members) m.text('id')};
+    final memberIds = {for (final m in members) m.text('user_ref')};
     final users = [
       for (final u in options.rows('users'))
         if (!memberIds.contains(u.text('id'))) u,
@@ -345,12 +345,12 @@ Future<void> _showCompany(
           [
             for (final member in members)
               ListTile(
-                key: ValueKey('finance_ops_member_${member.text('id')}'),
+                key: ValueKey('finance_ops_member_${member['membership_id']}'),
                 contentPadding: EdgeInsets.zero,
                 title: Text(_memberName(member)),
                 subtitle: Text(member.text('email')),
                 trailing: financeAction(
-                  'finance_ops_remove_member_${member.text('id')}',
+                  'finance_ops_remove_member_${member['membership_id']}',
                   'Çıkar',
                   () => _removeMember(context, repo, company, member, reload),
                 ),
@@ -435,7 +435,7 @@ Future<void> _removeMember(
   );
   if (!confirmed || !context.mounted) return;
   try {
-    await repo.removeCompanyMember(company.id, member.text('id'));
+    await repo.removeCompanyMember(company.id, member['membership_id'] as int);
     if (!context.mounted) return;
     reload();
     SpToast.success(context, 'Üye çıkarıldı.');

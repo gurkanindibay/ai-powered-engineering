@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:sitepulse_data/data/datasources/finance_operations_remote_datasource.dart';
 import 'package:sitepulse_data/data/datasources/sitepulse_api_client.dart';
 import 'package:sitepulse_data/data/services/platform_env.dart' show readPreference, writePreference;
 import 'package:sitepulse/main.dart' show restoreWebSessionIfPresent;
@@ -23,6 +24,7 @@ import 'package:sitepulse_domain/domain/repositories/auth_security_repository.da
 import 'package:sitepulse_domain/domain/repositories/professional_repository.dart';
 
 void main() {
+  _companyMemberRemovalTest();
   testWidgets('recovery form submits a new password to the reset endpoint', (
     tester,
   ) async {
@@ -473,6 +475,39 @@ void main() {
       professionalRepository: _FakeWebProfessionalRepository(),
     );
     expect(controller.authSessionStore.sessionNotice, isNull);
+  });
+}
+
+void _companyMemberRemovalTest() {
+  // covers: SC-11-13-97
+  test('a slash-containing member is removed by membership id', () async {
+    final members = [
+      {'membership_id': 7, 'user_ref': 'legacy/42'},
+      {'membership_id': 8, 'user_ref': '42'},
+    ];
+    final deleted = <String>[];
+    final datasource = FinanceOperationsRemoteDatasource(
+      SitePulseApiClient(
+        transport: MockClient((request) async {
+          if (request.method == 'DELETE') {
+            deleted.add(request.url.path);
+            final id = int.parse(request.url.pathSegments.last);
+            members.removeWhere((m) => m['membership_id'] == id);
+            return http.Response('', 204);
+          }
+          return http.Response(jsonEncode(members), 200);
+        }),
+      ),
+    );
+    final listed = await datasource.companyMembers(3);
+    await datasource.removeCompanyMember(
+      3,
+      listed.first['membership_id'] as int,
+    );
+    expect(deleted, ['/api/v1/saas/companies/3/members/7']);
+    expect(await datasource.companyMembers(3), [
+      {'membership_id': 8, 'user_ref': '42'},
+    ]);
   });
 }
 

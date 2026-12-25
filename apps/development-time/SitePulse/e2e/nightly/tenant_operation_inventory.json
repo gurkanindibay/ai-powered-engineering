@@ -370,7 +370,7 @@
     },
     {
       "method": "DELETE",
-      "path": "/api/v1/saas/companies/{id}/members/{user_ref}",
+      "path": "/api/v1/saas/companies/{id}/members/{membership_id}",
       "applicability": "outside_scope",
       "reason": "Platform administration is governed by TenantManage permissions.",
       "evidence": "backend/src/app.rs: handlers::remove_company_member (Require(TenantManage))",

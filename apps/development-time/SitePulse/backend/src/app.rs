@@ -459,7 +459,7 @@ routes! {
     delete "/api/v1/saas/companies/{id}/sites/{site_id}" => handlers::detach_company_site, Require(TenantManage);
     post "/api/v1/saas/companies/{id}/members" => handlers::add_company_member, Require(TenantManage);
     get "/api/v1/saas/companies/{id}/members" => handlers::list_company_members, Require(TenantManage);
-    delete "/api/v1/saas/companies/{id}/members/{user_ref}" => handlers::remove_company_member, Require(TenantManage);
+    delete "/api/v1/saas/companies/{id}/members/{membership_id}" => handlers::remove_company_member, Require(TenantManage);
     get "/api/v1/saas/companies/{id}/summary" => handlers::portfolio_summary, Require(TenantManage);
     get "/api/v1/saas/companies/{id}/fee-invoices" => handlers::list_fee_invoices, Require(TenantManage);
     post "/api/v1/saas/companies/{id}/fee-invoices" => handlers::issue_fee_invoices, Require(TenantManage);

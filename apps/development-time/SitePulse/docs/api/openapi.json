@@ -21538,7 +21538,30 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "items": {
+                    "properties": {
+                      "email": {
+                        "type": "string"
+                      },
+                      "full_name": {
+                        "type": "string"
+                      },
+                      "membership_id": {
+                        "type": "integer"
+                      },
+                      "user_ref": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "membership_id",
+                      "user_ref",
+                      "full_name",
+                      "email"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
                 }
               }
             },
@@ -21681,9 +21704,9 @@
         ]
       }
     },
-    "/api/v1/saas/companies/{id}/members/{user_ref}": {
+    "/api/v1/saas/companies/{id}/members/{membership_id}": {
       "delete": {
-        "description": "DELETE saas companies {id} members {user_ref}\n\n**Authorization Policy**: Requires explicit permission `TenantManage`.",
+        "description": "DELETE saas companies {id} members {membership_id}\n\n**Authorization Policy**: Requires explicit permission `TenantManage`.",
         "parameters": [
           {
             "description": "Identifier parameter `id`",
@@ -21695,9 +21718,9 @@
             }
           },
           {
-            "description": "Identifier parameter `user_ref`",
+            "description": "Identifier parameter `membership_id`",
             "in": "path",
-            "name": "user_ref",
+            "name": "membership_id",
             "required": true,
             "schema": {
               "type": "string"
@@ -21705,14 +21728,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            },
+          "204": {
             "description": "Resource deleted or removed successfully."
           },
           "400": {
@@ -21761,7 +21777,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "DELETE saas companies {id} members {user_ref}",
+        "summary": "DELETE saas companies {id} members {membership_id}",
         "tags": [
           "SaaS Administration"
         ]

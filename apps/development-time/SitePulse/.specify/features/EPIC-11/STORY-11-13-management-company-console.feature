@@ -64,3 +64,15 @@ Feature: Portfolio summary and fee invoices
     Given a management company with a member in the database
     When the members are read and the member is removed
     Then the list is empty and removing again reports not found
+
+  @SC-11-13-96 @layer:backend @linked
+  Scenario: The membership contract matches what the server sends
+    Given the published API description
+    Then listing members returns an array
+    And removing a member returns no content
+
+  @SC-11-13-97 @layer:flutter @linked @edge
+  Scenario: A member whose reference contains a slash can be removed
+    Given a company member whose account reference contains a slash
+    When the administrator removes that member
+    Then only that membership is removed

@@ -74,27 +74,41 @@ async fn when_a_member_is_added_then_it_is_listed_and_can_be_removed() {
         })
         .await
         .expect("create company");
-    service
-        .add_member(
-            company.id,
-            AddMemberRequest {
-                user_ref: "987654".into(),
-            },
-        )
-        .await
-        .expect("add member");
-
+    for user_ref in ["legacy/42", "..", "987654"] {
+        service
+            .add_member(
+                company.id,
+                AddMemberRequest {
+                    user_ref: user_ref.into(),
+                },
+            )
+            .await
+            .expect("add member");
+    }
     let members = service.members(company.id).await.expect("list members");
-    assert_eq!(members.len(), 1);
-    assert_eq!(members[0].id, "987654", "an unknown account stays listed");
+    assert_eq!(members.len(), 3, "an unknown account stays listed");
+    let slashed = members
+        .iter()
+        .find(|m| m.user_ref == "legacy/42")
+        .expect("slash reference")
+        .membership_id;
 
+    assert!(
+        matches!(
+            service.remove_member(company.id + 1, slashed).await,
+            Err(FinanceError::NotFound(_))
+        ),
+        "another company cannot remove the membership"
+    );
     service
-        .remove_member(company.id, "987654")
+        .remove_member(company.id, slashed)
         .await
         .expect("remove member");
-    assert!(service.members(company.id).await.expect("list").is_empty());
+    let left = service.members(company.id).await.expect("list");
+    assert_eq!(left.len(), 2);
+    assert!(left.iter().all(|m| m.user_ref != "legacy/42"));
     assert!(matches!(
-        service.remove_member(company.id, "987654").await,
+        service.remove_member(company.id, slashed).await,
         Err(FinanceError::NotFound(_))
     ));
     database.drop_db().await;

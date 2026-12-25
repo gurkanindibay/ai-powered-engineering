@@ -12,7 +12,7 @@ use deadpool_postgres::Pool;
 use crate::db::finance_records::{self as rec, Record};
 use crate::db::{self, require_id, tenant_guard, unit_repository, DbResult};
 use crate::finance_book::FinanceBook;
-use crate::models::CompanyMemberCandidate;
+use crate::models::{CompanyMember, CompanyMemberCandidate};
 use crate::state::{AppState, AppStateInner};
 
 /// Selects the collection of a record type inside the book.
@@ -285,10 +285,7 @@ impl FinanceStore {
     }
 
     /// A company's members from the database (`None` without one).
-    pub async fn company_members(
-        &self,
-        company_id: i64,
-    ) -> DbResult<Option<Vec<CompanyMemberCandidate>>> {
+    pub async fn company_members(&self, company_id: i64) -> DbResult<Option<Vec<CompanyMember>>> {
         let Some(p) = self.pool() else {
             return Ok(None);
         };

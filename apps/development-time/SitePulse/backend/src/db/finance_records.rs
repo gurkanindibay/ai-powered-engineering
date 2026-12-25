@@ -382,24 +382,25 @@ pub async fn active_site_managers(
 pub async fn company_members(
     client: &impl tokio_postgres::GenericClient,
     company_id: i64,
-) -> DbResult<Vec<CompanyMemberCandidate>> {
+) -> DbResult<Vec<CompanyMember>> {
     // person-scope: platform — company members belong to any site
     let rows = client
         .query(
-            "SELECT m.user_ref, COALESCE(p.full_name, ''), COALESCE(u.email, '')
+            "SELECT m.id, m.user_ref, COALESCE(p.full_name, ''), COALESCE(u.email, '')
              FROM management_company_members m
              LEFT JOIN users u ON u.id::text = m.user_ref
              LEFT JOIN persons p ON p.id = u.person_id
-             WHERE m.company_id = $1 ORDER BY 2, m.user_ref",
+             WHERE m.company_id = $1 ORDER BY 3, m.user_ref",
             &[&company_id],
         )
         .await?;
     rows.iter()
         .map(|row| {
-            Ok(CompanyMemberCandidate {
-                id: row.try_get(0)?,
-                full_name: row.try_get(1)?,
-                email: row.try_get(2)?,
+            Ok(CompanyMember {
+                membership_id: row.try_get(0)?,
+                user_ref: row.try_get(1)?,
+                full_name: row.try_get(2)?,
+                email: row.try_get(3)?,
             })
         })
         .collect()

@@ -251,8 +251,8 @@ class FinanceOperationsRemoteDatasource implements FinanceOperationsRepository {
           .cast<FinanceRecord>();
 
   @override
-  Future<void> removeCompanyMember(int id, String userRef) async {
-    await _delete('/api/v1/saas/companies/$id/members/$userRef');
+  Future<void> removeCompanyMember(int id, int membershipId) async {
+    await _delete('/api/v1/saas/companies/$id/members/$membershipId');
   }
 
   @override
