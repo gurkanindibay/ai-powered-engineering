@@ -108,7 +108,13 @@ class _SpPersonFieldState extends State<SpPersonField> {
         _loading = false;
       });
       widget.onResolved?.call(person!);
-      widget.onChanged(selected);
+      // The edit form may hand back a duplicate candidate instead.
+      final chosenId = person?.personId;
+      widget.onChanged(
+        chosenId == null || chosenId == selected.personId
+            ? selected
+            : PersonRef.existing(chosenId),
+      );
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }

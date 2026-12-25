@@ -187,6 +187,7 @@ class AppStrings {
   static const auditorClosedPeriods = 'Kapalı dönemler';
   static const auditorClosedPeriodsEmpty = 'Kapalı dönem bulunamadı.';
   static const auditorClosedPeriodsError = 'Kapalı dönemler yüklenemedi.';
+  static const auditorPeriodLocked = 'Kilitli';
   static const auditorClosedPeriodsRetry = 'Lütfen yeniden deneyin.';
   static const auditorReviewMarkReviewed = 'İncelendi olarak işaretle';
   static String auditorReviewMarked(String periodName) =>
@@ -201,6 +202,8 @@ class AppStrings {
       '$period dönemi için şu bulgu denetim kaydına yazılacak ve geri alınamaz: “$comment”';
   static const auditorReviewSubmitFinding = 'Bildir';
   static const auditorReviewFindingCommentLabel = 'Bulgu açıklaması';
+  static const auditorReviewVotePending =
+      'Oyunuz kaydedildi; diğer denetçilerin oyu bekleniyor.';
   static const auditorReviewSaveFailed =
       'İnceleme kaydedilemedi. Tekrar deneyin.';
   static const auditorReviewIntervalTitle = 'Denetim inceleme aralığı';
@@ -211,6 +214,7 @@ class AppStrings {
   static const auditorReviewIntervalSemiAnnual = '6 ayda bir';
   static const auditorReviewIntervalAnnual = 'Yılda bir';
   static const retry = 'Tekrar Dene';
+  static const unitSwitchFailed = 'Daire bilgileri yüklenemedi. Lütfen tekrar deneyin.';
   static const reloadDirectory = 'Dizini Yeniden Yükle';
   static const sortByUnitAscending = 'Blok ve daire no (artan)';
   static const sortByUnitDescending = 'Blok ve daire no (azalan)';
@@ -413,6 +417,8 @@ class AppStrings {
         'Görevden ayrılan hesap devir teslim tutanaklarını okuyamaz.',
       'only an auditor can review a closed period' =>
         'Kapalı dönemi yalnızca denetçi inceleyebilir.',
+      'only a site manager or the accountant can withdraw a reopen request' =>
+        'Yeniden açma isteğini yalnızca site yöneticisi veya muhasebeci geri çekebilir.',
       'only the requester can withdraw a reopen request' =>
         'Yeniden açma talebini yalnızca talebi oluşturan kişi geri çekebilir.',
       'email and password are required.' => 'E-posta ve parola zorunludur.',

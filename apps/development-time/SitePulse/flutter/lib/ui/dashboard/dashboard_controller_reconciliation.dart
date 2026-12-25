@@ -42,6 +42,7 @@ extension DashboardControllerReconciliation on DashboardController {
     required Uint8List bytes,
   }) {
     reconciliationController.bankStatementError = null;
+    reconciliationController.resetStatementReport();
 
     // Validate format against configured bank account
     if (_siteBankAccount != null) {
@@ -103,25 +104,23 @@ extension DashboardControllerReconciliation on DashboardController {
       }
     }
 
-    final rows = BankFileParser.parseBytes(fileName: fileName, bytes: bytes);
-    if (rows.isEmpty) {
+    final report = BankFileParser.parseBytesReport(fileName: fileName, bytes: bytes);
+    if (report.rows.isEmpty) {
       reconciliationController.bankStatementError =
-          'Format Reddedildi: Yüklenen dosya ($fileName) ${_siteBankAccount?.bankName ?? "ilgili banka"} formatına uygun hareket içermediği için reddedildi.';
+          'Format Reddedildi: Yüklenen dosya ($fileName) ${_siteBankAccount?.bankName ?? "ilgili banka"} formatına uygun hareket içermediği için reddedildi.${ReconciliationController.firstSkipped(report.skipped)}';
       _reconciliationQueue = [];
       notify();
       return false;
     }
 
-    _reconciliationQueue = _buildQueueFromRows(
-      rows,
-      fallbackPrefix: 'FILE-ROW',
-    );
+    _applyStatement(report, 'FILE-ROW');
     notify();
     return true;
   }
 
   bool parseBankStatement(String content, {String format = 'AUTO'}) {
     reconciliationController.bankStatementError = null;
+    reconciliationController.resetStatementReport();
     final trimmed = content.trim();
     if (trimmed.isEmpty) {
       reconciliationController.bankStatementError =
@@ -164,46 +163,29 @@ extension DashboardControllerReconciliation on DashboardController {
 
     // One parser for pasted text and uploaded files: MT940, CSV/TSV and
     // free-form lines all go through BankFileParser.
-    final parsedMatches = _buildQueueFromRows(
-      BankFileParser.parseText(content),
-      fallbackPrefix: 'TXN-ROW',
-    );
-
-    if (parsedMatches.isEmpty) {
+    final report = BankFileParser.parseTextReport(content);
+    if (report.rows.isEmpty) {
       reconciliationController.bankStatementError =
-          'Format Reddedildi: İçerikte ${activeAccount?.bankName ?? "ilgili banka"} formatına uygun işlem satırı bulunamadı.';
+          'Format Reddedildi: İçerikte ${activeAccount?.bankName ?? "ilgili banka"} formatına uygun işlem satırı bulunamadı.${ReconciliationController.firstSkipped(report.skipped)}';
       _reconciliationQueue = [];
       notify();
       return false;
     }
 
-    _reconciliationQueue = parsedMatches;
+    _applyStatement(report, 'TXN-ROW');
     notify();
     return true;
   }
 
-  List<ReconciliationQueueItem> _buildQueueFromRows(
-    List<ParsedBankRow> rows, {
-    required String fallbackPrefix,
-  }) => ReconciliationController.buildQueueFromRows(
-    rows
-        .map(
-          (r) => (
-            rawId: r.rawId,
-            date: r.date,
-            amount: r.amount,
-            description: r.description,
-            senderName: r.senderName,
-            isIncoming: r.isIncoming,
-          ),
-        )
-        .toList(),
-    fallbackPrefix: fallbackPrefix,
-    existingQueue: _reconciliationQueue,
-    flatsList: _flatsList,
-    processedTransactionIds: _processedTransactionIds,
-    processedUnitKeys: _processedUnitKeys,
-  );
+  void _applyStatement(BankParseReport report, String fallbackPrefix) {
+    final previous = _reconciliationQueue;
+    _reconciliationQueue = ReconciliationController.buildQueueFromRows(
+      [for (final r in report.rows) r.match],
+      fallbackPrefix: fallbackPrefix, existingQueue: previous, flatsList: _flatsList,
+      processedTransactionIds: _processedTransactionIds, processedUnitKeys: _processedUnitKeys,
+    );
+    reconciliationController.recordStatement(previous: previous, next: _reconciliationQueue, skipped: report.skipped, lineCount: report.lineCount);
+  }
 
   static String cleanBlock(String? b) => ReconciliationController.cleanBlock(b);
 

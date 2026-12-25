@@ -1,4 +1,3 @@
-import '../design_system/sp_clipboard.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse/repository_registry.dart';
@@ -33,6 +32,7 @@ import '../components/sp_dialog_pages.dart';
 import '../components/sp_effective_date_field.dart';
 import '../components/step_up_prompt.dart';
 import '../dashboard/dashboard_controller.dart';
+import '../design_system/sp_clipboard.dart';
 import '../design_system/sp_error_state.dart';
 import '../payments/resident_statement_page.dart';
 import 'advance_exit_settlement_fields.dart';
@@ -45,6 +45,7 @@ import 'responsible_contact_selection.dart';
 import 'sale_clearance_panel.dart';
 import 'sp_directory_scaffold.dart';
 import 'sp_person_field.dart';
+import 'tenant_exit_summary.dart';
 import 'unit_directory_row.dart';
 
 part 'owners_residents_unit_card.dart';

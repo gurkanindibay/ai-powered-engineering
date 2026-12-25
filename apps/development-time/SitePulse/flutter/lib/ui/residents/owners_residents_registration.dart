@@ -177,7 +177,7 @@ Future<String?> showAddResidentRegistrationPage(
                 ),
                 testId(
                   'module_save_new_resident_btn',
-                  ElevatedButton(
+                  FilledButton(
                     key: const Key('module_save_new_resident_btn'),
                     onPressed: () async {
                       setDlgState(() => formError = null);
@@ -460,6 +460,7 @@ Future<String?> showAddResidentRegistrationPage(
                               child: testId(
                                 'module_new_resident_block',
                                 DropdownButtonFormField<String>(
+                                  isExpanded: true,
                                   key: const Key('module_new_resident_block'),
                                   value: selectedBlock,
                                   dropdownColor: AppColors.card(context),
@@ -524,6 +525,7 @@ Future<String?> showAddResidentRegistrationPage(
                           testId(
                             'module_new_resident_house_type',
                             DropdownButtonFormField<String>(
+                              isExpanded: true,
                               key: const Key('module_new_resident_house_type'),
                               value: shownHouseType,
                               isDense: true,
@@ -743,6 +745,10 @@ Future<String?> showAddResidentRegistrationPage(
                           child: testId(
                             'module_occupancy_status_selector',
                             SegmentedButton<String>(
+                              // Stacked on phones so no label breaks mid-word.
+                              direction: MediaQuery.sizeOf(ctx).width < AppBreakpoints.phone
+                                  ? Axis.vertical
+                                  : Axis.horizontal,
                               key: const Key(
                                 'module_occupancy_status_selector',
                               ),
@@ -942,10 +948,13 @@ Future<String?> showAddResidentRegistrationPage(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 13,
                                 ),
-                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                            testId(
+                          ],
+                        ),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: testId(
                               'module_add_co_resident_btn',
                               OutlinedButton.icon(
                                 key: const Key('module_add_co_resident_btn'),
@@ -984,7 +993,6 @@ Future<String?> showAddResidentRegistrationPage(
                                 ),
                               ),
                             ),
-                          ],
                         ),
                         const SizedBox(height: 4),
                         Text(
@@ -1105,6 +1113,7 @@ Future<String?> showAddResidentRegistrationPage(
                                   ),
                                   const SizedBox(height: 8),
                                   DropdownButtonFormField<String>(
+                                    isExpanded: true,
                                     value: HouseholdRelationship.fromValue(
                                       res.relationship,
                                     ).code,

@@ -54,13 +54,8 @@ pub async fn review(
             .ok_or_else(|| not_found("Billing period was not found"))?;
         // RL-5: the audit board is the site's active auditors. A one-auditor site
         // keeps the single-signature behaviour.
-        let board_size = inner
-            .users
-            .iter()
-            .filter(|user| {
-                crate::auth::same_id(&user.site_id, &caller.site_id) && user.role == Role::Auditor
-            })
-            .count();
+        let board_size =
+            crate::services::profile_service::auditor_accounts(&inner, &caller.site_id).len();
         let unanimity = inner
             .audit_board_unanimity_sites
             .iter()
@@ -131,14 +126,8 @@ pub async fn review(
         None => {
             // Memory-only mode: decide the round under the same write lock, from
             // the current state, so two votes cannot plan against one snapshot.
-            let board_size = inner
-                .users
-                .iter()
-                .filter(|user| {
-                    crate::auth::same_id(&user.site_id, &caller.site_id)
-                        && user.role == Role::Auditor
-                })
-                .count();
+            let board_size =
+                crate::services::profile_service::auditor_accounts(&inner, &caller.site_id).len();
             let unanimity = inner
                 .audit_board_unanimity_sites
                 .iter()
@@ -255,9 +244,11 @@ pub async fn withdraw_reopen(
     request_id: &str,
     audit_request_id: &str,
 ) -> FinanceResult<DuesPeriodReopenRequest> {
-    if !caller.is_staff() {
+    // The accountant may ask for a reopen (PeriodClose), so may also take it
+    // back; the requester check below keeps everyone else out (#1744).
+    if !caller.is_staff() && caller.role != Role::Accountant {
         return Err(FinanceError::Forbidden(
-            "Only a site manager can change the billing period lifecycle".to_string(),
+            "Only a site manager or the accountant can withdraw a reopen request".to_string(),
         ));
     }
     let current = {

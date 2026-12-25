@@ -158,9 +158,9 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: ClosedPeriodPage(
-          period: (await periods.periods(null)).firstWhere(
-            (item) => item.periodStatus == DuesPeriodStatus.closed,
-          ),
+          period: (await periods.periods(
+            null,
+          )).firstWhere((item) => item.periodStatus == DuesPeriodStatus.closed),
           repository: _Repository(),
           reviewRepository: periods,
         ),
@@ -197,6 +197,31 @@ void main() {
     },
   );
 
+  // covers: SC-07-25-19
+  testWidgets('auditor inbox keeps locked months, read only, by year', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AuditorClosedPeriods(
+            periods: _LockedInboxRepository(),
+            packs: _Repository(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Aralık 2027'), findsOneWidget);
+    expect(find.text('Kilitli'), findsOneWidget);
+    expect(find.text('2027'), findsOneWidget);
+    expect(find.text('2026'), findsOneWidget);
+    expect(find.byKey(const Key('auditor_review_locked')), findsNothing);
+    expect(find.byKey(const Key('auditor_finding_locked')), findsNothing);
+    expect(find.byKey(const Key('auditor_review_closed')), findsOneWidget);
+  });
+
   testWidgets('auditor can retry a failed period list', (tester) async {
     final periods = _RetryPeriodRepository();
     await tester.pumpWidget(
@@ -229,7 +254,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(periods.reviews, ['p1:REVIEWED']);
     expect(find.byKey(const Key('auditor_review_p1')), findsNothing);
-    expect(find.text(AppStrings.auditorReviewMarked('2026-01')), findsOneWidget);
+    expect(
+      find.text(AppStrings.auditorReviewMarked('2026-01')),
+      findsOneWidget,
+    );
     expect(find.text(AppStrings.auditorReviewSaveFailed), findsNothing);
   });
 
@@ -384,7 +412,9 @@ void main() {
     await tester.tap(correctionPaths);
     await tester.pumpAndSettle();
 
-    final creditNotePath = find.text('Alacak dekontu veya iptal-yeniden düzenleme');
+    final creditNotePath = find.text(
+      'Alacak dekontu veya iptal-yeniden düzenleme',
+    );
     expect(creditNotePath, findsOneWidget);
     expect(
       find.textContaining('Bu ekrandan düzeltme talebi gönderemezsiniz.'),
@@ -455,4 +485,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(repository.downloadedVersions, [1]);
   });
+}
+
+class _LockedInboxRepository extends _PeriodRepository {
+  @override
+  Future<List<DuesPeriodItem>> periods(String? siteId) async => [
+    DuesPeriodItem(
+      id: 'closed',
+      siteId: '1',
+      periodName: 'Aralık 2026',
+      dueDate: DateTime(2026, 12, 15),
+      status: 'CLOSED',
+    ),
+    DuesPeriodItem(
+      id: 'locked',
+      siteId: '1',
+      periodName: 'Aralık 2027',
+      dueDate: DateTime(2027, 12, 15),
+      status: 'LOCKED',
+    ),
+  ];
 }

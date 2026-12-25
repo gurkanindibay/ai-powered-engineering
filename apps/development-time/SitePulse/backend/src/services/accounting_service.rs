@@ -719,10 +719,10 @@ fn expense_view(inner: &AppStateInner, e: &ExpenseInvoice) -> ExpenseView {
             .unwrap_or_default(),
         paid_amount: paid,
         open_amount: (e.total_amount - paid).max(Decimal::ZERO),
-        needs_auditor: e.status == EXPENSE_PENDING
-            && e.total_amount > limit
-            && !e.approvals.iter().any(|a| a.role == Role::Auditor.as_str()),
-        auditor_may_approve: e.status == EXPENSE_PENDING && auditor_may_approve(inner, e, limit),
+        needs_auditor: e.status == EXPENSE_PENDING && e.total_amount > limit && !auditor_signed(e),
+        auditor_may_approve: e.status == EXPENSE_PENDING
+            && !auditor_signed(e)
+            && auditor_may_approve(inner, e, limit),
         invoice: e.clone(),
     }
 }
@@ -738,6 +738,10 @@ fn auditor_may_approve(inner: &AppStateInner, e: &ExpenseInvoice, limit: Decimal
     active_site_managers(inner, &e.site_id, today)
         .iter()
         .all(|id| same_actor(&format!("user:{id}"), &e.created_by))
+}
+
+fn auditor_signed(e: &ExpenseInvoice) -> bool {
+    e.approvals.iter().any(|a| a.role == Role::Auditor.as_str())
 }
 
 fn manager_limit(inner: &AppStateInner, site_id: &str) -> Decimal {

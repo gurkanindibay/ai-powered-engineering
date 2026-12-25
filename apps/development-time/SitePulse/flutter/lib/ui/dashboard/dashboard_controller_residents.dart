@@ -84,10 +84,10 @@ extension DashboardControllerResidents on DashboardController {
         );
         _lastHomeOwnerError = null;
       } on ApiException catch (error) {
+        // The open form shows the refusal; a snackbar would repeat it (#1714).
         _lastHomeOwnerError = error.statusCode >= 500
             ? 'Sakin kaydedilemedi. Lütfen tekrar deneyin. (Referans: ${error.traceId ?? '-'})'
             : AppStrings.localizedErrorMessage(error.code, fallback: error.message);
-        _authMessage = _lastHomeOwnerError;
       } catch (error) {
         AppLogger.warn(
           'Home owner registration did not reach the server',
@@ -95,7 +95,6 @@ extension DashboardControllerResidents on DashboardController {
         );
         _lastHomeOwnerError =
             'Sunucuya ulaşılamadı. Kayıt yapılmadı; bağlantınızı kontrol edip tekrar deneyin.';
-        _authMessage = _lastHomeOwnerError;
       } finally {
         _isRegisteringHomeOwner = false;
         notify();
@@ -578,6 +577,7 @@ extension DashboardControllerResidents on DashboardController {
     int? ownerPersonId,
     PersonRef? person,
     String? notes,
+    DateTime? effectiveDate,
   }) => residentsController.applyOccupancyTransition(
     unitId: unitId,
     command: command,
@@ -588,6 +588,9 @@ extension DashboardControllerResidents on DashboardController {
     ownerPersonId: ownerPersonId,
     person: person,
     notes: notes,
+    effectiveDate: effectiveDate == null
+        ? null
+        : formatEffectiveDate(effectiveDate),
   );
 
   Future<UnitOccupancyState?> fetchOccupancyState(String unitId) =>

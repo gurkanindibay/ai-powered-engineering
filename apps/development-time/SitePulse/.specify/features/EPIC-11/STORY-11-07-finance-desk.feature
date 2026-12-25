@@ -65,3 +65,9 @@ Feature: Vendors, invoices, ledger and yearly account report
     Given pending invoices within and beyond the auditor's approval
     When the auditor opens the finance desk
     Then approve is offered only for invoices the auditor may sign
+
+  @SC-11-07-92 @layer:flutter @linked @core @role_manager
+  Scenario: Trial balance amounts stay on one line on phones
+    Given the screen is 375 pixels wide
+    When the manager opens the ledger
+    Then each account lists debit, credit and balance on separate unbroken lines

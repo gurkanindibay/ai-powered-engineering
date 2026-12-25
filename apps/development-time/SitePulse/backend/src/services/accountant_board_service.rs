@@ -68,11 +68,11 @@ impl<'a> AccountantBoardService<'a> {
             let inner = self.state.inner.read().await;
             let (mut row, open_month) = site_row(&inner, site_id, self.state.now());
             add_figures(&inner, &mut row)?;
-            // Offered exactly when the site screen offers it: an active month
-            // whose close is a person's task. Read with the figures.
+            // Offered exactly when the site screen offers it: an open month
+            // (also a reopened one) whose close is a person's task. Read with
+            // the figures.
             let close_is_a_task = inner.dues_periods.iter().any(|period| {
-                row.period_id.as_deref() == Some(period.id.as_str())
-                    && period.status == DuesPeriodStatus::Active
+                row.period_id.as_deref() == Some(period.id.as_str()) && period.status.is_open()
             }) && site_mode_service::period_task_due(&inner, site_id);
             (row, open_month, close_is_a_task)
         };
@@ -277,12 +277,5 @@ pub(crate) fn close_deadline(month: BillingPeriod, close_day: u32) -> Option<Nai
 }
 
 fn has_auditor(inner: &AppStateInner, site_id: &str) -> bool {
-    inner
-        .users
-        .iter()
-        .any(|user| user.role == Role::Auditor && same_site(&user.site_id, site_id))
-        || inner
-            .user_site_roles
-            .iter()
-            .any(|role| role.role == Role::Auditor && same_site(&role.site_id, site_id))
+    !crate::services::profile_service::auditor_accounts(inner, site_id).is_empty()
 }

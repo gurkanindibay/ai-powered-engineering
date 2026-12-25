@@ -99,3 +99,9 @@ Feature: Collections workspace for late payers
     When the manager views the collections workspace
     Then the debtor card shows the reminder date as day.month.year
     And it shows the payment promise date as day.month.year
+
+  @SC-11-15-14 @layer:flutter @linked @core @role_manager
+  Scenario: Payment promise form has margins and Turkish money on phones
+    Given the screen is 375 pixels wide
+    When the manager opens a payment promise
+    Then the form is inset from the edges and the amount is shown in Turkish lira format

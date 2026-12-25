@@ -29,6 +29,19 @@ pub fn holds_site_role(inner: &AppStateInner, user: &User, site_id: &str, role: 
         })
 }
 
+/// The login accounts holding the auditor role on a site: the audit board (RL-5).
+/// The read model also lists person cards (`person-<id>`), which keep the role
+/// name of the invited auditor but cannot sign in, so they are never counted.
+pub fn auditor_accounts<'a>(inner: &'a AppStateInner, site_id: &str) -> Vec<&'a User> {
+    inner
+        .users
+        .iter()
+        .filter(|user| {
+            !user.is_person_card() && holds_site_role(inner, user, site_id, Role::Auditor)
+        })
+        .collect()
+}
+
 /// Accountant and auditor profiles on active sites, in the in-memory store.
 /// An accountant profile needs a recorded data processing agreement (RL-4).
 pub fn professional_profiles_in_memory(inner: &AppStateInner, user: &User) -> Vec<Profile> {

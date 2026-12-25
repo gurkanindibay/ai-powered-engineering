@@ -1494,6 +1494,16 @@ async fn when_an_expense_is_approved_then_four_eyes_and_the_auditor_threshold_ap
         .await
         .unwrap();
     assert_eq!(after_auditor.invoice.status, EXPENSE_APPROVED);
+    let auditor_first = acc
+        .create_expense(&manager(), expense(v.id, "F-3", "30000.00", "MAINTENANCE"))
+        .await
+        .unwrap();
+    let signed = acc
+        .approve_expense(&auditor(), auditor_first.invoice.id)
+        .await
+        .unwrap();
+    assert_eq!(signed.invoice.status, EXPENSE_PENDING);
+    assert!(!signed.auditor_may_approve);
     assert!(
         acc.create_expense(&manager(), expense(v.id, "F-2", "1.00", "OTHER"))
             .await

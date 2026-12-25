@@ -126,3 +126,16 @@ Feature: Tenant data isolation across sites and resident accounts
     Then the total debt and dues contain only the owner's own liabilities
     And the jointly liable charge stays listed separately on the owner's statement
     And the dashboard's account statement entry names the jointly liable amount
+
+  @SC-13-10-12 @layer:flutter @core @role_homeowner @linked
+  Scenario: An owner of two flats sees the other flat's debt and can switch to it
+    Given an owner of two flats with an overdue debt on the second one
+    When the owner opens the home screen of the first flat
+    Then the total across the flats is shown and the second flat can be selected
+
+  @SC-13-10-13 @layer:backend @core @role_resident @linked
+  Scenario: The dashboard lists only the resident's own flats
+    Given an owner tied to two flats of the site
+    When the owner and the tenant of one of them read their dashboards
+    Then the owner is served both flats with the debt on each
+    And the tenant is served no list of other flats

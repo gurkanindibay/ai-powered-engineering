@@ -360,11 +360,20 @@ impl ResidentRequestService {
             })
             .await
             .ok_or_else(|| FinanceError::NotFound("issue report".into()))?;
+        let changes = serde_json::json!({
+            "previous_status": report.status,
+            "status": req.status,
+            "previous_note": report.status_note,
+            "note": note,
+        });
         report.status = req.status;
         report.status_note = note;
         report.status_updated_at = Some(Utc::now());
         report.status_updated_by = Some(caller.actor());
-        Ok(self.store.update(report, col::issue_reports).await?)
+        Ok(self
+            .store
+            .change_issue_report_status(report, &caller.actor(), changes)
+            .await?)
     }
 
     /// Reports of one unit (residents) or of the whole site (staff, `unit_id` None).

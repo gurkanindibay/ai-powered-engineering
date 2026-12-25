@@ -2672,6 +2672,73 @@
         ]
       }
     },
+    "/api/v1/accrual-corrections/debts": {
+      "get": {
+        "description": "GET accrual-corrections debts\n\n**Authorization Policy**: Requires any of the permissions: `FinanceManage, AdjustmentPost`.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful request."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid input, syntax, or validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required or JWT expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server or database error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "GET accrual-corrections debts",
+        "tags": [
+          "System & Diagnostics"
+        ]
+      }
+    },
     "/api/v1/accrual-corrections/{id}/decide": {
       "post": {
         "description": "POST accrual-corrections {id} decide\n\n**Authorization Policy**: Requires explicit permission `AdjustmentApprove`.",
@@ -17201,7 +17268,7 @@
     },
     "/api/v1/payments/receipts/{id}": {
       "get": {
-        "description": "GET payments receipts {id}\n\n**Authorization Policy**: Requires explicit permission `UnitRead`.",
+        "description": "GET payments receipts {id}\n\n**Authorization Policy**: Requires any of the permissions: `UnitRead, FinanceRead`.",
         "parameters": [
           {
             "description": "Identifier parameter `id`",
@@ -17278,7 +17345,7 @@
     },
     "/api/v1/payments/receipts/{id}/pdf": {
       "get": {
-        "description": "GET payments receipts {id} pdf\n\n**Authorization Policy**: Requires explicit permission `UnitRead`.",
+        "description": "GET payments receipts {id} pdf\n\n**Authorization Policy**: Requires any of the permissions: `UnitRead, FinanceRead`.",
         "parameters": [
           {
             "description": "Identifier parameter `id`",

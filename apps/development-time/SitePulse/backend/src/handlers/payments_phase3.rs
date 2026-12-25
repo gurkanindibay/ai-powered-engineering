@@ -40,6 +40,7 @@ use crate::services::receipt_document::{render_text_document, TextDocument};
 use crate::services::resident_request_service::ResidentRequestService;
 use crate::services::sale_clearance_service::SaleClearanceService;
 use crate::state::AppState;
+use crate::tenancy::TenantScope;
 
 pub(super) type ApiError = (StatusCode, Json<serde_json::Value>);
 pub(super) type ApiResult<T> = Result<Json<T>, ApiError>;
@@ -80,6 +81,26 @@ pub(super) fn fail(e: FinanceError) -> ApiError {
         );
     }
     api_error(status, e.to_string())
+}
+
+/// Management company refusals carry a stable code, so clients never have to
+/// match the English message.
+const COMPANY_TAX_ID_EXISTS: &str = "COMPANY_TAX_ID_EXISTS";
+const COMPANY_HAS_INVOICES: &str = "COMPANY_HAS_INVOICES";
+
+fn coded_company_fail(code: &'static str, e: FinanceError) -> ApiError {
+    match e {
+        FinanceError::Conflict(msg) => (
+            StatusCode::CONFLICT,
+            Json(serde_json::json!({
+                "status": "ERROR",
+                "code": code,
+                "message": msg,
+                "error": { "code": code, "message": msg },
+            })),
+        ),
+        other => fail(other),
+    }
 }
 
 pub(super) fn ok<T>(r: Result<T, FinanceError>) -> ApiResult<T> {
@@ -255,12 +276,11 @@ pub async fn get_resident_statement_logged(
 pub async fn get_payment_receipt_pdf_logged(
     State(state): State<AppState>,
     ctx: AuthzContext,
-    claims: axum::Extension<crate::auth::Claims>,
     path: Path<String>,
     query: Query<super::SiteQuery>,
 ) -> Result<Response, ApiError> {
     let id = path.0.clone();
-    let response = super::get_payment_receipt_pdf(State(state.clone()), claims, path, query)
+    let response = super::get_payment_receipt_pdf(State(state.clone()), ctx.clone(), path, query)
         .await
         .map_err(|(s, m)| api_error(s, m))?;
     KvkkService::new(&state)
@@ -673,13 +693,19 @@ pub async fn site_issue_reports(
 
 pub async fn update_issue_report(
     State(state): State<AppState>,
+    scope: TenantScope,
     ctx: AuthzContext,
     Path(id): Path<i64>,
     Json(req): Json<UpdateIssueReportRequest>,
-) -> ApiResult<ResidentIssueReport> {
+) -> Response {
+    let actor = match super::announcements::acting_on(scope, &ctx, req.site_id.clone()) {
+        Ok(actor) => actor,
+        Err(denied) => return denied.json().into_response(),
+    };
     ok(ResidentRequestService::new(&state)
-        .update_issue_report(&caller(&ctx), id, req)
+        .update_issue_report(&actor, id, req)
         .await)
+    .into_response()
 }
 
 pub async fn unit_announcements(
@@ -1443,6 +1469,52 @@ pub async fn list_corrections(
     )
 }
 
+#[derive(Debug, Deserialize)]
+pub struct CorrectionDebtsQuery {
+    pub unit_id: String,
+}
+
+/// The debts of one flat of the caller's site, for picking the one to correct.
+/// Receipts and corrections are left out: the accountant needs the debts only.
+///
+/// # Errors
+/// Refuses a flat that is not in the caller's site.
+pub async fn list_correction_debts(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Query(q): Query<CorrectionDebtsQuery>,
+) -> Result<Json<ResidentStatement>, ApiError> {
+    let statement = {
+        let inner = state.inner.read().await;
+        let unit = inner
+            .units
+            .iter()
+            .find(|u| {
+                crate::auth::same_id(&u.id, &q.unit_id)
+                    && crate::auth::same_id(&u.site_id, &ctx.claims.site_id)
+            })
+            .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "Unit not found".to_string()))?;
+        let mut statement = crate::services::resident_statement::build_statement(
+            &inner,
+            unit,
+            None,
+            crate::services::finance_common::site_today(&inner, &unit.site_id),
+        );
+        statement.receipts.clear();
+        statement.corrections.clear();
+        statement
+    };
+    log(
+        &state,
+        &caller(&ctx),
+        ACCESS_VIEW,
+        "STATEMENT",
+        Some(&q.unit_id),
+    )
+    .await?;
+    Ok(Json(statement))
+}
+
 pub async fn request_correction(
     State(state): State<AppState>,
     ctx: AuthzContext,
@@ -1785,7 +1857,11 @@ pub async fn create_company(
     State(state): State<AppState>,
     Json(req): Json<CreateCompanyRequest>,
 ) -> Result<(StatusCode, Json<ManagementCompany>), ApiError> {
-    created(PortfolioService::new(&state).create_company(req).await)
+    PortfolioService::new(&state)
+        .create_company(req)
+        .await
+        .map(|v| (StatusCode::CREATED, Json(v)))
+        .map_err(|e| coded_company_fail(COMPANY_TAX_ID_EXISTS, e))
 }
 
 pub async fn attach_company_site(
@@ -1806,7 +1882,11 @@ pub async fn update_company(
     Path(id): Path<i64>,
     Json(req): Json<CreateCompanyRequest>,
 ) -> ApiResult<ManagementCompany> {
-    ok(PortfolioService::new(&state).update_company(id, req).await)
+    PortfolioService::new(&state)
+        .update_company(id, req)
+        .await
+        .map(Json)
+        .map_err(|e| coded_company_fail(COMPANY_TAX_ID_EXISTS, e))
 }
 
 pub async fn delete_company(
@@ -1816,7 +1896,7 @@ pub async fn delete_company(
     PortfolioService::new(&state)
         .delete_company(id)
         .await
-        .map_err(fail)?;
+        .map_err(|e| coded_company_fail(COMPANY_HAS_INVOICES, e))?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -1944,4 +2024,26 @@ pub async fn send_collection_reminder(
     ok(CollectionsWorkspaceService::new(&state)
         .send_reminder(&caller(&ctx), req)
         .await)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn company_conflicts_carry_a_stable_code() {
+        let (status, Json(body)) = coded_company_fail(
+            COMPANY_TAX_ID_EXISTS,
+            FinanceError::Conflict("duplicate".to_string()),
+        );
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(body["error"]["code"], "COMPANY_TAX_ID_EXISTS");
+
+        let (status, Json(body)) = coded_company_fail(
+            COMPANY_HAS_INVOICES,
+            FinanceError::NotFound("missing".to_string()),
+        );
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert!(body["error"]["code"].is_null());
+    }
 }

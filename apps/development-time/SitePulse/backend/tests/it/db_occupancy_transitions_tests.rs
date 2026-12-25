@@ -461,7 +461,9 @@ async fn when_tenant_is_replaced_then_outgoing_tenant_is_settled() {
     t.exec(&format!(
         "UPDATE unit_occupancies SET start_date = CURRENT_DATE - 60 WHERE id = {session};
          INSERT INTO dues_liabilities (unit_id, period, debtor_type, expense_type, liable_person_id, occupancy_id, principal_amount, due_date, status)
-         VALUES ({unit}, 'Ekim 2026', 'TENANT', 'OPERATIONAL_DUES', {tenant}, {session}, 1500.00, CURRENT_DATE - 10, 'PENDING');"
+         VALUES ({unit}, 'Ekim 2026', 'TENANT', 'OPERATIONAL_DUES', {tenant}, {session}, 1500.00, CURRENT_DATE - 10, 'PENDING');
+         INSERT INTO advance_balances (unit_id, debtor_type, balance) VALUES ({unit}, 'TENANT', 800.00)
+         ON CONFLICT (unit_id, debtor_type) DO UPDATE SET balance = 800.00;"
     ))
     .await;
     let effective = t.text("SELECT (CURRENT_DATE - 1)::text").await;
@@ -502,6 +504,15 @@ async fn when_tenant_is_replaced_then_outgoing_tenant_is_settled() {
     assert_eq!(body["opened"]["start_date"], effective);
     assert_eq!(body["to_state"]["occupancy"], "TENANT_OCCUPIED");
     assert_eq!(t.status(unit).await, "TENANT_OCCUPIED");
+    // The next tenant starts at zero; the money stays with the departed one.
+    assert_eq!(
+        t.text(&format!(
+            "SELECT (SELECT balance::text FROM advance_balances WHERE unit_id = {unit} AND debtor_type = 'TENANT') \
+             || '|' || (SELECT balance::text FROM person_advance_holds WHERE unit_id = {unit} AND person_id = {tenant} AND debtor_type = 'TENANT')"
+        ))
+        .await,
+        "0.00|800.00"
+    );
 
     // C3: the owner takes the unit back.
     let (status, body) = command(

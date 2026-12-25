@@ -225,7 +225,7 @@ routes! {
     get "/api/v1/payments/reassignments" => handlers::list_payment_reassignments, Require(LedgerManageAll);
     post "/api/v1/payments/receipts/{id}/validate-edit" => handlers::validate_payment_edit, Require(PaymentReverse);
     post "/api/v1/payments/debt-aging/snapshot" => handlers::snapshot_debt_aging, Require(LedgerManageAll);
-    get "/api/v1/payments/receipts/{id}" => handlers::get_payment_receipt, Require(UnitRead);
+    get "/api/v1/payments/receipts/{id}" => handlers::get_payment_receipt, RequireAny(&[UnitRead, FinanceRead]);
     // Read-only site-wide trace for the auditor and accountant, who hold no unit.
     get "/api/v1/finance/receipts/{id}" => handlers::get_finance_receipt, Require(FinanceRead);
     post "/api/v1/site-admin/units/{id}/transfer-ownership" => handlers::transfer_unit_ownership, Require(OccupancyManage);
@@ -266,7 +266,7 @@ routes! {
     post "/api/v1/support/grants" => authorization::request_grant, Require(SupportAccess);
     post "/api/v1/support/grants/approve" => authorization::approve_grant, Require(SupportAccess);
     post "/api/v1/support/grants/revoke" => authorization::revoke_grant, Require(SupportAccess);
-    get "/api/v1/payments/receipts/{id}/pdf" => handlers::get_payment_receipt_pdf_logged, Require(UnitRead);
+    get "/api/v1/payments/receipts/{id}/pdf" => handlers::get_payment_receipt_pdf_logged, RequireAny(&[UnitRead, FinanceRead]);
     get "/api/v1/public/receipts/verify" => handlers::verify_receipt_public, Public;
     post "/api/v1/payments/provider/webhook" => handlers::provider_webhook_v2, Public;
     get "/api/v1/payment-provider/sandbox/checkout/{reference}" => handlers::sandbox_checkout_page, Public;
@@ -424,6 +424,7 @@ routes! {
     post "/api/v1/fiscal-years/{fiscal_year}/assembly-decision" => handlers::record_fiscal_year_assembly_decision, Require(GovernanceManage);
     // STORY-07-11: accrual corrections (cancel, re-issue, credit note)
     get "/api/v1/accrual-corrections" => handlers::list_corrections, Require(FinanceRead);
+    get "/api/v1/accrual-corrections/debts" => handlers::list_correction_debts, RequireAny(&[FinanceManage, AdjustmentPost]);
     post "/api/v1/accrual-corrections" => handlers::request_correction, RequireAny(&[FinanceManage, AdjustmentPost]);
     post "/api/v1/accrual-corrections/{id}/decide" => handlers::decide_correction, Require(AdjustmentApprove);
     post "/api/v1/billing-periods/{id}/bulk-tariff-correction" => handlers::request_bulk_tariff_correction, Require(FinanceManage);
