@@ -215,6 +215,16 @@ Every test starts from a named, versioned state, not from data it invents. The j
 
 **Environments.** Local runs use `run_tests.py`. CI uses the GitHub service PostgreSQL. Each browser shard downloads the debug backend and `web-e2e` bundle produced by the workflow's `build-e2e` job. Real Google OIDC, the SMS provider and the live bank are replaced by in-repo fakes with recorded contracts, so their scenarios can run instead of staying skipped or pending.
 
+**Local database without `psql` or with the dev database kept clean.** Docker is enough: the tooling runs SQL through `docker exec`. Create a dedicated test container once; its password is random and lives only in the container's environment:
+
+```bash
+POSTGRES_PASSWORD=$(python3 -c 'import secrets;print(secrets.token_hex(24))') docker run -d --name sitepulse-test-pg \
+  --restart unless-stopped -p 127.0.0.1:55440:5432 -e POSTGRES_PASSWORD -e POSTGRES_USER=sitepulse_user \
+  -e POSTGRES_DB=sitepulse -v sitepulse-test-pg-data:/var/lib/postgresql/data postgres:16-alpine -c max_connections=300
+```
+
+Then run `SITEPULSE_PG_CONTAINER=sitepulse-test-pg python3 apps/development-time/SitePulse/scripts/run_tests.py --from-dev-container --changed --base origin/master --summary`. `--from-dev-container` reads the connection settings from that container, so no `DB_PASS` or `.env` is needed.
+
 ## Execution lanes and CI
 
 CI already went from about 27 minutes in one sequential job to 11.5 minutes (run 129). That came from parallel gate groups, cache-on-failure, lints first, 8 duration-balanced E2E shards and dropping the duplicate wrapper suites (time analysis steps A–E). PRs now run `smoke` and `core` plus any epic selected by `impact-map.json`; shared-code changes still run the full browser suite. Docs-only PRs skip the browser build and shards. Master runs the full suite, and nightly runs `edge`. The lanes below decide what runs when. The table after them tracks the speed-ups, with time-analysis step letters where one exists.

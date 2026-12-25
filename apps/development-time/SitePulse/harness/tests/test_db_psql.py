@@ -105,6 +105,12 @@ class EnsureRuntimeIdentityTests(unittest.TestCase):
         with mock.patch.object(db_psql, "Psql", side_effect=db_psql.SetupError("no psql")):
             self.assertIsNone(db_psql.ensure_runtime_identity(env=env))
 
+    def test_the_role_is_provisioned_in_the_selected_container(self):
+        env = self.env(SITEPULSE_PG_CONTAINER="sitepulse-test-pg")
+        with mock.patch.object(db_psql, "Psql", self._fake_with(["f"])):
+            db_psql.ensure_runtime_identity(env=env)
+        self.assertEqual(FakePsql.instances[-1].container, "sitepulse-test-pg")
+
     def _fake_with(self, answers):
         owner = self
 

@@ -83,6 +83,26 @@ pub(super) fn fail(e: FinanceError) -> ApiError {
     api_error(status, e.to_string())
 }
 
+/// Management company refusals carry a stable code, so clients never have to
+/// match the English message.
+const COMPANY_TAX_ID_EXISTS: &str = "COMPANY_TAX_ID_EXISTS";
+const COMPANY_HAS_INVOICES: &str = "COMPANY_HAS_INVOICES";
+
+fn coded_company_fail(code: &'static str, e: FinanceError) -> ApiError {
+    match e {
+        FinanceError::Conflict(msg) => (
+            StatusCode::CONFLICT,
+            Json(serde_json::json!({
+                "status": "ERROR",
+                "code": code,
+                "message": msg,
+                "error": { "code": code, "message": msg },
+            })),
+        ),
+        other => fail(other),
+    }
+}
+
 pub(super) fn ok<T>(r: Result<T, FinanceError>) -> ApiResult<T> {
     r.map(Json).map_err(fail)
 }
@@ -1838,7 +1858,11 @@ pub async fn create_company(
     State(state): State<AppState>,
     Json(req): Json<CreateCompanyRequest>,
 ) -> Result<(StatusCode, Json<ManagementCompany>), ApiError> {
-    created(PortfolioService::new(&state).create_company(req).await)
+    PortfolioService::new(&state)
+        .create_company(req)
+        .await
+        .map(|v| (StatusCode::CREATED, Json(v)))
+        .map_err(|e| coded_company_fail(COMPANY_TAX_ID_EXISTS, e))
 }
 
 pub async fn attach_company_site(
@@ -1859,7 +1883,11 @@ pub async fn update_company(
     Path(id): Path<i64>,
     Json(req): Json<CreateCompanyRequest>,
 ) -> ApiResult<ManagementCompany> {
-    ok(PortfolioService::new(&state).update_company(id, req).await)
+    PortfolioService::new(&state)
+        .update_company(id, req)
+        .await
+        .map(Json)
+        .map_err(|e| coded_company_fail(COMPANY_TAX_ID_EXISTS, e))
 }
 
 pub async fn delete_company(
@@ -1869,7 +1897,7 @@ pub async fn delete_company(
     PortfolioService::new(&state)
         .delete_company(id)
         .await
-        .map_err(fail)?;
+        .map_err(|e| coded_company_fail(COMPANY_HAS_INVOICES, e))?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -1997,4 +2025,26 @@ pub async fn send_collection_reminder(
     ok(CollectionsWorkspaceService::new(&state)
         .send_reminder(&caller(&ctx), req)
         .await)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn company_conflicts_carry_a_stable_code() {
+        let (status, Json(body)) = coded_company_fail(
+            COMPANY_TAX_ID_EXISTS,
+            FinanceError::Conflict("duplicate".to_string()),
+        );
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(body["error"]["code"], "COMPANY_TAX_ID_EXISTS");
+
+        let (status, Json(body)) = coded_company_fail(
+            COMPANY_HAS_INVOICES,
+            FinanceError::NotFound("missing".to_string()),
+        );
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert!(body["error"]["code"].is_null());
+    }
 }

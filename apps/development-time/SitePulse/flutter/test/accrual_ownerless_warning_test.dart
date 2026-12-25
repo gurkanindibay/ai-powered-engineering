@@ -26,5 +26,10 @@ void main() {
     expect(warning, startsWith('1 dairede'));
     expect(warning, contains('3'));
     expect(accrualOwnerlessWarning([_flat(1, hasOwner: true)]), isNull);
+
+    final prorated = accrualOwnerlessWarning([
+      _flat(2, name: 'Tenant'),
+    ], prorationEnabled: true);
+    expect(prorated, startsWith('1 dairede kayıtlı malik yok'));
   });
 }

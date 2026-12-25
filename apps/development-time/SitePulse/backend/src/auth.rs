@@ -292,11 +292,11 @@ pub fn legacy_plaintext(stored: &str) -> Option<String> {
 
 pub fn validate_new_password(password: &str) -> Result<(), String> {
     if password.len() > 1024 {
-        return Err("Password is too long".to_string());
+        return Err("Şifre çok uzun.".to_string());
     }
     if password.chars().count() < MIN_PASSWORD_LENGTH {
         return Err(format!(
-            "Password must be at least {} characters.",
+            "Şifre en az {} karakter olmalı.",
             MIN_PASSWORD_LENGTH
         ));
     }
@@ -374,10 +374,10 @@ pub fn validate_password_for_account(
         || (!local.is_empty() && lower == local)
         || (!name.is_empty() && lower == name)
     {
-        return Err("Password must not match your email or name.".to_string());
+        return Err("Şifre e-posta adresiniz veya adınızla aynı olamaz.".to_string());
     }
     if COMMON_PASSWORDS.contains(&lower.as_str()) {
-        return Err("Password is too common. Choose a less predictable one.".to_string());
+        return Err("Şifre çok yaygın. Tahmin edilmesi daha zor bir şifre seçin.".to_string());
     }
     if is_predictable_pattern(&lower) {
         return Err(

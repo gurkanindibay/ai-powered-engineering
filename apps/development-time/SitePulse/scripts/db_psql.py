@@ -114,7 +114,7 @@ def owner_identity_blocks_rls(psql: Psql) -> Optional[bool]:
 
 
 def ensure_runtime_identity(
-    container: str = "sitepulse-postgres",
+    container: Optional[str] = None,
     env: Optional[Mapping[str, str]] = None,
 ) -> Optional[dict[str, str]]:
     """Provision a safe runtime role locally and return the split environment.
@@ -127,7 +127,7 @@ def ensure_runtime_identity(
     if values.get("DB_ADMIN_USER"):
         return None
     try:
-        psql = Psql(container)
+        psql = Psql(container or values.get("SITEPULSE_PG_CONTAINER", "sitepulse-postgres"))
     except SetupError:
         return None
     blocked = owner_identity_blocks_rls(psql)
