@@ -303,7 +303,8 @@ pub async fn get_unit_open_dues(
         }
         statement
     };
-    log(&state, &caller(&ctx), ACCESS_VIEW, "STATEMENT", Some(&id)).await?;
+    // Own resource name so KVKK audit rows of open-dues picks are not mistaken for full statement reads.
+    log(&state, &caller(&ctx), ACCESS_VIEW, "OPEN_DUES", Some(&id)).await?;
     Ok(Json(statement))
 }
 

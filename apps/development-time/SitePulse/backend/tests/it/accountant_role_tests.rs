@@ -778,7 +778,7 @@ async fn when_accountant_files_a_waiver_then_the_debt_picker_reads_open_dues() {
         .finance
         .access_log
         .iter()
-        .any(|e| e.resource == "STATEMENT" && e.subject_unit_id.as_deref() == Some("d-14")));
+        .any(|e| e.resource == "OPEN_DUES" && e.subject_unit_id.as_deref() == Some("d-14")));
 
     let (status, filed) = send_json(
         &app,
