@@ -281,7 +281,7 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
             style: Theme.of(context).textTheme.titleLarge,
           ),
           Text(
-            'Kapatan: ${accessActorLabel(latest.closedBy)} · ${DateFormat('dd.MM.yyyy HH:mm').format(latest.closedAt.toLocal())}',
+            'Kapatan: ${accessActorLabel(latest.closedBy)} · ${DateFormat('dd.MM.yyyy HH:mm').format(latest.closedAtLocal ?? latest.closedAt.toLocal())}',
           ),
           const SizedBox(height: 16),
           Wrap(

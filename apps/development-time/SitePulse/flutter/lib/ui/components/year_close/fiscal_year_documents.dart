@@ -52,6 +52,12 @@ void _showError(BuildContext context, Object error, StackTrace stackTrace) {
   SpToast.error(context, AppStrings.userErrorMessage(error));
 }
 
+/// The server's ISO date as `31.12.2026`.
+String _dueDateLabel(String iso) {
+  final date = DateTime.tryParse(iso);
+  return date == null ? iso : DateFormat('dd.MM.yyyy').format(date);
+}
+
 class _PdfButton extends StatefulWidget {
   const _PdfButton({
     required this.label,
@@ -328,7 +334,7 @@ class _StatementDetail extends StatelessWidget {
       for (final debt in statement.carriedForwardDebts)
         ListTile(
           title: Text('${debt.period} · ${formatTry(debt.remaining)}'),
-          subtitle: Text('Son ödeme: ${debt.dueDate}'),
+          subtitle: Text('Son ödeme: ${_dueDateLabel(debt.dueDate)}'),
         ),
       ?download,
     ],

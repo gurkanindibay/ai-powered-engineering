@@ -26,6 +26,20 @@ impl PaymentTrackingService {
             settling_role,
             credit_debtor,
         } = prepare_manual_payment(&req, now)?;
+        // A statement line is stamped at noon of its arrival day. One that arrives
+        // today takes the recording time instead, so a month closed earlier or later
+        // the same day counts it exactly once (#1810). `value_date` keeps the bank day.
+        let issued_at = if matches!(req.payment_channel, PaymentChannel::BankStatement) {
+            let inner = self.state.inner.read().await;
+            let day = |at| crate::services::finance_common::local_date(&inner, &site_id, at);
+            if day(issued_at) == day(now) {
+                now
+            } else {
+                issued_at
+            }
+        } else {
+            issued_at
+        };
         let (
             unit,
             owner_name,

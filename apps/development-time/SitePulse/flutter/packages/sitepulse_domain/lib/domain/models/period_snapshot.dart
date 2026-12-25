@@ -19,11 +19,15 @@ class PeriodSnapshot {
     required this.outstanding,
     required this.corrections,
     this.changeNote,
+    this.closedAtLocal,
   });
 
   final int version;
   final String closedBy;
   final DateTime closedAt;
+
+  /// [closedAt] on the site's wall clock, when the server sends it.
+  final DateTime? closedAtLocal;
   final Decimal accrued;
   final Decimal collected;
   final Decimal outstanding;
@@ -36,6 +40,7 @@ class PeriodSnapshot {
     version: (json['snapshot_version'] as num).toInt(),
     closedBy: json['closed_by'] as String,
     closedAt: DateTime.parse(json['closed_at'] as String),
+    closedAtLocal: DateTime.tryParse(json['closed_at_local']?.toString() ?? ''),
     accrued: readDecimal(json, 'accrued'),
     collected: readDecimal(json, 'collected'),
     outstanding: readDecimal(json, 'outstanding'),
