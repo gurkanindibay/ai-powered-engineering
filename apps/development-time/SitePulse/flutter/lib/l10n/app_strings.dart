@@ -225,7 +225,8 @@ class AppStrings {
   static const auditorReviewIntervalSemiAnnual = '6 ayda bir';
   static const auditorReviewIntervalAnnual = 'Yılda bir';
   static const retry = 'Tekrar Dene';
-  static const unitSwitchFailed = 'Daire bilgileri yüklenemedi. Lütfen tekrar deneyin.';
+  static const unitSwitchFailed =
+      'Daire bilgileri yüklenemedi. Lütfen tekrar deneyin.';
   static const reloadDirectory = 'Dizini Yeniden Yükle';
   static const sortByUnitAscending = 'Blok ve daire no (artan)';
   static const sortByUnitDescending = 'Blok ve daire no (azalan)';
@@ -442,8 +443,7 @@ class AppStrings {
         'Bu faturayı zaten onayladınız.',
       'only an auditor can review a closed period' =>
         'Kapalı dönemi yalnızca denetçi inceleyebilir.',
-      'only a site manager or the accountant can withdraw a reopen request' =>
-        'Yeniden açma isteğini yalnızca site yöneticisi veya muhasebeci geri çekebilir.',
+      'only a site manager or the accountant can withdraw a reopen request' => 'Yeniden açma isteğini yalnızca site yöneticisi veya muhasebeci geri çekebilir.',
       'only the requester can withdraw a reopen request' =>
         'Yeniden açma talebini yalnızca talebi oluşturan kişi geri çekebilir.',
       'email and password are required.' => 'E-posta ve parola zorunludur.',
@@ -485,6 +485,14 @@ class AppStrings {
     if (futureDate != null) {
       return 'Geçerlilik tarihi (${futureDate.group(1)}) sunucunun bugününden '
           'sonra olamaz. Daha erken bir tarih seçin.';
+    }
+    final beforeVacancy = RegExp(
+      r'^the effective date (\d{4}-\d{2}-\d{2}) is before the unit became '
+      r'vacant on (\d{4}-\d{2}-\d{2})$',
+    ).firstMatch(normalized);
+    if (beforeVacancy != null) {
+      return 'Geçerlilik tarihi (${beforeVacancy.group(1)}) dairenin boşaldığı '
+          'tarihten (${beforeVacancy.group(2)}) önce olamaz.';
     }
     final ownAdvance = _ownAdvanceMessagePattern.firstMatch(text);
     if (ownAdvance != null) {

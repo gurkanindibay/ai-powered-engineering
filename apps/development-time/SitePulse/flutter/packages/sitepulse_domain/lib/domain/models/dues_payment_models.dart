@@ -279,6 +279,7 @@ class CloseCheckResult {
       );
 
   bool get isBlocked => status == 'BLOCKED';
+  bool get isWarning => status == 'WARNING';
   bool get needsReason => status == 'WARNING' && reasonRequired;
 }
 

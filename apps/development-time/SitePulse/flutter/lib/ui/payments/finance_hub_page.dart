@@ -216,7 +216,8 @@ class _FinanceHubViewState extends State<FinanceHubView> {
   bool _canOpen(FinanceSection section) => switch (section) {
     // The auditor decides period reopen requests (dual control).
     FinanceSection.requests => _manage || widget.readOnly,
-    FinanceSection.operations => _manage,
+    // The accountant reads the heating split (#1796).
+    FinanceSection.operations => _manage || widget.accountant,
     FinanceSection.kvkk => !widget.accountant,
     _ => true,
   };
@@ -291,6 +292,10 @@ class _FinanceHubViewState extends State<FinanceHubView> {
         FinanceSection.assembly => FinanceHubLoader<List<DecisionItem>>(load: _repo.decisions, build: _decisions),
         FinanceSection.analytics => FinanceHubLoader<CollectionAnalyticsData>(load: _repo.analytics, build: _analytics),
         FinanceSection.kvkk => FinanceHubLoader<List<AccessLogItem>>(load: _repo.accessLog, build: _kvkk),
+        FinanceSection.operations when widget.accountant => financeActions([
+              financeAction('finance_ops_heat', 'Isınma gideri', () =>
+                showHeatPeriods(context, RepositoryRegistry.financeOperations(), readOnly: true)),
+            ]),
         FinanceSection.operations => financeActions([
               financeAction('finance_ops_leases', 'Kira sözleşmeleri', () =>
                 showLeases(context, RepositoryRegistry.financeOperations())),
