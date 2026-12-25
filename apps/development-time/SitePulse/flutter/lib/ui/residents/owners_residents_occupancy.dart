@@ -29,9 +29,13 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
     bottomBar: AppFullscreenPage.buildBottomBar(
       context: ctx,
       children: [
-        ElevatedButton(
-          onPressed: () => Navigator.pop(ctx),
-          child: const Text('Kapat'),
+        testId(
+          'module_occupancy_complete_close_btn',
+          ElevatedButton(
+            key: const Key('module_occupancy_complete_close_btn'),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Kapat'),
+          ),
         ),
       ],
     ),

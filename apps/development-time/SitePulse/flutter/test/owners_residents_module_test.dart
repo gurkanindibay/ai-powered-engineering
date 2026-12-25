@@ -618,6 +618,9 @@ void main() {
         find.textContaining('Avans iade veya aktarım talebi oluşturulmadı'),
         findsOneWidget,
       );
+      await tester.tap(find.byKey(const Key('module_occupancy_complete_close_btn')));
+      await tester.pumpAndSettle();
+      expect(find.text('Tahliye tamamlandı'), findsNothing);
     });
 
     // covers: SC-08-04-04
