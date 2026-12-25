@@ -28,3 +28,36 @@ class DecisionMeeting {
     );
   }
 }
+
+class DecisionItem {
+  final int number;
+  final DateTime? decidedOn;
+  final String title;
+  final String outcome;
+  final int yes;
+  final int no;
+  final String text;
+  final String rule;
+  final String? attachmentRef;
+  final int? fiscalYear;
+  final DecisionMeeting? meeting;
+  const DecisionItem({required this.number, this.decidedOn, required this.title, required this.outcome, required this.yes, required this.no, this.text = '', this.rule = '', this.attachmentRef, this.fiscalYear, this.meeting});
+
+  /// Recorded from the paper book: no vote was held in the app.
+  bool get recordedWithoutVoting => rule == 'RECORDED';
+  factory DecisionItem.fromJson(Map<String, dynamic> j) => DecisionItem(
+        number: (j['decision_number'] as num?)?.toInt() ?? 0,
+        decidedOn: DateTime.tryParse(j['decided_on']?.toString() ?? ''),
+        title: j['title']?.toString() ?? '',
+        outcome: j['outcome']?.toString() ?? '',
+        yes: (j['yes_count'] as num?)?.toInt() ?? 0,
+        no: (j['no_count'] as num?)?.toInt() ?? 0,
+        text: j['text']?.toString() ?? '',
+        rule: j['rule']?.toString() ?? '',
+        attachmentRef: j['attachment_ref']?.toString(),
+        fiscalYear: j['fiscal_year'] as int?,
+        meeting: j['meeting'] == null
+            ? null
+            : DecisionMeeting.fromJson(j['meeting'] as Map<String, dynamic>),
+      );
+}

@@ -415,39 +415,6 @@ class AdjustmentItem {
       );
 }
 
-class DecisionItem {
-  final int number;
-  final DateTime? decidedOn;
-  final String title;
-  final String outcome;
-  final int yes;
-  final int no;
-  final String text;
-  final String rule;
-  final String? attachmentRef;
-  final int? fiscalYear;
-  final DecisionMeeting? meeting;
-  const DecisionItem({required this.number, this.decidedOn, required this.title, required this.outcome, required this.yes, required this.no, this.text = '', this.rule = '', this.attachmentRef, this.fiscalYear, this.meeting});
-
-  /// Recorded from the paper book: no vote was held in the app.
-  bool get recordedWithoutVoting => rule == 'RECORDED';
-  factory DecisionItem.fromJson(Map<String, dynamic> j) => DecisionItem(
-        number: _i(j, 'decision_number'),
-        decidedOn: _d(j, 'decided_on'),
-        title: _s(j, 'title'),
-        outcome: _s(j, 'outcome'),
-        yes: _i(j, 'yes_count'),
-        no: _i(j, 'no_count'),
-        text: _s(j, 'text'),
-        rule: _s(j, 'rule'),
-        attachmentRef: j['attachment_ref']?.toString(),
-        fiscalYear: j['fiscal_year'] as int?,
-        meeting: j['meeting'] == null
-            ? null
-            : DecisionMeeting.fromJson(j['meeting'] as Map<String, dynamic>),
-      );
-}
-
 class AccessLogItem {
   final DateTime? at;
   final String actor;
