@@ -9,7 +9,7 @@ use sitepulse_backend::{
         DebtorType, PaymentChannel, PaymentDesignation, Permission, RecordManualPaymentRequest,
         ReversePaymentRequest, Role,
     },
-    services::PaymentTrackingService,
+    services::{PaymentError, PaymentTrackingService},
     state::AppState,
 };
 
@@ -173,7 +173,10 @@ async fn a_preview_reports_the_amount_above_the_selected_debt_instead_of_refusin
         .map(|item| item.applied_principal + item.applied_penalty)
         .sum();
     assert_eq!(applied + preview.excess, request.amount);
-    assert!(service.record_and_allocate_payment(request).await.is_err());
+    assert!(matches!(
+        service.record_and_allocate_payment(request).await,
+        Err(PaymentError::Invalid(_))
+    ));
 
     drop(service);
     drop(state);

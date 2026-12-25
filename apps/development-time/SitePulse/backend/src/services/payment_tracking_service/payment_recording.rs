@@ -202,7 +202,6 @@ impl PaymentTrackingService {
                 }
             }
         };
-
         if on_behalf_of_tenant {
             if eligible_joint_due_ids.is_empty() {
                 return Err(PaymentError::Invalid(
