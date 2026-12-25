@@ -1063,9 +1063,10 @@ fn predictable_passwords_are_refused() {
         "zyxwvutsrqpo",
         "567890123456",
     ] {
+        let refusal = validate_password_for_account(weak, "a@x.com", "A");
         assert!(
-            validate_password_for_account(weak, "a@x.com", "A").is_err(),
-            "{weak}"
+            matches!(&refusal, Err(message) if message.starts_with("Şifre çok kolay")),
+            "{weak}: {refusal:?}"
         );
     }
     assert!(validate_password_for_account("mavi-kapi-27-ev", "a@x.com", "A").is_ok());
