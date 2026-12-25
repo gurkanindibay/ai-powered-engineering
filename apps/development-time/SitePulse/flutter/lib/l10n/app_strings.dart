@@ -207,6 +207,11 @@ class AppStrings {
   static String auditorFindingConfirmMessage(String period, String comment) =>
       '$period dönemi için şu bulgu denetim kaydına yazılacak ve geri alınamaz: “$comment”';
   static const auditorReviewSubmitFinding = 'Bildir';
+  static const auditorResolveConfirmTitle = 'Bulguyu kapat';
+  static const auditorResolveConfirmAction = 'Çözüldü olarak kaydet';
+  static String auditorResolveConfirmMessage(String period, String note) =>
+      '$period dönemi bulgusu şu çözüm notuyla kapatılacak ve geri alınamaz: “$note”';
+  static const auditorResolveNoteLabel = 'Çözüm notu';
   static const auditorReviewFindingCommentLabel = 'Bulgu açıklaması';
   static const auditorReviewVotePending =
       'Oyunuz kaydedildi; diğer denetçilerin oyu bekleniyor.';
@@ -426,6 +431,15 @@ class AppStrings {
       'only the outgoing and incoming managers acknowledge a handover' => 'Devir teslim tutanağını yalnızca giden ve gelen yönetici onaylayabilir.',
       'an account out of office cannot read the handovers' =>
         'Görevden ayrılan hesap devir teslim tutanaklarını okuyamaz.',
+      'resolving a finding requires a resolution note' =>
+        'Bulguyu kapatmak için çözüm notu yazın.',
+      'the meeting has not started yet' => 'Toplantı henüz başlamadı; katılım, oy ve karar toplantı saatinden sonra kaydedilir.',
+      'held_on must be between the meeting date and today' =>
+        'Toplantı günü, planlanan tarih ile bugün arasında olmalıdır.',
+      'decided_on cannot be in the future' ||
+      'decided_on is in the future' => 'Karar tarihi ileri bir tarih olamaz.',
+      'you have already approved this invoice' =>
+        'Bu faturayı zaten onayladınız.',
       'only an auditor can review a closed period' =>
         'Kapalı dönemi yalnızca denetçi inceleyebilir.',
       'only a site manager or the accountant can withdraw a reopen request' =>

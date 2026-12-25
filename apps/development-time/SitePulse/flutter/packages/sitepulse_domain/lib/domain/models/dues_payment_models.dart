@@ -165,28 +165,6 @@ class DuesPeriodSummary {
   }
 }
 
-/// Live collection figures of a billing period, as returned by
-/// `GET /api/v1/dues/periods/{id}/collection`. They keep moving after a period
-/// is closed; the close snapshot itself never changes.
-/// The latest finding an auditor raised on a period.
-class PeriodFinding {
-  final String comment;
-  final String authorName;
-  final DateTime recordedAt;
-
-  const PeriodFinding({
-    required this.comment,
-    required this.authorName,
-    required this.recordedAt,
-  });
-
-  factory PeriodFinding.fromJson(Map<String, dynamic> json) => PeriodFinding(
-    comment: (json['comment'] ?? '').toString(),
-    authorName: (json['author_name'] ?? '').toString(),
-    recordedAt: DateTime.parse(json['recorded_at'] as String),
-  );
-}
-
 /// One unit's billed, paid and open amounts of a period.
 class PeriodUnitCollection {
   final String unitLabel;
@@ -235,6 +213,7 @@ class DuesPeriodCollection {
     required this.collectedPercent,
     this.accruedLateFees,
     this.finding,
+    this.latestReview,
     this.perUnit = const [],
   });
 
@@ -244,6 +223,7 @@ class DuesPeriodCollection {
   final Decimal? accruedLateFees;
 
   final PeriodFinding? finding;
+  final PeriodReviewEntry? latestReview;
 
   factory DuesPeriodCollection.fromJson(Map<String, dynamic> json) =>
       DuesPeriodCollection(
@@ -257,6 +237,7 @@ class DuesPeriodCollection {
         unitsOwing: (json['units_owing'] as num?)?.toInt() ?? 0,
         collectedPercent: readDecimal(json, 'collected_percent'),
         accruedLateFees: readDecimalOrNull(json, 'accrued_late_fees'),
+        latestReview: PeriodReviewEntry.maybe(json['latest_review']),
         finding: json['finding'] == null
             ? null
             : PeriodFinding.fromJson(json['finding'] as Map<String, dynamic>),

@@ -2833,7 +2833,7 @@ async fn when_another_site_acts_then_it_never_sees_or_changes_this_sites_records
         site_id: "site-2".into(),
         ..manager2()
     };
-    assert!(acc.expenses("site-2").await.is_empty());
+    assert!(acc.expenses(&other).await.is_empty());
     assert!(matches!(
         acc.approve_expense(&other, e.invoice.id).await,
         Err(FinanceError::NotFound(_))
@@ -3686,4 +3686,92 @@ async fn when_the_due_date_precedes_the_period_end_then_the_heating_period_is_re
         )
         .await;
     assert!(matches!(result, Err(FinanceError::Invalid(_))));
+}
+
+// covers: SC-10-05-05
+#[tokio::test]
+async fn expense_view_lists_signatures_and_who_may_sign() {
+    let state = fixture().await;
+    let v = vendor(&state).await;
+    let acc = AccountingService::new(&state);
+    let created = acc
+        .create_expense(&manager(), expense(v.id, "F-sig", "90000.00", "OTHER"))
+        .await
+        .unwrap();
+    assert!(!created.may_approve, "the recorder cannot sign");
+    let signed = acc
+        .approve_expense(&manager2(), created.invoice.id)
+        .await
+        .unwrap();
+    assert!(!signed.may_approve, "already signed");
+    assert_eq!(signed.signatures.len(), 1);
+    assert!(signed.needs_auditor && !signed.needs_manager);
+    assert!(acc.expenses(&auditor()).await[0].may_approve);
+
+    let rejected = acc
+        .reject_expense(
+            &manager2(),
+            created.invoice.id,
+            RejectExpenseRequest {
+                reason: "Wrong amount".into(),
+            },
+        )
+        .await
+        .unwrap();
+    assert!(rejected.rejected_by_name.is_some());
+    assert!(rejected.invoice.rejected_at.is_some());
+    assert!(!rejected.may_approve);
+}
+
+// covers: SC-11-12-30
+#[tokio::test]
+async fn nothing_is_recorded_before_the_meeting_starts() {
+    let state = fixture().await;
+    let asm = AssemblyService::new(&state);
+    let meeting = asm
+        .create_meeting(
+            &manager(),
+            CreateMeetingRequest {
+                kind: None,
+                call_number: None,
+                scheduled_at: "2099-01-01T16:00:00Z".parse().unwrap(),
+                location: "Toplantı salonu".into(),
+                agenda: vec![AgendaItemInput {
+                    title: "Bahçe düzenlemesi".into(),
+                    description: None,
+                    rule: None,
+                    linked_budget_id: None,
+                }],
+            },
+        )
+        .await
+        .unwrap();
+    let attendance = asm
+        .record_attendance(
+            &manager(),
+            meeting.meeting.id,
+            RecordAttendanceRequest {
+                attendance: Vec::new(),
+                held_on: None,
+            },
+        )
+        .await;
+    assert!(matches!(attendance, Err(FinanceError::Conflict(_))));
+    let item = meeting.agenda[0].id;
+    let votes = asm
+        .cast_votes(&manager(), item, CastVotesRequest { votes: Vec::new() })
+        .await;
+    assert!(matches!(votes, Err(FinanceError::Conflict(_))));
+    let closed = asm
+        .close_item(
+            &manager(),
+            item,
+            CloseAgendaItemRequest {
+                decision_text: "Bahçe düzenlenecektir".into(),
+                attachment_ref: None,
+            },
+        )
+        .await;
+    assert!(matches!(closed, Err(FinanceError::Conflict(_))));
+    assert!(asm.decisions("site-1").await.is_empty());
 }

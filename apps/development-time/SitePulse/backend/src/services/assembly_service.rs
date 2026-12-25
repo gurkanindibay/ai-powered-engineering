@@ -9,6 +9,8 @@
 
 use chrono::Utc;
 
+use crate::domain::clock::Clock;
+
 use crate::domain::assembly_vote::{has_quorum, passes, Electorate, Tally, Vote, VoteRule};
 use crate::finance_book::col;
 use crate::models::*;
@@ -59,6 +61,7 @@ fn meeting_view(inner: &AppStateInner, m: &AssemblyMeeting) -> MeetingView {
         .collect();
     agenda.sort_by_key(|a| a.seq);
     MeetingView {
+        started: crate::e2e_clock::PROCESS_CLOCK.now() >= m.scheduled_at,
         quorum: QuorumStatus {
             units_total: e.units,
             land_share_total: e.land_share,
@@ -195,6 +198,14 @@ impl AssemblyService {
         Ok(self.store.read(|inner| meeting_view(inner, &m)).await)
     }
 
+    /// Nothing is recorded for a meeting that has not started yet (#1818).
+    fn ensure_started(meeting: &AssemblyMeeting) -> FinanceResult<()> {
+        if crate::e2e_clock::PROCESS_CLOCK.now() < meeting.scheduled_at {
+            return Err(conflict("The meeting has not started yet"));
+        }
+        Ok(())
+    }
+
     /// Records who attended; the meeting is HELD with a quorum, else NO_QUORUM.
     pub async fn record_attendance(
         &self,
@@ -205,6 +216,23 @@ impl AssemblyService {
         let mut meeting = self.find_meeting(&caller.site_id, id).await?;
         if meeting.status == "CANCELLED" {
             return Err(conflict("The meeting was cancelled"));
+        }
+        Self::ensure_started(&meeting)?;
+        if let Some(held_on) = req.held_on {
+            let (first, today) = self
+                .store
+                .read(|inner| {
+                    (
+                        local_date(inner, &caller.site_id, meeting.scheduled_at),
+                        site_today(inner, &caller.site_id),
+                    )
+                })
+                .await;
+            if held_on < first || held_on > today {
+                return Err(invalid(
+                    "held_on must be between the meeting date and today",
+                ));
+            }
         }
         for a in req.attendance {
             let (unit, existing) = self
@@ -256,6 +284,7 @@ impl AssemblyService {
     ) -> FinanceResult<Vec<AssemblyVote>> {
         let item = self.open_item(&caller.site_id, item_id).await?;
         let meeting = self.find_meeting(&caller.site_id, item.meeting_id).await?;
+        Self::ensure_started(&meeting)?;
         if meeting.status != "HELD" {
             return Err(conflict(
                 "Votes are cast in a meeting that was held with a quorum",
@@ -346,6 +375,7 @@ impl AssemblyService {
         let text = non_empty(&req.decision_text, 5, "decision_text")?;
         let mut item = self.open_item(&caller.site_id, item_id).await?;
         let meeting = self.find_meeting(&caller.site_id, item.meeting_id).await?;
+        Self::ensure_started(&meeting)?;
         if meeting.status != "HELD" {
             return Err(conflict(
                 "Only a meeting held with a quorum takes decisions",
@@ -484,19 +514,43 @@ impl AssemblyService {
         Ok(())
     }
 
-    pub async fn decisions(&self, site_id: &str) -> Vec<AssemblyDecision> {
+    /// The decision book, each entry with its meeting and the year it closes.
+    pub async fn decisions(&self, site_id: &str) -> Vec<DecisionView> {
         self.store
             .read(|inner| {
-                let mut rows: Vec<AssemblyDecision> = inner
+                let mut rows: Vec<DecisionView> = inner
                     .finance
                     .decisions
                     .iter()
                     .filter(|d| crate::auth::same_id(&d.site_id, site_id))
-                    .cloned()
+                    .map(|d| decision_view(inner, d))
                     .collect();
-                rows.sort_by_key(|d| d.decision_number);
+                rows.sort_by_key(|row| row.decision.decision_number);
                 rows
             })
             .await
+    }
+}
+
+fn decision_view(inner: &AppStateInner, decision: &AssemblyDecision) -> DecisionView {
+    let fiscal_year = inner
+        .fiscal_year_assembly_decisions
+        .iter()
+        .find(|d| {
+            crate::auth::same_id(&d.site_id, &decision.site_id) && d.decision_id == decision.id
+        })
+        .map(|d| d.fiscal_year);
+    let meeting = decision.meeting_id.and_then(|id| {
+        inner
+            .finance
+            .meetings
+            .iter()
+            .find(|m| m.id == id && crate::auth::same_id(&m.site_id, &decision.site_id))
+            .map(|m| meeting_view(inner, m))
+    });
+    DecisionView {
+        decision: decision.clone(),
+        fiscal_year,
+        meeting,
     }
 }

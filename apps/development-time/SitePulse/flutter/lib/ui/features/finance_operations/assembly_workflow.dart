@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:sitepulse/domain/logging/app_logger.dart';
+import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse_domain/domain/repositories/finance_operations_repository.dart';
 
@@ -12,101 +15,129 @@ const _rules = {
   'UNANIMOUS': 'Oy birliği',
 };
 
+/// Budgets offered as the first agenda item's link; none when unreadable.
+Future<Map<String, String>> _budgetChoices(
+  Future<List<OperatingBudget>> Function()? load,
+) async {
+  if (load == null) return const {};
+  try {
+    return {
+      for (final budget in await load())
+        budget.id:
+            '${budget.fiscalYear} işletme projesi · ${formatTry(budget.totalAnnualAmount)}',
+    };
+  } catch (error, stackTrace) {
+    AppLogger.warn(
+      'Budget choices request failed',
+      tag: 'Assembly',
+      error: error,
+      stackTrace: stackTrace,
+    );
+    return const {};
+  }
+}
+
 Future<void> showMeetings(
   BuildContext context,
-  FinanceOperationsRepository repo,
-) => showFinanceWorkflow(
+  FinanceOperationsRepository repo, {
+  Future<List<OperatingBudget>> Function()? loadBudgets,
+}) => showFinanceWorkflow(
   context,
   title: 'Kurul toplantıları ve oylama',
-  load: repo.meetings,
-  build: (context, meetings, reload) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      financeAction(
-        'finance_ops_new_meeting',
-        'Toplantı oluştur',
-        () => openFinanceForm(
-          context,
-          reload,
-          title: 'Toplantı oluştur',
-          fields: const [
-            FinanceField(
-              'kind',
-              'Toplantı türü',
-              initial: 'ORDINARY',
-              options: {'ORDINARY': 'Olağan', 'EXTRAORDINARY': 'Olağanüstü'},
-            ),
-            FinanceField(
-              'call',
-              'Çağrı',
-              initial: '1',
-              options: {'1': 'Birinci çağrı', '2': 'İkinci çağrı'},
-            ),
-            FinanceField(
-              'scheduled_at',
-              'Tarih ve yerel saat (YYYY-AA-GG SS:dd)',
-              kind: FinanceFieldKind.dateTime,
-            ),
-            FinanceField('location', 'Toplantı yeri'),
-            FinanceField(
-              'agenda_titles',
-              'Gündem maddeleri (her satıra bir başlık)',
-              kind: FinanceFieldKind.multiline,
-            ),
-            FinanceField(
-              'rule',
-              'Oylama kuralı',
-              initial: 'SIMPLE',
-              options: _rules,
-            ),
-            FinanceField(
-              'linked_budget_id',
-              'İlk maddeye bağlanacak bütçe numarası',
-              optional: true,
-            ),
-          ],
-          save: (body) {
-            final titles = body
-                .text('agenda_titles')
-                .split('\n')
-                .map((title) => title.trim())
-                .where((title) => title.isNotEmpty)
-                .toList();
-            return repo.createMeeting({
-              'kind': body['kind'],
-              'call_number': int.parse(body.text('call')),
-              'scheduled_at': body['scheduled_at'],
-              'location': body['location'],
-              'agenda': [
-                for (var i = 0; i < titles.length; i++)
-                  {
-                    'title': titles[i],
-                    'rule': body['rule'],
-                    if (i == 0 && body.containsKey('linked_budget_id'))
-                      'linked_budget_id': body['linked_budget_id'],
-                  },
-              ],
-            });
-          },
-        ),
-      ),
-      financeRows([
-        for (final meeting in meetings)
-          ListTile(
-            title: Text(meeting.text('location')),
-            subtitle: Text(_scheduledLabel(context, meeting)),
-            trailing: financeAction(
-              'finance_ops_meeting_${meeting.id}',
-              'Aç',
-              () async {
-                await _showMeeting(context, repo, meeting);
-                if (context.mounted) reload();
-              },
-            ),
+  load: () async => (await repo.meetings(), await _budgetChoices(loadBudgets)),
+  build: (context, data, reload) {
+    final (meetings, budgets) = data;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        financeAction(
+          'finance_ops_new_meeting',
+          'Toplantı oluştur',
+          () => openFinanceForm(
+            context,
+            reload,
+            title: 'Toplantı oluştur',
+            fields: [
+              const FinanceField(
+                'kind',
+                'Toplantı türü',
+                initial: 'ORDINARY',
+                options: {'ORDINARY': 'Olağan', 'EXTRAORDINARY': 'Olağanüstü'},
+              ),
+              const FinanceField(
+                'call',
+                'Çağrı',
+                initial: '1',
+                options: {'1': 'Birinci çağrı', '2': 'İkinci çağrı'},
+              ),
+              const FinanceField(
+                'scheduled_at',
+                'Tarih ve yerel saat (YYYY-AA-GG SS:dd)',
+                kind: FinanceFieldKind.dateTime,
+              ),
+              const FinanceField('location', 'Toplantı yeri'),
+              const FinanceField(
+                'agenda_titles',
+                'Gündem maddeleri (her satıra bir başlık)',
+                kind: FinanceFieldKind.multiline,
+              ),
+              const FinanceField(
+                'rule',
+                'Oylama kuralı',
+                initial: 'SIMPLE',
+                options: _rules,
+              ),
+              if (budgets.isNotEmpty)
+                FinanceField(
+                  'linked_budget_id',
+                  'İlk maddeye bağlanacak bütçe',
+                  options: {'': 'Bağlanmasın', ...budgets},
+                  optional: true,
+                ),
+            ],
+            save: (body) {
+              final titles = body
+                  .text('agenda_titles')
+                  .split('\n')
+                  .map((title) => title.trim())
+                  .where((title) => title.isNotEmpty)
+                  .toList();
+              return repo.createMeeting({
+                'kind': body['kind'],
+                'call_number': int.parse(body.text('call')),
+                'scheduled_at': body['scheduled_at'],
+                'location': body['location'],
+                'agenda': [
+                  for (var i = 0; i < titles.length; i++)
+                    {
+                      'title': titles[i],
+                      'rule': body['rule'],
+                      if (i == 0 && body.containsKey('linked_budget_id'))
+                        'linked_budget_id': body['linked_budget_id'],
+                    },
+                ],
+              });
+            },
           ),
-      ], 'Toplantı yok'),
-    ],
-  ),
+        ),
+        financeRows([
+          for (final meeting in meetings)
+            ListTile(
+              title: Text(meeting.text('location')),
+              subtitle: Text(_scheduledLabel(context, meeting)),
+              trailing: financeAction(
+                'finance_ops_meeting_${meeting.id}',
+                'Aç',
+                () async {
+                  await _showMeeting(context, repo, meeting);
+                  if (context.mounted) reload();
+                },
+              ),
+            ),
+        ], 'Toplantı yok'),
+      ],
+    );
+  },
 );
 
 String _scheduledLabel(BuildContext context, FinanceRecord meeting) {
@@ -129,6 +160,8 @@ Future<void> _showMeeting(
     final attendees = detail.rows('attendance');
     final unitLabels = unitField(units).options;
     final held = detail.text('status') == 'HELD';
+    // The server, whose clock decides, refuses records before the start.
+    final started = detail['started'] != false;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -141,7 +174,11 @@ Future<void> _showMeeting(
         Text(
           'Bağımsız bölüm ${quorum.text('units_present')} / ${quorum.text('units_total')} · Arsa payı ${quorum.text('land_share_present')} / ${quorum.text('land_share_total')}',
         ),
-        if (units.isNotEmpty && detail.text('status') != 'CANCELLED')
+        if (!started)
+          const Text(
+            'Toplantı henüz başlamadı; katılım, oy ve karar toplantı saatinden sonra kaydedilir.',
+          ),
+        if (started && units.isNotEmpty && detail.text('status') != 'CANCELLED')
           financeAction(
             'finance_ops_attendance',
             'Katılım kaydet',
@@ -196,7 +233,7 @@ Future<void> _showMeeting(
                 ? const Text('Karara bağlandı')
                 : null,
           ),
-          if (held && item.text('status') == 'OPEN')
+          if (started && held && item.text('status') == 'OPEN')
             financeActions([
               if (attendees.isNotEmpty)
                 financeAction(
