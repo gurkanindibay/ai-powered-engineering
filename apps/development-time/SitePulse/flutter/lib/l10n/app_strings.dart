@@ -214,7 +214,8 @@ class AppStrings {
   static const auditorPeriodNotFound = 'Bu dönem bulunamadı.';
   static const sessionEndedTitle = 'Oturumunuz sonlandı';
   static const sessionEndedNotice =
-      'Devam etmek için tekrar giriş yapın.';
+      'Güvenlik nedeniyle sayfa yenilendiğinde veya oturum süresi dolduğunda '
+      'yeniden giriş yapmanız gerekir.';
   static const auditorRestrictedPage =
       'Bu sayfa yalnızca yöneticilere açıktır. Salt okunur denetçi görünümüne döndünüz.';
   static const auditorReviewRaiseFinding = 'Bulgu bildir';

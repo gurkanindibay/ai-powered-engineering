@@ -538,5 +538,7 @@ void _tariffSummaryTest() {
       ),
     ], null);
     expect(summary, contains('Flat: ₺1.500,00 × 2 daire'));
+    expect(summary, contains('Tahmini toplam: ₺3.000,00'));
+    expect(summary, contains('2 dairede tipe göre özel aidat tutarı tanımlı.'));
   });
 }

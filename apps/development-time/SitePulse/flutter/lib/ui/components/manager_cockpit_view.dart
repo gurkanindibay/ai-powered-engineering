@@ -28,6 +28,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import '../../l10n/app_strings.dart';
 import '../design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
+import 'manager_setup_checklist.dart';
 class ManagerCockpitView extends StatelessWidget {
   final DashboardController controller;
   final VoidCallback onAddResidentTap;
@@ -105,6 +106,23 @@ class ManagerCockpitView extends StatelessWidget {
           ],
         ),
         const SizedBox(height: AppSpacing.lg),
+        if (controller.homeOwners.isEmpty &&
+            controller.flatsList.isEmpty &&
+            summary.totalExpected == Decimal.zero)
+          ManagerSetupChecklist(
+            hasHouseTypes: controller.houseTypes.isNotEmpty,
+            hasUnits: controller.homeOwners.isNotEmpty,
+            hasResidents: controller.homeOwners.any(
+              (h) => h.ownerFullName.isNotEmpty || h.isTenantOccupied,
+            ),
+            hasFirstAccrual: controller.duesPeriods.any(
+              (p) => p.accruedUnitsCount > 0,
+            ),
+            onManageHouseTypesTap: onManageHouseTypesTap,
+            onManageUnitsTap: onManageHomeOwnersTap,
+            onImportResidentsTap: onAddResidentTap,
+            onFirstAccrualTap: onNavigateToDuesTab,
+          ),
         SimpleModeYearCard(
           periods: controller.duesPeriods,
           onManagePeriods: () =>
@@ -213,7 +231,10 @@ class ManagerCockpitView extends StatelessWidget {
                       summary.totalExpected == Decimal.zero
                           ? (summary.totalAdvanceBalance > Decimal.zero
                               ? '${formatTry(summary.totalAdvanceBalance)} Avans Mevcut'
-                              : '₺0 Borç — Güncel')
+                              : (controller.homeOwners.isEmpty &&
+                                      controller.flatsList.isEmpty
+                                  ? 'Kurulum bekleniyor'
+                                  : '₺0 Borç — Güncel'))
                           : '%${summary.collectionPercentage} Tahsil Edildi',
                       style: TextStyle(
                         color: summary.totalExpected == Decimal.zero && summary.totalAdvanceBalance > Decimal.zero

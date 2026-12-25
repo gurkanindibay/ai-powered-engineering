@@ -68,8 +68,8 @@ extension _UnitWorkspace on _OwnersResidentsModulePageState {
       title: '${person.fullName} için daire seçin',
       options: units,
       labelOf: (h) => h.unitNo > 0
-          ? '${h.block} • Daire ${h.unitNo}'
-          : '${h.block} • Daire Atanmadı',
+          ? unitLabel(h.block, h.unitNo)
+          : '${blockLabel(h.block)} · Daire Atanmadı',
       idOf: (h) => 'person_role_unit_${h.unitId}',
     );
     if (picked == null || !mounted) return;
