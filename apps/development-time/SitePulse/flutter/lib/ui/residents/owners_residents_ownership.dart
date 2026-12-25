@@ -387,13 +387,16 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
   void _openDeleteUnit(HomeOwnerItem ho) async {
     // The command removes the whole flat, so the dialog names it and everyone
     // who is detached with it, not only the owner.
+    // Match by person card; fall back to the name only when an id is unknown.
+    bool isPerson(UnitResidentMember r, int? id, String? name) =>
+        r.personId != null && id != null ? r.personId == id : r.fullName == name;
     final detached = [
       if (ho.ownerFullName.trim().isNotEmpty) 'Kat maliki: ${ho.ownerFullName}',
       if (ho.tenantFullName?.trim().isNotEmpty ?? false)
         'Kiracı: ${ho.tenantFullName}',
       for (final resident in ho.householdResidents)
-        if (resident.fullName != ho.ownerFullName &&
-            resident.fullName != ho.tenantFullName)
+        if (!isPerson(resident, ho.ownerPersonId, ho.ownerFullName) &&
+            !isPerson(resident, ho.tenantPersonId, ho.tenantFullName))
           'Sakin: ${resident.fullName}',
     ];
     final confirmed = await AppFullscreenPage.pushConfirmation(
