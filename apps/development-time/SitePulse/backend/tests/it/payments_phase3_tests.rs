@@ -2307,6 +2307,84 @@ async fn when_a_plan_is_kept_it_completes_and_waives_the_penalty_and_when_late_i
     assert_eq!(done.completed, vec![second.plan.id]);
 }
 
+#[tokio::test]
+async fn eligible_approvers_uses_site_role_and_excludes_other_sites() {
+    let state = fixture().await;
+    let site_b = "site-2";
+    {
+        let mut inner = state.inner.write().await;
+        // Clone site A metadata to create site B.
+        let mut b = inner.sites.iter().find(|s| s.id == SITE).unwrap().clone();
+        b.id = site_b.into();
+        b.name = "Site B".into();
+        inner.sites.push(b);
+
+        // Manager calling from site B.
+        inner.users.push(User {
+            id: "usr-site-b-mgr".into(),
+            site_id: site_b.into(),
+            full_name: "Site B Manager".into(),
+            email: "mgr-b@test.local".into(),
+            phone: String::new(),
+            password_hash: None,
+            role: Role::SiteManager,
+            must_change_password: false,
+            auth_provider: AuthProvider::Local,
+            google_sub: None,
+            avatar_url: None,
+            created_at: Utc::now(),
+            person_id: None,
+        });
+
+        // HomeOwner at site A who holds Role::Auditor at site B via user_site_roles.
+        inner.users.push(User {
+            id: "usr-owner-a-auditor-b".into(),
+            site_id: SITE.into(),
+            full_name: "Owner A Auditor B".into(),
+            email: "oaab@test.local".into(),
+            phone: String::new(),
+            password_hash: None,
+            role: Role::HomeOwner,
+            must_change_password: false,
+            auth_provider: AuthProvider::Local,
+            google_sub: None,
+            avatar_url: None,
+            created_at: Utc::now(),
+            person_id: None,
+        });
+        inner.user_site_roles.push(UserSiteRoleRecord {
+            user_id: "usr-owner-a-auditor-b".into(),
+            site_id: site_b.into(),
+            role: Role::Auditor,
+        });
+    }
+
+    let caller_b = Caller {
+        site_id: site_b.into(),
+        ..caller("usr-site-b-mgr", Role::SiteManager)
+    };
+    let approvers = PlanService::new(&state).eligible_approvers(&caller_b).await;
+
+    let cross_site = approvers
+        .iter()
+        .find(|a| a.id == "usr-owner-a-auditor-b")
+        .expect("owner at A with AUDITOR role at B must be eligible at B");
+    assert_eq!(cross_site.role, Role::Auditor);
+
+    assert!(
+        !approvers.iter().any(|a| a.id == "usr-site-manager-1"),
+        "site A manager must not be eligible at site B"
+    );
+    assert!(
+        !approvers.iter().any(|a| a.id == "usr-site-manager-2"),
+        "second site A manager must not be eligible at site B"
+    );
+    assert!(
+        !approvers.iter().any(|a| a.id == "usr-site-b-mgr"),
+        "caller must not be eligible as their own approver"
+    );
+}
+
 // ---------------------------------------------------------------------------
 // R11: heat-share
 // ---------------------------------------------------------------------------

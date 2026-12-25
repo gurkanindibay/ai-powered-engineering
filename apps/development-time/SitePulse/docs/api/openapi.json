@@ -16425,7 +16425,30 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "items": {
+                    "properties": {
+                      "full_name": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "role": {
+                        "enum": [
+                          "SITE_MANAGER",
+                          "AUDITOR"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "full_name",
+                      "role"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
                 }
               }
             },

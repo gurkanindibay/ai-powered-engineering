@@ -326,13 +326,15 @@ impl PlanService {
                             role,
                             today,
                         )
+                        .into_iter()
+                        .map(move |u| (role, u))
                     })
-                    .filter(|u| !crate::auth::same_id(&u.id, &caller.user_id))
-                    .filter(|u| seen.insert(u.id.clone()))
-                    .map(|u| PaymentPlanApprover {
+                    .filter(|(_, u)| !crate::auth::same_id(&u.id, &caller.user_id))
+                    .filter(|(_, u)| seen.insert(u.id.clone()))
+                    .map(|(role, u)| PaymentPlanApprover {
                         id: u.id.clone(),
                         full_name: u.full_name.clone(),
-                        role: u.role,
+                        role,
                     })
                     .collect();
                 out.sort_by(|a, b| {
