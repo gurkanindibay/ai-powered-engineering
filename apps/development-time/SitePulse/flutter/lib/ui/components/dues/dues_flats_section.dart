@@ -5,12 +5,10 @@ import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
-import '../../../repository_registry.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 import '../../dashboard/dashboard_controller.dart';
 import '../../dashboard/dashboard_session_helpers.dart';
-import '../../design_system/sp_feedback.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 
@@ -23,10 +21,10 @@ import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
-import '../../features/payments/views/payment_tracking_page.dart';
 import '../../payments/resident_statement_page.dart';
 import '../app_fullscreen_page.dart';
 import 'dues_accrual_dialog.dart';
+import '../../payments/unit_balances.dart';
 import 'flat_reminders.dart';
 
 /// Per-unit dues status for the selected month, with search and status filter.
@@ -60,6 +58,34 @@ class DuesFlatsSection extends StatefulWidget {
 
 class _DuesFlatsSectionState extends State<DuesFlatsSection> {
   final Set<String> _sendingReminderUnitIds = <String>{};
+
+  UnitBalances? _balances;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBalances();
+  }
+
+  Future<void> _loadBalances() async {
+    if (!widget.controller.userSession.hasPermission('FINANCE_READ')) return;
+    final balances = await loadUnitBalances(widget.reminderRepository);
+    if (mounted) setState(() => _balances = balances);
+  }
+
+  Widget _buildRemindedToday(FlatPaymentStatus flat) => testId(
+    'dues_reminded_today_${flat.id}',
+    const SpStatusBadge(
+      label: 'Bugün hatırlatıldı',
+      tone: SpTone.info,
+      icon: Icons.mark_email_read_outlined,
+    ),
+  );
+
+  /// The whole open debt of a unit: this period's open amount plus arrears.
+  Decimal _listedAmount(FlatPaymentStatus flat) => flat.hasOlderDebt
+      ? (flat.isPaid ? Decimal.zero : flat.amountDue) + flat.olderDebt
+      : flat.amountDue;
 
   @override
   Widget build(BuildContext context) {
@@ -137,7 +163,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
           SpTone.info,
         ),
         _buildFilterChip(
-          'Ödeyen ($paidCount)',
+          'Borcu Kalmayan ($paidCount)',
           'PAID',
           currentFilter,
           SpTone.success,
@@ -412,7 +438,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
         ),
         icon: const Icon(Icons.history, size: 14),
         label: Text(
-          '+ ${formatTry(flat.olderDebt)} eski borç',
+          '${formatTry(flat.olderDebt)} eski borç dahil',
           style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
         ),
       ),
@@ -440,48 +466,14 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
     FlatPaymentStatus flat,
   ) async {
     if (_sendingReminderUnitIds.contains(flat.id)) return;
-    final total = flat.amountDue + flat.olderDebt;
-    final confirmed = await showSpConfirmDialog(
-      context,
-      title: AppStrings.singleReminderTitle,
-      message: AppStrings.singleReminderConfirmMessage(
-        unitLabel: flat.flatDesc,
-        residentLabel: flat.residentLabel,
-        formattedTotal: formatTry(total),
-        channel: AppStrings.reminderChannelEmail,
-      ),
-      confirmLabel: AppStrings.reminderActionLabel,
-      confirmKey: 'btn_confirm_remind_${flat.id}',
-    );
-    if (!confirmed || !context.mounted || _sendingReminderUnitIds.contains(flat.id)) {
-      return;
-    }
-    final messenger = ScaffoldMessenger.of(context);
-    final repo = widget.reminderRepository ?? RepositoryRegistry.paymentsPhase3();
-    setState(() => _sendingReminderUnitIds.add(flat.id));
+    _sendingReminderUnitIds.add(flat.id);
     try {
-      final status = await sendFlatReminders(repo, flat);
-      final (message, kind) = switch (status) {
-        'SENT' => (
-          AppStrings.reminderSentMessage(flat.flatDesc),
-          ToastKind.success,
-        ),
-        'ALREADY_SENT' => (
-          '${flat.flatDesc}: ${AppStrings.reminderAlreadySentToday}',
-          ToastKind.info,
-        ),
-        _ => (
-          AppStrings.reminderSendFailedMessage(flat.flatDesc, status),
-          ToastKind.warning,
-        ),
-      };
-      SpToast.showOn(messenger, message, kind);
-    } catch (error) {
-      SpToast.showOn(
-        messenger,
-        AppStrings.userErrorMessage(error),
-        ToastKind.error,
+      final sent = await confirmAndSendFlatReminder(
+        context,
+        flat,
+        widget.reminderRepository,
       );
+      if (sent) await _loadBalances();
     } finally {
       if (mounted) setState(() => _sendingReminderUnitIds.remove(flat.id));
     }
@@ -489,7 +481,6 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
 
   Widget _buildCollectAction(BuildContext context, FlatPaymentStatus flat) {
     if (flat.isPaid && !flat.hasOlderDebt) return const SizedBox.shrink();
-    final olderOnly = flat.isPaid;
     return SpTonalButton(
       id: 'dues_collect_${flat.id}',
       tone: SpTone.success,
@@ -499,20 +490,12 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
       borderRadius: AppRadius.chip,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       label: 'Tahsilat Gir',
-      onPressed: () {
-        PaymentTrackingActions.openRecordManualPayment(
-          context,
-          controller: widget.controller,
-          initialUnitId: flat.id,
-          initialRole: olderOnly && flat.overdueDebtorTypes.length == 1
-              ? flat.overdueDebtorTypes.single
-              : null,
-          initialAmount: olderOnly ? flat.olderDebt : null,
-          targetPeriod: olderOnly ? null : widget.controller.selectedDuesMonth,
-          periodFlats: [flat],
-          onSaved: () => widget.onChanged(),
-        );
-      },
+      onPressed: () => openFlatCollection(
+        context,
+        widget.controller,
+        flat,
+        widget.onChanged,
+      ),
     );
   }
 
@@ -675,13 +658,15 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
                 _buildStatusBadge(flat),
                 if (flat.hasOlderDebt) _buildOlderDebt(context, flat),
                 if (flat.advanceBalance > Decimal.zero) _buildAdvance(flat),
+                if (_balances?.remindedToday(flat.id) ?? false)
+                  _buildRemindedToday(flat),
               ],
             ),
           ),
           SizedBox(
             width: 100,
             child: Text(
-              formatTry(flat.amountDue),
+              formatTry(_listedAmount(flat)),
               textAlign: TextAlign.right,
               style: TextStyle(
                 color: AppColors.textPrimary(context),
@@ -759,7 +744,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
               const SizedBox(width: 8),
               Flexible(
                 child: Text(
-                  formatTry(flat.amountDue),
+                  formatTry(_listedAmount(flat)),
                   textAlign: TextAlign.end,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -782,6 +767,8 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
               _buildStatusBadge(flat),
               if (flat.hasOlderDebt) _buildOlderDebt(context, flat),
               if (flat.advanceBalance > Decimal.zero) _buildAdvance(flat),
+              if (_balances?.remindedToday(flat.id) ?? false)
+                _buildRemindedToday(flat),
               Wrap(
                 crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: AppSpacing.xs,

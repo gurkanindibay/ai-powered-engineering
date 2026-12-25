@@ -39,6 +39,8 @@ List<_WorkspaceAction> _workspaceActions(
   required void Function(HomeOwnerItem ho) iban,
   required void Function(HomeOwnerItem ho) statement,
   required void Function(HomeOwnerItem ho) delete,
+  VoidCallback? collect,
+  VoidCallback? remind,
 }) {
   const people = 'Kişiler';
   const residence = 'İkamet';
@@ -67,6 +69,26 @@ List<_WorkspaceAction> _workspaceActions(
   );
 
   return [
+    if (collect != null)
+      row(
+        'collect',
+        'Tahsilat',
+        'Tahsilat Gir',
+        'Bu dairenin açık borcuna ödeme kaydet',
+        Icons.payments_outlined,
+        AppColors.accentGreen,
+        collect,
+      ),
+    if (remind != null)
+      row(
+        'remind',
+        'Tahsilat',
+        'Hatırlat',
+        'Gecikmiş borç için e-posta hatırlatması gönder',
+        Icons.send_outlined,
+        AppColors.accentOrange,
+        remind,
+      ),
     if (!hasOwner && !hasOccupant)
       row(
         'register_owner',

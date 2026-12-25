@@ -369,6 +369,9 @@ class ResidentsController extends ChangeNotifier {
     );
   }
 
+  Future<List<RegistrationDecisionItem>> registrationHistory(String? siteId) =>
+      _repository.registrationHistory(siteId);
+
   Future<void> _loadPendingRegistrations(
     String? siteId,
     bool Function() isCurrent,

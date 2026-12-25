@@ -171,7 +171,7 @@ def test_f2_people_without_a_period_have_no_debt(request, api, actors, stack, pa
         open_dues_segment(page, 0)
         lines = page_lines(page)
         assert "Henüz Aidat Dönemi Yok" in lines
-        assert "Geciken (0)" in lines and "Ödeyen (0)" in lines
+        assert "Geciken (0)" in lines and "Borcu Kalmayan (0)" in lines
         assert by_id(page, "btn_open_accrual_dialog").count() == 1  # the offered first action
         assert amount_of(page, "cockpit_remaining_debt") == Decimal("0.00") if by_id(
             page, "cockpit_remaining_debt").count() else True

@@ -56,6 +56,7 @@ SITE_QUERY_READ_CASES = (
     "/api/v1/payments/homeowner-records",
     "/api/v1/payments/stream",
     "/api/v1/registration/invite-link",
+    "/api/v1/registration/history",
     "/api/v1/registration/pending",
     "/api/v1/site-admin/blocks",
     "/api/v1/site-admin/home-owners",

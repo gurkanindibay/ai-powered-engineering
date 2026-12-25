@@ -22,6 +22,7 @@ import 'year_close/simple_mode_year_card.dart';
 import 'dues/dues_close_wizard.dart';
 import 'dues/open_receivable_banner.dart';
 import 'registration/pending_registration_warnings.dart';
+import 'registration/registration_history_page.dart';
 import 'submission_age.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
@@ -54,6 +55,8 @@ class ManagerCockpitView extends StatelessWidget {
   Widget build(BuildContext context) {
     final summary = controller.collectionSummary;
     final pendingList = controller.pendingRegistrations;
+    // Stable across rebuilds, so the banner can scroll to the queue below.
+    final queueAnchor = GlobalObjectKey(controller);
     final isDark = AppColors.isDark(context);
 
     return Column(
@@ -105,6 +108,28 @@ class ManagerCockpitView extends StatelessWidget {
           ],
         ),
         const SizedBox(height: AppSpacing.lg),
+        if (pendingList.isNotEmpty) ...[
+          testId(
+            'pending_banner',
+            OutlinedButton.icon(
+              key: const Key('pending_banner_button'),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(kMinTouchTarget),
+                visualDensity: VisualDensity.standard,
+                foregroundColor: AppColors.textPrimary(context),
+                backgroundColor: AppColors.surface(context),
+                side: const BorderSide(color: AppColors.warningFill),
+              ),
+              icon: const Icon(Icons.how_to_reg_outlined, size: 18),
+              label: Text('${pendingList.length} başvuru onay bekliyor'),
+              onPressed: () {
+                final target = queueAnchor.currentContext;
+                if (target != null) Scrollable.ensureVisible(target);
+              },
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
         SimpleModeYearCard(
           periods: controller.duesPeriods,
           onManagePeriods: () =>
@@ -495,6 +520,7 @@ class ManagerCockpitView extends StatelessWidget {
 
         // 2. Onay Bekleyen Sakin Başvuruları
         Wrap(
+          key: queueAnchor,
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           runSpacing: 8,
@@ -545,6 +571,17 @@ class ManagerCockpitView extends StatelessWidget {
                   onPublish: onCreateAnnouncementTap,
                   onManage: onManageAnnouncementsTap,
                 ),
+                testId('btn_registration_history', TextButton.icon(
+                  key: const Key('btn_registration_history'),
+                  onPressed: () => AppFullscreenPage.push<void>(
+                    context: context,
+                    builder: (_) => RegistrationHistoryPage(
+                      load: controller.registrationHistory,
+                    ),
+                  ),
+                  icon: const Icon(Icons.history, size: 16),
+                  label: const Text('Başvuru Geçmişi', style: TextStyle(fontSize: 12)),
+                )),
                 if (onManageHomeOwnersTap != null)
                   testId('btn_cockpit_manage_residents', TextButton.icon(
                     key: const Key('btn_cockpit_manage_residents'),
@@ -663,7 +700,7 @@ class ManagerCockpitView extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Flexible(child: Text(
-                '${req.block} D:${req.unitNo} • ${req.isResident ? 'Ev Sakini' : 'Kat Maliki'}',
+                '${req.flatDesc} • ${req.isResident ? 'Ev Sakini' : 'Kat Maliki'}',
                 style: TextStyle(
                   color: AppColors.primaryText(context),
                   fontSize: 13,

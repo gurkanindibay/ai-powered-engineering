@@ -63,7 +63,9 @@ Widget buildPeriodFigures(
       figure(
         'collected_percent',
         '% tahsil',
-        Text('%${figures.collectedPercent.toStringAsFixed(1)}'),
+        Text(
+          '%${figures.collectedPercent.toStringAsFixed(1).replaceAll('.', ',')}',
+        ),
       ),
       ConstrainedBox(
         constraints: const BoxConstraints(minWidth: 120),

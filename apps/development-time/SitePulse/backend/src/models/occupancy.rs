@@ -325,6 +325,21 @@ pub struct PendingRegistrationResponse {
     pub submitted_at: DateTime<Utc>,
 }
 
+/// One decided self-registration request (approved or rejected).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RegistrationDecisionResponse {
+    pub request_id: String,
+    pub block: String,
+    pub unit_no: i32,
+    pub full_name: String,
+    pub is_resident: bool,
+    pub status: RegistrationStatus,
+    pub submitted_at: DateTime<Utc>,
+    pub decided_at: Option<DateTime<Utc>>,
+    pub decided_by_name: Option<String>,
+    pub rejection_reason: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ApprovalResultResponse {
     pub request_id: String,

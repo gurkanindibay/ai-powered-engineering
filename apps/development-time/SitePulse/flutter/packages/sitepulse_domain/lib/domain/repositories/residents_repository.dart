@@ -62,6 +62,9 @@ abstract interface class ResidentsRepository {
 
   Future<List<RegistrationRequestItem>> pendingRegistrations(String? siteId);
 
+  /// Approved and rejected requests of the site, newest decision first.
+  Future<List<RegistrationDecisionItem>> registrationHistory(String? siteId);
+
   /// Rejects a pending registration; [reason] is the optional note the manager
   /// entered and is persisted with the rejected request.
   Future<bool> rejectRegistration(String requestId, {String? reason});

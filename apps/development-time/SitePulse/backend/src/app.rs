@@ -164,6 +164,7 @@ routes! {
     post "/api/v1/registration/submit/{slug}" => handlers::submit_self_registration, Public;
     post "/api/v1/public/invitations/check" => handlers::check_invitation, Public;
     get "/api/v1/registration/pending" => handlers::get_pending_registrations, Require(ResidentApprove);
+    get "/api/v1/registration/history" => handlers::get_registration_history, Require(ResidentApprove);
     post "/api/v1/registration/approve/{id}" => handlers::approve_registration, Require(ResidentApprove);
     post "/api/v1/registration/reject/{id}" => handlers::reject_registration, Require(ResidentApprove);
     get "/api/v1/home-residents/invite-link/{unit_id}" => handlers::generate_unit_invite_link, Require(UnitInviteCoResident);

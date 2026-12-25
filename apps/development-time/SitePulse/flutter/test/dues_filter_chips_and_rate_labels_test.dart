@@ -91,7 +91,7 @@ void main() {
 
       expect(rows, findsNWidgets(count), reason: filter);
       expect(find.text('Tümü (6)'), findsOneWidget, reason: filter);
-      expect(find.text('Ödeyen (2)'), findsOneWidget, reason: filter);
+      expect(find.text('Borcu Kalmayan (2)'), findsOneWidget, reason: filter);
       expect(find.text('Geciken (2)'), findsOneWidget, reason: filter);
     }
   });
@@ -136,7 +136,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('Ödeyen (2)'), findsOneWidget);
+      expect(find.text('Borcu Kalmayan (2)'), findsOneWidget);
       expect(find.text('Bu Dönemi Ödemeyen'), findsOneWidget);
     },
   );

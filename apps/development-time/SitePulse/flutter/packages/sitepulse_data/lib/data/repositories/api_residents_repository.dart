@@ -83,6 +83,42 @@ class ApiResidentsRepository implements ResidentsRepository {
   }
 
   @override
+  Future<List<RegistrationDecisionItem>> registrationHistory(
+    String? siteId,
+  ) async {
+    final response = await _client
+        .get(
+          _client.uri('/api/v1/registration/history', {
+            if (siteId != null && siteId.isNotEmpty) 'site_id': siteId,
+          }),
+        )
+        .timeout(const Duration(seconds: 4));
+    if (response.statusCode != 200) {
+      throw StateError(
+        'Registration history request returned ${response.statusCode}',
+      );
+    }
+    final data = jsonDecode(response.body) as List<dynamic>;
+    return data
+        .whereType<Map<String, dynamic>>()
+        .map(
+          (item) => RegistrationDecisionItem(
+            id: item['request_id'] as String? ?? '',
+            block: item['block'] as String? ?? '',
+            unitNo: (item['unit_no'] as num?)?.toInt() ?? 0,
+            fullName: item['full_name'] as String? ?? '',
+            isResident: item['is_resident'] as bool? ?? false,
+            approved:
+                (item['status'] as String? ?? '').toUpperCase() == 'APPROVED',
+            decidedAt: DateTime.tryParse(item['decided_at'] as String? ?? ''),
+            decidedByName: item['decided_by_name'] as String?,
+            rejectionReason: item['rejection_reason'] as String?,
+          ),
+        )
+        .toList();
+  }
+
+  @override
   Future<bool> rejectRegistration(String requestId, {String? reason}) async {
     final trimmed = reason?.trim();
     final response = await _client

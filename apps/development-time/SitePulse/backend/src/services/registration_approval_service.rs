@@ -5,7 +5,7 @@ use crate::db::registration_repository::RegistrationDbError;
 use crate::domain::text::registration_block_code;
 use crate::models::{
     ApprovalResultResponse, AuthProvider, InvitationCheckRequest, InvitationCheckResponse,
-    PendingRegistrationResponse, RegistrationStatus, Role, SiteInvitationLinkResponse,
+    PendingRegistrationResponse, RegistrationDecisionResponse, RegistrationStatus, Role, SiteInvitationLinkResponse,
     SiteInviteTokenRecord, SubmitSelfRegistrationRequest, User,
 };
 use crate::state::AppState;
@@ -389,6 +389,48 @@ impl RegistrationApprovalService {
         Ok(item)
     }
 
+    /// Approved and rejected requests of the site. Without a database only the
+    /// status is known, so the decider and date stay empty.
+    pub async fn get_registration_history(
+        &self,
+        site_id: &str,
+    ) -> Vec<RegistrationDecisionResponse> {
+        if let Some(ref pool) = self.state.pool {
+            if let Some(site_num) = crate::db::parse_id_to_i64(site_id).filter(|id| *id > 0) {
+                if let Some(list) =
+                    crate::db::registration_repository::fetch_registration_history_in_db(
+                        pool, site_num,
+                    )
+                    .await
+                {
+                    return list;
+                }
+            }
+        }
+
+        let inner = self.state.inner.read().await;
+        inner
+            .pending_registrations
+            .iter()
+            .filter(|r| {
+                crate::authorization::same_site(&r.site_id, site_id)
+                    && r.status != RegistrationStatus::Pending
+            })
+            .map(|r| RegistrationDecisionResponse {
+                request_id: r.request_id.clone(),
+                block: r.block.clone(),
+                unit_no: r.unit_no,
+                full_name: r.full_name.clone(),
+                is_resident: r.is_resident,
+                status: r.status,
+                submitted_at: r.submitted_at,
+                decided_at: None,
+                decided_by_name: None,
+                rejection_reason: None,
+            })
+            .collect()
+    }
+
     pub async fn get_pending_registrations(
         &self,
         site_id: &str,
@@ -473,6 +515,7 @@ impl RegistrationApprovalService {
                     effective_date,
                     today,
                 },
+                crate::db::require_id("user", &ctx.claims.sub).ok(),
             )
             .await
             .map_err(map_registration_db_error)?
@@ -588,6 +631,7 @@ impl RegistrationApprovalService {
                 site,
                 request_id,
                 reason,
+                crate::db::require_id("user", &ctx.claims.sub).ok(),
             )
             .await
             .map_err(map_registration_db_error)?
