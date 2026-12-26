@@ -13,6 +13,7 @@ impl PaymentTrackingService {
         &self,
         req: InterLedgerTransferRequest,
     ) -> PaymentResult<InterLedgerTransferResponse> {
+        let _ledger_write = self.state.ledger_write_lock.lock().await;
         let site_id = req
             .site_id
             .clone()
@@ -344,6 +345,7 @@ impl PaymentTrackingService {
         req: ReversePaymentRequest,
         ctx: &crate::authorization::AuthzContext,
     ) -> PaymentResult<ReversePaymentResponse> {
+        let _ledger_write = self.state.ledger_write_lock.lock().await;
         let mut response = self.reverse_in_ledger(req, ctx).await?;
         self.fill_unit_label(&mut response.reversal_receipt).await;
         Ok(response)
@@ -410,122 +412,37 @@ impl PaymentTrackingService {
             crate::db::tx_bind_tenant(&tx, site_num)
                 .await
                 .map_err(|e| db_err(e.into()))?;
-            let target = crate::db::tx_lock_entry_of_receipt(&tx, site_num, &identifier)
-                .await
-                .map_err(db_err)?
-                .ok_or_else(|| {
-                    PaymentError::NotFound(format!("Makbuz bulunamadı: {}", identifier))
-                })?;
-            let original = target.receipt.clone();
-            if original.receipt_type != LEDGER_KIND_COLLECTION
-                || target.entry_type != LEDGER_KIND_COLLECTION
-            {
-                return Err(PaymentError::Conflict(format!(
-                    "{} is a reversal receipt and cannot be reversed",
-                    original.receipt_number
-                )));
-            }
-            if target.settlement_status == SettlementStatus::Reversed {
+            let (target_original, effects) =
+                super::payment_reversal_transaction::tx_reverse_payment(
+                    &tx,
+                    super::payment_reversal_transaction::ReversalInput {
+                        site_num,
+                        identifier: &identifier,
+                        reason: &reason,
+                        actor,
+                        now,
+                        today,
+                        target_unit: None,
+                    },
+                )
+                .await?;
+            let Some(effects) = effects else {
                 drop(tx);
-                let rev = {
-                    let inner = self.state.inner.read().await;
-                    existing_reversal(&inner, &original)
-                };
-                return Ok(reversal_response(
-                    rev.ok_or_else(|| {
-                        PaymentError::NotFound("Reversal receipt not found".to_string())
-                    })?,
-                    &original,
-                ));
-            }
-            check_reversible(&original, target.settlement_status)?;
-            if !crate::db::tx_lock_unit(&tx, target.unit_id, site_num)
-                .await
-                .map_err(db_err)?
-            {
-                return Err(PaymentError::NotFound("Daire bulunamadı".to_string()));
-            }
-            let allocations = crate::db::tx_load_entry_allocations(&tx, target.entry_id)
-                .await
-                .map_err(db_err)?;
-            let lines: Vec<(String, Decimal, Decimal)> = allocations
-                .iter()
-                .map(|(d, p, pen)| (d.id.clone(), *p, *pen))
-                .collect();
-            for (due_id, principal, penalty) in &lines {
-                let due_num = crate::db::require_id("dues liability", due_id)
-                    .map_err(PaymentError::Invalid)?;
-                crate::db::tx_unsettle_due(&tx, due_num, *principal, *penalty, today)
-                    .await
-                    .map_err(db_err)?;
-            }
-            let seq = crate::db::tx_next_receipt_sequence(&tx, site_num, LEDGER_KIND_REVERSAL)
-                .await
-                .map_err(db_err)?;
-            let mut reversal = build_reversal_receipt(&original, seq, &reason, now);
-            if original.allocated_advance > Decimal::ZERO {
-                let debtor = advance_debtor_of(&original);
-                let have = crate::db::tx_lock_advance(&tx, target.unit_id, &debtor)
-                    .await
-                    .map_err(db_err)?;
-                let reserved = crate::db::payment_ops_repository::tx_pending_exit_advance_reserved(
-                    &tx,
-                    site_num,
-                    target.unit_id,
-                    &debtor,
-                )
-                .await
-                .map_err(|error| db_err(Box::new(error)))?;
-                let spendable = have - reserved;
-                if spendable < original.allocated_advance {
-                    return Err(PaymentError::Conflict(format!(
-                        "The ₺{:.2} advance credited by {} has already been used (₺{:.2} left); reverse the later offsets first",
-                        original.allocated_advance, original.receipt_number, spendable
-                    )));
-                }
-                crate::db::tx_debit_advance(
-                    &tx,
-                    target.unit_id,
-                    &debtor,
-                    "REFUND",
-                    original.allocated_advance,
-                    Some(&reversal.receipt_number),
-                    Some(&format!("{} iptali: {}", original.receipt_number, reason)),
-                )
-                .await
-                .map_err(db_err)?;
-            }
-            if is_virman(&original) {
-                crate::db::tx_credit_advance(
-                    &tx,
-                    target.unit_id,
-                    original.payer_role.as_str(),
-                    "VIRMAN_REVERSAL",
-                    original.total_amount,
-                    Some(&reversal.receipt_number),
-                    Some(&format!(
-                        "{} virman iptali: {}",
-                        original.receipt_number, reason
-                    )),
-                )
-                .await
-                .map_err(db_err)?;
-            }
-            crate::db::tx_insert_receipt(&tx, &mut reversal, site_num, target.unit_id)
-                .await
-                .map_err(db_err)?;
-            let mut contra =
-                build_contra_entry(&original, &reversal, target.entry_id, &reason, actor);
-            contra.id = crate::db::tx_insert_entry(&tx, &contra, site_num, target.unit_id)
-                .await
-                .map_err(db_err)?;
-            crate::db::tx_mark_entry_reversed(&tx, target.entry_id)
-                .await
-                .map_err(db_err)?;
+                let inner = self.state.inner.read().await;
+                let reversal = existing_reversal(&inner, &target_original).ok_or_else(|| {
+                    PaymentError::NotFound("Reversal receipt not found".to_string())
+                })?;
+                return Ok(reversal_response(reversal, &target_original));
+            };
             tx.commit().await.map_err(|e| {
                 PaymentError::Unavailable(format!("Reversal was not recorded: {}", e))
             })?;
-            (original, reversal, lines, contra)
+            (
+                effects.original,
+                effects.reversal,
+                effects.lines,
+                effects.contra,
+            )
         } else {
             let inner = self.state.inner.read().await;
             let original = inner
@@ -621,38 +538,13 @@ impl PaymentTrackingService {
 
         // Apply the committed reversal to the in-memory view.
         let mut inner = self.state.inner.write().await;
-        for (due_id, principal, penalty) in &lines {
-            if let Some(d) = inner
-                .dues
-                .iter_mut()
-                .find(|d| crate::auth::same_id(&d.id, due_id))
-            {
-                dues_ledger::unsettle(d, *principal, *penalty, today);
-            }
-        }
-        if original.allocated_advance > Decimal::ZERO {
-            inner.adjust_advance(
-                &original.unit_id,
-                &advance_debtor_of(&original),
-                -original.allocated_advance,
-            );
-        }
-        if is_virman(&original) {
-            inner.adjust_advance(
-                &original.unit_id,
-                original.payer_role.as_str(),
-                original.total_amount,
-            );
-        }
-        if let Some(e) = inner
-            .payment_entries
-            .iter_mut()
-            .find(|e| e.receipt_id == Some(original.id))
-        {
-            e.settlement_status = SettlementStatus::Reversed;
-        }
-        inner.payment_entries.push(contra);
-        inner.payment_receipts.push(reversal.clone());
-        Ok(reversal_response(reversal, &original))
+        let effects = super::payment_reversal_transaction::ReversalEffects {
+            original,
+            reversal,
+            lines,
+            contra,
+        };
+        super::payment_reversal_transaction::apply_reversal(&mut inner, &effects, today);
+        Ok(reversal_response(effects.reversal, &effects.original))
     }
 }
