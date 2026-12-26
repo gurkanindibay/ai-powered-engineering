@@ -315,6 +315,7 @@ pub struct DuesPeriodCollection {
     /// The latest finding an auditor raised on this period.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finding: Option<PeriodFinding>,
+    pub latest_review: Option<PeriodReviewEntry>,
     /// Today's billed, paid and open amounts of each unit.
     #[serde(default)]
     pub per_unit: Vec<PeriodUnitCollection>,
@@ -326,6 +327,15 @@ pub struct PeriodUnitCollection {
     pub accrued: Decimal,
     pub collected: Decimal,
     pub outstanding: Decimal,
+}
+
+/// The latest recorded review of a closed period: who did what, when and why.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PeriodReviewEntry {
+    pub status: String,
+    pub comment: Option<String>,
+    pub author_name: String,
+    pub recorded_at: chrono::DateTime<chrono::Utc>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -407,6 +417,12 @@ pub struct DuesPeriodReopenRequest {
     /// Set on list responses: the caller may approve or reject this request.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caller_can_decide: Option<bool>,
+    /// Set on list responses: the requester's name, when the account is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requested_by_name: Option<String>,
+    /// Set on list responses: the requester's role code.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requested_by_role: Option<String>,
     #[serde(default)]
     pub decided_by: Option<String>,
     #[serde(default)]

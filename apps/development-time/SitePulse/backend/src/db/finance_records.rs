@@ -102,7 +102,7 @@ finance_record!(Notification, "notifications", {
     site_id: id, unit_id: opt_id, recipient_ref: plain, recipient_name: plain, channel: plain,
     category: plain, subject: plain, body: plain, status: plain, block_reason: plain,
     provider_ref: plain, dedupe_key: plain, created_at: plain, sent_at: plain,
-    withdrawn_at: plain, withdrawn_by: plain,
+    withdrawn_at: plain, withdrawn_by: plain, edited_at: plain,
 });
 finance_record!(DunningPolicy, "dunning_policies", {
     site_id: id, enabled: plain, steps: json, updated_by: plain, updated_at: plain,
@@ -155,7 +155,7 @@ finance_record!(ExpenseInvoice, "expense_invoices", {
     site_id: id, vendor_id: plain, invoice_number: plain, invoice_date: plain, due_date: plain,
     category: plain, description: plain, net_amount: plain, vat_amount: plain,
     total_amount: plain, document_ref: plain, status: plain, budget_id: opt_id,
-    approvals: json, rejection_reason: plain, created_by: plain, created_at: plain,
+    approvals: json, rejection_reason: plain, rejected_by: plain, rejected_at: plain, created_by: plain, created_at: plain,
     booked_on: plain,
 });
 finance_record!(ExpensePayment, "expense_payments", {

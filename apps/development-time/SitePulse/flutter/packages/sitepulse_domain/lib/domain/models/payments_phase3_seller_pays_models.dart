@@ -19,6 +19,9 @@ class SellerPaysOverrideItem {
   final DateTime? decidedAt;
   final String? decisionNote;
 
+  /// False on the caller's own request: another manager has to decide it.
+  final bool callerCanApprove;
+
   const SellerPaysOverrideItem({
     required this.id,
     required this.unitId,
@@ -34,6 +37,7 @@ class SellerPaysOverrideItem {
     this.decidedBy,
     this.decidedAt,
     this.decisionNote,
+    this.callerCanApprove = true,
   });
 
   factory SellerPaysOverrideItem.fromJson(Map<String, dynamic> j) => SellerPaysOverrideItem(
@@ -51,6 +55,7 @@ class SellerPaysOverrideItem {
         decidedBy: j['decided_by']?.toString(),
         decidedAt: _d(j, 'decided_at'),
         decisionNote: j['decision_note']?.toString(),
+        callerCanApprove: j['caller_can_approve'] != false,
       );
 }
 

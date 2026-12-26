@@ -184,6 +184,7 @@ class ApiResidentsRepository implements ResidentsRepository {
     required bool newOwnerMovesIn,
     int? newOwnerPersonId,
     String? sellerPaysOverrideReason,
+    DateTime? transferDate,
   }) async {
     final response = await _client
         .post(
@@ -194,6 +195,8 @@ class ApiResidentsRepository implements ResidentsRepository {
                 sellerPaysOverrideReason.isNotEmpty)
               'seller_pays_override_reason': sellerPaysOverrideReason,
             'new_owner_moves_in': newOwnerMovesIn,
+            if (transferDate != null)
+              'transfer_date': transferDate.toIso8601String().substring(0, 10),
             if (newOwnerPersonId != null)
               'new_owner_person_id': newOwnerPersonId,
             'site_id': siteId,

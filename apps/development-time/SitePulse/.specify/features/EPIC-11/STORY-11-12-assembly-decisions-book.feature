@@ -189,3 +189,15 @@ Feature: Meetings, quorum, votes and decisions book
     Given an election with a handover overlap where the incoming manager has re-entered the password
     When the incoming manager completes the handover on the management terms page
     Then the outgoing managers' terms no longer end on the overlap date and the successor keeps the open term
+
+  @SC-11-12-30 @layer:backend @linked @edge @role_manager
+  Scenario: Nothing is recorded before the meeting starts
+    Given a meeting scheduled in the future
+    When the manager records attendance, votes or closes a vote
+    Then each is refused and no decision is written
+
+  @SC-11-12-31 @layer:flutter @linked @core @role_auditor
+  Scenario: A decision book entry can be read
+    Given a decision recorded without voting for a fiscal year
+    When it is opened from the decision book
+    Then its text and fiscal year are shown without vote counts

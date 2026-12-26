@@ -645,7 +645,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                               ),
                               Flexible(
                                 child: Text(
-                                  '${formatTry(activeProj.collectedAmount)} / ${formatTry(activeProj.totalBudget)} (%${activeProj.collectionProgressPercentage.toStringAsFixed(1)})',
+                                  '${formatTry(activeProj.collectedAmount)} / ${formatTry(activeProj.totalBudget)} (%${activeProj.collectionProgressPercentage.toStringAsFixed(1).replaceAll('.', ',')})',
                                   style: TextStyle(
                                     color: AppColors.primaryText(context),
                                     fontSize: Theme.of(context)

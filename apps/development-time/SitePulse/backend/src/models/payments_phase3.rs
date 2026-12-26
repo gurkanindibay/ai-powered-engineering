@@ -6,7 +6,7 @@
 //! Persisted records carry an `i64` id assigned by the store; site, unit and
 //! liability references are the string ids used everywhere else.
 
-use super::DebtorType;
+use super::{DebtorType, Role};
 use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -302,6 +302,9 @@ pub struct Notification {
     pub withdrawn_at: Option<DateTime<Utc>>,
     #[serde(default)]
     pub withdrawn_by: Option<String>,
+    /// Set when a manager last changed a published announcement (#1875).
+    #[serde(default)]
+    pub edited_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -600,6 +603,8 @@ pub struct SiteAnnouncementDto {
     pub title: String,
     pub body: String,
     pub created_at: DateTime<Utc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edited_at: Option<DateTime<Utc>>,
 }
 
 /// Announcements of the caller's site, newest first, with the total count that
@@ -762,6 +767,11 @@ pub struct ExpenseInvoice {
     pub budget_id: Option<String>,
     pub approvals: Vec<ExpenseApproval>,
     pub rejection_reason: Option<String>,
+    /// Who rejected the invoice and when; empty for older rows (#1831).
+    #[serde(default)]
+    pub rejected_by: Option<String>,
+    #[serde(default)]
+    pub rejected_at: Option<DateTime<Utc>>,
     pub created_by: String,
     pub created_at: DateTime<Utc>,
     /// Date the journal books the invoice on. `None` until approval, and for rows
@@ -833,6 +843,21 @@ pub struct ExpenseView {
     /// Whether an auditor may sign this pending invoice: above the manager limit,
     /// or when the site has no manager other than the person who recorded it.
     pub auditor_may_approve: bool,
+    /// Whether the caller may sign it now: pending, not their own record, not
+    /// signed by them yet, and allowed for their role.
+    pub may_approve: bool,
+    /// Signatures already given, with display names.
+    pub signatures: Vec<ExpenseSignature>,
+    /// Whether a manager's signature is still missing.
+    pub needs_manager: bool,
+    pub rejected_by_name: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ExpenseSignature {
+    pub name: String,
+    pub role: String,
+    pub signed_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1272,6 +1297,13 @@ pub struct PaymentPlanInstallment {
     pub amount: Decimal,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PaymentPlanApprover {
+    pub id: String,
+    pub full_name: String,
+    pub role: Role,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CreatePaymentPlanRequest {
     pub unit_id: String,
@@ -1671,6 +1703,16 @@ pub struct AssemblyDecision {
     pub created_at: DateTime<Utc>,
 }
 
+/// A decision book entry as the screen reads it.
+#[derive(Debug, Clone, Serialize)]
+pub struct DecisionView {
+    #[serde(flatten)]
+    pub decision: AssemblyDecision,
+    /// The fiscal year whose statements this decision approved or rejected.
+    pub fiscal_year: Option<i32>,
+    pub meeting: Option<MeetingView>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgendaItemInput {
     pub title: String,
@@ -1750,6 +1792,8 @@ pub struct QuorumStatus {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MeetingView {
+    /// Whether the meeting time has passed on the server's clock (#1818).
+    pub started: bool,
     #[serde(flatten)]
     pub meeting: AssemblyMeeting,
     pub agenda: Vec<AssemblyAgendaItem>,

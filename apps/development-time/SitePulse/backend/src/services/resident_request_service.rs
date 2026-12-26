@@ -23,6 +23,23 @@ pub const ISSUE_REPORT_STATUSES: [&str; 3] = [ISSUE_REPORT_OPEN, "IN_PROGRESS", 
 pub const ISSUE_REPORT_CATEGORIES: [&str; 5] =
     ["Asansör", "Tesisat / Su", "Aydınlatma", "Otopark", "Diğer"];
 
+/// The 409 message for a second pending transfer on one account (the service
+/// check and the `uq_virman_request_pending` index both answer with it).
+pub const VIRMAN_PENDING_MESSAGE: &str =
+    "A transfer request for this account is already waiting for a decision";
+
+const VIRMAN_PENDING_INDEX: &str = "uq_virman_request_pending";
+
+fn is_pending_virman_violation(error: &(dyn std::error::Error + 'static)) -> bool {
+    error
+        .downcast_ref::<tokio_postgres::Error>()
+        .and_then(tokio_postgres::Error::as_db_error)
+        .is_some_and(|db| {
+            db.code() == &tokio_postgres::error::SqlState::UNIQUE_VIOLATION
+                && db.constraint() == Some(VIRMAN_PENDING_INDEX)
+        })
+}
+
 fn other_debtor(source: &str) -> &'static str {
     if source == DEBTOR_OWNER {
         DEBTOR_TENANT
@@ -102,9 +119,7 @@ impl ResidentRequestService {
                         && r.source_debtor == source
                         && crate::auth::same_id(&r.unit_id, &unit.id)
                 }) {
-                    return Err(conflict(
-                        "A transfer request for this account is already waiting for a decision",
-                    ));
+                    return Err(conflict(VIRMAN_PENDING_MESSAGE));
                 }
                 Ok((unit, (source, available)))
             })
@@ -133,7 +148,15 @@ impl ResidentRequestService {
             receipt_number: None,
             created_at: Utc::now(),
         };
-        Ok(self.store.insert(request, col::virman_requests).await?)
+        match self.store.insert(request, col::virman_requests).await {
+            Ok(saved) => Ok(saved),
+            // A concurrent request won the race past the in-memory check; the
+            // partial unique index refuses the second one with the same 409.
+            Err(error) if is_pending_virman_violation(error.as_ref()) => {
+                Err(conflict(VIRMAN_PENDING_MESSAGE))
+            }
+            Err(error) => Err(error.into()),
+        }
     }
 
     pub async fn virman_requests(
@@ -291,6 +314,16 @@ impl ResidentRequestService {
                     .iter()
                     .filter(|d| crate::auth::same_id(&d.site_id, &caller.site_id))
                     .filter(|d| unit_id.is_none_or(|u| crate::auth::same_id(&d.unit_id, u)))
+                    // A resident sees only the disputes of their own side of
+                    // the flat: the view names the person who owes.
+                    .filter(|d| {
+                        inner
+                            .units
+                            .iter()
+                            .find(|u| crate::auth::same_id(&u.id, &d.unit_id))
+                            .and_then(|unit| resident_debtor(caller, unit))
+                            .is_none_or(|own| d.debtor_type == own)
+                    })
                     .cloned()
                     .collect()
             })

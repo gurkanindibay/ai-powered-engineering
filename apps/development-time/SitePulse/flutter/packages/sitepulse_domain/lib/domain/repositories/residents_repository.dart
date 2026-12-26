@@ -86,6 +86,7 @@ abstract interface class ResidentsRepository {
     required bool newOwnerMovesIn,
     int? newOwnerPersonId,
     String? sellerPaysOverrideReason,
+    DateTime? transferDate,
   });
 
   Future<HomeOwnerItem> registerHomeOwner({

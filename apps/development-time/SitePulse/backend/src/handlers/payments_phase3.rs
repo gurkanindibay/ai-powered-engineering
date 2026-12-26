@@ -672,12 +672,11 @@ pub async fn unit_disputes(
     State(state): State<AppState>,
     ctx: AuthzContext,
     Path(unit_id): Path<String>,
-) -> Json<Vec<LedgerDispute>> {
-    Json(
-        ResidentRequestService::new(&state)
-            .disputes(&caller(&ctx), Some(&unit_id))
-            .await,
-    )
+) -> Json<Vec<DisputeView>> {
+    let disputes = ResidentRequestService::new(&state)
+        .disputes(&caller(&ctx), Some(&unit_id))
+        .await;
+    Json(approval_views::dispute_views(&state, disputes).await)
 }
 
 pub async fn create_issue_report(
@@ -764,12 +763,11 @@ pub async fn unit_announcements(
 pub async fn site_disputes(
     State(state): State<AppState>,
     ctx: AuthzContext,
-) -> Json<Vec<LedgerDispute>> {
-    Json(
-        ResidentRequestService::new(&state)
-            .disputes(&caller(&ctx), None)
-            .await,
-    )
+) -> Json<Vec<DisputeView>> {
+    let disputes = ResidentRequestService::new(&state)
+        .disputes(&caller(&ctx), None)
+        .await;
+    Json(approval_views::dispute_views(&state, disputes).await)
 }
 
 pub async fn resolve_dispute(
@@ -950,11 +948,7 @@ pub async fn list_expenses(
     State(state): State<AppState>,
     ctx: AuthzContext,
 ) -> Json<Vec<ExpenseView>> {
-    Json(
-        AccountingService::new(&state)
-            .expenses(&ctx.claims.site_id)
-            .await,
-    )
+    Json(AccountingService::new(&state).expenses(&caller(&ctx)).await)
 }
 
 pub async fn create_expense(
@@ -1428,6 +1422,17 @@ pub async fn unit_plans(
     )
 }
 
+pub async fn list_plan_approvers(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+) -> Json<Vec<PaymentPlanApprover>> {
+    Json(
+        PlanService::new(&state)
+            .eligible_approvers(&caller(&ctx))
+            .await,
+    )
+}
+
 pub async fn decide_plan(
     State(state): State<AppState>,
     ctx: AuthzContext,
@@ -1845,7 +1850,7 @@ pub async fn close_agenda_item(
 pub async fn list_decisions(
     State(state): State<AppState>,
     ctx: AuthzContext,
-) -> Json<Vec<AssemblyDecision>> {
+) -> Json<Vec<DecisionView>> {
     Json(
         AssemblyService::new(&state)
             .decisions(&ctx.claims.site_id)
@@ -2092,6 +2097,14 @@ pub async fn send_collection_reminder(
     ok(CollectionsWorkspaceService::new(&state)
         .send_reminder(&caller(&ctx), req)
         .await)
+}
+
+/// Requests the caller can decide, counted per queue (#1863).
+pub async fn waiting_approvals(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+) -> ApiResult<Vec<WaitingApproval>> {
+    ok(crate::services::approval_queue_service::waiting_approvals(&state, &caller(&ctx)).await)
 }
 
 #[cfg(test)]

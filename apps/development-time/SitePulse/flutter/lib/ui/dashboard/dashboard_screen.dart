@@ -9,6 +9,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 
+import '../components/waiting_approvals_card.dart';
 import '../components/year_close/fiscal_year_page.dart';
 import '../components/management/management_terms_card.dart';
 import '../components/accountant/accountant_board_view.dart';
