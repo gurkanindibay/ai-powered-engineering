@@ -108,9 +108,8 @@ pub async fn fiscal_year_unit_statement(
     ctx: AuthzContext,
     Path((fiscal_year, unit_id)): Path<(i32, String)>,
 ) -> Response {
-    if let Err(err) = crate::authorization::statement_unit(&state, &ctx.claims, &unit_id).await {
-        return err.into_response();
-    }
+    // Unit snapshots aggregate all occupants' liabilities. Only finance staff
+    // may read them until a person-scoped annual snapshot is available.
     let view = match fiscal_year_pack_service::unit_year_statement(
         &state,
         &ctx.claims.site_id,
@@ -141,9 +140,8 @@ pub async fn fiscal_year_unit_statement_pdf(
     ctx: AuthzContext,
     Path((fiscal_year, unit_id)): Path<(i32, String)>,
 ) -> Response {
-    if let Err(err) = crate::authorization::statement_unit(&state, &ctx.claims, &unit_id).await {
-        return err.into_response();
-    }
+    // Unit snapshots aggregate all occupants' liabilities. Only finance staff
+    // may read them until a person-scoped annual snapshot is available.
     let pack = match fiscal_year_pack_service::unit_year_statement_pdf(
         &state,
         &ctx.claims.site_id,

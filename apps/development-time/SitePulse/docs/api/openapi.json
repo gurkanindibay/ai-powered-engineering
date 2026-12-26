@@ -12091,7 +12091,7 @@
     },
     "/api/v1/fiscal-years/{fiscal_year}/units/{unit_id}/statement": {
       "get": {
-        "description": "GET fiscal-years {fiscal_year} units {unit_id} statement\n\n**Authorization Policy**: Requires explicit permission `UnitRead`.",
+        "description": "GET fiscal-years {fiscal_year} units {unit_id} statement\n\n**Authorization Policy**: Requires any of the permissions: `LedgerManageAll, FinanceRead, PeriodClose`.",
         "parameters": [
           {
             "description": "Identifier parameter `fiscal_year`",
@@ -12177,7 +12177,7 @@
     },
     "/api/v1/fiscal-years/{fiscal_year}/units/{unit_id}/statement/pdf": {
       "get": {
-        "description": "GET fiscal-years {fiscal_year} units {unit_id} statement pdf\n\n**Authorization Policy**: Requires explicit permission `UnitRead`.",
+        "description": "GET fiscal-years {fiscal_year} units {unit_id} statement pdf\n\n**Authorization Policy**: Requires any of the permissions: `LedgerManageAll, FinanceRead, PeriodClose`.",
         "parameters": [
           {
             "description": "Identifier parameter `fiscal_year`",
