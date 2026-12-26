@@ -9,11 +9,12 @@ use crate::{
     domain::fiscal_year::FiscalYear,
     models::{
         DebtStatus, FiscalYearAccountLine, FiscalYearDebtor, FiscalYearMonth,
-        FiscalYearProjectBalance, FiscalYearUnitBalance,
+        FiscalYearPersonBalance, FiscalYearProjectBalance, FiscalYearUnitBalance,
     },
     services::{
         accounting_service::{book_lines, BookLine},
         finance_common::label_of,
+        resident_statement::due_debtors,
     },
     state::AppStateInner,
 };
@@ -376,6 +377,82 @@ fn unit_balances(
     }
     rows.sort_by(|a, b| a.unit_label.cmp(&b.unit_label));
     rows
+}
+
+/// Each liable person's own share of the year, from the debts that are theirs.
+/// A debt naming no person is left out rather than handed to a successor.
+pub(crate) fn person_balances(
+    inner: &AppStateInner,
+    site_id: &str,
+    start: NaiveDate,
+    end: NaiveDate,
+) -> Vec<FiscalYearPersonBalance> {
+    let before = start.pred_opt().unwrap_or(start);
+    let paid_after_start = paid_after(inner, site_id, before);
+    let paid_after_end = paid_after(inner, site_id, end);
+    let units: HashMap<&str, String> = inner
+        .units
+        .iter()
+        .filter(|unit| crate::auth::same_id(&unit.site_id, site_id))
+        .map(|unit| (unit.id.as_str(), label_of(inner, &unit.id)))
+        .collect();
+    let mut rows = BTreeMap::<(&str, i64, &str), FiscalYearPersonBalance>::new();
+    for due in inner
+        .dues
+        .iter()
+        .filter(|due| due.status != DebtStatus::Cancelled && due.due_date <= end)
+    {
+        let Some(label) = units.get(due.unit_id.as_str()) else {
+            continue;
+        };
+        let paid_total = due.paid_principal + due.paid_penalty;
+        let paid_by = |later: &HashMap<&str, Decimal>| {
+            paid_total - later.get(due.id.as_str()).copied().unwrap_or_default()
+        };
+        let fee_by = |date| due.delay_penalty - late_fees_after(inner, site_id, due, date);
+        let carried = due.due_date < start;
+        let (fee_before, paid_before) = if carried {
+            (fee_by(before), paid_by(&paid_after_start))
+        } else {
+            (Decimal::ZERO, Decimal::ZERO)
+        };
+        let fee_end = fee_by(end);
+        let paid_end = paid_by(&paid_after_end);
+        for person_id in due_debtors(inner, &due.id) {
+            let role = due.debtor_type.as_str();
+            let row = rows
+                .entry((due.unit_id.as_str(), person_id, role))
+                .or_insert_with(|| FiscalYearPersonBalance {
+                    unit_id: due.unit_id.clone(),
+                    unit_label: label.clone(),
+                    person_id,
+                    debtor_type: role.to_string(),
+                    opening_balance: Decimal::ZERO,
+                    charges: Decimal::ZERO,
+                    late_fees: Decimal::ZERO,
+                    paid: Decimal::ZERO,
+                    closing_balance: Decimal::ZERO,
+                });
+            if carried {
+                row.opening_balance += due.principal_amount + fee_before - paid_before;
+            } else {
+                row.charges += due.principal_amount;
+            }
+            row.late_fees += fee_end - fee_before;
+            row.paid += paid_end - paid_before;
+        }
+    }
+    rows.into_values()
+        .map(|mut row| {
+            row.closing_balance = row.opening_balance + row.charges + row.late_fees - row.paid;
+            row
+        })
+        .filter(|row| {
+            [row.opening_balance, row.charges, row.late_fees, row.paid]
+                .iter()
+                .any(|amount| !amount.is_zero())
+        })
+        .collect()
 }
 
 fn debtors(

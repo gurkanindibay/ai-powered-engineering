@@ -106,6 +106,9 @@ pub async fn capture_year_snapshot(
         audit_report: Some(audit_report),
         next_year_budget,
         manager_figures,
+        person_balances: crate::services::fiscal_year_snapshot::person_balances(
+            &inner, site_id, start_date, end_date,
+        ),
     };
     let mut shared = state.inner.write().await;
     let shared_max = shared

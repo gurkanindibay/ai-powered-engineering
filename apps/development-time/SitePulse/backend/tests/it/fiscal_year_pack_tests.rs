@@ -699,3 +699,94 @@ async fn finance_roles_read_only_their_sites_annual_unit_snapshots() {
         }
     }
 }
+
+// covers: SC-07-20-14
+#[tokio::test]
+async fn residents_read_only_their_own_year_statement() {
+    let state = year_fixture().await;
+    {
+        let mut inner = state.inner.write().await;
+        // The prior-year debt is the former owner's; the 2026 debt is the tenant's.
+        for due in &mut inner.dues {
+            if due.id == "due-2025-12" {
+                due.liable_person_id = Some(9001);
+            } else {
+                due.liable_person_id = Some(9002);
+                due.debtor_type = DebtorType::Tenant;
+            }
+        }
+    }
+    let owner = bearer(&state, "owner-1", Role::HomeOwner, Some(UNIT)).await;
+    let tenant = bearer(&state, "tenant-1", Role::HomeResident, None).await;
+    {
+        let mut inner = state.inner.write().await;
+        for (user, person) in [("owner-1", 9001), ("tenant-1", 9002)] {
+            inner
+                .users
+                .iter_mut()
+                .find(|u| u.id == user)
+                .unwrap()
+                .person_id = Some(person);
+        }
+        let unit = inner.units.iter_mut().find(|unit| unit.id == UNIT).unwrap();
+        unit.owner_user_id = Some("owner-1".to_string());
+        unit.tenant_user_id = Some("tenant-1".to_string());
+    }
+    capture_year_snapshot(
+        &state,
+        SITE,
+        2026,
+        "mgr@begonya.com",
+        state.now(),
+        FiscalYearSnapshotStatus::Final,
+    )
+    .await
+    .unwrap();
+    let app = sitepulse_backend::app::build_router(state.clone());
+    let get = |authorization: String, path: String| {
+        let app = app.clone();
+        async move {
+            let response = app
+                .oneshot(
+                    Request::builder()
+                        .uri(path)
+                        .header("Authorization", authorization)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let status = response.status();
+            let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            (status, body)
+        }
+    };
+    let base = format!("/api/v1/residents/{UNIT}/year-statements");
+
+    let (status, body) = get(owner.clone(), base.clone()).await;
+    assert_eq!(status, StatusCode::OK);
+    let rows: Vec<ResidentYearStatement> = serde_json::from_slice(&body).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].debtor_type, "OWNER");
+    assert_eq!(rows[0].opening_balance, Decimal::new(15000, 2));
+    assert_eq!(rows[0].charges, Decimal::ZERO);
+
+    let (status, body) = get(tenant.clone(), base.clone()).await;
+    assert_eq!(status, StatusCode::OK);
+    let rows: Vec<ResidentYearStatement> = serde_json::from_slice(&body).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].debtor_type, "TENANT");
+    assert_eq!(rows[0].opening_balance, Decimal::ZERO);
+    assert_eq!(
+        rows[0].closing_balance,
+        rows[0].charges + rows[0].late_fees - rows[0].paid
+    );
+
+    let (status, body) = get(owner.clone(), format!("{base}/2026/pdf")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.starts_with(b"%PDF"));
+    let (status, _) = get(owner, format!("{base}/2025/pdf")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
