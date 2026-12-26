@@ -64,3 +64,15 @@ Feature: Capital project creation and budget allocation
     Given a title edit was prepared before a budget revision was saved
     When the title edit is saved
     Then it is refused and the revised budget, decision and installments remain
+
+  @SC-10-01-10 @linked @layer:backend @role_manager
+  Scenario: An edit is saved to the database and a stale one is refused
+    Given a partly accrued capital project is stored in PostgreSQL
+    When the manager saves an edit and then an edit prepared before a later one
+    Then the first edits are stored and the stale one is refused
+
+  @SC-10-01-11 @linked @layer:backend @role_manager
+  Scenario: Over-long decision references and cancel reasons are refused
+    Given a capital project exists
+    When the manager sends a decision reference or cancel reason over the limit
+    Then it is refused and the project is unchanged

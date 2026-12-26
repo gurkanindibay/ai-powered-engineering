@@ -399,3 +399,27 @@ async fn a_stale_edit_cannot_undo_a_budget_revision() {
         .collect();
     assert_eq!(budgets, vec![Decimal::from(600), Decimal::from(900)]);
 }
+
+// covers: SC-10-01-11
+#[tokio::test]
+async fn over_long_decision_references_and_cancel_reasons_are_refused() {
+    let state = AppState::new_with_test_fixtures();
+    let service = CapitalProjectService::new(state.clone());
+    let project = service.create_project(project_request(30)).await.unwrap();
+
+    let update = UpdateCapitalProjectRequest {
+        decision_reference: Some("x".repeat(101)),
+        ..Default::default()
+    };
+    assert!(matches!(
+        service.update_project(&project.id, update).await,
+        Err(CapitalProjectError::Invalid(_))
+    ));
+    assert!(matches!(
+        service.cancel_project(&project.id, &"x".repeat(501)).await,
+        Err(CapitalProjectError::Invalid(_))
+    ));
+    let stored = service.get_project(&project.id).await.unwrap();
+    assert_eq!(stored.decision_reference, None);
+    assert_eq!(stored.status, project.status);
+}
