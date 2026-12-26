@@ -191,15 +191,25 @@ class AdjustmentRequestButton extends StatelessWidget {
         eligible: (item) => _openAmount(item, kind) > Decimal.zero,
       );
       if (due == null || !context.mounted) return;
-      final saved = await openFinancePage<bool>(
-        context,
-        adjustmentKindLabel(kind),
-        _AdjustmentForm(repository: repository, kind: kind, due: due),
-      );
-      if (saved == true && context.mounted) onSaved();
+      final saved = await openAdjustmentForm(context, repository, kind, due);
+      if (saved && context.mounted) onSaved();
     },
   );
 }
+
+/// The waiver or write-off request form for one liability; true when sent.
+Future<bool> openAdjustmentForm(
+  BuildContext context,
+  PaymentsPhase3Repository repository,
+  AdjustmentKind kind,
+  StatementOpenItem due,
+) async =>
+    await openFinancePage<bool>(
+      context,
+      adjustmentKindLabel(kind),
+      _AdjustmentForm(repository: repository, kind: kind, due: due),
+    ) ==
+    true;
 
 Decimal _openAmount(StatementOpenItem item, AdjustmentKind kind) =>
     kind == AdjustmentKind.penaltyWaiver

@@ -528,8 +528,7 @@ class DashboardController extends ChangeNotifier {
   List<String> _availableDuesMonths = [];
 
   List<DuesPeriodItem> get duesPeriods => _duesPeriods ?? const [];
-  // Null until the backend list is received; test mode has no backend.
-  List<DuesPeriodItem>? _duesPeriods;
+  List<DuesPeriodItem>? _duesPeriods; // Null until loaded; test mode has no backend.
   bool get duesPeriodsKnown => _duesPeriods != null || isTestMode;
   bool get canAccrueSelectedDuesPeriod =>
       findDuesPeriod(duesPeriods, _selectedDuesMonth)?.canAccrue ?? true;

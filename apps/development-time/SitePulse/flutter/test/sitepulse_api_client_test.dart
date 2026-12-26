@@ -457,7 +457,12 @@ void main() {
       MaterialApp(home: LoginScreen(controller: controller)),
     );
     expect(find.text('Oturumunuz sonlandı'), findsOneWidget);
-    expect(find.text('Devam etmek için tekrar giriş yapın.'), findsOneWidget);
+    expect(
+      find.text(
+        'Güvenlik nedeniyle sayfa yenilendiğinde veya oturum süresi dolduğunda yeniden giriş yapmanız gerekir.',
+      ),
+      findsOneWidget,
+    );
 
     controller.authSessionStore.isAuthenticated = true;
     expect(controller.authSessionStore.sessionNotice, isNull);

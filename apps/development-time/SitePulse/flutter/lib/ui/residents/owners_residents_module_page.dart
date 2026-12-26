@@ -1,5 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse/ui/design_system/sp_filter_chip.dart';
@@ -323,7 +324,7 @@ class _OwnersResidentsModulePageState extends State<OwnersResidentsModulePage>
       options: units,
       labelOf: (h) => h.unitNo > 0
           ? unitLabel(h.block, h.unitNo)
-          : '${h.block} • Daire Atanmadı',
+          : '${blockLabel(h.block)} · Daire Atanmadı',
       idOf: (h) => 'person_assign_unit_${h.unitId}',
     );
     if (picked == null || !mounted) return;

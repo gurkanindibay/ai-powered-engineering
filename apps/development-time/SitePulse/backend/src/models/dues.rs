@@ -409,6 +409,12 @@ pub struct DuesPeriodReopenRequest {
     /// Set on list responses: the caller may approve or reject this request.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caller_can_decide: Option<bool>,
+    /// Set on list responses: the requester's name, when the account is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requested_by_name: Option<String>,
+    /// Set on list responses: the requester's role code.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requested_by_role: Option<String>,
     #[serde(default)]
     pub decided_by: Option<String>,
     #[serde(default)]

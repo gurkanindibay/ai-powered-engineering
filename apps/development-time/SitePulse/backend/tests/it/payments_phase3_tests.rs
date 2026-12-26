@@ -9,6 +9,8 @@ use sitepulse_backend::models::*;
 use sitepulse_backend::services::accounting_service::AccountingService;
 use sitepulse_backend::services::analytics_service::AnalyticsService;
 use sitepulse_backend::services::announcement_service::AnnouncementService;
+use sitepulse_backend::services::approval_queue_service::waiting_approvals;
+use sitepulse_backend::services::approval_views;
 use sitepulse_backend::services::assembly_service::AssemblyService;
 use sitepulse_backend::services::autopay_service::AutopayService;
 use sitepulse_backend::services::bank_matching_service::BankMatchingService;
@@ -847,6 +849,31 @@ async fn when_a_site_announcement_is_published_then_residents_can_read_it() {
     assert_eq!(resident_notices.len(), 1);
     assert_eq!(resident_notices[0].subject, "Planlı Su Kesintisi");
     assert_eq!(resident_notices[0].body, "Salı 10:00-14:00");
+}
+
+// covers: SC-02-05-07
+#[tokio::test]
+async fn when_an_announcement_is_saved_unchanged_then_it_carries_no_edit_time() {
+    let state = fixture().await;
+    let made = NotificationService::new(&state)
+        .broadcast(&manager(), "NOTICE_BOARD", "ANNOUNCEMENT", "Su", "Salı")
+        .await
+        .unwrap();
+    let service = AnnouncementService::new(&state);
+
+    service
+        .edit(&manager(), made.id, " Su ", "Salı\n")
+        .await
+        .unwrap();
+    let list = service.site_announcements(SITE).await;
+    assert!(list.items[0].edited_at.is_none());
+
+    service
+        .edit(&manager(), made.id, "Su", "Çarşamba")
+        .await
+        .unwrap();
+    let list = service.site_announcements(SITE).await;
+    assert!(list.items[0].edited_at.is_some());
 }
 
 #[tokio::test]
@@ -2259,6 +2286,15 @@ async fn when_a_plan_is_kept_it_completes_and_waives_the_penalty_and_when_late_i
     )
     .await;
     let plans = PlanService::new(&state);
+    let approvers = plans.eligible_approvers(&manager()).await;
+    assert!(
+        !approvers.iter().any(|a| a.id == "usr-site-manager-1"),
+        "caller must not appear as an eligible approver"
+    );
+    assert!(
+        approvers.iter().any(|a| a.id == "usr-site-manager-2"),
+        "second site manager must appear as an eligible approver"
+    );
     let req = || CreatePaymentPlanRequest {
         unit_id: "d-14".into(),
         debtor_type: None,
@@ -2353,6 +2389,84 @@ async fn when_a_plan_is_kept_it_completes_and_waives_the_penalty_and_when_late_i
         .unwrap();
     let done = plans.run(SITE, None).await.unwrap();
     assert_eq!(done.completed, vec![second.plan.id]);
+}
+
+#[tokio::test]
+async fn eligible_approvers_uses_site_role_and_excludes_other_sites() {
+    let state = fixture().await;
+    let site_b = "site-2";
+    {
+        let mut inner = state.inner.write().await;
+        // Clone site A metadata to create site B.
+        let mut b = inner.sites.iter().find(|s| s.id == SITE).unwrap().clone();
+        b.id = site_b.into();
+        b.name = "Site B".into();
+        inner.sites.push(b);
+
+        // Manager calling from site B.
+        inner.users.push(User {
+            id: "usr-site-b-mgr".into(),
+            site_id: site_b.into(),
+            full_name: "Site B Manager".into(),
+            email: "mgr-b@test.local".into(),
+            phone: String::new(),
+            password_hash: None,
+            role: Role::SiteManager,
+            must_change_password: false,
+            auth_provider: AuthProvider::Local,
+            google_sub: None,
+            avatar_url: None,
+            created_at: chrono::DateTime::from_timestamp(1_767_225_600, 0).expect("fixed ts"),
+            person_id: None,
+        });
+
+        // HomeOwner at site A who holds Role::Auditor at site B via user_site_roles.
+        inner.users.push(User {
+            id: "usr-owner-a-auditor-b".into(),
+            site_id: SITE.into(),
+            full_name: "Owner A Auditor B".into(),
+            email: "oaab@test.local".into(),
+            phone: String::new(),
+            password_hash: None,
+            role: Role::HomeOwner,
+            must_change_password: false,
+            auth_provider: AuthProvider::Local,
+            google_sub: None,
+            avatar_url: None,
+            created_at: chrono::DateTime::from_timestamp(1_767_225_600, 0).expect("fixed ts"),
+            person_id: None,
+        });
+        inner.user_site_roles.push(UserSiteRoleRecord {
+            user_id: "usr-owner-a-auditor-b".into(),
+            site_id: site_b.into(),
+            role: Role::Auditor,
+        });
+    }
+
+    let caller_b = Caller {
+        site_id: site_b.into(),
+        ..caller("usr-site-b-mgr", Role::SiteManager)
+    };
+    let approvers = PlanService::new(&state).eligible_approvers(&caller_b).await;
+
+    let cross_site = approvers
+        .iter()
+        .find(|a| a.id == "usr-owner-a-auditor-b")
+        .expect("owner at A with AUDITOR role at B must be eligible at B");
+    assert_eq!(cross_site.role, Role::Auditor);
+
+    assert!(
+        !approvers.iter().any(|a| a.id == "usr-site-manager-1"),
+        "site A manager must not be eligible at site B"
+    );
+    assert!(
+        !approvers.iter().any(|a| a.id == "usr-site-manager-2"),
+        "second site A manager must not be eligible at site B"
+    );
+    assert!(
+        !approvers.iter().any(|a| a.id == "usr-site-b-mgr"),
+        "caller must not be eligible as their own approver"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -3773,6 +3887,127 @@ async fn when_the_due_date_precedes_the_period_end_then_the_heating_period_is_re
     assert!(matches!(result, Err(FinanceError::Invalid(_))));
 }
 
+#[tokio::test]
+// covers: SC-11-05-20
+async fn when_a_dispute_is_listed_then_it_names_the_flat_person_month_and_amount_to_its_own_side() {
+    let state = fixture().await;
+    push_due(
+        &state,
+        liability(
+            "dv-1",
+            "d-15",
+            "Ekim",
+            "1800.00",
+            today(),
+            DebtorType::Owner,
+            ExpenseType::OperationalDues,
+        ),
+    )
+    .await;
+    let service = ResidentRequestService::new(&state);
+    service
+        .create_dispute(
+            &owner(),
+            "d-15",
+            CreateDisputeRequest {
+                due_id: "dv-1".into(),
+                reason: "Bu dönemi nakit ödedim".into(),
+            },
+        )
+        .await
+        .unwrap();
+    let disputes = service.disputes(&manager(), None).await;
+    let views = approval_views::dispute_views(&state, disputes).await;
+    assert_eq!(views.len(), 1);
+    assert_eq!(views[0].period, "Ekim");
+    assert_eq!(views[0].open_amount, Some(d("1800.00")));
+    assert!(!views[0].unit_label.is_empty());
+    assert!(!views[0].debtor_name.is_empty());
+    assert_eq!(service.disputes(&owner(), Some("d-15")).await.len(), 1);
+    assert!(
+        service.disputes(&tenant(), Some("d-15")).await.is_empty(),
+        "the tenant does not see the owner's dispute"
+    );
+}
+
+#[tokio::test]
+// covers: SC-11-05-21
+async fn when_requests_wait_then_each_approver_counts_only_the_queues_and_requests_they_can_decide()
+{
+    let state = fixture().await;
+    push_due(
+        &state,
+        liability(
+            "wa-1",
+            "d-14",
+            "Ekim",
+            "1800.00",
+            today(),
+            DebtorType::Owner,
+            ExpenseType::OperationalDues,
+        ),
+    )
+    .await;
+    PlanService::new(&state)
+        .create_plan(
+            &manager(),
+            CreatePaymentPlanRequest {
+                unit_id: "d-14".into(),
+                debtor_type: None,
+                due_ids: vec![],
+                installment_count: 3,
+                first_due_date: today(),
+                grace_days: Some(5),
+                waive_penalty_on_completion: false,
+                note: None,
+            },
+        )
+        .await
+        .unwrap();
+    PlanService::new(&state)
+        .request_adjustment(
+            &manager(),
+            RequestAdjustmentRequest {
+                due_id: "wa-1".into(),
+                kind: ADJUSTMENT_WRITE_OFF.into(),
+                amount: Some(d("100.00")),
+                reason: "Yanlış tahakkuk edildi".into(),
+            },
+            "MANUAL",
+        )
+        .await
+        .unwrap();
+    ResidentRequestService::new(&state)
+        .create_dispute(
+            &owner(),
+            "d-14",
+            CreateDisputeRequest {
+                due_id: "wa-1".into(),
+                reason: "Bu dönemi nakit ödedim".into(),
+            },
+        )
+        .await
+        .unwrap();
+    let count = |rows: &[WaitingApproval], queue: ApprovalQueue| {
+        rows.iter().find(|r| r.queue == queue).map(|r| r.count)
+    };
+    let requester = waiting_approvals(&state, &manager()).await.unwrap();
+    assert_eq!(count(&requester, ApprovalQueue::Adjustments), None);
+    assert_eq!(count(&requester, ApprovalQueue::Disputes), Some(1));
+    let second = waiting_approvals(&state, &manager2()).await.unwrap();
+    assert_eq!(count(&second, ApprovalQueue::Adjustments), Some(1));
+    assert_eq!(count(&requester, ApprovalQueue::PaymentPlans), None);
+    assert_eq!(count(&second, ApprovalQueue::PaymentPlans), Some(1));
+    let audit = waiting_approvals(&state, &auditor()).await.unwrap();
+    assert_eq!(count(&audit, ApprovalQueue::Adjustments), None);
+    assert_eq!(count(&audit, ApprovalQueue::Disputes), None);
+    assert_eq!(count(&audit, ApprovalQueue::PaymentPlans), Some(1));
+    assert!(waiting_approvals(&state, &owner())
+        .await
+        .unwrap()
+        .is_empty());
+}
+
 // covers: SC-07-18-20
 #[test]
 fn when_flats_go_past_nine_then_they_sort_by_number() {
@@ -3834,6 +4069,7 @@ async fn when_an_ihtarname_was_sent_then_workspace_shows_its_date_and_new_case_s
             sent_at: Some(now),
             withdrawn_at: None,
             withdrawn_by: None,
+            edited_at: None,
         });
         inner.finance.dunning_actions.push(DunningAction {
             id: 9902,

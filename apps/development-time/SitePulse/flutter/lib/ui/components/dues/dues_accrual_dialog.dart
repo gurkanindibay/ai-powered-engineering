@@ -46,18 +46,28 @@ String accrualTariffSummary(
   DuesPeriodItem? period,
 ) {
   final counts = <(String, Decimal), int>{};
+  var overrideCount = 0;
   for (final unit in units) {
     final type = houseTypes
         .where(
           (t) => t.typeName.toLowerCase() == unit.houseType?.toLowerCase(),
         )
         .firstOrNull;
-    final key = (
-      type?.typeName ?? 'Tipsiz daire',
-      type?.duesAmount ?? unit.monthlyDues,
-    );
+    if (type != null &&
+        unit.monthlyDues > Decimal.zero &&
+        unit.monthlyDues != type.duesAmount) {
+      overrideCount++;
+    }
+    final effectiveAmount = unit.monthlyDues > Decimal.zero
+        ? unit.monthlyDues
+        : (type?.duesAmount ?? Decimal.zero);
+    final key = (type?.typeName ?? 'Tipsiz daire', effectiveAmount);
     counts[key] = (counts[key] ?? 0) + 1;
   }
+  final total = counts.entries.fold(
+    Decimal.zero,
+    (sum, e) => sum + e.key.$2 * Decimal.fromInt(e.value),
+  );
   final remaining = period == null
       ? 0
       : period.totalUnitsCount - period.accruedUnitsCount;
@@ -65,6 +75,9 @@ String accrualTariffSummary(
     if (counts.isEmpty) 'Tarifeler daire tipine göre uygulanır.',
     for (final entry in counts.entries)
       '${entry.key.$1}: ${formatTry(entry.key.$2)} × ${entry.value} daire',
+    if (counts.isNotEmpty) 'Tahmini toplam: ${formatTry(total)}',
+    if (overrideCount > 0)
+      '$overrideCount dairede tipe göre özel aidat tutarı tanımlı.',
     if (remaining > 0 && period!.accruedUnitsCount > 0)
       'Tahakkuk edilmemiş: $remaining / ${period.totalUnitsCount} daire',
     'Yürürlükte işletme projesi varsa tutarlar projedeki paylardan hesaplanır.',

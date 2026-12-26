@@ -24,7 +24,7 @@ http.Response _json(Object body, [int status = 200]) => http.Response(
 const _vendor = {
   'id': 17,
   'name': 'Aydın Elektrik',
-  'tax_id': '1234567890',
+  'tax_id': '0010180009',
   'active': true,
 };
 const _step = {'day_offset': 3, 'channel': 'PUSH', 'kind': 'REMINDER'};
@@ -177,20 +177,20 @@ void main() {
     });
     await _tap(tester, _id('finance_vendors'));
     await _tap(tester, _id('finance_new_vendor'));
-    await _field(tester, 'Tedarikçi adı', 'Aydın Elektrik');
-    await _field(tester, 'Vergi numarası', '1234567890');
+    await _field(tester, 'Tedarikçi adı *', 'Aydın Elektrik');
+    await _field(tester, 'Vergi numarası *', '0010180009');
     await _tap(tester, _id('finance_form_submit'));
     expect(find.text('Aydın Elektrik'), findsOneWidget);
-    expect(writes['vendor']?['tax_id'], '1234567890');
+    expect(writes['vendor']?['tax_id'], '0010180009');
     await _tap(tester, find.byTooltip('Geri Dön'));
 
     await _tap(tester, _id('finance_new_expense'));
-    await _select(tester, 'Tedarikçi', 'Aydın Elektrik · 1234567890');
-    await _field(tester, 'Fatura numarası', 'INV-01');
-    await _field(tester, 'Fatura tarihi', '2026-10-11');
-    await _select(tester, 'Gider kategorisi', 'Temizlik');
-    await _field(tester, 'Net tutar', '1250,14');
-    await _field(tester, 'KDV', '250,03');
+    await _select(tester, 'Tedarikçi *', 'Aydın Elektrik · 0010180009');
+    await _field(tester, 'Fatura numarası *', 'INV-01');
+    await _field(tester, 'Fatura tarihi *', '2026-10-11');
+    await _select(tester, 'Gider kategorisi *', 'Temizlik');
+    await _field(tester, 'Net tutar *', '1250,14');
+    await _field(tester, 'KDV *', '250,03');
     await _tap(tester, _id('finance_form_submit'));
     expect(writes['expense'], containsPair('vendor_id', 17));
     expect(writes['expense'], containsPair('net_amount', '1250.14'));
