@@ -24,6 +24,21 @@ def _seed_advance(stack, unit_id: str, debtor: str, amount: str) -> None:
     stack.restart_backend()
 
 
+def _scroll_form_to(page, field_id: str, bottom_bar_id: str) -> None:
+    """Scroll a full-screen form until `field_id` sits fully above its fixed bottom bar."""
+    field = by_id(page, field_id).first
+    field.wait_for(state="attached")
+    page.mouse.move(640, 450)
+    for _ in range(20):
+        box = field.bounding_box()
+        bar = by_id(page, bottom_bar_id).first.bounding_box()
+        if box and bar and box["y"] >= 0 and box["y"] + box["height"] <= bar["y"]:
+            return
+        page.mouse.wheel(0, 200)
+        wait_for_frames(page)
+    raise AssertionError(f"{field_id} did not scroll into view (last box={box}, bar={bar})")
+
+
 def _move_out_with_advance_choice(page, unit_id: str, choice_id: str, amount: str | None = None) -> None:
     UnitWorkspace(page).open(unit_id).action(unit_id, "move_out")
     by_id(page, choice_id).click()
@@ -191,7 +206,7 @@ def test_move_out_transfer_waits_for_second_approver(login_as, page, api, actors
 # ---------------------------------------------------------------- P1 (core)
 
 from pages import CapitalProjects, DuesManagement, Shell  # noqa: E402
-from support.flutter import by_id, by_id_prefix, text_of  # noqa: E402
+from support.flutter import by_id, by_id_prefix, text_of, wait_for_frames  # noqa: E402
 
 
 @pytest.mark.core
@@ -329,13 +344,11 @@ def test_previous_owner_advance_transfer_waits_for_second_approver(login_as, pag
     PersonPicker(page, "module_transfer_new_owner_name_input").create(
         "Selim Evsahibi", phone="+90 532 555 66 77", email="selim.evsahibi@e2e.test")
     by_id(page, "exit_advance_transfer").click()
-    from support.flutter import fill, wait_for_frames
+    from support.flutter import fill
 
     # The amount field opens below the fold. Scroll the form as a user does: letting the click
     # scroll the semantics overlay alone would land it on the field painted above (#1283).
-    page.mouse.move(640, 450)
-    page.mouse.wheel(0, 600)
-    wait_for_frames(page)
+    _scroll_form_to(page, "exit_advance_amount", "module_confirm_transfer_ownership_btn")
     fill(page, "exit_advance_amount", "500")
     by_id(page, "module_confirm_transfer_ownership_btn").click()
     Shell(page).confirm_step_up(actors["manager"]["password"])  # the transfer asks for the password

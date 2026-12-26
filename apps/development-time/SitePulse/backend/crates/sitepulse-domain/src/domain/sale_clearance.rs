@@ -10,11 +10,6 @@ use rust_decimal::Decimal;
 
 use super::money::round_money;
 
-/// The sentence every clearance statement carries.
-pub const CLEARANCE_NOTICE: &str = "Mevcut borç satıcıda kalır. Henüz tahakkuk etmemiş demirbaş \
-taksitleri, tahakkuk tarihindeki kat malikine yazılır; ikinci bir yönetici \"satıcı öder\" talebini \
-onaylamadıkça alıcı öder.";
-
 /// Who is billed for a capital installment that accrues after the sale.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InstallmentDebtor {
