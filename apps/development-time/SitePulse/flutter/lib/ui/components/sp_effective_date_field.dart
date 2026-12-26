@@ -16,6 +16,9 @@ class SpEffectiveDateField extends StatelessWidget {
   final DateTime? lastDate;
   final String? errorText;
 
+  /// How the picked day is shown; the wire format by default.
+  final String Function(DateTime) format;
+
   const SpEffectiveDateField({
     super.key,
     required this.value,
@@ -23,6 +26,7 @@ class SpEffectiveDateField extends StatelessWidget {
     this.label = 'Geçerlilik Tarihi',
     this.lastDate,
     this.errorText,
+    this.format = formatEffectiveDate,
   });
 
   @override
@@ -46,7 +50,7 @@ class SpEffectiveDateField extends StatelessWidget {
           errorMaxLines: 3,
           suffixIcon: const Icon(Icons.calendar_today, size: 18),
         ),
-        child: Text(formatEffectiveDate(value)),
+        child: Text(format(value)),
       ),
     ));
   }

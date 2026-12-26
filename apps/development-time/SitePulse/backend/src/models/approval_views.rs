@@ -54,6 +54,8 @@ pub struct SellerPaysOverrideView {
     /// Installments not yet accrued; empty once the request is decided.
     pub installments: Vec<SellerPaysInstallment>,
     pub installments_total: Decimal,
+    /// False on the caller's own request: another manager has to decide it.
+    pub caller_can_approve: bool,
 }
 
 /// A ledger dispute with the flat, person, month and money of the disputed
