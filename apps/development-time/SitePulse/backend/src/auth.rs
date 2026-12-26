@@ -865,6 +865,7 @@ pub async fn require_auth(State(state): State<AppState>, mut req: Request, next:
         let sensitive = matches!(
             permission,
             crate::models::Permission::PaymentReverse
+                | crate::models::Permission::PaymentReassignmentApprove
                 | crate::models::Permission::SupportAccess
                 | crate::models::Permission::RoleGrant
                 | crate::models::Permission::PersonExport

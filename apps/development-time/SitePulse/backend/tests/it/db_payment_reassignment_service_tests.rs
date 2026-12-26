@@ -692,3 +692,165 @@ async fn interledger_receipts_cannot_be_reassigned_as_cash() {
     drop((service, state));
     db.drop_db().await;
 }
+
+// covers: SC-09-09-07
+#[tokio::test]
+#[ignore = "requires PostgreSQL and DB_PASS"]
+async fn accountant_approves_manager_request_through_authenticated_router() {
+    let db = crate::test_db::create("reassignment_accountant").await;
+    let owner = db.owner.get().await.expect("fixture connection");
+    let units = owner
+        .query(
+            "SELECT id, site_id FROM units WHERE site_id IS NOT NULL ORDER BY site_id, id",
+            &[],
+        )
+        .await
+        .expect("units");
+    let source: i64 = units[0].get("id");
+    let site: i64 = units[0].get("site_id");
+    let target: i64 = units
+        .iter()
+        .find(|row| row.get::<_, i64>("site_id") == site && row.get::<_, i64>("id") != source)
+        .expect("target")
+        .get("id");
+    let manager_id: i64 = owner.query_one("SELECT id FROM users WHERE site_id=$1 AND role='SITE_MANAGER' AND is_active ORDER BY id LIMIT 1", &[&site]).await.expect("manager").get(0);
+    let accountant_id: i64 = owner.query_one("INSERT INTO users (site_id, email, role, is_active) VALUES ($1, 'reassignment-accountant@example.test', 'ACCOUNTANT', true) RETURNING id", &[&site]).await.expect("accountant").get(0);
+    owner.execute("INSERT INTO user_site_roles (user_id, site_id, role) VALUES ($1, $2, 'ACCOUNTANT') ON CONFLICT DO NOTHING", &[&accountant_id, &site]).await.expect("assign accountant");
+    owner.execute("INSERT INTO accountant_data_agreements (site_id, accountant_user_id, signed_on, reference, recorded_by) VALUES ($1, $2, CURRENT_DATE, 'agreement', 'manager')", &[&site, &accountant_id]).await.expect("agreement");
+    drop(owner);
+    let state = test_state(&db.pool);
+    state.reload_from_db().await.expect("load state");
+    let service = PaymentTrackingService::new(state.clone());
+    let receipt = service
+        .record_and_allocate_payment(RecordManualPaymentRequest {
+            site_id: Some(site.to_string()),
+            unit_id: source.to_string(),
+            amount: Decimal::new(10000, 2),
+            payer_name: "Payer".into(),
+            payer_role: DebtorType::Owner,
+            payment_channel: PaymentChannel::Cash,
+            ..Default::default()
+        })
+        .await
+        .expect("source payment");
+    let request = service
+        .request_payment_reassignment(
+            RequestPaymentReassignmentRequest {
+                site_id: Some(site.to_string()),
+                receipt: receipt.receipt_number,
+                target_unit_id: target.to_string(),
+                target_payer_role: DebtorType::Owner,
+                target_payer_name: Some("Target".into()),
+                reason: "Wrong flat".into(),
+                target_due_ids: vec![],
+            },
+            &manager(site, &manager_id.to_string()),
+        )
+        .await
+        .expect("request");
+    let manager_user = sitepulse_backend::security::user(&state, &manager_id.to_string())
+        .await
+        .expect("manager user");
+    let accountant_user = sitepulse_backend::security::user(&state, &accountant_id.to_string())
+        .await
+        .expect("accountant user");
+    let manager_session = sitepulse_backend::security::create(&state, &manager_user, None)
+        .await
+        .expect("manager session");
+    let accountant_session = sitepulse_backend::security::create(&state, &accountant_user, None)
+        .await
+        .expect("accountant session");
+    let app = sitepulse_backend::app::build_router(state.clone());
+    let (manager_status, manager_queue) =
+        get_queue(&app, Some(&manager_session.access_token), site).await;
+    assert_eq!(manager_status, StatusCode::OK);
+    assert_eq!(manager_queue[0]["caller_can_approve"], false);
+    let (accountant_status, accountant_queue) =
+        get_queue(&app, Some(&accountant_session.access_token), site).await;
+    assert_eq!(accountant_status, StatusCode::OK);
+    assert_eq!(accountant_queue[0]["caller_can_approve"], true);
+    let decide = || {
+        Request::builder()
+            .method("POST")
+            .uri(format!(
+                "/api/v1/payments/reassignments/{}/decide",
+                request.id
+            ))
+            .header("content-type", "application/json")
+            .header(
+                "authorization",
+                format!("Bearer {}", accountant_session.access_token),
+            )
+            .body(Body::from(format!(
+                r#"{{"site_id":"{site}","approve":true}}"#
+            )))
+            .expect("request")
+    };
+    let denied = app.clone().oneshot(decide()).await.expect("response");
+    assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+    let claims =
+        sitepulse_backend::auth::verify_token(&accountant_session.access_token).expect("claims");
+    db.owner
+        .get()
+        .await
+        .expect("db")
+        .execute(
+            "UPDATE auth_sessions SET stepped_up_at=now() WHERE id=$1",
+            &[&claims.sid],
+        )
+        .await
+        .expect("step up");
+    let direct_reversal = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/payments/reverse")
+                .header("content-type", "application/json")
+                .header(
+                    "authorization",
+                    format!("Bearer {}", accountant_session.access_token),
+                )
+                .body(Body::from("{}"))
+                .expect("reversal request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(direct_reversal.status(), StatusCode::FORBIDDEN);
+    let accepted = app.oneshot(decide()).await.expect("response");
+    let status = accepted.status();
+    let body = to_bytes(accepted.into_body(), 1 << 20).await.expect("body");
+    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+    let final_row = db
+        .owner
+        .get()
+        .await
+        .expect("db")
+        .query_one(
+            "SELECT status, replacement_receipt_number FROM payment_reassignments WHERE id=$1",
+            &[&request
+                .id
+                .strip_prefix("PRG-")
+                .expect("prefix")
+                .parse::<i64>()
+                .expect("id")],
+        )
+        .await
+        .expect("request row");
+    assert_eq!(final_row.get::<_, String>(0), REQUEST_APPROVED);
+    let replacement: String = final_row.get(1);
+    let receipt_unit: i64 = db
+        .owner
+        .get()
+        .await
+        .expect("db")
+        .query_one(
+            "SELECT unit_id FROM payment_receipts WHERE receipt_number=$1",
+            &[&replacement],
+        )
+        .await
+        .expect("replacement")
+        .get(0);
+    assert_eq!(receipt_unit, target);
+    db.drop_db().await;
+}

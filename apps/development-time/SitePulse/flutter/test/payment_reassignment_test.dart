@@ -11,6 +11,7 @@ import 'package:sitepulse_data/data/repositories/api_payments_phase3_repository.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/payments/payment_reassignment_page.dart';
+import 'package:sitepulse/ui/payments/finance_hub_page.dart';
 import 'package:sitepulse/ui/components/step_up_prompt.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
@@ -36,7 +37,7 @@ HomeOwnerItem _unit(String id) => HomeOwnerItem(
   createdAt: DateTime(2026),
 );
 
-PaymentReassignment _pending() => PaymentReassignment(
+PaymentReassignment _pending({bool canApprove = true}) => PaymentReassignment(
   id: 'PRG-1',
   siteId: 'site-1',
   originalReceiptNumber: 'TAH-1',
@@ -48,6 +49,7 @@ PaymentReassignment _pending() => PaymentReassignment(
   reason: 'Wrong flat',
   status: 'PENDING',
   requestedBy: 'manager-1',
+  callerCanApprove: canApprove,
 );
 
 class _Residents extends Fake implements ResidentsRepository {
@@ -63,6 +65,8 @@ class _Payments extends Fake implements PaymentsPhase3Repository {
   int decisionCount = 0;
   bool stepUp = false;
   bool stepUpOnce = false;
+  bool requestNeedsStepUp = false;
+  bool canApprove = true;
   bool? approved;
   String? target;
   String? reason;
@@ -81,6 +85,14 @@ class _Payments extends Fake implements PaymentsPhase3Repository {
     expect(targetPayerRole, 'OWNER');
     expect(targetPayerName, 'Owner 2');
     requests++;
+    if (requestNeedsStepUp) {
+      requestNeedsStepUp = false;
+      throw const ApiException(
+        statusCode: 403,
+        code: 'STEP_UP_REQUIRED',
+        message: 'Verification required',
+      );
+    }
     target = targetUnitId;
     this.reason = reason;
     return _pending();
@@ -88,7 +100,7 @@ class _Payments extends Fake implements PaymentsPhase3Repository {
 
   @override
   Future<List<PaymentReassignment>> paymentReassignments() async =>
-      approved == null ? [_pending()] : [];
+      approved == null ? [_pending(canApprove: canApprove)] : [];
 
   @override
   Future<void> decidePaymentReassignment(
@@ -211,6 +223,121 @@ void main() {
     expect(repo.requests, 1);
     expect(repo.target, '2');
     expect(repo.reason, 'Wrong flat');
+  });
+
+  // covers: SC-09-09-07
+  testWidgets('accountant finance operations exposes reassignment queue', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: FinanceHubView(
+              accountant: true,
+              initialSection: FinanceSection.operations,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('finance_payment_reassignment_queue')),
+      findsOneWidget,
+    );
+  });
+
+  // covers: SC-09-09-06
+  testWidgets('request retries after successful step-up', (tester) async {
+    final repo = _Payments()..requestNeedsStepUp = true;
+    var verified = 0;
+    final receipt = PaymentReceiptDto.fromJson({
+      'site_id': 'site-1',
+      'unit_id': '1',
+      'receipt_number': 'TAH-1',
+      'total_amount': '123.45',
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PaymentReassignmentRequestPage(
+          receipt: receipt,
+          repository: repo,
+          residents: _Residents(),
+          verifyStepUp: (_) async {
+            verified++;
+            return true;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reassignment_target_unit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reassignment_unit_2')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).last, 'Wrong flat');
+    await tester.tap(find.byKey(const Key('reassignment_request_submit')));
+    await tester.pumpAndSettle();
+    expect(verified, 1);
+    expect(repo.requests, 2);
+    expect(repo.target, '2');
+  });
+
+  // covers: SC-09-09-06
+  testWidgets('cancelling verification leaves the request unsubmitted', (
+    tester,
+  ) async {
+    final repo = _Payments()..requestNeedsStepUp = true;
+    final receipt = PaymentReceiptDto.fromJson({
+      'site_id': 'site-1',
+      'unit_id': '1',
+      'receipt_number': 'TAH-1',
+      'total_amount': '123.45',
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PaymentReassignmentRequestPage(
+          receipt: receipt,
+          repository: repo,
+          residents: _Residents(),
+          verifyStepUp: (_) async => false,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reassignment_target_unit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reassignment_unit_2')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).last, 'Wrong flat');
+    await tester.tap(find.byKey(const Key('reassignment_request_submit')));
+    await tester.pumpAndSettle();
+    expect(repo.requests, 1);
+    expect(repo.target, isNull);
+    expect(
+      find.byKey(const Key('reassignment_request_submit')),
+      findsOneWidget,
+    );
+  });
+
+  // covers: SC-09-09-07
+  testWidgets('requester sees who must approve instead of an unusable button', (
+    tester,
+  ) async {
+    final repo = _Payments()..canApprove = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PaymentReassignmentQueuePage(
+          repository: repo,
+          residents: _Residents(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('reassignment_approve_PRG-1')), findsNothing);
+    expect(find.textContaining('yetkili muhasebeci'), findsOneWidget);
+    expect(find.byKey(const Key('reassignment_reject_PRG-1')), findsOneWidget);
   });
 
   // covers: SC-09-09-05
