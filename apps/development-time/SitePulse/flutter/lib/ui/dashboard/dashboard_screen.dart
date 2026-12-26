@@ -66,6 +66,9 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   int _localTabIndex = 0;
   Object? _lastSessionShape;
+  // Held here (not rebuilt per frame) so the cockpit's scroll target stays
+  // unique per dashboard instance and stable across rebuilds.
+  final GlobalKey _managerQueueAnchor = GlobalKey();
 
   int get _selectedTabIndex => widget.selectedTab ?? _localTabIndex;
 

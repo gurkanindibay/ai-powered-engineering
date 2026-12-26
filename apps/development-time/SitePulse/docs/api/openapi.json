@@ -18987,7 +18987,56 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "items": {
+                    "properties": {
+                      "block": {
+                        "type": "string"
+                      },
+                      "decided_at": {
+                        "format": "date-time",
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "decided_by_name": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "full_name": {
+                        "type": "string"
+                      },
+                      "is_resident": {
+                        "type": "boolean"
+                      },
+                      "rejection_reason": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "request_id": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string"
+                      },
+                      "submitted_at": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "unit_no": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "request_id",
+                      "block",
+                      "unit_no",
+                      "full_name",
+                      "is_resident",
+                      "status",
+                      "submitted_at"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
                 }
               }
             },

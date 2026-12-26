@@ -135,7 +135,10 @@ extension _UnitWorkspace on _OwnersResidentsModulePageState {
             )
           : null,
       remind: overdue && session.hasPermission('FINANCE_MANAGE')
-          ? () => confirmAndSendFlatReminder(context, flat)
+          ? () async {
+              final sent = await confirmAndSendFlatReminder(context, flat);
+              if (sent) await widget.controller.fetchSiteManagerOverview();
+            }
           : null,
       registerOwner: (unit) => _openAddResident(context, initialUnit: unit),
       selectContact: _showSelectPrimaryResponsibleDialog,
