@@ -24,4 +24,7 @@ const openingRefusals = <String, String>{
       'Borç, ödenmiş tutarın altına düşürülemez.',
   'the credit cannot be reduced below what has already been used':
       'Alacak, kullanılmış tutarın altına düşürülemez.',
+  'save the opening balances first': 'Önce açılış bakiyelerini kaydedin.',
+  'a debt line needs its original month, due date and liable person':
+      'Borç satırı için ay, vade tarihi ve sorumlu kişi gerekir.',
 };
