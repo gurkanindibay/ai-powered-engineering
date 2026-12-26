@@ -56,6 +56,7 @@ class SaasAdminView extends StatelessWidget {
     final overdue = stats?.overdueAmount ??
         sites.fold<Decimal>(Decimal.zero, (sum, s) => sum + s.overdueAmount);
     final collectionRate = collectionRateLabel(collected, monthlyVolume);
+    // Not part of the server stats: counts the loaded list only, and is labelled so.
     final attentionCount =
         sites.where((s) => siteWarnings(s).isNotEmpty).length;
     final isDark = AppColors.isDark(context);
@@ -190,7 +191,7 @@ class SaasAdminView extends StatelessWidget {
                   SpMetricValue(label: 'Tahsilat Oranı', value: collectionRate),
                   SpMetricValue(label: 'Aktif Site', value: '$activeSites / $siteCount', tone: SpTone.info),
                   SpMetricValue(
-                    label: 'Dikkat Gerektiren Site',
+                    label: 'Dikkat Gerektiren Site (Listede)',
                     value: '$attentionCount',
                     tone: attentionCount > 0 ? SpTone.danger : SpTone.neutral,
                   ),
