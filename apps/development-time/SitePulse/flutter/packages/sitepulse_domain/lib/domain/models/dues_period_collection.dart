@@ -26,6 +26,7 @@ class DuesPeriodCollection {
     this.accruedLateFees,
     this.unchargedUnits = const [],
     this.finding,
+    this.latestReview,
     this.perUnit = const [],
   });
 
@@ -38,6 +39,7 @@ class DuesPeriodCollection {
   final Decimal? accruedLateFees;
 
   final PeriodFinding? finding;
+  final PeriodReviewEntry? latestReview;
 
   factory DuesPeriodCollection.fromJson(Map<String, dynamic> json) =>
       DuesPeriodCollection(
@@ -55,6 +57,7 @@ class DuesPeriodCollection {
         unitsOwing: (json['units_owing'] as num?)?.toInt() ?? 0,
         collectedPercent: readDecimal(json, 'collected_percent'),
         accruedLateFees: readDecimalOrNull(json, 'accrued_late_fees'),
+        latestReview: PeriodReviewEntry.maybe(json['latest_review']),
         finding: json['finding'] == null
             ? null
             : PeriodFinding.fromJson(json['finding'] as Map<String, dynamic>),

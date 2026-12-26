@@ -948,11 +948,7 @@ pub async fn list_expenses(
     State(state): State<AppState>,
     ctx: AuthzContext,
 ) -> Json<Vec<ExpenseView>> {
-    Json(
-        AccountingService::new(&state)
-            .expenses(&ctx.claims.site_id)
-            .await,
-    )
+    Json(AccountingService::new(&state).expenses(&caller(&ctx)).await)
 }
 
 pub async fn create_expense(
@@ -1854,7 +1850,7 @@ pub async fn close_agenda_item(
 pub async fn list_decisions(
     State(state): State<AppState>,
     ctx: AuthzContext,
-) -> Json<Vec<AssemblyDecision>> {
+) -> Json<Vec<DecisionView>> {
     Json(
         AssemblyService::new(&state)
             .decisions(&ctx.claims.site_id)

@@ -13,6 +13,7 @@ part 'dues_reconciliation_models.dart';
 part 'dues_bank_models.dart';
 part 'dues_payment_models.dart';
 part 'dues_period_collection.dart';
+part 'period_review_entry.dart';
 part 'dues_receipt_bank_line.dart';
 part 'dues_aging_models.dart';
 part 'dues_capital_models.dart';

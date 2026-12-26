@@ -291,6 +291,13 @@ void main() {
     expect(periods.reviews, ['p1:FINDING_RAISED']);
     await tester.tap(find.byKey(const Key('auditor_resolve_p1')));
     await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Invoice attached');
+    await tester.pump();
+    await tester.tap(find.text(AppStrings.auditorResolveConfirmAction));
+    await tester.pumpAndSettle();
+    expect(periods.reviews, ['p1:FINDING_RAISED']);
+    await tester.tap(find.text(AppStrings.auditorResolveConfirmAction).last);
+    await tester.pumpAndSettle();
     expect(periods.reviews, ['p1:FINDING_RAISED', 'p1:FINDING_RESOLVED']);
   });
 
