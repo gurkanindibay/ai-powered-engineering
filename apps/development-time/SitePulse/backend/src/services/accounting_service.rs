@@ -1087,6 +1087,9 @@ impl AccountingService {
     /// Four-eyes approval: never the creator unless SM-5 sole-manager
     /// self-approval applies with step-up; above the manager limit both a
     /// manager and the auditor approve.
+    ///
+    /// Always treats the caller as not stepped up (`stepped_up = false`); use
+    /// [`Self::approve_expense_with_step_up`] when a request carries step-up.
     pub async fn approve_expense(&self, caller: &Caller, id: i64) -> FinanceResult<ExpenseView> {
         self.approve_expense_with_step_up(caller, id, false).await
     }
@@ -1105,6 +1108,12 @@ impl AccountingService {
                 "Invoice {} is {}",
                 e.invoice_number, e.status
             )));
+        }
+        if e.approvals
+            .iter()
+            .any(|a| same_actor(&a.approver, &caller.actor()))
+        {
+            return Err(conflict("You have already approved this invoice"));
         }
         let is_creator = same_actor(&e.created_by, &caller.actor());
         let self_approved = if is_creator {
@@ -1135,12 +1144,6 @@ impl AccountingService {
         } else {
             false
         };
-        if e.approvals
-            .iter()
-            .any(|a| same_actor(&a.approver, &caller.actor()))
-        {
-            return Err(conflict("You have already approved this invoice"));
-        }
         if caller.is_auditor() {
             let allowed = self
                 .store
