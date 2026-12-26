@@ -75,6 +75,7 @@ void main() {
       'Reddeden: Ali Kaya · Gerekçe: Tutar hatalı',
     ]);
 
+    // covers: SC-11-07-12
     final selfApproved = ExpenseItem.fromJson({
       ...base,
       'status': 'APPROVED',

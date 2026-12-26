@@ -3867,7 +3867,7 @@ async fn when_the_site_has_no_active_manager_then_the_auditor_may_approve_below_
 }
 
 #[tokio::test]
-// covers: SC-11-07-08
+// covers: SC-11-07-11
 async fn when_the_recorder_is_the_sole_manager_then_self_approval_requires_step_up_and_records_flag(
 ) {
     let state = fixture().await;
@@ -3902,7 +3902,7 @@ async fn when_the_recorder_is_the_sole_manager_then_self_approval_requires_step_
 }
 
 #[tokio::test]
-// covers: SC-11-07-08
+// covers: SC-11-07-11
 async fn when_two_managers_exist_then_the_recorder_cannot_self_approve_even_with_step_up() {
     let state = fixture().await;
     let acc = AccountingService::new(&state);
@@ -3920,7 +3920,7 @@ async fn when_two_managers_exist_then_the_recorder_cannot_self_approve_even_with
 }
 
 #[tokio::test]
-// covers: SC-11-07-08
+// covers: SC-11-07-11
 async fn when_the_sole_manager_self_approves_above_limit_then_the_auditor_must_still_sign() {
     let state = fixture().await;
     state

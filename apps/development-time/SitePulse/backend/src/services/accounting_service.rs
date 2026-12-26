@@ -709,9 +709,9 @@ fn sole_manager_can_self_approve(inner: &AppStateInner, caller: &Caller) -> bool
         &caller.site_id,
         &caller.user_id,
         caller.role,
-        true,
-        true,
-        true,
+        /* is_requester */ true,
+        /* approve */ true,
+        /* stepped_up */ true,
     )
     .is_ok_and(|self_approved| self_approved)
 }

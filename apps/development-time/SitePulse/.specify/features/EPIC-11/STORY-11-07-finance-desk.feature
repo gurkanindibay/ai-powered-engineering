@@ -120,3 +120,20 @@ Feature: Vendors, invoices, ledger and yearly account report
     Given a manager opens the new vendor form
     When the form is saved empty
     Then the required fields are marked and every error is shown
+
+  @SC-11-07-11 @layer:backend @linked @core @role_manager
+  Scenario: A sole active manager can self-approve an invoice with step-up
+    Given a site with only one active manager who recorded a pending invoice
+    When the manager approves the invoice without step-up
+    Then step-up authentication is required
+    When the manager approves the invoice after step-up
+    Then the approval succeeds and the signature is marked as a sole-manager approval
+    And when a second active manager exists the recorder is refused even after step-up
+    And when the invoice is above the manager limit the auditor must still sign
+    And on a sole-manager site the auditor fallback stays available for below-limit invoices
+
+  @SC-11-07-12 @layer:flutter @linked @core @role_manager
+  Scenario: Sole-manager self-approved expense signatures are labeled in the audit line
+    Given an approved invoice whose manager signature is marked as self-approved
+    When the expense audit lines are rendered
+    Then the approval line shows "(Yönetici, tek yönetici onayı)"
