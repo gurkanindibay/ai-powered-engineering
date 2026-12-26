@@ -591,6 +591,7 @@ pub fn fold_unit_capital_totals(
     for d in dues.iter().filter(|d| {
         d.unit_id == unit_id
             && d.expense_type == crate::models::ExpenseType::CapitalDues
+            && d.status != crate::models::DebtStatus::Cancelled
             && d.period.starts_with(period_prefix)
     }) {
         acc.total_accrued += d.principal_amount;

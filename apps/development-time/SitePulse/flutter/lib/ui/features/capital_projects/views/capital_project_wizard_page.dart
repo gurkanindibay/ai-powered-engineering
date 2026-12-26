@@ -66,7 +66,7 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
   void initState() {
     super.initState();
     final now = DateTime.now();
-    _firstDueDate = DateTime(now.year, now.month + 1, now.day);
+    _firstDueDate = _addMonths(DateTime(now.year, now.month, now.day), 1);
     _budgetController.addListener(_onBudgetChanged);
   }
 
@@ -409,7 +409,7 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
             ),
             const SizedBox(height: 16),
 
-            // İlk Son Ödeme Tarihi
+            // First due date
             Text(
               'İlk Taksit Son Ödeme Tarihi',
               style: TextStyle(
@@ -429,7 +429,7 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
             ),
             const SizedBox(height: 12),
 
-            // Canlı Daire Başı Paylaşım Önizlemesi
+            // Live per-flat split preview
             _buildSplitPreviewCard(context),
             const SizedBox(height: 16),
 

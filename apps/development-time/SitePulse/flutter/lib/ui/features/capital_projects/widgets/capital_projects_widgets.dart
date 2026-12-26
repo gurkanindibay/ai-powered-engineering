@@ -107,9 +107,9 @@ String formatCapitalInstallmentAccrualToast(
   if (raw.isEmpty) {
     return '$formatted tutarındaki $installmentNumber. taksit başarıyla tahakkuk ettirildi.';
   }
-  final unformattedAmount = RegExp(r'₺?\d+(?:\.\d{2})?');
-  if (raw.contains('tutarındaki') && unformattedAmount.hasMatch(raw)) {
-    return raw.replaceFirst(unformattedAmount, formatted);
+  final amountToken = RegExp(r'^₺?[\d.,]+(?=\s+tutarındaki)');
+  if (raw.contains('tutarındaki') && amountToken.hasMatch(raw)) {
+    return raw.replaceFirst(amountToken, formatted);
   }
   return raw;
 }

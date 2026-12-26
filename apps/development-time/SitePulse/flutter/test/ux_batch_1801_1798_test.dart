@@ -19,13 +19,33 @@ import 'test_fixtures.dart';
 void main() {
   group('#1801 capital project UX', () {
     test('formatCapitalInstallmentAccrualToast formats raw decimal amount as TRY', () {
-      final msg = formatCapitalInstallmentAccrualToast(
+      final legacy = formatCapitalInstallmentAccrualToast(
         {'message': '₺35000.00 tutarındaki 2. taksit tüm kat maliklerine başarıyla tahakkuk ettirildi.'},
         installmentNumber: 2,
         budget: Decimal.parse('35000.00'),
       );
-      expect(msg, contains('₺35.000,00'));
-      expect(msg, isNot(contains('35000.00')));
+      expect(legacy, '₺35.000,00 tutarındaki 2. taksit tüm kat maliklerine başarıyla tahakkuk ettirildi.');
+
+      final noSymbol = formatCapitalInstallmentAccrualToast(
+        {'message': '35.000,00 tutarındaki 2. taksit tüm kat maliklerine başarıyla tahakkuk ettirildi.'},
+        installmentNumber: 2,
+        budget: Decimal.parse('35000.00'),
+      );
+      expect(noSymbol, '₺35.000,00 tutarındaki 2. taksit tüm kat maliklerine başarıyla tahakkuk ettirildi.');
+
+      final alreadyFormatted = formatCapitalInstallmentAccrualToast(
+        {'message': '₺35.000,00 tutarındaki 2. taksit tüm kat maliklerine başarıyla tahakkuk ettirildi.'},
+        installmentNumber: 2,
+        budget: Decimal.parse('35000.00'),
+      );
+      expect(alreadyFormatted, '₺35.000,00 tutarındaki 2. taksit tüm kat maliklerine başarıyla tahakkuk ettirildi.');
+
+      final smallAmount = formatCapitalInstallmentAccrualToast(
+        {'message': '500,00 tutarındaki 1. taksit tahakkuk ettirildi.'},
+        installmentNumber: 1,
+        budget: Decimal.parse('500.00'),
+      );
+      expect(smallAmount, '₺500,00 tutarındaki 1. taksit tahakkuk ettirildi.');
     });
 
     test('formatCapitalInstallmentAccrualToast handles missing message', () {
