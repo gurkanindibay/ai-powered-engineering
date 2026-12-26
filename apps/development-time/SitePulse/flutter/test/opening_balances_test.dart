@@ -2,6 +2,7 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse/ui/features/opening_balances/views/opening_balances_page.dart';
 import 'package:sitepulse/ui/payments/resident_statement_page.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
@@ -23,6 +24,9 @@ class _FakeRepository implements OpeningBalanceRepository {
 
   OpeningDraft? draft;
   bool confirmed;
+
+  /// The server's answer to the next corrections, when it refuses them.
+  String? refusal;
   final saved = <OpeningDraft>[];
   int confirmations = 0;
   final corrections = <OpeningCorrectionRequest>[];
@@ -49,6 +53,13 @@ class _FakeRepository implements OpeningBalanceRepository {
 
   @override
   Future<OpeningBalances> correct(OpeningCorrectionRequest request) async {
+    if (refusal != null) {
+      throw ApiException(
+        message: refusal!,
+        statusCode: 400,
+        code: 'VALIDATION_FAILED',
+      );
+    }
     corrections.add(request);
     return _view;
   }
@@ -416,6 +427,9 @@ void main() {
     'A flat and debtor cannot have both a debt and a credit':
         'Aynı daire ve borçlu için hem devir borcu hem de alacak olamaz.',
     'The debt was already removed; to bring it back, add it as a missed debt': 'Bu borç daha önce kaldırılmış. Geri getirmek için unutulan devir borcu olarak ekleyin.',
+    'Save the opening balances first': 'Önce açılış bakiyelerini kaydedin.',
+    'A debt line needs its original month, due date and liable person':
+        'Borç satırı için ay, vade tarihi ve sorumlu kişi gerekir.',
     'Confirm the opening balances first': 'Önce açılış bakiyelerini onaylayın.',
     'The correction changes nothing': 'Düzeltme hiçbir şeyi değiştirmiyor.',
     'The reason needs 5 to 500 characters':
@@ -437,6 +451,26 @@ void main() {
     'The credit cannot be reduced below what has already been used':
         'Alacak, kullanılmış tutarın altına düşürülemez.',
   };
+
+  testWidgets('OB-12 the correction screen shows why it was refused', (
+    tester,
+  ) async {
+    final repository = _FakeRepository(draft: _draft(), confirmed: true)
+      ..refusal = 'The correction changes nothing';
+    await _pump(tester, repository);
+
+    await _tap(tester, 'opening_add_correction');
+    await _tap(tester, 'opening_correction_target');
+    await _tap(tester, 'opening_target_CASH');
+    await _enter(tester, 'opening_correction_amount', '100,00');
+    await _enter(tester, 'opening_correction_reason', 'Sayım farkı');
+    await _tap(tester, 'opening_correction_save');
+    await _tap(tester, 'opening_correction_accept');
+
+    expect(find.text('Düzeltme hiçbir şeyi değiştirmiyor.'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+  });
 
   // covers: SC-07-28-19
   test('OB-12 every opening balance refusal tells the manager why', () {
