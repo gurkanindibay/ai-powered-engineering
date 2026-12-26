@@ -275,6 +275,23 @@ fn standard_responses(method: &str, path: &str, policy: RoutePolicy) -> serde_js
 
     let schema_ref = success_schema_for_route(path);
     let success_body = match schema_ref {
+        _ if method == "get" && path == "/api/v1/payment-plans/approvers" => {
+            serde_json::json!({
+                "description": success_desc,
+                "content": {"application/json": {"schema": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "required": ["id", "full_name", "role"],
+                        "properties": {
+                            "id": {"type": "string"},
+                            "full_name": {"type": "string"},
+                            "role": {"type": "string", "enum": ["SITE_MANAGER", "AUDITOR"]}
+                        }
+                    }
+                }}}
+            })
+        }
         _ if method == "get" && path == "/api/v1/dues/periods/{period_id}/snapshots" => {
             serde_json::json!({
                 "description": success_desc,

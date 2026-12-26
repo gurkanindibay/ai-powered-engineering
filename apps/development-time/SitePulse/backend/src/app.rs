@@ -387,6 +387,7 @@ routes! {
     get "/api/v1/bank-matching/year-end-statements" => handlers::year_end_statements, Require(ReconciliationConfirm);
     // SPEC-009 R10: payment plans, waivers and write-offs
     get "/api/v1/payment-plans" => handlers::list_plans, Require(FinanceRead);
+    get "/api/v1/payment-plans/approvers" => handlers::list_plan_approvers, Require(FinanceManage);
     post "/api/v1/payment-plans" => handlers::create_plan, Require(FinanceManage);
     post "/api/v1/payment-plans/run" => handlers::run_plans, Require(FinanceManage);
     post "/api/v1/payment-plans/{id}/decide" => handlers::decide_plan, RequireAny(&[FinanceManage, FinanceRead]);

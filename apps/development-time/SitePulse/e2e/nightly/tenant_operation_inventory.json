@@ -2183,6 +2183,16 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/v1/payment-plans/approvers",
+      "applicability": "implicit_tenant_scope",
+      "reason": "The operation derives its site or account scope from the authenticated caller.",
+      "evidence": "backend/src/app.rs: handlers::list_plan_approvers (Require(FinanceManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_implicit_reads_follow_manager_site"
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/v1/payment-plans/run",
       "applicability": "implicit_tenant_scope",

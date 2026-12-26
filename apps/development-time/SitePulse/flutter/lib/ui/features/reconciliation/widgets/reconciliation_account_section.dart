@@ -15,6 +15,14 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../../../components/sp_dialog_pages.dart';
 import '../../../components/step_up_prompt.dart';
 
+/// Opens the full-screen dialog to define or change the active site bank account.
+void showChangeBankAccountDialog(
+  BuildContext context,
+  DashboardController controller,
+) {
+  _showChangeBankAccountDialog(context, controller);
+}
+
 /// How statement matching works, and which bank account statements come from.
 class ReconciliationAccountSection extends StatelessWidget {
   final DashboardController controller;
@@ -91,7 +99,7 @@ class ReconciliationAccountSection extends StatelessWidget {
                   label: AppStrings.addBankAccount,
                   icon: Icons.add,
                   tone: SpTone.info,
-                  onPressed: () => _showChangeBankAccountDialog(context),
+                  onPressed: () => showChangeBankAccountDialog(context, controller),
                 ),
               );
             }
@@ -197,7 +205,7 @@ class ReconciliationAccountSection extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                       OutlinedButton.icon(
-                        onPressed: () => _showChangeBankAccountDialog(context),
+                        onPressed: () => showChangeBankAccountDialog(context, controller),
                         icon: const Icon(SpIcons.edit, size: 13),
                         label: Text(
                           'Değiştir',
@@ -289,8 +297,12 @@ class ReconciliationAccountSection extends StatelessWidget {
       ],
     );
   }
+}
 
-  void _showChangeBankAccountDialog(BuildContext context) {
+void _showChangeBankAccountDialog(
+  BuildContext context,
+  DashboardController controller,
+) {
     final isDark = AppColors.isDark(context);
     final currentAccount = controller.siteBankAccount;
     SupportedBank selectedBank =
@@ -697,5 +709,4 @@ class ReconciliationAccountSection extends StatelessWidget {
         );
       },
     );
-  }
 }

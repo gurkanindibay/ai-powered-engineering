@@ -41,6 +41,9 @@ class StatementSelfService extends StatefulWidget {
   final ValueChanged<String>? onCheckoutOpened;
   final PaymentsPhase3Repository? repository;
 
+  /// Optional due ids preselected when the page opens (e.g. from capital project).
+  final Set<String> initialSelectedDueIds;
+
   const StatementSelfService({
     super.key,
     required this.unitId,
@@ -48,6 +51,7 @@ class StatementSelfService extends StatefulWidget {
     required this.onChanged,
     this.onCheckoutOpened,
     this.repository,
+    this.initialSelectedDueIds = const {},
   });
 
   @override
@@ -59,6 +63,18 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
   bool _saveCard = false;
   bool _busy = false;
   int _virmanRevision = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialSelectedDueIds.isNotEmpty) {
+      final validIds = _items.map((item) => item.dueId).toSet();
+      _selected.addAll(widget.initialSelectedDueIds.intersection(validIds));
+    }
+  }
+
+  String _targetAccountDative(String debtorType) =>
+      debtorType == 'TENANT' ? 'malik hesabına' : 'kiracı hesabına';
 
   PaymentsPhase3Repository get _repo =>
       widget.repository ?? RepositoryRegistry.paymentsPhase3();
@@ -163,8 +179,8 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
       context: context,
       title: 'Virman talebi',
       label: 'Not',
-      message:
-          '${formatTry(debtor.advanceBalance)} avans bakiyenizin diğer cari hesaba aktarılmasını yönetimden talep edin.',
+        message:
+            '${formatTry(debtor.advanceBalance)} avans bakiyenizin ${_targetAccountDative(debtor.debtorType)} aktarılmasını yönetimden talep edin.',
       minLength: 0,
       submitLabel: 'Talep et',
     );
@@ -298,7 +314,7 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
                 key: Key('virman_request_${d.debtorType.toLowerCase()}'),
                 icon: const Icon(Icons.swap_horiz),
                 label: Text(
-                  'Avansımı diğer hesaba aktar (${formatTry(d.advanceBalance)})',
+                  'Avansımı ${_targetAccountDative(d.debtorType)} aktar (${formatTry(d.advanceBalance)})',
                 ),
                 onPressed: () => _virman(d),
               ),

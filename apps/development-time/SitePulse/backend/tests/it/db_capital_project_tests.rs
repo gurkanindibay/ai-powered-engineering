@@ -272,3 +272,89 @@ async fn in_memory_actor_matches_the_database_for_a_non_site_actor() {
     drop(state);
     db.drop_db().await;
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn accruing_a_capital_project_with_a_180_char_title_succeeds() {
+    use sitepulse_backend::models::CreateCapitalProjectRequest;
+    use sitepulse_backend::services::capital_project_service::CapitalProjectService;
+
+    let db = crate::test_db::create("capital_long_title").await;
+    let client = db.owner.get().await.expect("test connection");
+    let row = client
+        .query_one(
+            "SELECT u.id AS user_id, u.site_id FROM users u WHERE u.site_id IS NOT NULL \
+             ORDER BY u.id LIMIT 1",
+            &[],
+        )
+        .await
+        .expect("seed user");
+    let (user, site): (i64, i64) = (row.get("user_id"), row.get("site_id"));
+    let state = AppState::with_pool(Some(db.pool.clone()));
+    state.reload_from_db().await.expect("reload");
+    let service = CapitalProjectService::new(state.clone());
+
+    let title = "A".repeat(180);
+    assert_eq!(title.len(), 180);
+    let expected_period = format!("{title}: Taksit 1/1");
+
+    let request: CreateCapitalProjectRequest = serde_json::from_value(serde_json::json!({
+        "site_id": site.to_string(),
+        "title": title,
+        "total_budget": "1000.00",
+        "target_start_date": "2026-01-01",
+        "installments": [{
+            "installment_number": 1,
+            "total_installments": 1,
+            "due_date": "2026-02-01",
+            "installment_budget": "1000.00",
+            "percentage": "100.00"
+        }]
+    }))
+    .expect("request");
+
+    let project = service
+        .create_project_as(request, Some(&user.to_string()))
+        .await
+        .expect("project");
+    let project_num: i64 = project.id.parse().expect("project id");
+
+    let accrued = service
+        .accrue_installment(&project.id, 1)
+        .await
+        .expect("capital accrual with 180-char title must succeed");
+    assert!(accrued.charged_units_count > 0);
+
+    let stored_periods: Vec<String> = client
+        .query(
+            "SELECT period FROM dues_liabilities WHERE capital_project_id = $1",
+            &[&project_num],
+        )
+        .await
+        .expect("stored dues")
+        .into_iter()
+        .map(|r| r.get(0))
+        .collect();
+    assert_eq!(stored_periods.len(), accrued.charged_units_count as usize);
+    assert!(stored_periods.iter().all(|p| p == &expected_period));
+
+    let view_period: String = client
+        .query_one(
+            "SELECT period FROM v_dues_effective_status WHERE id = \
+             (SELECT id FROM dues_liabilities WHERE capital_project_id = $1 LIMIT 1)",
+            &[&project_num],
+        )
+        .await
+        .expect("v_dues_effective_status query")
+        .get(0);
+    assert_eq!(view_period, expected_period);
+
+    let _drift_rows = client
+        .query("SELECT fact FROM v_duplicated_fact_drift", &[])
+        .await
+        .expect("v_duplicated_fact_drift query");
+
+    drop(client);
+    drop(state);
+    db.drop_db().await;
+}
