@@ -74,5 +74,22 @@ void main() {
     expect(expenseAuditLines(rejected), [
       'Reddeden: Ali Kaya · Gerekçe: Tutar hatalı',
     ]);
+
+    final selfApproved = ExpenseItem.fromJson({
+      ...base,
+      'status': 'APPROVED',
+      'needs_auditor': false,
+      'signatures': [
+        {
+          'name': 'Ayşe Demir',
+          'role': 'SITE_MANAGER',
+          'self_approved': true,
+        },
+      ],
+    });
+    expect(selfApproved.signatures.single.selfApproved, isTrue);
+    expect(expenseAuditLines(selfApproved), [
+      'Onaylayan: Ayşe Demir (Yönetici, tek yönetici onayı)',
+    ]);
   });
 }

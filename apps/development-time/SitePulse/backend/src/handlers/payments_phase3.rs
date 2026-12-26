@@ -1022,7 +1022,7 @@ pub async fn approve_expense(
     Path(id): Path<i64>,
 ) -> ApiResult<ExpenseView> {
     ok(AccountingService::new(&state)
-        .approve_expense(&caller(&ctx), id)
+        .approve_expense_with_step_up(&caller(&ctx), id, ctx.stepped_up)
         .await)
 }
 

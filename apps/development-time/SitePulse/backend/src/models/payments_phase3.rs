@@ -747,6 +747,10 @@ pub struct ExpenseApproval {
     pub approver: String,
     pub role: String,
     pub approved_at: DateTime<Utc>,
+    /// True when the site's sole active manager self-approved their own invoice
+    /// with step-up authentication (SM-5, #1886).
+    #[serde(default)]
+    pub self_approved: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -843,8 +847,9 @@ pub struct ExpenseView {
     /// Whether an auditor may sign this pending invoice: above the manager limit,
     /// or when the site has no manager other than the person who recorded it.
     pub auditor_may_approve: bool,
-    /// Whether the caller may sign it now: pending, not their own record, not
-    /// signed by them yet, and allowed for their role.
+    /// Whether the caller may sign it now: pending, not signed by them yet,
+    /// allowed for their role, and either not their own record or eligible for
+    /// SM-5 sole-manager self-approval (which requires step-up on submit).
     pub may_approve: bool,
     /// Signatures already given, with display names.
     pub signatures: Vec<ExpenseSignature>,
@@ -858,6 +863,8 @@ pub struct ExpenseSignature {
     pub name: String,
     pub role: String,
     pub signed_at: DateTime<Utc>,
+    #[serde(default)]
+    pub self_approved: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
