@@ -464,7 +464,11 @@ async fn when_unit_has_partial_previous_owner_or_multiple_former_owners() {
     {
         let mut inner = state.inner.write().await;
         let tmpl = inner.users[0].clone();
-        for (id, name) in [("101", "Birinci Malik"), ("102", "İkinci Malik"), ("202", "Mevcut Malik")] {
+        for (id, name) in [
+            ("101", "Birinci Malik"),
+            ("102", "İkinci Malik"),
+            ("202", "Mevcut Malik"),
+        ] {
             let mut u = tmpl.clone();
             u.id = id.to_string();
             u.site_id = "site-90".to_string();

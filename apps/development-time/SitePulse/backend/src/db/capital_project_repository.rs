@@ -604,11 +604,13 @@ pub fn fold_unit_capital_totals(
         }
     }
     if prev_ids.len() == 1 {
-        let pid_str = prev_ids.into_iter().next().unwrap().to_string();
-        acc.previous_owner_name = users
-            .iter()
-            .find(|u| u.id == pid_str)
-            .map(|u| u.full_name.clone());
+        if let Some(pid) = prev_ids.into_iter().next() {
+            let pid_str = pid.to_string();
+            acc.previous_owner_name = users
+                .iter()
+                .find(|u| u.id == pid_str)
+                .map(|u| u.full_name.clone());
+        }
     }
     acc
 }
