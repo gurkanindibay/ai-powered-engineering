@@ -3820,7 +3820,7 @@ async fn when_a_flat_has_nobody_registered_then_heating_approval_charges_no_one(
 }
 
 #[tokio::test]
-// covers: SC-11-07-08
+// covers: SC-11-07-08, SC-11-07-11
 async fn when_the_recorder_is_the_only_manager_then_the_auditor_may_approve_below_the_limit() {
     let state = fixture().await;
     state
@@ -3887,6 +3887,20 @@ async fn when_the_recorder_is_the_sole_manager_then_self_approval_requires_step_
         small.may_approve,
         "sole manager should see approve button for SM-5 self-approval"
     );
+    assert!(
+        small.auditor_may_approve,
+        "auditor fallback stays available for below-limit invoices on sole-manager sites"
+    );
+    let inbox =
+        sitepulse_backend::services::approval_queue_service::waiting_approvals(&state, &manager())
+            .await
+            .unwrap();
+    assert!(
+        inbox
+            .iter()
+            .any(|q| q.queue == ApprovalQueue::ExpenseInvoices && q.count == 1),
+        "sole-manager recorder should see their pending invoice in the approval inbox"
+    );
     assert!(matches!(
         acc.approve_expense_with_step_up(&manager(), small.invoice.id, false)
             .await,
@@ -3912,6 +3926,71 @@ async fn when_two_managers_exist_then_the_recorder_cannot_self_approve_even_with
         .await
         .unwrap();
     assert!(!small.may_approve);
+    let inbox =
+        sitepulse_backend::services::approval_queue_service::waiting_approvals(&state, &manager())
+            .await
+            .unwrap();
+    assert!(
+        !inbox
+            .iter()
+            .any(|q| q.queue == ApprovalQueue::ExpenseInvoices),
+        "recorder on a multi-manager site should not see their own invoice in the approval inbox"
+    );
+    assert!(matches!(
+        acc.approve_expense_with_step_up(&manager(), small.invoice.id, true)
+            .await,
+        Err(FinanceError::Forbidden(_))
+    ));
+}
+
+#[tokio::test]
+// covers: SC-11-07-11
+async fn when_an_accountant_exists_then_the_sole_manager_cannot_self_approve() {
+    let state = fixture().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.users.retain(|u| u.id != "usr-site-manager-2");
+        inner.users.push(User {
+            id: "site-acc-sm5".to_string(),
+            site_id: SITE.to_string(),
+            full_name: "Site Accountant".to_string(),
+            email: "acc-sm5@example.com".to_string(),
+            phone: String::new(),
+            password_hash: Some("h".to_string()),
+            role: Role::Accountant,
+            must_change_password: false,
+            auth_provider: AuthProvider::Local,
+            google_sub: None,
+            avatar_url: None,
+            created_at: chrono::DateTime::UNIX_EPOCH,
+            person_id: None,
+        });
+        inner
+            .accountant_data_agreements
+            .push(AccountantDataAgreement {
+                user_id: "site-acc-sm5".to_string(),
+                site_id: SITE.to_string(),
+                signed_on: NaiveDate::from_ymd_opt(2025, 1, 1).unwrap(),
+                reference: "DPA-SM5".to_string(),
+            });
+    }
+    let acc = AccountingService::new(&state);
+    let v = vendor(&state).await;
+    let small = acc
+        .create_expense(&manager(), expense(v.id, "F-sm5-acc", "400.00", "CLEANING"))
+        .await
+        .unwrap();
+    assert!(!small.may_approve);
+    let inbox =
+        sitepulse_backend::services::approval_queue_service::waiting_approvals(&state, &manager())
+            .await
+            .unwrap();
+    assert!(
+        !inbox
+            .iter()
+            .any(|q| q.queue == ApprovalQueue::ExpenseInvoices),
+        "sole manager on a site with an accountant should not see their own invoice in the inbox"
+    );
     assert!(matches!(
         acc.approve_expense_with_step_up(&manager(), small.invoice.id, true)
             .await,
@@ -3944,6 +4023,14 @@ async fn when_the_sole_manager_self_approves_above_limit_then_the_auditor_must_s
     assert!(signed.needs_auditor && !signed.needs_manager);
     assert!(signed.invoice.approvals[0].self_approved);
     assert!(signed.signatures[0].self_approved);
+    assert!(
+        matches!(
+            acc.approve_expense_with_step_up(&manager(), large.invoice.id, false)
+                .await,
+            Err(FinanceError::Conflict(_))
+        ),
+        "re-submitting after already signing should return 409 conflict rather than step-up"
+    );
     let approved = acc
         .approve_expense(&auditor(), large.invoice.id)
         .await
