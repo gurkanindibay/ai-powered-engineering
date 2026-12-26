@@ -7,20 +7,36 @@ import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import '../../testing/test_id.dart';
 
 /// A new site: no amount, no debt and no accrual in any period (#1741).
+///
+/// [periodsKnown] must be true once the period list has been received. An
+/// empty list that was never loaded (still loading, or the request failed)
+/// says nothing about whether the site has billed.
 bool hasNothingBilled(
   ComplexCollectionSummary summary,
-  List<DuesPeriodItem> periods,
-) =>
+  List<DuesPeriodItem> periods, {
+  required bool periodsKnown,
+}) =>
+    periodsKnown &&
     summary.totalExpected == Decimal.zero &&
     summary.totalAdvanceBalance == Decimal.zero &&
     summary.olderDebtTotal == Decimal.zero &&
     periods.every((p) => p.accruedUnitsCount == 0);
 
 /// What a manager does first on a site that has billed nothing yet (#1741).
+///
+/// Steps the site has already completed are marked, so finished work is not
+/// presented again as a to-do.
 class SetupStepsCard extends StatelessWidget {
-  const SetupStepsCard({super.key, this.onOpenDues});
+  const SetupStepsCard({
+    super.key,
+    this.onOpenDues,
+    this.hasFlats = false,
+    this.hasPeople = false,
+  });
 
   final VoidCallback? onOpenDues;
+  final bool hasFlats;
+  final bool hasPeople;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -30,10 +46,7 @@ class SetupStepsCard extends StatelessWidget {
       SpGuidanceCard(
         icon: Icons.checklist,
         title: 'Kurulum adımları',
-        message:
-            'Henüz hiç tahakkuk yapılmadı. Sırasıyla: 1) Daireleri ekleyin, '
-            '2) Kişileri ekleyin, 3) Aidat planını (daire tipi tarifeleri) '
-            'tanımlayın, 4) İlk tahakkuku yapın.',
+        message: _message(),
         action: onOpenDues == null
             ? null
             : testId(
@@ -47,4 +60,18 @@ class SetupStepsCard extends StatelessWidget {
       ),
     ),
   );
+
+  String _message() {
+    final steps = <(String, bool)>[
+      ('Daireleri ekleyin', hasFlats),
+      ('Kişileri ekleyin', hasPeople),
+      ('Aidat planını (daire tipi tarifeleri) tanımlayın', false),
+      ('İlk tahakkuku yapın', false),
+    ];
+    final numbered = [
+      for (var i = 0; i < steps.length; i++)
+        '${i + 1}) ${steps[i].$1}${steps[i].$2 ? ' (tamamlandı)' : ''}',
+    ].join(', ');
+    return 'Henüz hiç tahakkuk yapılmadı. Sırasıyla: $numbered.';
+  }
 }

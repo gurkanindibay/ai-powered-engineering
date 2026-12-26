@@ -92,6 +92,8 @@ pub struct AccrueDuesPeriodResponse {
     #[serde(default)]
     pub skipped_units: Vec<String>,
     /// Units that were not accrued because no owner is on record.
+    /// Each entry is a display label such as `A Blok D:7`, not a stable
+    /// identifier; do not parse it. The format may change.
     #[serde(default)]
     pub units_without_owner: Vec<String>,
 }
