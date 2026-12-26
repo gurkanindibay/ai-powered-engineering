@@ -2,7 +2,7 @@
 
 > **Epic ID:** EPIC-14
 > **Module:** `backend-rust`, `flutter-ui`, `flutter-domain`
-> **Status:** IN PROGRESS (`STORY-07-14`..`07-26` & `STORY-14-01`..`14-04` implemented; `STORY-07-27` `PLANNED` with 4 `@pending` scenarios)
+> **Status:** IN PROGRESS (`STORY-07-14`..`07-26` & `STORY-14-01`..`14-04` implemented; `STORY-07-27` `PLANNED` with 4 `@pending` scenarios; `STORY-07-28` `DRAFT` with 10 `@pending` scenarios)
 > **Target Audience:** `SITE_MANAGER`, `ACCOUNTANT`, `AUDITOR`, `HOME_OWNER`, `HOME_RESIDENT`, `SAAS_ADMIN`
 > **Governance:** Turkish Condominium Law (634 Sayılı KMK), KVKK (6698 Sayılı Kanun), Period & Year-End Close Rules (`T1`–`T7`, `Y1`–`Y6`, `CL-*`, `RL-*`, `SM-*`, `RO-*`, `RC-*`, `NT-*`, `TM-*`)
 > **Business Value:** Separates fiscal-year lifecycle management, period close/reopen governance, immutable closing & year-end packs, independent audit reporting, external accountant/auditor access control, and site-mode simplification from bank integration (`EPIC-07`).
@@ -187,6 +187,13 @@ This epic owns the fiscal-year lifecycle (`OPEN` → `CLOSING` → `CLOSED` → 
   3. A failed task becomes an issue against the causing rule or screen; sessions follow [USABILITY_TEST_PROTOCOL.md](../../docs/testing/USABILITY_TEST_PROTOCOL.md), and passing gates release the slice without marking Gherkin scenarios verified.
 - **Acceptance Criteria:**
   Executable scenarios: [`STORY-07-27-usability-and-release-gates.feature`](../features/EPIC-07/STORY-07-27-usability-and-release-gates.feature).
+
+---
+
+### STORY-07-28: Opening Balances & First Fiscal Year of a Mid-Year Site (#1739)
+- **Status:** `DRAFT`, waiting for product-owner review.
+- **Specification:** [SPEC-010](../specs/010-opening-balances-first-fiscal-year/spec.md) (rules `OB-1`–`OB-16` and open questions).
+  Executable scenarios: [`STORY-07-28-opening-balances-first-fiscal-year.feature`](../features/EPIC-07/STORY-07-28-opening-balances-first-fiscal-year.feature).
 
 ---
 
