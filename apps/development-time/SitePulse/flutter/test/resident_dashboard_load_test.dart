@@ -127,8 +127,11 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.textContaining('müteselsil sorumluluk'), findsOneWidget);
-    expect(find.textContaining('750,00'), findsOneWidget);
+    expect(find.textContaining('Müşterek sorumluluk ₺750,00'), findsOneWidget);
+    expect(
+      find.textContaining('müteselsil sorumluluk (KMK 22): ₺750,00'),
+      findsOneWidget,
+    );
     controller.dispose();
     await tester.pump(const Duration(seconds: 30));
   });

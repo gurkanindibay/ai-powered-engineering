@@ -13,7 +13,11 @@ class MoneyBreakdownCard extends StatelessWidget {
     this.amountLabel,
     this.amount,
     this.highlight = false,
+    this.onTap,
   });
+
+  /// Opens the record behind the row; shows a chevron.
+  final VoidCallback? onTap;
 
   final String title;
   final List<(String, String)> values;
@@ -36,7 +40,7 @@ class MoneyBreakdownCard extends StatelessWidget {
       fontSize: SpFontSize.caption,
       fontFeatures: SpTypography.tabularFigures,
     );
-    return Container(
+    final card = Container(
       margin: const EdgeInsets.only(bottom: AppSpacing.sm),
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
@@ -59,6 +63,7 @@ class MoneyBreakdownCard extends StatelessWidget {
                       ? primary.copyWith(color: AppColors.warningText(context))
                       : primary,
                 ),
+              if (onTap != null) const Icon(Icons.chevron_right),
             ],
           ),
           for (final (label, value) in values)
@@ -71,5 +76,7 @@ class MoneyBreakdownCard extends StatelessWidget {
         ],
       ),
     );
+    if (onTap == null) return card;
+    return InkWell(onTap: onTap, child: card);
   }
 }

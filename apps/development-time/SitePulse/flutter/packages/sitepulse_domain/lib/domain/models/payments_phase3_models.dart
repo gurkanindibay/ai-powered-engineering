@@ -6,6 +6,8 @@ import 'package:decimal/decimal.dart';
 import '../formatting/json_decimal.dart';
 import 'collections_labels.dart';
 
+export 'payment_plan_approver.dart';
+
 part 'payments_phase3_analytics_models.dart';
 part 'payments_phase3_seller_pays_models.dart';
 

@@ -75,6 +75,9 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
 
   @override
   void dispose() {
+    // Clear any stale format rejection banner when leaving the statement page
+    // without calling notifyListeners() during widget tree disposal.
+    widget.controller.reconciliationController.bankStatementError = null;
     _textController.dispose();
     super.dispose();
   }
