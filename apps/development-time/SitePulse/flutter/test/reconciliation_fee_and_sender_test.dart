@@ -1,13 +1,21 @@
+import 'dart:convert';
+
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:sitepulse/api_client.dart';
+import 'package:sitepulse/ui/components/bank_statement_reconciliation_page.dart';
 import 'package:sitepulse/ui/components/dues/import_summary_review_dialog.dart';
 import 'package:sitepulse/ui/components/manual_unit_assignment_page.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
+import 'package:sitepulse/ui/features/reconciliation/view_models/reconciliation_controller.dart';
 import 'package:sitepulse/ui/features/reconciliation/widgets/reconciliation_debt_view.dart';
 import 'package:sitepulse/ui/features/reconciliation/widgets/reconciliation_queue_item_card.dart';
-import 'package:sitepulse/ui/features/reconciliation/view_models/reconciliation_controller.dart';
+import 'package:sitepulse_domain/domain/models/auth_models.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'test_fixtures.dart';
 
 FlatPaymentStatus _flat() => FlatPaymentStatus(
   id: '3',
@@ -247,4 +255,352 @@ void main() {
     expect(find.text('Elle eşleştirildi'), findsOneWidget);
     expect(find.text('Daire Bulunamadı'), findsNothing);
   });
+
+  // covers: SC-09-10-24
+  testWidgets(
+    'full-screen reconciliation and batch confirmation show sender and owner-advance warning',
+    (tester) async {
+      final previous = ApiClient.transport;
+      addTearDown(() => ApiClient.transport = previous);
+
+      Map<String, dynamic>? confirmBody;
+      final queueItemJson = {
+        'match_id': 'm5',
+        'transaction': {
+          'transaction_id': 'TX-5',
+          'date': '2026-11-18T00:00:00Z',
+          'amount': '1800.00',
+          'currency': 'TRY',
+          'description': 'CAN ÖZTÜRK D:5',
+          'sender_name': 'CAN ÖZTÜRK',
+        },
+        'matched_unit_id': '5',
+        'matched_block': 'A',
+        'matched_unit_number': 5,
+        'matched_resident_name': 'Deniz Arslan',
+        'confidence_score': 95,
+        'outstanding_balance': '1520.00',
+        'amount_matches_balance': false,
+        'status': 'PENDING_APPROVAL',
+        'status_code': 'ONAY_BEKLIYOR',
+      };
+
+      ApiClient.transport = MockClient((request) async {
+        switch (request.url.path) {
+          case '/api/v1/bank/statements/reconciliation-queue':
+            return http.Response.bytes(
+              utf8.encode(json.encode([queueItemJson])),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          case '/api/v1/bank/statements/debt-quote':
+            return http.Response.bytes(
+              utf8.encode(
+                json.encode({
+                  'items': [
+                    {
+                      'unit_id': '5',
+                      'debtor_type': 'TENANT',
+                      'principal': '1520.00',
+                      'delay_fee': '0.00',
+                      'total': '1520.00',
+                    },
+                  ],
+                }),
+              ),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          case '/api/v1/bank/statements/payer-preview':
+            return http.Response.bytes(
+              utf8.encode(
+                json.encode({
+                  'items': [
+                    {'match_id': 'm5', 'payer_role': 'OWNER'},
+                  ],
+                }),
+              ),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          case '/api/v1/bank/statements/confirm-reconciliation':
+            confirmBody =
+                json.decode(request.body) as Map<String, dynamic>;
+            return http.Response('{}', 200);
+          default:
+            return http.Response('null', 200);
+        }
+      });
+
+      final controller = DashboardController(
+        startAuthenticated: true,
+        isTestMode: false,
+      );
+      controller.loadTestFixtures();
+      controller.isTestMode = false;
+      controller.switchSessionRole(UserRole.siteManager);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: BankStatementReconciliationPage(controller: controller),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Full-screen card shows sender instead of tenant, plus occupant & warning.
+      expect(find.text(' • CAN ÖZTÜRK'), findsOneWidget);
+      expect(find.text(' • Deniz Arslan'), findsNothing);
+      expect(find.text('Daire sakini: Deniz Arslan'), findsOneWidget);
+      expect(find.text('Tahmini: Avans / peşin ödeme'), findsOneWidget);
+      expect(
+        find.text(
+          'Gönderen kat maliki: kiracı borcu kapanmaz, tutar avansa yazılır.',
+        ),
+        findsOneWidget,
+      );
+
+      // Open batch confirmation dialog ("Eşleştirme ve Tahsilat Onayı").
+      final batchBtn = find.textContaining('Seçilenleri Onayla');
+      await tester.ensureVisible(batchBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(batchBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Eşleştirme ve Tahsilat Onayı'), findsOneWidget);
+      expect(find.text(' • CAN ÖZTÜRK'), findsWidgets);
+      expect(find.text(' • Deniz Arslan'), findsNothing);
+      expect(find.text('Daire sakini: Deniz Arslan'), findsWidgets);
+      expect(find.text('Tahmini: Avans / peşin ödeme'), findsWidgets);
+      expect(
+        find.text(
+          'Gönderen kat maliki: kiracı borcu kapanmaz, tutar avansa yazılır.',
+        ),
+        findsWidgets,
+      );
+
+      // Manager moves payment to tenant debt inside the confirmation dialog.
+      final applyBtn = find.byKey(const Key('confirm_apply_other_m5'));
+      await tester.ensureVisible(applyBtn);
+      await tester.tap(applyBtn);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Gönderen kat maliki: ödeme kiracı borcuna işlenecek.'),
+        findsWidgets,
+      );
+
+      final confirmBtn = find.text('Onayla ve Kaydet');
+      await tester.ensureVisible(confirmBtn);
+      await tester.tap(confirmBtn);
+      await tester.pumpAndSettle();
+
+      expect(confirmBody?['debtor_assignments'], {'m5': 'TENANT'});
+    },
+  );
+
+  // covers: SC-09-10-24
+  testWidgets(
+    'single-item confirmation dialog shows sender and owner-advance warning',
+    (tester) async {
+      final previous = ApiClient.transport;
+      addTearDown(() => ApiClient.transport = previous);
+
+      Map<String, dynamic>? confirmBody;
+      ApiClient.transport = MockClient((request) async {
+        if (request.url.path == '/api/v1/bank/statements/confirm-reconciliation') {
+          confirmBody = json.decode(request.body) as Map<String, dynamic>;
+          return http.Response('{}', 200);
+        }
+        if (request.url.path == '/api/v1/bank/statements/reconciliation-queue') {
+          return http.Response('[]', 200);
+        }
+        return http.Response('{}', 200);
+      });
+
+      final controller = DashboardController(
+        startAuthenticated: true,
+        isTestMode: false,
+      );
+      controller.loadTestFixtures();
+      controller.isTestMode = false;
+      controller.switchSessionRole(UserRole.siteManager);
+
+      final item = ReconciliationQueueItem(
+        matchId: 'm5-single',
+        transaction: BankStatementParsedItem(
+          transactionId: 'TX-5-SINGLE',
+          date: DateTime(2026, 11, 18),
+          amount: Decimal.parse('1800.00'),
+          currency: 'TRY',
+          description: 'CAN ÖZTÜRK D:5',
+          senderName: 'CAN ÖZTÜRK',
+        ),
+        matchedUnitId: '5',
+        matchedBlock: 'A',
+        matchedUnitNumber: 5,
+        matchedResidentName: 'Deniz Arslan',
+        confidenceScore: 95,
+        outstandingBalance: Decimal.parse('1520.00'),
+        amountMatchesBalance: false,
+        status: 'ONAY_BEKLIYOR',
+      );
+      controller.setReconciliationQueueForTesting([item]);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ReconciliationQueueItemCard(
+                controller: controller,
+                item: item,
+                selectedMatchIds: {'m5-single'},
+                update: (fn) => fn(),
+                quote: Future.value(
+                  ReconciliationDebtQuote(
+                    items: [
+                      UnitDebtQuote(
+                        unitId: '5',
+                        debtorType: 'TENANT',
+                        principal: Decimal.parse('1520.00'),
+                        delayFee: Decimal.zero,
+                        total: Decimal.parse('1520.00'),
+                      ),
+                    ],
+                  ),
+                ),
+                payerRoles: Future.value(const {'m5-single': 'OWNER'}),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Eşleşmeyi Onayla'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ödeme Eşleştirme Onayı'), findsOneWidget);
+      expect(
+        find.text('A Blok D:5 (CAN ÖZTÜRK) için ödeme onayı'),
+        findsOneWidget,
+      );
+      expect(find.text(' • Deniz Arslan'), findsNothing);
+      expect(find.text('Daire sakini: Deniz Arslan'), findsWidgets);
+      expect(
+        find.text(
+          'Gönderen kat maliki: kiracı borcu kapanmaz, tutar avansa yazılır.',
+        ),
+        findsWidgets,
+      );
+
+      final applyBtn = find.byKey(const Key('confirm_apply_other_m5-single'));
+      await tester.ensureVisible(applyBtn);
+      await tester.tap(applyBtn);
+      await tester.pumpAndSettle();
+
+      final confirmBtn = find.text('Eşleştirmeyi Onayla').last;
+      await tester.ensureVisible(confirmBtn);
+      await tester.tap(confirmBtn);
+      await tester.pumpAndSettle();
+
+      expect(confirmBody?['debtor_assignments'], {'m5-single': 'TENANT'});
+    },
+  );
+
+  // covers: SC-09-10-24
+  testWidgets(
+    'manual unit assignment confirmation shows owner-advance warning and forwards debtor override',
+    (tester) async {
+      final flat5 = FlatPaymentStatus(
+        id: '5',
+        block: 'A',
+        unitNo: 5,
+        residentName: 'Deniz Arslan',
+        hasOwner: true,
+        ownerName: 'Can Öztürk',
+        isPaid: false,
+        amountDue: Decimal.parse('1520.00'),
+        daysOverdue: 5,
+      );
+      final unmatched = ReconciliationQueueItem(
+        matchId: 'u5',
+        transaction: BankStatementParsedItem(
+          transactionId: 'TX-U5',
+          date: DateTime(2026, 11, 18),
+          amount: Decimal.parse('1800.00'),
+          currency: 'TRY',
+          description: 'CAN ÖZTÜRK',
+          senderName: 'CAN ÖZTÜRK',
+        ),
+        confidenceScore: 0,
+        amountMatchesBalance: false,
+        status: 'ESLESTIRILEMEDI',
+      );
+      ManualAssignmentResult? result;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: ElevatedButton(
+                onPressed: () async {
+                  result = await Navigator.push<ManualAssignmentResult>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ManualUnitAssignmentPage(
+                        item: unmatched,
+                        flats: [flat5],
+                        loadDebtQuote: (_) async => ReconciliationDebtQuote(
+                          items: [
+                            UnitDebtQuote(
+                              unitId: '5',
+                              debtorType: 'TENANT',
+                              principal: Decimal.parse('1520.00'),
+                              delayFee: Decimal.zero,
+                              total: Decimal.parse('1520.00'),
+                            ),
+                          ],
+                        ),
+                        loadPayerRoles: (_) async => const {'u5': 'OWNER'},
+                      ),
+                    ),
+                  );
+                },
+                child: const Text('Assign'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Assign'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('A Blok D:5'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ödeme Eşleştirme Onayı'), findsOneWidget);
+      expect(find.text('Tahmini: Avans / peşin ödeme'), findsOneWidget);
+      expect(
+        find.text(
+          'Gönderen kat maliki: kiracı borcu kapanmaz, tutar avansa yazılır.',
+        ),
+        findsOneWidget,
+      );
+
+      final applyBtn = find.byKey(const Key('manual_apply_other_u5'));
+      await tester.ensureVisible(applyBtn);
+      await tester.tap(applyBtn);
+      await tester.pumpAndSettle();
+
+      final confirmBtn = find.text('Eşleştirmeyi Onayla');
+      await tester.ensureVisible(confirmBtn);
+      await tester.tap(confirmBtn);
+      await tester.pumpAndSettle();
+
+      expect(result?.debtorAssignment, 'TENANT');
+    },
+  );
 }

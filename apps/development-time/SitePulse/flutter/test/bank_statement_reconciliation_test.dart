@@ -817,7 +817,7 @@ void main() {
       expect(c.reconciliationSuccessMessage, isNot(contains('iletildi')));
     });
 
-    // covers: SC-09-10-24
+    // covers: SC-09-10-25
     testWidgets('partial payment approval toast states applied debt and open balance, never borç kapatıldı (#1971)', (tester) async {
       final previous = ApiClient.transport;
       addTearDown(() => ApiClient.transport = previous);

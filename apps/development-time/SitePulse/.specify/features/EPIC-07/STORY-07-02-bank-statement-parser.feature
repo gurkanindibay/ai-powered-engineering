@@ -30,6 +30,13 @@ Feature: Zero-approval bank statement parser
     When the manager resolves the unmatched transaction and picks unit "A Blok D:14"
     Then the unmatched bank transactions banner count goes down
 
+  @SC-07-02-09 @layer:backend @linked @core @role_manager
+  Scenario: A manager changes the flat of an automatically matched transfer
+    Given a transfer is automatically matched to a flat with an open debt
+    When the manager selects another flat and approves the transfer
+    Then the receipt and debt settlement belong to the selected flat
+    And the original flat's debt remains open
+
   @SC-07-02-05 @GUI-07-06 @layer:gui @linked @edge @role_manager
   Scenario: A stored payer-name alias auto-matches a re-uploaded row
     Given the manager adds a payer-name alias for unit "A Blok D:14"

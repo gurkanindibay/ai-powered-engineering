@@ -35,19 +35,19 @@ pub async fn save_reconciliation_match_for_site(
                 status = EXCLUDED.status,
                 notes = EXCLUDED.notes,
                 matched_block = CASE
-                    WHEN EXCLUDED.assigned_unit_id IS NOT NULL AND reconciliation_queue.matched_unit_id IS NULL
+                    WHEN EXCLUDED.assigned_unit_id IS NOT NULL
                     THEN EXCLUDED.matched_block ELSE reconciliation_queue.matched_block END,
                 matched_unit_number = CASE
-                    WHEN EXCLUDED.assigned_unit_id IS NOT NULL AND reconciliation_queue.matched_unit_id IS NULL
+                    WHEN EXCLUDED.assigned_unit_id IS NOT NULL
                     THEN EXCLUDED.matched_unit_number ELSE reconciliation_queue.matched_unit_number END,
                 matched_resident_name = CASE
-                    WHEN EXCLUDED.assigned_unit_id IS NOT NULL AND reconciliation_queue.matched_unit_id IS NULL
+                    WHEN EXCLUDED.assigned_unit_id IS NOT NULL
                     THEN EXCLUDED.matched_resident_name ELSE reconciliation_queue.matched_resident_name END,
                 assigned_unit_id = CASE
-                    WHEN EXCLUDED.assigned_unit_id IS NOT NULL AND reconciliation_queue.matched_unit_id IS NULL
+                    WHEN EXCLUDED.assigned_unit_id IS NOT NULL
                     THEN EXCLUDED.assigned_unit_id ELSE reconciliation_queue.assigned_unit_id END,
                 assigned_debtor_role = CASE
-                    WHEN EXCLUDED.assigned_unit_id IS NOT NULL AND reconciliation_queue.matched_unit_id IS NULL
+                    WHEN EXCLUDED.assigned_unit_id IS NOT NULL
                     THEN EXCLUDED.assigned_debtor_role ELSE reconciliation_queue.assigned_debtor_role END
             "#,
             &[
@@ -82,8 +82,8 @@ pub async fn save_reconciliation_match_for_site(
     Ok(())
 }
 
-/// Records the manager's unit and debtor choice for a statement item that had
-/// no automatic unit match. Returns `false` when the item is not in this site,
+/// Records the manager's unit and debtor choice for a statement item.
+/// Returns `false` when the item is not in this site or has been finalized,
 /// so the caller can answer 404 instead of pretending the assignment was kept.
 pub async fn save_reconciliation_assignment(
     pool: &Pool,
@@ -101,8 +101,7 @@ pub async fn save_reconciliation_assignment(
             "UPDATE reconciliation_queue \
              SET assigned_unit_id = $3, assigned_debtor_role = $4 \
              WHERE match_id = $1 AND site_id = $2 \
-               AND status NOT IN ('APPROVED', 'ALREADY_PROCESSED') \
-               AND matched_unit_id IS NULL",
+               AND status NOT IN ('APPROVED', 'ALREADY_PROCESSED', 'REJECTED')",
             &[&match_id, &site_id_num, &unit_id_num, &debtor_role.as_str()],
         )
         .await?;

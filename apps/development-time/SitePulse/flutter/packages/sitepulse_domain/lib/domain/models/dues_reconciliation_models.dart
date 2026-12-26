@@ -302,6 +302,7 @@ class ReconciliationQueueItem {
       'site_id': siteId,
       'transaction': transaction.toJson(),
       'matched_unit_id': matchedUnitId,
+      'assigned_unit_id': assignedUnitId,
       'matched_block': matchedBlock,
       'matched_unit_number': matchedUnitNumber,
       'matched_resident_name': matchedResidentName,
