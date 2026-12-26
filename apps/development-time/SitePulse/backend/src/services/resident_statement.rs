@@ -627,9 +627,7 @@ fn debtor_sections(
         if should_emit_current {
             let current_name = current_holder_name.unwrap_or_else(|| default_role_name.to_string());
             let current_joint = if debtor == DEBTOR_OWNER {
-                current_person_id
-                    .map(|pid| joint_for(pid))
-                    .unwrap_or_default()
+                current_person_id.map(joint_for).unwrap_or_default()
             } else {
                 Vec::new()
             };
