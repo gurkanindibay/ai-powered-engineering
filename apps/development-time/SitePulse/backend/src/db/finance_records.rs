@@ -102,7 +102,7 @@ finance_record!(Notification, "notifications", {
     site_id: id, unit_id: opt_id, recipient_ref: plain, recipient_name: plain, channel: plain,
     category: plain, subject: plain, body: plain, status: plain, block_reason: plain,
     provider_ref: plain, dedupe_key: plain, created_at: plain, sent_at: plain,
-    withdrawn_at: plain, withdrawn_by: plain,
+    withdrawn_at: plain, withdrawn_by: plain, edited_at: plain,
 });
 finance_record!(DunningPolicy, "dunning_policies", {
     site_id: id, enabled: plain, steps: json, updated_by: plain, updated_at: plain,

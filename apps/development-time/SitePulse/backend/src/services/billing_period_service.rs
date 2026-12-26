@@ -203,6 +203,8 @@ impl<'a> BillingPeriodService<'a> {
             self_approved: false,
             requested_by_caller: None,
             caller_can_decide: None,
+            requested_by_name: None,
+            requested_by_role: None,
         };
         let mut inner = self.state.inner.write().await;
         let period = find_period(&inner, &caller.site_id, period_id)
@@ -289,6 +291,14 @@ impl<'a> BillingPeriodService<'a> {
             // Same rule `decide_reopen` applies, so the client offers only what would pass.
             let own = requested_by(request, caller);
             request.requested_by_caller = Some(own);
+            let requester = request.requested_by_user_id.as_deref().and_then(|id| {
+                inner.users.iter().find(|user| {
+                    crate::auth::same_id(&user.id, id)
+                        && crate::auth::same_id(&user.site_id, &request.site_id)
+                })
+            });
+            request.requested_by_name = requester.map(|user| user.full_name.clone());
+            request.requested_by_role = requester.map(|user| user.role.as_str().to_string());
             request.caller_can_decide = Some(
                 request.status == "PENDING"
                     && authorize_reopen(caller, &inner, today, own, true).is_ok(),
@@ -328,6 +338,16 @@ impl<'a> BillingPeriodService<'a> {
         };
         if current.status != "PENDING" {
             return Err(conflict("The reopen request has already been decided"));
+        }
+        // The requester reads why a request was refused (#1839).
+        let note = req
+            .decision_note
+            .as_deref()
+            .map(str::trim)
+            .filter(|note| !note.is_empty())
+            .map(str::to_string);
+        if !req.approve && note.is_none() {
+            return Err(invalid("A reason is required to reject a reopen request"));
         }
         // Four-eyes approval permits self-approval only for a sole manager.
         let self_decided = requested_by(&current, caller);
@@ -394,7 +414,7 @@ impl<'a> BillingPeriodService<'a> {
                     stepped_up,
                     decided_at: now,
                     today: super::management_term_service::today(self.state, &caller.site_id).await,
-                    decision_note: req.decision_note.as_deref(),
+                    decision_note: note.as_deref(),
                 },
                 audit_request_id,
             )
@@ -411,7 +431,7 @@ impl<'a> BillingPeriodService<'a> {
         request.status = if req.approve { "APPROVED" } else { "REJECTED" }.to_string();
         request.decided_by = Some(caller.actor());
         request.decided_at = Some(now);
-        request.decision_note = req.decision_note;
+        request.decision_note = note;
         request.self_approved = self_decided;
         let response = request.clone();
         let today = crate::services::management_term_service::today_for(

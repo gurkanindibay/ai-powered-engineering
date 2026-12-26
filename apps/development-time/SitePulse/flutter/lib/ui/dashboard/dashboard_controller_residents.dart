@@ -754,6 +754,7 @@ extension DashboardControllerResidents on DashboardController {
     bool newOwnerMovesIn = false,
     PersonRef? newOwner,
     String? sellerPaysOverrideReason,
+    DateTime? transferDate,
   }) => residentsController.transferUnitOwnership(
     unitId: unitId,
     newOwnerName: newOwnerName,
@@ -764,6 +765,7 @@ extension DashboardControllerResidents on DashboardController {
     newOwnerMovesIn: newOwnerMovesIn,
     newOwner: newOwner,
     sellerPaysOverrideReason: sellerPaysOverrideReason,
+    transferDate: transferDate,
   );
 
 }

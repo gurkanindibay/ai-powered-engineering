@@ -350,7 +350,7 @@ async fn raising_a_finding_records_review_notifies_closer_and_manager_and_update
         }));
 }
 
-// covers: SC-07-14-91
+// covers: SC-07-14-92
 #[tokio::test]
 async fn the_pack_splits_late_fees_lists_uncharged_flats_and_signs_findings_by_name() {
     let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;

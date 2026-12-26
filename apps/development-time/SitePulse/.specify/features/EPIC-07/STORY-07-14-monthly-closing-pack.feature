@@ -98,7 +98,13 @@ Feature: Monthly closing pack
     Then journal rows say "Tahakkuk" and "Tahsilat" without database ids
     And the month reads as "Eylül 2026" and a negative balance as "-₺1.500,00"
 
-  @SC-07-14-91 @layer:backend @linked @core @role_auditor
+  @SC-07-14-91 @layer:flutter @linked @edge @role_accountant
+  Scenario: Money rows stay readable on a phone
+    Given a flat row at 375 px width
+    When it is shown
+    Then the open amount is aligned right and each other figure has its own line
+
+  @SC-07-14-92 @layer:backend @linked @core @role_auditor
   Scenario: The closing pack reads as evidence and can be reconciled
     Given a closed month with a late fee, an uncharged flat and a resolved finding
     When the closing pack is rendered

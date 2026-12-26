@@ -6,7 +6,7 @@
 //! Persisted records carry an `i64` id assigned by the store; site, unit and
 //! liability references are the string ids used everywhere else.
 
-use super::DebtorType;
+use super::{DebtorType, Role};
 use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -302,6 +302,9 @@ pub struct Notification {
     pub withdrawn_at: Option<DateTime<Utc>>,
     #[serde(default)]
     pub withdrawn_by: Option<String>,
+    /// Set when a manager last changed a published announcement (#1875).
+    #[serde(default)]
+    pub edited_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -600,6 +603,8 @@ pub struct SiteAnnouncementDto {
     pub title: String,
     pub body: String,
     pub created_at: DateTime<Utc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edited_at: Option<DateTime<Utc>>,
 }
 
 /// Announcements of the caller's site, newest first, with the total count that
@@ -1270,6 +1275,13 @@ pub struct PaymentPlanInstallment {
     pub seq: i32,
     pub due_date: NaiveDate,
     pub amount: Decimal,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PaymentPlanApprover {
+    pub id: String,
+    pub full_name: String,
+    pub role: Role,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

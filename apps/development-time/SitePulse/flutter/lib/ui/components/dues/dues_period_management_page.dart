@@ -253,7 +253,7 @@ class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
                 _figure(
                   context,
                   AppStrings.periodCollectedRate,
-                  '%${figures.collectedPercent.toStringAsFixed(1)}',
+                  '%${figures.collectedPercent.toStringAsFixed(1).replaceAll('.', ',')}',
                 ),
                 _figure(context, 'Borçlu daire', '${figures.unitsOwing}'),
               ],
@@ -307,8 +307,7 @@ class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
                 key: const Key('btn_open_period_management'),
                 onPressed: widget.onManage,
                 style: OutlinedButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  minimumSize: const Size(0, 36),
+                  minimumSize: const Size(0, kMinTouchTarget),
                 ),
                 icon: const Icon(Icons.event_note_outlined, size: 16),
                 label: const Text('Dönemleri yönet'),
@@ -387,7 +386,7 @@ class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
                   _figure(
                     context,
                     AppStrings.allPeriodsCollectedRate,
-                    '%${percent.toStringAsFixed(1)}',
+                    '%${percent.toStringAsFixed(1).replaceAll('.', ',')}',
                   ),
               ],
             ),

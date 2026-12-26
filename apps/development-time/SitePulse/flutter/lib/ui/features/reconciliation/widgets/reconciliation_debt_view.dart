@@ -168,7 +168,7 @@ class MatchedDebtPanel extends StatelessWidget {
 /// The debt and expected allocation of one row of the bulk approval list.
 /// [estimate] words the allocation for a given debt, or for the listed balance
 /// when no quote can be asked for.
-class ImportRowDebt extends StatelessWidget {
+class ImportRowDebt extends StatefulWidget {
   const ImportRowDebt({
     super.key,
     required this.quote,
@@ -196,78 +196,106 @@ class ImportRowDebt extends StatelessWidget {
       debtorType == 'TENANT' ? 'kiracı' : 'kat maliki';
 
   @override
-  Widget build(BuildContext context) =>
-      FutureBuilder<(ReconciliationDebtQuote?, Map<String, String>)>(
-        future: _load(),
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return const FlatDebtLines(debt: FlatDebt._(failed: true));
-          }
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const FlatDebtLines(debt: FlatDebt._(loading: true));
-          }
-          final id = unitId;
-          final (data, roles) = snapshot.data!;
-          if (data == null || id == null) return estimate(null);
-          final debtors = data.forUnit(id);
-          // The same debtor rule as posting: a transfer settles only its
-          // payer's role, so the estimate is made against that debt.
-          final sender = roles[matchId];
-          final role = movedTo ?? sender;
-          Decimal owedBy(String? type) => debtors
-              .where((d) => d.debtorType == type)
-              .fold(Decimal.zero, (sum, d) => sum + d.total);
-          final others = [
-            for (final d in debtors)
-              if (sender != null && d.debtorType != sender) d,
-          ];
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (role != null)
-                estimate(owedBy(role))
-              else if (debtors.length <= 1)
-                estimate(
-                  debtors.isEmpty ? Decimal.zero : debtors.single.total,
-                ),
-              if (debtors.isNotEmpty)
-                FlatDebtLines(
-                  debt: FlatDebt._(debtors: debtors),
-                  paying: paying,
-                ),
-              if (sender != null &&
-                  owedBy(sender) == Decimal.zero &&
-                  others.isNotEmpty) ...[
-                Text(
-                  'Gönderen ${_role(sender)}: ${_role(others.first.debtorType)} '
-                  'borcu kapanmaz, tutar avansa yazılır.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: AppColors.warningText(context),
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                testId(
-                  'import_apply_other_$matchId',
-                  TextButton(
-                    key: Key('import_apply_other_$matchId'),
-                    onPressed: () => onMove(
-                      movedTo == null ? others.first.debtorType : null,
-                    ),
-                    child: Text(
-                      movedTo == null
-                          ? '${_role(others.first.debtorType)} borcuna işle'
-                          : 'Vazgeç: avansa yaz',
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          );
-        },
-      );
+  State<ImportRowDebt> createState() => _ImportRowDebtState();
+}
+
+class _ImportRowDebtState extends State<ImportRowDebt> {
+  // Combined once per pair of futures, so a rebuild (for example when the
+  // manager toggles the move) does not restart the loading state.
+  late Future<(ReconciliationDebtQuote?, Map<String, String>)> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _load();
+  }
+
+  @override
+  void didUpdateWidget(ImportRowDebt oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.quote != widget.quote ||
+        oldWidget.payerRoles != widget.payerRoles) {
+      _future = _load();
+    }
+  }
 
   Future<(ReconciliationDebtQuote?, Map<String, String>)> _load() async =>
-      (await quote, await payerRoles);
+      (await widget.quote, await widget.payerRoles);
+
+  @override
+  Widget build(BuildContext context) {
+    final matchId = widget.matchId;
+    final movedTo = widget.movedTo;
+    final paying = widget.paying;
+    final estimate = widget.estimate;
+    final onMove = widget.onMove;
+    return FutureBuilder<(ReconciliationDebtQuote?, Map<String, String>)>(
+      future: _future,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const FlatDebtLines(debt: FlatDebt._(failed: true));
+        }
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const FlatDebtLines(debt: FlatDebt._(loading: true));
+        }
+        final id = widget.unitId;
+        final (data, roles) = snapshot.data!;
+        if (data == null || id == null) return estimate(null);
+        final debtors = data.forUnit(id);
+        // The same debtor rule as posting: a transfer settles only its
+        // payer's role, so the estimate is made against that debt.
+        final sender = roles[matchId];
+        final role = movedTo ?? sender;
+        Decimal owedBy(String? type) => debtors
+            .where((d) => d.debtorType == type)
+            .fold(Decimal.zero, (sum, d) => sum + d.total);
+        final others = [
+          for (final d in debtors)
+            if (sender != null && d.debtorType != sender) d,
+        ];
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (role != null)
+              estimate(owedBy(role))
+            else if (debtors.length <= 1)
+              estimate(debtors.isEmpty ? Decimal.zero : debtors.single.total),
+            if (debtors.isNotEmpty)
+              FlatDebtLines(
+                debt: FlatDebt._(debtors: debtors),
+                paying: paying,
+              ),
+            if (sender != null &&
+                owedBy(sender) == Decimal.zero &&
+                others.isNotEmpty) ...[
+              Text(
+                'Gönderen ${ImportRowDebt._role(sender)}: '
+                '${ImportRowDebt._role(others.first.debtorType)} '
+                'borcu kapanmaz, tutar avansa yazılır.',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: AppColors.warningText(context),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              testId(
+                'import_apply_other_$matchId',
+                TextButton(
+                  key: Key('import_apply_other_$matchId'),
+                  onPressed: () =>
+                      onMove(movedTo == null ? others.first.debtorType : null),
+                  child: Text(
+                    movedTo == null
+                        ? '${ImportRowDebt._role(others.first.debtorType)} borcuna işle'
+                        : 'Vazgeç: avansa yaz',
+                  ),
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
 }

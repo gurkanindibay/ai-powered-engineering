@@ -312,7 +312,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Bulgu: Missing invoice'), findsOneWidget);
-    expect(find.textContaining('A-1 · Tahakkuk:'), findsOneWidget);
+    expect(find.text('A-1'), findsOneWidget);
+    expect(find.text('Tahakkuk'), findsWidgets);
     expect(find.textContaining('Bildiren: Ayşe Yılmaz'), findsOneWidget);
   });
 

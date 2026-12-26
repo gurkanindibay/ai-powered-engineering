@@ -321,6 +321,8 @@ pub(crate) async fn load_ledger_tables(
                     self_approved: row.get(12),
                     requested_by_caller: None,
                     caller_can_decide: None,
+                    requested_by_name: None,
+                    requested_by_role: None,
                 });
         }
     }

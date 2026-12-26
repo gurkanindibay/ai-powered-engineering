@@ -615,8 +615,7 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
         key: Key(id),
         onPressed: enabled ? onPressed : null,
         style: OutlinedButton.styleFrom(
-          visualDensity: VisualDensity.compact,
-          minimumSize: const Size(0, 40),
+          minimumSize: const Size(0, kMinTouchTarget),
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
         ),
         child: Text(label, maxLines: 1, softWrap: false),

@@ -64,7 +64,10 @@ impl BillingPeriodService<'_> {
         period_id: &str,
         include_later_months: bool,
     ) -> FinanceResult<crate::models::ReopenImpactPreview> {
-        require_manager_or_accountant(caller)?;
+        // The auditor decides reopen requests, so they see the impact too (#1839).
+        if !caller.is_auditor() {
+            require_manager_or_accountant(caller)?;
+        }
         let inner = self.state.inner.read().await;
         let period = find_period(&inner, &caller.site_id, period_id)
             .ok_or_else(|| not_found("Billing period was not found"))?;
