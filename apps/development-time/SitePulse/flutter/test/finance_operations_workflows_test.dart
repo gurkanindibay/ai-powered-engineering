@@ -549,6 +549,23 @@ void main() {
     expect(find.textContaining('Matrah: ₺1.000,50'), findsOneWidget);
   });
 
+  // covers: SC-11-11-92
+  testWidgets('the heating period accepts a date typed the Turkish way', (
+    tester,
+  ) async {
+    final repo = _FinanceRepository();
+    await _open(tester, (context) => showHeatPeriods(context, repo));
+    await _tap(tester, 'finance_ops_new_heat');
+    await _enter(tester, 'period_start', '01/10');
+    await _tap(tester, 'finance_ops_save');
+    expect(find.text('Geçerli bir tarih girin (GG.AA.YYYY).'), findsOneWidget);
+
+    await _enter(tester, 'period_start', '01.10.2026');
+    await _tap(tester, 'finance_ops_save');
+    expect(find.text('Geçerli bir tarih girin (GG.AA.YYYY).'), findsNothing);
+    expect(find.text('Biçim: GG.AA.YYYY'), findsWidgets);
+  });
+
   testWidgets('company form checks the tax id before calling the server', (
     tester,
   ) async {

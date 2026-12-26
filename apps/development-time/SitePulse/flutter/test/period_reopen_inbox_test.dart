@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/components/dues/dues_period_matrix.dart';
+import 'package:sitepulse/ui/components/sp_dialog_pages.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/payments/finance_hub_page.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
@@ -27,6 +28,7 @@ class _ReopenRepository implements PaymentsPhase3Repository {
     String? note,
   }) async {
     reopenDecisions.add((id: requestId, approve: approve));
+    notes.add(note);
     requests.removeWhere((r) => r.id == requestId);
   }
 
@@ -37,6 +39,24 @@ class _ReopenRepository implements PaymentsPhase3Repository {
     withdrawn.add(requestId);
     requests.removeWhere((r) => r.id == requestId);
   }
+
+  @override
+  Future<ReopenImpact> reopenImpact(
+    String periodId, {
+    bool includeLaterMonths = false,
+  }) async => ReopenImpact.fromJson({
+    'period_id': periodId,
+    'period_key': '2026-09',
+    'covered_periods': [
+      {'period_id': periodId, 'period_key': '2026-09'},
+    ],
+    'affected_units': [
+      {'unit_id': 'u1', 'unit_number': 3},
+    ],
+    'affected_unit_count': 1,
+  });
+
+  final List<String?> notes = [];
 
   @override
   Future<List<ExpenseItem>> expenses() async => const [];
@@ -156,7 +176,7 @@ void main() {
 
     expect(find.textContaining('Dönem Eylül 2026'), findsOneWidget);
     expect(find.textContaining('Dönem p1'), findsNothing);
-    expect(find.text('Eksik fatura'), findsOneWidget);
+    expect(find.textContaining('Eksik fatura'), findsOneWidget);
     await tester.tap(find.byKey(const Key('reopen_approve_7')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('reopen_confirm_7')));
@@ -226,4 +246,58 @@ void main() {
 
     expect(repo.reopenDecisions, [(id: '7', approve: true)]);
   });
+
+  // covers: SC-07-19-15
+  testWidgets('when the approver rejects a request then the card shows who '
+      'asked and what reopens, a reason is required and past decisions stay '
+      'listed', (tester) async {
+    final repo = _ReopenRepository([
+      const PeriodReopenRequest(
+        id: '7',
+        periodId: 'p1',
+        periodName: 'Eylül 2026',
+        reason: 'Eksik fatura',
+        requestedBy: 'user:1 <a@example.com>',
+        requestedByName: 'Ayşe Yılmaz',
+        requestedByRole: 'ACCOUNTANT',
+        status: 'PENDING',
+      ),
+      const PeriodReopenRequest(
+        id: '6',
+        periodId: 'p0',
+        periodName: 'Ağustos 2026',
+        reason: 'Yanlış tutar',
+        requestedBy: 'user:1 <a@example.com>',
+        status: 'REJECTED',
+        decisionNote: 'Fatura zaten kayıtlı',
+      ),
+    ]);
+    await tester.binding.setSurfaceSize(const Size(1200, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(child: FinanceHubView(repository: repo)),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('finance_tab_requests')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Ayşe Yılmaz (Muhasebeci)'), findsOneWidget);
+    expect(find.textContaining('Etki: 2026-09 yeniden açılır'), findsOneWidget);
+    expect(find.textContaining('Fatura zaten kayıtlı'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('reopen_reject_7')));
+    await tester.pumpAndSettle();
+    expect(repo.reopenDecisions, isEmpty);
+    await tester.enterText(find.byKey(const Key(spPromptFieldKey)), 'Gerek yok');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key(spPromptSubmitKey)));
+    await tester.pumpAndSettle();
+
+    expect(repo.reopenDecisions, [(id: '7', approve: false)]);
+    expect(repo.notes, ['Gerek yok']);
+  });
+
 }

@@ -269,10 +269,7 @@ class FinanceDateField extends StatelessWidget {
     required this.controller,
     required this.label,
     this.required = false,
-    this.showFormat = false,
   });
-
-  final bool showFormat;
 
   final TextEditingController controller;
   final String label;
@@ -292,9 +289,10 @@ class FinanceDateField extends StatelessWidget {
   Widget build(BuildContext context) => TextFormField(
     controller: controller,
     decoration: InputDecoration(
-      labelText: label,
+      labelText: required ? '$label *' : label,
       hintText: 'GG.AA.YYYY',
-      helperText: showFormat ? 'Biçim: GG.AA.YYYY' : null,
+      // Stays visible after typing, unlike the hint (#1832).
+      helperText: 'Biçim: GG.AA.YYYY',
       suffixIcon: IconButton(
         tooltip: '$label seç',
         icon: const Icon(Icons.calendar_today, size: 18),
@@ -304,7 +302,9 @@ class FinanceDateField extends StatelessWidget {
     keyboardType: TextInputType.datetime,
     validator: (value) {
       if (!required && optionalText(value) == null) return null;
-      return financeDate(value) == null ? 'Geçerli bir tarih girin.' : null;
+      return financeDate(value) == null
+          ? 'Geçerli bir tarih girin (GG.AA.YYYY).'
+          : null;
     },
   );
 }

@@ -118,6 +118,18 @@ class AppStrings {
       'Bu site için henüz aktif bir banka hesabı tanımlanmamış. Ekstre yüklemek ve sanal IBAN ile eşleştirme yapmak için bir banka hesabı ekleyin.';
   static const addBankAccount = 'Banka Hesabı Ekle';
 
+  // Joint liability (KMK 22) and statement payer labels.
+  static String jointLiabilityAmount(String amount) =>
+      'Müşterek sorumluluk $amount';
+  static const jointLiabilityPaidByTenant = 'Kiracı ödedi';
+  static const jointLiabilityPaidByOwner = 'Siz ödediniz';
+  static const jointLiabilityPaidNeutral = 'Ödendi';
+  static const statementSharedWithOwner =
+      'Kat maliki ile müşterek sorumluluk';
+  static const payerRoleOwner = 'Kat maliki';
+  static const payerRoleTenant = 'Kiracı';
+  static String receiptPayerLabel(String role) => 'Ödeyen: $role';
+
   // Shared metric and resident-summary labels (used by several screens).
   static const totalUnits = 'Toplam Daire';
   static const remainingDebt = 'Kalan Borç';
@@ -158,6 +170,19 @@ class AppStrings {
       };
   static const managementTermsEmpty = 'Henüz seçim kaydedilmedi.';
   static const managementTermsError = 'Yönetim dönemleri yüklenemedi.';
+  static const accountantContactsTitle = 'Malikler ve sakinler';
+  static const accountantContactsEmpty = 'Kayıtlı daire yok.';
+  static const accountantContactsPermissionNote =
+      'Telefon ve e-posta yalnızca iletişim izniniz olduğunda görünür. '
+      'İletişim iznini site yöneticisi verir; gerekli daire için site '
+      'yöneticinizden iletişim erişimi talep edin.';
+  static const accountantContactsSearchHint = 'Daire veya kişi adı ara';
+  static const accountantContactsSearchClear = 'Aramayı temizle';
+  static const accountantContactsNoMatches = 'Eşleşen kayıt bulunamadı';
+  static const accountantContactsNoMatchesMessage =
+      'Arama metnini veya filtreyi değiştirerek tekrar deneyin.';
+  static const accountantContactsOpenDebtFilter = 'Açık borcu olanlar';
+  static const accountantContactsOpenDebtLabel = 'Açık borç';
   static const managementTermLength = 'Görev süresi';
   static const managementTermOneYear = '1 yıl';
   static const managementTermTwoYears = '2 yıl (yönetim planında yazıyorsa)';
@@ -214,7 +239,8 @@ class AppStrings {
   static const auditorPeriodNotFound = 'Bu dönem bulunamadı.';
   static const sessionEndedTitle = 'Oturumunuz sonlandı';
   static const sessionEndedNotice =
-      'Devam etmek için tekrar giriş yapın.';
+      'Güvenlik nedeniyle sayfa yenilendiğinde veya oturum süresi dolduğunda '
+      'yeniden giriş yapmanız gerekir.';
   static const auditorRestrictedPage =
       'Bu sayfa yalnızca yöneticilere açıktır. Salt okunur denetçi görünümüne döndünüz.';
   static const auditorReviewRaiseFinding = 'Bulgu bildir';
@@ -606,6 +632,9 @@ class AppStrings {
       'only a site manager or auditor can view reopen requests',
     )) {
       return 'Yeniden açma taleplerini yalnızca site yöneticisi veya denetçi görebilir.';
+    }
+    if (normalized.contains('a reason is required to reject a reopen request')) {
+      return 'Yeniden açma talebini reddetmek için gerekçe yazın.';
     }
     if (normalized.contains('only the site auditor may approve this reopen')) {
       return 'Yeniden açma talebini yalnızca site denetçisi onaylayabilir.';

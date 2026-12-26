@@ -50,3 +50,9 @@ Feature: Usability release gates
     When the auto-close day passes
     Then the month closes without a manager period action
     And the dashboard asks the manager for no period action
+
+  @SC-07-27-06 @layer:flutter @linked @edge @role_manager
+  Scenario: Filter chips keep a 48 px touch target
+    Given the app theme
+    When a filter chip is shown
+    Then it is at least 48 px high

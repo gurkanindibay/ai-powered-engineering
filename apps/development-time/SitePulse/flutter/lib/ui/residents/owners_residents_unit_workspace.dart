@@ -69,7 +69,7 @@ extension _UnitWorkspace on _OwnersResidentsModulePageState {
       options: units,
       labelOf: (h) => h.unitNo > 0
           ? unitLabel(h.block, h.unitNo)
-          : '${h.block} • Daire Atanmadı',
+          : '${blockLabel(h.block)} · Daire Atanmadı',
       idOf: (h) => 'person_role_unit_${h.unitId}',
     );
     if (picked == null || !mounted) return;

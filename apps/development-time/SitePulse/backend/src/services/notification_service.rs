@@ -46,9 +46,8 @@ pub trait NotificationSender: Send + Sync {
     fn name(&self) -> &'static str;
     /// Delivers the message synchronously and returns the provider's reference.
     ///
-    /// Note: [`GmailSender`] only supports delivery through [`Self::send_async`]
-    /// and returns an error if called synchronously. Prefer [`deliver_with_settings`]
-    /// or [`Self::send_async`] in async contexts.
+    /// [`GmailSender`] delivers only through [`Self::send_async`] and errors here;
+    /// in async contexts prefer it or [`deliver_with_settings`].
     fn send(
         &self,
         channel: DeliveryChannel,
@@ -650,6 +649,7 @@ impl NotificationService {
             sent_at: None,
             withdrawn_at: None,
             withdrawn_by: None,
+            edited_at: None,
         };
         match check_delivery(
             message.channel,

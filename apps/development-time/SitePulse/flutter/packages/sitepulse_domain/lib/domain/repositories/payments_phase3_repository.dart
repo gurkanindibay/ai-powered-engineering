@@ -182,6 +182,9 @@ abstract interface class PaymentsPhase3Repository {
 
   Future<List<DisputeItem>> siteDisputes();
 
+  /// Requests the signed-in user can decide, counted per queue.
+  Future<List<WaitingApproval>> waitingApprovals();
+
   Future<void> resolveDispute(int id, bool accept, String note);
 
   Future<CardPaymentIntent> payDesignated(
@@ -234,6 +237,8 @@ abstract interface class PaymentsPhase3Repository {
     required String debtorType,
     String? note,
   });
+
+  Future<List<PaymentPlanApprover>> paymentPlanApprovers();
 
   /// Approves or rejects a pending payment plan as the second person.
   Future<void> decidePaymentPlan(int id, bool approve, {String? note});

@@ -181,7 +181,7 @@ async fn when_a_correction_is_listed_then_only_another_manager_may_approve_it() 
 }
 
 #[tokio::test]
-// covers: SC-08-05-10
+// covers: SC-08-05-10, SC-08-05-13
 async fn when_a_seller_pays_request_is_pending_then_it_shows_the_installments_and_parties() {
     let state = fixture_with_unwritten_fee().await;
     let due_date = crate::support::site_today()
@@ -226,6 +226,14 @@ async fn when_a_seller_pays_request_is_pending_then_it_shows_the_installments_an
         decision_note: None,
         created_at: DateTime::UNIX_EPOCH,
     };
+    let requester = manager("usr-site-manager-1");
+    let own = SellerPaysOverride {
+        requested_by: requester.actor(),
+        ..request.clone()
+    };
+    let own_views = approval_views::seller_pays_views(&state, &requester, vec![own]).await;
+    assert!(!own_views[0].caller_can_approve);
+
     let views =
         approval_views::seller_pays_views(&state, &manager("usr-site-manager-2"), vec![request])
             .await;
@@ -234,4 +242,5 @@ async fn when_a_seller_pays_request_is_pending_then_it_shows_the_installments_an
     assert_eq!(view.installments.len(), 1);
     assert!(view.installments_total > Decimal::ZERO);
     assert_eq!(view.installments_total, view.installments[0].amount);
+    assert!(view.caller_can_approve);
 }

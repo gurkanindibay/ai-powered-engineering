@@ -12,6 +12,8 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/formatting/json_decimal.dart';
 import 'package:sitepulse_domain/domain/repositories/finance_operations_repository.dart';
 import 'package:sitepulse_domain/domain/validation/person_validators.dart';
+import '../../payments/finance/finance_workflow.dart'
+    show financeDate, financeDateText;
 
 extension FinanceRecordPresentation on FinanceRecord {
   int get id => this['id'] as int;
@@ -207,7 +209,11 @@ class _FinanceFormState extends State<_FinanceForm> {
   final _form = GlobalKey<FormState>(); // testid-lint: ignore
   late final _inputs = {
     for (final field in widget.fields)
-      field.name: TextEditingController(text: field.initial),
+      field.name: TextEditingController(
+        text: field.kind == FinanceFieldKind.date
+            ? _turkishDate(field.initial)
+            : field.initial,
+      ),
   };
   bool _busy = false;
   final _serverErrors = <String, String>{};
@@ -220,13 +226,15 @@ class _FinanceFormState extends State<_FinanceForm> {
     super.dispose();
   }
 
-  DateTime? _calendarDate(String text) {
-    final parsed = DateTime.tryParse(text);
-    if (parsed == null || parsed.toIso8601String().substring(0, 10) != text) {
-      return null;
-    }
-    return parsed;
+  /// Shows a server `yyyy-mm-dd` value the way people type it.
+  static String _turkishDate(String text) {
+    final date = financeDate(text);
+    return date == null ? text : financeDateText(date);
   }
+
+  /// The wire form of a typed `GG.AA.YYYY` or `YYYY-AA-GG` date.
+  static String? _isoDate(String text) =>
+      financeDate(text)?.toIso8601String().substring(0, 10);
 
   DateTime? _localDateTime(String text) {
     final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$')
@@ -257,7 +265,7 @@ class _FinanceFormState extends State<_FinanceForm> {
     final picked = await showDatePicker(
       context: context,
       initialDate:
-          _calendarDate(
+          financeDate(
             month ? '${input.text.trim()}-01' : input.text.trim(),
           ) ??
           DateTime.now(),
@@ -266,7 +274,9 @@ class _FinanceFormState extends State<_FinanceForm> {
     );
     if (picked != null) {
       // A month field keeps only the year and month of the picked day.
-      input.text = picked.toIso8601String().substring(0, month ? 7 : 10);
+      input.text = month
+          ? picked.toIso8601String().substring(0, 7)
+          : financeDateText(picked);
       if (mounted) setState(() {});
     }
   }
@@ -279,7 +289,7 @@ class _FinanceFormState extends State<_FinanceForm> {
           ? text.replaceAll(',', '.')
           : null,
     FinanceFieldKind.percent => _percent(text),
-    FinanceFieldKind.date => _calendarDate(text) == null ? null : text,
+    FinanceFieldKind.date => _isoDate(text),
     FinanceFieldKind.month =>
       RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(text) ? text : null,
     FinanceFieldKind.dateTime => _localDateTime(
@@ -403,7 +413,13 @@ class _FinanceFormState extends State<_FinanceForm> {
           : decoration.copyWith(
               hintText: field.kind == FinanceFieldKind.month
                   ? 'YYYY-AA'
-                  : 'YYYY-AA-GG',
+                  : 'GG.AA.YYYY',
+              // Stays visible after typing, unlike the hint (#1796).
+              helperText:
+                  field.helper ??
+                  (field.kind == FinanceFieldKind.month
+                      ? 'Biçim: YYYY-AA'
+                      : 'Biçim: GG.AA.YYYY'),
               suffixIcon: testId(
                 'finance_ops_${field.name}_calendar',
                 IconButton(
@@ -432,9 +448,11 @@ class _FinanceFormState extends State<_FinanceForm> {
         if (field.kind == FinanceFieldKind.taxId) return validateTaxId(text);
         if (text.isEmpty) return field.optional ? null : 'Bu alan zorunludur.';
         if (_value(field, text) != null) return _belowFloor(field, text);
-        return field.kind == FinanceFieldKind.percent
-            ? '0 ile 100 arasında bir değer girin.'
-            : 'Geçerli bir değer girin.';
+        return switch (field.kind) {
+          FinanceFieldKind.percent => '0 ile 100 arasında bir değer girin.',
+          FinanceFieldKind.date => 'Geçerli bir tarih girin (GG.AA.YYYY).',
+          _ => 'Geçerli bir değer girin.',
+        };
       },
     );
   }

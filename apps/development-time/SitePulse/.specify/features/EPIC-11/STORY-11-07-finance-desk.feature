@@ -114,3 +114,9 @@ Feature: Vendors, invoices, ledger and yearly account report
     Given an open debt in a closed month
     When the allocation preview gives that month a share
     Then the form says the month is closed and where the cash is booked
+
+  @SC-11-07-10 @layer:flutter @linked @edge @role_manager
+  Scenario: The vendor form marks required fields and reports them all at once
+    Given a manager opens the new vendor form
+    When the form is saved empty
+    Then the required fields are marked and every error is shown
