@@ -324,7 +324,7 @@ class _OwnersResidentsModulePageState extends State<OwnersResidentsModulePage>
       options: units,
       labelOf: (h) => h.unitNo > 0
           ? unitLabel(h.block, h.unitNo)
-          : '${h.block} • Daire Atanmadı',
+          : '${blockLabel(h.block)} · Daire Atanmadı',
       idOf: (h) => 'person_assign_unit_${h.unitId}',
     );
     if (picked == null || !mounted) return;

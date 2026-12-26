@@ -39,6 +39,17 @@ void main() {
                 'total_outstanding': '4797.50',
                 'operating_budget_id': null,
                 'limitation_warning': false,
+                'is_jointly_liable': true,
+              },
+            ],
+            'jointly_liable_paid_items': [
+              {
+                'due_id': 'tenant-due-paid',
+                'period': 'Ağustos 2026',
+                'expense_type': 'OPERATIONAL_DUES',
+                'amount_paid': '3100.00',
+                'paid_by_role': 'TENANT',
+                'paid_at': '2026-08-20',
               },
             ],
             'open_items': [
@@ -75,6 +86,17 @@ void main() {
       expect(owner.openItems.single.operatingBudgetId, '3');
       expect(owner.jointlyLiableTotal, Decimal.parse('4797.50'));
       expect(owner.jointlyLiableOpenItems.single.dueId, 'tenant-due-1');
+      expect(owner.jointlyLiableOpenItems.single.isJointlyLiable, isTrue);
+      expect(owner.jointlyLiablePaidItems.single.dueId, 'tenant-due-paid');
+      expect(
+        owner.jointlyLiablePaidItems.single.amountPaid,
+        Decimal.parse('3100.00'),
+      );
+      expect(owner.jointlyLiablePaidItems.single.paidByRole, 'TENANT');
+      expect(
+        owner.jointlyLiablePaidItems.single.paidAt,
+        DateTime(2026, 8, 20),
+      );
       expect(st.receipts.single.isReversal, isTrue);
     },
   );
@@ -125,5 +147,24 @@ void main() {
     expect(budget.isInForce, isTrue);
     expect(budget.statusLabel, contains('Geçici'));
     expect(budget.capRate, Decimal.parse('25.49'));
+  });
+
+  test('StatementJointPaidItem defaults missing or null paid_by_role to UNKNOWN', () {
+    final missingRole = StatementJointPaidItem.fromJson({
+      'due_id': 'due-1',
+      'period': 'Eylül 2026',
+      'expense_type': 'OPERATIONAL_DUES',
+      'amount_paid': '1500.00',
+    });
+    expect(missingRole.paidByRole, 'UNKNOWN');
+
+    final nullRole = StatementJointPaidItem.fromJson({
+      'due_id': 'due-2',
+      'period': 'Ekim 2026',
+      'expense_type': 'OPERATIONAL_DUES',
+      'amount_paid': '750.00',
+      'paid_by_role': null,
+    });
+    expect(nullRole.paidByRole, 'UNKNOWN');
   });
 }
