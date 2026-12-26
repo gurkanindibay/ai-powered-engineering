@@ -1046,6 +1046,9 @@ void main() {
       if (request.url.path.endsWith('/virman-requests')) {
         return _json(<Object?>[]);
       }
+      if (request.url.path.endsWith('/year-statements')) {
+        return _json(<Object?>[]);
+      }
       statementReads++;
       return _json(_statementSectionsFixture());
     });

@@ -289,6 +289,12 @@ fn build_snapshot(
             &record.site_id,
             record.year,
         ),
+        person_balances: super::fiscal_year_snapshot::person_balances(
+            inner,
+            &record.site_id,
+            record.start_date,
+            record.end_date,
+        ),
         manager_figures: super::fiscal_year_pack_service::build_manager_figures(
             inner,
             &record.site_id,

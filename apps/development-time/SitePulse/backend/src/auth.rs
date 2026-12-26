@@ -993,6 +993,10 @@ async fn scope_request(
                 || template == "/api/v1/residents/{unit_id}/statement"
                 || template == "/api/v1/residents/:unit_id/statement/pdf"
                 || template == "/api/v1/residents/{unit_id}/statement/pdf"
+                || template == "/api/v1/residents/:unit_id/year-statements"
+                || template == "/api/v1/residents/{unit_id}/year-statements"
+                || template == "/api/v1/residents/:unit_id/year-statements/:fiscal_year/pdf"
+                || template == "/api/v1/residents/{unit_id}/year-statements/{fiscal_year}/pdf"
             {
                 let access = authorization::statement_unit(state, claims, id)
                     .await

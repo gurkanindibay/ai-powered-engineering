@@ -1,0 +1,61 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sitepulse/ui/payments/resident_year_statements.dart';
+import 'package:sitepulse_domain/domain/models/resident_year_statement.dart';
+import 'package:sitepulse_domain/domain/repositories/resident_year_statement_repository.dart';
+
+class _Years implements ResidentYearStatementRepository {
+  final List<ResidentYearStatement> rows;
+  _Years(this.rows);
+
+  @override
+  Future<List<ResidentYearStatement>> yearStatements(String unitId) async =>
+      rows;
+
+  @override
+  Future<List<int>> yearStatementPdf(String unitId, int fiscalYear) async =>
+      const [];
+}
+
+Future<void> _pump(
+  WidgetTester tester,
+  List<ResidentYearStatement> rows,
+) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Scaffold(
+        body: ResidentYearStatements(unitId: '1', repository: _Years(rows)),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  // covers: SC-07-20-14
+  testWidgets('shows a closed year with its figures and PDF', (tester) async {
+    await _pump(tester, [
+      ResidentYearStatement.fromJson(const {
+        'fiscal_year': 2027,
+        'is_final': true,
+        'debtor_type': 'OWNER',
+        'opening_balance': '150.00',
+        'charges': '1200.00',
+        'late_fees': '12.50',
+        'paid': '900.00',
+        'closing_balance': '462.50',
+      }),
+    ]);
+
+    expect(find.text('Yıllık ekstre'), findsOneWidget);
+    expect(find.text('2027 · Kat maliki · Kesinleşti'), findsOneWidget);
+    expect(find.textContaining('462,50'), findsOneWidget);
+    expect(find.text('2027 ekstresini indir (PDF)'), findsOneWidget);
+  });
+
+  testWidgets('takes no space before a year is closed', (tester) async {
+    await _pump(tester, const []);
+
+    expect(find.text('Yıllık ekstre'), findsNothing);
+  });
+}
