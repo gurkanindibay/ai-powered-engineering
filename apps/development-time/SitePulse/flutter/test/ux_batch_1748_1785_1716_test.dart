@@ -53,9 +53,9 @@ class _JournalRepo implements PaymentsPhase3Repository {
     (
       id: 'j2',
       date: '2026-11-20',
-      source: 'ACCRUAL',
+      source: 'EXPENSE',
       reference: '22',
-      description: 'Kasım aidatı',
+      description: 'Fatura #123',
       unitId: 'u2',
       unitLabel: 'A Blok D:2',
       lines: [
@@ -188,6 +188,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Gecikme tazminatı · 21'), findsNothing);
+    expect(find.text('Fatura #123'), findsOneWidget);
     expect(find.textContaining('19.11.2026'), findsOneWidget);
     expect(find.textContaining('2026-11-19'), findsNothing);
 
@@ -203,7 +204,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('Kasım aidatı'), findsNothing);
+    expect(find.text('Fatura #123'), findsNothing);
   });
 
   testWidgets('setup checklist renders all four steps and invokes callbacks', (
