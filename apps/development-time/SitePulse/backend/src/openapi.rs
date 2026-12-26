@@ -450,6 +450,10 @@ fn request_body_for_route(path: &str) -> Option<serde_json::Value> {
         "ReviewDuesPeriodRequest"
     } else if path == "/api/v1/capital-projects" {
         "CreateCapitalProjectRequest"
+    } else if path == "/api/v1/capital-projects/{id}" {
+        "UpdateCapitalProjectRequest"
+    } else if path == "/api/v1/capital-projects/{id}/cancel" {
+        "CancelCapitalProjectRequest"
     } else if path == "/api/v1/operating-budgets" || path == "/api/v1/operating-budgets/preview" {
         "CreateOperatingBudgetRequest"
     } else {
@@ -1012,6 +1016,21 @@ fn component_schemas() -> serde_json::Value {
                 "total_budget": { "type": "string", "example": "120000.00" },
                 "apportionment_method": { "type": "string", "enum": ["LAND_SHARE", "EQUAL", "CUSTOM"] }
             }
+        },
+        "UpdateCapitalProjectRequest": {
+            "type": "object",
+            "properties": {
+                "title": { "type": "string" },
+                "total_budget": { "type": "string", "example": "120000.00" },
+                "target_start_date": { "type": "string", "format": "date" },
+                "installments": { "type": "array", "items": { "type": "object" } },
+                "decision_reference": { "type": "string", "example": "2026/04" }
+            }
+        },
+        "CancelCapitalProjectRequest": {
+            "type": "object",
+            "required": ["reason"],
+            "properties": { "reason": { "type": "string" } }
         },
         "CreateOperatingBudgetRequest": {
             "type": "object",

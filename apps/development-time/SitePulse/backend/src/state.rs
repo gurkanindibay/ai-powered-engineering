@@ -196,6 +196,8 @@ pub struct AppStateInner {
     pub payment_receipts: Vec<crate::models::PaymentReceipt>,
     pub payment_entries: Vec<crate::models::PaymentEntry>,
     pub capital_projects: Vec<crate::models::CapitalProject>,
+    /// Capital project of each accrued capital due, by due id.
+    pub capital_due_links: std::collections::HashMap<String, String>,
     pub capital_installments: Vec<crate::models::CapitalProjectInstallment>,
     pub capital_disbursements: Vec<crate::models::CapitalContractorDisbursement>,
     /// İşletme projesi per site and fiscal year (SPEC-007 R5), with lines and shares.
@@ -303,6 +305,7 @@ impl AppStateInner {
             payment_receipts: Vec::new(),
             payment_entries: Vec::new(),
             capital_projects: Vec::new(),
+            capital_due_links: Default::default(),
             capital_installments: Vec::new(),
             capital_disbursements: Vec::new(),
             operating_budgets: Vec::new(),
@@ -947,6 +950,8 @@ impl AppStateInner {
                 installments_count: 3,
                 created_at: Some(Utc::now()),
                 created_by: None,
+                decision_reference: None,
+                cancel_reason: None,
             });
 
             self.capital_installments

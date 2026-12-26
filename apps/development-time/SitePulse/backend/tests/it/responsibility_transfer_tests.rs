@@ -113,6 +113,7 @@ async fn closed_nov_open_dec_fixture() -> AppState {
             collected: d("1500.00"),
             outstanding: Decimal::ZERO,
             corrections: Decimal::ZERO,
+            uncharged_units: None,
             per_unit: Vec::new(),
         },
         journal_entries: Vec::new(),

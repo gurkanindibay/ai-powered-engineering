@@ -5,7 +5,9 @@ mod close_evaluation;
 mod closing_pack;
 mod collection;
 use collection::collection_for;
-pub(crate) use collection::{accrued_units_by_period, vacant_unaccrued_count};
+pub(crate) use collection::{
+    accrued_units_by_period, uncharged_unit_labels, vacant_unaccrued_count,
+};
 mod history;
 mod ledger_tieout;
 mod reopen_impact;
@@ -590,6 +592,7 @@ fn summary_for_live(
         outstanding,
         corrections,
         per_unit,
+        uncharged_units: None,
     })
 }
 

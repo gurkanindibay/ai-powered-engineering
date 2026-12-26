@@ -114,7 +114,7 @@ The postings are derived from these rows, like the rest of the ledger (SPEC-009)
 
 ## 7. Implementation status (#1739)
 
-**Built (backend):** OB-1 to OB-11, OB-16, the API (`GET`/`PUT /api/v1/accounting/opening-balances`, `POST .../confirm`), migration V109, and the part of OB-13 and OB-15 noted below.
+**Built (backend):** OB-1 to OB-11, OB-16, the API (`GET`/`PUT /api/v1/accounting/opening-balances`, `POST .../confirm`), migration V110, and the part of OB-13 and OB-15 noted below.
 
 **Not built:** the UI flow of §4, CSV upload (Q6), corrections (OB-12), the year-end opening balances block (OB-14), the opening credit line in flat statements (OB-15), the "Devir borcu" label (OB-7), and removing `OPENING` from the manual journal form (OB-13; the API already refuses it once a site has confirmed).
 

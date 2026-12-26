@@ -1,6 +1,7 @@
 import '../../../../testing/test_id.dart';
 
 import 'package:decimal/decimal.dart';
+import 'package:sitepulse_domain/domain/models/capital_project_commands.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:flutter/material.dart';
 
@@ -9,11 +10,13 @@ import 'package:sitepulse_domain/domain/validation/person_validators.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 import '../../../components/app_fullscreen_page.dart';
+import '../../../components/sp_effective_date_field.dart';
 
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
+
 import '../../../components/tr_formats.dart';
 
 typedef CreateCapitalProjectCallback = Future<CapitalProjectItem?> Function({
@@ -32,13 +35,26 @@ typedef CreateCapitalProjectCallback = Future<CapitalProjectItem?> Function({
   List<Map<String, dynamic>>? installments,
 });
 
+/// Saves an edited project; returns the error message, or null on success.
+typedef UpdateCapitalProjectCallback = Future<String?> Function(
+  CapitalProjectDraft draft,
+  String? decisionReference,
+);
+
+/// Creates a project, or edits [existing] through [updateCapitalProject].
 class CapitalProjectWizardPage extends StatefulWidget {
-  final CreateCapitalProjectCallback createCapitalProject;
+  final CreateCapitalProjectCallback? createCapitalProject;
+  final UpdateCapitalProjectCallback? updateCapitalProject;
+  final CapitalProjectItem? existing;
+  final List<CapitalProjectInstallmentItem> existingInstallments;
   final int? unitCount;
 
   const CapitalProjectWizardPage({
     super.key,
-    required this.createCapitalProject,
+    this.createCapitalProject,
+    this.updateCapitalProject,
+    this.existing,
+    this.existingInstallments = const [],
     this.unitCount,
   });
 
@@ -61,6 +77,32 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
   int _installmentsCount = 4;
   late DateTime _firstDueDate;
   bool _isSubmitting = false;
+  final _decisionController = TextEditingController();
+  DateTime? _pickedStartDate;
+
+  /// The first due date unless the manager chose a start date.
+  DateTime get _startDate => _pickedStartDate ?? _firstDueDate;
+
+  /// Due dates the manager picked, by installment number.
+  final Map<int, DateTime> _dueDates = {};
+
+  bool get _isEdit => widget.existing != null;
+
+  List<CapitalProjectInstallmentItem> get _accrued =>
+      widget.existingInstallments.where((i) => i.isAccrued).toList();
+
+  bool get _isLocked => _accrued.isNotEmpty;
+
+  /// Installment numbers whose due date can still be chosen.
+  List<int> get _openNumbers => _isLocked
+      ? widget.existingInstallments
+            .where((i) => !i.isAccrued)
+            .map((i) => i.installmentNumber)
+            .toList()
+      : List.generate(_installmentsCount, (i) => i + 1);
+
+  DateTime _dueDate(int number) =>
+      _dueDates[number] ?? _addMonths(_firstDueDate, number - 1);
 
   @override
   void initState() {
@@ -68,6 +110,26 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
     final now = DateTime.now();
     _firstDueDate = _addMonths(DateTime(now.year, now.month, now.day), 1);
     _budgetController.addListener(_onBudgetChanged);
+    final project = widget.existing;
+    if (project == null) return;
+    _titleController.text = project.title;
+    _descController.text = project.description ?? '';
+    _budgetController.text = project.totalBudget.toString().replaceAll(
+      '.',
+      ',',
+    );
+    _contractorNameController.text = project.contractorName ?? '';
+    _contractorTaxController.text = project.contractorTaxNo ?? '';
+    _contractorIbanController.text = project.contractorIban ?? '';
+    _selectedCategory = project.category;
+    _allocationBasis = project.allocationBasis;
+    _pickedStartDate = project.targetStartDate;
+    if (widget.existingInstallments.isNotEmpty) {
+      _installmentsCount = widget.existingInstallments.length;
+      for (final item in widget.existingInstallments) {
+        _dueDates[item.installmentNumber] = item.dueDate;
+      }
+    }
   }
 
   void _onBudgetChanged() {
@@ -98,6 +160,7 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
   @override
   void dispose() {
     _budgetController.removeListener(_onBudgetChanged);
+    _decisionController.dispose();
     _titleController.dispose();
     _descController.dispose();
     _budgetController.dispose();
@@ -118,37 +181,24 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
 
     setState(() => _isSubmitting = true);
 
-    // Calculate installment items
-    final installmentList = <Map<String, dynamic>>[];
-    final perInstBudget = (budgetVal / Decimal.fromInt(_installmentsCount))
-        .toDecimal(scaleOnInfinitePrecision: 2);
-    final pct = (Decimal.fromInt(100) / Decimal.fromInt(_installmentsCount))
-        .toDecimal(scaleOnInfinitePrecision: 2);
-
-    Decimal accumulatedBudget = Decimal.zero;
-    Decimal accumulatedPct = Decimal.zero;
-
-    for (int i = 1; i <= _installmentsCount; i++) {
-      final dueDate = _addMonths(_firstDueDate, i - 1);
-      final isLast = (i == _installmentsCount);
-      final currentBudget = isLast
-          ? (budgetVal - accumulatedBudget)
-          : perInstBudget;
-      final currentPct = isLast ? (Decimal.fromInt(100) - accumulatedPct) : pct;
-
-      accumulatedBudget += currentBudget;
-      accumulatedPct += currentPct;
-
-      installmentList.add({
-        'installment_number': i,
-        'total_installments': _installmentsCount,
-        'due_date': dueDate.toIso8601String().substring(0, 10),
-        'installment_budget': currentBudget.toString(),
-        'percentage': currentPct.toString(),
-      });
+    if (_isEdit) {
+      await _submitEdit(budgetVal);
+      return;
     }
 
-    final created = await widget.createCapitalProject(
+    final installmentList = [
+      for (final item in _schedule(budgetVal))
+        {
+          'installment_number': item.number,
+          'total_installments': item.total,
+          'due_date': formatEffectiveDate(item.dueDate),
+          'installment_budget': item.budget.toString(),
+          'percentage': item.percentage.toString(),
+        },
+    ];
+
+    final created = await widget.createCapitalProject!(
+      targetStartDate: _startDate,
       title: _titleController.text.trim(),
       category: _selectedCategory,
       description: _descController.text.trim().isNotEmpty
@@ -156,7 +206,6 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
           : null,
       totalBudget: budgetVal,
       allocationBasis: _allocationBasis,
-      targetStartDate: _firstDueDate,
       contractorName: _contractorNameController.text.trim().isNotEmpty
           ? _contractorNameController.text.trim()
           : null,
@@ -181,10 +230,116 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
     }
   }
 
+  /// The schedule of [budget]: equal installments, or the stored amounts while
+  /// neither the budget nor the installment count changed.
+  List<CapitalProjectInstallmentDraft> _schedule(Decimal budget) {
+    final count = _installmentsCount;
+    final stored = widget.existingInstallments;
+    final keep =
+        stored.length == count && widget.existing?.totalBudget == budget;
+    final each = (budget / Decimal.fromInt(count)).toDecimal(
+      scaleOnInfinitePrecision: 2,
+    );
+    final pct = (Decimal.fromInt(100) / Decimal.fromInt(count)).toDecimal(
+      scaleOnInfinitePrecision: 2,
+    );
+    return [
+      for (var n = 1; n <= count; n++)
+        CapitalProjectInstallmentDraft(
+          number: n,
+          total: count,
+          dueDate: _dueDate(n),
+          budget: keep
+              ? stored[n - 1].installmentBudget
+              : n == count
+              ? budget - each * Decimal.fromInt(count - 1)
+              : each,
+          percentage: n == count
+              ? Decimal.fromInt(100) - pct * Decimal.fromInt(count - 1)
+              : pct,
+        ),
+    ];
+  }
+
+  Future<void> _submitEdit(Decimal budget) async {
+    final project = widget.existing!;
+    final installments = _isLocked
+        ? [
+            for (final item in widget.existingInstallments)
+              if (!item.isAccrued)
+                CapitalProjectInstallmentDraft(
+                  number: item.installmentNumber,
+                  total: item.totalInstallments,
+                  dueDate: _dueDate(item.installmentNumber),
+                  budget: item.installmentBudget,
+                  percentage: item.percentage,
+                ),
+          ]
+        : _schedule(budget);
+    final decision = _decisionController.text.trim();
+    final error = await widget.updateCapitalProject!(
+      CapitalProjectDraft(
+        siteId: project.siteId,
+        title: _titleController.text.trim(),
+        category: _selectedCategory,
+        description: _descController.text.trim(),
+        totalBudget: budget,
+        allocationBasis: _allocationBasis,
+        targetStartDate: _startDate,
+        contractorName: _contractorNameController.text.trim(),
+        contractorTaxNo: _contractorTaxController.text.trim(),
+        contractorIban: _contractorIbanController.text.trim(),
+        installments: installments,
+      ),
+      decision.isEmpty ? null : decision,
+    );
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
+    if (error != null) {
+      SpToast.error(context, error);
+      return;
+    }
+    SpToast.success(context, 'Proje güncellendi.');
+    Navigator.of(context).pop();
+  }
+
+  Widget _buildDates(BuildContext context) {
+    final latest = DateTime(DateTime.now().year + 10);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        testId(
+          'input_capital_project_start_date',
+          SpEffectiveDateField(
+            key: const Key('input_capital_project_start_date'),
+            label: 'Başlangıç Tarihi',
+            value: _startDate,
+            lastDate: latest,
+            onChanged: (date) => setState(() => _pickedStartDate = date),
+          ),
+        ),
+        // A new project picks its first due date with the button above.
+        for (final number in _openNumbers.where((n) => _isEdit || n > 1)) ...[
+          const SizedBox(height: AppSpacing.sm),
+          testId(
+            'input_installment_due_date_$number',
+            SpEffectiveDateField(
+              key: Key('input_installment_due_date_$number'),
+              label: '$number. Taksit Vadesi',
+              value: _dueDate(number),
+              lastDate: latest,
+              onChanged: (date) => setState(() => _dueDates[number] = date),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return AppFullscreenPage(
-      title: 'Yeni Demirbaş Projesi',
+      title: _isEdit ? 'Demirbaş Projesini Düzenle' : 'Yeni Demirbaş Projesi',
       subtitle: 'KMK 20/b Uyumlu Demirbaş ve Yatırım Planı Tanımlayın',
       icon: Container(
         padding: const EdgeInsets.all(AppSpacing.sm),
@@ -197,6 +352,41 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
           color: AppColors.accentCyan,
           size: 20,
         ),
+      ),
+      // Sticky, so the button stays reachable below the due date fields.
+      bottomBar: AppFullscreenPage.buildBottomBar(
+        context: context,
+        children: [
+          SizedBox(
+            height: 48,
+            child: testId(
+              'btn_submit_capital_project',
+              ElevatedButton(
+                key: const Key('btn_submit_capital_project'),
+                onPressed: _isSubmitting ? null : _submit,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryFill,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.control),
+                  ),
+                  elevation: 0,
+                ),
+                child: _isSubmitting
+                    ? const CircularProgressIndicator(color: Colors.white)
+                    : Text(
+                        _isEdit
+                            ? 'Değişiklikleri Kaydet'
+                            : 'Demirbaş Projesini ve Taksit Planını Başlat',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
+                      ),
+              ),
+            ),
+          ),
+        ],
       ),
       child: Form(
         key: _formKey,
@@ -337,7 +527,9 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
                 value: 'BY_LAND_SHARE',
                 groupValue: _allocationBasis,
                 activeColor: AppColors.accentCyan,
-                onChanged: (v) => setState(() => _allocationBasis = v!),
+                onChanged: _isLocked
+                    ? null
+                    : (v) => setState(() => _allocationBasis = v!),
               ),
             ),
             testId(
@@ -350,88 +542,112 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
                 value: 'EQUAL_PER_UNIT',
                 groupValue: _allocationBasis,
                 activeColor: AppColors.accentCyan,
-                onChanged: (v) => setState(() => _allocationBasis = v!),
+                onChanged: _isLocked
+                    ? null
+                    : (v) => setState(() => _allocationBasis = v!),
               ),
             ),
             const SizedBox(height: 16),
 
-            // Taksit Sayısı
-            Text(
-              'Taksit Sayısı',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary(context),
+            if (!_isLocked) ...[
+              // Taksit Sayısı
+              Text(
+                'Taksit Sayısı',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary(context),
+                ),
               ),
-            ),
-            const SizedBox(height: 6),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [1, 2, 3, 4, 6, 12].map((cnt) {
-                  final isSelected = _installmentsCount == cnt;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8.0),
-                    child: testId(
-                      'chip_installments_$cnt',
-                      InkWell(
-                        onTap: () => setState(() => _installmentsCount = cnt),
-                        borderRadius: BorderRadius.circular(AppRadius.chip),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: AppSpacing.sm,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isSelected
-                                ? AppColors.accentCyan
-                                : Colors.grey.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(AppRadius.chip),
-                          ),
-                          child: Text(
-                            '$cnt Taksit',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
+              const SizedBox(height: 6),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [1, 2, 3, 4, 6, 12].map((cnt) {
+                    final isSelected = _installmentsCount == cnt;
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 8.0),
+                      child: testId(
+                        'chip_installments_$cnt',
+                        InkWell(
+                          onTap: () => setState(() => _installmentsCount = cnt),
+                          borderRadius: BorderRadius.circular(AppRadius.chip),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: AppSpacing.sm,
+                            ),
+                            decoration: BoxDecoration(
                               color: isSelected
-                                  ? Colors.white
-                                  : AppColors.textPrimary(context),
-                              fontSize: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall!
-                                  .fontSize,
+                                  ? AppColors.accentCyan
+                                  : Colors.grey.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.chip,
+                              ),
+                            ),
+                            child: Text(
+                              '$cnt Taksit',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: isSelected
+                                    ? Colors.white
+                                    : AppColors.textPrimary(context),
+                                fontSize: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall!
+                                    .fontSize,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  );
-                }).toList(),
+                    );
+                  }).toList(),
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
+              const SizedBox(height: 16),
+            ],
+            if (!_isEdit) ...[
+              // First due date
+              Text(
+                'İlk Taksit Son Ödeme Tarihi',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary(context),
+                ),
+              ),
+              const SizedBox(height: 6),
+              testId(
+                'btn_pick_first_due_date',
+                OutlinedButton.icon(
+                  key: const Key('btn_pick_first_due_date'),
+                  onPressed: _pickFirstDueDate,
+                  icon: const Icon(Icons.calendar_today, size: 16),
+                  label: Text(trDay(_firstDueDate.toIso8601String())),
+                ),
+              ),
+              const SizedBox(height: 12),
 
-            // First due date
-            Text(
-              'İlk Taksit Son Ödeme Tarihi',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary(context),
-              ),
-            ),
-            const SizedBox(height: 6),
-            testId(
-              'btn_pick_first_due_date',
-              OutlinedButton.icon(
-                key: const Key('btn_pick_first_due_date'),
-                onPressed: _pickFirstDueDate,
-                icon: const Icon(Icons.calendar_today, size: 16),
-                label: Text(trDay(_firstDueDate.toIso8601String())),
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            // Live per-flat split preview
-            _buildSplitPreviewCard(context),
+              // Live per-flat split preview
+              _buildSplitPreviewCard(context),
+              const SizedBox(height: 16),
+            ],
+            _buildDates(context),
             const SizedBox(height: 16),
+            if (_isLocked) ...[
+              testId(
+                'input_capital_decision_reference',
+                TextFormField(
+                  key: const Key('input_capital_decision_reference'),
+                  controller: _decisionController,
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(
+                    labelText:
+                        'Karar Numarası (bütçe değişikliği için zorunlu)',
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
 
             // Müteahhit Bilgileri
             Text(
@@ -496,36 +712,6 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
               ),
             ),
             const SizedBox(height: 24),
-
-            // Submit Button
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: testId(
-                'btn_submit_capital_project',
-                ElevatedButton(
-                  key: const Key('btn_submit_capital_project'),
-                  onPressed: _isSubmitting ? null : _submit,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primaryFill,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.control),
-                    ),
-                    elevation: 0,
-                  ),
-                  child: _isSubmitting
-                      ? const CircularProgressIndicator(color: Colors.white)
-                      : const Text(
-                          'Demirbaş Projesini ve Taksit Planını Başlat',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
-                          ),
-                        ),
-                ),
-              ),
-            ),
           ],
         ),
       ),
@@ -542,13 +728,16 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
     final units = widget.unitCount;
     final hasUnits = units != null && units > 0;
     final perUnitTotal = hasUnits
-        ? (budget / Decimal.fromInt(units)).toDecimal(scaleOnInfinitePrecision: 2)
+        ? (budget / Decimal.fromInt(units)).toDecimal(
+            scaleOnInfinitePrecision: 2,
+          )
         : null;
     final perUnitInstallment = hasUnits
-        ? (perInstallment / Decimal.fromInt(units))
-            .toDecimal(scaleOnInfinitePrecision: 2)
+        ? (perInstallment / Decimal.fromInt(units)).toDecimal(
+            scaleOnInfinitePrecision: 2,
+          )
         : null;
-    final lastDueDate = _addMonths(_firstDueDate, _installmentsCount - 1);
+    final lastDueDate = _dueDate(_installmentsCount);
 
     return testId(
       'capital_project_split_preview',
@@ -581,14 +770,17 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
                 color: AppColors.textPrimary(context),
               ),
             ),
-            if (hasUnits && perUnitTotal != null && perUnitInstallment != null) ...[
+            if (hasUnits &&
+                perUnitTotal != null &&
+                perUnitInstallment != null) ...[
               const SizedBox(height: 4),
               Text(
                 _allocationBasis == 'BY_LAND_SHARE'
                     ? 'Daire başı ortalama ($units daire): ${formatTry(perUnitTotal)} toplam (${formatTry(perUnitInstallment)} / taksit) — kesin tutar arsa payına göre hesaplanır.'
                     : 'Daire başı eşit pay ($units daire): ${formatTry(perUnitTotal)} toplam (${formatTry(perUnitInstallment)} / taksit).',
                 style: TextStyle(
-                  fontSize: Theme.of(context).textTheme.bodySmall?.fontSize ?? 12,
+                  fontSize:
+                      Theme.of(context).textTheme.bodySmall?.fontSize ?? 12,
                   color: AppColors.textSecondary(context),
                 ),
               ),

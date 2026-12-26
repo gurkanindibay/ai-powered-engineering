@@ -10,8 +10,16 @@ use tracing::warn;
 
 use crate::models::{
     AllocationBasis, CapitalContractorDisbursement, CapitalProject, CapitalProjectCategory,
-    CapitalProjectInstallment, CreateCapitalProjectRequest, DebtStatus, DebtorType,
-    DisbursementMethod, DuesLiability, ExpenseType, RecordDisbursementRequest,
+    CapitalProjectInstallment, CapitalProjectStatus, CreateCapitalProjectRequest, DebtStatus,
+    DebtorType, DisbursementMethod, DuesLiability, ExpenseType, RecordDisbursementRequest,
+};
+
+pub const CANCELLED_MESSAGE: &str = "İptal edilmiş demirbaş projesinde işlem yapılamaz.";
+
+mod lifecycle;
+pub use lifecycle::{
+    cancel_blocker, cancel_project_in_db, edit_revision, load_due_links, update_project_in_db,
+    STALE_EDIT_MESSAGE,
 };
 
 /// Repository-level error mapping cleanly to `CapitalProjectError`.
@@ -41,6 +49,7 @@ const PROJECT_QUERY: &str = r#"
                 cp.allocation_basis, cp.target_start_date, cp.target_completion_date,
                 cp.contractor_name, cp.contractor_tax_no, cp.contractor_iban,
                 cp.contract_amount, cp.status, cp.created_at, cp.created_by,
+                cp.decision_reference, cp.cancel_reason,
                 COALESCE((
                     SELECT SUM(paid_amount) FROM dues_liabilities
                     WHERE capital_project_id = cp.id AND status <> 'CANCELLED'
@@ -88,6 +97,8 @@ fn project_from_row(r: &Row) -> CapitalProject {
         created_by: r
             .get::<_, Option<i64>>("created_by")
             .map(|id| id.to_string()),
+        decision_reference: r.get("decision_reference"),
+        cancel_reason: r.get("cancel_reason"),
     }
 }
 
@@ -284,16 +295,23 @@ pub async fn list_installments_in_db(
     pool: &Pool,
     project_id: &str,
 ) -> Vec<CapitalProjectInstallment> {
-    let mut list = Vec::new();
     // tenant-guard: platform — project_id already verified by handler scope.
     let (Ok(mut conn), Some(p_id)) = (pool.get().await, crate::db::parse_id_to_i64(project_id))
     else {
-        return list;
+        return Vec::new();
     };
     let Ok(client) = crate::db::begin_platform_read(&mut conn).await else {
-        return list;
+        return Vec::new();
     };
-    let Ok(rows) = client
+    load_installments(&client, p_id).await.unwrap_or_default()
+}
+
+/// The installment schedule of one project, in installment order.
+async fn load_installments(
+    client: &impl GenericClient,
+    project_id: i64,
+) -> Result<Vec<CapitalProjectInstallment>, tokio_postgres::Error> {
+    let rows = client
         .query(
             r#"
             SELECT id, project_id, installment_number, total_installments,
@@ -302,29 +320,28 @@ pub async fn list_installments_in_db(
             WHERE project_id = $1
             ORDER BY installment_number ASC
             "#,
-            &[&p_id],
+            &[&project_id],
         )
-        .await
-    else {
-        return list;
-    };
-    for r in rows {
-        let id_num: i64 = r.get("id");
-        let p_id_num: i64 = r.get("project_id");
-        list.push(CapitalProjectInstallment {
-            id: id_num.to_string(),
-            project_id: p_id_num.to_string(),
-            installment_number: r.get("installment_number"),
-            total_installments: r.get("total_installments"),
-            due_date: r.get("due_date"),
-            installment_budget: r.get("installment_budget"),
-            percentage: r.get("percentage"),
-            is_accrued: r.get("is_accrued"),
-            accrued_at: r.get("accrued_at"),
-            created_at: r.get("created_at"),
-        });
-    }
-    list
+        .await?;
+    Ok(rows
+        .iter()
+        .map(|r| {
+            let id_num: i64 = r.get("id");
+            let p_id_num: i64 = r.get("project_id");
+            CapitalProjectInstallment {
+                id: id_num.to_string(),
+                project_id: p_id_num.to_string(),
+                installment_number: r.get("installment_number"),
+                total_installments: r.get("total_installments"),
+                due_date: r.get("due_date"),
+                installment_budget: r.get("installment_budget"),
+                percentage: r.get("percentage"),
+                is_accrued: r.get("is_accrued"),
+                accrued_at: r.get("accrued_at"),
+                created_at: r.get("created_at"),
+            }
+        })
+        .collect())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -353,6 +370,19 @@ where
     crate::db::tx_bind_tenant(&tx, site_num)
         .await
         .map_err(|e| capital_db_error("tenant binding", &e))?;
+    let status: Option<CapitalProjectStatus> = tx
+        .query_opt(
+            "SELECT status FROM capital_projects WHERE id = $1 AND site_id = $2 FOR UPDATE",
+            &[&project_id, &site_num],
+        )
+        .await
+        .map_err(|e| capital_db_error("project lock", &e))?
+        .map(|row| row.get("status"));
+    if status == Some(CapitalProjectStatus::Cancelled) {
+        return Err(CapitalProjectDbError::Conflict(
+            CANCELLED_MESSAGE.to_string(),
+        ));
+    }
     // Serialize concurrent accruals (manual trigger vs. scheduler): the row lock
     // makes the second caller see `is_accrued` and refuse instead of duplicating.
     let already_accrued: Option<bool> = tx
@@ -482,7 +512,7 @@ pub async fn record_disbursement_in_db(
         })?;
     let project = tx
         .query_opt(
-            "SELECT id FROM capital_projects WHERE id = $1 AND site_id = $2 FOR UPDATE",
+            "SELECT id, status FROM capital_projects WHERE id = $1 AND site_id = $2 FOR UPDATE",
             &[&project_id, &site_num],
         )
         .await
@@ -493,6 +523,11 @@ pub async fn record_disbursement_in_db(
             CapitalProjectDbError::NotFound("Demirbaş projesi bulunamadı.".to_string())
         })?;
     let locked_project_id: i64 = project.get("id");
+    if project.get::<_, CapitalProjectStatus>("status") == CapitalProjectStatus::Cancelled {
+        return Err(CapitalProjectDbError::Conflict(
+            CANCELLED_MESSAGE.to_string(),
+        ));
+    }
     let balances = tx
         .query_one(
             r#"
@@ -576,14 +611,13 @@ pub struct UnitCapitalTotals {
     pub previous_owner_paid: Decimal,
 }
 
-/// Folds in-memory capital dues for one unit into [`UnitCapitalTotals`],
+/// Folds the project's linked in-memory dues for one unit into [`UnitCapitalTotals`],
 /// attributing charges with a different `liable_person_id` to the previous owner.
 /// When multiple distinct former owners exist, `previous_owner_name` is `None`.
 pub fn fold_unit_capital_totals(
     dues: &[crate::models::DuesLiability],
     users: &[crate::models::User],
     unit_id: &str,
-    period_prefix: &str,
     current_owner_person_id: Option<i64>,
 ) -> UnitCapitalTotals {
     let mut prev_ids = std::collections::HashSet::new();
@@ -592,7 +626,6 @@ pub fn fold_unit_capital_totals(
         d.unit_id == unit_id
             && d.expense_type == crate::models::ExpenseType::CapitalDues
             && d.status != crate::models::DebtStatus::Cancelled
-            && d.period.starts_with(period_prefix)
     }) {
         acc.total_accrued += d.principal_amount;
         acc.total_paid += d.paid_principal;

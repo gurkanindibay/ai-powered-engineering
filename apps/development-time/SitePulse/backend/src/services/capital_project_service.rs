@@ -33,6 +33,8 @@ fn map_repo_err(err: repo::CapitalProjectDbError) -> CapitalProjectError {
 }
 
 mod audit;
+mod lifecycle;
+pub use lifecycle::ProjectEdit;
 
 #[derive(Clone)]
 pub struct CapitalProjectService {
@@ -216,6 +218,8 @@ impl CapitalProjectService {
             installments_count,
             created_at: Some(now),
             created_by,
+            decision_reference: None,
+            cancel_reason: None,
         };
 
         // Update in-memory state
@@ -250,18 +254,8 @@ impl CapitalProjectService {
                 if site_id.is_empty() || p.site_id == site_id {
                     let mut proj_copy = p.clone();
 
-                    // Calculate live collected from dues in memory
-                    let collected: Decimal = inner
-                        .dues
-                        .iter()
-                        .filter(|d| {
-                            (d.status == DebtStatus::Paid)
-                                && (d.period.contains(&p.title)
-                                    || d.period.contains("Demirbaş")
-                                    || d.period.contains("Asansör"))
-                        })
-                        .map(|d| d.principal_amount)
-                        .sum();
+                    // Calculate live collected from the project's linked dues
+                    let collected = inner.capital_collected(&p.id);
 
                     let disbursed: Decimal = inner
                         .capital_disbursements
@@ -335,6 +329,11 @@ impl CapitalProjectService {
                 ))
             })?;
 
+        if project.status == CapitalProjectStatus::Cancelled {
+            return Err(CapitalProjectError::Conflict(
+                repo::CANCELLED_MESSAGE.to_string(),
+            ));
+        }
         if installment.is_accrued {
             return Err(CapitalProjectError::Conflict(format!(
                 "{}. taksit daha önce tahakkuk ettirilmiş. Mükerrer tahakkuk engellendi.",
@@ -407,6 +406,9 @@ impl CapitalProjectService {
                 for (unit, share) in &unit_shares {
                     next_due += 1;
                     let due_id = next_due.to_string();
+                    inner
+                        .capital_due_links
+                        .insert(due_id.clone(), project_id.to_string());
                     let liable_person_id = unit.owner_user_id.as_deref().and_then(|id| {
                         inner
                             .users
@@ -438,6 +440,11 @@ impl CapitalProjectService {
                     });
                 }
             } else {
+                for due in &persisted_dues {
+                    inner
+                        .capital_due_links
+                        .insert(due.id.clone(), project_id.to_string());
+                }
                 inner.dues.extend(persisted_dues);
             }
 
@@ -635,17 +642,12 @@ impl CapitalProjectService {
                     .ok_or_else(|| {
                         CapitalProjectError::NotFound("Demirbaş projesi bulunamadı.".to_string())
                     })?;
-                let project_period_prefix = format!("{}: Taksit", project.title);
-                let collected: Decimal = inner
-                    .dues
-                    .iter()
-                    .filter(|due| {
-                        due.status != DebtStatus::Cancelled
-                            && due.paid_principal > Decimal::ZERO
-                            && due.period.starts_with(&project_period_prefix)
-                    })
-                    .map(|due| due.paid_principal + due.paid_penalty)
-                    .sum();
+                if project.status == CapitalProjectStatus::Cancelled {
+                    return Err(CapitalProjectError::Conflict(
+                        repo::CANCELLED_MESSAGE.to_string(),
+                    ));
+                }
+                let collected = inner.capital_collected(project_id);
                 let disbursed: Decimal = inner
                     .capital_disbursements
                     .iter()
@@ -715,7 +717,7 @@ impl CapitalProjectService {
                 .collect();
             (
                 units.clone(),
-                inner.dues.clone(),
+                inner.capital_dues(project_id).cloned().collect::<Vec<_>>(),
                 inner
                     .users
                     .iter()
@@ -734,14 +736,12 @@ impl CapitalProjectService {
 
         // Same apportionment as accrual, so the summary matches what is charged.
         let shares = Self::apportion_to_units(&project, project.total_budget, &site_units)?;
-        // With PostgreSQL the dues carry the project link. The in-memory store
-        // has none and names capital dues "<project title>: Taksit n/m".
+        // Dues are matched by their project link, never by the title.
         let site_num = crate::db::parse_id_to_i64(&project.site_id);
         let linked_totals =
             repo::linked_unit_totals(self.db(), site_num, crate::db::parse_id_to_i64(project_id))
                 .await
                 .map_err(map_repo_err)?;
-        let period_prefix = format!("{}: ", project.title);
         let mut summaries = Vec::new();
 
         for (unit, total_share) in site_units.iter().zip(shares) {
@@ -751,13 +751,9 @@ impl CapitalProjectService {
                 .and_then(|id| id.parse::<i64>().ok());
             let totals = match &linked_totals {
                 Some(totals) => totals.get(&unit.id).cloned().unwrap_or_default(),
-                None => repo::fold_unit_capital_totals(
-                    &dues,
-                    &users,
-                    &unit.id,
-                    &period_prefix,
-                    current_owner_person_id,
-                ),
+                None => {
+                    repo::fold_unit_capital_totals(&dues, &users, &unit.id, current_owner_person_id)
+                }
             };
 
             let remaining_debt = (total_share - totals.total_paid).max(Decimal::ZERO);

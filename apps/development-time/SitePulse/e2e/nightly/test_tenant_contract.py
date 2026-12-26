@@ -1231,6 +1231,15 @@ def test_additional_tenant_resource_reads_require_membership(api, stack, actors,
         api, project_path + "/accrue-installment?site_id=" + str(ids["site"]),
         second, first, {"installment_number": 1}, success={200},
     )
+    scoped_query = "?site_id=" + str(ids["site"])
+    assert_write_is_site_scoped(
+        api, project_path + scoped_query, second, first, {}, success={200}, method="PUT",
+    )
+    # An accrued project cannot be cancelled, so the owning manager gets 409.
+    assert_write_is_site_scoped(
+        api, project_path + "/cancel" + scoped_query, second, first,
+        {"reason": "Nightly"}, success={409},
+    )
     # The certificate exists only for a tenant's payment of the owner's items:
     # move a tenant in and let them settle the owner's capital installment.
     api.move_in(second, str(ids["unit"]), "Nightly Tenant", "nightly-rent-tenant@example.test")

@@ -6,19 +6,6 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
   String _refusalReason(String? message) =>
       AppStrings.localizedErrorMessage(null, fallback: message);
 
-  Widget _serverDatePlaceholder({
-    required bool loading,
-    required String label,
-    required String? error,
-  }) => InputDecorator(
-    decoration: InputDecoration(
-      labelText: label,
-      errorText: error,
-      errorMaxLines: 3,
-    ),
-    child: Text(loading ? 'Sunucu tarihi yükleniyor…' : 'Sunucunun bugünü'),
-  );
-
   Widget _transitionComplete(
     BuildContext ctx, {
     required String title,
@@ -728,6 +715,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                                 label: OccupancyStrings.moveInDateLabel,
                                 value:
                                     pickedDate ?? state.today ?? DateTime.now(),
+                                lastDate: state.today,
                                 onChanged: (d) =>
                                     setDlgState(() => pickedDate = d),
                               ),

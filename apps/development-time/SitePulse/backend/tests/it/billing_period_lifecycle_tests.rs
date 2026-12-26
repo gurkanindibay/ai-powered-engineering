@@ -4105,4 +4105,12 @@ async fn a_site_billed_from_mid_year_needs_only_the_months_since_then() {
     }
     let complete = service.evaluate_year_close(SITE, 2026).await.unwrap();
     assert_eq!(months_closed(complete).as_deref(), Some("Passed"));
+
+    // An early draft was never activated, so it does not move the first month.
+    let mut draft = period(DuesPeriodStatus::Draft);
+    draft.id = "period-draft".to_string();
+    draft.period_name = "2026-02".to_string();
+    state.inner.write().await.dues_periods.push(draft);
+    let with_draft = service.evaluate_year_close(SITE, 2026).await.unwrap();
+    assert_eq!(months_closed(with_draft).as_deref(), Some("Passed"));
 }

@@ -387,6 +387,10 @@ async fn the_pack_splits_late_fees_lists_uncharged_flats_and_signs_findings_by_n
             sitepulse_domain::domain::PeriodReviewStatus::FindingResolved,
             "resolve",
         ),
+        (
+            sitepulse_domain::domain::PeriodReviewStatus::FindingRaised,
+            "raise-again",
+        ),
     ] {
         sitepulse_backend::services::billing_period_review_service::review(
             &state,
@@ -402,6 +406,18 @@ async fn the_pack_splits_late_fees_lists_uncharged_flats_and_signs_findings_by_n
         .unwrap();
     }
 
+    // A flat added after the close is not part of that month's evidence.
+    {
+        let mut inner = state.inner.write().await;
+        let mut later = inner
+            .units
+            .iter()
+            .find(|unit| unit.id == UNIT)
+            .unwrap()
+            .clone();
+        later.id = "unit-added-later".to_string();
+        inner.units.push(later);
+    }
     let pack = service.closing_pack(SITE, PERIOD_ID, None).await.unwrap();
 
     let summary = section(&pack.document, "Kapanış özeti");
@@ -414,8 +430,10 @@ async fn the_pack_splits_late_fees_lists_uncharged_flats_and_signs_findings_by_n
         .table
         .as_ref()
         .unwrap();
-    assert!(units.rows.iter().any(|row| row[1] == "Tahakkuk yok"));
+    let uncharged = units.rows.iter().filter(|row| row[1] == "Tahakkuk yok");
+    assert_eq!(uncharged.count(), 1);
     let findings = &section(&pack.document, "Denetim bulguları").paragraphs;
     assert!(findings[0].contains("Bildiren: ") && findings[0].ends_with("Durum: Çözüldü"));
+    assert!(findings[1].ends_with("Durum: Açık"), "{findings:?}");
     assert!(!findings[0].contains('@'));
 }

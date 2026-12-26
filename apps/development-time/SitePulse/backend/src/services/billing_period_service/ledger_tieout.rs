@@ -1,10 +1,10 @@
 //! YC4: the reserve fund and every capital project agree with the ledger.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 
 use rust_decimal::Decimal;
 
-use crate::models::{CapitalProject, CapitalProjectStatus, DebtStatus, ExpenseType};
+use crate::models::{CapitalProject, CapitalProjectStatus};
 use crate::services::accounting_service::TieOutBalances;
 use crate::services::receipt_document::try_amount;
 use crate::state::AppStateInner;
@@ -17,6 +17,7 @@ struct TitleTotals {
     collected: Decimal,
     disbursed: Decimal,
     paid_out: Decimal,
+    on_dues: Decimal,
     missing_from_ledger: Decimal,
 }
 
@@ -52,6 +53,7 @@ pub(super) fn ledger_differences(
         totals.active |= project.status != CapitalProjectStatus::Cancelled;
         totals.collected += project.collected_amount;
         totals.disbursed += project.disbursed_amount;
+        totals.on_dues += inner.capital_collected(&project.id);
         for item in inner
             .capital_disbursements
             .iter()
@@ -81,7 +83,7 @@ pub(super) fn ledger_differences(
         if !totals.active {
             continue;
         }
-        let collected = collected_on_dues(inner, site_id, title);
+        let collected = totals.on_dues;
         if totals.collected != collected || totals.disbursed != totals.paid_out {
             differences.push(format!(
                 "{title}: kayıtta tahsilat {}, ödeme {}; defterde tahsilat {}, ödeme {}",
@@ -99,27 +101,4 @@ pub(super) fn ledger_differences(
         ));
     }
     differences
-}
-
-/// What was paid on a project's installment dues, which the ledger posts as
-/// receipts and advance offsets. Accrual names them "<project title>: Taksit n/m".
-fn collected_on_dues(inner: &AppStateInner, site_id: &str, title: &str) -> Decimal {
-    let prefix = format!("{title}: Taksit");
-    let units: HashSet<&str> = inner
-        .units
-        .iter()
-        .filter(|unit| crate::auth::same_id(&unit.site_id, site_id))
-        .map(|unit| unit.id.as_str())
-        .collect();
-    inner
-        .dues
-        .iter()
-        .filter(|due| {
-            due.status != DebtStatus::Cancelled
-                && due.expense_type == ExpenseType::CapitalDues
-                && units.contains(due.unit_id.as_str())
-                && due.period.starts_with(&prefix)
-        })
-        .map(|due| due.paid_principal + due.paid_penalty)
-        .sum()
 }

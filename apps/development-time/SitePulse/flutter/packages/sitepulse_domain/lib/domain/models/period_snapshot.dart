@@ -20,6 +20,7 @@ class PeriodSnapshot {
     required this.corrections,
     this.changeNote,
     this.closedAtLocal,
+    this.lateFees,
   });
 
   final int version;
@@ -32,6 +33,9 @@ class PeriodSnapshot {
   final Decimal collected;
   final Decimal outstanding;
   final Decimal corrections;
+
+  /// Late fees inside [accrued], from this version's own flat rows.
+  final Decimal? lateFees;
 
   /// The "what changed" note written when the month was closed again.
   final String? changeNote;
@@ -46,5 +50,12 @@ class PeriodSnapshot {
     outstanding: readDecimal(json, 'outstanding'),
     corrections: readDecimal(json, 'corrections'),
     changeNote: json['change_note'] as String?,
+    lateFees: (json['per_unit'] as List?)?.fold<Decimal>(
+      Decimal.zero,
+      (sum, unit) =>
+          sum +
+          (readDecimalOrNull(unit as Map<String, dynamic>, 'late_fees') ??
+              Decimal.zero),
+    ),
   );
 }

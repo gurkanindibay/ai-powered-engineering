@@ -175,7 +175,7 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('Ali Kaya'), findsOneWidget);
-        expect(find.textContaining('Arsa Payı: 24/1000'), findsWidgets);
+        expect(find.textContaining('Arsa Payı: 24/72'), findsWidgets);
 
         // Switch to Subtab 2: Müteahhit Hakedişleri
         final hakedisSubtab = find.byKey(const Key('subtab_button_2'));
