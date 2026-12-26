@@ -673,6 +673,7 @@ async fn finance_roles_read_only_their_sites_annual_unit_snapshots() {
     }
     let app = sitepulse_backend::app::build_router(state.clone());
     for (user, role) in [
+        ("manager-test", Role::SiteManager),
         ("accountant-test", Role::Accountant),
         ("auditor-test", Role::Auditor),
     ] {
