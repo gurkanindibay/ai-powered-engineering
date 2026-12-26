@@ -4,9 +4,8 @@
 /// locale can be added by moving this class to ARB files
 /// (`flutter gen-l10n`) without touching every screen. Screen-specific copy
 /// still lives with its screen.
-import 'opening_refusals.dart';
-
 import 'package:sitepulse/l10n/handoff_strings.dart';
+import 'package:sitepulse/l10n/opening_refusals.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 
