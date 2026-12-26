@@ -1,7 +1,7 @@
-import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'dart:convert';
 
 import 'package:decimal/decimal.dart';
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/household_relationship.dart';
 import 'package:sitepulse_domain/domain/models/person_ref.dart';
