@@ -1492,10 +1492,10 @@ async fn accountant_can_select_only_assigned_site_correction_debts() {
         call(&app, "GET", &foreign_uri, &accountant, None).await.0,
         StatusCode::NOT_FOUND
     );
-    assert!(!call(&app, "GET", &uri, &resident, None)
-        .await
-        .0
-        .is_success());
+    assert_eq!(
+        call(&app, "GET", &uri, &resident, None).await.0,
+        StatusCode::FORBIDDEN
+    );
     t.drop_db().await;
 }
 
