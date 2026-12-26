@@ -39,8 +39,10 @@ from the defects.
    their scores to it), and
    post a short comment on the role's journey issue: verdict, scores, fixed and still broken
    findings, new issues, ambiguities.
-7. **Continue** until every planned journey is done. A blocked journey is scored as blocked and
-   does not stop the run.
+7. **Continue** until every planned journey is done. A blocked journey does not stop the run.
+   Record it as `scored`, with 0 for goal completed and experience rated on the screens reached.
+   `not_testable` is for a journey that cannot be attempted at all (no screen or no data) and has
+   no score.
 8. **Close the run.** Run `po_journey_catalog.py render` and `lint`, then write
    `runs/<run-id>/SUMMARY.md`: the scorecard, the overall UX grade out of 100,
    the change since the previous run (`compare <old> <new>`), ranked UX suggestions, ambiguities, and what was not tested.

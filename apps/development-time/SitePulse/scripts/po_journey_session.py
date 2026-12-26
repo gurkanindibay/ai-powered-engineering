@@ -18,6 +18,9 @@ Prerequisites: a release backend with `--features e2e`, the web bundle from
 `scripts/gui_e2e.py build`, PostgreSQL with `psql`, and the E2E Python requirements.
 DB_ADMIN_USER / DB_ADMIN_PASS name the schema owner, DB_USER / DB_PASS the runtime role.
 Only localhost is used; every secret below is a throwaway test value.
+
+Trust boundary: the browser control port has no authentication, so any local process can drive the
+browser and queue an `upload` of any file this user can read. Run it only on a machine you trust.
 """
 from __future__ import annotations
 
@@ -107,17 +110,32 @@ def healthy(url: str) -> bool:
         return False
 
 
-def down(tester: int) -> dict:
+def command_of(pid: int) -> str:
+    """The command line of a running process, or "" when there is none."""
+    found = subprocess.run(["ps", "-ww", "-p", str(pid), "-o", "command="], capture_output=True, text=True,
+                           check=False)
+    return found.stdout.strip()
+
+
+def remember(folder: Path, name: str, pid: int, marker: str) -> None:
+    (folder / f"{name}.pid").write_text(f"{pid}\n{marker}", encoding="utf-8")
+
+
+def down(tester: int, names: tuple[str, ...] = ("backend", "web", "browser")) -> dict:
     stopped = []
-    for name in ("backend", "web"):
+    for name in names:
         pidfile = session_dir(tester) / f"{name}.pid"
-        if pidfile.exists():
+        if not pidfile.exists():
+            continue
+        pid, _, marker = pidfile.read_text(encoding="utf-8").partition("\n")
+        # After a reboot the PID in a stale file can belong to someone else's process.
+        if pid.isdigit() and marker and marker in command_of(int(pid)):
             try:
-                os.kill(int(pidfile.read_text()), signal.SIGTERM)
+                os.kill(int(pid), signal.SIGTERM)
                 stopped.append(name)
-            except (ProcessLookupError, ValueError):
+            except ProcessLookupError:
                 pass
-            pidfile.unlink()
+        pidfile.unlink()
     return {"tester": tester, "stopped": stopped}
 
 
@@ -126,7 +144,7 @@ def up(tester: int, binary: Path) -> dict:
     admin, admin_password, user, password = credentials()
     if not binary.is_file():
         raise ValueError(f"Backend binary not found: {binary}")
-    down(tester)
+    down(tester, ("backend", "web"))  # a running browser keeps its session
     folder = session_dir(tester)
     folder.mkdir(parents=True, exist_ok=True)
     name = database(tester)
@@ -144,19 +162,20 @@ def up(tester: int, binary: Path) -> dict:
     shutil.copytree(BUNDLE, web)
     script = web / "main.dart.js"
     script.write_text(point_bundle_at(script.read_text(encoding="utf-8"), assigned["api"]), encoding="utf-8")
-    for process, argv, cwd, env in (
-        ("backend", [str(binary)], SITEPULSE / "backend", backend_env(tester, user, password)),
+    for process, argv, cwd, env, marker in (
+        ("backend", [str(binary)], SITEPULSE / "backend", backend_env(tester, user, password), str(binary)),
         ("web", [sys.executable, "-m", "http.server", str(assigned["web"]), "--bind", "127.0.0.1"],
-         web, dict(os.environ)),
+         web, dict(os.environ), f"http.server {assigned['web']}"),
     ):
         with open(folder / f"{process}.log", "w", encoding="utf-8") as log:
             started = subprocess.Popen(argv, cwd=cwd, env=env, stdout=log, stderr=log, start_new_session=True)
-        (folder / f"{process}.pid").write_text(str(started.pid), encoding="utf-8")
+        remember(folder, process, started.pid, marker)
     for _ in range(120):
         if healthy(f"http://127.0.0.1:{assigned['api']}/health") and healthy(f"http://127.0.0.1:{assigned['web']}/"):
             return {"tester": tester, "web": f"http://localhost:{assigned['web']}",
                     "api": f"http://localhost:{assigned['api']}", "database": name, "logs": str(folder)}
         time.sleep(0.5)
+    down(tester, ("backend", "web"))
     raise ValueError(f"Stack did not become healthy; see {folder / 'backend.log'}")
 
 
@@ -341,6 +360,7 @@ def serve_browser(tester: int, width: int, height: int) -> None:
 
         # Single threaded on purpose: the Playwright sync API belongs to this thread.
         server = http.server.HTTPServer(("127.0.0.1", ports(tester)["control"]), Handler)
+        remember(session_dir(tester), "browser", os.getpid(), "po_journey_session")
         print(f"browser for tester {tester} ready", flush=True)
         server.serve_forever()
 
