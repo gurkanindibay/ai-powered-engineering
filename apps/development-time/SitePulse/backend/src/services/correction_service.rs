@@ -24,6 +24,7 @@ use crate::services::advance_offset_service::{settle_advances, OffsetScope};
 use crate::services::dues_ledger;
 use crate::services::finance_common::*;
 use crate::services::finance_store::FinanceStore;
+use crate::services::opening_balance_service::opening_of;
 use crate::state::AppState;
 
 fn round2(value: Decimal) -> Decimal {
@@ -177,19 +178,31 @@ impl CorrectionService {
             CORRECTION_RESPONSIBILITY_TRANSFER => CORRECTION_RESPONSIBILITY_TRANSFER,
             other => return Err(invalid(format!("Unknown correction kind '{}'", other))),
         };
-        let (due, pending_exists) = self
+        let (due, pending_exists, is_opening) = self
             .store
             .read(|inner| {
                 let due = find_due(inner, &caller.site_id, &req.due_id).cloned();
+                let is_opening = due.as_ref().is_ok_and(|d| {
+                    opening_of(inner, &caller.site_id).is_some_and(|o| {
+                        o.lines
+                            .iter()
+                            .any(|l| l.due_id.as_deref() == Some(d.id.as_str()))
+                    })
+                });
                 let pending = due.as_ref().is_ok_and(|d| {
                     inner.finance.corrections.iter().any(|c| {
                         c.status == REQUEST_PENDING && crate::auth::same_id(&c.due_id, &d.id)
                     })
                 });
-                (due, pending)
+                (due, pending, is_opening)
             })
             .await;
         let due = due?;
+        if is_opening {
+            return Err(conflict(
+                "An opening debt cannot be corrected as a billed charge",
+            ));
+        }
         if due.status == DebtStatus::Cancelled {
             return Err(conflict("The liability is already CANCELLED"));
         }

@@ -53,6 +53,9 @@ mod fiscal_year_close_tests;
 #[path = "it/billing_period_tests.rs"]
 mod billing_period_tests;
 
+#[path = "it/opening_balance_tests.rs"]
+mod opening_balance_tests;
+
 #[path = "it/capital_apportionment_tests.rs"]
 mod capital_apportionment_tests;
 #[path = "it/capital_audit_tests.rs"]

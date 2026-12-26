@@ -264,6 +264,16 @@ pub async fn run_accrual_with_report(
                 });
             }
             for billing_period in plan.periods {
+                // SPEC-010 OB-3: nothing is billed before the opening date.
+                if crate::services::opening_balance_service::refuse_month_before_opening(
+                    &inner,
+                    &site_id,
+                    billing_period,
+                )
+                .is_err()
+                {
+                    continue;
+                }
                 let period = billing_period.label();
                 let due_date = schedule.due_date_for(billing_period);
                 let mut batch = SiteBatch {

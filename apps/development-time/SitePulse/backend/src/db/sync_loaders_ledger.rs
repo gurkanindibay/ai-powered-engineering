@@ -222,6 +222,7 @@ pub(crate) async fn load_ledger_tables(
                 rejection_flag: row.get(9),
             });
         }
+        out.openings = super::opening_balance_repository::load_openings(client, None).await?;
         let rows = client
             .query(
                 "SELECT content FROM fiscal_year_snapshots ORDER BY site_id,fiscal_year_id,snapshot_version",

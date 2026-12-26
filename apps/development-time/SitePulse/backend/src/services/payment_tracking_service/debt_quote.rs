@@ -36,7 +36,8 @@ impl PaymentTrackingService {
             .principal_histories(site_id, &later)
             .await
             .map_err(unavailable)?;
-        rewind_penalties(&calc, &mut dues, &histories, as_of);
+        let openings = opening_fees(&*self.state.inner.read().await, site_id);
+        rewind_penalties(&calc, &mut dues, &histories, as_of, &openings);
 
         let mut totals: std::collections::BTreeMap<(String, &'static str), DebtQuoteItem> =
             std::collections::BTreeMap::new();

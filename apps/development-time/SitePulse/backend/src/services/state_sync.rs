@@ -32,6 +32,7 @@ pub async fn load_all_from_db(pool: &Pool, state: &mut AppStateInner) -> DbResul
     state.joint_liability_owners = snap.joint_liability_owners;
     state.dues_periods = snap.dues_periods;
     state.fiscal_years = snap.fiscal_years;
+    state.openings = snap.openings;
     state.fiscal_year_snapshots = snap.fiscal_year_snapshots;
     state.fiscal_year_audit_reports = snap.fiscal_year_audit_reports;
     state.fiscal_year_assembly_decisions = snap.fiscal_year_assembly_decisions;

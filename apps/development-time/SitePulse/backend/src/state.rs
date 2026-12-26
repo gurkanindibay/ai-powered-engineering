@@ -179,6 +179,8 @@ pub struct AppStateInner {
     pub house_types: Vec<crate::models::HouseTypeTariff>,
     pub dues_periods: Vec<crate::models::DuesPeriod>,
     pub fiscal_years: Vec<crate::models::FiscalYearRecord>,
+    /// Opening balances of sites that joined mid-year (SPEC-010).
+    pub openings: Vec<crate::models::SiteOpening>,
     pub fiscal_year_snapshots: Vec<crate::models::FiscalYearSnapshot>,
     pub fiscal_year_audit_reports: Vec<crate::models::FiscalYearAuditReport>,
     pub fiscal_year_assembly_decisions: Vec<crate::models::FiscalYearAssemblyDecision>,
@@ -287,6 +289,7 @@ impl AppStateInner {
             house_types: Vec::new(),
             dues_periods: Vec::new(),
             fiscal_years: Vec::new(),
+            openings: Vec::new(),
             fiscal_year_snapshots: Vec::new(),
             fiscal_year_audit_reports: Vec::new(),
             fiscal_year_assembly_decisions: Vec::new(),

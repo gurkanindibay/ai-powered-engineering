@@ -130,6 +130,36 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/accounting/opening-balances",
+      "applicability": "implicit_tenant_scope",
+      "reason": "Reads the opening balances of the site selected by the authenticated caller.",
+      "evidence": "backend/src/app.rs: handlers::get_opening_balances (Require(FinanceRead))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_opening_balances_follow_manager_site"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/accounting/opening-balances",
+      "applicability": "implicit_tenant_scope",
+      "reason": "Saves the draft of the authenticated caller's site only; unit ids must belong to it.",
+      "evidence": "backend/src/app.rs: handlers::save_opening_balances (Require(FinanceManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_opening_balances_follow_manager_site"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/accounting/opening-balances/confirm",
+      "applicability": "implicit_tenant_scope",
+      "reason": "Confirms the draft of the authenticated caller's site only.",
+      "evidence": "backend/src/app.rs: handlers::confirm_opening_balances (Require(FinanceManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_opening_balances_follow_manager_site"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/accounting/reserve-fund",
       "applicability": "implicit_tenant_scope",
       "reason": "The operation derives its site or account scope from the authenticated caller.",

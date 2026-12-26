@@ -20,6 +20,7 @@ use crate::models::*;
 use crate::services::dues_calculation_service::DuesCalculationService;
 use crate::services::finance_common::*;
 use crate::services::finance_store::FinanceStore;
+use crate::services::opening_balance_service::confirmed_opening;
 use crate::services::receipt_document::{try_amount, DocSection, DocTable, TextDocument};
 use crate::state::{AppState, AppStateInner};
 
@@ -133,7 +134,7 @@ impl<'a> EntryUnits<'a> {
     fn of(&self, entry: &Entry) -> Option<&'a str> {
         let reference = entry.reference.as_str();
         match entry.source {
-            "ACCRUAL" | "PENALTY" => self.dues.get(reference),
+            "ACCRUAL" | "PENALTY" | "OPENING" => self.dues.get(reference),
             "RECEIPT" | "REVERSAL" => self.receipts.get(reference),
             "WAIVER" | "WRITE_OFF" | "PENALTY_REVERSAL" => self.adjustments.get(reference),
             "CANCELLATION" | "CREDIT_NOTE" => self.corrections.get(reference),
@@ -190,6 +191,13 @@ fn derive_entries(inner: &AppStateInner, site_id: &str) -> Vec<Entry> {
     let today = site_today(inner, site_id);
     let dues: Vec<&DuesLiability> = site_dues(inner, site_id).collect();
     let mut paid_on_dues = Decimal::ZERO;
+    // SPEC-010: an opening debt is posted from its opening line, not as an accrual.
+    let opening = confirmed_opening(inner, site_id);
+    let opening_fees: HashMap<&str, Decimal> = opening
+        .iter()
+        .flat_map(|o| o.lines.iter())
+        .filter_map(|line| Some((line.due_id.as_deref()?, line.late_fee)))
+        .collect();
     for d in &dues {
         // A cancelled liability is posted from its correction record below: the
         // original accrual and the reversing entry, so the ledger shows both.
@@ -205,7 +213,8 @@ fn derive_entries(inner: &AppStateInner, site_id: &str) -> Vec<Entry> {
         } else {
             de::OPERATING_DUES_REVENUE
         };
-        if principal > Decimal::ZERO {
+        let opening_fee = opening_fees.get(d.id.as_str()).copied();
+        if principal > Decimal::ZERO && opening_fee.is_none() {
             out.push(Entry {
                 date: d.due_date,
                 source: "ACCRUAL",
@@ -237,7 +246,9 @@ fn derive_entries(inner: &AppStateInner, site_id: &str) -> Vec<Entry> {
                 a.daily_amount,
             ));
         }
-        let stored_rest = d.delay_penalty + waived + fee_reversed + reevaluated - booked;
+        let stored_rest = d.delay_penalty + waived + fee_reversed + reevaluated
+            - booked
+            - opening_fee.unwrap_or_default();
         if stored_rest > Decimal::ZERO {
             let date = d.penalty_accrued_through.unwrap_or(today).max(d.due_date);
             out.push(penalty_entry(d, date, stored_rest));
@@ -441,6 +452,9 @@ fn derive_entries(inner: &AppStateInner, site_id: &str) -> Vec<Entry> {
                 .collect(),
         });
     }
+    if let Some(opening) = opening {
+        push_opening_entries(inner, opening, &mut out);
+    }
     // A closed month is reported from the journal captured at close. Payments
     // received later and approved corrections therefore cannot rewrite its books.
     for period in inner.dues_periods.iter().filter(|period| {
@@ -485,6 +499,77 @@ fn derive_entries(inner: &AppStateInner, site_id: &str) -> Vec<Entry> {
     }
     out.sort_by(|a, b| a.date.cmp(&b.date).then(a.reference.cmp(&b.reference)));
     out
+}
+
+/// OB-5: every opening amount is posted against account 500 on the opening date,
+/// so none of it is income or expense.
+fn push_opening_entries(inner: &AppStateInner, opening: &SiteOpening, out: &mut Vec<Entry>) {
+    let mut push = |reference: String, description: String, debit: &str, credit: &str, amount| {
+        if amount > Decimal::ZERO {
+            out.push(Entry {
+                date: opening.opening_date,
+                source: "OPENING",
+                reference,
+                description,
+                lines: vec![
+                    Posting::debit(debit, amount),
+                    Posting::credit(credit, amount),
+                ],
+            });
+        }
+    };
+    for (reference, description, debit, credit, amount) in [
+        (
+            "DEVIR-KASA",
+            "Devir kasa",
+            de::CASH,
+            de::OPENING_BALANCE,
+            opening.cash,
+        ),
+        (
+            "DEVIR-BANKA",
+            "Devir banka",
+            de::BANK,
+            de::OPENING_BALANCE,
+            opening.bank,
+        ),
+        (
+            "DEVIR-YEDEK",
+            "Devir yedek akçe",
+            de::OPENING_BALANCE,
+            de::RESERVE_FUND,
+            opening.reserve,
+        ),
+        (
+            "DEVIR-SATICI",
+            "Devir ödenmemiş faturalar",
+            de::OPENING_BALANCE,
+            de::VENDORS_PAYABLE,
+            opening.vendor_payables,
+        ),
+    ] {
+        push(reference.into(), description.into(), debit, credit, amount);
+    }
+    for (index, line) in opening.lines.iter().enumerate() {
+        let label = label_of(inner, &line.unit_id);
+        let amount = line.principal + line.late_fee;
+        match line.kind {
+            OpeningLineKind::Debt => push(
+                line.due_id.clone().unwrap_or_default(),
+                format!("Devir borcu · {label}"),
+                de::DUES_RECEIVABLE,
+                de::OPENING_BALANCE,
+                amount,
+            ),
+            OpeningLineKind::Credit => push(
+                format!("DEVIR-ALACAK-{}", index + 1),
+                format!("Devir alacağı · {label}"),
+                de::OPENING_BALANCE,
+                de::ADVANCES_RECEIVED,
+                amount,
+            ),
+        }
+    }
 }
 
 fn source_kind(source: &str) -> &'static str {
@@ -1322,10 +1407,21 @@ impl AccountingService {
             })
             .collect();
         de::validate_entry(&postings).map_err(|e| invalid(e.to_string()))?;
-        let today = self
+        let (today, opened) = self
             .store
-            .read(|inner| site_today(inner, &caller.site_id))
+            .read(|inner| {
+                (
+                    site_today(inner, &caller.site_id),
+                    confirmed_opening(inner, &caller.site_id).is_some(),
+                )
+            })
             .await;
+        // OB-13: a confirmed site corrects its opening balances, not the books by hand.
+        if kind == "OPENING" && opened {
+            return Err(conflict(
+                "The opening balances of this site are already confirmed",
+            ));
+        }
         let entry = ManualJournalEntry {
             id: 0,
             site_id: caller.site_id.clone(),
@@ -1541,6 +1637,21 @@ impl AccountingService {
             .store
             .read(|inner| {
                 let entries = derive_entries(inner, site_id);
+                // OB-16: a site with opening balances reports its fiscal year.
+                let opening = confirmed_opening(inner, site_id);
+                let (start, end) = opening
+                    .and_then(|_| fiscal_dates(inner, site_id, year))
+                    .unwrap_or((start, end));
+                let brought_in: Decimal = opening.map_or(Decimal::ZERO, |_| {
+                    entries
+                        .iter()
+                        .filter(|e| e.source == "OPENING")
+                        .filter(|e| in_range(e.date, Some(start), Some(end)))
+                        .flat_map(|e| e.lines.iter())
+                        .filter(|l| l.account == de::CASH || l.account == de::BANK)
+                        .map(|l| l.debit - l.credit)
+                        .sum()
+                });
                 let before = start.pred_opt();
                 let cash = |to: Option<NaiveDate>| {
                     balance(&entries, de::CASH, to) + balance(&entries, de::BANK, to)
@@ -1562,7 +1673,8 @@ impl AccountingService {
                     fiscal_year: year,
                     period_start: start,
                     period_end: end,
-                    opening_cash: before.map(|b| cash(Some(b))).unwrap_or(Decimal::ZERO),
+                    opening_cash: before.map(|b| cash(Some(b))).unwrap_or(Decimal::ZERO)
+                        + brought_in,
                     closing_cash: cash(Some(end)),
                     dues_accrued: movement(&entries, de::OPERATING_DUES_REVENUE, start, end, true)
                         + movement(&entries, de::CAPITAL_DUES_REVENUE, start, end, true),
@@ -1656,6 +1768,23 @@ impl AccountingService {
             footer: "Bu rapor yöneticinin kat malikleri kuruluna hesap verme yükümlülüğü (KMK 35) için SitePulse defterlerinden üretilmiştir; denetçi incelemesine sunulur.".into(),
         }
     }
+}
+
+/// The stored fiscal year of `year`, or the one the site's start month gives.
+fn fiscal_dates(inner: &AppStateInner, site_id: &str, year: i32) -> Option<(NaiveDate, NaiveDate)> {
+    if let Some(record) = inner
+        .fiscal_years
+        .iter()
+        .find(|r| crate::auth::same_id(&r.site_id, site_id) && r.year == year)
+    {
+        return Some((record.start_date, record.end_date));
+    }
+    let site = inner
+        .sites
+        .iter()
+        .find(|site| crate::auth::same_id(&site.id, site_id))?;
+    let year = sitepulse_domain::domain::FiscalYear::new(year, site.fiscal_year_start_month)?;
+    Some((year.start, year.end))
 }
 
 fn line_view(account: &str, debit: Decimal, credit: Decimal) -> JournalLineView {

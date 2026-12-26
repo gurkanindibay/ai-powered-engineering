@@ -227,6 +227,32 @@ def test_fiscal_year_settings_follow_manager_site(api, fresh_two_sites):
     assert json.loads(first_body)["start_month"] == first_month
 
 
+def test_opening_balances_follow_manager_site(api, fresh_two_sites):
+    """Opening balance reads, drafts and confirmation use the manager's own site."""
+    first, second = fresh_two_sites
+    path = "/api/v1/accounting/opening-balances"
+    status, body = get_response(
+        api,
+        path,
+        second.token,
+        method="PUT",
+        body={"opening_date": date.today().replace(day=1).isoformat(), "cash": "10.00"},
+    )
+    assert status == 200, f"Second-site PUT returned {status}: {body[:300]}"
+
+    status, body = get_response(api, path, first.token)
+    assert status == 200
+    assert json.loads(body)["opening"] is None
+
+    # The first site has no draft of its own, so it cannot confirm the second's.
+    status, body = get_response(api, f"{path}/confirm", first.token, method="POST", body={})
+    assert status == 404, f"First-site confirm returned {status}: {body[:300]}"
+
+    status, body = get_response(api, path, second.token)
+    assert status == 200
+    assert json.loads(body)["opening"]["status"] == "DRAFT"
+
+
 def test_fiscal_years_follow_manager_site(api, fresh_two_sites):
     """Year page reads and the year close act on the authenticated manager's site."""
     first, second = fresh_two_sites

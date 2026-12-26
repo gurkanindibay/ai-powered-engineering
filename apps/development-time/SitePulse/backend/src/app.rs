@@ -367,6 +367,9 @@ routes! {
     post "/api/v1/accounting/journal" => handlers::create_journal_entry, Require(FinanceManage);
     get "/api/v1/accounting/trial-balance" => handlers::trial_balance, Require(FinanceRead);
     get "/api/v1/accounting/budget-vs-actual" => handlers::budget_vs_actual, Require(FinanceRead);
+    get "/api/v1/accounting/opening-balances" => handlers::get_opening_balances, Require(FinanceRead);
+    put "/api/v1/accounting/opening-balances" => handlers::save_opening_balances, Require(FinanceManage);
+    post "/api/v1/accounting/opening-balances/confirm" => handlers::confirm_opening_balances, Require(FinanceManage);
     get "/api/v1/accounting/reserve-fund" => handlers::reserve_fund, Require(FinanceRead);
     get "/api/v1/accounting/account-report" => handlers::account_report, Require(FinanceRead);
     // SPEC-009 R8: collections and legal handover
