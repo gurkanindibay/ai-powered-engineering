@@ -2,6 +2,7 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
+import 'package:sitepulse/l10n/governance_strings.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
@@ -282,6 +283,18 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
     await _review(PeriodReviewStatus.findingRaised, comment: comment);
   }
 
+  Future<void> _resolve() async {
+    final note = await AppFullscreenPage.push<String>(
+      context: context,
+      builder: (_) => AuditorFindingPage(
+        periodName: widget.period.periodName,
+        resolving: true,
+      ),
+    );
+    if (!mounted || note == null) return;
+    await _review(PeriodReviewStatus.findingResolved, comment: note);
+  }
+
   Widget _reviewActions() {
     final status = PeriodReviewStatus.fromCode(_reviewStatus);
     Widget button(String id, String label, VoidCallback onPressed) => testId(
@@ -314,7 +327,7 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
           button(
             'closed_period_resolve_finding',
             AppStrings.auditorReviewResolveFinding,
-            () => _review(PeriodReviewStatus.findingResolved),
+            _resolve,
           ),
       ],
     );
@@ -432,6 +445,20 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
           const SizedBox(height: 24),
           Text('İnceleme', style: Theme.of(context).textTheme.titleLarge),
           Text(periodReviewLabel(_reviewStatus)),
+          if (live.latestReview case final review?
+              when review.status == _reviewStatus &&
+                  review.status != PeriodReviewStatus.findingRaised.code)
+            testId(
+              'closed_period_reviewer',
+              Text(
+                [
+                  '${review.status == PeriodReviewStatus.findingResolved.code ? GovernanceStrings.reviewResolvedBy : GovernanceStrings.reviewReviewedBy}: ${review.authorName}',
+                  DateFormat('dd.MM.yyyy HH:mm')
+                      .format(review.recordedAt.toLocal()),
+                  ?review.comment,
+                ].join(' · '),
+              ),
+            ),
           // A locked month is read only.
           if (widget.reviewRepository != null &&
               widget.period.status != 'LOCKED')

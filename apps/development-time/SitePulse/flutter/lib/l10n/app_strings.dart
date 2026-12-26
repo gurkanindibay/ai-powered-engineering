@@ -7,6 +7,8 @@
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 
+import 'english_detection.dart';
+
 class AppStrings {
   const AppStrings._();
 
@@ -124,8 +126,7 @@ class AppStrings {
   static const jointLiabilityPaidByTenant = 'Kiracı ödedi';
   static const jointLiabilityPaidByOwner = 'Siz ödediniz';
   static const jointLiabilityPaidNeutral = 'Ödendi';
-  static const statementSharedWithOwner =
-      'Kat maliki ile müşterek sorumluluk';
+  static const statementSharedWithOwner = 'Kat maliki ile müşterek sorumluluk';
   static const payerRoleOwner = 'Kat maliki';
   static const payerRoleTenant = 'Kiracı';
   static String receiptPayerLabel(String role) => 'Ödeyen: $role';
@@ -250,6 +251,11 @@ class AppStrings {
   static String auditorFindingConfirmMessage(String period, String comment) =>
       '$period dönemi için şu bulgu denetim kaydına yazılacak ve geri alınamaz: “$comment”';
   static const auditorReviewSubmitFinding = 'Bildir';
+  static const auditorResolveConfirmTitle = 'Bulguyu kapat';
+  static const auditorResolveConfirmAction = 'Çözüldü olarak kaydet';
+  static String auditorResolveConfirmMessage(String period, String note) =>
+      '$period dönemi bulgusu şu çözüm notuyla kapatılacak ve geri alınamaz: “$note”';
+  static const auditorResolveNoteLabel = 'Çözüm notu';
   static const auditorReviewFindingCommentLabel = 'Bulgu açıklaması';
   static const auditorReviewVotePending =
       'Oyunuz kaydedildi; diğer denetçilerin oyu bekleniyor.';
@@ -404,24 +410,6 @@ class AppStrings {
   static const unknownErrorMessage =
       'İşlem gerçekleştirilemedi. Bilgileri kontrol edip tekrar deneyin.';
 
-  static final _turkishLetters = RegExp('[çğışöüÇĞİŞÖÜ]');
-  static final _englishSentence = RegExp(
-    r'\b(the|is|are|not|must|cannot|be|been|already|invalid|failed)\b',
-    caseSensitive: false,
-  );
-  // Words that are not also Turkish: Turkish text must never match.
-  static final _englishWords = RegExp(
-    r'\b(of|to|for|no|only|can|and|with|found|missing|required|unknown|exists|'
-    r'does|may|has|have|denied|unavailable|offline|timeout|forbidden|'
-    r'unauthorized|conflict|violates|refused|unable|error|request)\b|'
-    r'Exception\b|Error\b',
-    caseSensitive: false,
-  );
-
-  static bool _readsAsEnglish(String message) =>
-      _englishSentence.hasMatch(message) ||
-      (!_turkishLetters.hasMatch(message) && _englishWords.hasMatch(message));
-
   /// The Turkish wording of a server message. Text that is not English passes
   /// through and unknown English becomes [unknownErrorMessage].
   static String localizeBackendMessage(String message) {
@@ -470,6 +458,15 @@ class AppStrings {
       'only the outgoing and incoming managers acknowledge a handover' => 'Devir teslim tutanağını yalnızca giden ve gelen yönetici onaylayabilir.',
       'an account out of office cannot read the handovers' =>
         'Görevden ayrılan hesap devir teslim tutanaklarını okuyamaz.',
+      'resolving a finding requires a resolution note' =>
+        'Bulguyu kapatmak için çözüm notu yazın.',
+      'the meeting has not started yet' => 'Toplantı henüz başlamadı; katılım, oy ve karar toplantı saatinden sonra kaydedilir.',
+      'held_on must be between the meeting date and today' =>
+        'Toplantı günü, planlanan tarih ile bugün arasında olmalıdır.',
+      'decided_on cannot be in the future' ||
+      'decided_on is in the future' => 'Karar tarihi ileri bir tarih olamaz.',
+      'you have already approved this invoice' =>
+        'Bu faturayı zaten onayladınız.',
       'only an auditor can review a closed period' =>
         'Kapalı dönemi yalnızca denetçi inceleyebilir.',
       'only a site manager or the accountant can withdraw a reopen request' => 'Yeniden açma isteğini yalnızca site yöneticisi veya muhasebeci geri çekebilir.',
@@ -577,10 +574,14 @@ class AppStrings {
     if (normalized.contains('a plan is approved by a second person')) {
       return 'Plan için farklı bir yöneticinin onayı gerekir.';
     }
-    if (normalized.contains('only a site manager or the auditor of this site can decide a plan')) {
+    if (normalized.contains(
+      'only a site manager or the auditor of this site can decide a plan',
+    )) {
       return 'Ödeme planını yalnızca bu sitenin yöneticisi veya denetçisi karara bağlayabilir.';
     }
-    if (normalized.contains('confirm your password to approve a payment plan')) {
+    if (normalized.contains(
+      'confirm your password to approve a payment plan',
+    )) {
       return 'Ödeme planını onaylamak için şifrenizi doğrulayın.';
     }
     if (normalized.contains('the first instalment date has passed')) {
@@ -595,7 +596,9 @@ class AppStrings {
     if (normalized.contains('the other account has no open debt to offset')) {
       return 'Diğer hesabın açık borcu olmadığı için aktarım yapılamaz.';
     }
-    if (normalized.contains('a transfer request for this account is already waiting')) {
+    if (normalized.contains(
+      'a transfer request for this account is already waiting',
+    )) {
       return 'Bu hesap için karar bekleyen bir virman talebi zaten var.';
     }
     if (normalized.contains('the link is invalid or has expired')) {
@@ -790,6 +793,6 @@ class AppStrings {
     )) {
       return 'Yönetim dönemi başlangıç tarihinde veya öncesinde sonlandırılamaz.';
     }
-    return _readsAsEnglish(text) ? unknownErrorMessage : text;
+    return readsAsEnglish(text) ? unknownErrorMessage : text;
   }
 }

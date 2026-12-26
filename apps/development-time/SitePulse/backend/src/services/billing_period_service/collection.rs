@@ -100,6 +100,23 @@ pub(super) fn collection_for(
                 recorded_at: review.reviewed_at,
             })
         });
+    let latest_review = inner
+        .dues_period_reviews
+        .iter()
+        .rev()
+        .find(|review| {
+            crate::auth::same_id(&review.site_id, site_id)
+                && crate::auth::same_id(&review.period_id, period_id)
+        })
+        .map(|review| crate::models::PeriodReviewEntry {
+            status: review.status.clone(),
+            comment: review.comment.clone(),
+            author_name: crate::services::finance_common::actor_display_name(
+                inner,
+                &review.reviewer_id,
+            ),
+            recorded_at: review.reviewed_at,
+        });
     let mut per_unit: Vec<_> = live
         .per_unit
         .iter()
@@ -141,6 +158,7 @@ pub(super) fn collection_for(
     Ok(DuesPeriodCollection {
         accrued_late_fees,
         finding,
+        latest_review,
         per_unit,
         period_id: period.id.clone(),
         period_key: key.key(),
