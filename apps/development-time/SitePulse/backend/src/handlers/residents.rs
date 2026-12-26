@@ -7,10 +7,15 @@ use axum::{
 };
 
 use super::site_admin::{person_error, SiteIdParam};
+use crate::authorization::AuthzContext;
 use crate::error::AppError;
+use crate::models::ACCESS_VIEW;
 use crate::models::{
-    HomeResidentResponse, RegisterHomeResidentRequest, UnitInviteLinkResponse, UnitMemberDto,
+    DebtorType, HomeResidentResponse, RegisterHomeResidentRequest, UnitInviteLinkResponse,
+    UnitMemberDto,
 };
+use crate::services::finance_common::Caller;
+use crate::services::kvkk_service::KvkkService;
 use crate::services::{HomeResidentInvitationService, SiteAdminService};
 use crate::state::AppState;
 
@@ -49,6 +54,43 @@ pub async fn get_unit_members(
 ) -> Json<Vec<UnitMemberDto>> {
     let service = HomeResidentInvitationService::new(state);
     Json(service.get_unit_members(&unit_id).await)
+}
+
+/// The current tenant of the caller's own flat: name and move-in date only.
+/// The route policy limits it to the flat's owner; each read is access-logged.
+pub async fn get_unit_tenant(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    scope: crate::tenancy::TenantScope,
+    Path(unit_id): Path<String>,
+) -> Result<Json<crate::models::UnitTenantResponse>, AppError> {
+    let site_id = scope.pinned(None)?;
+    let history = SiteAdminService::new(state.clone())
+        .get_unit_occupancy_history(&site_id, &unit_id)
+        .await
+        .map_err(person_error)?;
+    let tenant = history
+        .into_iter()
+        .find(|item| item.is_active && item.role == DebtorType::Tenant)
+        .map(|item| {
+            Ok::<_, chrono::ParseError>(crate::models::UnitTenantSummary {
+                move_in_date: item.start_date.parse()?,
+                full_name: item.person_name,
+            })
+        })
+        .transpose()
+        .map_err(|e| AppError::internal(crate::error::sanitized("Internal error", &e)))?;
+    KvkkService::new(&state)
+        .log_access(
+            &Caller::from_claims(&ctx.claims),
+            ACCESS_VIEW,
+            "UNIT_TENANT",
+            Some(&unit_id),
+            None,
+        )
+        .await
+        .map_err(|e| AppError::internal(crate::error::sanitized("Internal error", &e)))?;
+    Ok(Json(crate::models::UnitTenantResponse { tenant }))
 }
 
 pub async fn add_unit_member(

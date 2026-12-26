@@ -477,8 +477,6 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                                       ho.unitId,
                                       command: command,
                                       person: person,
-                                      // Omitted until the server's date is
-                                      // known: the server then uses its today.
                                       effectiveDate: pickedDate ?? serverToday,
                                     );
                                 if (!ctx.mounted) return;
@@ -565,7 +563,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                                     ConnectionState.done,
                                 label: replaces
                                     ? 'Geçerlilik Tarihi'
-                                    : 'Taşınma Tarihi',
+                                    : OccupancyStrings.moveInDateLabel,
                                 error: dateError,
                               )
                             : SpEffectiveDateField(
@@ -576,7 +574,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                                 ),
                                 label: replaces
                                     ? 'Geçerlilik Tarihi'
-                                    : 'Taşınma Tarihi',
+                                    : OccupancyStrings.moveInDateLabel,
                                 value: effectiveDate,
                                 lastDate: serverToday,
                                 errorText: dateError,
@@ -623,15 +621,15 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
     );
   }
 
-  /// T3 owner move-in or C3 owner takes the unit back: a confirmation naming
-  /// the owner on record, with no person fields. With several owners the
-  /// manager picks one of them (decision A1).
+  /// T3 owner move-in or C3 take-back: confirms the owner on record, with no
+  /// person fields. With several owners the manager picks one (decision A1).
   void _openOwnerMoveIn(
     HomeOwnerItem ho, {
     OccupancyCommand command = OccupancyCommand.ownerMoveIn,
   }) {
     final stateFuture = widget.controller.fetchOccupancyState(ho.unitId);
     int? selectedOwner;
+    DateTime? pickedDate;
     bool isSaving = false;
     final takesBack = command == OccupancyCommand.ownerTakesBack;
 
@@ -683,6 +681,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                                     .applyOccupancyTransition(
                                       ho.unitId,
                                       command: command,
+                                      effectiveDate: pickedDate,
                                       ownerPersonId: owners.length > 1
                                           ? ownerId
                                           : null,
@@ -718,6 +717,22 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                     : Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: testId(
+                              'module_owner_move_in_effective_date',
+                              SpEffectiveDateField(
+                                key: const Key(
+                                  'module_owner_move_in_effective_date',
+                                ),
+                                label: OccupancyStrings.moveInDateLabel,
+                                value:
+                                    pickedDate ?? state.today ?? DateTime.now(),
+                                onChanged: (d) =>
+                                    setDlgState(() => pickedDate = d),
+                              ),
+                            ),
+                          ),
                           if (takesBack)
                             Padding(
                               padding: const EdgeInsets.only(bottom: 12),

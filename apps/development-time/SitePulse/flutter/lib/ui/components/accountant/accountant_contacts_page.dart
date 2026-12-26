@@ -156,9 +156,8 @@ class _AccountantContactsPageState extends State<AccountantContactsPage> {
         Expanded(
           child: Text(
             AppStrings.accountantContactsPermissionNote,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: SpTone.info.foreground(context),
-            ),
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: SpTone.info.foreground(context)),
           ),
         ),
       ],
@@ -254,6 +253,7 @@ class _AccountantContactsPageState extends State<AccountantContactsPage> {
           subtitle: label,
           repository: widget.statementRepository,
           staffView: true,
+          readOnlyRole: true,
         ),
       ),
     );

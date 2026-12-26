@@ -124,7 +124,7 @@ pub fn caller_debtor_role(
     unit: &IndependentUnit,
     viewer_person_id: Option<i64>,
 ) -> Option<&'static str> {
-    if claims.is_site_staff() {
+    if claims.is_site_staff() || claims.role == crate::models::Role::Accountant {
         return None;
     }
     // Units reference parties as `person-<id>`; a durable person id beats the login id.

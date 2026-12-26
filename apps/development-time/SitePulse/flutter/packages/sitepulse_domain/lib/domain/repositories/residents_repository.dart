@@ -1,6 +1,7 @@
 import 'package:decimal/decimal.dart';
 
 import '../models/dues_models.dart';
+import '../models/household_relationship.dart';
 import '../models/person_directory_models.dart';
 import '../models/person_ref.dart';
 import '../models/unit_state.dart';
@@ -126,6 +127,9 @@ abstract interface class ResidentsRepository {
   });
 
   Future<List<UnitResidentMember>> householdMembers(String unitId);
+
+  /// The current tenant of the caller's own flat, or null when it has none.
+  Future<UnitTenant?> unitTenant(String unitId);
 
   Future<bool> addHouseholdMember({
     required String unitId,

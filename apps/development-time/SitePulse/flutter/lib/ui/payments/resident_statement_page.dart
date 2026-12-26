@@ -30,6 +30,9 @@ class ResidentStatementPage extends StatefulWidget {
   /// the resident's own actions and are not offered to them.
   final bool staffView;
 
+  /// Read-only staff (accountant): no instructions, no receipt downloads.
+  final bool readOnlyRole;
+
   /// Optional due ids preselected for payment when opening the statement.
   final Set<String> initialSelectedDueIds;
 
@@ -39,6 +42,7 @@ class ResidentStatementPage extends StatefulWidget {
     required this.subtitle,
     this.repository,
     this.staffView = false,
+    this.readOnlyRole = false,
     this.initialSelectedDueIds = const {},
   });
 
@@ -182,25 +186,28 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                 ),
               ),
               const SizedBox(height: 8),
-              testId(
-                'statement_export_button',
-                OutlinedButton.icon(
-                  onPressed: () => downloadStatementPdf(
-                    context,
-                    widget.unitId,
-                    asOf: st.asOf,
-                    repository: widget.repository,
+              if (!widget.readOnlyRole)
+                testId(
+                  'statement_export_button',
+                  OutlinedButton.icon(
+                    onPressed: () => downloadStatementPdf(
+                      context,
+                      widget.unitId,
+                      asOf: st.asOf,
+                      repository: widget.repository,
+                    ),
+                    icon: const Icon(Icons.picture_as_pdf_outlined),
+                    label: const Text('Ekstreyi indir (PDF)'),
                   ),
-                  icon: const Icon(Icons.picture_as_pdf_outlined),
-                  label: const Text('Ekstreyi indir (PDF)'),
                 ),
-              ),
               const SizedBox(height: 12),
               for (final card in _debtorCards(st)) ...[
                 card,
                 const SizedBox(height: 14),
               ],
-              if (widget.staffView)
+              if (widget.readOnlyRole)
+                const ReadOnlyStatementNote()
+              else if (widget.staffView)
                 testId(
                   'statement_staff_note',
                   const SpGuidanceCard(
@@ -242,7 +249,11 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                     fontSize: SpFontSize.body,
                   ),
                 ),
-              for (final r in st.receipts) StatementReceiptRow(receipt: r),
+              for (final r in st.receipts)
+                StatementReceiptRow(
+                  receipt: r,
+                  canDownload: !widget.readOnlyRole,
+                ),
             ],
           );
         },
@@ -532,53 +543,54 @@ class _DebtorCard extends StatelessWidget {
                     testId(
                       'statement_joint_paid_${paid.dueId}_${dueRowCounts[paid.dueId] = (dueRowCounts[paid.dueId] ?? -1) + 1}',
                       Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                paid.period,
-                                style: TextStyle(
-                                  color: AppColors.textSecondary(context),
-                                  fontSize: SpFontSize.body,
-                                ),
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    paid.period,
+                                    style: TextStyle(
+                                      color: AppColors.textSecondary(context),
+                                      fontSize: SpFontSize.body,
+                                    ),
+                                  ),
+                                  Text(
+                                    [
+                                      switch (paid.paidByRole) {
+                                        'OWNER' =>
+                                          AppStrings.jointLiabilityPaidByOwner,
+                                        'TENANT' =>
+                                          AppStrings.jointLiabilityPaidByTenant,
+                                        _ =>
+                                          AppStrings.jointLiabilityPaidNeutral,
+                                      },
+                                      if (paid.paidAt != null)
+                                        DateFormat('dd.MM.yyyy')
+                                            .format(paid.paidAt!),
+                                    ].join(' · '),
+                                    style: TextStyle(
+                                      color: AppColors.successText(context),
+                                      fontSize: SpFontSize.caption,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              Text(
-                                [
-                                  switch (paid.paidByRole) {
-                                    'OWNER' =>
-                                      AppStrings.jointLiabilityPaidByOwner,
-                                    'TENANT' =>
-                                      AppStrings.jointLiabilityPaidByTenant,
-                                    _ => AppStrings.jointLiabilityPaidNeutral,
-                                  },
-                                  if (paid.paidAt != null)
-                                    DateFormat('dd.MM.yyyy')
-                                        .format(paid.paidAt!),
-                                ].join(' · '),
-                                style: TextStyle(
-                                  color: AppColors.successText(context),
-                                  fontSize: SpFontSize.caption,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                            ),
+                            Text(
+                              formatTry(paid.amountPaid),
+                              style: TextStyle(
+                                color: AppColors.textSecondary(context),
+                                fontSize: SpFontSize.body,
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                        Text(
-                          formatTry(paid.amountPaid),
-                          style: TextStyle(
-                            color: AppColors.textSecondary(context),
-                            fontSize: SpFontSize.body,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-                ),
                 ];
               }(),
             ],

@@ -2702,12 +2702,22 @@
       "path": "/api/v1/residents/{unit_id}/statement",
       "applicability": "tenant_reference",
       "reason": "Route accepts tenant resource path parameter unit_id.",
-      "evidence": "backend/src/app.rs: handlers::get_resident_statement_logged (Require(UnitRead))",
+      "evidence": "backend/src/app.rs: handlers::get_resident_statement_logged (RequireAny(&[UnitRead, FinanceRead]))",
       "runtime_tests": [
         "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership",
         "e2e/tests/test_journey_tenant_isolation.py::test_resident_cannot_read_another_unit_financial_records",
         "e2e/tests/test_journey_tenant_isolation.py::test_tenant_statement_excludes_owner_private_transactions",
         "e2e/tests/test_journey_tenant_isolation.py::test_replacing_tenant_keeps_history_and_receipts_private"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/residents/{unit_id}/tenant",
+      "applicability": "tenant_reference",
+      "reason": "Route accepts tenant resource path parameter unit_id; only the flat's owner may read it.",
+      "evidence": "backend/src/app.rs: handlers::get_unit_tenant (Require(UnitManageHousehold))",
+      "runtime_tests": [
+        "e2e/tests/test_journey_tenant_isolation.py::test_resident_cannot_read_another_unit_financial_records"
       ]
     },
     {
