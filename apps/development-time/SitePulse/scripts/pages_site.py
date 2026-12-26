@@ -325,7 +325,8 @@ def _safe_public_report(path: Path) -> dict | None:
 SERENITY_EXTENSIONS = {".html", ".css", ".js", ".json", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico",
                        ".woff", ".woff2", ".ttf", ".eot", ".map", ".txt"}
 SERENITY_TEXT_EXTENSIONS = {".html", ".css", ".js", ".json", ".svg", ".map", ".txt"}
-SERENITY_MAX_BYTES = 80 * 1024 * 1024
+# A GitHub Pages site may hold 1 GB, and the newest SERENITY_RETAINED_RUNS trees are kept in it.
+SERENITY_MAX_BYTES = 160 * 1024 * 1024
 SERENITY_RETAINED_RUNS = 3
 SERENITY_TOKENS = re.compile(
     r"ci-only-password|-----BEGIN [A-Z ]*PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}"
@@ -344,7 +345,13 @@ def _copy_serenity(source: Path, destination: Path) -> dict:
     """
     if not source.is_dir() or source.is_symlink() or not (source / "index.html").is_file():
         raise ValueError("Serenity site directory must contain index.html")
-    copied = skipped = redacted = total = 0
+    copied = skipped = redacted = 0
+    total = sum(path.stat().st_size for path in source.rglob("*")
+                if not path.is_symlink() and path.is_file() and path.suffix.lower() in SERENITY_EXTENSIONS)
+    if total > SERENITY_MAX_BYTES:
+        megabyte = 1024 * 1024
+        raise ValueError(f"Serenity site is {total / megabyte:.1f} MB, over the "
+                         f"{SERENITY_MAX_BYTES // megabyte} MB publishing cap")
     for path in sorted(source.rglob("*")):
         if path.is_symlink() or not path.is_file():
             skipped += path.is_symlink()
@@ -353,9 +360,6 @@ def _copy_serenity(source: Path, destination: Path) -> dict:
         if suffix not in SERENITY_EXTENSIONS:
             skipped += 1
             continue
-        total += path.stat().st_size
-        if total > SERENITY_MAX_BYTES:
-            raise ValueError(f"Serenity site exceeds the {SERENITY_MAX_BYTES // (1024 * 1024)} MB publishing cap")
         target = destination / path.relative_to(source)
         target.parent.mkdir(parents=True, exist_ok=True)
         if suffix in SERENITY_TEXT_EXTENSIONS:
@@ -371,7 +375,7 @@ def _copy_serenity(source: Path, destination: Path) -> dict:
         copied += 1
     if not (destination / "index.html").is_file():
         raise ValueError("Serenity site copy has no index.html")
-    return {"files": copied, "skipped": skipped, "redactions": redacted}
+    return {"files": copied, "skipped": skipped, "redactions": redacted, "bytes": total}
 
 
 def _stash_serenity(report_root: Path, stash: Path) -> list[str]:
