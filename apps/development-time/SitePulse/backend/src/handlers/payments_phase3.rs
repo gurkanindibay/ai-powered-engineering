@@ -293,9 +293,9 @@ pub async fn get_resident_statement_pdf(
             .iter()
             .find(|site| crate::auth::same_id(&site.id, &ctx.claims.site_id))
             .map(|site| site.name.clone())
-            .unwrap_or_default()
     };
-    let bytes = render_text_document(&resident_statement_pdf::document(&statement, site_name))
+    let issuer = resident_statement_pdf::issuer_name(site_name, &ctx.claims.site_id);
+    let bytes = render_text_document(&resident_statement_pdf::document(&statement, issuer))
         .map_err(|e| {
             tracing::error!(error = %e, "statement PDF rendering failed");
             api_error(

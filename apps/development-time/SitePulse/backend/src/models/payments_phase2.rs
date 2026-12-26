@@ -513,6 +513,9 @@ pub struct ResidentStatement {
     pub as_of: NaiveDate,
     pub debtors: Vec<StatementDebtor>,
     pub receipts: Vec<StatementReceipt>,
+    /// Older receipts were left out of `receipts`. Read by the PDF only.
+    #[serde(skip)]
+    pub receipts_truncated: bool,
     /// Approved accrual corrections (cancel, re-issue, credit note) of this unit.
     #[serde(default)]
     pub corrections: Vec<StatementCorrection>,

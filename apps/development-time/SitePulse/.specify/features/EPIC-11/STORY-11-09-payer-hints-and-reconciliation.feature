@@ -38,3 +38,8 @@ Feature: Payer hints and daily bank reconciliation
     Given the manual assignment confirmation
     Then it speaks of the flat and the resident, not of the home owner
     And the information message is unchecked
+
+  @SC-11-09-07 @layer:flutter @linked
+  Scenario: A pending line assigned by hand does not read as unmatched
+    Given an unmatched bank line assigned to a flat and not yet approved
+    Then its queue card says "Elle eşleştirildi" instead of "Daire Bulunamadı"

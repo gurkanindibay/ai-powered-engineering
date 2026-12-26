@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../components/sp_dialog_pages.dart';
 import '../components/step_up_prompt.dart';
@@ -36,10 +37,16 @@ Future<void> downloadReceiptPdf(
   }
 }
 
+/// The file name the server gives the statement of [asOf].
+String statementPdfFileName(DateTime? asOf) => asOf == null
+    ? 'hesap-ekstresi.pdf'
+    : 'hesap-ekstresi-${DateFormat('yyyy-MM-dd').format(asOf)}.pdf';
+
 /// Downloads the account statement of [unitId] as a PDF (#1772).
 Future<void> downloadStatementPdf(
   BuildContext context,
   String unitId, {
+  DateTime? asOf,
   PaymentsPhase2Repository? repository,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
@@ -47,7 +54,7 @@ Future<void> downloadStatementPdf(
   try {
     final bytes = await repo.statementPdf(unitId);
     final saved = downloadBytes(
-      'hesap-ekstresi.pdf',
+      statementPdfFileName(asOf),
       bytes,
       'application/pdf',
     );

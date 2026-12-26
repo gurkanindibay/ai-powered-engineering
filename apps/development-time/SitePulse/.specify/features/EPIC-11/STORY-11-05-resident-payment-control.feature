@@ -106,6 +106,7 @@ Feature: Selecting debts, disputes and virman requests
     Given an account statement with a receipt for October
     Then the receipt row names "Ekim 2026" and the day without the time
     And the statement can be downloaded as a PDF
+    And the downloaded file name carries the statement date
     And tapping the receipt row shows the receipt with its download action
 
   @SC-11-05-98 @layer:backend @linked
@@ -114,3 +115,5 @@ Feature: Selecting debts, disputes and virman requests
     When it is rendered as a PDF
     Then the receipts name the months they paid
     And "açık borç bulunmamaktadır" appears only when nothing is owed
+    And the cut-off note appears only when older receipts were left out
+    And a statement whose site name is unknown still names an issuer

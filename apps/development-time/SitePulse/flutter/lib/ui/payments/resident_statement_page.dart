@@ -188,6 +188,7 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                   onPressed: () => downloadStatementPdf(
                     context,
                     widget.unitId,
+                    asOf: st.asOf,
                     repository: widget.repository,
                   ),
                   icon: const Icon(Icons.picture_as_pdf_outlined),

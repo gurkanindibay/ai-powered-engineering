@@ -4,6 +4,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/components/app_fullscreen_page.dart';
+import 'package:sitepulse/ui/payments/receipt_actions.dart';
 import 'package:sitepulse/ui/payments/resident_statement_page.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase2_repository.dart';
@@ -74,6 +75,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Ödenen ay'), findsOneWidget);
     expect(find.text('PDF indir'), findsOneWidget);
+  });
+
+  // covers: SC-11-05-97
+  test('the statement file is named after its date', () {
+    expect(
+      statementPdfFileName(DateTime(2026, 10, 3)),
+      'hesap-ekstresi-2026-10-03.pdf',
+    );
+    expect(statementPdfFileName(null), 'hesap-ekstresi.pdf');
   });
 
   // covers: SC-07-27-07
