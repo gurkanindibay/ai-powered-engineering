@@ -363,6 +363,9 @@ pub struct StatementOpenItem {
     /// True for a tenant liability that an owner is jointly liable for (KMK 22).
     #[serde(default)]
     pub is_jointly_liable: bool,
+    /// A debt carried over from before the site's opening date (SPEC-010 OB-7).
+    #[serde(default)]
+    pub opening_balance: bool,
 }
 
 /// A settled tenant liability for which an owner was jointly liable (KMK 22).

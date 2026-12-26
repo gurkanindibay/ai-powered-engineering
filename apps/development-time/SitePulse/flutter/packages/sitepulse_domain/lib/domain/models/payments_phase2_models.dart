@@ -30,6 +30,9 @@ class StatementOpenItem {
   final bool limitationWarning;
   final bool isJointlyLiable;
 
+  /// A debt carried over from before the site's opening date (OB-7).
+  final bool openingBalance;
+
   const StatementOpenItem({
     required this.dueId,
     required this.period,
@@ -45,6 +48,7 @@ class StatementOpenItem {
     required this.operatingBudgetId,
     required this.limitationWarning,
     this.isJointlyLiable = false,
+    this.openingBalance = false,
   });
 
   factory StatementOpenItem.fromJson(Map<String, dynamic> j) =>
@@ -63,6 +67,7 @@ class StatementOpenItem {
         operatingBudgetId: j['operating_budget_id']?.toString(),
         limitationWarning: j['limitation_warning'] == true,
         isJointlyLiable: j['is_jointly_liable'] == true,
+        openingBalance: j['opening_balance'] == true,
       );
 }
 

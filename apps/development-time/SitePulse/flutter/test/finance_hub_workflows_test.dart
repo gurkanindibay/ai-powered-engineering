@@ -254,6 +254,11 @@ void main() {
       });
       await _tap(tester, _id('finance_journal'));
       await _tap(tester, _id('finance_new_journal'));
+      // covers: SC-07-28-13
+      await _tap(tester, find.text('Genel'));
+      expect(find.text('Yedek akçe ayırma'), findsOneWidget);
+      expect(find.text('Açılış'), findsNothing);
+      await _tap(tester, find.text('Genel').last);
       await _field(tester, 'Kayıt açıklaması', 'Banka aktarımı');
       final choices = find.widgetWithText(TextButton, 'Seç');
       await _tap(tester, choices.first);

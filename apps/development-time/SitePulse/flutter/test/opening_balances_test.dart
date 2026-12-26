@@ -1,0 +1,312 @@
+import 'package:decimal/decimal.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sitepulse/ui/features/opening_balances/views/opening_balances_page.dart';
+import 'package:sitepulse/ui/payments/resident_statement_page.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_phase2_repository.dart';
+import 'package:sitepulse/ui/features/opening_balances/widgets/opening_setup_tile.dart';
+import 'package:sitepulse_domain/domain/models/opening_balance_models.dart';
+import 'package:sitepulse_domain/domain/repositories/opening_balance_repository.dart';
+import 'package:sitepulse_domain/domain/services/opening_csv_parser.dart';
+
+const _units = [
+  OpeningUnit(unitId: '1', block: 'A Blok', unitNumber: 1, hasTenant: true),
+  OpeningUnit(unitId: '2', block: 'A Blok', unitNumber: 2),
+];
+
+final _today = DateTime(2026, 5, 12);
+
+class _FakeRepository implements OpeningBalanceRepository {
+  _FakeRepository({this.draft, this.confirmed = false});
+
+  OpeningDraft? draft;
+  bool confirmed;
+  final saved = <OpeningDraft>[];
+  int confirmations = 0;
+
+  OpeningBalances get _view => OpeningBalances(
+    draft: draft,
+    confirmed: confirmed,
+    fiscalYearStartMonth: 1,
+    units: _units,
+  );
+
+  @override
+  Future<OpeningBalances> load() async => _view;
+
+  @override
+  Future<OpeningBalances> saveDraft(OpeningDraft next) async {
+    saved.add(next);
+    draft = next;
+    return _view;
+  }
+
+  @override
+  Future<OpeningBalances> confirm() async {
+    confirmations++;
+    confirmed = true;
+    return _view;
+  }
+}
+
+Decimal _d(String value) => Decimal.parse(value);
+
+class _Statements implements PaymentsPhase2Repository {
+  @override
+  Future<ResidentStatement> statement(String unitId) async =>
+      ResidentStatement.fromJson({
+        'unit_id': unitId,
+        'unit_label': 'A Blok D:1',
+        'as_of': '2026-05-12',
+        'debtors': [
+          {
+            'debtor_type': 'OWNER',
+            'open_items': [
+              {
+                'due_id': '7',
+                'period': 'Şubat 2026',
+                'expense_type': 'OPERATIONAL_DUES',
+                'due_date': '2026-02-10',
+                'principal_outstanding': '900.00',
+                'total_outstanding': '900.00',
+                'opening_balance': true,
+              },
+            ],
+          },
+        ],
+      });
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+OpeningDraft _draft() => OpeningDraft(
+  openingDate: DateTime(2026, 5, 1),
+  cash: _d('1500'),
+  bank: _d('42000'),
+  reserve: _d('2000'),
+  vendorPayables: _d('750'),
+  lines: [
+    OpeningLine(
+      unitId: '1',
+      debtor: OpeningDebtor.owner,
+      kind: OpeningLineKind.debt,
+      periodKey: '2026-02',
+      dueDate: DateTime(2026, 2, 10),
+      principal: _d('900'),
+      lateFee: _d('90'),
+    ),
+  ],
+);
+
+Future<void> _tap(WidgetTester tester, String key) async {
+  final target = find.byKey(Key(key));
+  await tester.ensureVisible(target);
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _enter(WidgetTester tester, String key, String text) async {
+  final target = find.byKey(Key(key));
+  await tester.ensureVisible(target);
+  await tester.enterText(target, text);
+  await tester.pump();
+}
+
+Future<void> _pump(
+  WidgetTester tester,
+  _FakeRepository repository, {
+  bool canManage = true,
+  double width = 375,
+}) async {
+  tester.view.physicalSize = Size(width, 700);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    MaterialApp(
+      home: OpeningBalancesPage(
+        repository: repository,
+        canManage: canManage,
+        today: _today,
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  test('OB-2 the first year runs to the day before the next year start', () {
+    final short = firstFiscalYear(DateTime(2026, 5, 1), 1);
+    expect((short.year, short.end), (2026, DateTime(2026, 12, 31)));
+    final full = firstFiscalYear(DateTime(2026, 7, 1), 7);
+    expect((full.year, full.end), (2027, DateTime(2027, 6, 30)));
+  });
+
+  test('OB-1 the dates on offer are month starts up to next month', () {
+    final options = openingDateOptions(_today);
+    expect(options.first, DateTime(2026, 6, 1));
+    expect(options.every((date) => date.day == 1), isTrue);
+  });
+
+  test('Q6 the CSV reads debts and credits and names each wrong row', () {
+    final rows = parseOpeningCsv(
+      '${openingCsvTemplate()}'
+      'A Blok;9;Malik;Borç;2026-02;10.02.2026;1;;\n'
+      'A Blok;2;Kiracı;Borç;2026-02;10.02.2026;1;;\n'
+      'A Blok;1;Malik;Borç;2026-02;10.05.2026;1;;\n'
+      'A Blok;1;Malik;Borç;2026-02;31.02.2026;1;;\n'
+      'A Blok;1;Malik;Borç;2026-02;10.02.2026;1,234;;\n',
+      units: _units,
+      openingDate: DateTime(2026, 5, 1),
+    );
+    expect(rows.take(2).map((row) => row.line?.total), [_d('990'), _d('600')]);
+    expect(rows.skip(2).map((row) => row.error), [
+      'Daire bulunamadı.',
+      'Bu dairede kiracı kaydı yok.',
+      'Vade açılış tarihinden önce olmalıdır.',
+      'Vade GG.AA.YYYY biçiminde olmalıdır.',
+      'Geçerli bir tutar girin.',
+    ]);
+  });
+
+  // covers: SC-07-28-14
+  testWidgets('OB-7 a carried-over debt is labelled Devir borcu', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ResidentStatementPage(
+          unitId: '1',
+          subtitle: 'A Blok D:1',
+          repository: _Statements(),
+          staffView: true,
+          readOnlyRole: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Devir borcu · vade 10.02.2026'),
+      findsOneWidget,
+    );
+  });
+
+  // covers: SC-07-28-11
+  for (final width in [320.0, 375.0]) {
+    testWidgets('OB-10 a manager enters, reviews and confirms at $width', (
+      tester,
+    ) async {
+      final repository = _FakeRepository();
+      await _pump(tester, repository, width: width);
+
+      await _tap(tester, 'opening_date');
+      await _tap(tester, 'opening_date_option_2026-05-01');
+      expect(find.textContaining('31 Aralık 2026'), findsOneWidget);
+      await _tap(tester, 'opening_next');
+
+      await _enter(tester, 'opening_cash', '1.500,00');
+      await _enter(tester, 'opening_reserve', '2.000,00');
+      await _tap(tester, 'opening_next');
+      // Reserve above cash and bank stops the step.
+      expect(find.byKey(const Key('opening_cash')), findsOneWidget);
+      await _enter(tester, 'opening_bank', '42.000,00');
+      await _tap(tester, 'opening_next');
+
+      await _tap(tester, 'opening_unit_1');
+      await _tap(tester, 'opening_month');
+      await _tap(tester, 'opening_month_option_2026-02');
+      await _enter(tester, 'opening_principal', '900,00');
+      await _enter(tester, 'opening_late_fee', '90,00');
+      await _tap(tester, 'opening_flat_done');
+      expect(find.textContaining('990,00'), findsOneWidget);
+      await _tap(tester, 'opening_next');
+
+      expect(tester.takeException(), isNull);
+      final saved = repository.saved.last;
+      expect(saved.cash, _d('1500'));
+      expect(saved.totalDebts, _d('990'));
+      expect(saved.lines.single.dueDate, DateTime(2026, 2, 10));
+
+      await _tap(tester, 'opening_confirm');
+      await _tap(tester, 'opening_confirm_accept');
+      expect(repository.confirmations, 1);
+      expect(find.byKey(const Key('opening_status')), findsOneWidget);
+      expect(find.byKey(const Key('opening_confirm')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  // covers: SC-07-28-12
+  testWidgets('Q6 a CSV is previewed and taken only without errors', (
+    tester,
+  ) async {
+    final repository = _FakeRepository(draft: _draft());
+    await _pump(tester, repository);
+    await _tap(tester, 'opening_next');
+    await _tap(tester, 'opening_next');
+    await _tap(tester, 'opening_csv');
+
+    await _enter(
+      tester,
+      'opening_csv_text',
+      '${openingCsvColumns.join(';')}\nA Blok;9;Malik;Alacak;;;5;;',
+    );
+    expect(find.textContaining('1 satır hatalı'), findsOneWidget);
+    final apply = find.byKey(const Key('opening_csv_apply'));
+    expect(tester.widget<FilledButton>(apply).onPressed, isNull);
+
+    await _enter(
+      tester,
+      'opening_csv_text',
+      '${openingCsvColumns.join(';')}\nA Blok;2;Malik;Alacak;;;600,00;;',
+    );
+    await _tap(tester, 'opening_csv_apply');
+    expect(find.textContaining('600,00'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  // covers: SC-07-28-15
+  for (final confirmed in [true, false]) {
+    testWidgets('the auditor and accountant only read (confirmed=$confirmed)', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        _FakeRepository(draft: _draft(), confirmed: confirmed),
+        canManage: false,
+        width: 320,
+      );
+      expect(find.byKey(const Key('opening_status')), findsOneWidget);
+      expect(find.textContaining('Devir borcu'), findsOneWidget);
+      expect(find.byKey(const Key('opening_next')), findsNothing);
+      expect(find.byKey(const Key('opening_save_draft')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  // covers: SC-07-28-16
+  testWidgets('§4 the setup step is offered until the balances are confirmed', (
+    tester,
+  ) async {
+    Future<void> pump(bool confirmed) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            key: UniqueKey(),
+            body: OpeningSetupTile(
+              repository: _FakeRepository(confirmed: confirmed),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    const step = Key('setup_step_opening_balances');
+    await pump(false);
+    expect(find.byKey(step), findsOneWidget);
+    await pump(true);
+    expect(find.byKey(step), findsNothing);
+  });
+}

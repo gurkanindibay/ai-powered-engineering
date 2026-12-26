@@ -7,6 +7,7 @@ use sitepulse_backend::services::accounting_service::AccountingService;
 use sitepulse_backend::services::advance_offset_service::{settle_advances, OffsetScope};
 use sitepulse_backend::services::finance_common::{Caller, FinanceError};
 use sitepulse_backend::services::opening_balance_service::OpeningBalanceService;
+use sitepulse_backend::services::resident_statement::build_statement;
 use sitepulse_backend::services::DuesCalculationService;
 use sitepulse_backend::state::AppState;
 
@@ -146,6 +147,26 @@ async fn an_opening_debt_keeps_its_late_fee_and_accrues_from_the_opening_date() 
     );
     let later = calc.calculate_delay_penalty(due, day(2026, 5, 1) + Days::new(30));
     assert_eq!(later.delay_penalty, d("135.00"));
+
+    // OB-7: the statement marks the carried-over debt, and the view lists the flats.
+    let view = OpeningBalanceService::new(&state).get(SITE).await;
+    assert!(view.units.iter().any(|flat| flat.unit_id == unit));
+    let inner = state.inner.read().await;
+    let flat = inner
+        .units
+        .iter()
+        .find(|flat| flat.id == unit)
+        .expect("flat");
+    let statement = build_statement(&inner, flat, None, day(2026, 5, 1));
+    assert!(statement
+        .debtors
+        .iter()
+        .flat_map(|debtor| debtor.open_items.iter())
+        .all(|item| item.opening_balance));
+    assert!(statement
+        .debtors
+        .iter()
+        .any(|debtor| !debtor.open_items.is_empty()));
 }
 
 // covers: SC-07-28-04
