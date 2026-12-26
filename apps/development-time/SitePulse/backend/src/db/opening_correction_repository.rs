@@ -11,6 +11,9 @@ use super::opening_balance_repository::{
 use super::{audit_in_tx, base::require_id, tenant_guard::begin_tenant_tx};
 use crate::models::*;
 
+pub const DEBT_ALREADY_REMOVED: &str =
+    "The debt was already removed; to bring it back, add it as a missed debt";
+
 /// What a correction wrote, for the in-memory mirror.
 pub struct StoredCorrection {
     pub correction: OpeningCorrection,
@@ -79,7 +82,7 @@ async fn change_liability(
         )
         .await
         .map_err(storage)?
-        .ok_or_else(|| refused("The debt was already removed"))?;
+        .ok_or_else(|| refused(DEBT_ALREADY_REMOVED))?;
     due.principal_amount = row.get(0);
     due.delay_penalty = row.get(1);
     due.paid_principal = row.get(2);

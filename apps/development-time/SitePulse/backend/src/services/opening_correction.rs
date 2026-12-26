@@ -121,6 +121,24 @@ fn plan(
                 correction.due_date = line
                     .and_then(|l| l.due_date)
                     .or_else(|| added.and_then(|c| c.due_date));
+                // A debt corrected to nothing is removed, so there is no line to check.
+                if !(request.amount + request.late_fee).is_zero() {
+                    let (Some(month), Some(due_date)) =
+                        (correction.period_key.as_deref(), correction.due_date)
+                    else {
+                        return Err(invalid("A debt needs its original month and due date"));
+                    };
+                    let month = BillingPeriod::parse(month)
+                        .map_err(|_| invalid(format!("Invalid month '{month}'")))?;
+                    check_debt(
+                        opening.opening_date,
+                        month.first_day(),
+                        due_date,
+                        request.amount,
+                        request.late_fee,
+                    )
+                    .map_err(|e| invalid(e.to_string()))?;
+                }
                 correction.due_id = Some(due_id.to_string());
                 correction.old_amount = principal;
                 correction.old_late_fee = fee;
@@ -164,35 +182,32 @@ fn plan(
                 .get(&(unit.as_str(), debtor))
                 .copied()
                 .unwrap_or_default();
+            let debts = opening.debts();
+            let open = |due: Option<&str>| {
+                due.and_then(|due| debts.get(due))
+                    .is_some_and(|(p, f)| !(p + f).is_zero())
+            };
             let owes = opening.lines.iter().any(|l| {
                 l.kind == OpeningLineKind::Debt
                     && l.unit_id == unit
                     && l.debtor_type == debtor
-                    && l.due_id.as_deref().is_some_and(|due| {
-                        opening
-                            .debts()
-                            .get(due)
-                            .is_some_and(|(p, f)| !(p + f).is_zero())
-                    })
+                    && open(l.due_id.as_deref())
             }) || opening.corrections.iter().any(|c| {
                 c.target == OpeningTarget::Debt
                     && c.unit_id.as_deref() == Some(unit.as_str())
                     && c.debtor_type == Some(debtor)
-                    && c.due_id.as_deref().is_some_and(|due| {
-                        opening
-                            .debts()
-                            .get(due)
-                            .is_some_and(|(p, f)| !(p + f).is_zero())
-                    })
+                    && open(c.due_id.as_deref())
             });
             if owes && !request.amount.is_zero() {
                 return Err(invalid(
                     "A flat and debtor cannot have both a debt and a credit",
                 ));
             }
+            correction.liable_person_id = request
+                .liable_person_id
+                .or_else(|| opening.credit_holder(&unit, debtor));
             correction.unit_id = Some(unit);
             correction.debtor_type = Some(debtor);
-            correction.liable_person_id = request.liable_person_id;
         }
         target => {
             correction.old_amount = opening.money(target);
@@ -227,13 +242,13 @@ fn correct_in_memory(
     current_due: Option<DuesLiability>,
     mut correction: OpeningCorrection,
 ) -> FinanceResult<StoredCorrection> {
-    correction.id = confirmed_opening_ids(inner) + 1;
+    correction.id = max_correction_id(inner) + 1;
     let mut due = None;
     match (correction.target, correction.due_id.is_some()) {
         (OpeningTarget::Debt, true) => {
             let current = current_due.ok_or_else(|| not_found("The debt was not found"))?;
             if current.status == DebtStatus::Cancelled {
-                return Err(conflict("The debt was already removed"));
+                return Err(conflict(repo::DEBT_ALREADY_REMOVED));
             }
             due = Some(corrected_liability(current, &correction)?);
         }
@@ -246,6 +261,13 @@ fn correct_in_memory(
                 .unwrap_or(0)
                 + 1;
             correction.due_id = Some(next.to_string());
+            if correction.liable_person_id.is_none() {
+                correction.liable_person_id = correction
+                    .unit_id
+                    .as_deref()
+                    .zip(correction.debtor_type)
+                    .and_then(|(unit, debtor)| current_person(inner, unit, debtor));
+            }
             due = Some(crate::db::opening_balance_repository::opening_liability(
                 next.to_string(),
                 &debt_line(&correction)?,
@@ -276,7 +298,21 @@ fn correct_in_memory(
     })
 }
 
-fn confirmed_opening_ids(inner: &AppStateInner) -> i64 {
+/// The flat's current owner or tenant, as `liable_person` resolves it in SQL.
+fn current_person(inner: &AppStateInner, unit_id: &str, debtor: DebtorType) -> Option<i64> {
+    let unit = inner.units.iter().find(|unit| unit.id == unit_id)?;
+    let user = match debtor {
+        DebtorType::Tenant => unit.tenant_user_id.as_deref(),
+        DebtorType::Owner => unit.owner_user_id.as_deref(),
+    }?;
+    inner
+        .users
+        .iter()
+        .find(|u| crate::auth::same_id(&u.id, user))
+        .and_then(|u| u.person_id)
+}
+
+fn max_correction_id(inner: &AppStateInner) -> i64 {
     inner
         .openings
         .iter()
