@@ -145,6 +145,25 @@ async fn when_unmatched_item_is_assigned_then_confirm_settles_it_exactly_once() 
     ])
     .await;
     let state = &state;
+    {
+        let mut inner = state.inner.write().await;
+        let block_id = inner
+            .units
+            .iter()
+            .find(|u| u.id == UNIT)
+            .expect("fixture unit")
+            .block_id
+            .clone();
+        inner
+            .blocks
+            .retain(|block| block.id != block_id || block.site_id != SITE);
+        inner.blocks.push(BlockDto {
+            id: block_id,
+            site_id: SITE.to_string(),
+            block_name: "A Blok".to_string(),
+            total_floors: 5,
+        });
+    }
     let match_id = import_unmatched(state, "TX-STMT-296", "1675.00").await;
 
     let assigned = assign(state, &match_id, SITE, UNIT, DebtorType::Tenant)
@@ -178,7 +197,7 @@ async fn when_unmatched_item_is_assigned_then_confirm_settles_it_exactly_once() 
         assert_eq!(item.assigned_debtor_role, Some(DebtorType::Tenant));
         // The card names the flat the line was assigned to (#1778).
         assert!(item.matched_unit_number.is_some());
-        assert!(item.matched_block.is_some());
+        assert_eq!(item.matched_block.as_deref(), Some("A Blok"));
         assert!(item.matched_resident_name.is_some());
     }
     // The assigned debtor paid; the other debtor of the same unit was not touched.
@@ -508,6 +527,62 @@ async fn when_a_matched_transfer_is_reassigned_then_only_the_selected_unit_is_pa
     assert_eq!(
         result.confirmed_matches[0].matched_block.as_deref(),
         Some("B Blok")
+    );
+}
+
+#[tokio::test]
+async fn when_a_new_unit_has_no_role_then_the_previous_units_role_is_not_reused() {
+    let mut selected_due = due("selected-owner", DebtorType::Owner, "100.00");
+    selected_due.unit_id = "d-15".to_string();
+    let state = state_with(vec![
+        due("original-tenant", DebtorType::Tenant, "100.00"),
+        selected_due,
+    ])
+    .await;
+    let match_id = import_unmatched(&state, "TX-ROLE-OVERRIDE", "100.00").await;
+    let mut submitted = {
+        let mut inner = state.inner.write().await;
+        let mut unit = inner
+            .units
+            .iter()
+            .find(|u| u.id == UNIT)
+            .expect("fixture unit")
+            .clone();
+        unit.id = "d-15".to_string();
+        unit.unit_number = 15;
+        inner.units.push(unit);
+        let item = inner
+            .reconciliation_queue
+            .iter_mut()
+            .find(|m| m.match_id == match_id)
+            .expect("queued item");
+        item.assigned_unit_id = Some(UNIT.to_string());
+        item.assigned_debtor_role = Some(DebtorType::Tenant);
+        item.clone()
+    };
+    submitted.assigned_unit_id = Some("d-15".to_string());
+    submitted.assigned_debtor_role = None;
+    let (_, axum::Json(result)) = sitepulse_backend::handlers::confirm_reconciliation(
+        axum::extract::State(state.clone()),
+        sitepulse_backend::tenancy::TenantScope::platform(),
+        axum::Json(ConfirmReconciliationRequest {
+            site_id: SITE.to_string(),
+            match_ids: vec![match_id],
+            matches: vec![submitted],
+            ..Default::default()
+        }),
+    )
+    .await
+    .expect("selected owner's debt settles");
+    assert_eq!(result.confirmed_matches[0].assigned_debtor_role, None);
+    assert_eq!(paid_principal(&state, "selected-owner").await, d("100.00"));
+    assert_eq!(
+        paid_principal(&state, "original-tenant").await,
+        Decimal::ZERO
+    );
+    assert_eq!(
+        state.inner.read().await.payment_receipts[0].payer_role,
+        DebtorType::Owner
     );
 }
 
