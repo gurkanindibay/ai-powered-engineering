@@ -30,3 +30,17 @@ Feature: Move-in and historical occupancy audit trail
     When the manager creates an application invitation
     Then the site registration link is available to share
     And the invitation explains that registration requires manager approval
+
+  @SC-08-04-05 @layer:flutter @linked @role_manager
+  Scenario: Tenant move-in records the chosen move-in date
+    Given a flat with no tenant
+    When the Site Manager moves a tenant in with a move-in date in the past
+    Then the tenant session starts on that date
+
+  @SC-08-04-06 @layer:backend @linked @role_resident
+  Scenario: The flat owner sees who the tenant is and nothing more
+    Given a flat rented to a tenant
+    When the flat owner opens the household screen
+    Then the tenant name and move-in date are shown without contact details or payments
+    And the read is recorded in the financial access log
+    And the tenant and other residents are refused

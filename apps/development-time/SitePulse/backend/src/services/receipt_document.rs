@@ -522,11 +522,16 @@ pub fn render_text_document(document: &TextDocument) -> Result<Vec<u8>, Document
             }
             pen.y -= 5.0;
             for row in &table.rows {
-                ensure(&mut pen, 5.0);
-                for (i, c) in row.iter().enumerate().take(columns) {
+                // The first column names the row, so it wraps instead of being cut.
+                let name = row.first().map(|c| wrap(c, chars)).unwrap_or_default();
+                ensure(&mut pen, 5.0 * name.len().max(1) as f32);
+                for (i, c) in row.iter().enumerate().take(columns).skip(1) {
                     pen.text(&cell(c), 8.0, 18.0 + width * i as f32, false);
                 }
-                pen.y -= 4.6;
+                for line in &name {
+                    pen.text(&cell(line), 8.0, 18.0, false);
+                    pen.y -= 4.6;
+                }
             }
             pen.y -= 2.0;
         }

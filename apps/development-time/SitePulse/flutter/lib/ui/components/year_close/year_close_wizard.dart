@@ -1,3 +1,4 @@
+import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
@@ -92,7 +93,7 @@ class _YearCloseWizardState extends State<YearCloseWizard> {
       for (final open in _controller.openMonths)
         for (final check in open.checks)
           if (check.needsReason)
-            '${open.month.periodKey} · '
+            '${periodKeyLabel(open.month.periodKey)} · '
                 '${monthCheckWording(check.checkId).$2} '
                 'Gerekçe: ${_reason(_monthKey(open, check)).text.trim()}',
     ];
@@ -274,8 +275,8 @@ class _YearCloseWizardState extends State<YearCloseWizard> {
     for (final check in _controller.yearChecks!.checks)
       _checkRow(yearCheckText(check), check),
     for (final month in _controller.overview!.months)
-      if (month.periodId == null)
-        Text('${month.periodKey}: bu ay için dönem açılmamış.'),
+      if (month.periodId == null && !month.beforeStart)
+        Text('${periodKeyLabel(month.periodKey)}: bu ay için dönem açılmamış.'),
     if (_controller.openMonths.isNotEmpty) ...[
       const SizedBox(height: 16),
       _heading(context, 'Kalan aylar'),
@@ -322,8 +323,8 @@ class _YearCloseWizardState extends State<YearCloseWizard> {
     return [
       Text(
         _controller.monthBlocked(index)
-            ? '${open.month.periodKey}: engel var, dönem ekranından giderin.'
-            : '${open.month.periodKey}: kapatılacak.',
+            ? '${periodKeyLabel(open.month.periodKey)}: engel var, dönem ekranından giderin.'
+            : '${periodKeyLabel(open.month.periodKey)}: kapatılacak.',
       ),
       for (final check in open.checks)
         if (check.isBlocked && !(index > 0 && check.checkId == 'C2'))
@@ -333,7 +334,7 @@ class _YearCloseWizardState extends State<YearCloseWizard> {
           _checkRow(monthCheckWording(check.checkId).$2, check),
           _reasonField(
             _monthKey(open, check),
-            '${open.month.periodKey} · Kabul nedeni',
+            '${periodKeyLabel(open.month.periodKey)} · Kabul nedeni',
           ),
         ],
     ];

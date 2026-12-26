@@ -48,9 +48,13 @@ class AuthSessionStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Set with [lastSiteRegistrationError] when the refusal has a known code.
+  String? lastSiteRegistrationErrorCode;
+
   String? _lastSiteRegistrationError;
   String? get lastSiteRegistrationError => _lastSiteRegistrationError;
   set lastSiteRegistrationError(String? value) {
+    lastSiteRegistrationErrorCode = null;
     if (_lastSiteRegistrationError == value) return;
     _lastSiteRegistrationError = value;
     notifyListeners();

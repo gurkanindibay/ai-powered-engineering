@@ -700,7 +700,31 @@ pub fn budget_vs_actual(inner: &AppStateInner, site_id: &str, year: i32) -> Budg
     }
 }
 
-fn expense_view(inner: &AppStateInner, e: &ExpenseInvoice) -> ExpenseView {
+/// Whether `caller` may sign the invoice now; the same rules `approve_expense` enforces.
+fn may_sign(inner: &AppStateInner, e: &ExpenseInvoice, caller: &Caller, limit: Decimal) -> bool {
+    e.status == EXPENSE_PENDING
+        && !same_actor(&e.created_by, &caller.actor())
+        && !e
+            .approvals
+            .iter()
+            .any(|a| same_actor(&a.approver, &caller.actor()))
+        && if caller.is_auditor() {
+            auditor_may_approve(inner, e, limit)
+        } else {
+            caller.is_staff() && !redundant_manager_signature(e, limit)
+        }
+}
+
+/// Above the manager limit a manager signature is already on the invoice, so another
+/// manager signature cannot complete it: only the auditor's signature is still missing.
+fn redundant_manager_signature(e: &ExpenseInvoice, limit: Decimal) -> bool {
+    e.total_amount > limit
+        && e.approvals
+            .iter()
+            .any(|a| a.role == Role::SiteManager.as_str())
+}
+
+fn expense_view(inner: &AppStateInner, e: &ExpenseInvoice, caller: &Caller) -> ExpenseView {
     let paid: Decimal = inner
         .finance
         .expense_payments
@@ -723,8 +747,50 @@ fn expense_view(inner: &AppStateInner, e: &ExpenseInvoice) -> ExpenseView {
         auditor_may_approve: e.status == EXPENSE_PENDING
             && !auditor_signed(e)
             && auditor_may_approve(inner, e, limit),
+        may_approve: may_sign(inner, e, caller, limit),
+        signatures: e
+            .approvals
+            .iter()
+            .map(|a| ExpenseSignature {
+                name: actor_display_name(inner, &a.approver),
+                role: a.role.clone(),
+                signed_at: a.approved_at,
+            })
+            .collect(),
+        needs_manager: e.status == EXPENSE_PENDING
+            && !e
+                .approvals
+                .iter()
+                .any(|a| a.role == Role::SiteManager.as_str())
+            && (e.total_amount > limit || e.approvals.is_empty()),
+        rejected_by_name: e
+            .rejected_by
+            .as_deref()
+            .map(|actor| actor_display_name(inner, actor)),
         invoice: e.clone(),
     }
+}
+
+/// Whether `approve_expense` by this caller would move a pending invoice on:
+/// not their own, not already approved by them, and by a role still needed.
+pub(crate) fn expense_awaits(inner: &AppStateInner, caller: &Caller, e: &ExpenseInvoice) -> bool {
+    if e.status != EXPENSE_PENDING
+        || !crate::auth::same_id(&e.site_id, &caller.site_id)
+        || same_actor(&e.created_by, &caller.actor())
+        || e.approvals
+            .iter()
+            .any(|a| same_actor(&a.approver, &caller.actor()))
+    {
+        return false;
+    }
+    let limit = manager_limit(inner, &caller.site_id);
+    if caller.is_auditor() {
+        return auditor_may_approve(inner, e, limit);
+    }
+    // Above the limit one manager approval is enough from the managers.
+    !e.approvals
+        .iter()
+        .any(|a| a.role == Role::SiteManager.as_str())
 }
 
 /// Separation of duties (#1830): the auditor audits this spending later, so below
@@ -953,15 +1019,21 @@ impl AccountingService {
             budget_id,
             approvals: Vec::new(),
             rejection_reason: None,
+            rejected_by: None,
+            rejected_at: None,
             created_by: caller.actor(),
             created_at: Utc::now(),
             booked_on,
         };
         let saved = self.store.insert(invoice, col::expenses).await?;
-        Ok(self.store.read(|inner| expense_view(inner, &saved)).await)
+        Ok(self
+            .store
+            .read(|inner| expense_view(inner, &saved, caller))
+            .await)
     }
 
-    pub async fn expenses(&self, site_id: &str) -> Vec<ExpenseView> {
+    pub async fn expenses(&self, caller: &Caller) -> Vec<ExpenseView> {
+        let site_id = &caller.site_id;
         self.store
             .read(|inner| {
                 let mut rows: Vec<ExpenseView> = inner
@@ -969,7 +1041,7 @@ impl AccountingService {
                     .expenses
                     .iter()
                     .filter(|e| crate::auth::same_id(&e.site_id, site_id))
-                    .map(|e| expense_view(inner, e))
+                    .map(|e| expense_view(inner, e, caller))
                     .collect();
                 rows.sort_by_key(|a| std::cmp::Reverse(a.invoice.invoice_date));
 
@@ -1024,6 +1096,12 @@ impl AccountingService {
                 ));
             }
         }
+        let limit = self.policy(&caller.site_id).await;
+        if !caller.is_auditor() && redundant_manager_signature(&e, limit) {
+            return Err(conflict(
+                "Above the manager limit the auditor's signature is still missing",
+            ));
+        }
         let role = if caller.is_auditor() {
             Role::Auditor
         } else {
@@ -1034,7 +1112,6 @@ impl AccountingService {
             role: role.as_str().to_string(),
             approved_at: Utc::now(),
         });
-        let limit = self.policy(&caller.site_id).await;
         let has_manager = e
             .approvals
             .iter()
@@ -1056,7 +1133,10 @@ impl AccountingService {
             );
         }
         let saved = self.store.update(e, col::expenses).await?;
-        Ok(self.store.read(|inner| expense_view(inner, &saved)).await)
+        Ok(self
+            .store
+            .read(|inner| expense_view(inner, &saved, caller))
+            .await)
     }
 
     pub async fn reject_expense(
@@ -1075,8 +1155,13 @@ impl AccountingService {
         }
         e.status = EXPENSE_REJECTED.to_string();
         e.rejection_reason = Some(reason);
+        e.rejected_by = Some(caller.actor());
+        e.rejected_at = Some(Utc::now());
         let saved = self.store.update(e, col::expenses).await?;
-        Ok(self.store.read(|inner| expense_view(inner, &saved)).await)
+        Ok(self
+            .store
+            .read(|inner| expense_view(inner, &saved, caller))
+            .await)
     }
 
     pub async fn pay_expense(
@@ -1104,7 +1189,7 @@ impl AccountingService {
         }
         let open = self
             .store
-            .read(|inner| expense_view(inner, &e).open_amount)
+            .read(|inner| expense_view(inner, &e, caller).open_amount)
             .await;
         if req.amount > open {
             return Err(conflict(format!(
@@ -1141,7 +1226,10 @@ impl AccountingService {
         }
         .to_string();
         let saved = self.store.update(e, col::expenses).await?;
-        Ok(self.store.read(|inner| expense_view(inner, &saved)).await)
+        Ok(self
+            .store
+            .read(|inner| expense_view(inner, &saved, caller))
+            .await)
     }
 
     // ----- journal ---------------------------------------------------------

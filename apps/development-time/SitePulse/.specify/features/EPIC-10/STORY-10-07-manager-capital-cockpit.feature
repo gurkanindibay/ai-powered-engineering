@@ -25,3 +25,15 @@ Feature: Capital segment in the site manager cockpit
     Given a capital project belongs to site 1
     When a manager of site 2 requests its audit export
     Then the project is reported as not found
+
+  @SC-10-07-04 @linked @layer:flutter @role_manager
+  Scenario: Land share is shown over the sum of the site's shares
+    Given a site's units have land shares 1 and 3
+    When the manager views the unit capital shares
+    Then the first unit is shown the land share 1/4
+
+  @SC-10-07-05 @linked @layer:flutter @role_manager
+  Scenario: Manager edits a project with an accrued installment
+    Given a capital project has an accrued installment
+    When the manager edits the project and gives a decision reference
+    Then only the open installments are sent with their due dates

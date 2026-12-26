@@ -151,6 +151,19 @@ pub struct UnitOccupantDto {
     pub start_date: NaiveDate,
 }
 
+/// What a flat owner may know about the current tenant: name and move-in date
+/// only, never contact details, payments or advance (KVKK).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UnitTenantSummary {
+    pub full_name: String,
+    pub move_in_date: NaiveDate,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UnitTenantResponse {
+    pub tenant: Option<UnitTenantSummary>,
+}
+
 /// A unit's ownership and occupancy and the commands legal from there.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UnitOccupancyStateResponse {

@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:decimal/decimal.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/household_relationship.dart';
 import 'package:sitepulse_domain/domain/models/person_ref.dart';
 import 'package:sitepulse_domain/domain/models/unit_state.dart';
 import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
@@ -220,6 +221,7 @@ class ApiResidentsRepository implements ResidentsRepository {
     required bool newOwnerMovesIn,
     int? newOwnerPersonId,
     String? sellerPaysOverrideReason,
+    DateTime? transferDate,
   }) async {
     final response = await _client
         .post(
@@ -230,6 +232,8 @@ class ApiResidentsRepository implements ResidentsRepository {
                 sellerPaysOverrideReason.isNotEmpty)
               'seller_pays_override_reason': sellerPaysOverrideReason,
             'new_owner_moves_in': newOwnerMovesIn,
+            if (transferDate != null)
+              'transfer_date': transferDate.toIso8601String().substring(0, 10),
             if (newOwnerPersonId != null)
               'new_owner_person_id': newOwnerPersonId,
             'site_id': siteId,
@@ -366,6 +370,15 @@ class ApiResidentsRepository implements ResidentsRepository {
         .whereType<Map<String, dynamic>>()
         .map(UnitResidentMember.fromJson)
         .toList();
+  }
+
+  @override
+  Future<UnitTenant?> unitTenant(String unitId) async {
+    final response = await _client
+        .get(_client.uri('/api/v1/residents/$unitId/tenant'))
+        .timeout(const Duration(seconds: 3));
+    final tenant = _client.decodeMap(response)['tenant'];
+    return tenant is Map<String, dynamic> ? UnitTenant.fromJson(tenant) : null;
   }
 
   @override

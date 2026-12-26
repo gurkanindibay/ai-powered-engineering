@@ -430,31 +430,28 @@ extension _UnitsTab on _OwnersResidentsModulePageState {
             ),
           ),
           const SizedBox(height: AppSpacing.md),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _buildOccupancyFilterChip(
-                  'Tümü (${stats.totalUnits})',
-                  OccupancyFilter.all,
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                _buildOccupancyFilterChip(
-                  '${AppStrings.tenantOccupied} (${stats.tenantCount})',
-                  OccupancyFilter.tenant,
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                _buildOccupancyFilterChip(
-                  '${AppStrings.ownerOccupied} (${stats.ownerCount})',
-                  OccupancyFilter.owner,
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                _buildOccupancyFilterChip(
-                  '${AppStrings.vacantUnit} (${stats.vacantCount})',
-                  OccupancyFilter.vacant,
-                ),
-              ],
-            ),
+          // Wraps so that no filter sits off the screen without a scroll cue.
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              _buildOccupancyFilterChip(
+                'Tümü (${stats.totalUnits})',
+                OccupancyFilter.all,
+              ),
+              _buildOccupancyFilterChip(
+                '${AppStrings.tenantOccupied} (${stats.tenantCount})',
+                OccupancyFilter.tenant,
+              ),
+              _buildOccupancyFilterChip(
+                '${AppStrings.ownerOccupied} (${stats.ownerCount})',
+                OccupancyFilter.owner,
+              ),
+              _buildOccupancyFilterChip(
+                '${AppStrings.vacantUnit} (${stats.vacantCount})',
+                OccupancyFilter.vacant,
+              ),
+            ],
           ),
           const SizedBox(height: AppSpacing.sm),
           SingleChildScrollView(

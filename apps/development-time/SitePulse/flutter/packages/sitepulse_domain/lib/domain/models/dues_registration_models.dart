@@ -78,11 +78,15 @@ class SiteAnnouncement {
   final String body;
   final DateTime? createdAt;
 
+  /// Set when the manager changed it after publishing.
+  final DateTime? editedAt;
+
   const SiteAnnouncement({
     required this.id,
     required this.title,
     required this.body,
     this.createdAt,
+    this.editedAt,
   });
 
   factory SiteAnnouncement.fromJson(Map<String, dynamic> json) =>
@@ -91,6 +95,8 @@ class SiteAnnouncement {
         title: json['title']?.toString() ?? '',
         body: json['body']?.toString() ?? '',
         createdAt: DateTime.tryParse(json['created_at']?.toString() ?? '')
+            ?.toLocal(),
+        editedAt: DateTime.tryParse(json['edited_at']?.toString() ?? '')
             ?.toLocal(),
       );
 }
@@ -179,6 +185,7 @@ class ProvisionedSiteCredentials {
   final String temporaryPassword;
   final String planType;
   final bool isRenewal;
+  final DateTime? temporaryPasswordExpiresAt;
 
   const ProvisionedSiteCredentials({
     required this.siteId,
@@ -188,6 +195,7 @@ class ProvisionedSiteCredentials {
     required this.temporaryPassword,
     required this.planType,
     this.isRenewal = false,
+    this.temporaryPasswordExpiresAt,
   });
 }
 

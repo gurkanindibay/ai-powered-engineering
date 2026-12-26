@@ -1,6 +1,9 @@
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
 import 'announcement_actions.dart';
+import 'open_issue_reports_card.dart';
 import '../residents/approve_registration_button.dart';
+import 'waiting_approvals_card.dart';
 import '../../testing/test_id.dart';
 import 'package:flutter/material.dart';
 import 'package:decimal/decimal.dart';
@@ -29,6 +32,10 @@ import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import '../../l10n/app_strings.dart';
 import '../design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
+import '../residents/person_import_page.dart';
+import 'manager_setup_checklist.dart';
+
+part 'manager_cockpit_pending_request_card.dart';
 class ManagerCockpitView extends StatelessWidget {
   final DashboardController controller;
   final VoidCallback onAddResidentTap;
@@ -37,6 +44,7 @@ class ManagerCockpitView extends StatelessWidget {
   final VoidCallback? onManageAnnouncementsTap;
   final VoidCallback? onManageHouseTypesTap;
   final VoidCallback? onManageHomeOwnersTap;
+  final VoidCallback? onImportResidentsTap;
   final VoidCallback? onNavigateToDuesTab;
 
   const ManagerCockpitView({
@@ -48,6 +56,7 @@ class ManagerCockpitView extends StatelessWidget {
     this.onManageAnnouncementsTap,
     this.onManageHouseTypesTap,
     this.onManageHomeOwnersTap,
+    this.onImportResidentsTap,
     this.onNavigateToDuesTab,
   });
 
@@ -58,7 +67,22 @@ class ManagerCockpitView extends StatelessWidget {
     // Stable across rebuilds, so the banner can scroll to the queue below.
     final queueAnchor = GlobalObjectKey(controller);
     final isDark = AppColors.isDark(context);
-    final nothingBilled = hasNothingBilled(summary, controller.duesPeriods);
+    final nothingBilled = hasNothingBilled(
+      summary,
+      controller.duesPeriods,
+      periodsKnown: controller.duesPeriodsKnown,
+    );
+    final hasHouseTypes = controller.houseTypes.isNotEmpty;
+    final hasUnits =
+        controller.homeOwners.isNotEmpty || controller.flatsList.isNotEmpty;
+    final hasResidents = controller.homeOwners.any(
+      (h) => h.ownerFullName.isNotEmpty || h.isTenantOccupied,
+    );
+    final hasFirstAccrual =
+        !nothingBilled ||
+        controller.duesPeriods.any((p) => p.accruedUnitsCount > 0);
+    final setupIncomplete =
+        !hasHouseTypes || !hasUnits || !hasResidents || !hasFirstAccrual;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -111,10 +135,8 @@ class ManagerCockpitView extends StatelessWidget {
         const SizedBox(height: AppSpacing.lg),
         if (pendingList.isNotEmpty) ...[
           testId(
-            'pending_banner',
-            testId(
-              'pending_banner_button',
-              OutlinedButton.icon(
+            'pending_banner_button',
+            OutlinedButton.icon(
               key: const Key('pending_banner_button'),
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size.fromHeight(kMinTouchTarget),
@@ -130,10 +152,30 @@ class ManagerCockpitView extends StatelessWidget {
                 if (target != null) Scrollable.ensureVisible(target);
               },
             ),
-            ),
           ),
           const SizedBox(height: AppSpacing.md),
         ],
+        if (setupIncomplete)
+          ManagerSetupChecklist(
+            hasHouseTypes: hasHouseTypes,
+            hasUnits: hasUnits,
+            hasResidents: hasResidents,
+            hasFirstAccrual: hasFirstAccrual,
+            onManageHouseTypesTap: onManageHouseTypesTap,
+            onManageUnitsTap: onManageHomeOwnersTap,
+            onImportResidentsTap:
+                onImportResidentsTap ??
+                () async {
+                  final imported = await AppFullscreenPage.push<bool>(
+                    context: context,
+                    builder: (_) => const PersonImportPage(),
+                  );
+                  if (imported == true) {
+                    await controller.fetchHomeOwners();
+                  }
+                },
+            onFirstAccrualTap: onNavigateToDuesTab,
+          ),
         SimpleModeYearCard(
           periods: controller.duesPeriods,
           onManagePeriods: () =>
@@ -149,7 +191,11 @@ class ManagerCockpitView extends StatelessWidget {
           ),
         ),
         if (nothingBilled && (controller.currentManagedSite?.id ?? '') != '')
-          SetupStepsCard(onOpenDues: onNavigateToDuesTab),
+          SetupStepsCard(
+            onOpenDues: onNavigateToDuesTab,
+            hasFlats: controller.flatsList.isNotEmpty,
+            hasPeople: hasResidents,
+          ),
         // 1. Tahsilat Özeti Card
         Container(
           decoration: BoxDecoration(
@@ -486,6 +532,11 @@ class ManagerCockpitView extends StatelessWidget {
           ),
         )),
 
+        OpenIssueReportsCard(
+          key: ValueKey('open_issue_reports_${controller.currentManagedSite?.id}'), // testid-lint: ignore
+          siteName: controller.currentManagedSite?.name ?? '',
+        ),
+
         // SPEC-009: expenses, ledger, collections, requests, decisions, analytics, KVKK.
         const SizedBox(height: 14),
         testId('cockpit_finance_hub', InkWell(
@@ -522,6 +573,9 @@ class ManagerCockpitView extends StatelessWidget {
           ),
         )),
         const SizedBox(height: 20),
+        WaitingApprovalsCard(
+          siteName: controller.currentManagedSite?.name ?? '',
+        ),
         // 2. Onay Bekleyen Sakin Başvuruları
         Wrap(
           key: queueAnchor,
@@ -580,7 +634,9 @@ class ManagerCockpitView extends StatelessWidget {
                   onPressed: () => AppFullscreenPage.push<void>(
                     context: context,
                     builder: (_) => RegistrationHistoryPage(
-                      load: controller.registrationHistory,
+                      load: () => controller.residentsController.registrationHistory(
+                        controller.currentManagedSite?.id,
+                      ),
                     ),
                   ),
                   icon: const Icon(Icons.history, size: 16),
@@ -681,116 +737,5 @@ class ManagerCockpitView extends StatelessWidget {
       title: 'Aidat Takibi İçin Dönem Bulunmuyor',
       message: 'Sitenizde daire bazlı aidat borçlarını ve ödeme durumlarını takip edebilmek için öncelikle "Aidat Yönetimi" sekmesinden bir aidat dönemi oluşturmanız gerekmektedir.',
     );
-  }
-
-  Widget _buildPendingRequestCard(BuildContext context, RegistrationRequestItem req) {
-    final warnings = registrationQueueWarnings(
-      request: req,
-      allPending: controller.pendingRegistrations,
-      flats: controller.flatsList,
-    );
-    return testId('pending_card_${req.id}', Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surface(context),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border(context)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Flexible(child: Text(
-                '${req.flatDesc} • ${req.isResident ? 'Ev Sakini' : 'Kat Maliki'}',
-                style: TextStyle(
-                  color: AppColors.primaryText(context),
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                ),
-              )),
-              Flexible(child: Text(
-                submissionAge(req.timeAgoStr),
-                style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
-              )),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            req.fullName,
-            style: TextStyle(
-              color: AppColors.textPrimary(context),
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            '${req.phone} • ${req.email}',
-            style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
-          ),
-          PendingRegistrationWarnings(
-            requestId: req.id,
-            warnings: warnings,
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              // Only actions that can succeed are offered.
-              if (!warnings.any((w) => w.code == ownerExistsWarningCode)) ...[
-                Expanded(
-                  child: ApproveRegistrationButton(
-                    key: ValueKey(req.id),
-                    request: req,
-                    homeOwners: () => controller.homeOwners,
-                    loadHomeOwners: controller.fetchHomeOwners,
-                    occupancyState: controller.fetchOccupancyState,
-                    approve: (date) =>
-                        controller.approveRegistration(req.id, moveInDate: date),
-                  ),
-                ),
-                const SizedBox(width: 8),
-              ],
-              testId('btn_reject_${req.id}', OutlinedButton(
-                onPressed: () async {
-                  final messenger = ScaffoldMessenger.of(context);
-                  final reason = await showSpPage<String>(
-                    context: context,
-                    builder: (_) => RegistrationRejectReasonPage(
-                      requestId: req.id,
-                      applicantName: req.fullName,
-                    ),
-                  );
-                  if (reason == null) return;
-                  final result = await controller.rejectRegistration(
-                    req.id,
-                    reason: reason.isEmpty ? null : reason,
-                  );
-                  final error = result.error;
-                  if (error != null) {
-                    SpToast.showOn(messenger, error, ToastKind.error);
-                  } else if (result.rejected) {
-                    SpToast.showOn(
-                      messenger,
-                      AppStrings.registrationRejected,
-                      ToastKind.success,
-                    );
-                  }
-                },
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.accentRed,
-                  side: const BorderSide(color: AppColors.accentRed),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                ),
-                child: const Text('Reddet', style: TextStyle(fontSize: 12)),
-              )),
-            ],
-          ),
-        ],
-      ),
-    ));
   }
 }

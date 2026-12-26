@@ -142,6 +142,7 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
     final selectedSum = _sum(selectedMatched);
     final unmatchedSum = _sum(_unmatchedItems);
     final alreadyUploadedSum = _sum(_alreadyUploadedItems);
+    final expenseSum = _sum(_expenseItems);
 
     return SpDialogPage(
       backgroundColor: isDark ? AppColors.darkSurface : AppColors.lightSurface,
@@ -337,10 +338,12 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
                     if (_expenseItems.isNotEmpty) ...[
                       const SizedBox(height: AppSpacing.sm),
                       _SummaryTile(
+                        id: 'import_summary_expense',
                         tone: SpTone.neutral,
                         icon: Icons.receipt_long,
                         label: 'Gider / Masraf (${_expenseItems.length})',
-                        amountText: 'Aidattan Düşüldü',
+                        subtitle: 'Tahsilata dahil edilmedi',
+                        amountText: formatTry(expenseSum),
                       ),
                     ],
                     SkippedStatementLines(
@@ -466,6 +469,7 @@ class _SummaryTile extends StatelessWidget {
   final SpTone tone;
   final IconData icon;
   final String label;
+  final String? subtitle;
   final String amountText;
 
   const _SummaryTile({
@@ -473,6 +477,7 @@ class _SummaryTile extends StatelessWidget {
     required this.tone,
     required this.icon,
     required this.label,
+    this.subtitle,
     required this.amountText,
   });
 
@@ -490,32 +495,45 @@ class _SummaryTile extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Flexible(
-            child: Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              runSpacing: 4,
+          Expanded(
+            child: Row(
               children: [
                 Icon(icon, color: tone.accent(context), size: 18),
                 const SizedBox(width: AppSpacing.sm),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: tone.accent(context),
-                    fontSize: 13,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        label,
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: tone.accent(context),
+                          fontSize: 13,
+                        ),
+                      ),
+                      if (subtitle != null)
+                        Text(
+                          subtitle!,
+                          style: TextStyle(
+                            color: AppColors.textSecondary(context),
+                            fontSize: 12,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ],
             ),
           ),
-          Flexible(
-            child: Text(
-              amountText,
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: tone.accent(context),
-                fontSize: 14,
-              ),
+          const SizedBox(width: AppSpacing.sm),
+          Text(
+            amountText,
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              color: tone.accent(context),
+              fontSize: 14,
             ),
           ),
         ],

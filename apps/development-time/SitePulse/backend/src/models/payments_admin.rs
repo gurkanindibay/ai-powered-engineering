@@ -560,6 +560,11 @@ pub struct CapitalProject {
     /// Authenticated user who created the project (audit trail).
     #[serde(default)]
     pub created_by: Option<String>,
+    /// Owners' decision behind the last budget change after an accrual.
+    #[serde(default)]
+    pub decision_reference: Option<String>,
+    #[serde(default)]
+    pub cancel_reason: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -626,11 +631,19 @@ pub struct UnitCapitalShareSummary {
     pub owner_name: String,
     #[serde(default)]
     pub owner_phone: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_owner_name: Option<String>,
+    #[serde(default)]
+    pub previous_owner_share: Decimal,
+    #[serde(default)]
+    pub previous_owner_paid: Decimal,
     pub land_share: i32,
     pub total_project_share: Decimal,
     pub total_accrued: Decimal,
     pub total_paid: Decimal,
     pub remaining_debt: Decimal,
+    #[serde(default)]
+    pub current_owner_remaining_debt: Decimal,
     pub is_settled: bool,
 }
 

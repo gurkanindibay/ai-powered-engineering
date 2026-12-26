@@ -346,6 +346,25 @@ fn debtors(
     debtors
 }
 
+/// The first month the site was billed here; earlier months of a year are not
+/// part of its books. A draft period was never activated, so it does not count.
+pub(crate) fn first_billing_month(
+    inner: &AppStateInner,
+    site_id: &str,
+) -> Option<crate::domain::billing_period::BillingPeriod> {
+    inner
+        .dues_periods
+        .iter()
+        .filter(|period| {
+            crate::auth::same_id(&period.site_id, site_id)
+                && period.status != crate::models::DuesPeriodStatus::Draft
+        })
+        .filter_map(|period| {
+            crate::domain::billing_period::BillingPeriod::parse(&period.period_name).ok()
+        })
+        .min()
+}
+
 /// The year's months with the closing record of each (FY-6).
 pub(crate) fn year_months(
     inner: &AppStateInner,
@@ -353,6 +372,7 @@ pub(crate) fn year_months(
     start: NaiveDate,
     end: NaiveDate,
 ) -> Vec<FiscalYearMonth> {
+    let go_live = first_billing_month(inner, site_id);
     FiscalYear::months_between(start, end)
         .into_iter()
         .map(|month| {
@@ -379,6 +399,7 @@ pub(crate) fn year_months(
                 snapshot_version: snapshot.map(|snapshot| snapshot.snapshot_version),
                 closed_by: snapshot.map(|snapshot| snapshot.closed_by.clone()),
                 closed_at: snapshot.map(|snapshot| snapshot.closed_at),
+                before_start: go_live.is_some_and(|first| month < first),
             }
         })
         .collect()

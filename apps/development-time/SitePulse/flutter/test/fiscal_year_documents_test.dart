@@ -163,6 +163,18 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  // covers: SC-07-20-12
+  testWidgets('the flat statement list totals the closing balances', (
+    tester,
+  ) async {
+    await open(tester, UserRole.auditor);
+    await tap(tester, 'fiscal_year_unit_statements_open');
+
+    expect(find.text('Toplam kapanış bakiyesi'), findsOneWidget);
+    await tap(tester, 'fiscal_year_unit_statements_download');
+    expect(saved.single.$1, 'yil-sonu-2025.pdf');
+  });
+
   // covers: SC-07-20-09
   testWidgets(
     'manager downloads the pack and views and downloads a unit statement',
@@ -173,6 +185,8 @@ void main() {
       await tester.tap(find.text('A Blok 8'));
       await tester.pumpAndSettle();
       expect(find.text('Kesinleşti'), findsOneWidget);
+      // SC-07-20-12: dates read as dd.MM.yyyy, not ISO.
+      expect(find.textContaining('31.12.2025'), findsOneWidget);
       expect(find.text('Kapanış bakiyesi'), findsOneWidget);
 
       final download = find.byKey(

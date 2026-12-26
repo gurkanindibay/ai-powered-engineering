@@ -291,6 +291,13 @@ void main() {
     expect(periods.reviews, ['p1:FINDING_RAISED']);
     await tester.tap(find.byKey(const Key('auditor_resolve_p1')));
     await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Invoice attached');
+    await tester.pump();
+    await tester.tap(find.text(AppStrings.auditorResolveConfirmAction));
+    await tester.pumpAndSettle();
+    expect(periods.reviews, ['p1:FINDING_RAISED']);
+    await tester.tap(find.text(AppStrings.auditorResolveConfirmAction).last);
+    await tester.pumpAndSettle();
     expect(periods.reviews, ['p1:FINDING_RAISED', 'p1:FINDING_RESOLVED']);
   });
 
@@ -312,7 +319,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Bulgu: Missing invoice'), findsOneWidget);
-    expect(find.textContaining('A-1 · Tahakkuk:'), findsOneWidget);
+    expect(find.text('A-1'), findsOneWidget);
+    expect(find.text('Tahakkuk'), findsWidgets);
     expect(find.textContaining('Bildiren: Ayşe Yılmaz'), findsOneWidget);
   });
 

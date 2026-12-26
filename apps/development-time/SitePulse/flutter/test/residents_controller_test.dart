@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse/ui/features/residents/view_models/residents_controller.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/household_relationship.dart';
 import 'package:sitepulse_domain/domain/models/person_directory_models.dart';
 import 'package:sitepulse_domain/domain/models/person_ref.dart';
 import 'package:sitepulse_domain/domain/models/unit_state.dart';
@@ -13,6 +14,9 @@ class _FakeResidentsRepository implements ResidentsRepository {
   Future<List<RegistrationDecisionItem>> registrationHistory(
     String? siteId,
   ) async => const [];
+
+  @override
+  Future<UnitTenant?> unitTenant(String unitId) async => null;
 
   List<HomeOwnerItem> directory = [];
   String? requestedSiteId;
@@ -26,6 +30,7 @@ class _FakeResidentsRepository implements ResidentsRepository {
   String? rejectedReason;
   String? transferUnitId;
   String? transferSiteId;
+  DateTime? transferDate;
   int? transferPersonId;
   String? registeredSiteId;
   String? registeredBlock;
@@ -97,7 +102,9 @@ class _FakeResidentsRepository implements ResidentsRepository {
     required bool newOwnerMovesIn,
     int? newOwnerPersonId,
     String? sellerPaysOverrideReason,
+    DateTime? transferDate,
   }) async {
+    this.transferDate = transferDate;
     transferUnitId = unitId;
     transferSiteId = siteId;
     transferPersonId = newOwnerPersonId;
@@ -686,12 +693,14 @@ void main() {
       newOwnerName: 'Ada Lovelace',
       newOwnerMovesIn: true,
       newOwner: const PersonRef.existing(42),
+      transferDate: DateTime(2026, 12, 20),
     );
 
     expect(result['success'], isTrue);
     expect(repository.transferUnitId, 'A-1');
     expect(repository.transferSiteId, 'site-4');
     expect(repository.transferPersonId, 42);
+    expect(repository.transferDate, DateTime(2026, 12, 20));
   });
 
   test('registers a homeowner through the resident repository', () async {

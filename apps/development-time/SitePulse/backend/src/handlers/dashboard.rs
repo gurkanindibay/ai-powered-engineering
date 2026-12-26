@@ -6,6 +6,9 @@ use crate::services::dues_periods::{older_debt_by_unit, period_sort_key};
 use crate::services::ledger_application::is_advance_offset;
 use crate::services::resident_statement::{self, DebtScope};
 
+/// Names who paid a resident's debt on their behalf.
+const PAID_BY_LABEL: &str = "Ödeyen";
+
 fn site_ids_match(left: &str, right: &str) -> bool {
     left == right
         || matches!(
@@ -220,6 +223,17 @@ fn paid_transactions(
                     receipt.issued_at,
                 )
             });
+            // A resident also sees what another party paid on their debt:
+            // name them, or the row reads as the resident's own payment.
+            let paid_by_another = viewer.is_some_and(|role| match receipt.payer_person_id {
+                Some(payer) => viewer_person_id != Some(payer),
+                None => receipt.payer_role.as_str() != role,
+            });
+            let subtitle = if paid_by_another && !receipt.payer_name.is_empty() {
+                format!("{subtitle} • {PAID_BY_LABEL}: {}", receipt.payer_name)
+            } else {
+                subtitle
+            };
             let row = AccountTransactionDto {
                 id: matched
                     .map(|m| m.transaction.transaction_id.clone())
@@ -505,13 +519,11 @@ pub async fn get_resident_dashboard(
             .iter()
             .filter(|project| crate::auth::same_id(&project.site_id, &unit.site_id))
             .filter_map(|project| {
-                let period_prefix = format!("{}: Taksit ", project.title);
                 let project_dues: Vec<_> = unit_dues
                     .iter()
                     .filter(|due| {
                         due.status != DebtStatus::Cancelled
-                            && due.expense_type == ExpenseType::CapitalDues
-                            && due.period.starts_with(&period_prefix)
+                            && inner.capital_due_links.get(&due.id) == Some(&project.id)
                     })
                     .collect();
                 let outstanding: Decimal = project_dues

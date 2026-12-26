@@ -15,6 +15,7 @@ pub(crate) async fn load_ledger_tables(
 ) -> DbResult<()> {
     // Capital projects and their contractor payments post to the ledger (YC4).
     out.capital_projects = super::capital_project_repository::load_projects(client, None).await?;
+    out.capital_due_links = super::capital_project_repository::load_due_links(client).await?;
     out.capital_disbursements =
         super::capital_project_repository::load_disbursements(client).await?;
 
@@ -321,6 +322,8 @@ pub(crate) async fn load_ledger_tables(
                     self_approved: row.get(12),
                     requested_by_caller: None,
                     caller_can_decide: None,
+                    requested_by_name: None,
+                    requested_by_role: None,
                 });
         }
     }

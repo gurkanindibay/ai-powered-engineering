@@ -115,7 +115,8 @@ fn overview(inner: &AppStateInner, record: &FiscalYearRecord) -> FiscalYearOverv
         end_date: record.end_date,
         state: record.state,
         closed_month_count: u32::try_from(closed).unwrap_or(u32::MAX),
-        month_count: u32::try_from(months.len()).unwrap_or(u32::MAX),
+        month_count: u32::try_from(months.iter().filter(|m| !m.before_start).count())
+            .unwrap_or(u32::MAX),
         months,
         snapshot_version,
         rejection_flag: record.rejection_flag,

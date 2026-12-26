@@ -147,8 +147,8 @@ void main() {
     await tester.enterText(amountInput, '2000.00');
     await tester.pumpAndSettle();
 
-    // Verify dynamic calculation banner displays surplus going to Avans Bakiye
-    expect(find.textContaining('avans bakiyenize (Avans Bakiye) aktarılacak'), findsOneWidget);
+    // Verify dynamic calculation banner displays surplus going to advance balance
+    expect(find.textContaining('avans bakiyenize aktarılacak'), findsOneWidget);
     expect(find.textContaining('3D Secure ile ₺2.000,00 Öde'), findsOneWidget);
 
     // Switch payment method to Sanal IBAN inside dialog
@@ -455,7 +455,7 @@ void main() {
 
     // Verify confirmation dialog
     expect(find.text('Siteyi Sil'), findsOneWidget);
-    expect(find.textContaining('Zambak Konutları sitesi platformdan silinecek.'), findsOneWidget);
+    expect(find.textContaining('Zambak Konutları platformdan silinecek.'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('delete_site_confirm_field')), 'Zambak Konutları');
 
     // Tap "Evet, Sil"

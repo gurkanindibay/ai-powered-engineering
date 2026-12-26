@@ -7,6 +7,7 @@ import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/platform_env.dart';
+import 'resident_dispute_list.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
 import '../components/sp_dialog_pages.dart';
@@ -40,6 +41,9 @@ class StatementSelfService extends StatefulWidget {
   final ValueChanged<String>? onCheckoutOpened;
   final PaymentsPhase3Repository? repository;
 
+  /// Optional due ids preselected when the page opens (e.g. from capital project).
+  final Set<String> initialSelectedDueIds;
+
   const StatementSelfService({
     super.key,
     required this.unitId,
@@ -47,6 +51,7 @@ class StatementSelfService extends StatefulWidget {
     required this.onChanged,
     this.onCheckoutOpened,
     this.repository,
+    this.initialSelectedDueIds = const {},
   });
 
   @override
@@ -58,6 +63,18 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
   bool _saveCard = false;
   bool _busy = false;
   int _virmanRevision = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialSelectedDueIds.isNotEmpty) {
+      final validIds = _items.map((item) => item.dueId).toSet();
+      _selected.addAll(widget.initialSelectedDueIds.intersection(validIds));
+    }
+  }
+
+  String _targetAccountDative(String debtorType) =>
+      debtorType == 'TENANT' ? 'malik hesabına' : 'kiracı hesabına';
 
   PaymentsPhase3Repository get _repo =>
       widget.repository ?? RepositoryRegistry.paymentsPhase3();
@@ -133,6 +150,8 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
     }
   }
 
+  int _disputeRevision = 0;
+
   Future<void> _dispute(StatementOpenItem item) async {
     final reason = await showSpTextPrompt(
       context: context,
@@ -145,7 +164,10 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
     if (reason == null) return;
     try {
       await _repo.dispute(widget.unitId, item.dueId, reason);
-      if (mounted) SpToast.success(context, 'İtirazınız yönetime iletildi.');
+      if (mounted) {
+        SpToast.success(context, 'İtirazınız yönetime iletildi.');
+        setState(() => _disputeRevision++);
+      }
       widget.onChanged();
     } catch (e) {
       if (mounted) SpToast.error(context, AppStrings.userErrorMessage(e));
@@ -157,8 +179,8 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
       context: context,
       title: 'Virman talebi',
       label: 'Not',
-      message:
-          '${formatTry(debtor.advanceBalance)} avans bakiyenizin diğer cari hesaba aktarılmasını yönetimden talep edin.',
+        message:
+            '${formatTry(debtor.advanceBalance)} avans bakiyenizin ${_targetAccountDative(debtor.debtorType)} aktarılmasını yönetimden talep edin.',
       minLength: 0,
       submitLabel: 'Talep et',
     );
@@ -292,7 +314,7 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
                 key: Key('virman_request_${d.debtorType.toLowerCase()}'),
                 icon: const Icon(Icons.swap_horiz),
                 label: Text(
-                  'Avansımı diğer hesaba aktar (${formatTry(d.advanceBalance)})',
+                  'Avansımı ${_targetAccountDative(d.debtorType)} aktar (${formatTry(d.advanceBalance)})',
                 ),
                 onPressed: () => _virman(d),
               ),
@@ -302,6 +324,10 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
           // testid-lint: ignore
           key: ValueKey('virman_list_${_virmanRevision}_${widget.unitId}'),
           load: () => _repo.unitVirmanRequests(widget.unitId),
+        ),
+        ResidentDisputeList(
+          key: ValueKey('disputes_${_disputeRevision}_${widget.unitId}'), // testid-lint: ignore
+          load: () => _repo.unitDisputes(widget.unitId),
         ),
         const SizedBox(height: AppSpacing.md),
         Wrap(

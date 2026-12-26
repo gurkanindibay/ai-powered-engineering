@@ -982,6 +982,8 @@ async fn scope_request(
             // can never inherit the historical rule.
             if template == "/api/v1/residents/:unit_id/statement"
                 || template == "/api/v1/residents/{unit_id}/statement"
+                || template == "/api/v1/residents/:unit_id/statement/pdf"
+                || template == "/api/v1/residents/{unit_id}/statement/pdf"
             {
                 let access = authorization::statement_unit(state, claims, id)
                     .await

@@ -19,6 +19,16 @@ bool _covers(PeriodReopenRequest request, String periodId) =>
 String _when(DateTime? at) =>
     at == null ? '' : DateFormat('dd.MM.yyyy HH:mm').format(at.toLocal());
 
+/// What an approval would touch, in one line for the approver (#1839).
+String reopenImpactSummary(ReopenImpact impact) {
+  final months = impact.coveredPeriods.map((p) => p.periodKey).join(', ');
+  final units = impact.affectedUnitCount == 0
+      ? 'gönderilmiş hesap özeti değişecek daire yok'
+      : 'hesap özeti değişebilecek ${impact.affectedUnitCount} daire '
+            '(${impact.affectedUnits.map((u) => u.unitNumber).join(', ')})';
+  return 'Etki: $months yeniden açılır; $units.';
+}
+
 /// The accountant's reopen request on a closed month (#1744): the waiting
 /// request with its reason and withdraw, or the request button. A site has one
 /// pending request at a time, so the button is hidden while any is waiting.
@@ -27,12 +37,16 @@ class ReopenRequestStatus extends StatelessWidget {
     super.key,
     required this.periodId,
     required this.pending,
+    this.decided = const [],
     required this.onRequest,
     required this.onWithdraw,
   });
 
   final String periodId;
   final List<PeriodReopenRequest> pending;
+
+  /// Decided requests; the latest one for this month shows a rejection.
+  final List<PeriodReopenRequest> decided;
   final VoidCallback onRequest;
   final void Function(PeriodReopenRequest request) onWithdraw;
 
@@ -50,13 +64,40 @@ class ReopenRequestStatus extends StatelessWidget {
           ),
         );
       }
-      return testId(
+      final last = decided
+          .where((r) => _covers(r, periodId))
+          .fold(
+            null,
+            (PeriodReopenRequest? a, r) =>
+                a == null ||
+                    (r.decidedAt ?? DateTime(0)).isAfter(
+                      a.decidedAt ?? DateTime(0),
+                    )
+                ? r
+                : a,
+          );
+      final button = testId(
         'closed_period_request_reopen',
         OutlinedButton.icon(
           onPressed: onRequest,
           icon: const Icon(Icons.lock_open_outlined),
           label: const Text('Yeniden açma iste'),
         ),
+      );
+      if (last == null || last.status != 'REJECTED') return button;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          testId(
+            'closed_period_reopen_rejected',
+            Text(
+              'Son yeniden açma talebi reddedildi'
+              '${last.decidedBy == null ? '' : ' · ${accessActorLabel(last.decidedBy!)}'}'
+              '${last.decisionNote == null ? '' : ' · Gerekçe: ${last.decisionNote}'}',
+            ),
+          ),
+          button,
+        ],
       );
     }
     return testId(

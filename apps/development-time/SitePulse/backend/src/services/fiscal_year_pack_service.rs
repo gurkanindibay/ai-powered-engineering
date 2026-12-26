@@ -656,6 +656,7 @@ fn collect_year_months(
                 snapshot_version: snap.map(|s| s.snapshot_version),
                 closed_by: snap.map(|s| s.closed_by.clone()),
                 closed_at: snap.map(|s| s.closed_at),
+                before_start: false,
             }
         })
         .collect()

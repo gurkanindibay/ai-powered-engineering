@@ -1787,6 +1787,8 @@ async fn when_querying_resident_dashboard_then_separates_capital_dues_by_project
         installments_count: 1,
         created_at: None,
         created_by: None,
+        decision_reference: None,
+        cancel_reason: None,
     };
     state
         .inner
@@ -1794,6 +1796,12 @@ async fn when_querying_resident_dashboard_then_separates_capital_dues_by_project
         .await
         .capital_projects
         .push(project.clone());
+    state
+        .inner
+        .write()
+        .await
+        .capital_due_links
+        .insert("capital-due-d14".to_string(), project.id.clone());
     state.inner.write().await.dues.push(DuesLiability {
         id: "capital-due-d14".to_string(),
         unit_id: "d-14".to_string(),

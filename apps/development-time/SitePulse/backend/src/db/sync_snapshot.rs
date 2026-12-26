@@ -41,6 +41,7 @@ pub struct DbLoadedSnapshot {
     pub homeowner_payments: Vec<HomeownerPaymentRecord>,
     pub payment_receipts: Vec<PaymentReceipt>,
     pub capital_projects: Vec<CapitalProject>,
+    pub capital_due_links: std::collections::HashMap<String, String>,
     pub capital_disbursements: Vec<CapitalContractorDisbursement>,
     pub pending_registrations: Vec<PendingRegistrationResponse>,
     pub unit_members: HashMap<String, Vec<UnitMemberDto>>,

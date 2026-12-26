@@ -1152,7 +1152,7 @@ async fn when_a_registration_is_rejected_with_a_reason_then_the_reason_is_persis
             .await,
         1
     );
-    // covers: SC-04-04-08
+    // covers: SC-04-04-09
     let (status, body) = send(
         &app,
         "GET",

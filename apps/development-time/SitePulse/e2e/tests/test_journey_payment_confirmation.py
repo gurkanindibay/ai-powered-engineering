@@ -29,6 +29,11 @@ E2E = Path(__file__).resolve().parents[1]
 PAYMENT = Decimal("1675.00")
 
 
+def receipt_row_shows(lines: list[str], receipt_number: str, amount: str) -> bool:
+    """A statement receipt row: "<month> · <amount>" above "<receipt number> · <date>" (#1772)."""
+    return any(receipt_number in line and amount in title for title, line in zip(lines, lines[1:]))
+
+
 @pytest.mark.covers("SC-13-04-13")
 @pytest.mark.core
 @pytest.mark.role_resident
@@ -104,10 +109,7 @@ def test_confirmed_payment_appears_in_resident_and_manager_views(
             )
             resident_receipt = by_id(resident, f"statement_receipt_{receipt_number}")
             resident_receipt.wait_for(timeout=15_000)
-            assert any(
-                receipt_number in line and format_try(PAYMENT) in line
-                for line in page_lines(resident)
-            ), "the resident's Makbuzlar section must show the confirmed receipt and its amount"
+            assert receipt_row_shows(page_lines(resident), receipt_number, format_try(PAYMENT)), "the resident's Makbuzlar section must show the confirmed receipt and its amount"
         finally:
             resident.close()
 
@@ -124,10 +126,7 @@ def test_confirmed_payment_appears_in_resident_and_manager_views(
         UnitWorkspace(page).open(unit_id).action(unit_id, "statement")
         manager_receipt = by_id(page, f"statement_receipt_{receipt_number}")
         manager_receipt.wait_for(timeout=15_000)
-        assert any(
-            receipt_number in line and format_try(PAYMENT) in line
-            for line in page_lines(page)
-        ), "the manager's unit statement must show the same receipt and amount"
+        assert receipt_row_shows(page_lines(page), receipt_number, format_try(PAYMENT)), "the manager's unit statement must show the same receipt and amount"
         assert amount_of(page, "statement_total_tenant") == statement_total_after, (
             "the manager's unit statement must show the same tenant total the resident sees"
         )

@@ -18,6 +18,10 @@ pub struct FiscalYearMonth {
     pub snapshot_version: Option<i32>,
     pub closed_by: Option<String>,
     pub closed_at: Option<DateTime<Utc>>,
+    /// The month is earlier than the site's first billing period, so the year
+    /// close does not ask for it.
+    #[serde(default)]
+    pub before_start: bool,
 }
 
 /// The year's movement on one income or expense account.

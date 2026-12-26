@@ -9,16 +9,28 @@ use rust_decimal::Decimal;
 
 use crate::models::{
     IndependentUnit, PaymentReceipt, ResidentStatement, Role, StatementCorrection, StatementDebtor,
-    StatementOpenItem, StatementReceipt, CORRECTION_REISSUE, CORRECTION_SPLIT_REISSUE,
-    LEDGER_KIND_COLLECTION, REQUEST_APPROVED,
+    StatementJointPaidItem, StatementOpenItem, StatementReceipt, CORRECTION_REISSUE,
+    CORRECTION_SPLIT_REISSUE, LEDGER_KIND_COLLECTION, REQUEST_APPROVED,
 };
 use crate::services::dues_ledger::{self, DEBTOR_OWNER, DEBTOR_TENANT};
 use crate::services::finance_common::period_status_of;
+use crate::services::resident_statement_joint::{
+    joint_items_for_owner, joint_paid_items_for_owner,
+};
 use crate::services::resident_statement_timeline::period_timeline;
 use crate::state::AppStateInner;
 
 /// TBK 147/1: periodic payments are time-barred after five years.
 const LIMITATION_DAYS: i64 = 5 * 365;
+/// The statement lists this many receipts at most.
+pub const RECEIPT_LIMIT: usize = 50;
+
+/// Keeps the first [`RECEIPT_LIMIT`] entries; true when any were left out.
+pub fn cap_receipts<T>(receipts: &mut Vec<T>) -> bool {
+    let truncated = receipts.len() > RECEIPT_LIMIT;
+    receipts.truncate(RECEIPT_LIMIT);
+    truncated
+}
 
 /// The persons liable for the liability `due_id`, including its joint owners.
 fn due_liable_persons(inner: &AppStateInner, due_id: &str) -> Vec<i64> {
@@ -112,7 +124,7 @@ pub fn caller_debtor_role(
     unit: &IndependentUnit,
     viewer_person_id: Option<i64>,
 ) -> Option<&'static str> {
-    if claims.is_site_staff() {
+    if claims.is_site_staff() || claims.role == crate::models::Role::Accountant {
         return None;
     }
     // Units reference parties as `person-<id>`; a durable person id beats the login id.
@@ -350,6 +362,7 @@ pub fn build_statement(
     build_statement_for_person(inner, unit, viewer, viewer_person_id, today)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn create_statement_debtor(
     debtor_type: &str,
     name: String,
@@ -358,6 +371,7 @@ fn create_statement_debtor(
     advance_balance: Decimal,
     items: Vec<StatementOpenItem>,
     jointly_liable_open_items: Vec<StatementOpenItem>,
+    jointly_liable_paid_items: Vec<StatementJointPaidItem>,
 ) -> StatementDebtor {
     let mut row = StatementDebtor {
         debtor_type: debtor_type.to_string(),
@@ -381,6 +395,7 @@ fn create_statement_debtor(
             .map(|item| item.total_outstanding)
             .sum(),
         jointly_liable_open_items,
+        jointly_liable_paid_items,
         timeline: Vec::new(),
     };
     for i in &items {
@@ -456,53 +471,6 @@ fn debtor_sections(
                     .map(|occ| occ.person_name.clone())
             })
     };
-    // A person's exposure to the unit's tenant charges as a joint owner. It is
-    // resolved per person, never suppressed by the viewer's primary role: a
-    // former owner who now rents the same unit owes in both roles and must see
-    // each obligation in its own section. Scoping the response to the caller's
-    // sections is the final retain below.
-    let joint_items_for_owner = |owner_pid: i64| -> Vec<StatementOpenItem> {
-        let mut joint_items: Vec<StatementOpenItem> = inner
-            .dues
-            .iter()
-            .filter(|due| {
-                crate::auth::same_id(&due.unit_id, &unit.id)
-                    && due.status.is_collectable()
-                    && due.debtor_type.as_str() == DEBTOR_TENANT
-                    && inner
-                        .joint_liability_owners
-                        .get(&due.id)
-                        .is_some_and(|owners| {
-                            owners.iter().any(|owner| owner.person_id == owner_pid)
-                        })
-            })
-            .map(|stored| {
-                let due = calc.calculate_delay_penalty(stored.clone(), today);
-                let principal = dues_ledger::outstanding_principal(&due);
-                let penalty = dues_ledger::outstanding_penalty(&due);
-                let effective_due_date = due.fee_due_date();
-                let days_overdue = (today - effective_due_date).num_days().max(0);
-                StatementOpenItem {
-                    due_id: due.id.clone(),
-                    period: due.period.clone(),
-                    period_status: period_status_of(inner, &unit.site_id, &due.period),
-                    expense_type: due.expense_type.as_str().to_string(),
-                    due_date: due.due_date,
-                    effective_due_date,
-                    charge_created_late: effective_due_date != due.due_date,
-                    days_overdue,
-                    principal_outstanding: principal,
-                    penalty_outstanding: penalty,
-                    total_outstanding: principal + penalty,
-                    operating_budget_id: inner.dues_budget_basis.get(&due.id).cloned(),
-                    limitation_warning: days_overdue > LIMITATION_DAYS,
-                }
-            })
-            .filter(|item| item.total_outstanding > Decimal::ZERO)
-            .collect();
-        joint_items.sort_by_key(|item| item.due_date);
-        joint_items
-    };
 
     // Roles the viewer may read. A signed-in resident reads their own role, and a
     // former owner or tenant whose only remaining tie to the unit is a charge
@@ -577,6 +545,11 @@ fn debtor_sections(
                 total_outstanding: principal + penalty,
                 operating_budget_id: inner.dues_budget_basis.get(&d.id).cloned(),
                 limitation_warning: (today - d.due_date).num_days() > LIMITATION_DAYS,
+                is_jointly_liable: d.debtor_type.as_str() == DEBTOR_TENANT
+                    && inner
+                        .joint_liability_owners
+                        .get(&d.id)
+                        .is_some_and(|owners| !owners.is_empty()),
             };
             if item.total_outstanding > Decimal::ZERO {
                 items_by_person
@@ -641,7 +614,16 @@ fn debtor_sections(
             let current_name = current_holder_name.unwrap_or_else(|| default_role_name.to_string());
             let current_joint = if debtor == DEBTOR_OWNER {
                 current_person_id
-                    .map(joint_items_for_owner)
+                    .map(|pid| {
+                        joint_items_for_owner(inner, unit, &calc, today, LIMITATION_DAYS, pid)
+                    })
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            let current_joint_paid = if debtor == DEBTOR_OWNER {
+                current_person_id
+                    .map(|pid| joint_paid_items_for_owner(inner, unit, pid))
                     .unwrap_or_default()
             } else {
                 Vec::new()
@@ -654,6 +636,7 @@ fn debtor_sections(
                 advance,
                 current_items,
                 current_joint,
+                current_joint_paid,
             ));
         }
 
@@ -663,7 +646,12 @@ fn debtor_sections(
             let Some(pid) = pid_opt else { continue };
             former_items.sort_by_key(|i| i.due_date);
             let former_joint = if debtor == DEBTOR_OWNER {
-                joint_items_for_owner(pid)
+                joint_items_for_owner(inner, unit, &calc, today, LIMITATION_DAYS, pid)
+            } else {
+                Vec::new()
+            };
+            let former_joint_paid = if debtor == DEBTOR_OWNER {
+                joint_paid_items_for_owner(inner, unit, pid)
             } else {
                 Vec::new()
             };
@@ -686,6 +674,7 @@ fn debtor_sections(
                 Decimal::ZERO,
                 former_items,
                 former_joint,
+                former_joint_paid,
             );
             let mut row = row;
             row.held_advance_balance = held_advance;
@@ -750,7 +739,7 @@ pub fn build_statement_for_access(
             })
             .collect();
     receipts.sort_by_key(|r| std::cmp::Reverse(r.issued_at));
-    receipts.truncate(50);
+    let receipts_truncated = cap_receipts(&mut receipts);
 
     // A resident reads only the corrections that concern them, resolved through
     // the liability each correction touched (or replaced) rather than through
@@ -790,5 +779,6 @@ pub fn build_statement_for_access(
         as_of: today,
         debtors,
         receipts,
+        receipts_truncated,
     }
 }

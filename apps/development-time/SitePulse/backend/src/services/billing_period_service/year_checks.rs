@@ -45,15 +45,22 @@ impl<'a> BillingPeriodService<'a> {
                         .is_ok_and(|month| month_keys.contains(&month))
             })
             .collect::<Vec<_>>();
-        let all_months_closed = month_keys.iter().all(|key| {
-            year_periods.iter().any(|period| {
-                BillingPeriod::parse(&period.period_name).ok() == Some(*key)
-                    && matches!(
-                        period.status,
-                        DuesPeriodStatus::Closed | DuesPeriodStatus::Locked
-                    )
-            })
-        });
+        // Months before the site's first billing period have nothing to close.
+        let go_live = crate::services::fiscal_year_snapshot::first_billing_month(&inner, site_id);
+        let mut billed_months = month_keys
+            .iter()
+            .filter(|key| go_live.is_none_or(|first| **key >= first))
+            .peekable();
+        let all_months_closed = billed_months.peek().is_some()
+            && billed_months.all(|key| {
+                year_periods.iter().any(|period| {
+                    BillingPeriod::parse(&period.period_name).ok() == Some(*key)
+                        && matches!(
+                            period.status,
+                            DuesPeriodStatus::Closed | DuesPeriodStatus::Locked
+                        )
+                })
+            });
         let period_ids = year_periods
             .iter()
             .map(|period| period.id.as_str())

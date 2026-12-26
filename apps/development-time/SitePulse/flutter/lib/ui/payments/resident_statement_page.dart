@@ -17,6 +17,7 @@ import '../components/app_fullscreen_page.dart';
 import '../design_system/sp_feedback.dart';
 import 'receipt_actions.dart';
 import 'resident_self_service.dart';
+import 'statement_receipts.dart';
 
 /// Hesap ekstresi: the signed-in debtor's open items aged by days overdue, the
 /// accrued delay penalty, the advance balance and their receipts (as PDF).
@@ -29,12 +30,20 @@ class ResidentStatementPage extends StatefulWidget {
   /// the resident's own actions and are not offered to them.
   final bool staffView;
 
+  /// Read-only staff (accountant): no instructions, no receipt downloads.
+  final bool readOnlyRole;
+
+  /// Optional due ids preselected for payment when opening the statement.
+  final Set<String> initialSelectedDueIds;
+
   const ResidentStatementPage({
     super.key,
     required this.unitId,
     required this.subtitle,
     this.repository,
     this.staffView = false,
+    this.readOnlyRole = false,
+    this.initialSelectedDueIds = const {},
   });
 
   @override
@@ -176,12 +185,29 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                   fontSize: SpFontSize.caption,
                 ),
               ),
+              const SizedBox(height: 8),
+              if (!widget.readOnlyRole)
+                testId(
+                  'statement_export_button',
+                  OutlinedButton.icon(
+                    onPressed: () => downloadStatementPdf(
+                      context,
+                      widget.unitId,
+                      asOf: st.asOf,
+                      repository: widget.repository,
+                    ),
+                    icon: const Icon(Icons.picture_as_pdf_outlined),
+                    label: const Text('Ekstreyi indir (PDF)'),
+                  ),
+                ),
               const SizedBox(height: 12),
               for (final card in _debtorCards(st)) ...[
                 card,
                 const SizedBox(height: 14),
               ],
-              if (widget.staffView)
+              if (widget.readOnlyRole)
+                const ReadOnlyStatementNote()
+              else if (widget.staffView)
                 testId(
                   'statement_staff_note',
                   const SpGuidanceCard(
@@ -199,10 +225,11 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                   statement: st,
                   onChanged: _reload,
                   onCheckoutOpened: (intentId) => _awaitedIntent = intentId,
+                  initialSelectedDueIds: widget.initialSelectedDueIds,
                 ),
-              if (st.receipts.any(_movesAdvance)) ...[
+              if (st.receipts.any(movesAdvance)) ...[
                 const SizedBox(height: 14),
-                _AdvanceMovements(receipts: st.receipts),
+                StatementAdvanceMovements(receipts: st.receipts),
               ],
               const SizedBox(height: 14),
               Text(
@@ -222,7 +249,11 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                     fontSize: SpFontSize.body,
                   ),
                 ),
-              for (final r in st.receipts) _ReceiptRow(receipt: r),
+              for (final r in st.receipts)
+                StatementReceiptRow(
+                  receipt: r,
+                  canDownload: !widget.readOnlyRole,
+                ),
             ],
           );
         },
@@ -284,54 +315,88 @@ class _DebtorCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 10),
-            Text(
-              debtor.penaltyOutstanding > Decimal.zero
-                  ? AppStrings.statementPrincipalAgingExclPenalty
-                  : AppStrings.statementPrincipalAging,
-              style: TextStyle(
-                color: AppColors.textSecondary(context),
-                fontSize: SpFontSize.caption,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final (label, amount) in buckets)
-                  Container(
-                    width: 120,
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: AppColors.surface(context),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: AppColors.border(context)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          label,
-                          style: TextStyle(
-                            color: AppColors.textSecondary(context),
-                            fontSize: SpFontSize.caption,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          formatTry(amount),
-                          style: TextStyle(
-                            color: AppColors.textPrimary(context),
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
+            if (debtor.totalOutstanding <= Decimal.zero) ...[
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.accentGreen.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: AppColors.accentGreen.withValues(alpha: 0.3),
                   ),
-              ],
-            ),
-            const SizedBox(height: 10),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.check_circle_outline,
+                      size: 16,
+                      color: AppColors.accentGreen,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Borcunuz yok',
+                      style: TextStyle(
+                        color: AppColors.successText(context),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+            ] else ...[
+              Text(
+                debtor.penaltyOutstanding > Decimal.zero
+                    ? AppStrings.statementPrincipalAgingExclPenalty
+                    : AppStrings.statementPrincipalAging,
+                style: TextStyle(
+                  color: AppColors.textSecondary(context),
+                  fontSize: SpFontSize.caption,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final (label, amount) in buckets)
+                    Container(
+                      width: 120,
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: AppColors.surface(context),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AppColors.border(context)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            label,
+                            style: TextStyle(
+                              color: AppColors.textSecondary(context),
+                              fontSize: SpFontSize.caption,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            formatTry(amount),
+                            style: TextStyle(
+                              color: AppColors.textPrimary(context),
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+            ],
             _line(context, 'Anapara', debtor.principalOutstanding),
             _line(context, 'Gecikme tazminatı', debtor.penaltyOutstanding),
             _line(
@@ -389,6 +454,9 @@ class _DebtorCard extends StatelessWidget {
                                   'işletme projesi #${i.operatingBudgetId}',
                                 if (i.limitationWarning)
                                   '5 yıllık zamanaşımı riski',
+                                if (debtor.debtorType == 'TENANT' &&
+                                    i.isJointlyLiable)
+                                  AppStrings.statementSharedWithOwner,
                               ].join(' · '),
                               style: TextStyle(
                                 color: i.limitationWarning
@@ -423,7 +491,9 @@ class _DebtorCard extends StatelessWidget {
               ),
               for (final entry in debtor.timeline) _timelineRow(context, entry),
             ],
-            if (debtor.debtorType == 'OWNER' && jointTotal > Decimal.zero) ...[
+            if (debtor.debtorType == 'OWNER' &&
+                (jointTotal > Decimal.zero ||
+                    debtor.jointlyLiablePaidItems.isNotEmpty)) ...[
               const Divider(height: 20),
               Text(
                 'Kiracı borçlarında müşterek sorumluluk',
@@ -458,13 +528,71 @@ class _DebtorCard extends StatelessWidget {
                     ],
                   ),
                 ),
-              _line(
-                context,
-                'Müşterek sorumluluk toplamı',
-                jointTotal,
-                bold: true,
-                id: 'statement_joint_liability_total$idSuffix',
-              ),
+              if (jointTotal > Decimal.zero)
+                _line(
+                  context,
+                  'Müşterek sorumluluk toplamı',
+                  jointTotal,
+                  bold: true,
+                  id: 'statement_joint_liability_total$idSuffix',
+                ),
+              ...() {
+                final dueRowCounts = <String, int>{};
+                return [
+                  for (final paid in debtor.jointlyLiablePaidItems)
+                    testId(
+                      'statement_joint_paid_${paid.dueId}_${dueRowCounts[paid.dueId] = (dueRowCounts[paid.dueId] ?? -1) + 1}',
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    paid.period,
+                                    style: TextStyle(
+                                      color: AppColors.textSecondary(context),
+                                      fontSize: SpFontSize.body,
+                                    ),
+                                  ),
+                                  Text(
+                                    [
+                                      switch (paid.paidByRole) {
+                                        'OWNER' =>
+                                          AppStrings.jointLiabilityPaidByOwner,
+                                        'TENANT' =>
+                                          AppStrings.jointLiabilityPaidByTenant,
+                                        _ =>
+                                          AppStrings.jointLiabilityPaidNeutral,
+                                      },
+                                      if (paid.paidAt != null)
+                                        DateFormat('dd.MM.yyyy')
+                                            .format(paid.paidAt!),
+                                    ].join(' · '),
+                                    style: TextStyle(
+                                      color: AppColors.successText(context),
+                                      fontSize: SpFontSize.caption,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Text(
+                              formatTry(paid.amountPaid),
+                              style: TextStyle(
+                                color: AppColors.textSecondary(context),
+                                fontSize: SpFontSize.body,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ];
+              }(),
             ],
           ],
         ),
@@ -473,15 +601,35 @@ class _DebtorCard extends StatelessWidget {
   }
 
   Widget _timelineRow(BuildContext context, StatementPeriodEntry entry) {
-    final muted = TextStyle(
+    final headerStyle = TextStyle(
       color: AppColors.textSecondary(context),
       fontSize: SpFontSize.caption,
+    );
+    final valueStyle = TextStyle(
+      color: AppColors.textPrimary(context),
+      fontSize: SpFontSize.caption,
+      fontWeight: FontWeight.w600,
       fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    Widget cell(String label, Decimal amount) => Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: headerStyle),
+          Text(formatTry(amount), style: valueStyle),
+        ],
+      ),
     );
     return testId(
       'statement_period_${entry.dueId}',
-      Padding(
-        padding: const EdgeInsets.only(top: 6),
+      Container(
+        margin: const EdgeInsets.only(top: 8),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: AppColors.surface(context),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppColors.border(context)),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -490,15 +638,17 @@ class _DebtorCard extends StatelessWidget {
               style: TextStyle(
                 color: AppColors.textPrimary(context),
                 fontSize: SpFontSize.body,
+                fontWeight: FontWeight.w600,
               ),
             ),
-            Text(
-              'Tahakkuk ${formatTry(entry.principalCharged)} · '
-              'Gecikme ${formatTry(entry.penaltyCharged)} · '
-              'Ödenen ${formatTry(entry.paid)} · '
-              'Kalan ${formatTry(entry.outstanding)} · '
-              'Bakiye ${formatTry(entry.runningBalance)}',
-              style: muted,
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                cell('Tahakkuk', entry.principalCharged),
+                cell('Gecikme', entry.penaltyCharged),
+                cell('Ödenen', entry.paid),
+                cell('Kalan', entry.outstanding),
+              ],
             ),
           ],
         ),
@@ -546,106 +696,4 @@ class _DebtorCard extends StatelessWidget {
         ? row
         : testId(id, row, label: '$label ${formatTry(amount)}');
   }
-}
-
-class _ReceiptRow extends StatelessWidget {
-  final StatementReceipt receipt;
-  const _ReceiptRow({required this.receipt});
-
-  @override
-  Widget build(BuildContext context) {
-    final subtitle = [
-      if (receipt.issuedAt != null)
-        DateFormat('dd.MM.yyyy HH:mm').format(receipt.issuedAt!.toLocal()),
-      if (receipt.isReversal) 'İptal / iade makbuzu',
-      if (receipt.isAdvanceOffset) 'Avanstan mahsup (yeni ödeme değil)',
-      if (receipt.reversed) 'iptal edildi',
-    ].join(' · ');
-    return testId(
-      'statement_receipt_${receipt.receiptNumber}',
-      ListTile(
-        contentPadding: EdgeInsets.zero,
-        dense: true,
-        leading: Icon(
-          receipt.isReversal ? Icons.undo : Icons.receipt_long_outlined,
-          color: AppColors.accentCyan,
-        ),
-        title: Text(
-          '${receipt.receiptNumber} · ${formatTry(receipt.totalAmount)}',
-          style: TextStyle(
-            color: AppColors.textPrimary(context),
-            fontSize: SpFontSize.body,
-            decoration: receipt.reversed ? TextDecoration.lineThrough : null,
-          ),
-        ),
-        subtitle: Text(
-          subtitle,
-          style: TextStyle(
-            color: AppColors.textSecondary(context),
-            fontSize: SpFontSize.caption,
-          ),
-        ),
-        trailing: testId(
-          'statement_receipt_pdf_${receipt.receiptNumber}',
-          IconButton(
-            tooltip: 'PDF indir',
-            icon: const Icon(Icons.picture_as_pdf_outlined),
-            onPressed: () => downloadReceiptPdf(context, receipt.receiptNumber),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-bool _movesAdvance(StatementReceipt receipt) =>
-    (receipt.advanceChange ?? Decimal.zero) != Decimal.zero;
-
-/// Top-ups and offsets behind the advance balance shown above (#1751).
-class _AdvanceMovements extends StatelessWidget {
-  final List<StatementReceipt> receipts;
-  const _AdvanceMovements({required this.receipts});
-
-  @override
-  Widget build(BuildContext context) => testId(
-    'statement_advance_movements',
-    Column(
-      key: const Key('statement_advance_movements'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          'Avans hareketleri',
-          style: TextStyle(
-            color: AppColors.textPrimary(context),
-            fontSize: SpFontSize.title,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        for (final receipt in receipts.where(_movesAdvance))
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            dense: true,
-            title: Text(
-              receipt.isReversal
-                  ? 'İptal / iade'
-                  : receipt.isAdvanceOffset
-                  ? 'Avanstan mahsup'
-                  : 'Avans yükleme',
-            ),
-            subtitle: Text(
-              [
-                if (receipt.issuedAt != null)
-                  DateFormat('dd.MM.yyyy').format(receipt.issuedAt!.toLocal()),
-                receipt.payerRole == 'TENANT' ? 'Kiracı' : 'Kat maliki',
-                receipt.receiptNumber,
-              ].join(' · '),
-            ),
-            trailing: Text(
-              '${receipt.advanceChange! > Decimal.zero ? '+' : '-'}'
-              '${formatTry(receipt.advanceChange!.abs())}',
-            ),
-          ),
-      ],
-    ),
-  );
 }

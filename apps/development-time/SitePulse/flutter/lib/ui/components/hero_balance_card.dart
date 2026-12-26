@@ -1,3 +1,4 @@
+import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/ui/components/sp_dialog_pages.dart';
 import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import '../../testing/test_id.dart';
@@ -28,6 +29,9 @@ class HeroBalanceCard extends StatelessWidget {
   /// Off for a tenant, whose dues are their own.
   final bool showOwnerBadge;
 
+  /// Open tenant dues the owner is jointly liable for under KMK 22.
+  final Decimal? jointlyLiableTotal;
+
   /// The resident's flats; empty unless there is more than one.
   final List<MyUnit> myUnits;
   final String unitId;
@@ -47,6 +51,7 @@ class HeroBalanceCard extends StatelessWidget {
     this.onCapitalProjectPressed,
     this.isLoadingCapitalProjectDetails = false,
     this.showOwnerBadge = true,
+    this.jointlyLiableTotal,
     this.myUnits = const [],
     this.unitId = '',
     this.onSwitchUnit,
@@ -244,11 +249,55 @@ class HeroBalanceCard extends StatelessWidget {
               letterSpacing: -1.0,
             ),
           )),
+          if ((jointlyLiableTotal ?? Decimal.zero) > Decimal.zero) ...[
+            const SizedBox(height: 8),
+            testId(
+              'hero_joint_liability',
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.accentOrange.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: AppColors.accentOrange.withValues(alpha: 0.4),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.group_outlined,
+                      size: 15,
+                      color: AppColors.warningText(context),
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        AppStrings.jointLiabilityAmount(
+                          MoneyFormatter.format(jointlyLiableTotal!),
+                        ),
+                        style: TextStyle(
+                          color: AppColors.warningText(context),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 8),
 
           if (dues.period.isNotEmpty && debt > Decimal.zero) ...[
             testId('hero_debt_month', Text(
-              DuesPeriodLifecycle.monthTitle(dues.period, dues.periodStatus),
+              dues.period.contains('–')
+                  ? dues.period
+                  : DuesPeriodLifecycle.monthTitle(dues.period, dues.periodStatus),
               style: TextStyle(
                 color: AppColors.textSecondary(context),
                 fontSize: 12,
@@ -279,6 +328,11 @@ class HeroBalanceCard extends StatelessWidget {
                   fontWeight: FontWeight.w700,
                 ),
               )),
+            )
+          else if (dues.status == DebtStatus.overdue && debt > Decimal.zero)
+            testId(
+              'hero_overdue_status_chip',
+              const SpStatusBadge(label: 'Vadesi geçti', tone: SpTone.danger),
             )
           else if (hasAdvance)
             testId('hero_advance_pill', Container(
@@ -640,10 +694,7 @@ class _IbanRow extends StatelessWidget {
   @override
   Widget build(BuildContext ctx) {
     final hasIban = iban.trim().isNotEmpty;
-    return testId('btn_copy_iban', Semantics(
-      button: hasIban,
-      hint: hasIban ? 'IBAN\'ı kopyalamak için dokunun' : null,
-      child: GestureDetector(
+    final row = GestureDetector(
       onTap: hasIban ? _copyIban : null,
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -674,6 +725,17 @@ class _IbanRow extends StatelessWidget {
           ],
         ],
       ),
-    )));
+    );
+    return testId(
+      'btn_copy_iban',
+      Semantics(
+        button: hasIban,
+        label: hasIban
+            ? 'Daire IBAN\'ını kopyala: $iban'
+            : 'Sanal IBAN henüz tahsis edilmedi',
+        hint: hasIban ? 'IBAN\'ı kopyalamak için dokunun' : null,
+        child: hasIban ? Tooltip(message: 'IBAN\'ı kopyala', child: row) : row,
+      ),
+    );
   }
 }

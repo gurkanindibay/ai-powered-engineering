@@ -1,3 +1,4 @@
+import 'package:sitepulse/l10n/handoff_strings.dart';
 import 'package:sitepulse/repository_registry.dart';
 import '../features/finance_operations/bank_workflows.dart';
 import '../features/finance_operations/company_workflow.dart';
@@ -7,7 +8,6 @@ import '../../testing/test_id.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import '../navigation/sub_view.dart';
 import '../../l10n/app_strings.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
@@ -56,6 +56,7 @@ class SaasAdminView extends StatelessWidget {
     final overdue = stats?.overdueAmount ??
         sites.fold<Decimal>(Decimal.zero, (sum, s) => sum + s.overdueAmount);
     final collectionRate = collectionRateLabel(collected, monthlyVolume);
+    // Not part of the server stats: counts the loaded list only, and is labelled so.
     final attentionCount =
         sites.where((s) => siteWarnings(s).isNotEmpty).length;
     final isDark = AppColors.isDark(context);
@@ -190,7 +191,7 @@ class SaasAdminView extends StatelessWidget {
                   SpMetricValue(label: 'Tahsilat Oranı', value: collectionRate),
                   SpMetricValue(label: 'Aktif Site', value: '$activeSites / $siteCount', tone: SpTone.info),
                   SpMetricValue(
-                    label: 'Dikkat Gerektiren Site',
+                    label: 'Dikkat Gerektiren Site (Listede)',
                     value: '$attentionCount',
                     tone: attentionCount > 0 ? SpTone.danger : SpTone.neutral,
                   ),
@@ -436,8 +437,7 @@ class SaasAdminView extends StatelessWidget {
                             )),
                             if (credential.temporaryPasswordExpiresAt case final expiresAt?)
                               Text(
-                                'Geçici şifre son geçerlilik: '
-                                '${DateFormat('dd.MM.yyyy HH:mm').format(expiresAt.toLocal())}',
+                                HandoffStrings.temporaryPasswordValidUntil(expiresAt),
                                 style: TextStyle(
                                   color: AppColors.textSecondary(context),
                                   fontSize: 12,
@@ -494,6 +494,7 @@ class SaasAdminView extends StatelessWidget {
                         onTap: open,
                         borderRadius: BorderRadius.circular(8),
                         child: Container(
+                          constraints: const BoxConstraints(minHeight: kMinTouchTarget),
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                           decoration: BoxDecoration(
                             color: AppColors.accentGreen.withValues(alpha: 0.12),
@@ -537,6 +538,7 @@ class SaasAdminView extends StatelessWidget {
                         child: Opacity(
                           opacity: site.adminName.isEmpty ? 0.45 : 1,
                           child: Container(
+                          constraints: const BoxConstraints(minHeight: kMinTouchTarget),
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                           decoration: BoxDecoration(
                             color: AppColors.accentCyan.withValues(alpha: 0.12),
@@ -572,6 +574,7 @@ class SaasAdminView extends StatelessWidget {
                           onTap: () => onDeleteSiteTap!(site),
                           borderRadius: BorderRadius.circular(8),
                           child: Container(
+                            constraints: const BoxConstraints(minHeight: kMinTouchTarget),
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                             decoration: BoxDecoration(
                               color: Colors.red.withValues(alpha: 0.12),

@@ -91,6 +91,38 @@ class CapitalProjectsRemoteDatasource {
     return CapitalProjectItem.fromJson(_client.decodeMap(response));
   }
 
+  Future<CapitalProjectItem> updateProject(
+    String projectId,
+    CapitalProjectDraft draft, {
+    String? decisionReference,
+  }) async {
+    final response = await _client
+        .put(
+          _client.uri('$_base/$projectId'),
+          headers: _jsonHeaders,
+          body: jsonEncode({
+            ...draft.toJson(),
+            'decision_reference': ?decisionReference,
+          }),
+        )
+        .timeout(_timeout);
+    return CapitalProjectItem.fromJson(_client.decodeMap(response));
+  }
+
+  Future<CapitalProjectItem> cancelProject(
+    String projectId,
+    String reason,
+  ) async {
+    final response = await _client
+        .post(
+          _client.uri('$_base/$projectId/cancel'),
+          headers: _jsonHeaders,
+          body: jsonEncode({'reason': reason}),
+        )
+        .timeout(_timeout);
+    return CapitalProjectItem.fromJson(_client.decodeMap(response));
+  }
+
   Future<Map<String, dynamic>> accrueInstallment(
     String projectId,
     int installmentNumber,

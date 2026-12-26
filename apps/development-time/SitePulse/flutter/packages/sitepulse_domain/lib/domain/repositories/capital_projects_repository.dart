@@ -21,6 +21,16 @@ abstract interface class CapitalProjectsRepository {
 
   Future<CapitalProjectItem> createProject(CapitalProjectDraft draft);
 
+  /// Edits a project; after the first accrual a budget change needs
+  /// [decisionReference].
+  Future<CapitalProjectItem> updateProject(
+    String projectId,
+    CapitalProjectDraft draft, {
+    String? decisionReference,
+  });
+
+  Future<CapitalProjectItem> cancelProject(String projectId, String reason);
+
   Future<Map<String, dynamic>> accrueInstallment(
     String projectId,
     int installmentNumber,

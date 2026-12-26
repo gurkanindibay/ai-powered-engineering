@@ -229,6 +229,12 @@ pub async fn statement_unit(
     claims: &Claims,
     id: &str,
 ) -> Result<StatementAccess, SecurityError> {
+    // The accountant holds no unit and reads any flat of the assigned site the
+    // session is pinned to, read-only (#1742).
+    if claims.role == Role::Accountant {
+        site_unit(state, claims, id).await?;
+        return Ok(StatementAccess::Current);
+    }
     match unit(state, claims, id).await {
         Ok(()) => return Ok(StatementAccess::Current),
         Err(SecurityError::NotFound) => {}
@@ -290,6 +296,33 @@ pub async fn statement_unit(
         Err(SecurityError::NotFound)
     }
 }
+/// The unit exists in the caller's site.
+async fn site_unit(state: &AppState, claims: &Claims, id: &str) -> Result<(), SecurityError> {
+    let unit = UnitId::parse(id)?;
+    if let Some(mut conn) = crate::db::security_connection(state.db_pool()).await? {
+        let site = SiteId::parse(&claims.site_id)?;
+        let client = crate::db::begin_tenant_read(&mut conn, site.0)
+            .await
+            .map_err(|_| SecurityError::Unavailable)?;
+        return client
+            .query_opt(
+                "SELECT 1 FROM units WHERE id=$1 AND site_id=$2 AND deleted_at IS NULL",
+                &[&unit.0, &site.0],
+            )
+            .await
+            .map_err(|_| SecurityError::Unavailable)?
+            .map(|_| ())
+            .ok_or(SecurityError::NotFound);
+    }
+    let inner = state.inner.read().await;
+    inner
+        .units
+        .iter()
+        .any(|u| same_unit(&u.id, id) && same_site(&u.site_id, &claims.site_id))
+        .then_some(())
+        .ok_or(SecurityError::NotFound)
+}
+
 /// Apply the authenticated security operation.
 ///
 /// # Errors

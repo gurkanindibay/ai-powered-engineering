@@ -1,5 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse/ui/design_system/sp_filter_chip.dart';
@@ -25,6 +26,7 @@ import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
 import 'package:sitepulse_domain/domain/validation/person_validators.dart';
 
 import '../../l10n/app_strings.dart';
+import '../../l10n/occupancy_strings.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
 import '../components/house_types_modal.dart';
@@ -326,7 +328,7 @@ class _OwnersResidentsModulePageState extends State<OwnersResidentsModulePage>
       options: units,
       labelOf: (h) => h.unitNo > 0
           ? unitLabel(h.block, h.unitNo)
-          : '${h.block} • Daire Atanmadı',
+          : '${blockLabel(h.block)} · Daire Atanmadı',
       idOf: (h) => 'person_assign_unit_${h.unitId}',
     );
     if (picked == null || !mounted) return;

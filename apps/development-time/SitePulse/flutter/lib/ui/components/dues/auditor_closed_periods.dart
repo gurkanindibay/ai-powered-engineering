@@ -151,6 +151,20 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
     );
   }
 
+  Future<void> _resolve(DuesPeriodItem period) async {
+    final note = await AppFullscreenPage.push<String>(
+      context: context,
+      builder: (_) =>
+          AuditorFindingPage(periodName: period.periodName, resolving: true),
+    );
+    if (!mounted || note == null) return;
+    await _review(
+      period,
+      status: PeriodReviewStatus.findingResolved.code,
+      comment: note,
+    );
+  }
+
   Future<List<DuesPeriodItem>> _load() async {
     final periods = await (widget.periods ?? RepositoryRegistry.accountant())
         .periods(null);
@@ -370,12 +384,7 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
                                   key: Key('auditor_resolve_${period.id}'),
                                   onPressed: _submitting.contains(period.id)
                                       ? null
-                                      : () => _review(
-                                          period,
-                                          status: PeriodReviewStatus
-                                              .findingResolved
-                                              .code,
-                                        ),
+                                      : () => _resolve(period),
                                   child: const Text(
                                     AppStrings.auditorReviewResolveFinding,
                                   ),

@@ -23,6 +23,7 @@ READ_CASES = (
     ("/api/v1/residents/{unit_id}/operating-budget", "unit_id", "unit", False),
     ("/api/v1/residents/{unit_id}/payment-plans", "unit_id", "unit", False),
     ("/api/v1/residents/{unit_id}/statement", "unit_id", "unit", False),
+    ("/api/v1/residents/{unit_id}/statement/pdf", "unit_id", "unit", False),
     ("/api/v1/residents/{unit_id}/virman-requests", "unit_id", "unit", False),
     ("/api/v1/collections/open-dues/{id}", "id", "unit", False),
     ("/api/v1/site-admin/units/{id}/occupancy-history", "id", "unit", True),
@@ -1205,6 +1206,15 @@ def test_additional_tenant_resource_reads_require_membership(api, stack, actors,
         api, project_path + "/accrue-installment?site_id=" + str(ids["site"]),
         second, first, {"installment_number": 1}, success={200},
     )
+    scoped_query = "?site_id=" + str(ids["site"])
+    assert_write_is_site_scoped(
+        api, project_path + scoped_query, second, first, {}, success={200}, method="PUT",
+    )
+    # An accrued project cannot be cancelled, so the owning manager gets 409.
+    assert_write_is_site_scoped(
+        api, project_path + "/cancel" + scoped_query, second, first,
+        {"reason": "Nightly"}, success={409},
+    )
     # The certificate exists only for a tenant's payment of the owner's items:
     # move a tenant in and let them settle the owner's capital installment.
     api.move_in(second, str(ids["unit"]), "Nightly Tenant", "nightly-rent-tenant@example.test")
@@ -2070,6 +2080,25 @@ def test_implicit_reads_follow_manager_site(api, stack, actors, two_sites, path,
         foreign_privacy = json.loads(foreign_body)
         assert foreign_privacy["acknowledged"] is False
         assert next(c for c in foreign_privacy["consents"] if c["channel"] == "EMAIL")["granted"] is True
+
+
+def test_waiting_approvals_count_only_the_managers_own_site(api, stack, actors, two_sites):
+    first, second, ids = two_sites
+    path = "/api/v1/approvals/waiting"
+    before = api.call("GET", path, first.token)
+    arrange_implicit_read(api, stack, second, ids, "dispute")
+    # The requester is never counted, so another manager of the second site reads.
+    email = f"nightly-approval-reviewer-{ids['site']}@example.test"
+    stack.sql(
+        "INSERT INTO users (site_id, email, password_hash, role, is_active, must_change_password) "
+        f"SELECT site_id, '{email}', password_hash, 'SITE_MANAGER', TRUE, FALSE "
+        f"FROM users WHERE id = {int(second.user['id'])};"
+    )
+    stack.restart_backend()
+    reviewer = api.login(email, "Nightly-Manager-2026!")
+    counts = {row["queue"]: row["count"] for row in api.call("GET", path, reviewer.token)}
+    assert counts.get("DISPUTES", 0) >= 1
+    assert api.call("GET", path, first.token) == before
 
 
 @pytest.mark.parametrize("method,path,body_factory", IMPLICIT_WRITE_CASES, ids=[c[1] for c in IMPLICIT_WRITE_CASES])

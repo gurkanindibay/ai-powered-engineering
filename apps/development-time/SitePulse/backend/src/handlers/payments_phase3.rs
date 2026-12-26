@@ -39,6 +39,7 @@ use crate::services::plan_service::PlanService;
 use crate::services::portfolio_service::PortfolioService;
 use crate::services::receipt_document::{render_text_document, TextDocument};
 use crate::services::resident_request_service::ResidentRequestService;
+use crate::services::resident_statement_pdf;
 use crate::services::sale_clearance_service::SaleClearanceService;
 use crate::state::AppState;
 use crate::tenancy::TenantScope;
@@ -271,6 +272,58 @@ pub async fn get_resident_statement_logged(
         .map_err(|(s, m)| api_error(s, m))?;
     log(&state, &caller(&ctx), ACCESS_VIEW, "STATEMENT", Some(&unit)).await?;
     Ok(statement)
+}
+
+/// The same statement as a PDF, so a resident can keep or show it (#1772).
+pub async fn get_resident_statement_pdf(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    claims: axum::Extension<crate::auth::Claims>,
+    access: axum::Extension<crate::authorization::StatementAccess>,
+    path: Path<String>,
+) -> Result<Response, ApiError> {
+    let unit = path.0.clone();
+    let Json(statement) = super::get_resident_statement(State(state.clone()), claims, access, path)
+        .await
+        .map_err(|(s, m)| api_error(s, m))?;
+    let site_name = {
+        let inner = state.inner.read().await;
+        inner
+            .sites
+            .iter()
+            .find(|site| crate::auth::same_id(&site.id, &ctx.claims.site_id))
+            .map(|site| site.name.clone())
+    };
+    let issuer = resident_statement_pdf::issuer_name(site_name, &ctx.claims.site_id);
+    let bytes = render_text_document(&resident_statement_pdf::document(&statement, issuer))
+        .map_err(|e| {
+            tracing::error!(error = %e, "statement PDF rendering failed");
+            api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Ekstre PDF oluşturulamadı".to_string(),
+            )
+        })?;
+    log(
+        &state,
+        &caller(&ctx),
+        ACCESS_EXPORT,
+        "STATEMENT",
+        Some(&unit),
+    )
+    .await?;
+    let disposition = format!(
+        "attachment; filename=\"hesap-ekstresi-{}.pdf\"",
+        statement.as_of.format("%Y-%m-%d")
+    );
+    Ok((
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "application/pdf".to_string()),
+            (header::CONTENT_DISPOSITION, disposition),
+        ],
+        Bytes::from(bytes),
+    )
+        .into_response())
 }
 
 /// The open debts of one unit of the session's site, for picking the debt of a
@@ -672,12 +725,11 @@ pub async fn unit_disputes(
     State(state): State<AppState>,
     ctx: AuthzContext,
     Path(unit_id): Path<String>,
-) -> Json<Vec<LedgerDispute>> {
-    Json(
-        ResidentRequestService::new(&state)
-            .disputes(&caller(&ctx), Some(&unit_id))
-            .await,
-    )
+) -> Json<Vec<DisputeView>> {
+    let disputes = ResidentRequestService::new(&state)
+        .disputes(&caller(&ctx), Some(&unit_id))
+        .await;
+    Json(approval_views::dispute_views(&state, disputes).await)
 }
 
 pub async fn create_issue_report(
@@ -764,12 +816,11 @@ pub async fn unit_announcements(
 pub async fn site_disputes(
     State(state): State<AppState>,
     ctx: AuthzContext,
-) -> Json<Vec<LedgerDispute>> {
-    Json(
-        ResidentRequestService::new(&state)
-            .disputes(&caller(&ctx), None)
-            .await,
-    )
+) -> Json<Vec<DisputeView>> {
+    let disputes = ResidentRequestService::new(&state)
+        .disputes(&caller(&ctx), None)
+        .await;
+    Json(approval_views::dispute_views(&state, disputes).await)
 }
 
 pub async fn resolve_dispute(
@@ -950,11 +1001,7 @@ pub async fn list_expenses(
     State(state): State<AppState>,
     ctx: AuthzContext,
 ) -> Json<Vec<ExpenseView>> {
-    Json(
-        AccountingService::new(&state)
-            .expenses(&ctx.claims.site_id)
-            .await,
-    )
+    Json(AccountingService::new(&state).expenses(&caller(&ctx)).await)
 }
 
 pub async fn create_expense(
@@ -1428,6 +1475,17 @@ pub async fn unit_plans(
     )
 }
 
+pub async fn list_plan_approvers(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+) -> Json<Vec<PaymentPlanApprover>> {
+    Json(
+        PlanService::new(&state)
+            .eligible_approvers(&caller(&ctx))
+            .await,
+    )
+}
+
 pub async fn decide_plan(
     State(state): State<AppState>,
     ctx: AuthzContext,
@@ -1845,7 +1903,7 @@ pub async fn close_agenda_item(
 pub async fn list_decisions(
     State(state): State<AppState>,
     ctx: AuthzContext,
-) -> Json<Vec<AssemblyDecision>> {
+) -> Json<Vec<DecisionView>> {
     Json(
         AssemblyService::new(&state)
             .decisions(&ctx.claims.site_id)
@@ -2092,6 +2150,14 @@ pub async fn send_collection_reminder(
     ok(CollectionsWorkspaceService::new(&state)
         .send_reminder(&caller(&ctx), req)
         .await)
+}
+
+/// Requests the caller can decide, counted per queue (#1863).
+pub async fn waiting_approvals(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+) -> ApiResult<Vec<WaitingApproval>> {
+    ok(crate::services::approval_queue_service::waiting_approvals(&state, &caller(&ctx)).await)
 }
 
 #[cfg(test)]

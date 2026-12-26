@@ -217,6 +217,8 @@ mod person_security_tests;
 
 #[path = "it/reconciliation_assignment_tests.rs"]
 mod reconciliation_assignment_tests;
+#[path = "it/resident_statement_pdf_tests.rs"]
+mod resident_statement_pdf_tests;
 
 #[path = "it/sale_clearance_tests.rs"]
 mod sale_clearance_tests;
@@ -293,5 +295,7 @@ mod reopen_impact_tests;
 #[path = "it/bulk_tariff_correction_tests.rs"]
 mod bulk_tariff_correction_tests;
 
+#[path = "it/flat_visibility_tests.rs"]
+mod flat_visibility_tests;
 #[path = "it/remaining_period_refusals_tests.rs"]
 mod remaining_period_refusals_tests;

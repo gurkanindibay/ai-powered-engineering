@@ -12,6 +12,7 @@ use sitepulse_backend::services::capital_project_service::CapitalProjectService;
 use sitepulse_backend::services::correction_service::CorrectionService;
 use sitepulse_backend::services::finance_common::{Caller, FinanceError};
 use sitepulse_backend::services::occupancy_service::OccupancyService;
+use sitepulse_backend::services::payment_tracking_service::{PaymentError, PaymentTrackingService};
 use sitepulse_backend::services::sale_clearance_service::SaleClearanceService;
 use sitepulse_backend::state::AppState;
 
@@ -155,7 +156,7 @@ async fn statement_itemizes_seller_debt_advance_and_installments_not_yet_accrued
         .iter()
         .all(|i| i.amount == d("2000.00")));
     assert_eq!(statement.upcoming_installments_total, d("4000.00"));
-    assert!(statement.notice.contains("seller-pays override"));
+    assert!(statement.notice.contains("satıcı öder"));
 
     // The total is the ledger's: the sum of the seller's outstanding owner liabilities.
     let ledger: Decimal = state
@@ -168,11 +169,70 @@ async fn statement_itemizes_seller_debt_advance_and_installments_not_yet_accrued
         .map(|due| due.total_amount)
         .sum();
     assert_eq!(statement.open_debt_total, ledger);
+}
+
+#[tokio::test]
+async fn when_the_transfer_date_is_after_the_site_today_then_the_transfer_is_refused() {
+    let state = fixture().await;
+    let owner = || async {
+        let inner = state.inner.read().await;
+        inner
+            .units
+            .iter()
+            .find(|u| u.id == UNIT)
+            .and_then(|u| u.owner_user_id.clone())
+    };
+    let owner_before = owner().await;
+    let tomorrow = crate::support::site_today() + chrono::Days::new(1);
+
+    let result = PaymentTrackingService::new(state.clone())
+        .transfer_ownership(TransferOwnershipRequest {
+            new_owner: None,
+            site_id: Some(SITE.to_string()),
+            unit_id: UNIT.to_string(),
+            new_owner_name: "Future Buyer".to_string(),
+            new_owner_national_id: None,
+            new_owner_email: None,
+            new_owner_phone: None,
+            transfer_date: Some(tomorrow),
+            notes: None,
+            new_owner_person_id: None,
+            new_owner_moves_in: false,
+            seller_pays_override_reason: None,
+        })
+        .await;
+
+    assert!(
+        matches!(&result, Err(PaymentError::Invalid(message)) if message.contains("in the future")),
+        "{result:?}"
+    );
+    assert_eq!(owner().await, owner_before);
+}
+
+#[tokio::test]
+// covers: SC-08-05-14
+async fn when_the_statement_is_downloaded_then_the_csv_is_turkish() {
+    let state = fixture().await;
+    state.inner.write().await.dues.push(operational(
+        "op-nov",
+        "2026-11",
+        "1500.00",
+        "100.00",
+        "2026-11-10",
+    ));
+    let statement = SaleClearanceService::new(&state)
+        .statement(&manager(SITE, "m1"), UNIT, date("2026-12-20"))
+        .await
+        .expect("statement");
 
     let csv = SaleClearanceService::render_csv(&statement);
-    assert!(csv.starts_with("section,description,due_date,principal,fee,total\n"));
-    assert!(csv.contains("open_debt_total,Seller open debt,,5000.00,158.33,5158.33"));
-    assert!(csv.contains("not_yet_accrued_total"));
+
+    assert!(csv.starts_with("\u{feff}bölüm,açıklama,vade tarihi,anapara,gecikme bedeli,toplam\n"));
+    assert!(csv.contains("Devir tarihi,20.12.2026,,,,\n"));
+    assert!(csv.contains("Açık borç,Kasım 2026 (Aidat),10.11.2026,1500.00,100.00,1600.00"));
+    assert!(csv.contains("Açık borç toplamı,Satıcının açık borcu,,1500.00,100.00,1600.00"));
+    assert!(csv.contains("Tahakkuk etmemiş toplamı,"));
+    assert!(!csv.contains("Seller"));
 }
 
 #[tokio::test]

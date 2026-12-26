@@ -69,3 +69,9 @@ Feature: Heating costs split by meter readings and area
     Given a flat with a heating share has no owner or tenant
     When the manager approves the period
     Then nothing is posted and a Turkish message names the flat
+
+  @SC-11-11-92 @layer:flutter @linked @edge @role_manager
+  Scenario: A heating date can be typed the Turkish way
+    Given a manager adds a heating period
+    When a date is typed as GG.AA.YYYY
+    Then it is accepted and the expected format stays visible

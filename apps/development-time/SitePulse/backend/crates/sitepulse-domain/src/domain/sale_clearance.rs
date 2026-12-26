@@ -10,11 +10,6 @@ use rust_decimal::Decimal;
 
 use super::money::round_money;
 
-/// The sentence every clearance statement carries.
-pub const CLEARANCE_NOTICE: &str = "Existing debt stays with the seller. Capital installments \
-that are not yet accrued are billed to the owner on record when they accrue, so they go to the \
-buyer unless a seller-pays override is approved by a second manager.";
-
 /// Who is billed for a capital installment that accrues after the sale.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InstallmentDebtor {

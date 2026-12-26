@@ -207,7 +207,7 @@ routes! {
     post "/api/v1/dues/periods/{period_id}/close-through" => handlers::close_billing_periods_through, Require(PeriodClose);
     post "/api/v1/dues/periods/{period_id}/reopen" => handlers::request_billing_period_reopen, RequireAny(&[LedgerManageAll, PeriodClose]);
     post "/api/v1/dues/periods/{period_id}/reopen-with-later-months" => handlers::request_billing_period_reopen_with_later, RequireAny(&[LedgerManageAll, PeriodClose]);
-    get "/api/v1/dues/periods/{period_id}/reopen-impact" => handlers::billing_period_reopen_impact, RequireAny(&[LedgerManageAll, PeriodClose]);
+    get "/api/v1/dues/periods/{period_id}/reopen-impact" => handlers::billing_period_reopen_impact, RequireAny(&[LedgerManageAll, PeriodClose, PeriodReopenApprove]);
     get "/api/v1/dues/period-reopen-requests" => handlers::list_billing_period_reopen_requests, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose, PeriodReopenApprove]);
     post "/api/v1/dues/period-reopen-requests/{request_id}/decide" => handlers::decide_billing_period_reopen, RequireAny(&[LedgerManageAll, PeriodReopenApprove]);
     post "/api/v1/dues/period-reopen-requests/{request_id}/withdraw" => handlers::withdraw_billing_period_reopen, RequireAny(&[LedgerManageAll, PeriodClose]);
@@ -234,6 +234,8 @@ routes! {
     get "/api/v1/capital-projects" => handlers::list_capital_projects, Require(UnitRead);
     post "/api/v1/capital-projects" => handlers::create_capital_project, Require(SiteManage);
     get "/api/v1/capital-projects/{id}" => handlers::get_capital_project, Require(UnitRead);
+    put "/api/v1/capital-projects/{id}" => handlers::update_capital_project, Require(SiteManage);
+    post "/api/v1/capital-projects/{id}/cancel" => handlers::cancel_capital_project, Require(SiteManage);
     get "/api/v1/capital-projects/{id}/installments" => handlers::list_capital_installments, Require(UnitRead);
     post "/api/v1/capital-projects/{id}/accrue-installment" => handlers::accrue_capital_installment, Require(LedgerManageAll);
     get "/api/v1/capital-projects/{id}/disbursements" => handlers::list_capital_disbursements, Require(SiteManage);
@@ -273,7 +275,9 @@ routes! {
     post "/api/v1/payments/provider/webhook" => handlers::provider_webhook_v2, Public;
     get "/api/v1/payment-provider/sandbox/checkout/{reference}" => handlers::sandbox_checkout_page, Public;
     post "/api/v1/payment-provider/sandbox/checkout/{reference}/complete" => handlers::sandbox_checkout_complete, Public;
-    get "/api/v1/residents/{unit_id}/statement" => handlers::get_resident_statement_logged, Require(UnitRead);
+    get "/api/v1/residents/{unit_id}/statement" => handlers::get_resident_statement_logged, RequireAny(&[UnitRead, FinanceRead]);
+    get "/api/v1/residents/{unit_id}/statement/pdf" => handlers::get_resident_statement_pdf, Require(UnitRead);
+    get "/api/v1/residents/{unit_id}/tenant" => handlers::get_unit_tenant, Require(UnitManageHousehold);
     get "/api/v1/residents/{unit_id}/operating-budget" => handlers::get_resident_operating_budget, Require(UnitRead);
     post "/api/v1/residents/{unit_id}/payment-intents" => handlers::create_payment_intent_v2, Require(UnitPay);
     get "/api/v1/residents/{unit_id}/payment-intents/{intent_id}" => handlers::get_payment_intent, Require(UnitPay);
@@ -336,6 +340,7 @@ routes! {
     get "/api/v1/resident-requests/issue-reports" => handlers::site_issue_reports, Require(FinanceManage);
     post "/api/v1/resident-requests/issue-reports/{id}/status" => handlers::update_issue_report, Require(FinanceManage);
     get "/api/v1/residents/{unit_id}/payment-plans" => handlers::unit_plans, Require(UnitRead);
+    get "/api/v1/approvals/waiting" => handlers::waiting_approvals, Require(FinanceRead);
     get "/api/v1/resident-requests/virman" => handlers::site_virman_requests, Require(FinanceManage);
     post "/api/v1/resident-requests/virman/{id}/decide" => handlers::decide_virman_request, Require(FinanceManage);
     get "/api/v1/resident-requests/disputes" => handlers::site_disputes, Require(FinanceManage);
@@ -387,6 +392,7 @@ routes! {
     get "/api/v1/bank-matching/year-end-statements" => handlers::year_end_statements, Require(ReconciliationConfirm);
     // SPEC-009 R10: payment plans, waivers and write-offs
     get "/api/v1/payment-plans" => handlers::list_plans, Require(FinanceRead);
+    get "/api/v1/payment-plans/approvers" => handlers::list_plan_approvers, Require(FinanceManage);
     post "/api/v1/payment-plans" => handlers::create_plan, Require(FinanceManage);
     post "/api/v1/payment-plans/run" => handlers::run_plans, Require(FinanceManage);
     post "/api/v1/payment-plans/{id}/decide" => handlers::decide_plan, RequireAny(&[FinanceManage, FinanceRead]);

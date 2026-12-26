@@ -719,8 +719,6 @@ extension DashboardControllerResidents on DashboardController {
     errorMessage: (r) => extractErrorMessage(r, fallback: 'Talebiniz iletilemedi.'),
   );
 
-  Future<List<RegistrationDecisionItem>> registrationHistory() => residentsController.registrationHistory(currentManagedSite?.id);
-
   Future<({bool rejected, String? error})> rejectRegistration(
     String requestId, {
     String? reason,
@@ -758,6 +756,7 @@ extension DashboardControllerResidents on DashboardController {
     bool newOwnerMovesIn = false,
     PersonRef? newOwner,
     String? sellerPaysOverrideReason,
+    DateTime? transferDate,
   }) => residentsController.transferUnitOwnership(
     unitId: unitId,
     newOwnerName: newOwnerName,
@@ -768,6 +767,7 @@ extension DashboardControllerResidents on DashboardController {
     newOwnerMovesIn: newOwnerMovesIn,
     newOwner: newOwner,
     sellerPaysOverrideReason: sellerPaysOverrideReason,
+    transferDate: transferDate,
   );
 
 }

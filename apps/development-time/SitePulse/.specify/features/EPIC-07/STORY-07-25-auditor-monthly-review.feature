@@ -168,3 +168,10 @@ Feature: Auditor monthly review
     Given audit events of two sites with the same name
     When the site filter lists its choices
     Then both choices carry their site number
+
+  @SC-07-25-27 @layer:backend @linked @core @role_auditor
+  Scenario: Closing a finding needs a note and records who closed it
+    Given a closed month with a raised finding
+    When the auditor resolves it
+    Then a resolution note and a confirmation are required
+    And the month shows who resolved it, when and why
