@@ -230,7 +230,10 @@ void main() {
 
       // Verify confirmation dialog and optional message request are presented
       expect(find.text('Eşleştirme ve Tahsilat Onayı'), findsOneWidget);
-      expect(find.text('Ev Sahiplerine / Sakinlere Bilgilendirme Mesajı Gönder (Opsiyonel)'), findsOneWidget);
+      expect(find.text('Sakinlere Bilgilendirme Mesajı Gönder (Opsiyonel)'), findsOneWidget);
+      // Off until the manager asks for it (#1778).
+      await tester.tap(find.text('Sakinlere Bilgilendirme Mesajı Gönder (Opsiyonel)'));
+      await tester.pumpAndSettle();
 
       // Confirm in dialog
       final dialogConfirmBtn = find.text('Onayla ve Kaydet');
@@ -372,6 +375,7 @@ void main() {
       expect(controller.reconciliationSuccessMessage, isNot(contains('mesajı iletildi')));
     });
 
+    // covers: SC-11-09-06
     testWidgets('when matching host in ManualUnitAssignmentPage, requires confirmation and optional message request', (tester) async {
       const line = '01.07.2026;TXN99;Bilinmeyen Aciklama;1.320,00;TL';
       controller.parseBankStatement(line);
@@ -419,8 +423,22 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verify confirmation dialog and optional message request appear
-      expect(find.text('Ev Sahibi & Ödeme Eşleştirme Onayı'), findsOneWidget);
-      expect(find.text('Ev Sahibine Bilgilendirme Mesajı Gönder (Opsiyonel)'), findsOneWidget);
+      expect(find.text('Ödeme Eşleştirme Onayı'), findsOneWidget);
+      expect(find.text('Sakine Bilgilendirme Mesajı Gönder (Opsiyonel)'), findsOneWidget);
+      // A money message is sent only when the manager asks for it (#1778).
+      expect(
+        tester
+            .widgetList<CheckboxListTile>(find.byType(CheckboxListTile))
+            .last
+            .value,
+        isFalse,
+      );
+
+      // Ask for the message, which is off by default.
+      await tester.ensureVisible(find.text('Sakine Bilgilendirme Mesajı Gönder (Opsiyonel)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sakine Bilgilendirme Mesajı Gönder (Opsiyonel)'));
+      await tester.pumpAndSettle();
 
       // Confirm match
       final confirmBtn = find.text('Eşleştirmeyi Onayla');

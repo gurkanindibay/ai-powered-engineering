@@ -88,7 +88,7 @@ extension _UnitCard on _OwnersResidentsModulePageState {
                         children: [
                           Flexible(
                             child: Text(
-                              ho.unitNo > 0 ? '${ho.block} • Daire ${ho.unitNo}' : '${ho.block} • Daire Atanmadı',
+                              ho.unitNo > 0 ? unitLabel(ho.block, ho.unitNo) : '${ho.block} • Daire Atanmadı',
                               style: TextStyle(
                                 color: AppColors.textPrimary(context),
                                 fontSize: 15,

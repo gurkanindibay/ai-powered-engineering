@@ -2,9 +2,11 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
+import 'package:sitepulse/l10n/governance_strings.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:sitepulse_domain/domain/models/accrual_correction.dart';
 import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 import 'package:sitepulse_domain/domain/models/correction_guidance.dart';
@@ -14,18 +16,22 @@ import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart'
 import 'package:sitepulse_domain/domain/models/period_snapshot.dart';
 import 'package:sitepulse_domain/domain/repositories/accountant_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/accrual_correction_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_phase2_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 import 'package:sitepulse/repository_registry.dart';
 
 import '../../../testing/test_id.dart';
 import '../../features/dues_governance/view_models/accrual_corrections_view_model.dart';
 import '../../features/dues_governance/views/bulk_tariff_correction_page.dart';
 import '../../features/dues_governance/views/request_accrual_correction_page.dart';
+import '../../payments/resident_statement_page.dart';
 import '../app_fullscreen_page.dart';
 import '../audit_labels.dart';
 import '../sp_dialog_pages.dart';
 import 'dues_period_pages.dart';
+import '../money_breakdown_card.dart';
 import 'dues_reopen_refusal.dart';
 import 'reopen_status_widgets.dart';
 import 'auditor_finding_page.dart';
@@ -129,6 +135,8 @@ class ClosedPeriodDetails extends StatefulWidget {
     this.accountant = false,
     this.accrualCorrectionRepository,
     this.personRepository,
+    this.residentsRepository,
+    this.statementRepository,
     this.reviewRepository,
     this.onReviewed,
   });
@@ -141,6 +149,8 @@ class ClosedPeriodDetails extends StatefulWidget {
   final bool accountant;
   final AccrualCorrectionRepository? accrualCorrectionRepository;
   final PersonRepository? personRepository;
+  final ResidentsRepository? residentsRepository;
+  final PaymentsPhase2Repository? statementRepository;
 
   /// Set only for the auditor: adds the review and finding actions.
   final AccountantRepository? reviewRepository;
@@ -156,13 +166,18 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
   bool _submitting = false;
   List<PeriodReopenRequest> _pendingReopens = const [];
 
+  List<PeriodReopenRequest> _decidedReopens = const [];
+
   Future<void> _loadPendingReopens() async {
     if (!widget.accountant) return;
     try {
-      final pending = await widget.repository.periodReopenRequests(
-        status: 'PENDING',
-      );
-      if (mounted) setState(() => _pendingReopens = pending);
+      final all = await widget.repository.periodReopenRequests();
+      if (mounted) {
+        setState(() {
+          _pendingReopens = all.where((r) => r.isPending).toList();
+          _decidedReopens = all.where((r) => !r.isPending).toList();
+        });
+      }
     } catch (error, stackTrace) {
       // The server still refuses a second request.
       AppLogger.warn(
@@ -268,6 +283,18 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
     await _review(PeriodReviewStatus.findingRaised, comment: comment);
   }
 
+  Future<void> _resolve() async {
+    final note = await AppFullscreenPage.push<String>(
+      context: context,
+      builder: (_) => AuditorFindingPage(
+        periodName: widget.period.periodName,
+        resolving: true,
+      ),
+    );
+    if (!mounted || note == null) return;
+    await _review(PeriodReviewStatus.findingResolved, comment: note);
+  }
+
   Widget _reviewActions() {
     final status = PeriodReviewStatus.fromCode(_reviewStatus);
     Widget button(String id, String label, VoidCallback onPressed) => testId(
@@ -300,7 +327,7 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
           button(
             'closed_period_resolve_finding',
             AppStrings.auditorReviewResolveFinding,
-            () => _review(PeriodReviewStatus.findingResolved),
+            _resolve,
           ),
       ],
     );
@@ -360,6 +387,10 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
             children: [
               _figures('Kapanışta (sabit)', [
                 'Tahakkuk: ${formatTry(latest.accrued)}',
+                if ((latest.lateFees ?? Decimal.zero) > Decimal.zero) ...[
+                  'Aidat: ${formatTry(latest.accrued - latest.lateFees!)}',
+                  'Gecikme bedeli: ${formatTry(latest.lateFees!)}',
+                ],
                 'Tahsil: ${formatTry(latest.collected)}',
                 'Açık: ${formatTry(latest.outstanding)}',
                 'Düzeltme: ${formatTry(latest.corrections)}',
@@ -372,6 +403,16 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
               ]),
             ],
           ),
+          if ((latest.lateFees ?? Decimal.zero) > Decimal.zero) ...[
+            const SizedBox(height: 8),
+            testId(
+              'closed_period_late_fee_note',
+              const Text(
+                'Gecikme bedeli deftere oluştuğu günün tarihiyle işlenir; ay '
+                'bittikten sonra oluşan bedel bu ayın mizanında yer almaz.',
+              ),
+            ),
+          ],
           if (_pendingCorrections.isNotEmpty) ...[
             const SizedBox(height: 16),
             testId(
@@ -395,20 +436,45 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
               ),
             ),
           ],
-          if (live.perUnit.isNotEmpty) ...[
+          if (live.perUnit.isNotEmpty || live.unchargedUnits.isNotEmpty) ...[
             const SizedBox(height: 24),
             Text(
               'Daire bazında (güncel)',
               style: Theme.of(context).textTheme.titleLarge,
             ),
+            const SizedBox(height: 8),
             for (final unit in live.perUnit)
-              Text(
-                '${unit.unitLabel} · Tahakkuk: ${formatTry(unit.accrued)} · Ödenen: ${formatTry(unit.collected)} · Açık: ${formatTry(unit.outstanding)}',
+              MoneyBreakdownCard(
+                title: unit.unitLabel,
+                amountLabel: 'Açık',
+                amount: formatTry(unit.outstanding),
+                highlight: unit.outstanding > Decimal.zero,
+                values: [
+                  ('Tahakkuk', formatTry(unit.accrued)),
+                  ('Ödenen', formatTry(unit.collected)),
+                ],
+                onTap: () => _openUnitHistory(unit),
               ),
+            for (final label in live.unchargedUnits)
+              Text('$label · Tahakkuk yok'),
           ],
           const SizedBox(height: 24),
           Text('İnceleme', style: Theme.of(context).textTheme.titleLarge),
           Text(periodReviewLabel(_reviewStatus)),
+          if (live.latestReview case final review?
+              when review.status == _reviewStatus &&
+                  review.status != PeriodReviewStatus.findingRaised.code)
+            testId(
+              'closed_period_reviewer',
+              Text(
+                [
+                  '${review.status == PeriodReviewStatus.findingResolved.code ? GovernanceStrings.reviewResolvedBy : GovernanceStrings.reviewReviewedBy}: ${review.authorName}',
+                  DateFormat('dd.MM.yyyy HH:mm')
+                      .format(review.recordedAt.toLocal()),
+                  ?review.comment,
+                ].join(' · '),
+              ),
+            ),
           // A locked month is read only.
           if (widget.reviewRepository != null &&
               widget.period.status != 'LOCKED')
@@ -442,6 +508,7 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
             ReopenRequestStatus(
               periodId: widget.period.id,
               pending: _pendingReopens,
+              decided: _decidedReopens,
               onRequest: _requestReopen,
               onWithdraw: _withdrawReopen,
             ),
@@ -620,6 +687,40 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
       requestTogether: () => send(true),
       onTogetherSucceeded: sent,
     );
+  }
+
+  Future<void> _openUnitHistory(PeriodUnitCollection unit) async {
+    try {
+      final residents =
+          widget.residentsRepository ?? RepositoryRegistry.residents();
+      final units = await residents.homeOwners(widget.period.siteId);
+      final match = units
+          .where((h) => unitLabel(h.block, h.unitNo) == unit.unitLabel)
+          .firstOrNull;
+      if (!mounted) return;
+      if (match == null) {
+        SpToast.info(context, 'Bu dairenin hesap geçmişi bulunamadı.');
+        return;
+      }
+      await AppFullscreenPage.push<void>(
+        context: context,
+        builder: (_) => ResidentStatementPage(
+          unitId: match.unitId,
+          subtitle: unit.unitLabel,
+          repository: widget.statementRepository,
+          staffView: true,
+          readOnlyRole: widget.accountant,
+        ),
+      );
+    } catch (error, stackTrace) {
+      AppLogger.warn(
+        'Failed to open unit history from closed period',
+        tag: 'DuesPeriods',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      if (mounted) SpToast.error(context, 'Daire geçmişi açılamadı.');
+    }
   }
 
   PersonRepository? _resolvePersonRepository() {

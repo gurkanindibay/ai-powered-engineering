@@ -306,7 +306,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('1/2 ay kapalı'), findsOneWidget);
+    expect(find.text('2 ayın 1 tanesi kapalı'), findsOneWidget);
 
     await _tap(tester, 'year_close_start');
     expect(_enabled(tester, 'year_close_to_preview'), isFalse);
@@ -328,7 +328,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.text('2026-12 · Açık itiraz var. Gerekçe: İtiraz inceleniyor'),
+      find.text('Aralık 2026 · Açık itiraz var. Gerekçe: İtiraz inceleniyor'),
       findsOneWidget,
     );
     expect(

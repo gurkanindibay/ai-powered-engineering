@@ -9,9 +9,13 @@ class FiscalYearMonth {
     this.periodId,
     this.status,
     this.reviewStatus,
+    this.beforeStart = false,
   });
 
   final String periodKey;
+
+  /// Earlier than the site's first billing period, so the year does not ask for it.
+  final bool beforeStart;
 
   /// Null when no billing period exists for the month.
   final String? periodId;
@@ -29,6 +33,7 @@ class FiscalYearMonth {
         periodId: json['period_id'] as String?,
         status: json['status'] as String?,
         reviewStatus: json['review_status'] as String?,
+        beforeStart: json['before_start'] as bool? ?? false,
       );
 }
 
@@ -190,7 +195,11 @@ class FiscalYearOverview {
     this.rejectionFlag = false,
     this.assemblyDecision,
     this.releaseNames = const {},
+    this.endDate,
   });
+
+  /// Last day of the fiscal year, `yyyy-MM-dd`.
+  final String? endDate;
 
   final Map<String, String> releaseNames;
   final int year;
@@ -211,6 +220,7 @@ class FiscalYearOverview {
 
   factory FiscalYearOverview.fromJson(Map<String, dynamic> json) =>
       FiscalYearOverview(
+        endDate: json['end_date'] as String?,
         year: (json['fiscal_year'] as num).toInt(),
         state: json['state'] as String,
         closedMonthCount: (json['closed_month_count'] as num).toInt(),

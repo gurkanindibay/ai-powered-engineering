@@ -362,6 +362,22 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/saas/companies/{id}/members",
+      "applicability": "outside_scope",
+      "reason": "Platform administration is governed by TenantManage permissions.",
+      "evidence": "backend/src/app.rs: handlers::list_company_members (Require(TenantManage))",
+      "runtime_tests": []
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/saas/companies/{id}/members/{membership_id}",
+      "applicability": "outside_scope",
+      "reason": "Platform administration is governed by TenantManage permissions.",
+      "evidence": "backend/src/app.rs: handlers::remove_company_member (Require(TenantManage))",
+      "runtime_tests": []
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/saas/company-options",
       "applicability": "outside_scope",
       "reason": "Platform administration is governed by TenantManage permissions.",
@@ -486,6 +502,16 @@
       "evidence": "backend/src/app.rs: handlers::cast_votes (Require(GovernanceManage))",
       "runtime_tests": [
         "e2e/nightly/test_tenant_contract.py::test_additional_tenant_resource_reads_require_membership"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/approvals/waiting",
+      "applicability": "implicit_tenant_scope",
+      "reason": "The operation derives its site or account scope from the authenticated caller.",
+      "evidence": "backend/src/app.rs: handlers::waiting_approvals (Require(FinanceRead))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_waiting_approvals_count_only_the_managers_own_site"
       ]
     },
     {
@@ -816,6 +842,16 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/bank/statements/payer-preview",
+      "applicability": "tenant_reference",
+      "reason": "The body accepts site_id and pins it to the caller's tenant scope.",
+      "evidence": "backend/src/app.rs: handlers::preview_statement_payers (Require(ReconciliationConfirm))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
+      ]
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/bank/statements/parse",
       "applicability": "tenant_reference",
       "reason": "ParseBankStatementRequest supplies a site ID.",
@@ -900,6 +936,26 @@
       "evidence": "backend/src/app.rs: handlers::get_capital_project (Require(UnitRead))",
       "runtime_tests": [
         "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/capital-projects/{id}",
+      "applicability": "tenant_reference",
+      "reason": "Route accepts tenant resource path parameter id.",
+      "evidence": "backend/src/app.rs: handlers::update_capital_project (Require(SiteManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_additional_tenant_resource_reads_require_membership"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/capital-projects/{id}/cancel",
+      "applicability": "tenant_reference",
+      "reason": "Route accepts tenant resource path parameter id.",
+      "evidence": "backend/src/app.rs: handlers::cancel_capital_project (Require(SiteManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_additional_tenant_resource_reads_require_membership"
       ]
     },
     {
@@ -2147,6 +2203,16 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/v1/payment-plans/approvers",
+      "applicability": "implicit_tenant_scope",
+      "reason": "The operation derives its site or account scope from the authenticated caller.",
+      "evidence": "backend/src/app.rs: handlers::list_plan_approvers (Require(FinanceManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_implicit_reads_follow_manager_site"
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/v1/payment-plans/run",
       "applicability": "implicit_tenant_scope",
@@ -2162,6 +2228,16 @@
       "applicability": "tenant_reference",
       "reason": "Route accepts tenant resource path parameter id.",
       "evidence": "backend/src/app.rs: handlers::cancel_plan (Require(FinanceManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_implicit_reads_follow_manager_site"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/payment-plans/{id}/decide",
+      "applicability": "tenant_reference",
+      "reason": "Route accepts tenant resource path parameter id.",
+      "evidence": "backend/src/app.rs: handlers::decide_plan (RequireAny(&[FinanceManage, FinanceRead]))",
       "runtime_tests": [
         "e2e/nightly/test_tenant_contract.py::test_implicit_reads_follow_manager_site"
       ]
@@ -2646,12 +2722,32 @@
       "path": "/api/v1/residents/{unit_id}/statement",
       "applicability": "tenant_reference",
       "reason": "Route accepts tenant resource path parameter unit_id.",
-      "evidence": "backend/src/app.rs: handlers::get_resident_statement_logged (Require(UnitRead))",
+      "evidence": "backend/src/app.rs: handlers::get_resident_statement_logged (RequireAny(&[UnitRead, FinanceRead]))",
       "runtime_tests": [
         "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership",
         "e2e/tests/test_journey_tenant_isolation.py::test_resident_cannot_read_another_unit_financial_records",
         "e2e/tests/test_journey_tenant_isolation.py::test_tenant_statement_excludes_owner_private_transactions",
         "e2e/tests/test_journey_tenant_isolation.py::test_replacing_tenant_keeps_history_and_receipts_private"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/residents/{unit_id}/tenant",
+      "applicability": "tenant_reference",
+      "reason": "Route accepts tenant resource path parameter unit_id; only the flat's owner may read it.",
+      "evidence": "backend/src/app.rs: handlers::get_unit_tenant (Require(UnitManageHousehold))",
+      "runtime_tests": [
+        "e2e/tests/test_journey_tenant_isolation.py::test_resident_cannot_read_another_unit_financial_records"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/residents/{unit_id}/statement/pdf",
+      "applicability": "tenant_reference",
+      "reason": "Route accepts tenant resource path parameter unit_id.",
+      "evidence": "backend/src/app.rs: handlers::get_resident_statement_pdf (Require(UnitRead))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
       ]
     },
     {

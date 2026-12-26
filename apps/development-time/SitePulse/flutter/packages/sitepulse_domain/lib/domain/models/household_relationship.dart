@@ -33,3 +33,16 @@ enum HouseholdRelationship {
     return known.isEmpty ? v : known.first.label;
   }
 }
+
+/// What a flat owner may know about the current tenant: name and move-in date.
+class UnitTenant {
+  final String fullName;
+  final DateTime? moveInDate;
+
+  const UnitTenant({required this.fullName, this.moveInDate});
+
+  factory UnitTenant.fromJson(Map<String, dynamic> json) => UnitTenant(
+    fullName: json['full_name']?.toString() ?? '',
+    moveInDate: DateTime.tryParse(json['move_in_date']?.toString() ?? ''),
+  );
+}

@@ -4,8 +4,12 @@
 /// locale can be added by moving this class to ARB files
 /// (`flutter gen-l10n`) without touching every screen. Screen-specific copy
 /// still lives with its screen.
+import 'package:sitepulse/l10n/handoff_strings.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
+
+import 'email_refusal.dart';
+import 'english_detection.dart';
 
 class AppStrings {
   const AppStrings._();
@@ -118,6 +122,17 @@ class AppStrings {
       'Bu site için henüz aktif bir banka hesabı tanımlanmamış. Ekstre yüklemek ve sanal IBAN ile eşleştirme yapmak için bir banka hesabı ekleyin.';
   static const addBankAccount = 'Banka Hesabı Ekle';
 
+  // Joint liability (KMK 22) and statement payer labels.
+  static String jointLiabilityAmount(String amount) =>
+      'Müşterek sorumluluk $amount';
+  static const jointLiabilityPaidByTenant = 'Kiracı ödedi';
+  static const jointLiabilityPaidByOwner = 'Siz ödediniz';
+  static const jointLiabilityPaidNeutral = 'Ödendi';
+  static const statementSharedWithOwner = 'Kat maliki ile müşterek sorumluluk';
+  static const payerRoleOwner = 'Kat maliki';
+  static const payerRoleTenant = 'Kiracı';
+  static String receiptPayerLabel(String role) => 'Ödeyen: $role';
+
   // Shared metric and resident-summary labels (used by several screens).
   static const totalUnits = 'Toplam Daire';
   static const remainingDebt = 'Kalan Borç';
@@ -158,6 +173,19 @@ class AppStrings {
       };
   static const managementTermsEmpty = 'Henüz seçim kaydedilmedi.';
   static const managementTermsError = 'Yönetim dönemleri yüklenemedi.';
+  static const accountantContactsTitle = 'Malikler ve sakinler';
+  static const accountantContactsEmpty = 'Kayıtlı daire yok.';
+  static const accountantContactsPermissionNote =
+      'Telefon ve e-posta yalnızca iletişim izniniz olduğunda görünür. '
+      'İletişim iznini site yöneticisi verir; gerekli daire için site '
+      'yöneticinizden iletişim erişimi talep edin.';
+  static const accountantContactsSearchHint = 'Daire veya kişi adı ara';
+  static const accountantContactsSearchClear = 'Aramayı temizle';
+  static const accountantContactsNoMatches = 'Eşleşen kayıt bulunamadı';
+  static const accountantContactsNoMatchesMessage =
+      'Arama metnini veya filtreyi değiştirerek tekrar deneyin.';
+  static const accountantContactsOpenDebtFilter = 'Açık borcu olanlar';
+  static const accountantContactsOpenDebtLabel = 'Açık borç';
   static const managementTermLength = 'Görev süresi';
   static const managementTermOneYear = '1 yıl';
   static const managementTermTwoYears = '2 yıl (yönetim planında yazıyorsa)';
@@ -194,10 +222,28 @@ class AppStrings {
   static const auditorClosedPeriodsError = 'Kapalı dönemler yüklenemedi.';
   static const auditorPeriodLocked = 'Kilitli';
   static const auditorClosedPeriodsRetry = 'Lütfen yeniden deneyin.';
+  static String auditorClosedPeriodsShowAll(int count) =>
+      'Tüm kapalı dönemler ($count)';
+  static const auditorClosedPeriodsShowLess = 'Daha az göster';
+  static String auditorClosedPeriodsPending(int count) =>
+      '$count dönem işlem bekliyor';
+  static const statementPrincipalAging = 'Anapara yaşlandırması';
+  static const statementPrincipalAgingExclPenalty =
+      'Anapara yaşlandırması (gecikme tazminatı hariç)';
+  static String collectionsPeriodRemainingDebt(
+    String periodTitle,
+    String formattedAmount,
+  ) => '$periodTitle — kalan borç $formattedAmount';
+  static const registeredPayerNameLabel = 'Kayıtlı Gönderen Adı';
+  static const registeredPayerNameOwnerLabel = 'Kayıtlı Gönderen Adı / Malik';
   static const auditorReviewMarkReviewed = 'İncelendi olarak işaretle';
   static String auditorReviewMarked(String periodName) =>
       '$periodName incelendi olarak işaretlendi.';
   static const auditorPeriodNotFound = 'Bu dönem bulunamadı.';
+  static const sessionEndedTitle = 'Oturumunuz sonlandı';
+  static const sessionEndedNotice =
+      'Güvenlik nedeniyle sayfa yenilendiğinde veya oturum süresi dolduğunda '
+      'yeniden giriş yapmanız gerekir.';
   static const auditorRestrictedPage =
       'Bu sayfa yalnızca yöneticilere açıktır. Salt okunur denetçi görünümüne döndünüz.';
   static const auditorReviewRaiseFinding = 'Bulgu bildir';
@@ -207,6 +253,11 @@ class AppStrings {
   static String auditorFindingConfirmMessage(String period, String comment) =>
       '$period dönemi için şu bulgu denetim kaydına yazılacak ve geri alınamaz: “$comment”';
   static const auditorReviewSubmitFinding = 'Bildir';
+  static const auditorResolveConfirmTitle = 'Bulguyu kapat';
+  static const auditorResolveConfirmAction = 'Çözüldü olarak kaydet';
+  static String auditorResolveConfirmMessage(String period, String note) =>
+      '$period dönemi bulgusu şu çözüm notuyla kapatılacak ve geri alınamaz: “$note”';
+  static const auditorResolveNoteLabel = 'Çözüm notu';
   static const auditorReviewFindingCommentLabel = 'Bulgu açıklaması';
   static const auditorReviewVotePending =
       'Oyunuz kaydedildi; diğer denetçilerin oyu bekleniyor.';
@@ -237,7 +288,7 @@ class AppStrings {
       return 'Sunucudan beklenmeyen bir yanıt alındı. Lütfen tekrar deneyin.';
     }
     if (code == 'EMAIL_ALREADY_EXISTS' || code == 'EMAIL_NOT_AVAILABLE') {
-      return 'Bu e-posta adresi başka bir hesapta kullanılıyor.';
+      return HandoffStrings.emailTaken;
     }
     if (code == 'INTERNAL_SERVER_ERROR' || code == 'DATABASE_ERROR') {
       return 'Sunucuda bir hata meydana geldi. Sistem yöneticisine bildirildi.';
@@ -361,24 +412,6 @@ class AppStrings {
   static const unknownErrorMessage =
       'İşlem gerçekleştirilemedi. Bilgileri kontrol edip tekrar deneyin.';
 
-  static final _turkishLetters = RegExp('[çğışöüÇĞİŞÖÜ]');
-  static final _englishSentence = RegExp(
-    r'\b(the|is|are|not|must|cannot|be|been|already|invalid|failed)\b',
-    caseSensitive: false,
-  );
-  // Words that are not also Turkish: Turkish text must never match.
-  static final _englishWords = RegExp(
-    r'\b(of|to|for|no|only|can|and|with|found|missing|required|unknown|exists|'
-    r'does|may|has|have|denied|unavailable|offline|timeout|forbidden|'
-    r'unauthorized|conflict|violates|refused|unable|error|request)\b|'
-    r'Exception\b|Error\b',
-    caseSensitive: false,
-  );
-
-  static bool _readsAsEnglish(String message) =>
-      _englishSentence.hasMatch(message) ||
-      (!_turkishLetters.hasMatch(message) && _englishWords.hasMatch(message));
-
   /// The Turkish wording of a server message. Text that is not English passes
   /// through and unknown English becomes [unknownErrorMessage].
   static String localizeBackendMessage(String message) {
@@ -427,6 +460,15 @@ class AppStrings {
       'only the outgoing and incoming managers acknowledge a handover' => 'Devir teslim tutanağını yalnızca giden ve gelen yönetici onaylayabilir.',
       'an account out of office cannot read the handovers' =>
         'Görevden ayrılan hesap devir teslim tutanaklarını okuyamaz.',
+      'resolving a finding requires a resolution note' =>
+        'Bulguyu kapatmak için çözüm notu yazın.',
+      'the meeting has not started yet' => 'Toplantı henüz başlamadı; katılım, oy ve karar toplantı saatinden sonra kaydedilir.',
+      'held_on must be between the meeting date and today' =>
+        'Toplantı günü, planlanan tarih ile bugün arasında olmalıdır.',
+      'decided_on cannot be in the future' ||
+      'decided_on is in the future' => 'Karar tarihi ileri bir tarih olamaz.',
+      'you have already approved this invoice' =>
+        'Bu faturayı zaten onayladınız.',
       'only an auditor can review a closed period' =>
         'Kapalı dönemi yalnızca denetçi inceleyebilir.',
       'only a site manager or the accountant can withdraw a reopen request' => 'Yeniden açma isteğini yalnızca site yöneticisi veya muhasebeci geri çekebilir.',
@@ -491,19 +533,8 @@ class AppStrings {
     if (existingUnits != null) {
       return 'Blok ${existingUnits.group(1)} içinde şu daireler zaten mevcut: ${existingUnits.group(2)}';
     }
-    if (normalized.contains(
-          'an account with this email address already exists',
-        ) ||
-        normalized.contains(
-          'this email address cannot be used for a new account',
-        ) ||
-        normalized.contains('email_already_exists') ||
-        normalized.contains('email_not_available') ||
-        normalized.contains('uq_users_active_email_lower') ||
-        normalized.contains('uq_users_email_lower') ||
-        normalized.contains('users_email_key') ||
-        normalized.contains('uq_persons_site_email')) {
-      return 'Bu e-posta adresi başka bir hesapta kullanılıyor.';
+    if (namesTakenEmail(normalized)) {
+      return HandoffStrings.emailTaken;
     }
     if (normalized.contains('this site is no longer active')) {
       return 'Bu site artık aktif değil. Lütfen yöneticinizle iletişime geçin.';
@@ -535,9 +566,31 @@ class AppStrings {
       return 'Plan için farklı bir yöneticinin onayı gerekir.';
     }
     if (normalized.contains(
-      'approved_by must be another site manager or the auditor of this site',
+      'only a site manager or the auditor of this site can decide a plan',
     )) {
-      return 'Onaylayan kişi bu sitenin farklı bir yöneticisi veya denetçisi olmalıdır.';
+      return 'Ödeme planını yalnızca bu sitenin yöneticisi veya denetçisi karara bağlayabilir.';
+    }
+    if (normalized.contains(
+      'confirm your password to approve a payment plan',
+    )) {
+      return 'Ödeme planını onaylamak için şifrenizi doğrulayın.';
+    }
+    if (normalized.contains('the first instalment date has passed')) {
+      return 'İlk taksit tarihi geçti; talebi reddedip yeni bir plan oluşturun.';
+    }
+    if (normalized.contains('the debt changed since the request')) {
+      return 'Borç talepten sonra değişti; talebi reddedip yeni bir plan oluşturun.';
+    }
+    if (normalized.contains('already in an active or pending plan')) {
+      return 'Bu borç için yürürlükte veya onay bekleyen bir plan var.';
+    }
+    if (normalized.contains('the other account has no open debt to offset')) {
+      return 'Diğer hesabın açık borcu olmadığı için aktarım yapılamaz.';
+    }
+    if (normalized.contains(
+      'a transfer request for this account is already waiting',
+    )) {
+      return 'Bu hesap için karar bekleyen bir virman talebi zaten var.';
     }
     if (normalized.contains('the link is invalid or has expired')) {
       return 'Bağlantı geçersiz veya süresi dolmuş. Yeni bir bağlantı için site yöneticinizle iletişime geçin.';
@@ -573,6 +626,11 @@ class AppStrings {
       'only a site manager or auditor can view reopen requests',
     )) {
       return 'Yeniden açma taleplerini yalnızca site yöneticisi veya denetçi görebilir.';
+    }
+    if (normalized.contains(
+      'a reason is required to reject a reopen request',
+    )) {
+      return 'Yeniden açma talebini reddetmek için gerekçe yazın.';
     }
     if (normalized.contains('only the site auditor may approve this reopen')) {
       return 'Yeniden açma talebini yalnızca site denetçisi onaylayabilir.';
@@ -728,6 +786,6 @@ class AppStrings {
     )) {
       return 'Yönetim dönemi başlangıç tarihinde veya öncesinde sonlandırılamaz.';
     }
-    return _readsAsEnglish(text) ? unknownErrorMessage : text;
+    return readsAsEnglish(text) ? unknownErrorMessage : text;
   }
 }

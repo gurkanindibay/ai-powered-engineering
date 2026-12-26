@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:decimal/decimal.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/household_relationship.dart';
 import 'package:sitepulse_domain/domain/models/person_directory_models.dart';
 import 'package:sitepulse_domain/domain/models/person_ref.dart';
 import 'package:sitepulse_domain/domain/models/unit_state.dart';
@@ -40,6 +41,9 @@ class ResidentsController extends ChangeNotifier {
   }) : _repository = repository;
 
   final ResidentsRepository _repository;
+
+  Future<UnitTenant?> unitTenant(String unitId) =>
+      _repository.unitTenant(unitId);
   final bool Function() isTestModeProvider;
   final bool Function() canReadDirectoryProvider;
   final bool Function() isManagerMyFlatOwnerProvider;
@@ -273,6 +277,7 @@ class ResidentsController extends ChangeNotifier {
     bool newOwnerMovesIn = false,
     PersonRef? newOwner,
     String? sellerPaysOverrideReason,
+    DateTime? transferDate,
   }) async {
     if (isTestModeProvider()) {
       return {
@@ -295,6 +300,7 @@ class ResidentsController extends ChangeNotifier {
         newOwnerMovesIn: newOwnerMovesIn,
         newOwnerPersonId: newOwner?.personId,
         sellerPaysOverrideReason: sellerPaysOverrideReason,
+        transferDate: transferDate,
       );
       if (result['success'] == true) {
         await fetchHomeOwners(siteId: effectiveSiteId);

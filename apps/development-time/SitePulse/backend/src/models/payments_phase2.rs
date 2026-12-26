@@ -285,6 +285,10 @@ pub struct PaymentIntent {
     pub three_ds_status: Option<String>,
     pub fee_amount: Option<Decimal>,
     pub failure_reason: Option<String>,
+    /// The ledger's own reason for refusing a capture. For site staff only; the
+    /// payer is told `failure_reason`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refusal_detail: Option<String>,
     pub receipt_number: Option<String>,
     pub designation: Option<crate::models::PaymentDesignation>,
     pub created_by: String,
@@ -356,6 +360,24 @@ pub struct StatementOpenItem {
     pub operating_budget_id: Option<String>,
     /// Older than five years: the claim may be time-barred (TBK 147/1).
     pub limitation_warning: bool,
+    /// True for a tenant liability that an owner is jointly liable for (KMK 22).
+    #[serde(default)]
+    pub is_jointly_liable: bool,
+}
+
+/// A settled tenant liability for which an owner was jointly liable (KMK 22).
+/// Omits tenant name, receipt number and payment channel to avoid leaking PII.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct StatementJointPaidItem {
+    pub due_id: String,
+    pub period: String,
+    pub expense_type: String,
+    pub amount_paid: Decimal,
+    /// Role of the party who settled the charge (`"TENANT"` or `"OWNER"`).
+    pub paid_by_role: String,
+    /// Settlement date in site timezone when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paid_at: Option<NaiveDate>,
 }
 
 /// A titled owner who is jointly liable for a tenant's single liability
@@ -404,6 +426,10 @@ pub struct StatementDebtor {
     pub penalty_outstanding: Decimal,
     pub total_outstanding: Decimal,
     pub advance_balance: Decimal,
+    /// The advance can be moved: the other account owes something and no
+    /// request for this account is waiting.
+    #[serde(default)]
+    pub can_request_virman: bool,
     /// Advance still held for this former debtor after an ownership or occupancy change.
     #[serde(default)]
     pub held_advance_balance: Decimal,
@@ -414,6 +440,10 @@ pub struct StatementDebtor {
     pub jointly_liable_open_items: Vec<StatementOpenItem>,
     #[serde(default)]
     pub jointly_liable_total: Decimal,
+    /// Settled tenant liabilities for which this owner was jointly liable,
+    /// kept visible without exposing tenant PII or receipt details.
+    #[serde(default)]
+    pub jointly_liable_paid_items: Vec<StatementJointPaidItem>,
     /// The debtor's own liabilities, including settled months.
     #[serde(default)]
     pub timeline: Vec<StatementPeriodEntry>,
@@ -432,6 +462,10 @@ pub struct StatementReceipt {
     /// virman out of the advance negative, zero when the advance did not move.
     #[serde(default)]
     pub advance_change: Decimal,
+    /// The months this document settled (period labels, oldest first); empty
+    /// for a pure advance top-up.
+    #[serde(default)]
+    pub periods: Vec<String>,
 }
 
 impl StatementReceipt {
@@ -452,6 +486,17 @@ impl StatementReceipt {
             payment_channel: receipt.payment_channel.as_str().to_string(),
             total_amount: receipt.total_amount,
             reversed,
+            periods: receipt
+                .allocation_breakdown
+                .iter()
+                .map(|item| {
+                    let month = crate::domain::billing_period::BillingPeriod::parse(&item.period);
+                    (month.ok(), item.period.clone())
+                })
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
+                .map(|(_, period)| period)
+                .collect(),
             advance_change: if receipt.receipt_type == crate::models::LEDGER_KIND_COLLECTION {
                 change
             } else {
@@ -468,6 +513,9 @@ pub struct ResidentStatement {
     pub as_of: NaiveDate,
     pub debtors: Vec<StatementDebtor>,
     pub receipts: Vec<StatementReceipt>,
+    /// Older receipts were left out of `receipts`. Read by the PDF only.
+    #[serde(skip)]
+    pub receipts_truncated: bool,
     /// Approved accrual corrections (cancel, re-issue, credit note) of this unit.
     #[serde(default)]
     pub corrections: Vec<StatementCorrection>,

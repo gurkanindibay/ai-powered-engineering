@@ -42,6 +42,14 @@ const _monthNames = [
   'Aralık',
 ];
 
+/// `2026-09` as `Eylül 2026`; other text is returned unchanged.
+String periodKeyLabel(String periodKey) {
+  final match = RegExp(r'^(\d{4})-(\d{2})$').firstMatch(periodKey);
+  final month = int.tryParse(match?.group(2) ?? '') ?? 0;
+  if (month < 1 || month > 12) return periodKey;
+  return '${_monthNames[month - 1]} ${match!.group(1)}';
+}
+
 /// Calendar order for period labels such as "Ekim 2026".
 int comparePeriodLabels(String a, String b) {
   int key(String label) {

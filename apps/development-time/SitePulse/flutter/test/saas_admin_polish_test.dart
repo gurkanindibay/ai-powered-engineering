@@ -1,7 +1,13 @@
+import 'package:sitepulse/l10n/handoff_strings.dart';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:decimal/decimal.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/ui/components/app_fullscreen_page.dart';
 import 'package:sitepulse/ui/components/saas_admin_view.dart';
@@ -159,6 +165,109 @@ void main() {
 
     final site = controller.saasSites.firstWhere((s) => s.name == 'Deneme Sitesi');
     expect(site.adminPhone, isEmpty);
+  });
+
+  // covers: SC-03-03-06
+  testWidgets('a taken manager e-mail is reported once, on its field', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 1200);
+    addTearDown(tester.view.reset);
+    final previousTransport = ApiClient.transport;
+    final transport = MockClient(
+      (request) async => request.method == 'POST'
+          ? http.Response(
+              jsonEncode({
+                'error': {'code': 'EMAIL_NOT_AVAILABLE', 'message': 'Address unavailable'},
+              }),
+              409,
+            )
+          : http.Response('[]', 200),
+    );
+    ApiClient.transport = transport;
+    final controller = DashboardController();
+    addTearDown(() {
+      controller.dispose();
+      ApiClient.transport = previousTransport;
+      transport.close();
+    });
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () => showAddSiteDialog(context, controller),
+          child: const Text('open'),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Site / Proje Adı *'), 'Deneme');
+    await tester.enterText(find.widgetWithText(TextField, 'Yönetici Ad Soyad *'), 'Ayşe Demir');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Yönetici E-posta (isteğe bağlı)'),
+      'manager@example.test',
+    );
+    await tester.tap(find.byKey(const Key('btn_save_new_site')));
+    await tester.pumpAndSettle();
+
+    expect(find.text(HandoffStrings.emailTaken), findsOneWidget);
+    expect(controller.authMessage, isNull);
+    expect(controller.authSessionStore.lastSiteRegistrationErrorCode, 'EMAIL_NOT_AVAILABLE');
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Yönetici E-posta (isteğe bağlı)'),
+      'other@example.test',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(HandoffStrings.emailTaken), findsNothing);
+  });
+
+  // covers: SC-03-03-06
+  testWidgets('a taken generated login clears when the site name changes', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 1200);
+    addTearDown(tester.view.reset);
+    final previousTransport = ApiClient.transport;
+    final transport = MockClient(
+      (request) async => request.method == 'POST'
+          ? http.Response(
+              jsonEncode({
+                'error': {
+                  'code': 'CONFLICT',
+                  'message': 'An account with this email address already exists',
+                },
+              }),
+              409,
+            )
+          : http.Response('[]', 200),
+    );
+    ApiClient.transport = transport;
+    final controller = DashboardController();
+    addTearDown(() {
+      controller.dispose();
+      ApiClient.transport = previousTransport;
+      transport.close();
+    });
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () => showAddSiteDialog(context, controller),
+          child: const Text('open'),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Site / Proje Adı *'), 'Deneme');
+    await tester.enterText(find.widgetWithText(TextField, 'Yönetici Ad Soyad *'), 'Ayşe Demir');
+    await tester.tap(find.byKey(const Key('btn_save_new_site')));
+    await tester.pumpAndSettle();
+
+    expect(find.text(HandoffStrings.emailTaken), findsOneWidget);
+    expect(controller.authMessage, isNull);
+
+    await tester.enterText(find.widgetWithText(TextField, 'Site / Proje Adı *'), 'Başka');
+    await tester.pumpAndSettle();
+    expect(find.text(HandoffStrings.emailTaken), findsNothing);
   });
 
   testWidgets('temporary manager password can be hidden and copied', (tester) async {
@@ -332,6 +441,73 @@ void main() {
     await tester.tap(find.text('İris'));
     await tester.pumpAndSettle();
     expect(find.text('Site sağlık özeti'), findsOneWidget);
+  });
+
+  // covers: SC-03-02-92, SC-03-02-93
+  testWidgets('an expired manager password needs attention and can be renewed', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1000, 2400);
+    addTearDown(tester.view.reset);
+    final controller = DashboardController(isTestMode: true);
+    addTearDown(controller.dispose);
+    TenantSiteItem site(String id, String name, {required bool expired}) =>
+        TenantSiteItem(
+          id: id,
+          name: name,
+          city: 'İzmir',
+          address: '',
+          status: 'ACTIVE',
+          planType: 'STANDARD',
+          totalUnits: 4,
+          monthlyCollectionVolume: Decimal.parse('200.00'),
+          collectedAmount: Decimal.parse('50.00'),
+          adminName: 'Deniz',
+          adminEmail: 'd@example.com',
+          adminPhone: '',
+          adminCredential: ManagerCredential(
+            mustChangePassword: true,
+            temporaryPasswordExpired: expired,
+          ),
+        );
+    controller.setSaasSitesForTesting([
+      site('1', 'Papatya', expired: false),
+      site('2', 'Lale', expired: true),
+    ]);
+    final reset = <String>[];
+    final edited = <String>[];
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: SaasAdminView(
+            controller: controller,
+            onAddSiteTap: () {},
+            onEditSiteTap: (s) => edited.add(s.id),
+            onResetPasswordTap: (s) => reset.add(s.id),
+          ),
+        ),
+      ),
+    ));
+    expect(find.text('Dikkat Gerektiren Site (Listede)'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('saas_site_attention_filter')));
+    await tester.pumpAndSettle();
+    expect(find.text('Lale'), findsOneWidget);
+    expect(find.text('Papatya'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('btn_site_detail_2')));
+    await tester.pumpAndSettle();
+    expect(find.text('%25,0'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('btn_detail_reset_password')));
+    await tester.pumpAndSettle();
+    expect(reset, ['2']);
+    expect(find.text('Site sağlık özeti'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('btn_site_detail_2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('btn_detail_edit_site')));
+    await tester.pumpAndSettle();
+    expect(edited, ['2']);
   });
 
   // covers: SC-03-02-06

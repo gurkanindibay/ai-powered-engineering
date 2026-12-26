@@ -37,6 +37,14 @@ pub async fn review(
             "A finding requires a comment",
         ));
     }
+    // Closing a finding is part of the audit trail: it says what was done (#1720).
+    if request.status == sitepulse_domain::domain::PeriodReviewStatus::FindingResolved
+        && comment.is_none()
+    {
+        return Err(crate::domain::finance_error::invalid(
+            "Resolving a finding requires a resolution note",
+        ));
+    }
     if comment.is_some_and(|value| value.chars().count() > 500) {
         return Err(crate::domain::finance_error::invalid(
             "A review comment cannot exceed 500 characters",

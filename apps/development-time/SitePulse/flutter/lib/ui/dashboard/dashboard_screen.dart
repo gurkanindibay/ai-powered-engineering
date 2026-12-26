@@ -9,6 +9,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 
+import '../components/waiting_approvals_card.dart';
 import '../components/year_close/fiscal_year_page.dart';
 import '../components/management/management_terms_card.dart';
 import '../components/accountant/accountant_board_view.dart';
@@ -199,6 +200,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           icon: Icons.payments_outlined,
           activeIcon: Icons.payments_rounded,
           label: 'Aidat Yönetimi',
+          shortLabel: 'Aidat',
           badgeCount: unmatched,
           badgeSemantics: unmatched > 0
               ? '$unmatched eşleşmemiş banka hareketi'
@@ -239,6 +241,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
               : (session.role == UserRole.saasAdmin
                     ? 'Siteler'
                     : 'Sakinler & Malikler'),
+          shortLabel:
+              session.role == UserRole.siteManager && isManagerCockpit
+              ? 'Sakinler'
+              : null,
         ),
       // Last, so the existing tab indexes stay stable.
       if (isManagerCockpit && session.hasPermission('LEDGER_MANAGE_ALL'))
@@ -247,6 +253,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           icon: Icons.account_balance_outlined,
           activeIcon: Icons.account_balance,
           label: 'Finans Masası',
+          shortLabel: 'Finans',
         ),
     ];
   }
@@ -271,6 +278,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ? '?'
         : session.fullName.trim().substring(0, 1).toUpperCase();
     final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    // At 320 px the wordmark and a second chip would leave both chips as
+    // unreadable stubs, so only the site (or the role) is named.
+    final narrow = MediaQuery.sizeOf(context).width < AppBreakpoints.narrowPhone;
+    final siteChipShown =
+        !largeText &&
+        session.role == UserRole.siteManager &&
+        session.siteName.isNotEmpty;
     final logo = Container(
       padding: const EdgeInsets.all(6),
       decoration: BoxDecoration(
@@ -297,9 +311,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 child: logo,
               ),
             )
+          else if (narrow && !largeText)
+            Semantics(label: 'SitePulse', child: logo)
           else
             ExcludeSemantics(child: logo),
-          if (!largeText) ...[
+          if (!largeText && !narrow) ...[
             const SizedBox(width: AppSpacing.sm),
             Text(
               'SitePulse',
@@ -312,7 +328,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ],
           const SizedBox(width: AppSpacing.sm),
-          if (session.role != UserRole.siteManager || _hasManagerAccess)
+          if ((session.role != UserRole.siteManager || _hasManagerAccess) &&
+              !(narrow && siteChipShown))
             Flexible(
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -333,9 +350,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               ),
             ),
-          if (!largeText &&
-              session.role == UserRole.siteManager &&
-              session.siteName.isNotEmpty) ...[
+          if (siteChipShown) ...[
             const SizedBox(width: 6),
             Flexible(
               child: Tooltip(
@@ -571,7 +586,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     BottomNavigationBarItem(
                       icon: _navIcon(d, active: false),
                       activeIcon: _navIcon(d, active: true),
-                      label: d.label,
+                      label:
+                          MediaQuery.sizeOf(context).width <
+                              AppBreakpoints.narrowPhone
+                          ? d.shortLabel ?? d.label
+                          : d.label,
                       tooltip: d.badgeSemantics ?? d.label,
                     ),
                 ],
@@ -618,6 +637,9 @@ class _NavDestination {
   final IconData icon;
   final IconData activeIcon;
   final String label;
+
+  /// Shown on the smallest phones, where [label] would be cut.
+  final String? shortLabel;
   final int badgeCount;
   final String? badgeSemantics;
 
@@ -626,6 +648,7 @@ class _NavDestination {
     required this.icon,
     required this.activeIcon,
     required this.label,
+    this.shortLabel,
     this.badgeCount = 0,
     this.badgeSemantics,
   });

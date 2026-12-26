@@ -41,10 +41,33 @@ fn payer_identified(
         })
 }
 
+/// True for legacy positional MT940 IDs generated before content-based IDs
+/// (`TXN-MT940-001`, `TXN-MT940-002`, ...).
+pub(crate) fn is_legacy_mt940_id(id: &str) -> bool {
+    id.strip_prefix("TXN-MT940-")
+        .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Content key `(date, normalized_amount, normalized_description)` used to match
+/// legacy positional `TXN-MT940-nnn` rows against re-uploaded lines carrying
+/// content-based `AUTO-*` IDs.
+pub(crate) fn legacy_mt940_line_key(
+    txn: &crate::models::BankTransactionItem,
+) -> (chrono::NaiveDate, rust_decimal::Decimal, String) {
+    let normalized_desc = txn
+        .description
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    (txn.date, txn.amount.normalize(), normalized_desc)
+}
+
 mod confirm_support;
 mod debt_quote;
+mod duplicate_check;
 mod match_actions;
 mod payer_matching;
+mod payer_preview;
 mod sender_accounts;
 #[cfg(test)]
 mod stage_queue_tests;
@@ -55,6 +78,7 @@ pub use confirm_support::*;
 pub use debt_quote::*;
 pub use match_actions::*;
 pub(crate) use payer_matching::*;
+pub use payer_preview::*;
 pub use sender_accounts::*;
 pub use statement_parser::*;
 pub use webhook_http::*;

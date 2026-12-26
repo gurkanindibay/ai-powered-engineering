@@ -279,6 +279,13 @@ impl<'a> BillingPeriodService<'a> {
         }
         let snapshot = {
             let inner = self.state.inner.read().await;
+            report_snapshot.uncharged_units = Some(
+                crate::services::billing_period_service::uncharged_unit_labels(
+                    &inner,
+                    &caller.site_id,
+                    summary.per_unit.iter().map(|unit| unit.unit_id.as_str()),
+                ),
+            );
             let version = inner
                 .dues_period_snapshots
                 .iter()

@@ -1,3 +1,4 @@
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -150,7 +151,7 @@ class _RequestAccrualCorrectionPageState
         title: 'Daire Seçin',
         options: units,
         labelOf: (u) => [
-          '${u.block} D:${u.unitNo}',
+          unitLabel(u.block, u.unitNo),
           if (u.ownerFullName.trim().isNotEmpty) 'Malik: ${u.ownerFullName}',
           if ((u.tenantFullName ?? '').trim().isNotEmpty) 'Kiracı: ${u.tenantFullName}',
         ].join(' · '),

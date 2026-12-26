@@ -48,10 +48,11 @@ extension DashboardControllerReconciliation on DashboardController {
     if (_siteBankAccount != null) {
       final ext = fileName.toLowerCase();
       final expectedFormat = _siteBankAccount!.statementFormat;
+      final hint = ReconciliationController.formatRejectionHint(expectedFormat);
       if (expectedFormat == 'EXCEL') {
         if (!ext.endsWith('.xlsx') && !ext.endsWith('.xls')) {
           reconciliationController.bankStatementError =
-              'Format Reddedildi: ${_siteBankAccount!.bankName} hesabı yalnızca Excel (.xlsx / .xls) dosyalarını kabul eder. Yüklenen dosya ($fileName) reddedildi.';
+              'Format Reddedildi: ${_siteBankAccount!.bankName} hesabı yalnızca Excel (.xlsx / .xls) dosyalarını kabul eder. Yüklenen dosya ($fileName) reddedildi.$hint';
           _reconciliationQueue = [];
           notify();
           return false;
@@ -60,7 +61,7 @@ extension DashboardControllerReconciliation on DashboardController {
         final text = utf8.decode(bytes, allowMalformed: true);
         if (text.contains(':20:') && text.contains(':61:')) {
           reconciliationController.bankStatementError =
-              'Format Reddedildi: ${_siteBankAccount!.bankName} hesabı Excel (.xlsx) formatı gerektirir. SWIFT MT940 formatındaki dosya ($fileName) reddedildi.';
+              'Format Reddedildi: ${_siteBankAccount!.bankName} hesabı Excel (.xlsx) formatı gerektirir. SWIFT MT940 formatındaki dosya ($fileName) reddedildi.$hint';
           _reconciliationQueue = [];
           notify();
           return false;
@@ -70,7 +71,7 @@ extension DashboardControllerReconciliation on DashboardController {
             !ext.endsWith('.txt') &&
             !ext.endsWith('.mt940')) {
           reconciliationController.bankStatementError =
-              'Format Reddedildi: ${_siteBankAccount!.bankName} hesabı yalnızca SWIFT MT940 (.sta / .txt / .mt940) dosyalarını kabul eder. Yüklenen dosya ($fileName) reddedildi.';
+              'Format Reddedildi: ${_siteBankAccount!.bankName} hesabı yalnızca SWIFT MT940 (.sta / .txt / .mt940) dosyalarını kabul eder. Yüklenen dosya ($fileName) reddedildi.$hint';
           _reconciliationQueue = [];
           notify();
           return false;
@@ -79,7 +80,7 @@ extension DashboardControllerReconciliation on DashboardController {
         final text = utf8.decode(bytes, allowMalformed: true);
         if (!text.contains(':61:') || !text.contains(':86:')) {
           reconciliationController.bankStatementError =
-              'Format Reddedildi: ${_siteBankAccount!.bankName} hesabı için yüklenen dosya geçerli SWIFT MT940 formatında değil (:61:, :86: etiketleri bulunamadı). Dosya reddedildi.';
+              'Format Reddedildi: ${_siteBankAccount!.bankName} hesabı için yüklenen dosya geçerli SWIFT MT940 formatında değil (:61:, :86: etiketleri bulunamadı). Dosya reddedildi.$hint';
           _reconciliationQueue = [];
           notify();
           return false;
@@ -87,7 +88,7 @@ extension DashboardControllerReconciliation on DashboardController {
       } else if (expectedFormat == 'CSV') {
         if (!ext.endsWith('.csv') && !ext.endsWith('.txt')) {
           reconciliationController.bankStatementError =
-              'Format Reddedildi: ${_siteBankAccount!.bankName} hesabı yalnızca CSV (.csv) dosyalarını kabul eder. Yüklenen dosya ($fileName) reddedildi.';
+              'Format Reddedildi: ${_siteBankAccount!.bankName} hesabı yalnızca CSV (.csv) dosyalarını kabul eder. Yüklenen dosya ($fileName) reddedildi.$hint';
           _reconciliationQueue = [];
           notify();
           return false;
@@ -96,7 +97,7 @@ extension DashboardControllerReconciliation on DashboardController {
         final text = utf8.decode(bytes, allowMalformed: true);
         if (text.contains(':20:') && text.contains(':61:')) {
           reconciliationController.bankStatementError =
-              'Format Reddedildi: ${_siteBankAccount!.bankName} hesabı CSV formatı gerektirir. Yüklenen dosya SWIFT MT940 formatında olduğu için reddedildi.';
+              'Format Reddedildi: ${_siteBankAccount!.bankName} hesabı CSV formatı gerektirir. Yüklenen dosya SWIFT MT940 formatında olduğu için reddedildi.$hint';
           _reconciliationQueue = [];
           notify();
           return false;
@@ -107,7 +108,7 @@ extension DashboardControllerReconciliation on DashboardController {
     final report = BankFileParser.parseBytesReport(fileName: fileName, bytes: bytes);
     if (report.rows.isEmpty) {
       reconciliationController.bankStatementError =
-          'Format Reddedildi: Yüklenen dosya ($fileName) ${_siteBankAccount?.bankName ?? "ilgili banka"} formatına uygun hareket içermediği için reddedildi.${ReconciliationController.firstSkipped(report.skipped)}';
+          'Format Reddedildi: Yüklenen dosya ($fileName) ${_siteBankAccount?.bankName ?? "ilgili banka"} formatına uygun hareket içermediği için reddedildi.${ReconciliationController.firstSkipped(report.skipped)}${ReconciliationController.formatRejectionHint(_siteBankAccount?.statementFormat)}';
       _reconciliationQueue = [];
       notify();
       return false;
@@ -140,21 +141,22 @@ extension DashboardControllerReconciliation on DashboardController {
         : (activeAccount?.statementFormat ?? 'AUTO');
 
     if (targetFormat != 'AUTO') {
+      final hint = ReconciliationController.formatRejectionHint(targetFormat);
       if (targetFormat == 'MT940' && !isMt940) {
         reconciliationController.bankStatementError =
-            'Format Reddedildi: ${activeAccount?.bankName ?? "Seçili banka"} hesabı SWIFT MT940 (:61:, :86:) formatı gerektirir. Yapıştırılan içerik MT940 formatında olmadığı için reddedildi.';
+            'Format Reddedildi: ${activeAccount?.bankName ?? "Seçili banka"} hesabı SWIFT MT940 (:61:, :86:) formatı gerektirir. Yapıştırılan içerik MT940 formatında olmadığı için reddedildi.$hint';
         _reconciliationQueue = [];
         notify();
         return false;
       } else if (targetFormat == 'EXCEL' && isMt940) {
         reconciliationController.bankStatementError =
-            'Format Reddedildi: ${activeAccount?.bankName ?? "Seçili banka"} hesabı Excel (.xlsx) formatı gerektirir. SWIFT MT940 formatındaki içerik reddedildi.';
+            'Format Reddedildi: ${activeAccount?.bankName ?? "Seçili banka"} hesabı Excel (.xlsx) formatı gerektirir. SWIFT MT940 formatındaki içerik reddedildi.$hint';
         _reconciliationQueue = [];
         notify();
         return false;
       } else if (targetFormat == 'CSV' && isMt940) {
         reconciliationController.bankStatementError =
-            'Format Reddedildi: ${activeAccount?.bankName ?? "Seçili banka"} hesabı CSV (.csv) formatı gerektirir. SWIFT MT940 formatındaki içerik reddedildi.';
+            'Format Reddedildi: ${activeAccount?.bankName ?? "Seçili banka"} hesabı CSV (.csv) formatı gerektirir. SWIFT MT940 formatındaki içerik reddedildi.$hint';
         _reconciliationQueue = [];
         notify();
         return false;
@@ -166,7 +168,7 @@ extension DashboardControllerReconciliation on DashboardController {
     final report = BankFileParser.parseTextReport(content);
     if (report.rows.isEmpty) {
       reconciliationController.bankStatementError =
-          'Format Reddedildi: İçerikte ${activeAccount?.bankName ?? "ilgili banka"} formatına uygun işlem satırı bulunamadı.${ReconciliationController.firstSkipped(report.skipped)}';
+          'Format Reddedildi: İçerikte ${activeAccount?.bankName ?? "ilgili banka"} formatına uygun işlem satırı bulunamadı.${ReconciliationController.firstSkipped(report.skipped)}${ReconciliationController.formatRejectionHint(targetFormat)}';
       _reconciliationQueue = [];
       notify();
       return false;
@@ -220,16 +222,16 @@ extension DashboardControllerReconciliation on DashboardController {
     final balance = candidateFlat?.amountDue;
     final amtMatch = (balance != null && target.transaction.amount == balance);
 
+    final unitId = candidateFlat?.id.isNotEmpty == true ? candidateFlat!.id : 'd-$unitNo';
     final updated = target.copyWith(
-      matchedUnitId: candidateFlat?.id.isNotEmpty == true
-          ? candidateFlat!.id
-          : 'd-$unitNo',
+      matchedUnitId: unitId,
       matchedBlock: block,
       matchedUnitNumber: unitNo,
       matchedResidentName: candidateFlat == null
           ? 'Daire $unitNo'
           : (candidateFlat.hasResident ? candidateFlat.residentName : 'Kat Sakini'),
       confidenceScore: 100,
+      assignedUnitId: unitId,
       matchedDueId: candidateFlat != null ? 'due-$unitNo' : '',
       outstandingBalance: balance,
       amountMatchesBalance: amtMatch,
@@ -281,6 +283,7 @@ extension DashboardControllerReconciliation on DashboardController {
     String? optionalHostMessage,
     bool rememberSenderIban = true,
     bool settlesOwnerCapitalDues = false,
+    Map<String, String> debtorAssignments = const {},
   }) async {
     if (matchIds.isEmpty) return false;
     _reconciliationSuccessMessage = null;
@@ -293,6 +296,7 @@ extension DashboardControllerReconciliation on DashboardController {
         optionalMessage: optionalHostMessage,
         rememberSenderIban: rememberSenderIban,
         settlesOwnerCapitalDues: settlesOwnerCapitalDues,
+        debtorAssignments: debtorAssignments,
       );
       if (!sent) {
         if (reconciliationController.confirmationPartlySettled) {

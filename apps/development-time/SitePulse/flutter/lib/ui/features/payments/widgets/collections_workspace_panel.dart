@@ -17,6 +17,7 @@ import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
 import '../../../../testing/test_id.dart';
+import 'payment_plan_page.dart';
 
 import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
 
@@ -214,21 +215,17 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
   }
 
   Future<void> _plan(CollectionsDebtorRow row) async {
-    final result = await showSpPage<_PlanInput>(
+    final created = await showSpPage<bool>(
       context: context,
-      builder: (_) => _PlanPage(row: row),
+      builder: (_) => PaymentPlanPage(row: row, repository: _repo),
     );
-    if (result == null || !mounted) return;
-    await _run(
-      () => _repo.createPaymentPlan(
-        row.unitId,
-        debtorType: row.debtorType,
-        installmentCount: result.count,
-        firstDueDate: result.firstDue,
-        approvedBy: result.approvedBy,
-      ),
-      'Taksit planı oluşturuldu.',
+    if (created != true || !mounted) return;
+    SpToast.showOn(
+      ScaffoldMessenger.of(context),
+      'Taksit planı onaya gönderildi.',
+      ToastKind.success,
     );
+    await _load();
   }
 
   Future<void> _legal(CollectionsDebtorRow row) async {
@@ -448,8 +445,13 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
               Text(
                 row.periods
                     .map(
-                      (p) =>
-                          '${DuesPeriodLifecycle.monthTitle(p.period, p.periodStatus)}: ${formatTry(p.outstanding)}',
+                      (p) => AppStrings.collectionsPeriodRemainingDebt(
+                        DuesPeriodLifecycle.monthTitle(
+                          p.period,
+                          p.periodStatus,
+                        ),
+                        formatTry(p.outstanding),
+                      ),
                     )
                     .join(' | '),
                 style: muted,
@@ -628,114 +630,6 @@ class _PromisePageState extends State<_PromisePage> {
             ),
           ],
         ),
-      ),
-      ),
-    );
-  }
-}
-
-class _PlanInput {
-  final int count;
-  final DateTime firstDue;
-  final String approvedBy;
-  const _PlanInput(this.count, this.firstDue, this.approvedBy);
-}
-
-class _PlanPage extends StatefulWidget {
-  final CollectionsDebtorRow row;
-  const _PlanPage({required this.row});
-
-  @override
-  State<_PlanPage> createState() => _PlanPageState();
-}
-
-class _PlanPageState extends State<_PlanPage> {
-  int _count = 3;
-  late DateTime _firstDue = DateTime.now().add(const Duration(days: 7));
-  final _approver = TextEditingController();
-
-  @override
-  void dispose() {
-    _approver.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SpDialogPage(
-      title:
-          'Taksit planı · ${widget.row.unitLabel} · ${_debtorLabel(widget.row.debtorType)}',
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppSpacing.screenGutter),
-        child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '${widget.row.residentName} (${_debtorLabel(widget.row.debtorType)}) için açık borç '
-            '${formatTry(widget.row.planOutstanding)} eşit taksitlere bölünür. '
-            'Planı oluşturandan farklı ikinci bir yönetici onaylamalıdır.',
-          ),
-          const SizedBox(height: 12),
-          testId(
-            'field_plan_count',
-            DropdownButtonFormField<int>(
-              key: const Key('field_plan_count'),
-              initialValue: _count,
-              decoration: const InputDecoration(labelText: 'Taksit sayısı'),
-              items: [
-                for (var n = 2; n <= 12; n++)
-                  DropdownMenuItem(value: n, child: Text('$n taksit')),
-              ],
-              onChanged: (v) => setState(() => _count = v ?? _count),
-            ),
-          ),
-          const SizedBox(height: 12),
-          testId(
-            'btn_plan_first_due',
-            OutlinedButton.icon(
-              icon: const Icon(Icons.event_outlined, size: 18),
-              label: Text(
-                'İlk taksit: ${_firstDue.toIso8601String().substring(0, 10)}',
-              ),
-              onPressed: () async {
-                final picked = await showDatePicker(
-                  context: context,
-                  initialDate: _firstDue,
-                  firstDate: DateTime.now(),
-                  lastDate: DateTime.now().add(const Duration(days: 365)),
-                );
-                if (picked != null) setState(() => _firstDue = picked);
-              },
-            ),
-          ),
-          const SizedBox(height: 12),
-          testId(
-            'field_plan_approver',
-            TextField(
-              key: const Key('field_plan_approver'),
-              controller: _approver,
-              decoration: const InputDecoration(
-                labelText: 'Onaylayan yönetici (kullanıcı kimliği)',
-              ),
-              onChanged: (_) => setState(() {}),
-            ),
-          ),
-          const SizedBox(height: 12),
-          testId(
-            'btn_plan_submit',
-            FilledButton(
-              key: const Key('btn_plan_submit'),
-              onPressed: _approver.text.trim().isEmpty
-                  ? null
-                  : () => Navigator.pop(
-                      context,
-                      _PlanInput(_count, _firstDue, _approver.text.trim()),
-                    ),
-              child: const Text('Planı oluştur'),
-            ),
-          ),
-        ],
       ),
       ),
     );

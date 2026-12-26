@@ -111,6 +111,8 @@ async fn year_fixture() -> AppState {
             self_approved: true,
             requested_by_caller: None,
             caller_can_decide: None,
+            requested_by_name: None,
+            requested_by_role: None,
         });
     inner.finance.adjustments.push(LedgerAdjustment {
         id: 77,

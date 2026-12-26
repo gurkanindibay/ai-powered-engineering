@@ -1,3 +1,4 @@
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -415,7 +416,7 @@ class _DevQuickLoginPanelState extends State<DevQuickLoginPanel> {
       items: [
         for (final ho in homeOwners.take(4))
           DevQuickPick(
-            title: '${ho.block} D:${ho.unitNo} - ${ho.ownerFullName}',
+            title: '${unitLabel(ho.block, ho.unitNo)} - ${ho.ownerFullName}',
             subtitle: ho.email,
             actionLabel: 'Seç ve Gir',
             color: AppColors.accentGreen,
@@ -434,7 +435,7 @@ class _DevQuickLoginPanelState extends State<DevQuickLoginPanel> {
       items: [
         for (final f in flats.take(4))
           DevQuickPick(
-            title: '${f.block} D:${f.unitNo} - ${f.residentLabel}',
+            title: '${unitLabel(f.block, f.unitNo)} - ${f.residentLabel}',
             subtitle: 'Aylık Aidat: ${formatTry(f.amountDue)}',
             actionLabel: 'Seç ve Gir',
             color: AppColors.accentGreen,

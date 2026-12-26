@@ -97,7 +97,7 @@ Future<void> showSingleItemConfirmationDialog(
   final unitDesc = item.matchedUnitDesc;
   final txn = item.transaction;
 
-  bool sendMessage = true;
+  bool sendMessage = false;
   bool settlesOwnerCapitalDues = false;
   final quote = controller.reconciliationController.debtQuote(txn.date)
     ..ignore();
@@ -153,7 +153,7 @@ Future<void> showSingleItemConfirmationDialog(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Ev Sahibi & Ödeme Eşleştirme Onayı',
+                                'Ödeme Eşleştirme Onayı',
                                 style: TextStyle(
                                   color: AppColors.textPrimary(dialogCtx),
                                   fontSize: Theme.of(context)
@@ -288,7 +288,7 @@ Future<void> showSingleItemConfirmationDialog(
                         contentPadding: EdgeInsets.zero,
                         dense: true,
                         title: Text(
-                          'Ev Sahibine Bilgilendirme Mesajı Gönder (Opsiyonel)',
+                          'Sakine Bilgilendirme Mesajı Gönder (Opsiyonel)',
                           style: TextStyle(
                             color: AppColors.textPrimary(dialogCtx),
                             fontSize: Theme.of(context)
@@ -316,7 +316,7 @@ Future<void> showSingleItemConfirmationDialog(
                         decoration: InputDecoration(
                           labelText: 'Mesaj metni',
                           floatingLabelBehavior: FloatingLabelBehavior.always,
-                          hintText: 'Ev sahibine iletilecek mesaj metnini düzenleyebilirsiniz...',
+                          hintText: 'Sakine iletilecek mesaj metnini düzenleyebilirsiniz...',
                           filled: true,
                           fillColor: isDark
                               ? AppColors.lightTextPrimary
@@ -425,7 +425,7 @@ Future<void> showBatchConfirmationDialog(
     (sum, item) => sum + item.transaction.amount,
   );
 
-  bool sendMessage = true;
+  bool sendMessage = false;
   bool settlesOwnerCapitalDues = false;
   final messageController = TextEditingController(
     text: 'Sayın Kat Sakini, aidat ödemeniz banka ekstresi ile eşleştirilmiş ve tahsilatınız muhasebeleştirilmiştir. Teşekkür ederiz.',
@@ -648,7 +648,7 @@ Future<void> showBatchConfirmationDialog(
                         contentPadding: EdgeInsets.zero,
                         dense: true,
                         title: Text(
-                          'Ev Sahiplerine / Sakinlere Bilgilendirme Mesajı Gönder (Opsiyonel)',
+                          'Sakinlere Bilgilendirme Mesajı Gönder (Opsiyonel)',
                           style: TextStyle(
                             color: AppColors.textPrimary(dialogCtx),
                             fontSize: Theme.of(context)

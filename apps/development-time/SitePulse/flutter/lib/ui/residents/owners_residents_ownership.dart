@@ -7,6 +7,10 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
     final notesCtrl = TextEditingController();
     final advanceAmountCtrl = TextEditingController();
     bool isSubmitting = false;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    // Null until the manager picks a day: the server then books its own today.
+    DateTime? transferDate;
     bool newOwnerMovesIn = false;
     bool sellerPaysRemaining = false;
     final sellerPaysReasonCtrl = TextEditingController();
@@ -24,7 +28,7 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
         builder: (context, setDlgState) {
           return AppFullscreenPage(
             title: 'Mülk Tapu Devri & Satış İşlemi',
-            subtitle: '${blockLabel(ho.block)} Daire ${ho.unitNo}',
+            subtitle: unitLabel(ho.block, ho.unitNo),
             bottomBar: AppFullscreenPage.buildBottomBar(
               context: ctx,
               children: [
@@ -102,6 +106,7 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                                         newOwnerEmail: details.email,
                                         newOwner: selected,
                                         notes: notesCtrl.text.trim(),
+                                        transferDate: transferDate,
                                         newOwnerMovesIn:
                                             ho.isOwnerOccupied &&
                                             newOwnerMovesIn,
@@ -272,7 +277,23 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                   ),
                   const SizedBox(height: 12),
                   // STORY-08-05: what stays with the seller and what goes to the buyer.
-                  SaleClearancePanel(unitId: ho.unitId),
+                  SaleClearancePanel(
+                    unitId: ho.unitId,
+                    effectiveDate: transferDate,
+                  ),
+                  const SizedBox(height: 12),
+                  testId(
+                    'module_transfer_date',
+                    SpEffectiveDateField(
+                      key: const Key('module_transfer_date'),
+                      label: 'Tapu Tescil Tarihi',
+                      value: transferDate ?? today,
+                      lastDate: today,
+                      format: DateFormat('dd.MM.yyyy').format,
+                      onChanged: (date) =>
+                          setDlgState(() => transferDate = date),
+                    ),
+                  ),
                   const SizedBox(height: 20),
                   Text(
                     'Yeni Kat Maliki Bilgileri',
@@ -403,7 +424,7 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
       context: context,
       title: 'Daireyi Sil',
       message: [
-        '${blockLabel(ho.block)} Daire ${ho.unitNo} tamamen silinecek.',
+        '${unitLabel(ho.block, ho.unitNo)} tamamen silinecek.',
         if (detached.isNotEmpty)
           'Daireyle bağlantısı kaldırılacak kişiler:\n${detached.join('\n')}',
         'Silmek istediğinize emin misiniz?',

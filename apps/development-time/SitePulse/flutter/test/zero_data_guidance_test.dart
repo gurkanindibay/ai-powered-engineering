@@ -114,6 +114,48 @@ void main() {
       expect(find.textContaining('Manuel Sakin Ekle'), findsWidgets);
     });
 
+    // covers: SC-13-08-09
+    testWidgets('a site with nothing billed shows the setup steps', (tester) async {
+      controller.loadZeroDataFixtures(role: UserRole.siteManager);
+      controller.setManagedSitesForTesting(
+        TenantSiteItem(
+          id: 'site-new',
+          name: 'Yeni Site',
+          city: 'İstanbul',
+          address: 'Kadıköy, İstanbul',
+          status: 'ACTIVE',
+          planType: 'STANDARD',
+          totalUnits: 4,
+          monthlyCollectionVolume: Decimal.zero,
+          adminName: 'Yönetici',
+          adminEmail: 'yonetici@example.test',
+          adminPhone: '+90 532 000 0000',
+          actionCount: 0,
+        ),
+        [],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ManagerCockpitView(
+                controller: controller,
+                onAddResidentTap: () {},
+                onNavigateToDuesTab: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Henüz tahakkuk yok'), findsOneWidget);
+      expect(find.text('₺0 Borç — Güncel'), findsNothing);
+      expect(find.textContaining('İlk tahakkuku yapın'), findsOneWidget);
+      expect(find.byKey(const Key('cockpit_setup_open_dues')), findsOneWidget);
+    });
+
     testWidgets('ManagerCockpitView displays guidance when no site exists in the system', (tester) async {
       controller.loadZeroDataFixtures(role: UserRole.siteManager);
       // Clear sites completely

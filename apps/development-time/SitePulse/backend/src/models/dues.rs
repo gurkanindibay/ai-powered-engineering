@@ -92,6 +92,8 @@ pub struct AccrueDuesPeriodResponse {
     #[serde(default)]
     pub skipped_units: Vec<String>,
     /// Units that were not accrued because no owner is on record.
+    /// Each entry is a display label such as `A Blok D:7`, not a stable
+    /// identifier; do not parse it. The format may change.
     #[serde(default)]
     pub units_without_owner: Vec<String>,
 }
@@ -238,6 +240,9 @@ pub struct CloseEvaluation {
 pub struct DuesPeriodUnitSnapshot {
     pub unit_id: String,
     pub accrued: Decimal,
+    /// Late fees inside `accrued`; zero for records written before the split.
+    #[serde(default)]
+    pub late_fees: Decimal,
     pub collected: Decimal,
     pub outstanding: Decimal,
 }
@@ -254,6 +259,10 @@ pub struct DuesPeriodSummary {
     pub outstanding: Decimal,
     pub corrections: Decimal,
     pub per_unit: Vec<DuesPeriodUnitSnapshot>,
+    /// Flats without a charge when the month was closed; set only in closing
+    /// records, and absent in records written before it was captured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uncharged_units: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -301,6 +310,9 @@ pub struct DuesPeriodCollection {
     pub collected_after_close: Decimal,
     /// Late fees included in `collected_after_close`.
     pub late_fees_after_close: Decimal,
+    /// Flats of the site that have no accrual in this month.
+    #[serde(default)]
+    pub uncharged_units: Vec<String>,
     /// Principal of corrections approved after the period closed.
     pub corrections_after_close: Decimal,
     /// What is still owed today, from the liabilities.
@@ -315,6 +327,7 @@ pub struct DuesPeriodCollection {
     /// The latest finding an auditor raised on this period.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finding: Option<PeriodFinding>,
+    pub latest_review: Option<PeriodReviewEntry>,
     /// Today's billed, paid and open amounts of each unit.
     #[serde(default)]
     pub per_unit: Vec<PeriodUnitCollection>,
@@ -326,6 +339,15 @@ pub struct PeriodUnitCollection {
     pub accrued: Decimal,
     pub collected: Decimal,
     pub outstanding: Decimal,
+}
+
+/// The latest recorded review of a closed period: who did what, when and why.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PeriodReviewEntry {
+    pub status: String,
+    pub comment: Option<String>,
+    pub author_name: String,
+    pub recorded_at: chrono::DateTime<chrono::Utc>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -407,6 +429,12 @@ pub struct DuesPeriodReopenRequest {
     /// Set on list responses: the caller may approve or reject this request.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caller_can_decide: Option<bool>,
+    /// Set on list responses: the requester's name, when the account is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requested_by_name: Option<String>,
+    /// Set on list responses: the requester's role code.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requested_by_role: Option<String>,
     #[serde(default)]
     pub decided_by: Option<String>,
     #[serde(default)]
@@ -820,6 +848,9 @@ pub struct SiteRegistrationResponse {
     pub admin_full_name: String,
     pub admin_email: String,
     pub temporary_password: String,
+    /// When the one-time password stops working.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub temporary_password_expires_at: Option<DateTime<Utc>>,
     pub must_change_password: bool,
     pub created_at: DateTime<Utc>,
     #[serde(default)]
@@ -834,6 +865,9 @@ pub struct SiteAdminPasswordResetResponse {
     pub admin_full_name: String,
     pub admin_email: String,
     pub temporary_password: String,
+    /// When the one-time password stops working.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub temporary_password_expires_at: Option<DateTime<Utc>>,
     pub must_change_password: bool,
     pub renewed_at: DateTime<Utc>,
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
@@ -10,12 +12,25 @@ import '../../dashboard/dashboard_controller.dart';
 
 import '../../design_system/sp_feedback.dart';
 
+import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 import '../app_fullscreen_page.dart';
 import '../../features/reconciliation/views/bank_statement_reconciliation_page.dart';
+import '../../features/reconciliation/widgets/reconciliation_account_section.dart';
 import 'import_summary_review_dialog.dart';
 import '../sp_dialog_pages.dart';
+
+String _acceptedExtension(SiteBankAccount account) {
+  final ext = account.supportedBank?.fileExtension;
+  if (ext != null && ext.isNotEmpty) return ext;
+  return switch (account.statementFormat.toUpperCase()) {
+    'CSV' => '.csv',
+    'MT940' => '.sta',
+    _ => '.xlsx',
+  };
+}
 
 /// Uploading a bank statement from the dues screen, from file choice to the
 /// import summary.
@@ -40,6 +55,9 @@ Future<void> handleStatementFileUpload(
     );
     if (!success) {
       if (context.mounted) {
+        final errorMessage = controller.bankStatementError ??
+            'Format uyuşmazlığı nedeniyle dosya reddedildi.';
+        controller.clearBankStatementError();
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(
@@ -47,10 +65,7 @@ Future<void> handleStatementFileUpload(
               kind: ToastKind.error,
               content: testId(
                 'snackbar_import_error',
-                Text(
-                  controller.bankStatementError ??
-                      'Format uyuşmazlığı nedeniyle dosya reddedildi.',
-                ),
+                Text(errorMessage),
               ),
             ),
           );
@@ -87,16 +102,25 @@ Future<void> showStatementImportOptions(
   DashboardController controller,
   VoidCallback onShowUnmatched,
 ) async {
-  await controller.fetchBankCatalog();
+  await Future.wait([
+    controller.fetchBankCatalog(),
+    controller.fetchBankAccount(),
+  ]);
   if (!context.mounted) return;
   final isDark = AppColors.isDark(context);
-  showSpSheetPage<Object?>(
+  final activeAccount = controller.siteBankAccount;
+  final acceptedExt =
+      activeAccount == null ? null : _acceptedExtension(activeAccount);
+  unawaited(showSpSheetPage<Object?>(
     context: context,
     backgroundColor: isDark ? AppColors.darkSurface : AppColors.lightSurface,
     builder: (ctx) {
       return SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.xl,
+            vertical: AppSpacing.lg,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -116,40 +140,143 @@ Future<void> showStatementImportOptions(
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSpacing.sm),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.sm,
+                ),
+                decoration: BoxDecoration(
+                  color: (activeAccount == null ? SpTone.warning : SpTone.info)
+                      .tint(context),
+                  borderRadius: BorderRadius.circular(AppRadius.control),
+                  border: Border.all(
+                    color:
+                        (activeAccount == null ? SpTone.warning : SpTone.info)
+                            .accent(context)
+                            .withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.account_balance_outlined,
+                      size: 18,
+                      color:
+                          (activeAccount == null ? SpTone.warning : SpTone.info)
+                              .accent(context),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        activeAccount != null
+                            ? '${activeAccount.bankName} · ${activeAccount.statementFormat} ($acceptedExt)'
+                            : 'Aktif banka hesabı tanımlı değil',
+                        style: TextStyle(
+                          color: AppColors.textPrimary(context),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    testId(
+                      'btn_import_change_bank',
+                      TextButton.icon(
+                        key: const Key('btn_import_change_bank'),
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          showChangeBankAccountDialog(context, controller);
+                        },
+                        icon: const Icon(SpIcons.edit, size: 14),
+                        label: Text(
+                          activeAccount != null ? 'Değiştir' : 'Tanımla',
+                        ),
+                        style: TextButton.styleFrom(
+                          foregroundColor: SpTone.info.foreground(context),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.sm,
+                          ),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
               Text(
-                'Kuveyt Türk (.xlsx), İş Bankası (.xls / .csv) veya MT940 formatlarını seçin:',
+                activeAccount != null
+                    ? 'Aktif banka hesabınız (${activeAccount.bankName}) yalnızca ${activeAccount.statementFormat} ($acceptedExt) formatındaki ekstreleri kabul eder.'
+                    : 'Önce banka hesabınızı tanımlayın veya desteklenen bir ekstre dosyası (.xlsx, .xls, .csv, .sta) seçin.',
                 style: TextStyle(
                   color: AppColors.textSecondary(context),
                   fontSize: 13,
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.lg),
               testId(
                 'btn_import_pick_file',
                 ListTile(
                   leading: Container(
-                    padding: const EdgeInsets.all(8),
+                    padding: const EdgeInsets.all(AppSpacing.sm),
                     decoration: BoxDecoration(
-                      color: AppColors.accentCyan.withValues(alpha: 0.15),
+                      color: SpTone.info.tint(context),
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.file_upload_outlined,
-                      color: AppColors.accentCyan,
+                      color: SpTone.info.accent(context),
                     ),
                   ),
-                  title: const Text(
-                    'Cihazdan Dosya Seç (.xlsx, .xls, .csv)',
-                    style: TextStyle(fontWeight: FontWeight.w600),
+                  title: Text(
+                    acceptedExt != null
+                        ? 'Cihazdan Dosya Seç ($acceptedExt)'
+                        : 'Cihazdan Dosya Seç (.xlsx, .xls, .csv, .sta)',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
-                  subtitle: const Text('Kuveyt Türk, İş Bankası, Garanti vb.'),
+                  subtitle: Text(
+                    activeAccount != null
+                        ? '${activeAccount.bankName} · ${activeAccount.statementFormat}'
+                        : 'Banka hesabı tanımlanmadığında format kısıtlaması uygulanmaz.',
+                  ),
                   onTap: () {
                     Navigator.pop(ctx);
                     handleStatementFileUpload(
                       context,
                       controller,
                       onShowUnmatched,
+                    );
+                  },
+                ),
+              ),
+              testId(
+                'btn_import_paste_statement',
+                ListTile(
+                  key: const Key('btn_import_paste_statement'),
+                  leading: Container(
+                    padding: const EdgeInsets.all(AppSpacing.sm),
+                    decoration: BoxDecoration(
+                      color: SpTone.accent.tint(context),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      Icons.content_paste_outlined,
+                      color: SpTone.accent.accent(context),
+                    ),
+                  ),
+                  title: const Text(
+                    'Ekstre Metni Yapıştır / Detaylı Eşleştir',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: const Text(
+                    'Banka hareketlerini veya MT940 metnini yapıştırarak eşleştirin.',
+                  ),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    BankStatementReconciliationPage.open(
+                      context,
+                      controller: controller,
                     );
                   },
                 ),
@@ -161,7 +288,7 @@ Future<void> showStatementImportOptions(
         ),
       );
     },
-  );
+  ));
 }
 
 List<Widget> _buildBankSampleDownloads(
@@ -242,7 +369,11 @@ void _showImportSummaryModal(
       statementLineCount: controller.reconciliationController.statementLineCount,
       alreadyWaitingCount:
           controller.reconciliationController.alreadyWaitingCount,
-      onConfirm: controller.confirmReconciliation,
+      onConfirm: (ids, debtors) => controller.confirmReconciliation(
+        ids,
+        debtorAssignments: debtors,
+      ),
+      loadPayerRoles: controller.reconciliationController.payerRoles,
       failureReason: () => controller.reconciliationController.confirmationError,
       loadDebtQuote: controller.reconciliationController.debtQuote,
       onShowUnmatched: onShowUnmatched,

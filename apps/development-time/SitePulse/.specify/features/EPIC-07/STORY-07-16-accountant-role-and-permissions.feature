@@ -41,3 +41,10 @@ Feature: Accountant role, multi-site access, and KVKK contact grants
     Given a flat of the accountant's site has open debts
     When the accountant picks the flat for an accrual correction
     Then its debts are listed with their open amounts and without receipts
+
+  @SC-07-16-07 @layer:backend @linked @role_manager
+  Scenario: The accountant reads a flat's account history
+    Given a flat of the accountant's assigned site
+    When the accountant opens the flat from the residents list
+    Then its statement is shown read-only and the view is access logged
+    And a flat of another site is refused

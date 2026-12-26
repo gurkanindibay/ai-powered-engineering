@@ -487,6 +487,11 @@ class PaymentsPhase3RemoteDatasource {
           .map(DisputeItem.fromJson)
           .toList();
 
+  Future<List<WaitingApproval>> waitingApprovals() async =>
+      _rows(await _get('/api/v1/approvals/waiting'))
+          .map(WaitingApproval.fromJson)
+          .toList();
+
   Future<void> resolveDispute(int id, bool accept, String note) => _post(
     '/api/v1/resident-requests/disputes/$id/resolve',
     {'accept': accept, 'note': note},
@@ -598,19 +603,27 @@ class PaymentsPhase3RemoteDatasource {
     })) as Map<String, dynamic>,
   );
 
+  Future<List<PaymentPlanApprover>> paymentPlanApprovers() async =>
+      _rows(await _get('/api/v1/payment-plans/approvers'))
+          .map(PaymentPlanApprover.fromJson)
+          .toList();
+
   Future<void> createPaymentPlan(
     String unitId, {
     required String debtorType,
     required int installmentCount,
     required DateTime firstDueDate,
-    required String approvedBy,
   }) => _post('/api/v1/payment-plans', {
     'unit_id': unitId,
     'debtor_type': debtorType,
     'installment_count': installmentCount,
     'first_due_date': _date(firstDueDate),
-    'approved_by': approvedBy,
   });
+
+  Future<void> decidePaymentPlan(int id, bool approve, {String? note}) => _post(
+    '/api/v1/payment-plans/$id/decide',
+    {'approve': approve, 'note': ?note},
+  );
 
   Future<void> openCollectionCase(
     String unitId, {

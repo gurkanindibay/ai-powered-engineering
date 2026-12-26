@@ -41,7 +41,7 @@ extension DashboardControllerAuth on DashboardController {
     _flatsList = [];
     _monthlyFlats.clear();
     _availableDuesMonths.clear();
-    _duesPeriods.clear();
+    _duesPeriods = null;
     _selectedDuesMonth = '';
     _pendingRegistrations = [];
     _reconciliationQueue = [];
@@ -305,7 +305,7 @@ extension DashboardControllerAuth on DashboardController {
       customPhone: owner.phone,
     );
     _isAuthenticated = true;
-    _authMessage = '${owner.ownerFullName} (${owner.block} D:${owner.unitNo}) olarak giriş yapıldı.';
+    _authMessage = '${owner.ownerFullName} (${unitLabel(owner.block, owner.unitNo)}) olarak giriş yapıldı.';
     fetchResidentDashboard(_activeUnit.id);
     notify();
   }
@@ -334,7 +334,7 @@ extension DashboardControllerAuth on DashboardController {
       customPhone: p.phone,
     );
     _isAuthenticated = true;
-    _authMessage = '${p.ownerName} (${p.block} D:${p.unitNo}) olarak giriş yapıldı.';
+    _authMessage = '${p.ownerName} (${unitLabel(p.block, p.unitNo)}) olarak giriş yapıldı.';
     fetchResidentDashboard(_activeUnit.id);
     notify();
   }
@@ -436,7 +436,7 @@ extension DashboardControllerAuth on DashboardController {
       ApiClient.clearSession();
       _isAuthenticated = false;
       AppLogger.warn('devLogin backend call error: $e', tag: 'Auth');
-      _authMessage = 'Sunucuya bağlanılamadı. Lütfen arka uç servisinin (port 8080) çalıştığından emin olun.';
+      _authMessage = 'Sunucuya bağlanılamadı. Lütfen internet bağlantınızı kontrol edip tekrar deneyin.';
       notify();
       return false;
     }
@@ -597,7 +597,7 @@ extension DashboardControllerAuth on DashboardController {
         ApiClient.clearSession();
         _isAuthenticated = false;
         debugPrint('loginWithPassword backend call error: $e');
-        _authMessage = 'Sunucuya bağlanılamadı. Lütfen arka uç servisinin (port 8080) çalıştığından emin olun.';
+        _authMessage = 'Sunucuya bağlanılamadı. Lütfen internet bağlantınızı kontrol edip tekrar deneyin.';
         notify();
         return false;
       }
@@ -713,7 +713,6 @@ extension DashboardControllerAuth on DashboardController {
           final createdPassword = data['temporary_password']?.toString();
           if (createdPassword == null || createdPassword.isEmpty) {
             _lastSiteRegistrationError = 'Sunucu geçici şifre döndürmedi.';
-            _authMessage = _lastSiteRegistrationError;
             AppLogger.warn('Site registration response had no temporary password', tag: 'Sites');
             notify();
             return false;
@@ -742,16 +741,14 @@ extension DashboardControllerAuth on DashboardController {
             adminEmail: adminEmail,
             temporaryPassword: createdPassword,
             planType: planType,
+            temporaryPasswordExpiresAt: DateTime.tryParse('${data['temporary_password_expires_at']}'),
           );
-          _authMessage = '$name sitesi başarıyla kaydedildi.';
+          _authMessage = '$name başarıyla kaydedildi.';
           notify();
           return true;
         } else {
-          _lastSiteRegistrationError = extractErrorMessage(
-            response,
-            fallback: 'Site kaydı başarısız oldu (HTTP ${response.statusCode})',
-          );
-          _authMessage = _lastSiteRegistrationError;
+          _lastSiteRegistrationError = extractErrorMessage(response, fallback: 'Site kaydı başarısız oldu (HTTP ${response.statusCode})');
+          authSessionStore.lastSiteRegistrationErrorCode = emailTakenCode(utf8.decode(response.bodyBytes));
           AppLogger.warn('Site registration was refused', tag: 'Sites', context: {'status_code': response.statusCode});
           notify();
           return false;
@@ -759,7 +756,6 @@ extension DashboardControllerAuth on DashboardController {
       } catch (e) {
         AppLogger.warn('Site registration did not reach the server', tag: 'Sites');
         _lastSiteRegistrationError = 'Bağlantı hatası: Sunucuya ulaşılamadı.';
-        _authMessage = _lastSiteRegistrationError;
         notify();
         return false;
       }
@@ -800,7 +796,7 @@ extension DashboardControllerAuth on DashboardController {
       temporaryPassword: tempPassword,
       planType: planType,
     );
-    _authMessage = '$name sitesi başarıyla kaydedildi.';
+    _authMessage = '$name başarıyla kaydedildi.';
     notify();
     return true;
   }
@@ -955,6 +951,7 @@ extension DashboardControllerAuth on DashboardController {
 
     String tempPassword = 'SP-${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}-PASS';
     _siteAdminResetNeedsStepUp = false;
+    DateTime? expiresAt;
 
     if (!isTestMode) {
       try {
@@ -969,6 +966,7 @@ extension DashboardControllerAuth on DashboardController {
             return false;
           }
           tempPassword = issued;
+          expiresAt = DateTime.tryParse('${data['temporary_password_expires_at']}');
           await fetchSaasSites(); // Refreshes the card's status and expiry.
         } else {
           _siteAdminResetNeedsStepUp = isStepUpRequired(() => ApiClient.decode(response));
@@ -996,6 +994,7 @@ extension DashboardControllerAuth on DashboardController {
       temporaryPassword: tempPassword,
       planType: site.planType,
       isRenewal: true,
+      temporaryPasswordExpiresAt: expiresAt,
     );
     _authMessage = '${site.name} yöneticisi için yeni geçici şifre üretildi.';
     notify();

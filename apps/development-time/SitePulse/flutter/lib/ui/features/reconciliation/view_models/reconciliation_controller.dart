@@ -78,6 +78,20 @@ class ReconciliationController extends ChangeNotifier {
       .map((s) => ' Satır ${s.lineNumber}: ${s.reason}.')
       .join();
 
+  /// Actionable internet-branch export hint for a refused statement format.
+  static String formatRejectionHint(String? expectedFormat) {
+    return switch (expectedFormat?.toUpperCase()) {
+      'EXCEL' =>
+        ' İpucu: Banka internet şubesinden hesap hareketlerini "Excel (.xlsx)" olarak dışa aktarın veya içe aktarma penceresinden örnek Excel şablonunu indirin.',
+      'CSV' =>
+        ' İpucu: Banka internet şubesinden hesap hareketlerini "CSV (.csv)" olarak dışa aktarın veya farklı bir format kullanmak için banka hesabını değiştirin.',
+      'MT940' =>
+        ' İpucu: Banka internet şubesinden hesap hareketlerini "SWIFT MT940 (.sta / .txt)" olarak dışa aktarın veya farklı bir format kullanmak için banka hesabını değiştirin.',
+      _ =>
+        ' İpucu: Banka internet şubesinden Excel (.xlsx / .xls), CSV (.csv) veya SWIFT MT940 (.sta) formatında dışa aktarım yapın.',
+    };
+  }
+
   String? _bankStatementError;
   String? get bankStatementError => _bankStatementError;
   set bankStatementError(String? value) => _bankStatementError = value;
@@ -115,6 +129,18 @@ class ReconciliationController extends ChangeNotifier {
     }
   }
 
+  /// Statement rows sent to the server per request.
+  static const stageBatchSize = 500;
+
+  /// Whose debt posting each line would settle; empty when there is no server.
+  Future<Map<String, String>> payerRoles(
+    List<ReconciliationQueueItem> items,
+  ) async {
+    final siteId = siteIdProvider() ?? activeUnitSiteIdProvider();
+    if (_isTestMode || siteId == null || siteId.isEmpty) return const {};
+    return _repository.payerRoles(siteId: siteId, items: items);
+  }
+
   /// Persists unapproved statement rows so they survive reloads before approval or rejection.
   Future<bool> persistQueue(List<ReconciliationQueueItem> items) async {
     if (_isTestMode) return true;
@@ -129,7 +155,17 @@ class ReconciliationController extends ChangeNotifier {
         .toList(growable: false);
     if (toStage.isEmpty) return true;
     try {
-      await _repository.stageQueue(siteId: siteId, items: toStage);
+      // A year of statement lines in one body is refused by the server (413).
+      for (var from = 0; from < toStage.length; from += stageBatchSize) {
+        final to = from + stageBatchSize;
+        await _repository.stageQueue(
+          siteId: siteId,
+          items: toStage.sublist(
+            from,
+            to < toStage.length ? to : toStage.length,
+          ),
+        );
+      }
       return true;
     } catch (error, stackTrace) {
       AppLogger.warn(
@@ -307,7 +343,13 @@ class ReconciliationController extends ChangeNotifier {
     try {
       final account = await _repository.bankAccount(effectiveSiteId);
       if (!requestIsCurrent(requestGeneration)) return;
+      final changed = account?.bankCode != _siteBankAccount?.bankCode ||
+          account?.statementFormat != _siteBankAccount?.statementFormat ||
+          account?.iban != _siteBankAccount?.iban;
       _siteBankAccount = account;
+      if (changed) {
+        _bankStatementError = null;
+      }
       notifyListeners();
     } catch (error) {
       AppLogger.warn(
@@ -386,6 +428,7 @@ class ReconciliationController extends ChangeNotifier {
     String? optionalMessage,
     required bool rememberSenderIban,
     required bool settlesOwnerCapitalDues,
+    Map<String, String> debtorAssignments = const {},
   }) async {
     clearConfirmationOutcome();
     try {
@@ -396,6 +439,7 @@ class ReconciliationController extends ChangeNotifier {
         optionalMessage: optionalMessage,
         rememberSenderIban: rememberSenderIban,
         settlesOwnerCapitalDues: settlesOwnerCapitalDues,
+        debtorAssignments: debtorAssignments,
       );
       return true;
     } on ApiException catch (e) {

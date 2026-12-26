@@ -1,4 +1,5 @@
 import 'fiscal_year_guidance.dart';
+
 import 'package:flutter/material.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
@@ -8,6 +9,7 @@ import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
 import 'package:sitepulse_domain/domain/models/fiscal_year_models.dart';
 import 'package:sitepulse_domain/domain/models/management_term_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
@@ -27,6 +29,8 @@ import 'fiscal_year_documents.dart';
 import 'statement_balance_card.dart';
 import 'year_close_labels.dart';
 import 'year_close_wizard.dart';
+
+part 'fiscal_year_month_badges.dart';
 
 /// Year page (UX-9): the month strip, the year state, YC1–YC6 and the
 /// year-end figures once the year is closed.
@@ -508,25 +512,20 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
           testId('audit_sign_off_locked', lockedSignOff),
         ],
         const SizedBox(height: 8),
-        Text('${year.closedMonthCount}/${year.months.length} ay kapalı'),
+        Text(
+          '${year.months.where((m) => !m.beforeStart).length} ayın '
+          '${year.closedMonthCount} tanesi kapalı',
+        ),
         if (year.state == 'OPEN' || year.isClosing) ...[
           const SizedBox(height: 12),
-          YearClosePrerequisitesCard(year: year.year, role: widget.role),
+          YearClosePrerequisitesCard(
+            year: year.year,
+            endDate: year.endDate,
+            role: widget.role,
+          ),
         ],
         const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final month in year.months)
-              SpStatusBadge(
-                label:
-                    '${month.periodKey} · ${monthStateLabel(month.status)}'
-                    '${month.reviewStatus == 'REVIEWED' ? ' · incelendi' : ''}',
-                tone: month.isClosed ? SpTone.success : SpTone.neutral,
-              ),
-          ],
-        ),
+        _MonthBadges(months: year.months),
         if (_checks != null) ...[
           const SizedBox(height: 24),
           Text('Kontroller', style: Theme.of(context).textTheme.titleMedium),
@@ -558,7 +557,7 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
             'Yıl sonu özeti · v${_snapshot!.version}',
             style: Theme.of(context).textTheme.titleMedium,
           ),
-          Text('Gelir: ${formatTry(_snapshot!.totalIncome)}'),
+          Text('Gelir (tahakkuk): ${formatTry(_snapshot!.totalIncome)}'),
           Text('Gider: ${formatTry(_snapshot!.totalExpense)}'),
           Text('Yedek akçe: ${formatTry(_snapshot!.reserveBalance)}'),
           Text('Toplam borç: ${formatTry(_snapshot!.totalDebt)}'),

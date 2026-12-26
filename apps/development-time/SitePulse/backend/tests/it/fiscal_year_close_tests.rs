@@ -1069,7 +1069,12 @@ async fn with_roof_project(state: &AppState, recorded: &str) {
         installments_count: 1,
         created_at: None,
         created_by: None,
+        decision_reference: None,
+        cancel_reason: None,
     });
+    inner
+        .capital_due_links
+        .insert("due-roof".to_string(), "cproj-roof".to_string());
 }
 
 // covers: SC-07-12-75
@@ -1180,6 +1185,9 @@ async fn yc4_passes_for_two_projects_that_share_a_title() {
         due.period = "Roof: Taksit 2/2".to_string();
         due.expense_type = ExpenseType::CapitalDues;
         inner.dues.push(due);
+        inner
+            .capital_due_links
+            .insert("due-roof-2".to_string(), "cproj-roof-2".to_string());
     }
     let check = yc4(&state).await;
     assert_eq!(
@@ -1260,6 +1268,7 @@ fn empty_closing_record(period_id: &str, key: &str) -> DuesPeriodSnapshot {
             collected: Decimal::ZERO,
             outstanding: Decimal::ZERO,
             corrections: Decimal::ZERO,
+            uncharged_units: None,
             per_unit: Vec::new(),
         },
         journal_entries: Vec::new(),

@@ -49,3 +49,10 @@ Feature: Site manager real-time approval queue
     Given a pending owner application for a flat that already has an owner
     When the manager looks at the approval queue
     Then the card points to the title transfer and offers only rejection
+
+  @SC-04-04-08 @layer:flutter @linked @edge @role_manager
+  Scenario: A flat known only by its owner is not reported as occupied
+    Given a tenant application for a flat whose only registered party is the owner
+    When the site manager views the approval queue
+    Then the card says the flat has a registered owner
+    And it does not say a resident is already registered
