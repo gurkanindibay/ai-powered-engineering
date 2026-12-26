@@ -412,8 +412,6 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  // covers: SC-07-28-19
-  // The server's wording (opening_correction.rs, domain/opening_balance.rs).
   const refusals = {
     'A flat and debtor cannot have both a debt and a credit':
         'Aynı daire ve borçlu için hem devir borcu hem de alacak olamaz.',
@@ -440,6 +438,7 @@ void main() {
         'Alacak, kullanılmış tutarın altına düşürülemez.',
   };
 
+  // covers: SC-07-28-19
   test('OB-12 every opening balance refusal tells the manager why', () {
     for (final MapEntry(key: server, value: shown) in refusals.entries) {
       expect(AppStrings.localizeBackendMessage(server), shown, reason: server);
