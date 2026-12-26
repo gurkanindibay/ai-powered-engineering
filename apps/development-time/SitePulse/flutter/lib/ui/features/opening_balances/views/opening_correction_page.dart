@@ -38,6 +38,9 @@ class _OpeningCorrectionPageState extends State<OpeningCorrectionPage> {
   OpeningUnit? _unit;
   OpeningDebtor _debtor = OpeningDebtor.owner;
   DateTime? _due;
+
+  /// Original month `yyyy-MM` of a missed debt; it may differ from the due date's.
+  String? _month;
   bool _sending = false;
 
   OpeningBalancesController get _controller => widget.controller;
@@ -114,6 +117,7 @@ class _OpeningCorrectionPageState extends State<OpeningCorrectionPage> {
       _choice = picked;
       _unit = null;
       _due = null;
+      _month = null;
       _debtor = line?.debtor ?? OpeningDebtor.owner;
       _amount.text = line != null
           ? amountText(line.principal)
@@ -142,6 +146,23 @@ class _OpeningCorrectionPageState extends State<OpeningCorrectionPage> {
     });
   }
 
+  Future<void> _pickMonth() async {
+    final opening = _current.openingDate;
+    final picked = await showSpSelection<String>(
+      context: context,
+      title: 'Borcun ayı',
+      options: [
+        for (var back = 1; back <= 60; back++)
+          apiDate(DateTime(opening.year, opening.month - back, 1))
+              .substring(0, 7),
+      ],
+      labelOf: monthKeyTitle,
+      selected: _month,
+      idOf: (key) => 'opening_correction_month_$key',
+    );
+    if (picked != null && mounted) setState(() => _month = picked);
+  }
+
   Future<void> _pickDue() async {
     final last = _current.openingDate.subtract(const Duration(days: 1));
     final picked = await showDatePicker(
@@ -165,8 +186,8 @@ class _OpeningCorrectionPageState extends State<OpeningCorrectionPage> {
       SpToast.warning(context, 'Daireyi seçin.');
       return;
     }
-    if (newDebt && _due == null) {
-      SpToast.warning(context, 'Vade tarihini seçin.');
+    if (newDebt && (_month == null || _due == null)) {
+      SpToast.warning(context, 'Borcun ayını ve vade tarihini seçin.');
       return;
     }
     final reason = _reason.text.trim();
@@ -193,7 +214,7 @@ class _OpeningCorrectionPageState extends State<OpeningCorrectionPage> {
             ? _debtor
             : null,
         dueId: choice.line?.dueId,
-        periodKey: newDebt ? apiDate(_due!).substring(0, 7) : null,
+        periodKey: newDebt ? _month : null,
         dueDate: newDebt ? _due : null,
         amount: MoneyInput.parse(_amount.text).amount ?? Decimal.zero,
         lateFee: _isDebt
@@ -290,6 +311,13 @@ class _OpeningCorrectionPageState extends State<OpeningCorrectionPage> {
               ),
             ],
             if (_isDebt) ...[
+              const SizedBox(height: AppSpacing.sm),
+              _picker(
+                'opening_correction_month',
+                Icons.calendar_month_outlined,
+                _month == null ? 'Borcun ayını seçin' : monthKeyTitle(_month!),
+                _pickMonth,
+              ),
               const SizedBox(height: AppSpacing.sm),
               _picker(
                 'opening_correction_due',

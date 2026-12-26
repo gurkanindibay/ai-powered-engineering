@@ -381,6 +381,36 @@ void main() {
     });
   }
 
+  testWidgets('OB-12 a missed debt keeps the month chosen for it', (
+    tester,
+  ) async {
+    final repository = _FakeRepository(draft: _draft(), confirmed: true);
+    await _pump(tester, repository);
+
+    await _tap(tester, 'opening_add_correction');
+    await _tap(tester, 'opening_correction_target');
+    await _tap(tester, 'opening_target_new_debt');
+    await _tap(tester, 'opening_correction_flat');
+    await _tap(tester, 'opening_correction_unit_2');
+    await _tap(tester, 'opening_correction_month');
+    await _tap(tester, 'opening_correction_month_2026-03');
+    await _tap(tester, 'opening_correction_due');
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await _enter(tester, 'opening_correction_amount', '100,00');
+    await _enter(tester, 'opening_correction_reason', 'Unutulan borç');
+    await _tap(tester, 'opening_correction_save');
+    await _tap(tester, 'opening_correction_accept');
+
+    final request = repository.corrections.single;
+    // The picker offers the day before the opening date, a month after.
+    expect(request.periodKey, '2026-03');
+    expect(request.dueDate, DateTime(2026, 4, 30));
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+  });
+
   // covers: SC-07-28-16
   testWidgets('§4 the setup step is offered until the balances are confirmed', (
     tester,

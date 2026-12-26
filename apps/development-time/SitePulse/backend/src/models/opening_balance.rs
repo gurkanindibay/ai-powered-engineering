@@ -255,6 +255,28 @@ impl SiteOpening {
         units
     }
 
+    /// Who a flat's credit was confirmed or last corrected for.
+    pub fn credit_holder(&self, unit_id: &str, debtor: DebtorType) -> Option<i64> {
+        self.corrections
+            .iter()
+            .rev()
+            .filter(|c| c.target == OpeningTarget::Credit)
+            .find(|c| c.unit_id.as_deref() == Some(unit_id) && c.debtor_type == Some(debtor))
+            .and_then(|c| c.liable_person_id)
+            .or_else(|| {
+                self.credit_line(unit_id, debtor)
+                    .and_then(|line| line.liable_person_id)
+            })
+    }
+
+    fn credit_line(&self, unit_id: &str, debtor: DebtorType) -> Option<&OpeningLine> {
+        self.lines.iter().find(|line| {
+            line.kind == OpeningLineKind::Credit
+                && line.unit_id == unit_id
+                && line.debtor_type == debtor
+        })
+    }
+
     /// The opening balances as they stand now: money totals, one line per open
     /// debt and per flat credit, and the corrections that led there.
     pub fn current(&self) -> SiteOpening {
@@ -309,23 +331,23 @@ impl SiteOpening {
             .filter(|(_, amount)| !amount.is_zero())
             .collect();
         flats.sort_by_key(|((unit, debtor), _)| (unit.to_string(), debtor.as_str()));
-        lines.extend(
-            flats
-                .into_iter()
-                .map(|((unit, debtor), principal)| OpeningLine {
-                    unit_id: unit.to_string(),
-                    debtor_type: debtor,
-                    liable_person_id: None,
-                    kind: OpeningLineKind::Credit,
-                    period_key: None,
-                    due_date: None,
-                    principal,
-                    late_fee: Decimal::ZERO,
-                    note: None,
-                    due_id: None,
-                    line_id: None,
-                }),
-        );
+        lines.extend(flats.into_iter().map(|((unit, debtor), principal)| {
+            OpeningLine {
+                unit_id: unit.to_string(),
+                debtor_type: debtor,
+                liable_person_id: self.credit_holder(unit, debtor),
+                kind: OpeningLineKind::Credit,
+                period_key: None,
+                due_date: None,
+                principal,
+                late_fee: Decimal::ZERO,
+                note: self
+                    .credit_line(unit, debtor)
+                    .and_then(|line| line.note.clone()),
+                due_id: None,
+                line_id: None,
+            }
+        }));
         SiteOpening {
             cash: self.money(OpeningTarget::Cash),
             bank: self.money(OpeningTarget::Bank),
