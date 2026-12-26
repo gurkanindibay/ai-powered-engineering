@@ -61,6 +61,7 @@ class AppFullscreenPage extends StatelessWidget {
   static Widget buildBottomBar({
     required BuildContext context,
     required List<Widget> children,
+    List<int>? flexes,
   }) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
@@ -93,7 +94,7 @@ class AppFullscreenPage extends StatelessWidget {
                 children: [
                   for (int i = 0; i < children.length; i++) ...[
                     if (i > 0) const SizedBox(width: 12),
-                    Expanded(child: children[i]),
+                    Expanded(flex: flexes?[i] ?? 1, child: children[i]),
                   ],
                 ],
               ),

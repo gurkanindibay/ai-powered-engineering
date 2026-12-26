@@ -1,3 +1,4 @@
+import 'package:sitepulse/l10n/handoff_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
@@ -85,6 +86,21 @@ List<RegistrationQueueWarning> registrationQueueWarnings({
           ),
           tone: SpTone.danger,
           icon: Icons.error_outline,
+        ),
+      );
+    } else if (matchedFlat.hasOwner &&
+        (!matchedFlat.hasResident ||
+            matchedFlat.residentName == matchedFlat.ownerName)) {
+      // The flat list names the owner even when they do not live there, so
+      // only the ownership can be stated.
+      warnings.add(
+        RegistrationQueueWarning(
+          code: 'occupied_unit',
+          message: HandoffStrings.registrationWarningRegisteredOwner(
+            matchedFlat.ownerName,
+          ),
+          tone: SpTone.warning,
+          icon: Icons.person_outline,
         ),
       );
     } else if (matchedFlat.hasResident) {

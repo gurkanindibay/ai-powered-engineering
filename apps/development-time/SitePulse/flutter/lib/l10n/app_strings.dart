@@ -4,6 +4,7 @@
 /// locale can be added by moving this class to ARB files
 /// (`flutter gen-l10n`) without touching every screen. Screen-specific copy
 /// still lives with its screen.
+import 'package:sitepulse/l10n/handoff_strings.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 
@@ -286,7 +287,7 @@ class AppStrings {
       return 'Sunucudan beklenmeyen bir yanıt alındı. Lütfen tekrar deneyin.';
     }
     if (code == 'EMAIL_ALREADY_EXISTS' || code == 'EMAIL_NOT_AVAILABLE') {
-      return 'Bu e-posta adresi başka bir hesapta kullanılıyor.';
+      return HandoffStrings.emailTaken;
     }
     if (code == 'INTERNAL_SERVER_ERROR' || code == 'DATABASE_ERROR') {
       return 'Sunucuda bir hata meydana geldi. Sistem yöneticisine bildirildi.';
@@ -543,7 +544,7 @@ class AppStrings {
         normalized.contains('uq_users_email_lower') ||
         normalized.contains('users_email_key') ||
         normalized.contains('uq_persons_site_email')) {
-      return 'Bu e-posta adresi başka bir hesapta kullanılıyor.';
+      return HandoffStrings.emailTaken;
     }
     if (normalized.contains('this site is no longer active')) {
       return 'Bu site artık aktif değil. Lütfen yöneticinizle iletişime geçin.';

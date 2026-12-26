@@ -1,7 +1,13 @@
+import 'package:sitepulse/l10n/handoff_strings.dart';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:decimal/decimal.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/ui/components/app_fullscreen_page.dart';
 import 'package:sitepulse/ui/components/saas_admin_view.dart';
@@ -159,6 +165,52 @@ void main() {
 
     final site = controller.saasSites.firstWhere((s) => s.name == 'Deneme Sitesi');
     expect(site.adminPhone, isEmpty);
+  });
+
+  // covers: SC-03-03-06
+  testWidgets('a taken manager e-mail is reported once, on its field', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 1200);
+    addTearDown(tester.view.reset);
+    final previousTransport = ApiClient.transport;
+    final transport = MockClient(
+      (request) async => request.method == 'POST'
+          ? http.Response(
+              jsonEncode({
+                'error': {'code': 'EMAIL_NOT_AVAILABLE', 'message': 'Address unavailable'},
+              }),
+              409,
+            )
+          : http.Response('[]', 200),
+    );
+    ApiClient.transport = transport;
+    final controller = DashboardController();
+    addTearDown(() {
+      controller.dispose();
+      ApiClient.transport = previousTransport;
+      transport.close();
+    });
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () => showAddSiteDialog(context, controller),
+          child: const Text('open'),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Site / Proje Adı *'), 'Deneme');
+    await tester.enterText(find.widgetWithText(TextField, 'Yönetici Ad Soyad *'), 'Ayşe Demir');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Yönetici E-posta (isteğe bağlı)'),
+      'manager@example.test',
+    );
+    await tester.tap(find.byKey(const Key('btn_save_new_site')));
+    await tester.pumpAndSettle();
+
+    expect(find.text(HandoffStrings.emailTaken), findsOneWidget);
+    expect(controller.authMessage, isNull);
   });
 
   testWidgets('temporary manager password can be hidden and copied', (tester) async {

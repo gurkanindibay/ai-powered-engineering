@@ -8,3 +8,9 @@ Feature: Account movement ledger and payment receipts
     When viewing the account movements
     Then the monthly dues row shows 1400.00
     And the KMK delay penalty row is shown as a debit
+
+  @SC-01-05-02 @layer:backend @linked @edge @role_homeowner
+  Scenario: A payment another party made on the resident's debt names the payer
+    Given a tenant's charge paid by the owner of the flat
+    When the tenant views their account movements
+    Then the payment row names the owner as the payer

@@ -1,3 +1,4 @@
+import 'package:sitepulse/l10n/handoff_strings.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -21,6 +22,8 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
   final formKey = GlobalKey<FormState>();
   bool isSaving = false;
   String? localError;
+  // The address the server refused as already registered.
+  String? takenEmail;
 
   // The login used when the e-mail field stays blank; announced on the form.
   String generatedLogin(String siteName) {
@@ -66,6 +69,7 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
     setDialogState(() {
       isSaving = true;
       localError = null;
+      takenEmail = null;
     });
 
     final blocks = blocksCtrl.text
@@ -93,12 +97,18 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
         }
         controller.fetchSaasSites();
       } else {
+        final refusal = controller.lastSiteRegistrationError;
+        final emailTaken = refusal == HandoffStrings.emailTaken;
         setDialogState(() {
           isSaving = false;
-          localError =
-              controller.lastSiteRegistrationError ??
-              'Site kaydedilemedi. Lütfen bilgileri kontrol ediniz.';
+          if (emailTaken) {
+            takenEmail = effectiveAdminEmail;
+          } else {
+            localError =
+                refusal ?? 'Site kaydedilemedi. Lütfen bilgileri kontrol ediniz.';
+          }
         });
+        if (emailTaken) formKey.currentState?.validate();
       }
     } catch (e) {
       setDialogState(() {
@@ -134,6 +144,8 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
         ),
         bottomBar: AppFullscreenPage.buildBottomBar(
           context: ctx,
+          // The save label is long; give it the wider share on a phone.
+          flexes: const [1, 2],
           children: [
             OutlinedButton(
               onPressed: isSaving ? null : () => Navigator.pop(ctx),
@@ -178,6 +190,7 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
                       )
                     : const Text(
                         'Siteyi Kaydet & Yetkilendir',
+                        textAlign: TextAlign.center,
                         style: TextStyle(fontWeight: FontWeight.bold),
                       ),
               ),
@@ -365,6 +378,12 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
                 controller: adminEmailCtrl,
                 validator: (v) {
                   final email = (v ?? '').trim();
+                  final effective = email.isNotEmpty
+                      ? email
+                      : generatedLogin(nameCtrl.text.trim());
+                  if (effective == takenEmail) {
+                    return HandoffStrings.emailTaken;
+                  }
                   return email.isEmpty || email.contains('@')
                       ? null
                       : 'Geçerli bir e-posta adresi giriniz.';
