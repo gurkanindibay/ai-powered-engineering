@@ -12,11 +12,13 @@ import 'package:sitepulse_domain/domain/models/fiscal_year_document_models.dart'
 import 'package:sitepulse_domain/domain/models/fiscal_year_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
+import 'package:sitepulse_domain/domain/models/payment_reassignment_models.dart';
 import 'package:sitepulse_domain/domain/models/period_snapshot.dart';
 
 import 'sitepulse_api_client.dart';
 
 part 'finance_hub_remote_operations.dart';
+part 'payment_reassignment_remote_operations.dart';
 
 /// Remote datasource for SPEC-009 finance desk, resident self-service,
 /// sale clearance, advance exit settlements, collections, and KVKK endpoints.

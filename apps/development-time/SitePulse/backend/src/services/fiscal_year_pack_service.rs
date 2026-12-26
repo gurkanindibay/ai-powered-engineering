@@ -17,9 +17,9 @@ use crate::domain::billing_period::BillingPeriod;
 use crate::domain::fiscal_year::{FiscalYear, FiscalYearState};
 use crate::models::{
     AcceptedYearWarning, FiscalYearMonth, FiscalYearSnapshot, FiscalYearSnapshotStatus,
-    FiscalYearUnitStatementView, YearAuditFindingSnapshot, YearAuditReportSnapshot,
-    YearBudgetDraftSnapshot, YearBudgetLineSnapshot, YearGovernanceEventSnapshot,
-    YearManagerFigures,
+    FiscalYearUnitStatementView, PaymentReassignment, YearAuditFindingSnapshot,
+    YearAuditReportSnapshot, YearBudgetDraftSnapshot, YearBudgetLineSnapshot,
+    YearGovernanceEventSnapshot, YearManagerFigures,
 };
 use crate::services::finance_common::{local_date, not_found, site_name, FinanceResult};
 use crate::services::fiscal_year_snapshot::year_figures;
@@ -37,7 +37,8 @@ pub async fn capture_year_snapshot(
     closed_at: DateTime<Utc>,
     status: FiscalYearSnapshotStatus,
 ) -> FinanceResult<FiscalYearSnapshot> {
-    let mut inner = state.inner.write().await;
+    let inner = super::fiscal_year_snapshot::fiscal_read_view(state, site_id).await?;
+    let reassignments = &inner.finance.payment_reassignments;
     let (fiscal_year_id, start_date, end_date, year_state, audit_voided) = inner
         .fiscal_years
         .iter()
@@ -64,7 +65,8 @@ pub async fn capture_year_snapshot(
 
     let figures = year_figures(&inner, site_id, start_date, end_date);
     let months = collect_year_months(&inner, site_id, start_date, end_date);
-    let adjustments_and_reopens = build_governance_events(&inner, site_id, start_date, end_date);
+    let adjustments_and_reopens =
+        build_governance_events(&inner, site_id, start_date, end_date, reassignments);
     let audit_report = build_audit_report(
         &inner,
         site_id,
@@ -77,7 +79,7 @@ pub async fn capture_year_snapshot(
     let next_year_budget = build_next_year_budget(&inner, site_id, fiscal_year);
     let manager_figures = build_manager_figures(&inner, site_id, start_date, end_date);
 
-    let snapshot = FiscalYearSnapshot {
+    let mut snapshot = FiscalYearSnapshot {
         site_id: site_id.to_string(),
         fiscal_year_id,
         fiscal_year,
@@ -104,8 +106,28 @@ pub async fn capture_year_snapshot(
         audit_report: Some(audit_report),
         next_year_budget,
         manager_figures,
+        person_balances: crate::services::fiscal_year_snapshot::person_balances(
+            &inner, site_id, start_date, end_date,
+        ),
     };
-    inner.fiscal_year_snapshots.push(snapshot.clone());
+    let mut shared = state.inner.write().await;
+    let shared_max = shared
+        .fiscal_year_snapshots
+        .iter()
+        .filter(|item| {
+            crate::auth::same_id(&item.site_id, site_id) && item.fiscal_year == fiscal_year
+        })
+        .map(|item| item.snapshot_version)
+        .max()
+        .unwrap_or(0);
+    if shared_max >= snapshot.snapshot_version {
+        snapshot.snapshot_version = shared_max.checked_add(1).ok_or_else(|| {
+            crate::services::finance_common::FinanceError::Unavailable(
+                "Snapshot version exhausted".to_string(),
+            )
+        })?;
+    }
+    shared.fiscal_year_snapshots.push(snapshot.clone());
     Ok(snapshot)
 }
 
@@ -256,6 +278,7 @@ pub(crate) fn build_governance_events(
     site_id: &str,
     start_date: NaiveDate,
     end_date: NaiveDate,
+    reassignments: &[PaymentReassignment],
 ) -> Vec<YearGovernanceEventSnapshot> {
     let mut events = Vec::new();
     for adj in inner
@@ -361,9 +384,7 @@ pub(crate) fn build_governance_events(
             });
         }
     }
-    for pr in inner
-        .finance
-        .payment_reassignments
+    for pr in reassignments
         .iter()
         .filter(|r| crate::auth::same_id(&r.site_id, site_id) && r.status == "APPROVED")
     {

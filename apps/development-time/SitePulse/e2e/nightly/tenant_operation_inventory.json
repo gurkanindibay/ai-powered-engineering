@@ -130,6 +130,36 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/accounting/opening-balances",
+      "applicability": "implicit_tenant_scope",
+      "reason": "Reads the opening balances of the site selected by the authenticated caller.",
+      "evidence": "backend/src/app.rs: handlers::get_opening_balances (Require(FinanceRead))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_opening_balances_follow_manager_site"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/accounting/opening-balances",
+      "applicability": "implicit_tenant_scope",
+      "reason": "Saves the draft of the authenticated caller's site only; unit ids must belong to it.",
+      "evidence": "backend/src/app.rs: handlers::save_opening_balances (Require(FinanceManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_opening_balances_follow_manager_site"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/accounting/opening-balances/confirm",
+      "applicability": "implicit_tenant_scope",
+      "reason": "Confirms the draft of the authenticated caller's site only.",
+      "evidence": "backend/src/app.rs: handlers::confirm_opening_balances (Require(FinanceManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_opening_balances_follow_manager_site"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/accounting/reserve-fund",
       "applicability": "implicit_tenant_scope",
       "reason": "The operation derives its site or account scope from the authenticated caller.",
@@ -1375,7 +1405,7 @@
       "path": "/api/v1/fiscal-years/{fiscal_year}/units/{unit_id}/statement",
       "applicability": "tenant_reference",
       "reason": "The path names a unit, which must belong to the caller's site.",
-      "evidence": "backend/src/app.rs: handlers::fiscal_year_unit_statement (Require(UnitRead); authorization::statement_unit)",
+      "evidence": "backend/src/app.rs: handlers::fiscal_year_unit_statement (RequireAny(LedgerManageAll, FinanceRead, PeriodClose); site-scoped snapshot)",
       "runtime_tests": [
         "e2e/nightly/test_tenant_contract.py::test_fiscal_years_follow_manager_site"
       ]
@@ -1385,7 +1415,7 @@
       "path": "/api/v1/fiscal-years/{fiscal_year}/units/{unit_id}/statement/pdf",
       "applicability": "tenant_reference",
       "reason": "The path names a unit, which must belong to the caller's site.",
-      "evidence": "backend/src/app.rs: handlers::fiscal_year_unit_statement_pdf (Require(UnitRead); authorization::statement_unit)",
+      "evidence": "backend/src/app.rs: handlers::fiscal_year_unit_statement_pdf (RequireAny(LedgerManageAll, FinanceRead, PeriodClose); site-scoped snapshot)",
       "runtime_tests": [
         "e2e/nightly/test_tenant_contract.py::test_fiscal_years_follow_manager_site"
       ]
@@ -2512,6 +2542,16 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/v1/registration/history",
+      "applicability": "tenant_reference",
+      "reason": "Selects a site in SiteIdParam.",
+      "evidence": "backend/src/app.rs: handlers::get_registration_history (Require(ResidentApprove))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/v1/registration/reject/{id}",
       "applicability": "tenant_reference",
@@ -2748,6 +2788,26 @@
       "evidence": "backend/src/app.rs: handlers::get_resident_statement_pdf (Require(UnitRead))",
       "runtime_tests": [
         "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/residents/{unit_id}/year-statements",
+      "applicability": "tenant_reference",
+      "reason": "Route accepts tenant resource path parameter unit_id.",
+      "evidence": "backend/src/app.rs: handlers::get_resident_year_statements (Require(UnitRead))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/residents/{unit_id}/year-statements/{fiscal_year}/pdf",
+      "applicability": "tenant_reference",
+      "reason": "Route accepts tenant resource path parameter unit_id.",
+      "evidence": "backend/src/app.rs: handlers::get_resident_year_statement_pdf (Require(UnitRead))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_fiscal_years_follow_manager_site"
       ]
     },
     {

@@ -34,10 +34,10 @@ macro_rules! migration {
 /// that parallel branches never edit a shared list.
 pub const MIGRATIONS: &[Migration] = include!(concat!(env!("OUT_DIR"), "/migrations.rs"));
 
-/// Last version of the frozen sequential series (`V1`..`V109`). Later migrations
+/// Last version of the frozen sequential series (`V1`..`V112`). Later migrations
 /// are numbered with a UTC timestamp (`V<yyyymmddHHMMSS>__<name>.sql`).
 #[cfg(test)]
-const LAST_SEQUENTIAL_VERSION: i64 = 109;
+const LAST_SEQUENTIAL_VERSION: i64 = 112;
 
 /// Arbitrary constant for `pg_advisory_lock`, so concurrent instances migrate one at a time.
 const MIGRATION_LOCK_KEY: i64 = 0x5349_5445_5055_4C53; // "SITEPULS"

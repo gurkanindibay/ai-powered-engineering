@@ -10,6 +10,7 @@ import 'package:sitepulse_data/data/repositories/api_professional_repository.dar
 import 'package:sitepulse_data/data/repositories/api_auth_security_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_capital_projects_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_management_term_repository.dart';
+import 'package:sitepulse_data/data/repositories/api_opening_balance_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_fiscal_year_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_payments_phase2_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_payments_phase3_repository.dart';
@@ -52,6 +53,9 @@ void registerDataRepositories({SitePulseApiClient? client}) {
   final managementTermRepo = ApiManagementTermRepository(
     client: resolvedClient,
   );
+  final openingBalanceRepo = ApiOpeningBalanceRepository(
+    client: resolvedClient,
+  );
   final accountantRepo = ApiAccountantRepository(client: resolvedClient);
   final professionalRepo = ApiProfessionalRepository(client: resolvedClient);
   final publicRegistrationRepo = ApiPublicRegistrationRepository(
@@ -76,6 +80,7 @@ void registerDataRepositories({SitePulseApiClient? client}) {
     residents: () => residentsRepo,
     fiscalYears: () => fiscalYearRepo,
     statementBalances: () => statementBalanceRepo,
+    openingBalances: () => openingBalanceRepo,
     managementTerms: () => managementTermRepo,
     accountant: () => accountantRepo,
     professionals: () => professionalRepo,

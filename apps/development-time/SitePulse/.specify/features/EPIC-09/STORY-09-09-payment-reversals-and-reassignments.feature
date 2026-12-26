@@ -22,3 +22,16 @@ Feature: Payment reversals, reassignments, edit validation, and value date
     Given a manager recorded a collection for a flat
     When the manager cancels the receipt
     Then the month's figures and flat rows are reloaded with the reversed payment
+
+  @SC-09-09-04 @layer:flutter @linked @role_manager
+  Scenario: A manager requests a payment reassignment to another unit
+    Given a settled collection receipt on the wrong unit
+    When the manager selects the target unit and debtor and enters a reason
+    Then a pending reassignment is submitted for approval without changing the ledger
+
+  @SC-09-09-05 @layer:flutter @linked @role_manager
+  Scenario: A manager reviews a payment reassignment
+    Given a pending payment reassignment
+    When the manager reviews its source, target, amount and reason
+    Then the manager can confirm approval or rejection
+    And a server step-up requirement is verified before retrying approval

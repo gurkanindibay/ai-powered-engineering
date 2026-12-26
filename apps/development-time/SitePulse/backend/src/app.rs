@@ -164,6 +164,7 @@ routes! {
     post "/api/v1/registration/submit/{slug}" => handlers::submit_self_registration, Public;
     post "/api/v1/public/invitations/check" => handlers::check_invitation, Public;
     get "/api/v1/registration/pending" => handlers::get_pending_registrations, Require(ResidentApprove);
+    get "/api/v1/registration/history" => handlers::get_registration_history, Require(ResidentApprove);
     post "/api/v1/registration/approve/{id}" => handlers::approve_registration, Require(ResidentApprove);
     post "/api/v1/registration/reject/{id}" => handlers::reject_registration, Require(ResidentApprove);
     get "/api/v1/home-residents/invite-link/{unit_id}" => handlers::generate_unit_invite_link, Require(UnitInviteCoResident);
@@ -276,6 +277,8 @@ routes! {
     post "/api/v1/payment-provider/sandbox/checkout/{reference}/complete" => handlers::sandbox_checkout_complete, Public;
     get "/api/v1/residents/{unit_id}/statement" => handlers::get_resident_statement_logged, RequireAny(&[UnitRead, FinanceRead]);
     get "/api/v1/residents/{unit_id}/statement/pdf" => handlers::get_resident_statement_pdf, Require(UnitRead);
+    get "/api/v1/residents/{unit_id}/year-statements" => handlers::get_resident_year_statements, Require(UnitRead);
+    get "/api/v1/residents/{unit_id}/year-statements/{fiscal_year}/pdf" => handlers::get_resident_year_statement_pdf, Require(UnitRead);
     get "/api/v1/residents/{unit_id}/tenant" => handlers::get_unit_tenant, Require(UnitManageHousehold);
     get "/api/v1/residents/{unit_id}/operating-budget" => handlers::get_resident_operating_budget, Require(UnitRead);
     post "/api/v1/residents/{unit_id}/payment-intents" => handlers::create_payment_intent_v2, Require(UnitPay);
@@ -364,6 +367,9 @@ routes! {
     post "/api/v1/accounting/journal" => handlers::create_journal_entry, Require(FinanceManage);
     get "/api/v1/accounting/trial-balance" => handlers::trial_balance, Require(FinanceRead);
     get "/api/v1/accounting/budget-vs-actual" => handlers::budget_vs_actual, Require(FinanceRead);
+    get "/api/v1/accounting/opening-balances" => handlers::get_opening_balances, Require(FinanceRead);
+    put "/api/v1/accounting/opening-balances" => handlers::save_opening_balances, Require(FinanceManage);
+    post "/api/v1/accounting/opening-balances/confirm" => handlers::confirm_opening_balances, Require(FinanceManage);
     get "/api/v1/accounting/reserve-fund" => handlers::reserve_fund, Require(FinanceRead);
     get "/api/v1/accounting/account-report" => handlers::account_report, Require(FinanceRead);
     // SPEC-009 R8: collections and legal handover
@@ -415,8 +421,8 @@ routes! {
     put "/api/v1/fiscal-year-settings" => handlers::update_fiscal_year_settings, Require(FinanceManage);
     get "/api/v1/fiscal-years/{fiscal_year}/year-end-pack" => handlers::fiscal_year_end_pack, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose]);
     get "/api/v1/fiscal-years/{fiscal_year}/unit-statements" => handlers::fiscal_year_unit_statements, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose]);
-    get "/api/v1/fiscal-years/{fiscal_year}/units/{unit_id}/statement" => handlers::fiscal_year_unit_statement, Require(UnitRead);
-    get "/api/v1/fiscal-years/{fiscal_year}/units/{unit_id}/statement/pdf" => handlers::fiscal_year_unit_statement_pdf, Require(UnitRead);
+    get "/api/v1/fiscal-years/{fiscal_year}/units/{unit_id}/statement" => handlers::fiscal_year_unit_statement, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose]);
+    get "/api/v1/fiscal-years/{fiscal_year}/units/{unit_id}/statement/pdf" => handlers::fiscal_year_unit_statement_pdf, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose]);
     get "/api/v1/fiscal-years/{fiscal_year}/audit-report" => handlers::get_fiscal_year_audit_report, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose, PeriodReview]);
     post "/api/v1/fiscal-years/{fiscal_year}/audit-report/sign" => handlers::sign_fiscal_year_audit_report, RequireAny(&[PeriodReview, PeriodClose, FinanceManage]);
     get "/api/v1/fiscal-years/{fiscal_year}/audit-report/pdf" => handlers::fiscal_year_audit_report_pdf, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose, PeriodReview]);

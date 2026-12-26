@@ -316,6 +316,21 @@ fn success_override(method: &str, path: &str) -> Option<SuccessOverride> {
                 }
             })))
         }
+        ("get", "/api/v1/registration/history") => {
+            Some(SuccessOverride::ArrayOf(serde_json::json!({
+                "type": "object",
+                "required": ["request_id", "block", "unit_no", "full_name", "is_resident", "status", "submitted_at"],
+                "properties": {
+                    "request_id": {"type": "string"}, "block": {"type": "string"},
+                    "unit_no": {"type": "integer"}, "full_name": {"type": "string"},
+                    "is_resident": {"type": "boolean"}, "status": {"type": "string"},
+                    "submitted_at": {"type": "string", "format": "date-time"},
+                    "decided_at": {"type": "string", "format": "date-time", "nullable": true},
+                    "decided_by_name": {"type": "string", "nullable": true},
+                    "rejection_reason": {"type": "string", "nullable": true}
+                }
+            })))
+        }
         ("delete", "/api/v1/saas/companies/{id}/members/{membership_id}") => {
             Some(SuccessOverride::NoContent)
         }
@@ -1019,18 +1034,26 @@ fn component_schemas() -> serde_json::Value {
         },
         "UpdateCapitalProjectRequest": {
             "type": "object",
+            "description": "An omitted field keeps its value.",
             "properties": {
                 "title": { "type": "string" },
+                "category": { "type": "string", "enum": ["ELEVATOR", "FACADE_INSULATION", "ROOF_WATERPROOFING", "GENERATOR", "SECURITY_SYSTEM", "FIRE_SAFETY", "OTHER"] },
+                "description": { "type": "string" },
                 "total_budget": { "type": "string", "example": "120000.00" },
+                "allocation_basis": { "type": "string", "enum": ["BY_LAND_SHARE", "EQUAL_PER_UNIT"] },
                 "target_start_date": { "type": "string", "format": "date" },
+                "target_completion_date": { "type": "string", "format": "date", "description": "Can be moved but not cleared." },
+                "contractor_name": { "type": "string" },
+                "contractor_tax_no": { "type": "string" },
+                "contractor_iban": { "type": "string" },
                 "installments": { "type": "array", "items": { "type": "object" } },
-                "decision_reference": { "type": "string", "example": "2026/04" }
+                "decision_reference": { "type": "string", "example": "2026/04", "maxLength": 100 }
             }
         },
         "CancelCapitalProjectRequest": {
             "type": "object",
             "required": ["reason"],
-            "properties": { "reason": { "type": "string" } }
+            "properties": { "reason": { "type": "string", "maxLength": 500 } }
         },
         "CreateOperatingBudgetRequest": {
             "type": "object",

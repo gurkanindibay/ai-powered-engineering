@@ -8,8 +8,8 @@ use axum::{
 
 use super::site_admin::SiteIdParam;
 use crate::models::{
-    ApprovalResultResponse, PendingRegistrationResponse, SiteInvitationLinkResponse,
-    SubmitSelfRegistrationRequest,
+    ApprovalResultResponse, PendingRegistrationResponse, RegistrationDecisionResponse,
+    SiteInvitationLinkResponse, SubmitSelfRegistrationRequest,
 };
 use crate::services::RegistrationApprovalService;
 use crate::state::AppState;
@@ -50,6 +50,17 @@ pub async fn get_pending_registrations(
     let site_id = scope.pinned(q.site_id)?;
     let service = RegistrationApprovalService::new(state);
     Ok(Json(service.get_pending_registrations(&site_id).await))
+}
+
+/// Approved and rejected requests, with who decided, when and why.
+pub async fn get_registration_history(
+    State(state): State<AppState>,
+    scope: crate::tenancy::TenantScope,
+    Query(q): Query<SiteIdParam>,
+) -> Result<Json<Vec<RegistrationDecisionResponse>>, crate::tenancy::TenantDenied> {
+    let site_id = scope.pinned(q.site_id)?;
+    let service = RegistrationApprovalService::new(state);
+    Ok(Json(service.get_registration_history(&site_id).await))
 }
 
 /// Optional body of the approval route.

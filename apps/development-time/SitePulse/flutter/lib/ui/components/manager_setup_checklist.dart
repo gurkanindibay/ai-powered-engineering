@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 import '../../testing/test_id.dart';
+import '../features/opening_balances/widgets/opening_setup_tile.dart';
 
 /// Day-one 4-step setup checklist shown on the manager cockpit before any flats
 /// or dues exist.
@@ -89,7 +90,10 @@ class ManagerSetupChecklist extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                for (final step in steps)
+                for (final step in steps) ...[
+                  // Offered before the first month is billed (SPEC-010 §4).
+                  if (step.id == 'setup_step_first_accrual' && !hasFirstAccrual)
+                    const OpeningSetupTile(),
                   testId(
                     step.id,
                     ListTile(
@@ -112,6 +116,7 @@ class ManagerSetupChecklist extends StatelessWidget {
                       onTap: step.onTap,
                     ),
                   ),
+                ],
               ],
             ),
           ),

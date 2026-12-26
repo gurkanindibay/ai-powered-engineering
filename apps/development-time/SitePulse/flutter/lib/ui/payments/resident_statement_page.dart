@@ -7,9 +7,11 @@ import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'package:sitepulse_domain/domain/models/opening_balance_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase2_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/resident_year_statement_repository.dart';
 
 import '../../domain/logging/app_logger.dart';
 import '../../testing/test_id.dart';
@@ -17,6 +19,7 @@ import '../components/app_fullscreen_page.dart';
 import '../design_system/sp_feedback.dart';
 import 'receipt_actions.dart';
 import 'resident_self_service.dart';
+import 'resident_year_statements.dart';
 import 'statement_receipts.dart';
 
 /// Hesap ekstresi: the signed-in debtor's open items aged by days overdue, the
@@ -175,6 +178,7 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
             );
           }
           final st = snap.data!;
+          final repo = _repo;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -226,6 +230,12 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                   onChanged: _reload,
                   onCheckoutOpened: (intentId) => _awaitedIntent = intentId,
                   initialSelectedDueIds: widget.initialSelectedDueIds,
+                ),
+              if (repo case final ResidentYearStatementRepository years
+                  when !widget.staffView && !widget.readOnlyRole)
+                ResidentYearStatements(
+                  unitId: widget.unitId,
+                  repository: years,
                 ),
               if (st.receipts.any(movesAdvance)) ...[
                 const SizedBox(height: 14),
@@ -442,7 +452,9 @@ class _DebtorCard extends StatelessWidget {
                             ),
                             Text(
                               [
-                                i.expenseType == 'CAPITAL_DUES'
+                                i.openingBalance
+                                    ? openingDebtLabel
+                                    : i.expenseType == 'CAPITAL_DUES'
                                     ? 'Demirbaş'
                                     : 'Aidat',
                                 if (i.dueDate != null)

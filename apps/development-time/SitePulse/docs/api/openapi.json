@@ -100,6 +100,7 @@
       "CancelCapitalProjectRequest": {
         "properties": {
           "reason": {
+            "maxLength": 500,
             "type": "string"
           }
         },
@@ -1169,9 +1170,42 @@
         "type": "array"
       },
       "UpdateCapitalProjectRequest": {
+        "description": "An omitted field keeps its value.",
         "properties": {
+          "allocation_basis": {
+            "enum": [
+              "BY_LAND_SHARE",
+              "EQUAL_PER_UNIT"
+            ],
+            "type": "string"
+          },
+          "category": {
+            "enum": [
+              "ELEVATOR",
+              "FACADE_INSULATION",
+              "ROOF_WATERPROOFING",
+              "GENERATOR",
+              "SECURITY_SYSTEM",
+              "FIRE_SAFETY",
+              "OTHER"
+            ],
+            "type": "string"
+          },
+          "contractor_iban": {
+            "type": "string"
+          },
+          "contractor_name": {
+            "type": "string"
+          },
+          "contractor_tax_no": {
+            "type": "string"
+          },
           "decision_reference": {
             "example": "2026/04",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "description": {
             "type": "string"
           },
           "installments": {
@@ -1179,6 +1213,11 @@
               "type": "object"
             },
             "type": "array"
+          },
+          "target_completion_date": {
+            "description": "Can be moved but not cleared.",
+            "format": "date",
+            "type": "string"
           },
           "target_start_date": {
             "format": "date",
@@ -2286,6 +2325,225 @@
           }
         ],
         "summary": "POST accounting journal",
+        "tags": [
+          "Accounting & General Ledger"
+        ]
+      }
+    },
+    "/api/v1/accounting/opening-balances": {
+      "get": {
+        "description": "GET accounting opening-balances\n\n**Authorization Policy**: Requires explicit permission `FinanceRead`.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful request."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid input, syntax, or validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required or JWT expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server or database error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "GET accounting opening-balances",
+        "tags": [
+          "Accounting & General Ledger"
+        ]
+      },
+      "put": {
+        "description": "PUT accounting opening-balances\n\n**Authorization Policy**: Requires explicit permission `FinanceManage`.",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful request."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid input, syntax, or validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required or JWT expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server or database error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "PUT accounting opening-balances",
+        "tags": [
+          "Accounting & General Ledger"
+        ]
+      }
+    },
+    "/api/v1/accounting/opening-balances/confirm": {
+      "post": {
+        "description": "POST accounting opening-balances confirm\n\n**Authorization Policy**: Requires explicit permission `FinanceManage`.",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Resource created or action processed successfully."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid input, syntax, or validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required or JWT expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server or database error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST accounting opening-balances confirm",
         "tags": [
           "Accounting & General Ledger"
         ]
@@ -12052,7 +12310,7 @@
     },
     "/api/v1/fiscal-years/{fiscal_year}/units/{unit_id}/statement": {
       "get": {
-        "description": "GET fiscal-years {fiscal_year} units {unit_id} statement\n\n**Authorization Policy**: Requires explicit permission `UnitRead`.",
+        "description": "GET fiscal-years {fiscal_year} units {unit_id} statement\n\n**Authorization Policy**: Requires any of the permissions: `LedgerManageAll, FinanceRead, PeriodClose`.",
         "parameters": [
           {
             "description": "Identifier parameter `fiscal_year`",
@@ -12138,7 +12396,7 @@
     },
     "/api/v1/fiscal-years/{fiscal_year}/units/{unit_id}/statement/pdf": {
       "get": {
-        "description": "GET fiscal-years {fiscal_year} units {unit_id} statement pdf\n\n**Authorization Policy**: Requires explicit permission `UnitRead`.",
+        "description": "GET fiscal-years {fiscal_year} units {unit_id} statement pdf\n\n**Authorization Policy**: Requires any of the permissions: `LedgerManageAll, FinanceRead, PeriodClose`.",
         "parameters": [
           {
             "description": "Identifier parameter `fiscal_year`",
@@ -18939,6 +19197,122 @@
         ]
       }
     },
+    "/api/v1/registration/history": {
+      "get": {
+        "description": "GET registration history\n\n**Authorization Policy**: Requires explicit permission `ResidentApprove`.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "properties": {
+                      "block": {
+                        "type": "string"
+                      },
+                      "decided_at": {
+                        "format": "date-time",
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "decided_by_name": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "full_name": {
+                        "type": "string"
+                      },
+                      "is_resident": {
+                        "type": "boolean"
+                      },
+                      "rejection_reason": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "request_id": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string"
+                      },
+                      "submitted_at": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "unit_no": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "request_id",
+                      "block",
+                      "unit_no",
+                      "full_name",
+                      "is_resident",
+                      "status",
+                      "submitted_at"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful request."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid input, syntax, or validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required or JWT expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server or database error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "GET registration history",
+        "tags": [
+          "Registration & Onboarding"
+        ]
+      }
+    },
     "/api/v1/registration/invite-link": {
       "get": {
         "description": "GET registration invite-link\n\n**Authorization Policy**: Requires explicit permission `ResidentInviteSite`.",
@@ -21475,6 +21849,169 @@
           }
         ],
         "summary": "POST residents {unit_id} virman-requests",
+        "tags": [
+          "Resident Portal"
+        ]
+      }
+    },
+    "/api/v1/residents/{unit_id}/year-statements": {
+      "get": {
+        "description": "GET residents {unit_id} year-statements\n\n**Authorization Policy**: Requires explicit permission `UnitRead`.",
+        "parameters": [
+          {
+            "description": "Identifier parameter `unit_id`",
+            "in": "path",
+            "name": "unit_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful request."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid input, syntax, or validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required or JWT expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server or database error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "GET residents {unit_id} year-statements",
+        "tags": [
+          "Resident Portal"
+        ]
+      }
+    },
+    "/api/v1/residents/{unit_id}/year-statements/{fiscal_year}/pdf": {
+      "get": {
+        "description": "GET residents {unit_id} year-statements {fiscal_year} pdf\n\n**Authorization Policy**: Requires explicit permission `UnitRead`.",
+        "parameters": [
+          {
+            "description": "Identifier parameter `unit_id`",
+            "in": "path",
+            "name": "unit_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Identifier parameter `fiscal_year`",
+            "in": "path",
+            "name": "fiscal_year",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful request."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid input, syntax, or validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required or JWT expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server or database error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "GET residents {unit_id} year-statements {fiscal_year} pdf",
         "tags": [
           "Resident Portal"
         ]

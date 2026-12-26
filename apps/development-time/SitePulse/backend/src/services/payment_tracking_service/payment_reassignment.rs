@@ -6,6 +6,18 @@ use crate::models::{
 use crate::services::finance_common::{authorize_four_eyes_decision, local_date, same_actor};
 use sitepulse_domain::domain::self_approval::FourEyesApprovalError;
 
+pub(super) struct ReassignmentApproval {
+    pub item: PaymentReassignment,
+    pub actor: String,
+    pub actor_role: Role,
+    pub stepped_up: bool,
+    pub decision_note: Option<String>,
+    pub self_approved: bool,
+}
+
+pub(super) const VIRMAN_REASSIGNMENT_REFUSAL: &str =
+    "Avans mahsup makbuzları başka daireye aktarılamaz. Bunun yerine mahsup işlemini ters kaydedin.";
+
 /// Exact RC-6 refusal message from PERIOD_AND_YEAR_CLOSE_ANALYSIS.md.
 pub const RC_6_CLOSED_MONTH_PAYMENT_EDIT: &str =
     "RC-6: Bu ödeme kapalı bir aya ait. Ters kayıt ve bugünün tarihiyle yeni ödeme oluşturulabilir.";
@@ -68,6 +80,11 @@ impl PaymentTrackingService {
         }
 
         let original = self.get_receipt(&site_id, req.receipt.trim()).await?;
+        if is_virman(&original) {
+            return Err(PaymentError::Conflict(
+                VIRMAN_REASSIGNMENT_REFUSAL.to_string(),
+            ));
+        }
         if original.receipt_type != LEDGER_KIND_COLLECTION {
             return Err(PaymentError::Conflict(format!(
                 "{} is a reversal receipt and cannot be reassigned",
@@ -77,14 +94,19 @@ impl PaymentTrackingService {
 
         let now = self.state.clock.now();
         let mut inner = self.state.inner.write().await;
-        let entry = inner
-            .payment_entries
-            .iter()
-            .find(|e| e.receipt_id == Some(original.id))
-            .ok_or_else(|| {
-                PaymentError::NotFound(format!("{} has no ledger entry", original.receipt_number))
-            })?;
-        check_reversible(&original, entry.settlement_status)?;
+        if self.state.db_pool().is_none() {
+            let entry = inner
+                .payment_entries
+                .iter()
+                .find(|e| e.receipt_id == Some(original.id))
+                .ok_or_else(|| {
+                    PaymentError::NotFound(format!(
+                        "{} has no ledger entry",
+                        original.receipt_number
+                    ))
+                })?;
+            check_reversible(&original, entry.settlement_status)?;
+        }
 
         let target_unit = inner
             .units
@@ -97,6 +119,22 @@ impl PaymentTrackingService {
                 PaymentError::NotFound(format!("Daire bulunamadı: {}", req.target_unit_id))
             })?
             .clone();
+
+        if crate::auth::same_id(&target_unit.id, &original.unit_id) {
+            return Err(PaymentError::Invalid(
+                "The target unit must differ from the original unit".to_string(),
+            ));
+        }
+        if self.state.db_pool().is_none()
+            && inner.finance.payment_reassignments.iter().any(|item| {
+                item.original_receipt_id == original.id
+                    && (item.status == REQUEST_PENDING || item.status == REQUEST_APPROVED)
+            })
+        {
+            return Err(PaymentError::Conflict(
+                "The receipt already has an active reassignment".to_string(),
+            ));
+        }
 
         for due_id in &req.target_due_ids {
             let due = inner
@@ -121,7 +159,7 @@ impl PaymentTrackingService {
         }
 
         let seq = inner.finance.payment_reassignments.len() + 1;
-        let reassignment = PaymentReassignment {
+        let mut reassignment = PaymentReassignment {
             id: format!("PRG-{:06}", seq),
             site_id,
             original_receipt_number: original.receipt_number,
@@ -147,10 +185,81 @@ impl PaymentTrackingService {
             replacement_receipt_number: None,
             self_approved: false,
         };
-        inner
-            .finance
-            .payment_reassignments
-            .push(reassignment.clone());
+        if let Some(database) = self.state.db_pool() {
+            drop(inner);
+            let site_num = crate::db::require_id("site", &reassignment.site_id)
+                .map_err(PaymentError::Invalid)?;
+            let mut client = database
+                .get()
+                .await
+                .map_err(|e| PaymentError::Unavailable(e.to_string()))?;
+            let tx = client
+                .transaction()
+                .await
+                .map_err(|e| PaymentError::Unavailable(e.to_string()))?;
+            crate::db::tx_bind_tenant(&tx, site_num)
+                .await
+                .map_err(|e| PaymentError::Unavailable(e.to_string()))?;
+            crate::db::payment_reassignment_repository::tx_lock_reassignment_site(&tx, site_num)
+                .await
+                .map_err(|e| PaymentError::Unavailable(e.to_string()))?;
+            let target = crate::db::tx_lock_entry_of_receipt(
+                &tx,
+                site_num,
+                &reassignment.original_receipt_number,
+            )
+            .await
+            .map_err(|e| PaymentError::Unavailable(e.to_string()))?
+            .ok_or_else(|| PaymentError::NotFound("Original payment not found".to_string()))?;
+            if target.receipt.receipt_type != LEDGER_KIND_COLLECTION
+                || target.entry_type != LEDGER_KIND_COLLECTION
+            {
+                return Err(PaymentError::Conflict(
+                    "A reversal receipt cannot be reassigned".to_string(),
+                ));
+            }
+            if is_virman(&target.receipt) {
+                return Err(PaymentError::Conflict(
+                    VIRMAN_REASSIGNMENT_REFUSAL.to_string(),
+                ));
+            }
+            check_reversible(&target.receipt, target.settlement_status)?;
+            if crate::auth::same_id(&target.receipt.unit_id, &reassignment.target_unit_id) {
+                return Err(PaymentError::Invalid(
+                    "The target unit must differ from the original unit".to_string(),
+                ));
+            }
+            // Receipt details come from the locked ledger, not the process cache.
+            reassignment.original_receipt_id = target.receipt.id;
+            reassignment.original_receipt_number = target.receipt.receipt_number.clone();
+            reassignment.original_unit_id = target.receipt.unit_id.clone();
+            reassignment.original_payer_role = target.receipt.payer_role;
+            reassignment.amount = target.receipt.total_amount;
+            crate::db::payment_reassignment_repository::tx_insert(&tx, site_num, &mut reassignment)
+                .await
+                .map_err(|error| {
+                    if error
+                        .downcast_ref::<tokio_postgres::Error>()
+                        .and_then(|e| e.as_db_error())
+                        .and_then(|e| e.constraint())
+                        == Some("uq_payment_reassignments_active_receipt")
+                    {
+                        PaymentError::Conflict(
+                            "The receipt already has an active reassignment".to_string(),
+                        )
+                    } else {
+                        PaymentError::Unavailable(error.to_string())
+                    }
+                })?;
+            tx.commit()
+                .await
+                .map_err(|e| PaymentError::Unavailable(e.to_string()))?;
+        } else {
+            inner
+                .finance
+                .payment_reassignments
+                .push(reassignment.clone());
+        }
         Ok(reassignment)
     }
 
@@ -158,6 +267,27 @@ impl PaymentTrackingService {
     /// Approval reverses the original payment and posts a replacement payment
     /// dated today on the target account.
     pub async fn decide_payment_reassignment(
+        &self,
+        site_id: &str,
+        reassignment_id: &str,
+        req: DecidePaymentReassignmentRequest,
+        ctx: &crate::authorization::AuthzContext,
+    ) -> PaymentResult<PaymentReassignment> {
+        if self.state.db_pool().is_none() {
+            return super::payment_reassignment_memory::decide(
+                self,
+                site_id,
+                reassignment_id,
+                req,
+                ctx,
+            )
+            .await;
+        }
+        self.decide_payment_reassignment_inner(site_id, reassignment_id, req, ctx)
+            .await
+    }
+
+    pub(super) async fn decide_payment_reassignment_inner(
         &self,
         site_id: &str,
         reassignment_id: &str,
@@ -173,55 +303,60 @@ impl PaymentTrackingService {
             ));
         }
 
-        let (reassignment, original_channel, resolved_payer_name, self_approved) = {
+        let current = if self.state.db_pool().is_some() {
+            self.list_payment_reassignments(site_id)
+                .await?
+                .into_iter()
+                .find(|item| crate::auth::same_id(&item.id, reassignment_id))
+        } else {
             let inner = self.state.inner.read().await;
-            let current = inner
+            inner
                 .finance
                 .payment_reassignments
                 .iter()
-                .find(|r| {
-                    crate::auth::same_id(&r.site_id, site_id)
-                        && crate::auth::same_id(&r.id, reassignment_id)
+                .find(|item| {
+                    crate::auth::same_id(&item.site_id, site_id)
+                        && crate::auth::same_id(&item.id, reassignment_id)
                 })
                 .cloned()
-                .ok_or_else(|| {
-                    PaymentError::NotFound(format!(
-                        "Payment reassignment {} not found",
-                        reassignment_id
-                    ))
-                })?;
+        }
+        .ok_or_else(|| {
+            PaymentError::NotFound(format!(
+                "Payment reassignment {} not found",
+                reassignment_id
+            ))
+        })?;
+        let original = self
+            .get_receipt(site_id, &current.original_receipt_number)
+            .await?;
+        let (reassignment, original_channel, resolved_payer_name, self_approved) = {
+            let inner = self.state.inner.read().await;
             if current.status != REQUEST_PENDING {
                 return Err(PaymentError::Conflict(format!(
                     "Payment reassignment {} is already {}",
                     reassignment_id, current.status
                 )));
             }
-            let self_approved = authorize_four_eyes_decision(
-                &inner,
-                site_id,
-                &actor,
-                ctx.claims.role,
-                same_actor(&current.requested_by, &actor),
-                req.approve,
-                ctx.stepped_up,
-            )
-            .map_err(|err| match err {
-                FourEyesApprovalError::FourEyesRequired => PaymentError::Conflict(
-                    "CR-5: Four-eyes approval requires a different actor than the requester"
-                        .to_string(),
-                ),
-                FourEyesApprovalError::StepUpRequired => PaymentError::StepUp(err.to_string()),
-            })?;
-            let original = inner
-                .payment_receipts
-                .iter()
-                .find(|r| r.id == current.original_receipt_id)
-                .ok_or_else(|| {
-                    PaymentError::NotFound(format!(
-                        "Original receipt {} not found",
-                        current.original_receipt_number
-                    ))
-                })?;
+            let self_approved = if self.state.db_pool().is_some() {
+                false // Authoritative roster validation runs under the database transaction.
+            } else {
+                authorize_four_eyes_decision(
+                    &inner,
+                    site_id,
+                    &actor,
+                    ctx.claims.role,
+                    same_actor(&current.requested_by, &actor),
+                    req.approve,
+                    ctx.stepped_up,
+                )
+                .map_err(|err| match err {
+                    FourEyesApprovalError::FourEyesRequired => PaymentError::Conflict(
+                        "CR-5: Four-eyes approval requires a different actor than the requester"
+                            .to_string(),
+                    ),
+                    FourEyesApprovalError::StepUpRequired => PaymentError::StepUp(err.to_string()),
+                })?
+            };
             let unit = inner
                 .units
                 .iter()
@@ -248,6 +383,52 @@ impl PaymentTrackingService {
             .filter(|s| !s.is_empty());
 
         if !req.approve {
+            if let Some(database) = self.state.db_pool() {
+                let site_num =
+                    crate::db::require_id("site", site_id).map_err(PaymentError::Invalid)?;
+                let mut client = database
+                    .get()
+                    .await
+                    .map_err(|e| PaymentError::Unavailable(e.to_string()))?;
+                let tx = client
+                    .transaction()
+                    .await
+                    .map_err(|e| PaymentError::Unavailable(e.to_string()))?;
+                crate::db::tx_bind_tenant(&tx, site_num)
+                    .await
+                    .map_err(|e| PaymentError::Unavailable(e.to_string()))?;
+                crate::db::payment_reassignment_repository::tx_lock_reassignment_site(
+                    &tx, site_num,
+                )
+                .await
+                .map_err(|e| PaymentError::Unavailable(e.to_string()))?;
+                let mut item = crate::db::payment_reassignment_repository::tx_get_for_update(
+                    &tx,
+                    site_num,
+                    reassignment_id,
+                )
+                .await
+                .map_err(|e| PaymentError::Unavailable(e.to_string()))?
+                .ok_or_else(|| {
+                    PaymentError::NotFound("Payment reassignment not found".to_string())
+                })?;
+                if item.status != REQUEST_PENDING {
+                    return Err(PaymentError::Conflict(
+                        "Payment reassignment is no longer pending".to_string(),
+                    ));
+                }
+                item.status = REQUEST_REJECTED.to_string();
+                item.decided_by = Some(actor);
+                item.decided_at = Some(now);
+                item.decision_note = decision_note;
+                crate::db::payment_reassignment_repository::tx_update(&tx, site_num, &item)
+                    .await
+                    .map_err(|e| PaymentError::Unavailable(e.to_string()))?;
+                tx.commit()
+                    .await
+                    .map_err(|e| PaymentError::Unavailable(e.to_string()))?;
+                return Ok(item);
+            }
             let mut inner = self.state.inner.write().await;
             let item = inner
                 .finance
@@ -268,6 +449,46 @@ impl PaymentTrackingService {
             item.decided_at = Some(now);
             item.decision_note = decision_note;
             return Ok(item.clone());
+        }
+
+        if self.state.db_pool().is_some() {
+            let designation =
+                (!reassignment.target_due_ids.is_empty()).then(|| PaymentDesignation {
+                    due_ids: reassignment.target_due_ids.clone(),
+                    ..Default::default()
+                });
+            let record = RecordManualPaymentRequest {
+                site_id: Some(site_id.to_string()),
+                unit_id: reassignment.target_unit_id.clone(),
+                amount: reassignment.amount,
+                payer_name: resolved_payer_name.clone(),
+                payer_role: reassignment.target_payer_role,
+                payment_channel: original_channel,
+                description: Some(format!(
+                    "Reassigned from {} ({})",
+                    reassignment.original_receipt_number, reassignment.reason
+                )),
+                payment_date: Some(now),
+                designation,
+                ..Default::default()
+            };
+            let mut approval = ReassignmentApproval {
+                item: reassignment,
+                actor,
+                actor_role: ctx.claims.role,
+                stepped_up: ctx.stepped_up,
+                decision_note,
+                self_approved,
+            };
+            self.record_or_preview(record, None, Some(&mut approval))
+                .await?;
+            return Ok(approval.item);
+        }
+
+        if is_virman(&original) {
+            return Err(PaymentError::Conflict(
+                VIRMAN_REASSIGNMENT_REFUSAL.to_string(),
+            ));
         }
 
         let reversal = self
@@ -335,6 +556,12 @@ impl PaymentTrackingService {
         &self,
         site_id: &str,
     ) -> PaymentResult<Vec<PaymentReassignment>> {
+        if let Some(database) = self.state.db_pool() {
+            let site_num = crate::db::require_id("site", site_id).map_err(PaymentError::Invalid)?;
+            return crate::db::payment_reassignment_repository::list(database, site_num)
+                .await
+                .map_err(|e| PaymentError::Unavailable(e.to_string()));
+        }
         let inner = self.state.inner.read().await;
         Ok(inner
             .finance

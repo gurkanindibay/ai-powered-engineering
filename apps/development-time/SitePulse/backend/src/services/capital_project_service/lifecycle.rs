@@ -10,6 +10,9 @@ use crate::models::{
 };
 use crate::state::AppStateInner;
 
+const MAX_DECISION_REFERENCE_CHARS: usize = 100;
+const MAX_CANCEL_REASON_CHARS: usize = 500;
+
 impl AppStateInner {
     /// The live (not cancelled) liabilities linked to a capital project.
     pub(crate) fn capital_dues<'a>(
@@ -176,6 +179,12 @@ impl CapitalProjectService {
         }
         let basis = req.allocation_basis.unwrap_or(current.allocation_basis);
         let decision = text(&req.decision_reference, &None);
+        if decision
+            .as_ref()
+            .is_some_and(|d| d.chars().count() > MAX_DECISION_REFERENCE_CHARS)
+        {
+            return Err(invalid("Karar numarası en fazla 100 karakter olabilir."));
+        }
         if accrued > 0 {
             if basis != current.allocation_basis {
                 return Err(conflict("Tahakkuktan sonra paylaşım esası değiştirilemez."));
@@ -224,9 +233,10 @@ impl CapitalProjectService {
             planned_revision,
         } = edit;
         let project_id = project.id.as_str();
-        repo::update_project_in_db(self.db(), &project, &open, &planned_revision, total_count)
-            .await
-            .map_err(map_repo_err)?;
+        let stored_ids =
+            repo::update_project_in_db(self.db(), &project, &open, &planned_revision, total_count)
+                .await
+                .map_err(map_repo_err)?;
         let mut inner = self.state.inner.write().await;
         if self.db().is_none() {
             let stored: Vec<_> = inner
@@ -253,9 +263,16 @@ impl CapitalProjectService {
         inner
             .capital_installments
             .retain(|i| i.project_id != project_id || i.is_accrued);
+        // Keep the database ids; only the in-memory store numbers its own rows.
+        let mut stored_ids = stored_ids.map(Vec::into_iter);
         for mut item in open {
-            next_id += 1;
-            item.id = next_id.to_string();
+            item.id = match stored_ids.as_mut().and_then(Iterator::next) {
+                Some(id) => id,
+                None => {
+                    next_id += 1;
+                    next_id.to_string()
+                }
+            };
             item.project_id = project_id.to_string();
             inner.capital_installments.push(item);
         }
@@ -287,6 +304,9 @@ impl CapitalProjectService {
         let reason = reason.trim();
         if reason.is_empty() {
             return Err(invalid("İptal gerekçesi zorunludur."));
+        }
+        if reason.chars().count() > MAX_CANCEL_REASON_CHARS {
+            return Err(invalid("İptal gerekçesi en fazla 500 karakter olabilir."));
         }
         let mut project = self.require_open_project(project_id).await?;
         let persisted =

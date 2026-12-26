@@ -53,6 +53,9 @@ mod fiscal_year_close_tests;
 #[path = "it/billing_period_tests.rs"]
 mod billing_period_tests;
 
+#[path = "it/opening_balance_tests.rs"]
+mod opening_balance_tests;
+
 #[path = "it/capital_apportionment_tests.rs"]
 mod capital_apportionment_tests;
 #[path = "it/capital_audit_tests.rs"]
@@ -73,6 +76,11 @@ mod db_accrual_persistence_tests;
 
 #[path = "it/db_advance_exit_settlements_tests.rs"]
 mod db_advance_exit_settlements_tests;
+
+#[path = "it/db_payment_reassignment_repository_tests.rs"]
+mod db_payment_reassignment_repository_tests;
+#[path = "it/db_payment_reassignment_service_tests.rs"]
+mod db_payment_reassignment_service_tests;
 
 #[path = "it/db_audit_access_events_tests.rs"]
 mod db_audit_access_events_tests;

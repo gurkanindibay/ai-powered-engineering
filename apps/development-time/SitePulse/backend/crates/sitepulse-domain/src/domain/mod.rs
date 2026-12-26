@@ -19,6 +19,7 @@ pub mod iban;
 pub mod ids;
 pub mod management_term;
 pub mod money;
+pub mod opening_balance;
 pub mod period_lifecycle;
 pub mod period_refusal;
 pub mod person_matching;

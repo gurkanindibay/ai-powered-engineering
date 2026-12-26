@@ -138,6 +138,8 @@ impl Default for AppSettings {
 pub struct AppState {
     pub security: Arc<tokio::sync::Mutex<crate::security::MemorySecurity>>,
     pub registration_submit_lock: Arc<tokio::sync::Mutex<()>>,
+    /// Serializes this process's ledger commits and their in-memory mirrors.
+    pub ledger_write_lock: Arc<tokio::sync::Mutex<()>>,
     pub inner: Arc<RwLock<AppStateInner>>,
     pub pool: Option<deadpool_postgres::Pool>,
     pub clock: Arc<dyn crate::domain::clock::Clock>,
@@ -177,6 +179,8 @@ pub struct AppStateInner {
     pub house_types: Vec<crate::models::HouseTypeTariff>,
     pub dues_periods: Vec<crate::models::DuesPeriod>,
     pub fiscal_years: Vec<crate::models::FiscalYearRecord>,
+    /// Opening balances of sites that joined mid-year (SPEC-010).
+    pub openings: Vec<crate::models::SiteOpening>,
     pub fiscal_year_snapshots: Vec<crate::models::FiscalYearSnapshot>,
     pub fiscal_year_audit_reports: Vec<crate::models::FiscalYearAuditReport>,
     pub fiscal_year_assembly_decisions: Vec<crate::models::FiscalYearAssemblyDecision>,
@@ -285,6 +289,7 @@ impl AppStateInner {
             house_types: Vec::new(),
             dues_periods: Vec::new(),
             fiscal_years: Vec::new(),
+            openings: Vec::new(),
             fiscal_year_snapshots: Vec::new(),
             fiscal_year_audit_reports: Vec::new(),
             fiscal_year_assembly_decisions: Vec::new(),
@@ -1027,6 +1032,7 @@ impl AppState {
         Self {
             security: Arc::default(),
             registration_submit_lock: Arc::default(),
+            ledger_write_lock: Arc::default(),
             inner: Arc::new(RwLock::new(inner)),
             pool,
             // The process clock, so the E2E fixture date reaches the services too.

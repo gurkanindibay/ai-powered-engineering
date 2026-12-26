@@ -1,3 +1,9 @@
+import 'package:decimal/decimal.dart';
+
+import '../payments/unit_balances.dart';
+
+import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
+
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -26,6 +32,9 @@ import 'sp_person_form.dart';
 
 /// The site's people (person module U3/U4/U8/F8): search, role and activation
 /// filters, paging, the person profile and an audited CSV export.
+/// One flat a listed person holds.
+typedef PersonFlat = ({String unitId, String label, String relation});
+
 class PeopleDirectoryPage extends StatefulWidget {
   final PersonDirectoryGateway? _api;
   final PersonRepository? _personRepository;
@@ -49,6 +58,12 @@ class PeopleDirectoryPage extends StatefulWidget {
   /// owner of the flats list has to reload it.
   final VoidCallback? onImported;
 
+  /// The flats a person holds now, as `(unitId, label, relation)`.
+  final List<PersonFlat> Function(int personId)? flatsOf;
+
+  /// Loads open debt per unit, shown next to each flat.
+  final Future<UnitBalances?> Function()? loadBalances;
+
   const PeopleDirectoryPage({
     super.key,
     PersonDirectoryGateway? api,
@@ -63,6 +78,8 @@ class PeopleDirectoryPage extends StatefulWidget {
     this.onChanged,
     this.onPersonCreated,
     this.onImported,
+    this.flatsOf,
+    this.loadBalances,
   }) : _api = api,
        _personRepository = personRepository;
 
@@ -161,6 +178,23 @@ Future<PersonSummary?> openCreatePersonFlow(
 
 class _PeopleDirectoryPageState extends State<PeopleDirectoryPage>
     with RestorationMixin {
+  UnitBalances? _balances;
+
+  Future<void> _loadBalances() async {
+    final balances = await widget.loadBalances?.call();
+    if (mounted && balances != null) setState(() => _balances = balances);
+  }
+
+  String _flatLine(int personId) =>
+      (widget.flatsOf?.call(personId) ?? const <PersonFlat>[])
+          .map((flat) {
+            final owed = _balances?.forRelation(flat.unitId, flat.relation);
+            return owed == null || owed <= Decimal.zero
+                ? flat.label
+                : '${flat.label} · Borç ${formatTry(owed)}';
+          })
+          .join(', ');
+
   final RestorableTextEditingController _search =
       RestorableTextEditingController();
   final RestorableStringN _role = RestorableStringN(null);
@@ -191,6 +225,7 @@ class _PeopleDirectoryPageState extends State<PeopleDirectoryPage>
   @override
   void initState() {
     super.initState();
+    _loadBalances();
     widget.reloadTrigger?.addListener(_onExternalReload);
   }
 
@@ -342,6 +377,7 @@ class _PeopleDirectoryPageState extends State<PeopleDirectoryPage>
     await AppFullscreenPage.push<void>(
       context: context,
       builder: (_) => PersonProfilePage(
+        loadBalances: widget.loadBalances,
         personId: person.personId,
         api: widget.api,
         onOpenUnit: widget.onOpenUnit,
@@ -509,6 +545,7 @@ class _PeopleDirectoryPageState extends State<PeopleDirectoryPage>
               tone: SpTone.danger,
             ),
       itemBuilder: (context, person, _) => _PersonRow(
+        flatLine: _flatLine(person.personId),
         person: person,
         highlighted: widget.highlightedPersonId == person.personId,
         onTap: () => _openProfile(person),
@@ -630,8 +667,12 @@ class _PersonRow extends StatelessWidget {
   final bool highlighted;
   final VoidCallback onTap;
 
+  /// Flat labels with their open debt, e.g. `A Blok D:5 · Borç ₺10,00`.
+  final String flatLine;
+
   const _PersonRow({
     required this.person,
+    this.flatLine = '',
     this.highlighted = false,
     required this.onTap,
   });
@@ -670,7 +711,11 @@ class _PersonRow extends StatelessWidget {
         SpStatusBadge(label: person.login.label, tone: loginTone),
       ],
     );
-    final contact = [person.email, person.phone].where((v) => v.isNotEmpty);
+    final contact = [
+      flatLine,
+      person.email,
+      person.phone,
+    ].where((v) => v.isNotEmpty);
     return testId(
       'people_row_${person.personId}',
       Container(

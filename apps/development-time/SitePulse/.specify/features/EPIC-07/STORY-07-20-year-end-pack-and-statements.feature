@@ -80,3 +80,15 @@ Feature: Year-end pack PDF and final per-unit year statements
     Given a closed fiscal year whose audit report is not signed
     When the manager renders the year-end pack
     Then part 6 says the report awaits signature and never that there is no independent review
+
+  @SC-07-20-13 @layer:backend @linked
+  Scenario: Aggregate unit statements remain restricted to finance staff
+    Given a finalized year snapshot with unit balances
+    When a resident owner or tenant requests the unit statement or its PDF
+    Then access is refused because the snapshot combines occupants' liabilities
+
+  @SC-07-20-14 @layer:backend @layer:flutter @linked
+  Scenario: Residents read their own year-end statement
+    Given a closed fiscal year where the owner and the tenant of a flat have separate debts
+    When each of them opens the yearly statement of the flat or its PDF
+    Then they see only their own opening balance, charges, late fees, payments and closing balance

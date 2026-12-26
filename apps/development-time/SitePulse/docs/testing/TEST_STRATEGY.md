@@ -1,8 +1,12 @@
 # SitePulse Test Strategy and Report (single source)
 
+Payment reassignment widget tests cover request validation, target selection, review decisions and step-up handling. PostgreSQL tests cover request durability, tenant isolation, current-roster approval, rollback after ledger writes, and concurrent approval decisions; memory-mode tests cover rollback and concurrent decisions.
+
 Move-in and move-out widget tests cover server-day defaults, inline date refusals, completion summaries, settlement retries preserving saved occupancy dates, and the manager’s site registration invitation. The invitation remains subject to registration approval. Browser journey helpers dismiss the transition summary before returning to the unit workspace.
 
 **Status:** Active, single source of truth for SitePulse testing · **Last assessed:** 2026-12-20 at `8364ead3f3` · **Coverage update:** 2026-12-23 at `1f9b361f06` · **Owner:** SitePulse maintainers
+
+Annual statement access tests verify that resident owners and tenants cannot read aggregate unit snapshots or PDFs.
 
 Registration approval coverage checks that a missing owner returns a typed conflict and that the manager sees Turkish guidance while the application stays in the queue.
 

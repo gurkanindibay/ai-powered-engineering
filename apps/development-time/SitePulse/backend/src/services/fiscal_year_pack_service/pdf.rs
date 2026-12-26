@@ -555,6 +555,7 @@ mod tests {
             audit_report: None,
             next_year_budget: None,
             manager_figures: Vec::new(),
+            person_balances: Vec::new(),
         }
     }
 

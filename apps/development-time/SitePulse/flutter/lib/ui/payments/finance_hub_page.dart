@@ -49,9 +49,9 @@ import '../features/finance_operations/company_workflow.dart';
 import '../features/finance_operations/finance_workflow.dart';
 import '../features/finance_operations/site_finance_workflows.dart';
 
+import '../features/opening_balances/widgets/opening_desk_link.dart';
 import 'accountant_queues_section.dart';
-import 'advance_exit_settlement_queue.dart';
-import 'seller_pays_override_queue.dart';
+import 'finance_approval_queue_actions.dart';
 import 'payment_trace_section.dart';
 import 'widgets/finance_hub_collections_cards.dart';
 import 'widgets/finance_reopen_requests.dart';
@@ -330,7 +330,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
             if (!widget.accountant && e.status == 'PENDING_APPROVAL') ...[
               // The read-only auditor desk offers approval only where the server accepts it (#1830).
               if (e.mayApprove && (!widget.readOnly || e.auditorMayApprove))
-                FinanceHubAction('expense_approve_${e.id}', 'Onayla', () => _run(() => _repo.approveExpense(e.id), 'Onay kaydedildi.')),
+                FinanceHubAction('expense_approve_${e.id}', 'Onayla', () => _run(() => _repo.approveExpense(e.id), 'Onay kaydedildi.', stepUpReason: 'Tek yönetici olarak kendi kaydettiğiniz faturayı onaylamak için şifrenizi doğrulayın.')),
               FinanceHubAction('expense_reject_${e.id}', 'Reddet', () async {
                 final reason = await showSpTextPrompt(context: context, title: 'Faturayı reddet', label: 'Gerekçe');
                 if (reason != null) await _run(() => _repo.rejectExpense(e.id, reason), 'Fatura reddedildi.');
@@ -364,6 +364,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
         )),
         const SizedBox(height: AppSpacing.md),
         LedgerWorkflowActions(repository: _repo, canManage: _manage, refreshLedger: _refresh),
+        OpeningDeskLink(canManage: _manage, onClosed: _refresh),
         const SizedBox(height: AppSpacing.md),
         const Text('Bütçe, yedek akçe ve KMK 35 hesap raporu genel kurulda numaralı bir karara bağlanır.'),
         testId('finance_ledger_assembly_link', TextButton.icon(
@@ -578,12 +579,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
         // The second approver of these requests needs FinanceManage.
         if (_manage) ...[
           _heading(context, 'İkinci onay bekleyen devir talepleri'),
-          financeActions([
-            financeAction('finance_seller_pays_queue', 'Satıcı öder talepleri', () =>
-              SellerPaysOverrideQueuePage.open(this.context)),
-            financeAction('finance_advance_exit_queue', 'Çıkış avans talepleri', () =>
-              AdvanceExitSettlementQueuePage.open(this.context)),
-          ]),
+          const FinanceApprovalQueueActions(),
         ],
         _heading(context, 'Dönem yeniden açma talepleri'),
         if (reopens.isEmpty) _empty(context, 'Bekleyen yeniden açma talebi yok.'),

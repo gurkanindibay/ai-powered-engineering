@@ -23,7 +23,7 @@ use crate::{
     models::{
         AcceptedYearWarning, CloseCheckStatus, CloseEvaluation, CloseFiscalYearRequest,
         DuesPeriodStatus, FiscalYearDetail, FiscalYearOverview, FiscalYearRecord,
-        FiscalYearSnapshot,
+        FiscalYearSnapshot, PaymentReassignment,
     },
     services::finance_common::{conflict, invalid, not_found, Caller, FinanceError, FinanceResult},
     state::{AppState, AppStateInner},
@@ -243,6 +243,7 @@ fn build_snapshot(
     closed_by: String,
     closed_at: chrono::DateTime<chrono::Utc>,
     accepted_warnings: Vec<AcceptedYearWarning>,
+    reassignments: &[PaymentReassignment],
 ) -> FiscalYearSnapshot {
     let figures = year_figures(inner, &record.site_id, record.start_date, record.end_date);
     let version = latest_snapshot(inner, record).map_or(1, |s| s.snapshot_version + 1);
@@ -283,11 +284,18 @@ fn build_snapshot(
             &record.site_id,
             record.start_date,
             record.end_date,
+            reassignments,
         ),
         next_year_budget: super::fiscal_year_pack_service::build_next_year_budget(
             inner,
             &record.site_id,
             record.year,
+        ),
+        person_balances: super::fiscal_year_snapshot::person_balances(
+            inner,
+            &record.site_id,
+            record.start_date,
+            record.end_date,
         ),
         manager_figures: super::fiscal_year_pack_service::build_manager_figures(
             inner,
@@ -337,7 +345,8 @@ impl<'a> FiscalYearCloseService<'a> {
     /// What Y2 would freeze if the year were closed now; nothing is stored.
     pub async fn preview(&self, caller: &Caller, year: i32) -> FinanceResult<FiscalYearSnapshot> {
         require_manager_or_accountant(caller)?;
-        let inner = self.state.inner.read().await;
+        let inner =
+            super::fiscal_year_snapshot::fiscal_read_view(self.state, &caller.site_id).await?;
         let record = stored_year(&inner, &caller.site_id, year)
             .ok_or_else(|| not_found("Fiscal year was not found"))?;
         Ok(build_snapshot(
@@ -346,6 +355,7 @@ impl<'a> FiscalYearCloseService<'a> {
             caller.actor(),
             self.state.now(),
             Vec::new(),
+            &inner.finance.payment_reassignments,
         ))
     }
 
@@ -389,7 +399,8 @@ impl<'a> FiscalYearCloseService<'a> {
             .evaluate_year_close(&caller.site_id, year)
             .await?;
         let (closed_state, snapshot) = {
-            let inner = self.state.inner.read().await;
+            let inner =
+                super::fiscal_year_snapshot::fiscal_read_view(self.state, &caller.site_id).await?;
             let record = stored_year(&inner, &caller.site_id, year)
                 .ok_or_else(|| not_found("Fiscal year was not found"))?;
             let closed_state = record
@@ -397,8 +408,14 @@ impl<'a> FiscalYearCloseService<'a> {
                 .transition(FiscalYearTransition::Y2Close)
                 .map_err(|_| conflict("Only a year that is closing can be closed"))?;
             let reasons = accepted_reasons(&evaluation, &request.accepted_warnings)?;
-            let snapshot =
-                build_snapshot(&inner, record, caller.actor(), self.state.now(), reasons);
+            let snapshot = build_snapshot(
+                &inner,
+                record,
+                caller.actor(),
+                self.state.now(),
+                reasons,
+                &inner.finance.payment_reassignments,
+            );
             (closed_state, snapshot)
         };
         if let Some(tx) = tx {

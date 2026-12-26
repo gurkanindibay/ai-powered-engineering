@@ -154,6 +154,37 @@ void main() {
       },
     );
 
+    // covers: SC-02-02-15
+    testWidgets(
+      'on desktop the month summaries appear only on the flats tab',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1280, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light(),
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: DuesManagementView(controller: controller),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final summaryTitle = find.text('Eylül 2026 Tahsilat Performansı');
+        expect(summaryTitle, findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('segment_tab_2')));
+        await tester.pumpAndSettle();
+        expect(summaryTitle, findsNothing);
+
+        await tester.tap(find.byKey(const Key('segment_tab_0')));
+        await tester.pumpAndSettle();
+        expect(summaryTitle, findsOneWidget);
+      },
+    );
+
     // covers: SC-02-02-02
     testWidgets(
       'overdue badge shows the exact days overdue in the danger colour',
@@ -426,9 +457,11 @@ void main() {
           await tester.pumpAndSettle();
 
           expect(
-            find.text('+ ${formatTry(Decimal.fromInt(1850))} eski borç'),
+            find.text('${formatTry(Decimal.fromInt(1850))} eski borç dahil'),
             findsOneWidget,
           );
+          // covers: SC-02-02-13
+          expect(find.textContaining('eski borç dahil'), findsOneWidget);
           expect(
             find.byKey(const Key('dues_older_debt_u-vacant')),
             findsNothing,
