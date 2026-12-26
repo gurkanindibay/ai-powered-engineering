@@ -618,6 +618,7 @@ async fn resident_roles_cannot_read_aggregate_unit_year_statements() {
     {
         let mut inner = state.inner.write().await;
         let unit = inner.units.iter_mut().find(|unit| unit.id == UNIT).unwrap();
+        unit.owner_user_id = Some("owner-1".to_string());
         unit.tenant_user_id = Some("tenant-1".to_string());
     }
     let app = sitepulse_backend::app::build_router(state.clone());
@@ -635,6 +636,63 @@ async fn resident_roles_cannot_read_aggregate_unit_year_statements() {
                 .await
                 .unwrap();
             assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        }
+    }
+}
+
+// covers: SC-07-20-12
+#[tokio::test]
+async fn finance_roles_read_only_their_sites_annual_unit_snapshots() {
+    let state = year_fixture().await;
+    capture_year_snapshot(
+        &state,
+        SITE,
+        2026,
+        "mgr@begonya.com",
+        state.now(),
+        FiscalYearSnapshotStatus::Final,
+    )
+    .await
+    .unwrap();
+    {
+        let mut inner = state.inner.write().await;
+        let mut foreign = inner.fiscal_year_snapshots[0].clone();
+        foreign.site_id = "other-site".to_string();
+        foreign.units[0].unit_id = "other-unit".to_string();
+        inner.fiscal_year_snapshots.push(foreign);
+        inner
+            .accountant_data_agreements
+            .push(AccountantDataAgreement {
+                user_id: "accountant-test".to_string(),
+                site_id: SITE.to_string(),
+                signed_on: NaiveDate::from_ymd_opt(2025, 1, 1).unwrap(),
+                reference: "DPA-TEST".to_string(),
+            });
+    }
+    let app = sitepulse_backend::app::build_router(state.clone());
+    for (user, role) in [
+        ("accountant-test", Role::Accountant),
+        ("auditor-test", Role::Auditor),
+    ] {
+        let authorization = bearer(&state, user, role, None).await;
+        for suffix in ["statement", "statement/pdf"] {
+            for (unit, expected) in [
+                (UNIT, StatusCode::OK),
+                ("other-unit", StatusCode::NOT_FOUND),
+            ] {
+                let response = app
+                    .clone()
+                    .oneshot(
+                        Request::builder()
+                            .uri(format!("/api/v1/fiscal-years/2026/units/{unit}/{suffix}"))
+                            .header("Authorization", &authorization)
+                            .body(Body::empty())
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(response.status(), expected, "{role:?} {unit} {suffix}");
+            }
         }
     }
 }

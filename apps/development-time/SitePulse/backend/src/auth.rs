@@ -980,7 +980,16 @@ async fn scope_request(
             // Every other unit route keeps the current-relationship rule. The
             // template is compared exactly so a future `/statement/...` subroute
             // can never inherit the historical rule.
-            if template == "/api/v1/residents/:unit_id/statement"
+            if matches!(
+                template.as_str(),
+                "/api/v1/fiscal-years/:fiscal_year/units/:unit_id/statement"
+                    | "/api/v1/fiscal-years/{fiscal_year}/units/{unit_id}/statement"
+                    | "/api/v1/fiscal-years/:fiscal_year/units/:unit_id/statement/pdf"
+                    | "/api/v1/fiscal-years/{fiscal_year}/units/{unit_id}/statement/pdf"
+            ) {
+                // Finance-only routes read snapshots scoped to the caller's site;
+                // an occupant relationship is neither necessary nor sufficient.
+            } else if template == "/api/v1/residents/:unit_id/statement"
                 || template == "/api/v1/residents/{unit_id}/statement"
             {
                 let access = authorization::statement_unit(state, claims, id)
