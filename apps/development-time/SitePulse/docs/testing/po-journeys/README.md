@@ -28,6 +28,9 @@ Journeys follow the app. An ID names one job for one role and is never reused.
 | The feature was removed | `status: retired` with `retired_reason`; keep the entry |
 | One journey became two | Retire it and add two new IDs |
 
+Result `status` is `scored` (also for a blocked journey, with 0 for goal completed),
+`not_testable` (could not be attempted, no score) or `pending`.
+
 `due` lists active journeys never scored at their current revision. `compare <old> <new>` compares
 only journeys whose goal, persona, preset and stages are the same in both runs, so a changed
 journey does not look like a UX gain or loss.

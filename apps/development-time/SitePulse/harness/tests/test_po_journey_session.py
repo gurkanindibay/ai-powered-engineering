@@ -1,6 +1,9 @@
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
@@ -37,6 +40,24 @@ class PoJourneySessionTest(unittest.TestCase):
     def test_tree_listing_keeps_indexes_when_filtered(self):
         nodes = [node("button", "Sil"), node("button", "Kaydet")]
         self.assertTrue(session.describe(nodes, "kaydet").startswith("[1] button"))
+
+    def test_down_stops_only_the_process_it_started(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(session, "STATE", Path(directory)):
+            folder = session.session_dir(1)
+            folder.mkdir()
+            child = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()", "marker-one"],
+                                     stdin=subprocess.PIPE)
+            self.addCleanup(child.stdin.close)
+            self.addCleanup(child.wait)
+            self.addCleanup(child.kill)
+            session.remember(folder, "web", child.pid, "some-other-program")
+            self.assertEqual(session.down(1)["stopped"], [])
+            self.assertIsNone(child.poll())
+            session.remember(folder, "browser", child.pid, "marker-one")
+            self.assertEqual(session.down(1, ("backend", "web"))["stopped"], [])
+            self.assertEqual(session.down(1)["stopped"], ["browser"])
+            child.wait(timeout=10)
+            self.assertFalse((folder / "browser.pid").exists())
 
 
 if __name__ == "__main__":
