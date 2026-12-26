@@ -36,6 +36,31 @@ Future<void> downloadReceiptPdf(
   }
 }
 
+/// Downloads the account statement of [unitId] as a PDF (#1772).
+Future<void> downloadStatementPdf(
+  BuildContext context,
+  String unitId, {
+  PaymentsPhase2Repository? repository,
+}) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final repo = repository ?? RepositoryRegistry.paymentsPhase2();
+  try {
+    final bytes = await repo.statementPdf(unitId);
+    final saved = downloadBytes(
+      'hesap-ekstresi.pdf',
+      bytes,
+      'application/pdf',
+    );
+    SpToast.showOn(
+      messenger,
+      saved ? 'Hesap ekstresi indirildi.' : 'PDF indirme bu platformda desteklenmiyor.',
+      saved ? ToastKind.success : ToastKind.warning,
+    );
+  } catch (e) {
+    SpToast.showOn(messenger, 'Ekstre PDF alınamadı: ${AppStrings.userErrorMessage(e)}', ToastKind.error);
+  }
+}
+
 /// Asks for a reason and reverses a receipt (a collection or a virman). Returns the
 /// reversal receipt number, or null when cancelled or refused.
 Future<String?> reverseReceiptWithReason(

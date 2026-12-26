@@ -136,6 +136,7 @@ async fn paid_principal(state: &AppState, due_id: &str) -> Decimal {
 }
 
 // covers: SC-13-09-07
+// covers: SC-11-09-05
 #[tokio::test]
 async fn when_unmatched_item_is_assigned_then_confirm_settles_it_exactly_once() {
     let state = state_with(vec![
@@ -175,6 +176,10 @@ async fn when_unmatched_item_is_assigned_then_confirm_settles_it_exactly_once() 
         assert_eq!(item.status, ReconciliationStatus::Approved);
         assert_eq!(item.assigned_unit_id.as_deref(), Some(UNIT));
         assert_eq!(item.assigned_debtor_role, Some(DebtorType::Tenant));
+        // The card names the flat the line was assigned to (#1778).
+        assert!(item.matched_unit_number.is_some());
+        assert!(item.matched_block.is_some());
+        assert!(item.matched_resident_name.is_some());
     }
     // The assigned debtor paid; the other debtor of the same unit was not touched.
     assert_eq!(paid_principal(state, "stmt-tenant").await, d("1675.00"));
@@ -555,6 +560,7 @@ async fn when_transfer_exceeds_named_period_balance_then_preview_notes_show_scop
 }
 
 // covers: SC-13-09-07
+// covers: SC-11-09-05
 #[tokio::test]
 async fn when_unmatched_item_is_assigned_in_confirmation_then_it_is_approved() {
     let state = state_with(vec![due("manual-due-1209", DebtorType::Tenant, "100.00")]).await;

@@ -11,10 +11,10 @@ import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase2_repository.dart';
 
-import 'package:sitepulse/l10n/app_strings.dart';
 import '../../domain/logging/app_logger.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
+import '../components/tr_formats.dart';
 import '../design_system/sp_feedback.dart';
 import 'receipt_actions.dart';
 import 'resident_self_service.dart';
@@ -179,6 +179,19 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                 style: TextStyle(
                   color: AppColors.textSecondary(context),
                   fontSize: SpFontSize.caption,
+                ),
+              ),
+              const SizedBox(height: 8),
+              testId(
+                'statement_export_button',
+                OutlinedButton.icon(
+                  onPressed: () => downloadStatementPdf(
+                    context,
+                    widget.unitId,
+                    repository: widget.repository,
+                  ),
+                  icon: const Icon(Icons.picture_as_pdf_outlined),
+                  label: const Text('Ekstreyi indir (PDF)'),
                 ),
               ),
               const SizedBox(height: 12),
@@ -676,32 +689,45 @@ class _ReceiptRow extends StatelessWidget {
   final StatementReceipt receipt;
   const _ReceiptRow({required this.receipt});
 
+  String get _months => receipt.periods.map(trMonthLabel).join(', ');
+
+  String? get _payerLabel => switch (receipt.payerRole.toUpperCase()) {
+    'OWNER' => AppStrings.payerRoleOwner,
+    'TENANT' => AppStrings.payerRoleTenant,
+    _ => null,
+  };
+
+  List<String> get _notes => [
+    if (receipt.isReversal) 'İptal / iade makbuzu',
+    if (receipt.isAdvanceOffset) 'Avanstan mahsup (yeni ödeme değil)',
+    if (receipt.reversed) 'iptal edildi',
+  ];
+
+  String? get _day => receipt.issuedAt == null
+      ? null
+      : DateFormat('dd.MM.yyyy').format(receipt.issuedAt!.toLocal());
+
   @override
   Widget build(BuildContext context) {
-    final payerLabel = switch (receipt.payerRole.toUpperCase()) {
-      'OWNER' => AppStrings.payerRoleOwner,
-      'TENANT' => AppStrings.payerRoleTenant,
-      _ => null,
-    };
+    final months = _months.isEmpty ? 'Avans' : _months;
     final subtitle = [
-      if (receipt.issuedAt != null)
-        DateFormat('dd.MM.yyyy HH:mm').format(receipt.issuedAt!.toLocal()),
-      if (payerLabel != null) AppStrings.receiptPayerLabel(payerLabel),
-      if (receipt.isReversal) 'İptal / iade makbuzu',
-      if (receipt.isAdvanceOffset) 'Avanstan mahsup (yeni ödeme değil)',
-      if (receipt.reversed) 'iptal edildi',
+      receipt.receiptNumber,
+      ?_day,
+      if (_payerLabel != null) AppStrings.receiptPayerLabel(_payerLabel!),
+      ..._notes,
     ].join(' · ');
     return testId(
       'statement_receipt_${receipt.receiptNumber}',
       ListTile(
         contentPadding: EdgeInsets.zero,
         dense: true,
+        onTap: () => _open(context),
         leading: Icon(
           receipt.isReversal ? Icons.undo : Icons.receipt_long_outlined,
           color: AppColors.accentCyan,
         ),
         title: Text(
-          '${receipt.receiptNumber} · ${formatTry(receipt.totalAmount)}',
+          '$months · ${formatTry(receipt.totalAmount)}',
           style: TextStyle(
             color: AppColors.textPrimary(context),
             fontSize: SpFontSize.body,
@@ -721,6 +747,47 @@ class _ReceiptRow extends StatelessWidget {
             tooltip: 'PDF indir',
             icon: const Icon(Icons.picture_as_pdf_outlined),
             onPressed: () => downloadReceiptPdf(context, receipt.receiptNumber),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _open(BuildContext context) {
+    AppFullscreenPage.push<void>(
+      context: context,
+      builder: (ctx) => AppFullscreenPage(
+        title: 'Makbuz',
+        subtitle: receipt.receiptNumber,
+        icon: const Icon(
+          Icons.receipt_long_outlined,
+          color: AppColors.accentCyan,
+        ),
+        child: testId(
+          'statement_receipt_detail',
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (label, value) in [
+                ('Tutar', formatTry(receipt.totalAmount)),
+                ('Ödenen ay', _months.isEmpty ? 'Avans' : _months),
+                ('Tarih', _day ?? '—'),
+                if (_payerLabel != null) ('Ödeyen', _payerLabel!),
+                if (_notes.isNotEmpty) ('Durum', _notes.join(' · ')),
+              ])
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(label),
+                  subtitle: Text(value),
+                ),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: () =>
+                    downloadReceiptPdf(ctx, receipt.receiptNumber),
+                icon: const Icon(Icons.picture_as_pdf_outlined),
+                label: const Text('PDF indir'),
+              ),
+            ],
           ),
         ),
       ),

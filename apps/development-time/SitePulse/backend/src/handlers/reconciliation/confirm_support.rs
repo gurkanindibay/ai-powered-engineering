@@ -49,6 +49,22 @@ impl axum::response::IntoResponse for ConfirmError {
     }
 }
 
+/// A line assigned by hand carries no automatic match: name the flat it was
+/// assigned to, so its card does not read as unidentified (#1778).
+pub(super) fn show_assigned_flat(
+    m: &mut ReconciliationMatch,
+    unit: &crate::models::IndependentUnit,
+    payer_name: &str,
+) {
+    if m.matched_unit_id.is_some() {
+        return;
+    }
+    m.assigned_unit_id.get_or_insert_with(|| unit.id.clone());
+    m.matched_block = Some(unit.block_id.clone());
+    m.matched_unit_number = Some(unit.unit_number);
+    m.matched_resident_name = Some(payer_name.to_string());
+}
+
 /// Marks a queue row approved with what its receipt settled.
 pub(super) fn mark_approved(m: &mut ReconciliationMatch, receipt: &crate::models::PaymentReceipt) {
     m.matched_due_id = receipt

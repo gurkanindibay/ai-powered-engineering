@@ -217,6 +217,9 @@ class StatementReceipt {
   /// What this document did to the advance balance (signed).
   final Decimal? advanceChange;
 
+  /// The months this document settled, oldest first.
+  final List<String> periods;
+
   const StatementReceipt({
     required this.receiptNumber,
     required this.receiptType,
@@ -226,6 +229,7 @@ class StatementReceipt {
     required this.totalAmount,
     required this.reversed,
     this.advanceChange,
+    this.periods = const [],
   });
 
   bool get isAdvanceOffset => paymentChannel == 'INTER_LEDGER';
@@ -241,6 +245,7 @@ class StatementReceipt {
     totalAmount: _dec(j['total_amount']),
     reversed: j['reversed'] == true,
     advanceChange: _dec(j['advance_change']),
+    periods: (j['periods'] as List? ?? const []).map((p) => '$p').toList(),
   );
 }
 

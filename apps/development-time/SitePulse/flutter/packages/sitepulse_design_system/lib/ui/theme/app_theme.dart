@@ -134,6 +134,9 @@ class AppRadius {
 
 /// Layout breakpoints in logical pixels.
 class AppBreakpoints {
+  /// The smallest phones (320 px wide), where labels are shortened.
+  static const double narrowPhone = 360;
+
   /// Phone layouts inside cards, lists and full pages.
   static const double compactCard = 460;
   static const double phone = 480;

@@ -35,6 +35,7 @@ pub mod receipt_document;
 pub mod reconciliation_service;
 pub mod registration_approval_service;
 pub mod resident_statement;
+pub mod resident_statement_pdf;
 mod resident_statement_joint;
 mod resident_statement_timeline;
 pub mod resident_units;

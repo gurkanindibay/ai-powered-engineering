@@ -232,6 +232,9 @@ extension DashboardControllerReconciliation on DashboardController {
           ? 'Daire $unitNo'
           : (candidateFlat.hasResident ? candidateFlat.residentName : 'Kat Sakini'),
       confidenceScore: 100,
+      assignedUnitId: candidateFlat?.id.isNotEmpty == true
+          ? candidateFlat!.id
+          : 'd-$unitNo',
       matchedDueId: candidateFlat != null ? 'due-$unitNo' : '',
       outstandingBalance: balance,
       amountMatchesBalance: amtMatch,
