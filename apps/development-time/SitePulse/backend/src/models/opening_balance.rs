@@ -47,6 +47,9 @@ pub struct OpeningLine {
     /// The liability a confirmed debt line created.
     #[serde(default, skip_serializing_if = "Option::is_none", skip_deserializing)]
     pub due_id: Option<String>,
+    /// Database row of a loaded line; never part of the API.
+    #[serde(skip)]
+    pub line_id: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

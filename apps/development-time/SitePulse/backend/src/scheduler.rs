@@ -272,6 +272,11 @@ pub async fn run_accrual_with_report(
                 )
                 .is_err()
                 {
+                    tracing::debug!(
+                        site_id = %site_id,
+                        period = %billing_period.key(),
+                        "[Scheduler] Month is before the site's opening date; not accrued"
+                    );
                     continue;
                 }
                 let period = billing_period.label();
