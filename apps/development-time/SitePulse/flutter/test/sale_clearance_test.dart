@@ -149,4 +149,47 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     expect(decision, (5, true, 'Sözleşme görüldü'));
   });
+
+  testWidgets('the requester of a pending request is offered no decision', (tester) async {
+    // covers: SC-08-05-13
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light(),
+      home: SellerPaysOverrideQueuePage(
+        loader: () async => [
+          SellerPaysOverrideItem.fromJson(const {
+            'id': 7,
+            'unit_id': '4',
+            'reason': 'Sözleşme gereği',
+            'requested_by': 'user:2 <yonetici@example.com>',
+            'status': 'PENDING',
+            'caller_can_approve': false,
+          }),
+        ],
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('seller_pays_own_request_7')), findsOneWidget);
+    expect(find.byKey(const Key('seller_pays_approve_7')), findsNothing);
+    expect(find.byKey(const Key('seller_pays_reject_7')), findsNothing);
+    expect(find.text('Talep eden: yonetici@example.com'), findsOneWidget);
+  });
+
+  testWidgets('a new transfer day reads the statement again and shows dd.MM.yyyy dates', (tester) async {
+    // covers: SC-08-05-12
+    final asked = <DateTime?>[];
+    Widget panel(DateTime? day) => _app(SaleClearancePanel(
+          unitId: '4',
+          effectiveDate: day,
+          loader: (unitId, date) async {
+            asked.add(date);
+            return SaleClearance.fromJson(_statementJson());
+          },
+        ));
+    await tester.pumpWidget(panel(null));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(panel(DateTime(2026, 12, 20)));
+    await tester.pumpAndSettle();
+    expect(asked, [null, DateTime(2026, 12, 20)]);
+    expect(find.textContaining('10.01.2027'), findsOneWidget);
+  });
 }

@@ -6,6 +6,7 @@ import 'package:decimal/decimal.dart';
 import '../formatting/json_decimal.dart';
 import 'collections_labels.dart';
 
+export 'waiting_approval.dart';
 export 'payment_plan_approver.dart';
 
 part 'payments_phase3_analytics_models.dart';
@@ -149,7 +150,14 @@ class DisputeItem {
   final String status;
   final String? resolutionNote;
 
-  const DisputeItem({required this.id, required this.unitId, required this.dueId, required this.reason, required this.status, this.resolutionNote});
+  /// The disputed liability: flat, person, month and what it still owes.
+  final String unitLabel;
+  final String debtorName;
+  final String period;
+  final String expenseType;
+  final Decimal? openAmount;
+
+  const DisputeItem({required this.id, required this.unitId, required this.dueId, required this.reason, required this.status, this.resolutionNote, this.unitLabel = '', this.debtorName = '', this.period = '', this.expenseType = '', this.openAmount});
 
   factory DisputeItem.fromJson(Map<String, dynamic> j) => DisputeItem(
         id: _i(j, 'id'),
@@ -158,6 +166,11 @@ class DisputeItem {
         reason: _s(j, 'reason'),
         status: _s(j, 'status'),
         resolutionNote: _so(j, 'resolution_note'),
+        unitLabel: _s(j, 'unit_label'),
+        debtorName: _s(j, 'debtor_name'),
+        period: _s(j, 'period'),
+        expenseType: _s(j, 'expense_type'),
+        openAmount: readDecimalOrNull(j, 'open_amount'),
       );
 }
 

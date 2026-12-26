@@ -198,13 +198,19 @@ class _SellerPaysOverrideQueuePageState extends State<SellerPaysOverrideQueuePag
               if (item.installments.isNotEmpty && item.installmentsTotal != null)
                 Text('Toplam: ${formatTry(item.installmentsTotal!)}', style: Theme.of(context).textTheme.titleSmall),
               Text('Gerekçe: ${item.reason}'),
-              Text('Talep eden: ${item.requestedBy}'),
+              Text('Talep eden: ${accessActorLabel(item.requestedBy)}'),
               if (item.status != 'PENDING')
                 Text([
                   if (item.decidedBy != null) 'Karar: ${accessActorLabel(item.decidedBy!)}',
                   if (item.decidedAt != null) _day.format(item.decidedAt!.toLocal()),
                   if ((item.decisionNote ?? '').isNotEmpty) item.decisionNote!,
                 ].join(' · '))
+              else if (!item.callerCanApprove)
+                testId('seller_pays_own_request_${item.id}', Padding(
+                  key: Key('seller_pays_own_request_${item.id}'),
+                  padding: const EdgeInsets.only(top: AppSpacing.sm),
+                  child: const Text('Kendi talebiniz: onay veya ret için başka bir yönetici gerekir.'),
+                ))
               else ...[
               const SizedBox(height: AppSpacing.sm),
               Wrap(
