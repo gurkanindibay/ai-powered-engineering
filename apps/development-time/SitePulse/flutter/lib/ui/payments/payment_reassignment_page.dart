@@ -4,6 +4,7 @@ import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
+import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/payment_reassignment_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
@@ -240,10 +241,12 @@ class _PaymentReassignmentRequestPageState
 /// Site managers review pending reassignment requests here.
 class PaymentReassignmentQueuePage extends StatefulWidget {
   final PaymentsPhase3Repository? repository;
+  final ResidentsRepository? residents;
   final Future<bool> Function(BuildContext)? verifyStepUp;
   const PaymentReassignmentQueuePage({
     super.key,
     this.repository,
+    this.residents,
     this.verifyStepUp,
   });
 
@@ -265,20 +268,47 @@ class _PaymentReassignmentQueuePageState
   late Future<List<PaymentReassignment>> _items;
   bool _busy = false;
 
+  /// `siteId/unitId` to the flat label the approver recognises.
+  final _unitLabels = <String, String>{};
+
   @override
   void initState() {
     super.initState();
-    _items = _repo.paymentReassignments();
+    _items = _load();
   }
 
-  void _reload() => setState(() => _items = _repo.paymentReassignments());
+  void _reload() => setState(() => _items = _load());
+
+  Future<List<PaymentReassignment>> _load() async {
+    final items = await _repo.paymentReassignments();
+    for (final siteId in {for (final item in items) item.siteId}) {
+      try {
+        final residents = widget.residents ?? RepositoryRegistry.residents();
+        for (final unit in await residents.homeOwners(siteId)) {
+          _unitLabels['$siteId/${unit.unitId}'] =
+              '${unit.block} D:${unit.unitNo}';
+        }
+      } catch (error, stackTrace) {
+        // The queue stays usable; flats fall back to their ids.
+        AppLogger.warn(
+          'Could not load flat labels for reassignment queue',
+          error: error,
+          stackTrace: stackTrace,
+        );
+      }
+    }
+    return items;
+  }
+
+  String _unitLabel(String siteId, String unitId) =>
+      _unitLabels['$siteId/$unitId'] ?? 'Daire $unitId';
 
   Future<void> _decide(PaymentReassignment item, bool approve) async {
     final confirmed = await AppFullscreenPage.pushConfirmation(
       context: context,
       title: approve ? 'Ödeme aktarımını onayla' : 'Ödeme aktarımını reddet',
       message: approve
-          ? '${item.originalReceiptNumber} ters kaydedilecek ve ${formatTry(item.amount)} hedef daireye (${item.targetUnitId}) işlenecek.'
+          ? '${item.originalReceiptNumber} ters kaydedilecek ve ${formatTry(item.amount)} hedef daireye (${_unitLabel(item.siteId, item.targetUnitId)}) işlenecek.'
           : '${item.originalReceiptNumber} için aktarım talebi reddedilecek.',
       confirmLabel: approve ? 'Onayla' : 'Reddet',
     );
@@ -369,7 +399,7 @@ class _PaymentReassignmentQueuePageState
                         '${item.originalReceiptNumber} · ${formatTry(item.amount)}',
                       ),
                       Text(
-                        'Daire ${item.originalUnitId} → Daire ${item.targetUnitId}',
+                        '${_unitLabel(item.siteId, item.originalUnitId)} → ${_unitLabel(item.siteId, item.targetUnitId)}',
                       ),
                       Text(
                         '${item.targetPayerRole == 'TENANT' ? 'Kiracı' : 'Kat Maliki'} · ${item.targetPayerName ?? ''}',
