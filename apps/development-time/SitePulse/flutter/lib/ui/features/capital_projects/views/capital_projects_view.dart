@@ -452,7 +452,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                                     borderRadius: BorderRadius.circular(6),
                                   ),
                                   child: Text(
-                                    '%${proj.collectionProgressPercentage.toStringAsFixed(0).replaceAll('.', ',')}',
+                                    '%${proj.collectionProgressPercentage.toStringAsFixed(0)}',
                                     style: TextStyle(
                                       fontSize: Theme.of(context)
                                           .textTheme
@@ -634,7 +634,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                                   ),
                                   Flexible(
                                     child: Text(
-                                      '${formatTry(activeProj.collectedAmount)} / ${formatTry(activeProj.totalBudget)} (%${activeProj.collectionProgressPercentage.toStringAsFixed(1).replaceAll('.', ',').replaceAll('.', ',')})',
+                                      '${formatTry(activeProj.collectedAmount)} / ${formatTry(activeProj.totalBudget)} (%${activeProj.collectionProgressPercentage.toStringAsFixed(1).replaceAll('.', ',')})',
                                       style: TextStyle(
                                         color: AppColors.primaryText(context),
                                         fontSize: Theme.of(context)

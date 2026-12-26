@@ -958,14 +958,23 @@ async fn scope_request(
         .get::<axum::extract::MatchedPath>()
         .map(|p| p.as_str().to_string())
         .unwrap_or_default();
-    if template.contains(":unit_id")
-        || template.contains("{unit_id}")
-        || template.starts_with("/api/v1/units/:id")
-        || template.starts_with("/api/v1/units/{id}")
-        || template.starts_with("/api/v1/site-admin/units/:id")
-        || template.starts_with("/api/v1/site-admin/units/{id}")
-        || template.starts_with("/api/v1/site-admin/home-owners/:id")
-        || template.starts_with("/api/v1/site-admin/home-owners/{id}")
+    // Finance-only annual snapshots are already scoped to the caller's site.
+    let finance_year_statement = matches!(
+        template.as_str(),
+        "/api/v1/fiscal-years/:fiscal_year/units/:unit_id/statement"
+            | "/api/v1/fiscal-years/{fiscal_year}/units/{unit_id}/statement"
+            | "/api/v1/fiscal-years/:fiscal_year/units/:unit_id/statement/pdf"
+            | "/api/v1/fiscal-years/{fiscal_year}/units/{unit_id}/statement/pdf"
+    );
+    if !finance_year_statement
+        && (template.contains(":unit_id")
+            || template.contains("{unit_id}")
+            || template.starts_with("/api/v1/units/:id")
+            || template.starts_with("/api/v1/units/{id}")
+            || template.starts_with("/api/v1/site-admin/units/:id")
+            || template.starts_with("/api/v1/site-admin/units/{id}")
+            || template.starts_with("/api/v1/site-admin/home-owners/:id")
+            || template.starts_with("/api/v1/site-admin/home-owners/{id}"))
     {
         let idx = if matches!(parts.get(2), Some(&"fiscal-years")) {
             5

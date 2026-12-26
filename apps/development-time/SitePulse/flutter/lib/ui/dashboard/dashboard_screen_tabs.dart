@@ -124,6 +124,7 @@ extension _DashboardTabs on _DashboardScreenState {
                     ),
                 child: ManagerCockpitView(
                   controller: widget.controller,
+                  queueAnchorKey: _managerQueueAnchor,
                   onAddResidentTap: _openAddResident,
                   onInviteResidentsTap:
                       widget.controller.generateSiteInviteLink,

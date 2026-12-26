@@ -1405,7 +1405,7 @@
       "path": "/api/v1/fiscal-years/{fiscal_year}/units/{unit_id}/statement",
       "applicability": "tenant_reference",
       "reason": "The path names a unit, which must belong to the caller's site.",
-      "evidence": "backend/src/app.rs: handlers::fiscal_year_unit_statement (Require(UnitRead); authorization::statement_unit)",
+      "evidence": "backend/src/app.rs: handlers::fiscal_year_unit_statement (RequireAny(LedgerManageAll, FinanceRead, PeriodClose); site-scoped snapshot)",
       "runtime_tests": [
         "e2e/nightly/test_tenant_contract.py::test_fiscal_years_follow_manager_site"
       ]
@@ -1415,7 +1415,7 @@
       "path": "/api/v1/fiscal-years/{fiscal_year}/units/{unit_id}/statement/pdf",
       "applicability": "tenant_reference",
       "reason": "The path names a unit, which must belong to the caller's site.",
-      "evidence": "backend/src/app.rs: handlers::fiscal_year_unit_statement_pdf (Require(UnitRead); authorization::statement_unit)",
+      "evidence": "backend/src/app.rs: handlers::fiscal_year_unit_statement_pdf (RequireAny(LedgerManageAll, FinanceRead, PeriodClose); site-scoped snapshot)",
       "runtime_tests": [
         "e2e/nightly/test_tenant_contract.py::test_fiscal_years_follow_manager_site"
       ]

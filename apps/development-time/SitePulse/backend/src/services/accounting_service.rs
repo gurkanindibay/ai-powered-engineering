@@ -785,10 +785,27 @@ pub fn budget_vs_actual(inner: &AppStateInner, site_id: &str, year: i32) -> Budg
     }
 }
 
+/// Whether `caller` is eligible for SM-5 sole-manager self-approval (ignoring
+/// whether they have already stepped up, so the UI can show the button and
+/// trigger the password prompt on submit).
+fn sole_manager_can_self_approve(inner: &AppStateInner, caller: &Caller) -> bool {
+    crate::services::finance_common::authorize_four_eyes_decision(
+        inner,
+        &caller.site_id,
+        &caller.user_id,
+        caller.role,
+        /* is_requester */ true,
+        /* approve */ true,
+        /* stepped_up */ true,
+    )
+    .is_ok_and(|self_approved| self_approved)
+}
+
 /// Whether `caller` may sign the invoice now; the same rules `approve_expense` enforces.
 fn may_sign(inner: &AppStateInner, e: &ExpenseInvoice, caller: &Caller, limit: Decimal) -> bool {
+    let is_creator = same_actor(&e.created_by, &caller.actor());
     e.status == EXPENSE_PENDING
-        && !same_actor(&e.created_by, &caller.actor())
+        && (!is_creator || sole_manager_can_self_approve(inner, caller))
         && !e
             .approvals
             .iter()
@@ -840,6 +857,7 @@ fn expense_view(inner: &AppStateInner, e: &ExpenseInvoice, caller: &Caller) -> E
                 name: actor_display_name(inner, &a.approver),
                 role: a.role.clone(),
                 signed_at: a.approved_at,
+                self_approved: a.self_approved,
             })
             .collect(),
         needs_manager: e.status == EXPENSE_PENDING
@@ -861,11 +879,13 @@ fn expense_view(inner: &AppStateInner, e: &ExpenseInvoice, caller: &Caller) -> E
 pub(crate) fn expense_awaits(inner: &AppStateInner, caller: &Caller, e: &ExpenseInvoice) -> bool {
     if e.status != EXPENSE_PENDING
         || !crate::auth::same_id(&e.site_id, &caller.site_id)
-        || same_actor(&e.created_by, &caller.actor())
         || e.approvals
             .iter()
             .any(|a| same_actor(&a.approver, &caller.actor()))
     {
+        return false;
+    }
+    if same_actor(&e.created_by, &caller.actor()) && !sole_manager_can_self_approve(inner, caller) {
         return false;
     }
     let limit = manager_limit(inner, &caller.site_id);
@@ -1149,9 +1169,24 @@ impl AccountingService {
             .ok_or_else(|| not_found(format!("Expense invoice {} not found", id)))
     }
 
-    /// Four-eyes approval: never the creator; above the manager limit both a
+    /// Four-eyes approval: never the creator unless SM-5 sole-manager
+    /// self-approval applies with step-up; above the manager limit both a
     /// manager and the auditor approve.
+    ///
+    /// Always treats the caller as not stepped up (`stepped_up = false`); use
+    /// [`Self::approve_expense_with_step_up`] when a request carries step-up.
     pub async fn approve_expense(&self, caller: &Caller, id: i64) -> FinanceResult<ExpenseView> {
+        self.approve_expense_with_step_up(caller, id, false).await
+    }
+
+    /// Four-eyes approval allowing SM-5 sole-manager self-approval when
+    /// `stepped_up` is true (#1886).
+    pub async fn approve_expense_with_step_up(
+        &self,
+        caller: &Caller,
+        id: i64,
+        stepped_up: bool,
+    ) -> FinanceResult<ExpenseView> {
         let mut e = self.find_expense(&caller.site_id, id).await?;
         if e.status != EXPENSE_PENDING {
             return Err(conflict(format!(
@@ -1159,17 +1194,41 @@ impl AccountingService {
                 e.invoice_number, e.status
             )));
         }
-        if same_actor(&e.created_by, &caller.actor()) {
-            return Err(FinanceError::Forbidden(
-                "The person who recorded the invoice cannot approve it (four-eyes)".into(),
-            ));
-        }
         if e.approvals
             .iter()
             .any(|a| same_actor(&a.approver, &caller.actor()))
         {
             return Err(conflict("You have already approved this invoice"));
         }
+        let is_creator = same_actor(&e.created_by, &caller.actor());
+        let self_approved = if is_creator {
+            self.store
+                .read(|inner| {
+                    crate::services::finance_common::authorize_four_eyes_decision(
+                        inner,
+                        &caller.site_id,
+                        &caller.user_id,
+                        caller.role,
+                        true,
+                        true,
+                        stepped_up,
+                    )
+                })
+                .await
+                .map_err(|err| match err {
+                    sitepulse_domain::domain::self_approval::FourEyesApprovalError::StepUpRequired => {
+                        FinanceError::StepUp(err.to_string())
+                    }
+                    sitepulse_domain::domain::self_approval::FourEyesApprovalError::FourEyesRequired => {
+                        FinanceError::Forbidden(
+                            "The person who recorded the invoice cannot approve it (four-eyes)"
+                                .into(),
+                        )
+                    }
+                })?
+        } else {
+            false
+        };
         if caller.is_auditor() {
             let allowed = self
                 .store
@@ -1196,6 +1255,7 @@ impl AccountingService {
             approver: caller.actor(),
             role: role.as_str().to_string(),
             approved_at: Utc::now(),
+            self_approved,
         });
         let has_manager = e
             .approvals

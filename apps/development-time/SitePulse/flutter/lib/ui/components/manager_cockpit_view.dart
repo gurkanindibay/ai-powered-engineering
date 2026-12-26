@@ -46,10 +46,14 @@ class ManagerCockpitView extends StatelessWidget {
   final VoidCallback? onManageHomeOwnersTap;
   final VoidCallback? onImportResidentsTap;
   final VoidCallback? onNavigateToDuesTab;
+  /// Scroll target for the pending-registrations queue. Owned by the parent
+  /// state; when omitted a fresh key is used, which is fine for one-off mounts.
+  final GlobalKey? queueAnchorKey;
 
   const ManagerCockpitView({
     super.key,
     required this.controller,
+    this.queueAnchorKey,
     required this.onAddResidentTap,
     this.onInviteResidentsTap,
     this.onCreateAnnouncementTap,
@@ -65,7 +69,7 @@ class ManagerCockpitView extends StatelessWidget {
     final summary = controller.collectionSummary;
     final pendingList = controller.pendingRegistrations;
     // Stable across rebuilds, so the banner can scroll to the queue below.
-    final queueAnchor = GlobalObjectKey(controller);
+    final queueAnchor = queueAnchorKey ?? GlobalKey();
     final isDark = AppColors.isDark(context);
     final nothingBilled = hasNothingBilled(
       summary,
