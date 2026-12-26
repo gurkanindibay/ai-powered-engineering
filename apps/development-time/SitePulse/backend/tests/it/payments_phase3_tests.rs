@@ -3867,6 +3867,91 @@ async fn when_the_site_has_no_active_manager_then_the_auditor_may_approve_below_
 }
 
 #[tokio::test]
+// covers: SC-11-07-11
+async fn when_the_recorder_is_the_sole_manager_then_self_approval_requires_step_up_and_records_flag(
+) {
+    let state = fixture().await;
+    state
+        .inner
+        .write()
+        .await
+        .users
+        .retain(|u| u.id != "usr-site-manager-2");
+    let acc = AccountingService::new(&state);
+    let v = vendor(&state).await;
+    let small = acc
+        .create_expense(&manager(), expense(v.id, "F-sm5-1", "400.00", "CLEANING"))
+        .await
+        .unwrap();
+    assert!(
+        small.may_approve,
+        "sole manager should see approve button for SM-5 self-approval"
+    );
+    assert!(matches!(
+        acc.approve_expense_with_step_up(&manager(), small.invoice.id, false)
+            .await,
+        Err(FinanceError::StepUp(_))
+    ));
+    let approved = acc
+        .approve_expense_with_step_up(&manager(), small.invoice.id, true)
+        .await
+        .unwrap();
+    assert_eq!(approved.invoice.status, EXPENSE_APPROVED);
+    assert!(approved.invoice.approvals[0].self_approved);
+    assert!(approved.signatures[0].self_approved);
+}
+
+#[tokio::test]
+// covers: SC-11-07-11
+async fn when_two_managers_exist_then_the_recorder_cannot_self_approve_even_with_step_up() {
+    let state = fixture().await;
+    let acc = AccountingService::new(&state);
+    let v = vendor(&state).await;
+    let small = acc
+        .create_expense(&manager(), expense(v.id, "F-sm5-2", "400.00", "CLEANING"))
+        .await
+        .unwrap();
+    assert!(!small.may_approve);
+    assert!(matches!(
+        acc.approve_expense_with_step_up(&manager(), small.invoice.id, true)
+            .await,
+        Err(FinanceError::Forbidden(_))
+    ));
+}
+
+#[tokio::test]
+// covers: SC-11-07-11
+async fn when_the_sole_manager_self_approves_above_limit_then_the_auditor_must_still_sign() {
+    let state = fixture().await;
+    state
+        .inner
+        .write()
+        .await
+        .users
+        .retain(|u| u.id != "usr-site-manager-2");
+    let acc = AccountingService::new(&state);
+    let v = vendor(&state).await;
+    let large = acc
+        .create_expense(&manager(), expense(v.id, "F-sm5-3", "90000.00", "OTHER"))
+        .await
+        .unwrap();
+    assert!(large.may_approve);
+    let signed = acc
+        .approve_expense_with_step_up(&manager(), large.invoice.id, true)
+        .await
+        .unwrap();
+    assert_eq!(signed.invoice.status, EXPENSE_PENDING);
+    assert!(signed.needs_auditor && !signed.needs_manager);
+    assert!(signed.invoice.approvals[0].self_approved);
+    assert!(signed.signatures[0].self_approved);
+    let approved = acc
+        .approve_expense(&auditor(), large.invoice.id)
+        .await
+        .unwrap();
+    assert_eq!(approved.invoice.status, EXPENSE_APPROVED);
+}
+
+#[tokio::test]
 // covers: SC-11-11-09
 async fn when_the_due_date_precedes_the_period_end_then_the_heating_period_is_refused() {
     let state = fixture().await;

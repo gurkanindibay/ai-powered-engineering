@@ -2,9 +2,20 @@ class ExpenseSignatureItem {
   final String name;
   final String role;
   final DateTime? signedAt;
-  const ExpenseSignatureItem({required this.name, required this.role, this.signedAt});
+  final bool selfApproved;
+  const ExpenseSignatureItem({
+    required this.name,
+    required this.role,
+    this.signedAt,
+    this.selfApproved = false,
+  });
   factory ExpenseSignatureItem.fromJson(Map<String, dynamic> j) =>
-      ExpenseSignatureItem(name: j['name']?.toString() ?? '', role: j['role']?.toString() ?? '', signedAt: DateTime.tryParse(j['signed_at']?.toString() ?? ''));
+      ExpenseSignatureItem(
+        name: j['name']?.toString() ?? '',
+        role: j['role']?.toString() ?? '',
+        signedAt: DateTime.tryParse(j['signed_at']?.toString() ?? ''),
+        selfApproved: j['self_approved'] == true,
+      );
 }
 
 /// The meeting a decision was voted in, with its quorum.

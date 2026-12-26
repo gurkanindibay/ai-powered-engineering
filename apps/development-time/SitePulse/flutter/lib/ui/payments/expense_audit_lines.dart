@@ -12,7 +12,7 @@ List<String> expenseAuditLines(ExpenseItem expense) {
   ];
   return [
     for (final signature in expense.signatures)
-      'Onaylayan: ${signature.name} (${signature.role == 'AUDITOR' ? 'Denetçi' : 'Yönetici'})${stamp(signature.signedAt)}',
+      'Onaylayan: ${signature.name} (${signature.role == 'AUDITOR' ? 'Denetçi' : 'Yönetici'}${signature.selfApproved ? ', tek yönetici onayı' : ''})${stamp(signature.signedAt)}',
     if (expense.status == 'PENDING_APPROVAL' && missing.isNotEmpty)
       'Bekleniyor: ${missing.join(', ')}',
     if (expense.status == 'REJECTED' && expense.rejectionReason != null)
