@@ -98,37 +98,30 @@ pub async fn confirm_reconciliation(
                 )
                     .into());
             }
-            // A manager assignment only stands in for a missing automatic unit
-            // match; an item that already matched a unit keeps that unit.
+            // An explicit manager choice takes precedence over the automatic match.
             let submitted_item = submitted.get(match_id.as_str()).copied();
-            let assignment = if m.matched_unit_id.is_none() {
-                m.assigned_unit_id
-                    .clone()
-                    .zip(m.assigned_debtor_role)
-                    .or_else(|| {
-                        submitted_item.and_then(|item| {
-                            item.assigned_unit_id.clone().zip(item.assigned_debtor_role)
-                        })
-                    })
-            } else {
-                None
-            };
-            let submitted_unit_id = if m.matched_unit_id.is_none() {
-                m.assigned_unit_id.clone().or_else(|| {
-                    submitted_item.and_then(|item| {
-                        item.assigned_unit_id
-                            .clone()
-                            .or_else(|| item.matched_unit_id.clone())
-                    })
+            let assignment = submitted_item
+                .and_then(|item| item.assigned_unit_id.clone())
+                .map(|id| {
+                    let role = submitted_item
+                        .and_then(|item| item.assigned_debtor_role)
+                        .or_else(|| {
+                            (m.assigned_unit_id.as_ref() == Some(&id))
+                                .then_some(m.assigned_debtor_role)
+                                .flatten()
+                        });
+                    (id, role)
                 })
-            } else {
-                None
-            };
-            let unit_id = m
-                .matched_unit_id
-                .clone()
-                .or_else(|| assignment.as_ref().map(|(unit_id, _)| unit_id.clone()))
-                .or(submitted_unit_id);
+                .or_else(|| {
+                    m.assigned_unit_id
+                        .clone()
+                        .map(|id| (id, m.assigned_debtor_role))
+                });
+            let unit_id = assignment
+                .as_ref()
+                .map(|(id, _)| id.clone())
+                .or_else(|| m.matched_unit_id.clone())
+                .or_else(|| submitted_item.and_then(|item| item.matched_unit_id.clone()));
             let Some(unit) = unit_id
                 .as_deref()
                 .and_then(|uid| inner.units.iter().find(|u| u.id == uid).cloned())
@@ -156,10 +149,7 @@ pub async fn confirm_reconciliation(
                 .or_else(|| {
                     assignment
                         .as_ref()
-                        .map(|(_, role)| crate::models::DebtorAssignment::Role(*role))
-                })
-                .or_else(|| {
-                    m.assigned_debtor_role
+                        .and_then(|(_, role)| *role)
                         .map(crate::models::DebtorAssignment::Role)
                 });
             if assigned.is_none()
@@ -196,11 +186,11 @@ pub async fn confirm_reconciliation(
                 settles_owner_capital_dues: payload.owner_capital_match_ids.contains(match_id),
                 item: ReconciliationMatch {
                     site_id: payload.site_id.clone(),
-                    assigned_unit_id: m.matched_unit_id.is_none().then(|| unit.id.clone()),
-                    assigned_debtor_role: assignment
+                    assigned_unit_id: assignment
                         .as_ref()
-                        .map(|(_, role)| *role)
-                        .or(m.assigned_debtor_role),
+                        .map(|_| unit.id.clone())
+                        .or_else(|| m.matched_unit_id.is_none().then(|| unit.id.clone())),
+                    assigned_debtor_role: assignment.as_ref().and_then(|(_, role)| *role),
                     ..m.clone()
                 },
             });
@@ -281,7 +271,7 @@ pub async fn confirm_reconciliation(
             .iter_mut()
             .find(|m| m.match_id == line.match_id)
         {
-            if m.matched_unit_id.is_none() && m.assigned_unit_id.is_none() {
+            if line.item.assigned_unit_id.is_some() {
                 m.assigned_unit_id = line.item.assigned_unit_id.clone();
                 m.assigned_debtor_role = line.item.assigned_debtor_role;
             }
@@ -417,7 +407,7 @@ pub async fn confirm_reconciliation(
     ))
 }
 
-/// Assigns an unmatched statement item to a unit and the debtor who paid it.
+/// Assigns a statement item to a unit and the debtor who paid it.
 ///
 /// The choice is stored beside the automatic match (never in `matched_unit_id`),
 /// so confirm-reconciliation can settle an item no rule matched and the decision
@@ -476,17 +466,6 @@ pub async fn assign_reconciliation_match(
                     "Match {} is already {} and cannot be assigned",
                     match_id,
                     queued.status.as_str()
-                ),
-            ));
-        }
-        // An automatic match always wins at confirmation, so accepting an
-        // assignment for it would report success while settling another unit.
-        if let Some(matched_unit) = queued.matched_unit_id.as_deref() {
-            return Err((
-                StatusCode::CONFLICT,
-                format!(
-                    "Match {} is already matched to unit {}; only unmatched items can be assigned",
-                    match_id, matched_unit
                 ),
             ));
         }

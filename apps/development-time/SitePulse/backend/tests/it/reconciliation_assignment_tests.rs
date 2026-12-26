@@ -416,13 +416,12 @@ async fn when_the_unit_has_no_open_debt_for_the_assigned_role_then_it_is_unproce
 }
 
 #[tokio::test]
-async fn when_assignment_targets_an_automatically_matched_item_then_it_is_conflict() {
+async fn when_assignment_targets_an_automatically_matched_item_then_it_is_stored() {
     let state = state_with(vec![due("stmt-owner", DebtorType::Owner, "1675.00")]).await;
     let state = &state;
     let match_id = import_unmatched(state, "TX-STMT-296-MATCHED", "1675.00").await;
     {
-        // An item a matching rule already resolved is not an assignment
-        // candidate: confirmation would settle the automatic unit instead.
+        // A manager can override an automatic match before approval.
         let mut inner = state.inner.write().await;
         let item = inner
             .reconciliation_queue
@@ -432,17 +431,73 @@ async fn when_assignment_targets_an_automatically_matched_item_then_it_is_confli
         item.matched_unit_id = Some(UNIT.to_string());
     }
 
-    let refused = assign(state, &match_id, SITE, UNIT, DebtorType::Owner)
+    let assigned = assign(state, &match_id, SITE, UNIT, DebtorType::Owner)
         .await
-        .expect_err("an automatically matched item cannot be assigned");
-    assert_eq!(refused.0, StatusCode::CONFLICT);
+        .expect("an automatically matched item can be assigned");
+    assert_eq!(assigned.assigned_unit_id.as_deref(), Some(UNIT));
     let inner = state.inner.read().await;
     let item = inner
         .reconciliation_queue
         .iter()
         .find(|m| m.match_id == match_id)
         .expect("the fixture item exists");
-    assert!(item.assigned_unit_id.is_none());
+    assert_eq!(item.assigned_unit_id.as_deref(), Some(UNIT));
+}
+
+// covers: SC-07-02-09
+#[tokio::test]
+async fn when_a_matched_transfer_is_reassigned_then_only_the_selected_unit_is_paid() {
+    let mut selected_due = due("selected-due", DebtorType::Owner, "100.00");
+    selected_due.unit_id = "d-15".to_string();
+    let state = state_with(vec![
+        due("original-due", DebtorType::Owner, "100.00"),
+        selected_due,
+    ])
+    .await;
+    let match_id = import_unmatched(&state, "TX-OVERRIDE", "100.00").await;
+    let mut submitted = {
+        let mut inner = state.inner.write().await;
+        let mut unit = inner
+            .units
+            .iter()
+            .find(|u| u.id == UNIT)
+            .expect("original unit")
+            .clone();
+        unit.id = "d-15".to_string();
+        unit.unit_number = 15;
+        inner.units.push(unit);
+        let item = inner
+            .reconciliation_queue
+            .iter_mut()
+            .find(|m| m.match_id == match_id)
+            .expect("queued item");
+        item.matched_unit_id = Some(UNIT.to_string());
+        item.status = ReconciliationStatus::PendingApproval;
+        item.clone()
+    };
+    submitted.assigned_unit_id = Some("d-15".to_string());
+    submitted.assigned_debtor_role = Some(DebtorType::Owner);
+    let (_, axum::Json(result)) = sitepulse_backend::handlers::confirm_reconciliation(
+        axum::extract::State(state.clone()),
+        sitepulse_backend::tenancy::TenantScope::platform(),
+        axum::Json(ConfirmReconciliationRequest {
+            site_id: SITE.to_string(),
+            match_ids: vec![match_id],
+            matches: vec![submitted],
+            ..Default::default()
+        }),
+    )
+    .await
+    .expect("selected unit settles");
+    assert_eq!(result.updated_unit_ids, vec!["d-15"]);
+    assert_eq!(paid_principal(&state, "original-due").await, Decimal::ZERO);
+    assert_eq!(paid_principal(&state, "selected-due").await, d("100.00"));
+    let inner = state.inner.read().await;
+    assert_eq!(inner.payment_receipts[0].unit_id, "d-15");
+    assert_eq!(
+        result.confirmed_matches[0].assigned_unit_id.as_deref(),
+        Some("d-15")
+    );
 }
 
 #[tokio::test]

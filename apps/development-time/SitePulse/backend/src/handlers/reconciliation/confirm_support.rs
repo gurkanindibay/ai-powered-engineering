@@ -49,14 +49,13 @@ impl axum::response::IntoResponse for ConfirmError {
     }
 }
 
-/// A line assigned by hand carries no automatic match: name the flat it was
-/// assigned to, so its card does not read as unidentified (#1778).
+/// Show the selected flat on the card while retaining the automatic match.
 pub(super) fn show_assigned_flat(
     m: &mut ReconciliationMatch,
     unit: &crate::models::IndependentUnit,
     payer_name: &str,
 ) {
-    if m.matched_unit_id.is_some() {
+    if m.assigned_unit_id.is_none() && m.matched_unit_id.is_some() {
         return;
     }
     m.assigned_unit_id.get_or_insert_with(|| unit.id.clone());
