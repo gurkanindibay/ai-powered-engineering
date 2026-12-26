@@ -89,3 +89,10 @@ Feature: Reconciliation queue manual assign and reject
     Given a matched bank transfer waiting for approval
     When the site manager approves it
     Then the dues period summary shows the collected amount without signing in again
+
+  @SC-09-10-24 @layer:flutter @core @role_manager @linked
+  Scenario: Partial bank payment toast states applied debt, remaining open debt, and advance
+    Given a matched bank transfer of 1250.50 for a unit owing 1269.26
+    When the site manager confirms the bank transfer
+    Then the confirmation toast states 1250.50 applied to debt and 18.76 still open
+    And it does not claim the debt was closed

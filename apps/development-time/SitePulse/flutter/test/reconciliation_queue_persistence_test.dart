@@ -9,7 +9,7 @@ import 'package:sitepulse_domain/domain/repositories/reconciliation_repository.d
 
 class _RecordingRepo implements ReconciliationRepository {
   @override
-  Future<String?> confirmMatches({
+  Future<ReconciliationConfirmOutcome?> confirmMatches({
     required String siteId,
     required List<String> matchIds,
     required List<ReconciliationQueueItem> matches,

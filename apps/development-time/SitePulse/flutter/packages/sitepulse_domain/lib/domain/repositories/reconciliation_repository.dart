@@ -1,4 +1,7 @@
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/reconciliation_confirm_outcome.dart';
+
+export 'package:sitepulse_domain/domain/models/reconciliation_confirm_outcome.dart';
 
 /// Persistence boundary for bank catalogue and site bank-account settings.
 abstract interface class ReconciliationRepository {
@@ -32,9 +35,9 @@ abstract interface class ReconciliationRepository {
     required String reason,
   });
 
-  /// Approves staged lines and returns the server's notification summary.
+  /// Approves staged lines and returns the server's financial and notification outcome.
   /// Throws when the server refuses, so nothing is reported as approved.
-  Future<String?> confirmMatches({
+  Future<ReconciliationConfirmOutcome?> confirmMatches({
     required String siteId,
     required List<String> matchIds,
     required List<ReconciliationQueueItem> matches,

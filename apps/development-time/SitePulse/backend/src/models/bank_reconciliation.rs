@@ -335,6 +335,12 @@ pub struct ConfirmReconciliationRequest {
 pub struct ConfirmReconciliationResponse {
     pub confirmed_count: usize,
     pub total_amount_cleared: Decimal,
+    #[serde(default)]
+    pub total_debt_applied: Decimal,
+    #[serde(default)]
+    pub total_remaining_debt: Decimal,
+    #[serde(default)]
+    pub total_advance_credited: Decimal,
     pub updated_unit_ids: Vec<String>,
     pub confirmed_matches: Vec<ReconciliationMatch>,
     #[serde(default)]
