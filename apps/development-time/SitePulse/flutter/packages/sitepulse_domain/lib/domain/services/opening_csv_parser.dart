@@ -112,10 +112,30 @@ List<OpeningCsvRow> parseOpeningCsv(
       ),
     ];
   }
+  final kinds = <(String, OpeningDebtor), OpeningLineKind>{};
   return [
     for (var index = 1; index < lines.length; index++)
-      _row(index + 1, _split(lines[index], separator), units, openingDate),
+      _oneKind(
+        _row(index + 1, _split(lines[index], separator), units, openingDate),
+        kinds,
+      ),
   ];
+}
+
+/// A flat's debtor has debts or a credit, never both: refuses the later row.
+OpeningCsvRow _oneKind(
+  OpeningCsvRow row,
+  Map<(String, OpeningDebtor), OpeningLineKind> kinds,
+) {
+  final line = row.line;
+  if (line == null) return row;
+  final first = kinds.putIfAbsent((line.unitId, line.debtor), () => line.kind);
+  if (first == line.kind) return row;
+  return OpeningCsvRow(
+    number: row.number,
+    flat: row.flat,
+    error: 'Aynı borçlu için hem borç hem alacak girilemez.',
+  );
 }
 
 OpeningCsvRow _row(

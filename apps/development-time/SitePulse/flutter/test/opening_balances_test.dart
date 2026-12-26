@@ -170,6 +170,24 @@ void main() {
     ]);
   });
 
+  test('Q6 the CSV refuses a debt and a credit for one debtor of a flat', () {
+    final rows = parseOpeningCsv(
+      '${openingCsvColumns.join(';')}\n'
+      'A Blok;1;Malik;Borç;2026-02;10.02.2026;900;;\n'
+      'A Blok;1;Malik;Alacak;;;5;;\n'
+      'A Blok;1;Kiracı;Alacak;;;5;;\n'
+      'A Blok;2;Malik;Alacak;;;5;;\n',
+      units: _units,
+      openingDate: DateTime(2026, 5, 1),
+    );
+    expect(rows.map((row) => row.error), [
+      null,
+      'Aynı borçlu için hem borç hem alacak girilemez.',
+      null,
+      null,
+    ]);
+  });
+
   // covers: SC-07-28-14
   testWidgets('OB-7 a carried-over debt is labelled Devir borcu', (
     tester,
@@ -284,6 +302,32 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  // covers: SC-07-28-17
+  testWidgets('a debt the new opening date does not allow is named', (
+    tester,
+  ) async {
+    final repository = _FakeRepository(draft: _draft());
+    await _pump(tester, repository, width: 320);
+    const hint = Key('opening_late_debts');
+    expect(find.byKey(hint), findsNothing);
+
+    await _tap(tester, 'opening_date');
+    await _tap(tester, 'opening_date_option_2026-02-01');
+    expect(find.byKey(hint), findsOneWidget);
+    expect(find.textContaining('A Blok'), findsWidgets);
+
+    await _tap(tester, 'opening_next');
+    await _tap(tester, 'opening_next');
+    expect(find.byKey(hint), findsOneWidget);
+    await _tap(tester, 'opening_next');
+    expect(repository.saved, isEmpty);
+    expect(find.byKey(const Key('opening_csv')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    // Lets the warning toast finish.
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+  });
 
   // covers: SC-07-28-16
   testWidgets('§4 the setup step is offered until the balances are confirmed', (

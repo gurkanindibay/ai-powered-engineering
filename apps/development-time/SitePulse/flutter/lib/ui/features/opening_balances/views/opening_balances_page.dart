@@ -83,12 +83,23 @@ class _OpeningBalancesPageState extends State<OpeningBalancesPage> {
     }
     if (_step == 1 && !(_moneyForm.currentState?.validate() ?? false)) return;
     // Saving here lets the server refuse a wrong line before the review.
-    if (_step == 2 && !await _controller.save()) return _fail();
+    if (_step == 2) {
+      if (_warnLateDebts()) return;
+      if (!await _controller.save()) return _fail();
+    }
     if (mounted) setState(() => _step++);
+  }
+
+  /// Warns and returns true when a line no longer fits the opening date.
+  bool _warnLateDebts() {
+    final hint = _controller.lateDebtHint;
+    if (hint != null) SpToast.warning(context, hint);
+    return hint != null;
   }
 
   Future<void> _saveDraft() async {
     if (_step == 1 && !(_moneyForm.currentState?.validate() ?? false)) return;
+    if (_warnLateDebts()) return;
     if (!await _controller.save()) return _fail();
     if (mounted) SpToast.success(context, 'Taslak kaydedildi.');
   }

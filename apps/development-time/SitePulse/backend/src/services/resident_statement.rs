@@ -489,6 +489,18 @@ fn debtor_sections(
         roles
     });
 
+    let opening_ids = opening_due_ids(inner, &unit.site_id);
+    let joint_for = |pid| {
+        joint_items_for_owner(
+            inner,
+            unit,
+            &calc,
+            today,
+            LIMITATION_DAYS,
+            pid,
+            &opening_ids,
+        )
+    };
     let mut debtors = Vec::new();
     for debtor in [DEBTOR_OWNER, DEBTOR_TENANT] {
         if viewer_roles
@@ -533,7 +545,7 @@ fn debtor_sections(
             let effective_due_date = d.fee_due_date();
             let days_overdue = (today - effective_due_date).num_days().max(0);
             let item = StatementOpenItem {
-                opening_balance: opening_due_ids(inner, &unit.site_id).contains(d.id.as_str()),
+                opening_balance: opening_ids.contains(d.id.as_str()),
                 due_id: d.id.clone(),
                 period: d.period.clone(),
                 period_status: period_status_of(inner, &unit.site_id, &d.period),
@@ -615,11 +627,7 @@ fn debtor_sections(
         if should_emit_current {
             let current_name = current_holder_name.unwrap_or_else(|| default_role_name.to_string());
             let current_joint = if debtor == DEBTOR_OWNER {
-                current_person_id
-                    .map(|pid| {
-                        joint_items_for_owner(inner, unit, &calc, today, LIMITATION_DAYS, pid)
-                    })
-                    .unwrap_or_default()
+                current_person_id.map(joint_for).unwrap_or_default()
             } else {
                 Vec::new()
             };
@@ -648,7 +656,7 @@ fn debtor_sections(
             let Some(pid) = pid_opt else { continue };
             former_items.sort_by_key(|i| i.due_date);
             let former_joint = if debtor == DEBTOR_OWNER {
-                joint_items_for_owner(inner, unit, &calc, today, LIMITATION_DAYS, pid)
+                joint_for(pid)
             } else {
                 Vec::new()
             };
