@@ -53,6 +53,28 @@ pub async fn get_capital_project(
     scoped_capital_project(&state, &scope, &id).await.map(Json)
 }
 
+pub async fn update_capital_project(
+    State(state): State<AppState>,
+    scope: crate::tenancy::TenantScope,
+    Path(id): Path<String>,
+    Json(payload): Json<UpdateCapitalProjectRequest>,
+) -> Result<Json<CapitalProject>, crate::error::AppError> {
+    scoped_capital_project(&state, &scope, &id).await?;
+    let service = CapitalProjectService::new(state);
+    Ok(Json(service.update_project(&id, payload).await?))
+}
+
+pub async fn cancel_capital_project(
+    State(state): State<AppState>,
+    scope: crate::tenancy::TenantScope,
+    Path(id): Path<String>,
+    Json(payload): Json<CancelCapitalProjectRequest>,
+) -> Result<Json<CapitalProject>, crate::error::AppError> {
+    scoped_capital_project(&state, &scope, &id).await?;
+    let service = CapitalProjectService::new(state);
+    Ok(Json(service.cancel_project(&id, &payload.reason).await?))
+}
+
 pub async fn list_capital_installments(
     State(state): State<AppState>,
     scope: crate::tenancy::TenantScope,

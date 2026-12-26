@@ -79,7 +79,9 @@ class CapitalProjectsController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<List<CapitalProjectItem>> fetchResidentCapitalProjects(String siteId) async {
+  Future<List<CapitalProjectItem>> fetchResidentCapitalProjects(
+    String siteId,
+  ) async {
     if (siteId.isEmpty) return const [];
     if (isTestMode) {
       _residentCapitalProjects = _getTestFixtureCapitalProjects()
@@ -90,9 +92,7 @@ class CapitalProjectsController extends ChangeNotifier {
     }
 
     try {
-      _residentCapitalProjects = (await _repository.projects(
-        siteId: siteId,
-      ))
+      _residentCapitalProjects = (await _repository.projects(siteId: siteId))
           .where((project) => project.status == 'ACTIVE')
           .toList();
     } catch (error, stackTrace) {
@@ -108,9 +108,13 @@ class CapitalProjectsController extends ChangeNotifier {
     return _residentCapitalProjects;
   }
 
-  Future<ResidentCapitalProjectDetails?> fetchResidentCapitalProjectDetails(String projectId) async {
+  Future<ResidentCapitalProjectDetails?> fetchResidentCapitalProjectDetails(
+    String projectId,
+  ) async {
     if (isTestMode) {
-      final project = _getTestFixtureCapitalProjects().where((item) => item.id == projectId).firstOrNull;
+      final project = _getTestFixtureCapitalProjects()
+          .where((item) => item.id == projectId)
+          .firstOrNull;
       if (project == null) return null;
       return ResidentCapitalProjectDetails(
         project: project,
@@ -136,7 +140,9 @@ class CapitalProjectsController extends ChangeNotifier {
     }
   }
 
-  Future<List<CapitalProjectItem>> fetchCapitalProjects({String? siteId}) async {
+  Future<List<CapitalProjectItem>> fetchCapitalProjects({
+    String? siteId,
+  }) async {
     _isLoadingCapitalProjects = true;
     _capitalProjectError = null;
     notifyListeners();
@@ -156,7 +162,11 @@ class CapitalProjectsController extends ChangeNotifier {
         notifyListeners();
         return _capitalProjects;
       } catch (e) {
-        AppLogger.warn('Capital project list request failed', tag: 'CapitalProjects', error: e);
+        AppLogger.warn(
+          'Capital project list request failed',
+          tag: 'CapitalProjects',
+          error: e,
+        );
       }
     }
 
@@ -174,9 +184,15 @@ class CapitalProjectsController extends ChangeNotifier {
     _capitalProjects = _getTestFixtureCapitalProjects();
     if (_capitalProjects.isNotEmpty) {
       _activeCapitalProject = _capitalProjects.first;
-      _capitalInstallments = _getTestFixtureCapitalInstallments(_activeCapitalProject!.id);
-      _unitCapitalShares = _getTestFixtureUnitCapitalShares(_activeCapitalProject!.id);
-      _capitalDisbursements = _getTestFixtureCapitalDisbursements(_activeCapitalProject!.id);
+      _capitalInstallments = _getTestFixtureCapitalInstallments(
+        _activeCapitalProject!.id,
+      );
+      _unitCapitalShares = _getTestFixtureUnitCapitalShares(
+        _activeCapitalProject!.id,
+      );
+      _capitalDisbursements = _getTestFixtureCapitalDisbursements(
+        _activeCapitalProject!.id,
+      );
     }
     _isLoadingCapitalProjects = false;
     notifyListeners();
@@ -210,7 +226,9 @@ class CapitalProjectsController extends ChangeNotifier {
     ];
   }
 
-  List<CapitalProjectInstallmentItem> _getTestFixtureCapitalInstallments(String projectId) {
+  List<CapitalProjectInstallmentItem> _getTestFixtureCapitalInstallments(
+    String projectId,
+  ) {
     return [
       CapitalProjectInstallmentItem(
         id: '1',
@@ -257,7 +275,9 @@ class CapitalProjectsController extends ChangeNotifier {
     ];
   }
 
-  List<CapitalContractorDisbursementItem> _getTestFixtureCapitalDisbursements(String projectId) {
+  List<CapitalContractorDisbursementItem> _getTestFixtureCapitalDisbursements(
+    String projectId,
+  ) {
     return [
       CapitalContractorDisbursementItem(
         id: '1',
@@ -276,7 +296,9 @@ class CapitalProjectsController extends ChangeNotifier {
     ];
   }
 
-  List<UnitCapitalShareItem> _getTestFixtureUnitCapitalShares(String projectId) {
+  List<UnitCapitalShareItem> _getTestFixtureUnitCapitalShares(
+    String projectId,
+  ) {
     return [
       UnitCapitalShareItem(
         unitId: '1',
@@ -327,50 +349,74 @@ class CapitalProjectsController extends ChangeNotifier {
     ]);
   }
 
-  Future<List<CapitalProjectInstallmentItem>> fetchCapitalInstallments(String projectId) async {
+  Future<List<CapitalProjectInstallmentItem>> fetchCapitalInstallments(
+    String projectId,
+  ) async {
     if (!isTestMode) {
       try {
         _capitalInstallments = await _repository.installments(projectId);
         notifyListeners();
         return _capitalInstallments;
       } catch (e) {
-        AppLogger.warn('Capital project installment request failed', tag: 'CapitalProjects', error: e);
+        AppLogger.warn(
+          'Capital project installment request failed',
+          tag: 'CapitalProjects',
+          error: e,
+        );
       }
     }
 
-    _capitalInstallments = isTestMode ? _getTestFixtureCapitalInstallments(projectId) : [];
+    _capitalInstallments = isTestMode
+        ? _getTestFixtureCapitalInstallments(projectId)
+        : [];
     notifyListeners();
     return _capitalInstallments;
   }
 
-  Future<List<CapitalContractorDisbursementItem>> fetchCapitalDisbursements(String projectId) async {
+  Future<List<CapitalContractorDisbursementItem>> fetchCapitalDisbursements(
+    String projectId,
+  ) async {
     if (!isTestMode) {
       try {
         _capitalDisbursements = await _repository.disbursements(projectId);
         notifyListeners();
         return _capitalDisbursements;
       } catch (e) {
-        AppLogger.warn('Capital project disbursement request failed', tag: 'CapitalProjects', error: e);
+        AppLogger.warn(
+          'Capital project disbursement request failed',
+          tag: 'CapitalProjects',
+          error: e,
+        );
       }
     }
 
-    _capitalDisbursements = isTestMode ? _getTestFixtureCapitalDisbursements(projectId) : [];
+    _capitalDisbursements = isTestMode
+        ? _getTestFixtureCapitalDisbursements(projectId)
+        : [];
     notifyListeners();
     return _capitalDisbursements;
   }
 
-  Future<List<UnitCapitalShareItem>> fetchUnitCapitalShares(String projectId) async {
+  Future<List<UnitCapitalShareItem>> fetchUnitCapitalShares(
+    String projectId,
+  ) async {
     if (!isTestMode) {
       try {
         _unitCapitalShares = await _repository.unitShares(projectId);
         notifyListeners();
         return _unitCapitalShares;
       } catch (e) {
-        AppLogger.warn('Capital project unit-share request failed', tag: 'CapitalProjects', error: e);
+        AppLogger.warn(
+          'Capital project unit-share request failed',
+          tag: 'CapitalProjects',
+          error: e,
+        );
       }
     }
 
-    _unitCapitalShares = isTestMode ? _getTestFixtureUnitCapitalShares(projectId) : [];
+    _unitCapitalShares = isTestMode
+        ? _getTestFixtureUnitCapitalShares(projectId)
+        : [];
     notifyListeners();
     return _unitCapitalShares;
   }
@@ -407,22 +453,34 @@ class CapitalProjectsController extends ChangeNotifier {
             contractorTaxNo: contractorTaxNo,
             contractorIban: contractorIban,
             contractAmount: contractAmount,
-            installments: installments
-                ?.map((item) => CapitalProjectInstallmentDraft(
-                      number: item['installment_number'] as int,
-                      total: item['total_installments'] as int,
-                      dueDate: DateTime.tryParse(item['due_date']?.toString() ?? '') ?? DateTime.now(),
-                      budget: readDecimal(item, 'installment_budget'),
-                      percentage: readDecimal(item, 'percentage'),
-                    ))
-                .toList() ?? const [],
+            installments:
+                installments
+                    ?.map(
+                      (item) => CapitalProjectInstallmentDraft(
+                        number: item['installment_number'] as int,
+                        total: item['total_installments'] as int,
+                        dueDate:
+                            DateTime.tryParse(
+                              item['due_date']?.toString() ?? '',
+                            ) ??
+                            DateTime.now(),
+                        budget: readDecimal(item, 'installment_budget'),
+                        percentage: readDecimal(item, 'percentage'),
+                      ),
+                    )
+                    .toList() ??
+                const [],
           ),
         );
         await fetchCapitalProjects(siteId: effectiveSiteId);
         await selectCapitalProject(created);
         return created;
       } catch (e) {
-        AppLogger.warn('Capital project creation failed', tag: 'CapitalProjects', error: e);
+        AppLogger.warn(
+          'Capital project creation failed',
+          tag: 'CapitalProjects',
+          error: e,
+        );
       }
       return null;
     }
@@ -434,7 +492,8 @@ class CapitalProjectsController extends ChangeNotifier {
         maxProjId = parsed;
       }
     }
-    final nextProjId = '${maxProjId > 0 ? maxProjId + 1 : _capitalProjects.length + 1}';
+    final nextProjId =
+        '${maxProjId > 0 ? maxProjId + 1 : _capitalProjects.length + 1}';
 
     final newProject = CapitalProjectItem(
       id: nextProjId,
@@ -467,7 +526,9 @@ class CapitalProjectsController extends ChangeNotifier {
           projectId: newProject.id,
           installmentNumber: inst['installment_number'] as int,
           totalInstallments: inst['total_installments'] as int,
-          dueDate: DateTime.tryParse(inst['due_date']?.toString() ?? '') ?? DateTime.now(),
+          dueDate:
+              DateTime.tryParse(inst['due_date']?.toString() ?? '') ??
+              DateTime.now(),
           installmentBudget: readDecimal(inst, 'installment_budget'),
           percentage: readDecimal(inst, 'percentage'),
           isAccrued: false,
@@ -476,6 +537,53 @@ class CapitalProjectsController extends ChangeNotifier {
     }
     notifyListeners();
     return newProject;
+  }
+
+  /// Saves an edited project. Returns the error message, or null on success.
+  Future<String?> updateCapitalProject(
+    String projectId,
+    CapitalProjectDraft draft,
+    String? decisionReference,
+  ) => _changeProject(
+    projectId,
+    () => _repository.updateProject(
+      projectId,
+      draft,
+      decisionReference: decisionReference,
+    ),
+    'Proje güncellenemedi.',
+  );
+
+  /// Cancels a project. Returns the error message, or null on success.
+  Future<String?> cancelCapitalProject(String projectId, String reason) =>
+      _changeProject(
+        projectId,
+        () => _repository.cancelProject(projectId, reason),
+        'Proje iptal edilemedi.',
+      );
+
+  Future<String?> _changeProject(
+    String projectId,
+    Future<CapitalProjectItem> Function() change,
+    String fallback,
+  ) async {
+    if (isTestMode) return fallback;
+    try {
+      final project = await change();
+      await fetchCapitalProjects(siteId: project.siteId);
+      await selectCapitalProject(project);
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    } catch (e, stackTrace) {
+      AppLogger.warn(
+        'Capital project change failed',
+        tag: 'CapitalProjects',
+        error: e,
+        stackTrace: stackTrace,
+      );
+      return fallback;
+    }
   }
 
   /// CSV bytes of the project audit report, or null when the export failed.
@@ -499,10 +607,16 @@ class CapitalProjectsController extends ChangeNotifier {
     }
   }
 
-  Future<Map<String, dynamic>> accrueCapitalInstallment(String projectId, int installmentNumber) async {
+  Future<Map<String, dynamic>> accrueCapitalInstallment(
+    String projectId,
+    int installmentNumber,
+  ) async {
     if (!isTestMode) {
       try {
-        final result = await _repository.accrueInstallment(projectId, installmentNumber);
+        final result = await _repository.accrueInstallment(
+          projectId,
+          installmentNumber,
+        );
         await Future.wait([
           fetchCapitalInstallments(projectId),
           fetchUnitCapitalShares(projectId),
@@ -510,16 +624,26 @@ class CapitalProjectsController extends ChangeNotifier {
         ]);
         return result;
       } catch (e) {
-        AppLogger.warn('Capital project installment accrual failed', tag: 'CapitalProjects', error: e);
+        AppLogger.warn(
+          'Capital project installment accrual failed',
+          tag: 'CapitalProjects',
+          error: e,
+        );
       }
     }
 
     if (!isTestMode) {
-      return {'success': false, 'message': 'Bağlantı hatası: Taksit tahakkuk ettirilemedi.'};
+      return {
+        'success': false,
+        'message': 'Bağlantı hatası: Taksit tahakkuk ettirilemedi.',
+      };
     }
 
     // Test mode fallback
-    final idx = _capitalInstallments.indexWhere((i) => i.projectId == projectId && i.installmentNumber == installmentNumber);
+    final idx = _capitalInstallments.indexWhere(
+      (i) =>
+          i.projectId == projectId && i.installmentNumber == installmentNumber,
+    );
     if (idx != -1) {
       final old = _capitalInstallments[idx];
       _capitalInstallments[idx] = CapitalProjectInstallmentItem(
@@ -537,7 +661,8 @@ class CapitalProjectsController extends ChangeNotifier {
     }
     return {
       'success': true,
-      'message': '$installmentNumber. Taksit tüm kat maliklerine başarıyla tahakkuk ettirildi.',
+      'message':
+          '$installmentNumber. Taksit tüm kat maliklerine başarıyla tahakkuk ettirildi.',
     };
   }
 
@@ -576,10 +701,18 @@ class CapitalProjectsController extends ChangeNotifier {
         ]);
         return created;
       } on ApiException catch (e) {
-        AppLogger.warn('Capital project disbursement failed', tag: 'CapitalProjects', error: e);
+        AppLogger.warn(
+          'Capital project disbursement failed',
+          tag: 'CapitalProjects',
+          error: e,
+        );
         rethrow;
       } catch (e) {
-        AppLogger.warn('Capital project disbursement failed', tag: 'CapitalProjects', error: e);
+        AppLogger.warn(
+          'Capital project disbursement failed',
+          tag: 'CapitalProjects',
+          error: e,
+        );
       }
       return null;
     }
@@ -591,7 +724,8 @@ class CapitalProjectsController extends ChangeNotifier {
         maxDisbId = parsed;
       }
     }
-    final nextDisbId = '${maxDisbId > 0 ? maxDisbId + 1 : _capitalDisbursements.length + 1}';
+    final nextDisbId =
+        '${maxDisbId > 0 ? maxDisbId + 1 : _capitalDisbursements.length + 1}';
 
     final newDisbursement = CapitalContractorDisbursementItem(
       id: nextDisbId,
@@ -608,7 +742,8 @@ class CapitalProjectsController extends ChangeNotifier {
       createdAt: DateTime.now(),
     );
     _capitalDisbursements.insert(0, newDisbursement);
-    if (_activeCapitalProject != null && _activeCapitalProject!.id == projectId) {
+    if (_activeCapitalProject != null &&
+        _activeCapitalProject!.id == projectId) {
       final old = _activeCapitalProject!;
       final newDisbursed = old.disbursedAmount + amount;
       final newRemaining = old.collectedAmount - newDisbursed;
@@ -638,5 +773,4 @@ class CapitalProjectsController extends ChangeNotifier {
     notifyListeners();
     return newDisbursement;
   }
-
 }

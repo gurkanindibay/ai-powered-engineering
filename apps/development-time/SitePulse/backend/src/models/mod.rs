@@ -621,6 +621,8 @@ mod bank_reconciliation;
 pub use bank_reconciliation::*;
 mod payment_designation;
 pub use payment_designation::*;
+mod capital_commands;
+pub use capital_commands::*;
 mod payments_admin;
 pub use payments_admin::*;
 mod payment_preview;

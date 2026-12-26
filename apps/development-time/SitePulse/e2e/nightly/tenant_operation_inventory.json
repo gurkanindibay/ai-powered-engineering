@@ -939,6 +939,26 @@
       ]
     },
     {
+      "method": "PUT",
+      "path": "/api/v1/capital-projects/{id}",
+      "applicability": "tenant_reference",
+      "reason": "Route accepts tenant resource path parameter id.",
+      "evidence": "backend/src/app.rs: handlers::update_capital_project (Require(SiteManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_additional_tenant_resource_reads_require_membership"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/capital-projects/{id}/cancel",
+      "applicability": "tenant_reference",
+      "reason": "Route accepts tenant resource path parameter id.",
+      "evidence": "backend/src/app.rs: handlers::cancel_capital_project (Require(SiteManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_additional_tenant_resource_reads_require_membership"
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/v1/capital-projects/{id}/accrue-installment",
       "applicability": "tenant_reference",

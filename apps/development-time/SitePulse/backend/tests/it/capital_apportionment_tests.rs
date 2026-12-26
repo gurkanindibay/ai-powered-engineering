@@ -514,6 +514,11 @@ async fn when_unit_has_partial_previous_owner_or_multiple_former_owners() {
             due.paid_principal = d("10.00");
             due.total_amount = d("90.00");
             due.liable_person_id = Some(101);
+            for split in [&prev2, &curr] {
+                inner
+                    .capital_due_links
+                    .insert(split.id.clone(), project.id.clone());
+            }
             inner.dues.push(prev2);
             inner.dues.push(curr);
         }
