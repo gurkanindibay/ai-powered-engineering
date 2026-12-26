@@ -804,6 +804,9 @@ def main() -> int:
             print(json.dumps(result))
         elif args.command == "build":
             print(f"Prepared Pages archive {result['archive']} ({result['archives']} reports).")
+        elif args.command == "sanitize-serenity":
+            print(f"Copied {result['files']} Serenity files, {result['bytes'] / (1024 * 1024):.1f} MB "
+                  f"({result['redactions']} redactions, {result['skipped']} skipped).")
         else:
             print(f"Verified Pages routes at {result.get('url', result.get('site'))}.")
         return 0
