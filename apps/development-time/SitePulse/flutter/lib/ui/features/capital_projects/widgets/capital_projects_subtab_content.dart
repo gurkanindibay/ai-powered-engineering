@@ -232,6 +232,7 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
       );
     } else if (activeSubTab == 1) {
       // 1: Kat Malikleri Payları
+      final totalLandShare = shares.fold(0, (sum, s) => sum + s.landShare);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -341,8 +342,8 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                                     'unit_share_${share.block}_${share.unitNumber}',
                                     Text(
                                       hasPrevShare
-                                          ? 'Arsa Payı: ${share.landShare}/${shares.fold(0, (sum, s) => sum + s.landShare)} • Mevcut malik: ${formatTry(currentShare)}'
-                                          : 'Arsa Payı: ${share.landShare}/${shares.fold(0, (sum, s) => sum + s.landShare)} • Toplam Pay: ${formatTry(share.totalProjectShare)}',
+                                          ? 'Arsa Payı: ${share.landShare}/$totalLandShare • Mevcut malik: ${formatTry(currentShare)}'
+                                          : 'Arsa Payı: ${share.landShare}/$totalLandShare • Toplam Pay: ${formatTry(share.totalProjectShare)}',
                                       style: TextStyle(
                                         color: AppColors.textSecondary(context),
                                         fontSize:

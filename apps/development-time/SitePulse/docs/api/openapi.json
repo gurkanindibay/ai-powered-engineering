@@ -100,6 +100,7 @@
       "CancelCapitalProjectRequest": {
         "properties": {
           "reason": {
+            "maxLength": 500,
             "type": "string"
           }
         },
@@ -1169,9 +1170,42 @@
         "type": "array"
       },
       "UpdateCapitalProjectRequest": {
+        "description": "An omitted field keeps its value.",
         "properties": {
+          "allocation_basis": {
+            "enum": [
+              "BY_LAND_SHARE",
+              "EQUAL_PER_UNIT"
+            ],
+            "type": "string"
+          },
+          "category": {
+            "enum": [
+              "ELEVATOR",
+              "FACADE_INSULATION",
+              "ROOF_WATERPROOFING",
+              "GENERATOR",
+              "SECURITY_SYSTEM",
+              "FIRE_SAFETY",
+              "OTHER"
+            ],
+            "type": "string"
+          },
+          "contractor_iban": {
+            "type": "string"
+          },
+          "contractor_name": {
+            "type": "string"
+          },
+          "contractor_tax_no": {
+            "type": "string"
+          },
           "decision_reference": {
             "example": "2026/04",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "description": {
             "type": "string"
           },
           "installments": {
@@ -1179,6 +1213,11 @@
               "type": "object"
             },
             "type": "array"
+          },
+          "target_completion_date": {
+            "description": "Can be moved but not cleared.",
+            "format": "date",
+            "type": "string"
           },
           "target_start_date": {
             "format": "date",

@@ -52,18 +52,19 @@ pub const STALE_EDIT_MESSAGE: &str = "Proje bu sırada değişti; sayfayı yenil
 
 /// Writes an edited project and replaces its open installments in one
 /// transaction. Refused when the locked rows no longer match
-/// `planned_revision` (see [`edit_revision`]).
+/// `planned_revision` (see [`edit_revision`]). Returns the database ids of the
+/// inserted installments, in order; `None` without PostgreSQL.
 pub async fn update_project_in_db(
     pool: Option<&Pool>,
     project: &CapitalProject,
     open_installments: &[CapitalProjectInstallment],
     planned_revision: &str,
     total_count: i32,
-) -> Result<(), CapitalProjectDbError> {
+) -> Result<Option<Vec<String>>, CapitalProjectDbError> {
     const OP: &str = "update";
     // Without PostgreSQL the caller's in-memory store is the only one.
     let Some(pool) = pool else {
-        return Ok(());
+        return Ok(None);
     };
     let site_num =
         crate::db::require_id("site", &project.site_id).map_err(CapitalProjectDbError::Invalid)?;
@@ -126,24 +127,28 @@ pub async fn update_project_in_db(
     )
     .await
     .map_err(|e| capital_db_error(OP, &e))?;
+    let mut ids = Vec::with_capacity(open_installments.len());
     for item in open_installments {
-        tx.execute(
-            "INSERT INTO capital_project_installments (
+        let row = tx
+            .query_one(
+                "INSERT INTO capital_project_installments (
                  project_id, installment_number, total_installments, due_date,
                  installment_budget, percentage, is_accrued, created_at)
-             VALUES ($1, $2, $3, $4, $5, $6, FALSE, $7)",
-            &[
-                &project_id,
-                &item.installment_number,
-                &total_count,
-                &item.due_date,
-                &item.installment_budget,
-                &item.percentage,
-                &item.created_at,
-            ],
-        )
-        .await
-        .map_err(|e| capital_db_error(OP, &e))?;
+             VALUES ($1, $2, $3, $4, $5, $6, FALSE, $7)
+             RETURNING id::text",
+                &[
+                    &project_id,
+                    &item.installment_number,
+                    &total_count,
+                    &item.due_date,
+                    &item.installment_budget,
+                    &item.percentage,
+                    &item.created_at,
+                ],
+            )
+            .await
+            .map_err(|e| capital_db_error(OP, &e))?;
+        ids.push(row.get(0));
     }
     tx.execute(
         "UPDATE capital_project_installments SET total_installments = $2 WHERE project_id = $1",
@@ -151,7 +156,8 @@ pub async fn update_project_in_db(
     )
     .await
     .map_err(|e| capital_db_error(OP, &e))?;
-    tx.commit().await.map_err(|e| capital_db_error(OP, &e))
+    tx.commit().await.map_err(|e| capital_db_error(OP, &e))?;
+    Ok(Some(ids))
 }
 
 /// Cancels a project that has no live liability and no contractor payment.

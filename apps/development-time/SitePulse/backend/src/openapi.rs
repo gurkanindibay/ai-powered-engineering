@@ -1019,18 +1019,26 @@ fn component_schemas() -> serde_json::Value {
         },
         "UpdateCapitalProjectRequest": {
             "type": "object",
+            "description": "An omitted field keeps its value.",
             "properties": {
                 "title": { "type": "string" },
+                "category": { "type": "string", "enum": ["ELEVATOR", "FACADE_INSULATION", "ROOF_WATERPROOFING", "GENERATOR", "SECURITY_SYSTEM", "FIRE_SAFETY", "OTHER"] },
+                "description": { "type": "string" },
                 "total_budget": { "type": "string", "example": "120000.00" },
+                "allocation_basis": { "type": "string", "enum": ["BY_LAND_SHARE", "EQUAL_PER_UNIT"] },
                 "target_start_date": { "type": "string", "format": "date" },
+                "target_completion_date": { "type": "string", "format": "date", "description": "Can be moved but not cleared." },
+                "contractor_name": { "type": "string" },
+                "contractor_tax_no": { "type": "string" },
+                "contractor_iban": { "type": "string" },
                 "installments": { "type": "array", "items": { "type": "object" } },
-                "decision_reference": { "type": "string", "example": "2026/04" }
+                "decision_reference": { "type": "string", "example": "2026/04", "maxLength": 100 }
             }
         },
         "CancelCapitalProjectRequest": {
             "type": "object",
             "required": ["reason"],
-            "properties": { "reason": { "type": "string" } }
+            "properties": { "reason": { "type": "string", "maxLength": 500 } }
         },
         "CreateOperatingBudgetRequest": {
             "type": "object",
