@@ -4,7 +4,7 @@ Build `80f612a447`, local instance, tested in the browser. Testing only: no prod
 
 ## Result
 
-All 45 role journeys and the cross-role chain (#1445) were walked. Some steps could not run (see "Not tested").
+All 44 role journeys and the cross-role chain (#1445) were walked. Some steps could not run (see "Not tested").
 **49 defects filed** between #1642 and #1692 (#1660 and #1682 are not part of this run). Journey summaries are comments on the role issues (#1440 to #1445).
 
 ### Fix first (critical)
@@ -19,6 +19,8 @@ All 45 role journeys and the cross-role chain (#1445) were walked. Some steps co
 
 ### By area
 
+Eight issues that are only about raw codes or English text are not in this table; they are under "Raw codes and English text".
+
 | Area | Issues |
 |---|---|
 | Money shown or booked wrongly | #1644 #1648 #1651 #1652 #1657 #1665 #1668 #1669 #1676 #1681 #1691 |
@@ -27,6 +29,7 @@ All 45 role journeys and the cross-role chain (#1445) were walked. Some steps co
 | Setup and residents | #1645 #1646 #1647 #1685 #1686 #1687 #1688 |
 | Bank and collections | #1649 #1650 #1651 #1652 #1653 #1655 #1656 |
 | Capital projects | #1657 #1658 #1659 #1671 |
+| Flat labels | #1666 #1678 |
 | Test data | #1672 |
 
 ## Raw codes and English text
@@ -92,7 +95,7 @@ The 28 open points were checked against master `5010196d` by reading the code (n
 ## Test conditions that affect the results
 
 - The local database user is a superuser, so row-level security was not in force. Tenant isolation was checked through the app and API only.
-- To sign in as invited test users I set their passwords directly in the test database.
+- Passwords of invited test users were set directly in the test database so they could sign in.
 - #1690 was reproduced once; after it, the backend was restarted to continue.
 
 ## Managing journeys better
