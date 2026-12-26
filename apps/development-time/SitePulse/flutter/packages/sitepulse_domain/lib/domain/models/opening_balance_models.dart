@@ -55,6 +55,9 @@ class OpeningLine {
   final Decimal lateFee;
   final String? note;
 
+  /// The liability of a confirmed debt; never sent with a draft.
+  final String? dueId;
+
   const OpeningLine({
     required this.unitId,
     required this.debtor,
@@ -64,6 +67,7 @@ class OpeningLine {
     required this.principal,
     required this.lateFee,
     this.note,
+    this.dueId,
   });
 
   bool get isDebt => kind == OpeningLineKind.debt;
@@ -78,6 +82,7 @@ class OpeningLine {
     principal: readDecimal(json, 'principal'),
     lateFee: readDecimal(json, 'late_fee'),
     note: json['note']?.toString(),
+    dueId: json['due_id']?.toString(),
   );
 
   Map<String, dynamic> toJson() => {
@@ -127,6 +132,107 @@ class OpeningDraft {
   };
 }
 
+/// The one figure a correction replaces (OB-12).
+enum OpeningTarget {
+  cash('CASH', 'Kasa'),
+  bank('BANK', 'Banka'),
+  reserve('RESERVE', 'Yedek akçe'),
+  vendorPayables('VENDOR_PAYABLES', 'Tedarikçi borcu'),
+  debt('DEBT', 'Devir borcu'),
+  credit('CREDIT', 'Devir alacağı');
+
+  const OpeningTarget(this.code, this.label);
+  final String code;
+  final String label;
+
+  static OpeningTarget fromCode(String? code) =>
+      values.firstWhere((t) => t.code == code, orElse: () => cash);
+}
+
+/// A recorded correction of confirmed opening balances.
+class OpeningCorrection {
+  final OpeningTarget target;
+  final String? unitId;
+  final OpeningDebtor? debtor;
+  final Decimal oldAmount;
+  final Decimal oldLateFee;
+  final Decimal newAmount;
+  final Decimal newLateFee;
+  final DateTime effectiveDate;
+  final String reason;
+
+  const OpeningCorrection({
+    required this.target,
+    this.unitId,
+    this.debtor,
+    required this.oldAmount,
+    required this.oldLateFee,
+    required this.newAmount,
+    required this.newLateFee,
+    required this.effectiveDate,
+    required this.reason,
+  });
+
+  Decimal get oldTotal => oldAmount + oldLateFee;
+  Decimal get newTotal => newAmount + newLateFee;
+
+  factory OpeningCorrection.fromJson(Map<String, dynamic> json) =>
+      OpeningCorrection(
+        target: OpeningTarget.fromCode(json['target']?.toString()),
+        unitId: json['unit_id']?.toString(),
+        debtor: json['debtor_type'] == null
+            ? null
+            : OpeningDebtor.fromCode(json['debtor_type'].toString()),
+        oldAmount: readDecimal(json, 'old_amount'),
+        oldLateFee: readDecimal(json, 'old_late_fee'),
+        newAmount: readDecimal(json, 'new_amount'),
+        newLateFee: readDecimal(json, 'new_late_fee'),
+        effectiveDate:
+            DateTime.tryParse(json['effective_date']?.toString() ?? '') ??
+            DateTime(1970),
+        reason: json['reason']?.toString() ?? '',
+      );
+}
+
+/// A correction the manager asks for.
+class OpeningCorrectionRequest {
+  final OpeningTarget target;
+  final String? unitId;
+  final OpeningDebtor? debtor;
+
+  /// The debt to change; null adds a missed one.
+  final String? dueId;
+  final String? periodKey;
+  final DateTime? dueDate;
+  final Decimal amount;
+  final Decimal lateFee;
+  final String reason;
+
+  const OpeningCorrectionRequest({
+    required this.target,
+    this.unitId,
+    this.debtor,
+    this.dueId,
+    this.periodKey,
+    this.dueDate,
+    required this.amount,
+    required this.lateFee,
+    required this.reason,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'target': target.code,
+    if (unitId != null) 'unit_id': unitId,
+    if (debtor != null) 'debtor_type': debtor!.code,
+    if (dueId != null) 'due_id': dueId,
+    if (periodKey != null) 'period_key': periodKey,
+    if (dueDate != null) 'due_date': apiDate(dueDate!),
+    'amount': amount.toString(),
+    'late_fee': lateFee.toString(),
+    'reason': reason,
+  };
+}
+
 /// A flat balances can be entered for.
 class OpeningUnit {
   final String unitId;
@@ -156,11 +262,15 @@ class OpeningBalances {
   final int fiscalYearStartMonth;
   final List<OpeningUnit> units;
 
+  /// Oldest first; the figures of [draft] already include them.
+  final List<OpeningCorrection> corrections;
+
   const OpeningBalances({
     this.draft,
     this.confirmed = false,
     this.fiscalYearStartMonth = 1,
     this.units = const [],
+    this.corrections = const [],
   });
 
   factory OpeningBalances.fromJson(Map<String, dynamic> json) {
@@ -183,6 +293,10 @@ class OpeningBalances {
       confirmed: opening?['status'] == 'CONFIRMED',
       fiscalYearStartMonth:
           (json['fiscal_year_start_month'] as num?)?.toInt() ?? 1,
+      corrections: [
+        for (final item in opening?['corrections'] as List<dynamic>? ?? [])
+          OpeningCorrection.fromJson(item as Map<String, dynamic>),
+      ],
       units: [
         for (final unit in json['units'] as List<dynamic>? ?? [])
           OpeningUnit.fromJson(unit as Map<String, dynamic>),

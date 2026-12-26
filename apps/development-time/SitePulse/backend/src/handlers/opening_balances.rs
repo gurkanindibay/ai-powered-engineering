@@ -4,9 +4,10 @@ use axum::{extract::State, Json};
 
 use crate::authorization::AuthzContext;
 use crate::error::AppError;
-use crate::models::{OpeningBalanceView, SaveOpeningRequest};
+use crate::models::{CorrectOpeningRequest, OpeningBalanceView, SaveOpeningRequest};
 use crate::services::finance_common::{Caller, FinanceError};
 use crate::services::opening_balance_service::OpeningBalanceService;
+use crate::services::opening_correction;
 use crate::state::AppState;
 
 fn refusal(error: FinanceError, site_id: &str) -> AppError {
@@ -42,6 +43,17 @@ pub async fn save_opening_balances(
 ) -> Result<Json<OpeningBalanceView>, AppError> {
     OpeningBalanceService::new(&state)
         .save_draft(&Caller::from_claims(&ctx.claims), request)
+        .await
+        .map(Json)
+        .map_err(|error| refusal(error, &ctx.claims.site_id))
+}
+
+pub async fn correct_opening_balances(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Json(request): Json<CorrectOpeningRequest>,
+) -> Result<Json<OpeningBalanceView>, AppError> {
+    opening_correction::correct(&state, &Caller::from_claims(&ctx.claims), request)
         .await
         .map(Json)
         .map_err(|error| refusal(error, &ctx.claims.site_id))

@@ -24,13 +24,33 @@ class _FakeRepository implements OpeningBalanceRepository {
   bool confirmed;
   final saved = <OpeningDraft>[];
   int confirmations = 0;
+  final corrections = <OpeningCorrectionRequest>[];
 
   OpeningBalances get _view => OpeningBalances(
     draft: draft,
     confirmed: confirmed,
     fiscalYearStartMonth: 1,
     units: _units,
+    corrections: [
+      for (final request in corrections)
+        OpeningCorrection(
+          target: request.target,
+          unitId: request.unitId,
+          oldAmount: _d('900'),
+          oldLateFee: _d('90'),
+          newAmount: request.amount,
+          newLateFee: request.lateFee,
+          effectiveDate: _today,
+          reason: request.reason,
+        ),
+    ],
   );
+
+  @override
+  Future<OpeningBalances> correct(OpeningCorrectionRequest request) async {
+    corrections.add(request);
+    return _view;
+  }
 
   @override
   Future<OpeningBalances> load() async => _view;
@@ -299,6 +319,7 @@ void main() {
       expect(find.textContaining('Devir borcu'), findsOneWidget);
       expect(find.byKey(const Key('opening_next')), findsNothing);
       expect(find.byKey(const Key('opening_save_draft')), findsNothing);
+      expect(find.byKey(const Key('opening_add_correction')), findsNothing);
       expect(tester.takeException(), isNull);
     });
   }
@@ -328,6 +349,37 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
     await tester.pumpAndSettle();
   });
+
+  for (final width in [320.0, 375.0]) {
+    // covers: SC-07-28-18
+    testWidgets('OB-12 a manager corrects a confirmed debt at $width', (
+      tester,
+    ) async {
+      final repository = _FakeRepository(draft: _draft(), confirmed: true);
+      await _pump(tester, repository, width: width);
+
+      await _tap(tester, 'opening_add_correction');
+      await _tap(tester, 'opening_correction_target');
+      await _tap(tester, 'opening_target_line_0');
+      await _enter(tester, 'opening_correction_amount', '700,00');
+      // A correction needs a reason.
+      await _tap(tester, 'opening_correction_save');
+      expect(repository.corrections, isEmpty);
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pumpAndSettle();
+      await _enter(tester, 'opening_correction_reason', 'Defter yanlış okundu');
+      await _tap(tester, 'opening_correction_save');
+      await _tap(tester, 'opening_correction_accept');
+
+      final request = repository.corrections.single;
+      expect(request.target, OpeningTarget.debt);
+      expect((request.amount, request.lateFee), (_d('700'), _d('90')));
+      expect(find.byKey(const Key('opening_correction_0')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pumpAndSettle();
+    });
+  }
 
   // covers: SC-07-28-16
   testWidgets('§4 the setup step is offered until the balances are confirmed', (

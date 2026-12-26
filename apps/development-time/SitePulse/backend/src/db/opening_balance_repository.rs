@@ -19,11 +19,11 @@ pub struct ConfirmedOpening {
     pub effective_on: Option<NaiveDate>,
 }
 
-fn storage(error: impl std::fmt::Display) -> FinanceError {
+pub(super) fn storage(error: impl std::fmt::Display) -> FinanceError {
     FinanceError::Unavailable(error.to_string())
 }
 
-fn refused(message: &str) -> FinanceError {
+pub(super) fn refused(message: &str) -> FinanceError {
     FinanceError::Conflict(message.to_string())
 }
 
@@ -56,6 +56,7 @@ pub(super) async fn load_openings<C: GenericClient>(
             lines: Vec::new(),
             confirmed_by: row.get(7),
             confirmed_at: row.get(8),
+            corrections: Vec::new(),
         })
         .collect();
     let lines = client
@@ -89,11 +90,12 @@ pub(super) async fn load_openings<C: GenericClient>(
             due_id: row.get::<_, Option<i64>>(10).map(|id| id.to_string()),
         });
     }
+    super::opening_correction_repository::load_corrections(client, site, &mut openings).await?;
     Ok(openings)
 }
 
 /// Locks the site row, so a draft save and a confirmation never interleave.
-async fn lock_site(tx: &Transaction<'_>, site: i64) -> FinanceResult<(u8, bool)> {
+pub(super) async fn lock_site(tx: &Transaction<'_>, site: i64) -> FinanceResult<(u8, bool)> {
     let row = tx
         .query_opt(
             "SELECT fiscal_year_start_month FROM sites WHERE id=$1 AND deleted_at IS NULL FOR UPDATE",
@@ -114,7 +116,7 @@ async fn lock_site(tx: &Transaction<'_>, site: i64) -> FinanceResult<(u8, bool)>
     Ok((start_month, confirmed))
 }
 
-async fn require_unit(tx: &Transaction<'_>, site: i64, unit: i64) -> FinanceResult<()> {
+pub(super) async fn require_unit(tx: &Transaction<'_>, site: i64, unit: i64) -> FinanceResult<()> {
     tx.query_opt(
         "SELECT 1 FROM units WHERE id=$1 AND site_id=$2 AND deleted_at IS NULL",
         &[&unit, &site],
@@ -127,7 +129,7 @@ async fn require_unit(tx: &Transaction<'_>, site: i64, unit: i64) -> FinanceResu
 
 /// The person liable for a line: the named one, who must have owned or lived in
 /// the flat, or the flat's current owner or tenant.
-async fn liable_person(
+pub(super) async fn liable_person(
     tx: &Transaction<'_>,
     unit: i64,
     debtor: DebtorType,
@@ -270,72 +272,19 @@ pub async fn confirm(
         require_unit(&tx, site, unit).await?;
         let person = liable_person(&tx, unit, line.debtor_type, line.liable_person_id).await?;
         line.liable_person_id = Some(person);
-        let debtor = line.debtor_type.as_str();
         if line.kind == OpeningLineKind::Credit {
-            tx.execute(
-                "INSERT INTO advance_balances (unit_id, debtor_type, balance) VALUES ($1,$2::text,$3)
-                 ON CONFLICT (unit_id, debtor_type) DO UPDATE SET
-                     balance = advance_balances.balance + EXCLUDED.balance,
-                     updated_at = CURRENT_TIMESTAMP",
-                &[&unit, &debtor, &line.principal],
+            post_credit(
+                &tx,
+                unit,
+                line.debtor_type,
+                person,
+                line.principal,
+                "Devir alacağı",
             )
-            .await
-            .map_err(storage)?;
-            tx.execute(
-                "INSERT INTO advance_ledger_entries
-                     (unit_id, debtor_type, person_id, entry_type, amount, reference_id, description)
-                 VALUES ($1,$2::text,$3,'ADJUSTMENT_CREDIT',$4,'OPENING','Devir alacağı')",
-                &[&unit, &debtor, &person, &line.principal],
-            )
-            .await
-            .map_err(storage)?;
+            .await?;
             continue;
         }
-        let (Some(key), Some(due_date)) = (line.period_key.as_deref(), line.due_date) else {
-            return Err(FinanceError::Invalid(
-                "A debt line needs its original month and due date".into(),
-            ));
-        };
-        let month = BillingPeriod::parse(key)
-            .map_err(|_| FinanceError::Invalid(format!("Invalid month '{key}'")))?;
-        let label = month.label();
-        // The late fee up to the opening date is kept; new late fee starts on it (OB-9).
-        let row = tx
-            .query_one(
-                "INSERT INTO dues_liabilities (unit_id, period, period_key, principal_amount, due_date,
-                     status, delay_penalty, debtor_type, expense_type, penalty_accrued_through,
-                     liable_person_id, origin)
-                 VALUES ($1,$2,$3,$4,$5,'OVERDUE',$6,$7::text,$8,$9,$10,'OPENING') RETURNING id",
-                &[
-                    &unit,
-                    &label,
-                    &month.key(),
-                    &line.principal,
-                    &due_date,
-                    &line.late_fee,
-                    &debtor,
-                    &ExpenseType::OperationalDues,
-                    &date,
-                    &person,
-                ],
-            )
-            .await
-            .map_err(storage)?;
-        let due_id: i64 = row.get(0);
-        let owners = if line.debtor_type == DebtorType::Tenant {
-            super::dues_repository::tx_record_joint_owners(
-                &tx,
-                site,
-                unit,
-                due_id,
-                Some(person),
-                (month.first_day(), month.last_day()),
-            )
-            .await
-            .map_err(storage)?
-        } else {
-            Vec::new()
-        };
+        let (due_id, owners) = insert_liability(&tx, site, unit, line, date).await?;
         line.due_id = Some(due_id.to_string());
         dues.push((opening_liability(due_id.to_string(), line, date), owners));
     }
@@ -412,6 +361,113 @@ pub async fn confirm(
         fiscal_year_id: year_id.to_string(),
         effective_on,
     }))
+}
+
+/// Adds `delta` to a flat's advance balance, with its ledger entry.
+pub(super) async fn post_credit(
+    tx: &Transaction<'_>,
+    unit: i64,
+    debtor: DebtorType,
+    person: i64,
+    delta: rust_decimal::Decimal,
+    description: &str,
+) -> FinanceResult<()> {
+    let debtor = debtor.as_str();
+    tx.execute(
+        "INSERT INTO advance_balances (unit_id, debtor_type, balance) VALUES ($1,$2::text,0)
+         ON CONFLICT (unit_id, debtor_type) DO NOTHING",
+        &[&unit, &debtor],
+    )
+    .await
+    .map_err(storage)?;
+    let updated = tx
+        .execute(
+            "UPDATE advance_balances SET balance = balance + $3, updated_at = CURRENT_TIMESTAMP
+              WHERE unit_id=$1 AND debtor_type=$2::text AND balance + $3 >= 0",
+            &[&unit, &debtor, &delta],
+        )
+        .await
+        .map_err(storage)?;
+    if updated == 0 {
+        return Err(refused(CREDIT_ALREADY_USED));
+    }
+    let entry = if delta < rust_decimal::Decimal::ZERO {
+        "ADJUSTMENT_DEBIT"
+    } else {
+        "ADJUSTMENT_CREDIT"
+    };
+    tx.execute(
+        "INSERT INTO advance_ledger_entries
+             (unit_id, debtor_type, person_id, entry_type, amount, reference_id, description)
+         VALUES ($1,$2::text,$3,$4::text,$5,'OPENING',$6)",
+        &[&unit, &debtor, &person, &entry, &delta.abs(), &description],
+    )
+    .await
+    .map_err(storage)?;
+    Ok(())
+}
+
+pub const CREDIT_ALREADY_USED: &str = "The credit cannot be reduced below what has already been used";
+
+/// Creates the open liability of an opening debt (OB-7). The late fee up to the
+/// opening date is kept; new late fee starts on it (OB-9).
+pub(super) async fn insert_liability(
+    tx: &Transaction<'_>,
+    site: i64,
+    unit: i64,
+    line: &OpeningLine,
+    opening_date: NaiveDate,
+) -> FinanceResult<(i64, Vec<JointLiabilityOwner>)> {
+    let (Some(key), Some(due_date), Some(person)) = (
+        line.period_key.as_deref(),
+        line.due_date,
+        line.liable_person_id,
+    ) else {
+        return Err(FinanceError::Invalid(
+            "A debt line needs its original month, due date and liable person".into(),
+        ));
+    };
+    let month = BillingPeriod::parse(key)
+        .map_err(|_| FinanceError::Invalid(format!("Invalid month '{key}'")))?;
+    let label = month.label();
+    let debtor = line.debtor_type.as_str();
+    let row = tx
+        .query_one(
+            "INSERT INTO dues_liabilities (unit_id, period, period_key, principal_amount, due_date,
+                 status, delay_penalty, debtor_type, expense_type, penalty_accrued_through,
+                 liable_person_id, origin)
+             VALUES ($1,$2,$3,$4,$5,'OVERDUE',$6,$7::text,$8,$9,$10,'OPENING') RETURNING id",
+            &[
+                &unit,
+                &label,
+                &month.key(),
+                &line.principal,
+                &due_date,
+                &line.late_fee,
+                &debtor,
+                &ExpenseType::OperationalDues,
+                &opening_date,
+                &person,
+            ],
+        )
+        .await
+        .map_err(storage)?;
+    let due_id: i64 = row.get(0);
+    let owners = if line.debtor_type == DebtorType::Tenant {
+        super::dues_repository::tx_record_joint_owners(
+            tx,
+            site,
+            unit,
+            due_id,
+            Some(person),
+            (month.first_day(), month.last_day()),
+        )
+        .await
+        .map_err(storage)?
+    } else {
+        Vec::new()
+    };
+    Ok((due_id, owners))
 }
 
 /// The liability a confirmed debt line becomes.

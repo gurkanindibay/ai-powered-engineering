@@ -45,6 +45,10 @@ pub async fn year_end_pack(
         part7_next_year_budget(snapshot),
         part8_month_history(&inner, snapshot),
     ];
+    // Only the first year of a site that joined mid-year has this block (OB-14).
+    if let Some(block) = &snapshot.opening_balances {
+        sections.insert(1, opening_block(block));
+    }
     // Only a year in which management changed has a ninth part (TM-8).
     if !snapshot.manager_figures.is_empty() {
         sections.push(part9_manager_figures(snapshot));
@@ -125,6 +129,16 @@ pub async fn unit_year_statement_pdf(
         paragraphs: Vec::new(),
         table: None,
     }];
+    if !s.opening_credit.is_zero() {
+        // OB-15: the opening credit is its own line, after the opening debt.
+        sections[0].rows.insert(
+            2,
+            (
+                "Devir alacağı (avans)".to_string(),
+                try_amount(s.opening_credit),
+            ),
+        );
+    }
     if !carried_rows.is_empty() {
         sections.push(DocSection {
             heading: Some(
@@ -203,6 +217,28 @@ fn part1_income_expense(snapshot: &FiscalYearSnapshot) -> DocSection {
     DocSection {
         heading: Some("1. Gelir ve gider raporu".to_string()),
         rows,
+        paragraphs: Vec::new(),
+        table: None,
+    }
+}
+
+fn opening_block(block: &crate::models::OpeningBlock) -> DocSection {
+    DocSection {
+        heading: Some(format!(
+            "Açılış bakiyeleri (devir, {})",
+            block.opening_date.format("%d.%m.%Y")
+        )),
+        rows: [
+            ("Kasa", block.cash),
+            ("Banka", block.bank),
+            ("Alacaklar (devir borçları)", block.receivables),
+            ("Daire alacakları (avans)", block.credits),
+            ("Yedek akçe", block.reserve),
+            ("Ödenmemiş faturalar", block.vendor_payables),
+        ]
+        .into_iter()
+        .map(|(label, amount)| (label.to_string(), try_amount(amount)))
+        .collect(),
         paragraphs: Vec::new(),
         table: None,
     }
@@ -541,6 +577,7 @@ mod tests {
             expense: Vec::new(),
             units: Vec::new(),
             unassigned_receivables: Decimal::ZERO,
+            opening_balances: None,
             debtors: Vec::new(),
             reserve_balance: Decimal::ZERO,
             projects: Vec::new(),

@@ -1,5 +1,7 @@
 //! Opening balances of a site that joins mid-year (SPEC-010, #1739).
 
+use std::collections::HashMap;
+
 use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -64,6 +66,287 @@ pub struct SiteOpening {
     pub lines: Vec<OpeningLine>,
     pub confirmed_by: Option<String>,
     pub confirmed_at: Option<DateTime<Utc>>,
+    /// Corrections since confirmation, oldest first (OB-12). `lines` and the
+    /// money fields keep what was confirmed.
+    #[serde(default)]
+    pub corrections: Vec<OpeningCorrection>,
+}
+
+/// The one figure a correction replaces.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum OpeningTarget {
+    Cash,
+    Bank,
+    Reserve,
+    VendorPayables,
+    Debt,
+    Credit,
+}
+
+impl OpeningTarget {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Cash => "CASH",
+            Self::Bank => "BANK",
+            Self::Reserve => "RESERVE",
+            Self::VendorPayables => "VENDOR_PAYABLES",
+            Self::Debt => "DEBT",
+            Self::Credit => "CREDIT",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        [
+            Self::Cash,
+            Self::Bank,
+            Self::Reserve,
+            Self::VendorPayables,
+            Self::Debt,
+            Self::Credit,
+        ]
+        .into_iter()
+        .find(|target| target.as_str() == value)
+    }
+}
+
+/// One recorded correction: the old figure is reversed, the new one posted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpeningCorrection {
+    pub id: i64,
+    pub target: OpeningTarget,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub debtor_type: Option<DebtorType>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub liable_person_id: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub period_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub due_date: Option<NaiveDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub due_id: Option<String>,
+    pub old_amount: Decimal,
+    pub old_late_fee: Decimal,
+    pub new_amount: Decimal,
+    pub new_late_fee: Decimal,
+    pub effective_date: NaiveDate,
+    pub reason: String,
+    pub created_by: String,
+    pub created_at: DateTime<Utc>,
+}
+
+/// What a manager asks to change in confirmed opening balances.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct CorrectOpeningRequest {
+    pub target: OpeningTarget,
+    #[serde(default)]
+    pub unit_id: Option<String>,
+    #[serde(default)]
+    pub debtor_type: Option<DebtorType>,
+    #[serde(default)]
+    pub liable_person_id: Option<i64>,
+    /// The liability of the debt to change; absent to add a missed debt.
+    #[serde(default)]
+    pub due_id: Option<String>,
+    #[serde(default)]
+    pub period_key: Option<String>,
+    #[serde(default)]
+    pub due_date: Option<NaiveDate>,
+    /// The right figure: a money total, a debt's principal or a flat's credit.
+    pub amount: Decimal,
+    #[serde(default)]
+    pub late_fee: Decimal,
+    pub reason: String,
+}
+
+/// The opening balances as a year-end pack shows them (OB-14).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpeningBlock {
+    pub opening_date: NaiveDate,
+    pub cash: Decimal,
+    pub bank: Decimal,
+    pub receivables: Decimal,
+    pub credits: Decimal,
+    pub reserve: Decimal,
+    pub vendor_payables: Decimal,
+}
+
+impl SiteOpening {
+    fn corrected_until(&self, until: NaiveDate) -> impl Iterator<Item = &OpeningCorrection> {
+        self.corrections
+            .iter()
+            .filter(move |c| c.effective_date <= until)
+    }
+
+    fn money_until(&self, target: OpeningTarget, until: NaiveDate) -> Decimal {
+        let confirmed = match target {
+            OpeningTarget::Cash => self.cash,
+            OpeningTarget::Bank => self.bank,
+            OpeningTarget::Reserve => self.reserve,
+            OpeningTarget::VendorPayables => self.vendor_payables,
+            OpeningTarget::Debt | OpeningTarget::Credit => Decimal::ZERO,
+        };
+        self.corrected_until(until)
+            .filter(|c| c.target == target)
+            .last()
+            .map_or(confirmed, |c| c.new_amount)
+    }
+
+    /// A money total as it stands now.
+    pub fn money(&self, target: OpeningTarget) -> Decimal {
+        self.money_until(target, NaiveDate::MAX)
+    }
+
+    fn debts_until(&self, until: NaiveDate) -> HashMap<&str, (Decimal, Decimal)> {
+        let mut debts: HashMap<&str, (Decimal, Decimal)> = self
+            .lines
+            .iter()
+            .filter_map(|l| Some((l.due_id.as_deref()?, (l.principal, l.late_fee))))
+            .collect();
+        for c in self.corrected_until(until) {
+            if let (OpeningTarget::Debt, Some(due)) = (c.target, c.due_id.as_deref()) {
+                debts.insert(due, (c.new_amount, c.new_late_fee));
+            }
+        }
+        debts
+    }
+
+    /// Principal and earlier late fee of every debt as they stand now, by liability id.
+    pub fn debts(&self) -> HashMap<&str, (Decimal, Decimal)> {
+        self.debts_until(NaiveDate::MAX)
+    }
+
+    fn credits_until(&self, until: NaiveDate) -> HashMap<(&str, DebtorType), Decimal> {
+        let mut credits = HashMap::new();
+        for line in self
+            .lines
+            .iter()
+            .filter(|l| l.kind == OpeningLineKind::Credit)
+        {
+            *credits
+                .entry((line.unit_id.as_str(), line.debtor_type))
+                .or_insert(Decimal::ZERO) += line.principal;
+        }
+        for c in self.corrected_until(until) {
+            if let (OpeningTarget::Credit, Some(unit), Some(debtor)) =
+                (c.target, c.unit_id.as_deref(), c.debtor_type)
+            {
+                credits.insert((unit, debtor), c.new_amount);
+            }
+        }
+        credits
+    }
+
+    /// Credits as they stand now, by flat and debtor.
+    pub fn credits(&self) -> HashMap<(&str, DebtorType), Decimal> {
+        self.credits_until(NaiveDate::MAX)
+    }
+
+    /// The credit of each flat dated on the opening date itself (OB-15).
+    pub fn unit_credits_at_opening(&self) -> HashMap<&str, Decimal> {
+        let mut units = HashMap::new();
+        for ((unit, _), amount) in self.credits_until(self.opening_date) {
+            *units.entry(unit).or_insert(Decimal::ZERO) += amount;
+        }
+        units
+    }
+
+    /// The opening balances as they stand now: money totals, one line per open
+    /// debt and per flat credit, and the corrections that led there.
+    pub fn current(&self) -> SiteOpening {
+        if self.corrections.is_empty() {
+            return self.clone();
+        }
+        let debts = self.debts();
+        let credits = self.credits();
+        let mut lines: Vec<OpeningLine> = self
+            .lines
+            .iter()
+            .filter_map(|line| {
+                let (principal, late_fee) = debts.get(line.due_id.as_deref()?).copied()?;
+                Some(OpeningLine {
+                    principal,
+                    late_fee,
+                    ..line.clone()
+                })
+            })
+            .collect();
+        for c in &self.corrections {
+            let added = c.target == OpeningTarget::Debt
+                && !lines.iter().any(|line| line.due_id == c.due_id)
+                && !self.lines.iter().any(|line| line.due_id == c.due_id);
+            let (Some(unit), Some(debtor), Some(due)) =
+                (&c.unit_id, c.debtor_type, c.due_id.as_deref())
+            else {
+                continue;
+            };
+            let Some((principal, late_fee)) = debts.get(due).copied() else {
+                continue;
+            };
+            if added {
+                lines.push(OpeningLine {
+                    unit_id: unit.clone(),
+                    debtor_type: debtor,
+                    liable_person_id: c.liable_person_id,
+                    kind: OpeningLineKind::Debt,
+                    period_key: c.period_key.clone(),
+                    due_date: c.due_date,
+                    principal,
+                    late_fee,
+                    note: None,
+                    due_id: c.due_id.clone(),
+                    line_id: None,
+                });
+            }
+        }
+        lines.retain(|line| !(line.principal + line.late_fee).is_zero());
+        let mut flats: Vec<_> = credits
+            .into_iter()
+            .filter(|(_, amount)| !amount.is_zero())
+            .collect();
+        flats.sort_by_key(|((unit, debtor), _)| (unit.to_string(), debtor.as_str()));
+        lines.extend(
+            flats
+                .into_iter()
+                .map(|((unit, debtor), principal)| OpeningLine {
+                    unit_id: unit.to_string(),
+                    debtor_type: debtor,
+                    liable_person_id: None,
+                    kind: OpeningLineKind::Credit,
+                    period_key: None,
+                    due_date: None,
+                    principal,
+                    late_fee: Decimal::ZERO,
+                    note: None,
+                    due_id: None,
+                    line_id: None,
+                }),
+        );
+        SiteOpening {
+            cash: self.money(OpeningTarget::Cash),
+            bank: self.money(OpeningTarget::Bank),
+            reserve: self.money(OpeningTarget::Reserve),
+            vendor_payables: self.money(OpeningTarget::VendorPayables),
+            lines,
+            ..self.clone()
+        }
+    }
+
+    /// The opening balances with the corrections dated up to `until` (OB-14).
+    pub fn block(&self, until: NaiveDate) -> OpeningBlock {
+        OpeningBlock {
+            opening_date: self.opening_date,
+            cash: self.money_until(OpeningTarget::Cash, until),
+            bank: self.money_until(OpeningTarget::Bank, until),
+            receivables: self.debts_until(until).values().map(|(p, f)| p + f).sum(),
+            credits: self.credits_until(until).values().copied().sum(),
+            reserve: self.money_until(OpeningTarget::Reserve, until),
+            vendor_payables: self.money_until(OpeningTarget::VendorPayables, until),
+        }
+    }
 }
 
 /// The draft a manager saves; it replaces the previous draft.

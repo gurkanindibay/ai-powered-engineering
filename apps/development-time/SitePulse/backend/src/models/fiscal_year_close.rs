@@ -44,6 +44,10 @@ pub struct FiscalYearUnitBalance {
     pub adjustments: Decimal,
     pub paid: Decimal,
     pub closing_balance: Decimal,
+    /// Credit brought in with the opening balances (OB-15); an advance, so it is
+    /// not part of the debt figures above.
+    #[serde(default)]
+    pub opening_credit: Decimal,
     #[serde(default)]
     pub carried_forward_debts: Vec<super::CarriedForwardDebt>,
 }
@@ -91,6 +95,9 @@ pub struct FiscalYearSnapshot {
     pub units: Vec<FiscalYearUnitBalance>,
     /// Receivables in the books that no unit carries, such as opening entries.
     pub unassigned_receivables: Decimal,
+    /// Set for the year the site's opening balances are dated in (OB-14).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opening_balances: Option<super::OpeningBlock>,
     pub debtors: Vec<FiscalYearDebtor>,
     pub reserve_balance: Decimal,
     pub projects: Vec<FiscalYearProjectBalance>,

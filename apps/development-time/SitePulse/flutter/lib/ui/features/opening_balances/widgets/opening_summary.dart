@@ -96,6 +96,34 @@ class OpeningSummary extends StatelessWidget {
             ),
             trailing: Text(formatTry(line.total)),
           ),
+        if (data.corrections.isNotEmpty) ...[
+          const Divider(height: AppSpacing.xl),
+          Text(
+            'Düzeltme geçmişi',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          for (final (index, item) in data.corrections.indexed)
+            testId(
+              'opening_correction_$index',
+              ListTile(
+                key: Key('opening_correction_$index'),
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: Text(
+                  [
+                    item.target.label,
+                    if (item.unitId != null)
+                      labels[item.unitId] ?? 'Daire ${item.unitId}',
+                  ].join(' · '),
+                ),
+                subtitle: Text(
+                  '${screenDate(item.effectiveDate)} · '
+                  '${formatTry(item.oldTotal)} → ${formatTry(item.newTotal)} · '
+                  '${item.reason}',
+                ),
+              ),
+            ),
+        ],
       ],
     );
   }

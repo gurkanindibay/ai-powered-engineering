@@ -94,6 +94,9 @@ class OpeningBalancesController extends ChangeNotifier {
     _adopt(await repository.confirm());
   });
 
+  Future<bool> correct(OpeningCorrectionRequest request) =>
+      _run('correct', () async => _adopt(await repository.correct(request)));
+
   void _adopt(OpeningBalances loaded) {
     data = loaded;
     final stored = loaded.draft;
