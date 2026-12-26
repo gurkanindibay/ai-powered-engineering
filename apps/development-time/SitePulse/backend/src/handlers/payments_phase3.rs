@@ -275,15 +275,14 @@ pub async fn get_resident_statement_logged(
     Ok(statement)
 }
 
-async fn own_year_statements(
-    state: &AppState,
+fn own_year_statements(
+    inner: &crate::state::AppStateInner,
     ctx: &AuthzContext,
     unit_id: &str,
 ) -> Vec<ResidentYearStatement> {
-    let inner = state.inner.read().await;
     let person_id =
         crate::auth::find_account(&inner.users, &ctx.claims.sub).and_then(|user| user.person_id);
-    resident_year_statement::statements(&inner, &ctx.claims.site_id, unit_id, person_id)
+    resident_year_statement::statements(inner, &ctx.claims.site_id, unit_id, person_id)
 }
 
 /// The caller's own year-end statements on a unit (#1813).
@@ -292,7 +291,7 @@ pub async fn get_resident_year_statements(
     ctx: AuthzContext,
     Path(unit): Path<String>,
 ) -> Result<Json<Vec<ResidentYearStatement>>, ApiError> {
-    let statements = own_year_statements(&state, &ctx, &unit).await;
+    let statements = own_year_statements(&*state.inner.read().await, &ctx, &unit);
     log(&state, &caller(&ctx), ACCESS_VIEW, "STATEMENT", Some(&unit)).await?;
     Ok(Json(statements))
 }
@@ -303,15 +302,16 @@ pub async fn get_resident_year_statement_pdf(
     ctx: AuthzContext,
     Path((unit, fiscal_year)): Path<(String, i32)>,
 ) -> Result<Response, ApiError> {
-    let mut rows = own_year_statements(&state, &ctx, &unit).await;
-    rows.retain(|row| row.fiscal_year == fiscal_year);
-    let site_name = {
+    let (rows, site_name) = {
         let inner = state.inner.read().await;
-        inner
+        let mut rows = own_year_statements(&inner, &ctx, &unit);
+        rows.retain(|row| row.fiscal_year == fiscal_year);
+        let site_name = inner
             .sites
             .iter()
             .find(|site| crate::auth::same_id(&site.id, &ctx.claims.site_id))
-            .map(|site| site.name.clone())
+            .map(|site| site.name.clone());
+        (rows, site_name)
     };
     let issuer = resident_statement_pdf::issuer_name(site_name, &ctx.claims.site_id);
     let document = resident_year_statement::document(&rows, issuer).ok_or_else(|| {

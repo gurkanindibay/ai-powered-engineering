@@ -779,6 +779,8 @@ async fn residents_read_only_their_own_year_statement() {
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].debtor_type, "TENANT");
     assert_eq!(rows[0].opening_balance, Decimal::ZERO);
+    assert_eq!(rows[0].charges, Decimal::new(25000, 2));
+    assert_eq!(rows[0].paid, Decimal::new(5000, 2));
     assert_eq!(
         rows[0].closing_balance,
         rows[0].charges + rows[0].late_fees - rows[0].paid
