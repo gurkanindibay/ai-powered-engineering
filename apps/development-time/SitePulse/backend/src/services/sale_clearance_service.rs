@@ -13,7 +13,7 @@ use rust_decimal::Decimal;
 
 pub use crate::db::sale_clearance_repository::approved_seller_for_unit;
 use crate::domain::billing_period::BillingPeriod;
-use crate::domain::sale_clearance::{csv_cell, CLEARANCE_NOTICE};
+use crate::domain::sale_clearance::csv_cell;
 use crate::models::{
     ClearanceDebtItem, ClearanceInstallment, DecideSellerPaysOverrideRequest, ExpenseType,
     RequestSellerPaysOverrideRequest, SaleClearanceStatement, SellerPaysOverride,
@@ -27,6 +27,12 @@ use crate::services::finance_common::{
 use crate::services::occupancy_service::OccupancyService;
 use crate::services::{PaymentError, PaymentTrackingService};
 use crate::state::AppState;
+
+/// The sentence every clearance statement carries. User-facing Turkish lives in this
+/// rendering layer, not in the domain crate; localization would select it here.
+const CLEARANCE_NOTICE: &str = "Mevcut borç satıcıda kalır. Henüz tahakkuk etmemiş demirbaş \
+taksitleri, tahakkuk tarihindeki kat malikine yazılır; ikinci bir yönetici \"satıcı öder\" talebini \
+onaylamadıkça alıcı öder.";
 
 /// Why a transfer with follow-up requests did not go through. Nothing was transferred.
 #[derive(Debug)]
