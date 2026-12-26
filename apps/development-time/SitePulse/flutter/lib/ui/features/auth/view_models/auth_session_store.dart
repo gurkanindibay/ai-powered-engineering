@@ -54,6 +54,7 @@ class AuthSessionStore extends ChangeNotifier {
   String? _lastSiteRegistrationError;
   String? get lastSiteRegistrationError => _lastSiteRegistrationError;
   set lastSiteRegistrationError(String? value) {
+    lastSiteRegistrationErrorCode = null;
     if (_lastSiteRegistrationError == value) return;
     _lastSiteRegistrationError = value;
     notifyListeners();

@@ -211,7 +211,7 @@ void main() {
 
     expect(find.text(HandoffStrings.emailTaken), findsOneWidget);
     expect(controller.authMessage, isNull);
-    expect(controller.lastSiteRegistrationErrorCode, 'EMAIL_NOT_AVAILABLE');
+    expect(controller.authSessionStore.lastSiteRegistrationErrorCode, 'EMAIL_NOT_AVAILABLE');
 
     await tester.enterText(
       find.widgetWithText(TextField, 'Yönetici E-posta (isteğe bağlı)'),

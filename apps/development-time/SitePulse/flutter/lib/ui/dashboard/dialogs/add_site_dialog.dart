@@ -100,7 +100,7 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
       } else {
         final refusal = controller.lastSiteRegistrationError;
         // Any code here means the address is taken.
-        final emailTaken = controller.lastSiteRegistrationErrorCode != null;
+        final emailTaken = controller.authSessionStore.lastSiteRegistrationErrorCode != null;
         setDialogState(() {
           isSaving = false;
           if (emailTaken) {
