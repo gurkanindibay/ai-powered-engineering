@@ -465,6 +465,13 @@ async fn when_a_matched_transfer_is_reassigned_then_only_the_selected_unit_is_pa
             .clone();
         unit.id = "d-15".to_string();
         unit.unit_number = 15;
+        unit.block_id = "selected-block".to_string();
+        inner.blocks.push(BlockDto {
+            id: "selected-block".to_string(),
+            site_id: SITE.to_string(),
+            block_name: "B Blok".to_string(),
+            total_floors: 5,
+        });
         inner.units.push(unit);
         let item = inner
             .reconciliation_queue
@@ -497,6 +504,10 @@ async fn when_a_matched_transfer_is_reassigned_then_only_the_selected_unit_is_pa
     assert_eq!(
         result.confirmed_matches[0].assigned_unit_id.as_deref(),
         Some("d-15")
+    );
+    assert_eq!(
+        result.confirmed_matches[0].matched_block.as_deref(),
+        Some("B Blok")
     );
 }
 

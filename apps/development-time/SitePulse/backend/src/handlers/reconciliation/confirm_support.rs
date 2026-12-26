@@ -53,13 +53,14 @@ impl axum::response::IntoResponse for ConfirmError {
 pub(super) fn show_assigned_flat(
     m: &mut ReconciliationMatch,
     unit: &crate::models::IndependentUnit,
+    block_name: Option<&str>,
     payer_name: &str,
 ) {
     if m.assigned_unit_id.is_none() && m.matched_unit_id.is_some() {
         return;
     }
     m.assigned_unit_id.get_or_insert_with(|| unit.id.clone());
-    m.matched_block = Some(unit.block_id.clone());
+    m.matched_block = Some(block_name.unwrap_or(&unit.block_id).to_string());
     m.matched_unit_number = Some(unit.unit_number);
     m.matched_resident_name = Some(payer_name.to_string());
 }

@@ -1349,6 +1349,10 @@ async fn when_a_matched_transfer_is_reassigned_then_the_selected_unit_is_paid() 
         t.scalar_text("SELECT assigned_debtor_role FROM reconciliation_queue WHERE match_id = 'MATCH-OVERRIDE'").await,
         "OWNER"
     );
+    assert_eq!(
+        t.scalar_text("SELECT matched_block FROM reconciliation_queue WHERE match_id = 'MATCH-OVERRIDE'").await,
+        t.scalar_text(&format!("SELECT b.block_name FROM blocks b JOIN units u ON u.block_id = b.id WHERE u.id = {selected}")).await
+    );
     t.drop_db().await;
 }
 

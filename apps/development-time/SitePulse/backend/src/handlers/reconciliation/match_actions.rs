@@ -266,6 +266,11 @@ pub async fn confirm_reconciliation(
     let mut total_amount_cleared = Decimal::ZERO;
     let mut remembered: Vec<(String, String)> = Vec::new();
     for (line, receipt) in &confirmed {
+        let block_name = inner
+            .blocks
+            .iter()
+            .find(|block| block.id == line.unit.block_id && block.site_id == line.unit.site_id)
+            .map(|block| block.block_name.clone());
         if let Some(m) = inner
             .reconciliation_queue
             .iter_mut()
@@ -275,12 +280,12 @@ pub async fn confirm_reconciliation(
                 m.assigned_unit_id = line.item.assigned_unit_id.clone();
                 m.assigned_debtor_role = line.item.assigned_debtor_role;
             }
-            show_assigned_flat(m, &line.unit, &line.payer_name);
+            show_assigned_flat(m, &line.unit, block_name.as_deref(), &line.payer_name);
             mark_approved(m, receipt);
             confirmed_matches.push(m.clone());
         } else {
             let mut m = line.item.clone();
-            show_assigned_flat(&mut m, &line.unit, &line.payer_name);
+            show_assigned_flat(&mut m, &line.unit, block_name.as_deref(), &line.payer_name);
             mark_approved(&mut m, receipt);
             inner.reconciliation_queue.push(m.clone());
             confirmed_matches.push(m);
