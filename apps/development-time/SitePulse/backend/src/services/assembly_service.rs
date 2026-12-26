@@ -9,9 +9,8 @@
 
 use chrono::Utc;
 
-use crate::domain::clock::Clock;
-
 use crate::domain::assembly_vote::{has_quorum, passes, Electorate, Tally, Vote, VoteRule};
+use crate::domain::clock::Clock;
 use crate::finance_book::col;
 use crate::models::*;
 use crate::services::finance_common::*;

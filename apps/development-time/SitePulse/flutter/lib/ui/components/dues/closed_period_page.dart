@@ -2,6 +2,7 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
+import 'package:sitepulse/l10n/governance_strings.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
@@ -451,7 +452,7 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
               'closed_period_reviewer',
               Text(
                 [
-                  '${review.status == PeriodReviewStatus.findingResolved.code ? 'Çözen' : 'İnceleyen'}: ${review.authorName}',
+                  '${review.status == PeriodReviewStatus.findingResolved.code ? GovernanceStrings.reviewResolvedBy : GovernanceStrings.reviewReviewedBy}: ${review.authorName}',
                   DateFormat('dd.MM.yyyy HH:mm')
                       .format(review.recordedAt.toLocal()),
                   ?review.comment,
