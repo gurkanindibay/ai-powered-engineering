@@ -230,12 +230,11 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                   onCheckoutOpened: (intentId) => _awaitedIntent = intentId,
                   initialSelectedDueIds: widget.initialSelectedDueIds,
                 ),
-              if (!widget.staffView &&
-                  !widget.readOnlyRole &&
-                  repo is ResidentYearStatementRepository)
+              if (repo case final ResidentYearStatementRepository years
+                  when !widget.staffView && !widget.readOnlyRole)
                 ResidentYearStatements(
                   unitId: widget.unitId,
-                  repository: repo as ResidentYearStatementRepository,
+                  repository: years,
                 ),
               if (st.receipts.any(movesAdvance)) ...[
                 const SizedBox(height: 14),

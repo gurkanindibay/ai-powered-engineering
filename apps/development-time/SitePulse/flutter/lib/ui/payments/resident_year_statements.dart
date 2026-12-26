@@ -74,8 +74,6 @@ class _ResidentYearStatementsState extends State<ResidentYearStatements> {
         }
         final statements = snap.data ?? const <ResidentYearStatement>[];
         if (statements.isEmpty) return const SizedBox.shrink();
-        // A person liable in both roles has two lines in one year.
-        final seen = <String>{};
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -88,13 +86,10 @@ class _ResidentYearStatementsState extends State<ResidentYearStatements> {
                 fontWeight: FontWeight.w700,
               ),
             ),
-            for (final statement in statements)
-              if (seen.add(
-                '${statement.fiscalYear}_${statement.debtorType}',
-              )) ...[
-                const SizedBox(height: 8),
-                _card(context, statement),
-              ],
+            for (final statement in statements) ...[
+              const SizedBox(height: 8),
+              _card(context, statement),
+            ],
           ],
         );
       },
