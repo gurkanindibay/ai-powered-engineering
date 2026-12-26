@@ -86,6 +86,7 @@ Widget _buildPage() => MaterialApp(
 );
 
 void main() {
+  // covers: SC-07-16-07
   testWidgets('lists owners and tenants with the contacts the server sends', (
     tester,
   ) async {
@@ -183,9 +184,7 @@ void main() {
     expect(find.text(AppStrings.accountantContactsNoMatches), findsOneWidget);
 
     // Clear restores all rows.
-    await tester.tap(
-      find.byKey(const Key('accountant_contacts_search_clear')),
-    );
+    await tester.tap(find.byKey(const Key('accountant_contacts_search_clear')));
     await tester.pumpAndSettle();
     expect(find.text('A Blok D:5 · Deniz Yılmaz'), findsOneWidget);
     expect(find.text('A Blok D:7 · Kayıtlı kişi yok'), findsOneWidget);

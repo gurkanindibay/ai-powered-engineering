@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/household_relationship.dart';
 
+import '../../../domain/logging/app_logger.dart';
+
 import '../../../l10n/app_strings.dart';
+import '../../../l10n/occupancy_strings.dart';
 import '../../../testing/test_id.dart';
 import '../../components/sp_dialog_pages.dart';
 import '../../design_system/sp_feedback.dart';
@@ -142,6 +146,13 @@ class UnitHouseholdCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
+          if (session.hasPermission('UNIT_MANAGE_HOUSEHOLD'))
+            _UnitTenantTile(
+              key: ValueKey(controller.activeUnit.id),
+              load: () => controller.residentsController.unitTenant(
+                controller.activeUnit.id,
+              ),
+            ),
           if (!canManage)
             testId(
               'household_owner_only_note',
@@ -336,4 +347,53 @@ class UnitHouseholdCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The flat's current tenant, read-only: name and move-in date only.
+class _UnitTenantTile extends StatefulWidget {
+  final Future<UnitTenant?> Function() load;
+
+  const _UnitTenantTile({super.key, required this.load});
+
+  @override
+  State<_UnitTenantTile> createState() => _UnitTenantTileState();
+}
+
+class _UnitTenantTileState extends State<_UnitTenantTile> {
+  late final Future<UnitTenant?> _tenant = widget.load().catchError((
+    Object error,
+  ) {
+    AppLogger.warn(
+      'Unit tenant request failed',
+      tag: 'Household',
+      error: error,
+    );
+    return null;
+  });
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<UnitTenant?>(
+    future: _tenant,
+    builder: (context, snapshot) {
+      final tenant = snapshot.data;
+      if (tenant == null) return const SizedBox.shrink();
+      final since = tenant.moveInDate;
+      return testId(
+        'household_tenant',
+        ListTile(
+          key: const Key('household_tenant'),
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.key_outlined),
+          title: Text(OccupancyStrings.unitTenantName(tenant.fullName)),
+          subtitle: since == null
+              ? null
+              : Text(
+                  OccupancyStrings.unitTenantSince(
+                    DateFormat('dd.MM.yyyy').format(since),
+                  ),
+                ),
+        ),
+      );
+    },
+  );
 }

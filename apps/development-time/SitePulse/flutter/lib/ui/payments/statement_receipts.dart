@@ -15,7 +15,14 @@ import 'receipt_actions.dart';
 /// The receipt lines of the account statement and its advance movements.
 class StatementReceiptRow extends StatelessWidget {
   final StatementReceipt receipt;
-  const StatementReceiptRow({super.key, required this.receipt});
+
+  /// False for a read-only role, which the server refuses the PDF.
+  final bool canDownload;
+  const StatementReceiptRow({
+    super.key,
+    required this.receipt,
+    this.canDownload = true,
+  });
 
   String get _months => receipt.periods.map(trMonthLabel).join(', ');
 
@@ -69,14 +76,17 @@ class StatementReceiptRow extends StatelessWidget {
             fontSize: SpFontSize.caption,
           ),
         ),
-        trailing: testId(
-          'statement_receipt_pdf_${receipt.receiptNumber}',
-          IconButton(
-            tooltip: 'PDF indir',
-            icon: const Icon(Icons.picture_as_pdf_outlined),
-            onPressed: () => downloadReceiptPdf(context, receipt.receiptNumber),
-          ),
-        ),
+        trailing: !canDownload
+            ? null
+            : testId(
+                'statement_receipt_pdf_${receipt.receiptNumber}',
+                IconButton(
+                  tooltip: 'PDF indir',
+                  icon: const Icon(Icons.picture_as_pdf_outlined),
+                  onPressed: () =>
+                      downloadReceiptPdf(context, receipt.receiptNumber),
+                ),
+              ),
       ),
     );
   }
@@ -109,12 +119,13 @@ class StatementReceiptRow extends StatelessWidget {
                   subtitle: Text(value),
                 ),
               const SizedBox(height: 12),
-              FilledButton.icon(
-                onPressed: () =>
-                    downloadReceiptPdf(ctx, receipt.receiptNumber),
-                icon: const Icon(Icons.picture_as_pdf_outlined),
-                label: const Text('PDF indir'),
-              ),
+              if (canDownload)
+                FilledButton.icon(
+                  onPressed: () =>
+                      downloadReceiptPdf(ctx, receipt.receiptNumber),
+                  icon: const Icon(Icons.picture_as_pdf_outlined),
+                  label: const Text('PDF indir'),
+                ),
             ],
           ),
         ),

@@ -709,6 +709,7 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
           subtitle: unit.unitLabel,
           repository: widget.statementRepository,
           staffView: true,
+          readOnlyRole: widget.accountant,
         ),
       );
     } catch (error, stackTrace) {

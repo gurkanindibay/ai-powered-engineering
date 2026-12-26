@@ -10,6 +10,8 @@ import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/dashboard/views/unit_household_card.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/household_relationship.dart';
+import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 
 const _member = UnitResidentMember(
   id: 'm-1',
@@ -20,14 +22,28 @@ const _member = UnitResidentMember(
   isOwner: false,
 );
 
+class _Residents implements ResidentsRepository {
+  _Residents(this.tenant);
+
+  final UnitTenant? tenant;
+
+  @override
+  Future<UnitTenant?> unitTenant(String unitId) async => tenant;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 Future<DashboardController> _pumpCard(
   WidgetTester tester,
   UserRole role, {
   List<PermissionScope>? permissions,
+  UnitTenant? tenant,
 }) async {
   final controller = DashboardController(
     startAuthenticated: false,
     isTestMode: true,
+    residentsRepository: _Residents(tenant),
   );
   addTearDown(controller.dispose);
   controller.loginAs(role: role);
@@ -59,6 +75,23 @@ final _remove = find.byKey(const Key('btn_delete_resident_m-1'));
 final _note = find.byKey(const Key('household_owner_only_note'));
 
 void main() {
+  // covers: SC-08-04-06
+  testWidgets('the owner sees the tenant name and move-in date', (
+    tester,
+  ) async {
+    await _pumpCard(
+      tester,
+      UserRole.homeOwner,
+      tenant: UnitTenant(
+        fullName: 'Selin Demir',
+        moveInDate: DateTime(2026, 3, 5),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Kiracı: Selin Demir'), findsOneWidget);
+    expect(find.text('Taşınma tarihi: 05.03.2026'), findsOneWidget);
+  });
+
   testWidgets('the owner lists, adds, removes and invites', (tester) async {
     await _pumpCard(tester, UserRole.homeOwner);
     expect(find.text('Zeynep Yılmaz'), findsOneWidget);
