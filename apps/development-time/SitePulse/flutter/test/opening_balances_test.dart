@@ -1,6 +1,7 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/ui/features/opening_balances/views/opening_balances_page.dart';
 import 'package:sitepulse/ui/payments/resident_statement_page.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
@@ -409,6 +410,40 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pump(const Duration(seconds: 10));
     await tester.pumpAndSettle();
+  });
+
+  // covers: SC-07-28-19
+  // The server's wording (opening_correction.rs, domain/opening_balance.rs).
+  const refusals = {
+    'A flat and debtor cannot have both a debt and a credit':
+        'Aynı daire ve borçlu için hem devir borcu hem de alacak olamaz.',
+    'The debt was already removed; to bring it back, add it as a missed debt': 'Bu borç daha önce kaldırılmış. Geri getirmek için unutulan devir borcu olarak ekleyin.',
+    'Confirm the opening balances first': 'Önce açılış bakiyelerini onaylayın.',
+    'The correction changes nothing': 'Düzeltme hiçbir şeyi değiştirmiyor.',
+    'The reason needs 5 to 500 characters':
+        'Gerekçe 5 ile 500 karakter arasında olmalıdır.',
+    'A debt needs its original month and due date':
+        'Borcun ayını ve vade tarihini seçin.',
+    'Amounts must be zero or more with at most two decimals':
+        'Tutarlar sıfır veya daha büyük, en çok iki ondalıklı olmalıdır.',
+    'The reserve fund cannot exceed the cash and bank money':
+        'Yedek akçe, kasa ve banka toplamını aşamaz.',
+    'A debt line needs a principal or a late fee, and a credit line an amount':
+        'Borç için anapara veya gecikme tazminatı, alacak için tutar girin.',
+    'The original due date must be before the opening date':
+        'Vade tarihi açılış tarihinden önce olmalıdır.',
+    'The original month must be before the opening date':
+        'Borcun ayı açılış tarihinden önce olmalıdır.',
+    'A debt cannot be reduced below what has already been paid on it':
+        'Borç, ödenmiş tutarın altına düşürülemez.',
+    'The credit cannot be reduced below what has already been used':
+        'Alacak, kullanılmış tutarın altına düşürülemez.',
+  };
+
+  test('OB-12 every opening balance refusal tells the manager why', () {
+    for (final MapEntry(key: server, value: shown) in refusals.entries) {
+      expect(AppStrings.localizeBackendMessage(server), shown, reason: server);
+    }
   });
 
   // covers: SC-07-28-16

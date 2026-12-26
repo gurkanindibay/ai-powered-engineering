@@ -113,3 +113,9 @@ Feature: Opening balances and first fiscal year of a site that joins mid-year
     Given confirmed opening balances with a flat debt
     When the manager corrects the debt and gives a reason
     Then the correction is sent once and listed in the history
+
+  @SC-07-28-19 @layer:flutter @linked
+  Scenario: OB-12 a refused correction tells the manager why
+    Given confirmed opening balances with a flat debt
+    When the server refuses a correction
+    Then the reason is shown in Turkish
