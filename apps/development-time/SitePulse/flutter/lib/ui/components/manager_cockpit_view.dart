@@ -1,3 +1,4 @@
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
 import 'announcement_actions.dart';
 import '../residents/approve_registration_button.dart';
@@ -7,7 +8,6 @@ import 'package:decimal/decimal.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../dashboard/dashboard_controller.dart';
-
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import '../payments/operating_budget_page.dart';
 import '../payments/finance_hub_page.dart';
@@ -23,11 +23,14 @@ import 'dues/dues_close_wizard.dart';
 import 'dues/open_receivable_banner.dart';
 import 'registration/pending_registration_warnings.dart';
 import 'submission_age.dart';
+import 'setup_steps_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import '../../l10n/app_strings.dart';
 import '../design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
+import '../residents/person_import_page.dart';
+import 'manager_setup_checklist.dart';
 class ManagerCockpitView extends StatelessWidget {
   final DashboardController controller;
   final VoidCallback onAddResidentTap;
@@ -36,6 +39,7 @@ class ManagerCockpitView extends StatelessWidget {
   final VoidCallback? onManageAnnouncementsTap;
   final VoidCallback? onManageHouseTypesTap;
   final VoidCallback? onManageHomeOwnersTap;
+  final VoidCallback? onImportResidentsTap;
   final VoidCallback? onNavigateToDuesTab;
 
   const ManagerCockpitView({
@@ -47,6 +51,7 @@ class ManagerCockpitView extends StatelessWidget {
     this.onManageAnnouncementsTap,
     this.onManageHouseTypesTap,
     this.onManageHomeOwnersTap,
+    this.onImportResidentsTap,
     this.onNavigateToDuesTab,
   });
 
@@ -55,6 +60,18 @@ class ManagerCockpitView extends StatelessWidget {
     final summary = controller.collectionSummary;
     final pendingList = controller.pendingRegistrations;
     final isDark = AppColors.isDark(context);
+    final nothingBilled = hasNothingBilled(summary, controller.duesPeriods);
+    final hasHouseTypes = controller.houseTypes.isNotEmpty;
+    final hasUnits =
+        controller.homeOwners.isNotEmpty || controller.flatsList.isNotEmpty;
+    final hasResidents = controller.homeOwners.any(
+      (h) => h.ownerFullName.isNotEmpty || h.isTenantOccupied,
+    );
+    final hasFirstAccrual =
+        !nothingBilled ||
+        controller.duesPeriods.any((p) => p.accruedUnitsCount > 0);
+    final setupIncomplete =
+        !hasHouseTypes || !hasUnits || !hasResidents || !hasFirstAccrual;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -105,6 +122,27 @@ class ManagerCockpitView extends StatelessWidget {
           ],
         ),
         const SizedBox(height: AppSpacing.lg),
+        if (setupIncomplete)
+          ManagerSetupChecklist(
+            hasHouseTypes: hasHouseTypes,
+            hasUnits: hasUnits,
+            hasResidents: hasResidents,
+            hasFirstAccrual: hasFirstAccrual,
+            onManageHouseTypesTap: onManageHouseTypesTap,
+            onManageUnitsTap: onManageHomeOwnersTap,
+            onImportResidentsTap:
+                onImportResidentsTap ??
+                () async {
+                  final imported = await AppFullscreenPage.push<bool>(
+                    context: context,
+                    builder: (_) => const PersonImportPage(),
+                  );
+                  if (imported == true) {
+                    await controller.fetchHomeOwners();
+                  }
+                },
+            onFirstAccrualTap: onNavigateToDuesTab,
+          ),
         SimpleModeYearCard(
           periods: controller.duesPeriods,
           onManagePeriods: () =>
@@ -119,6 +157,8 @@ class ManagerCockpitView extends StatelessWidget {
             loadOverview: controller.fetchSiteManagerOverview,
           ),
         ),
+        if (nothingBilled && (controller.currentManagedSite?.id ?? '') != '')
+          SetupStepsCard(onOpenDues: onNavigateToDuesTab),
         // 1. Tahsilat Özeti Card
         Container(
           decoration: BoxDecoration(
@@ -213,7 +253,7 @@ class ManagerCockpitView extends StatelessWidget {
                       summary.totalExpected == Decimal.zero
                           ? (summary.totalAdvanceBalance > Decimal.zero
                               ? '${formatTry(summary.totalAdvanceBalance)} Avans Mevcut'
-                              : '₺0 Borç — Güncel')
+                              : (nothingBilled ? 'Henüz tahakkuk yok' : '₺0 Borç — Güncel'))
                           : '%${summary.collectionPercentage} Tahsil Edildi',
                       style: TextStyle(
                         color: summary.totalExpected == Decimal.zero && summary.totalAdvanceBalance > Decimal.zero
@@ -490,9 +530,7 @@ class ManagerCockpitView extends StatelessWidget {
             ),
           ),
         )),
-
         const SizedBox(height: 20),
-
         // 2. Onay Bekleyen Sakin Başvuruları
         Wrap(
           alignment: WrapAlignment.spaceBetween,
@@ -663,7 +701,7 @@ class ManagerCockpitView extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Flexible(child: Text(
-                '${req.block} D:${req.unitNo} • ${req.isResident ? 'Ev Sakini' : 'Kat Maliki'}',
+                '${unitLabel(req.block, req.unitNo)} • ${req.isResident ? 'Ev Sakini' : 'Kat Maliki'}',
                 style: TextStyle(
                   color: AppColors.primaryText(context),
                   fontSize: 13,

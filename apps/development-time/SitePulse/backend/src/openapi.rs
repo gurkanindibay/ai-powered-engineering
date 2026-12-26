@@ -270,6 +270,17 @@ enum SuccessOverride {
 /// Add a row here instead of branching in `standard_responses`.
 fn success_override(method: &str, path: &str) -> Option<SuccessOverride> {
     match (method, path) {
+        ("get", "/api/v1/payment-plans/approvers") => {
+            Some(SuccessOverride::ArrayOf(serde_json::json!({
+                "type": "object",
+                "required": ["id", "full_name", "role"],
+                "properties": {
+                    "id": {"type": "string"},
+                    "full_name": {"type": "string"},
+                    "role": {"type": "string", "enum": ["SITE_MANAGER", "AUDITOR"]}
+                }
+            })))
+        }
         ("get", "/api/v1/dues/periods/{period_id}/snapshots") => {
             Some(SuccessOverride::ArrayOf(serde_json::json!({
                 "type": "object",

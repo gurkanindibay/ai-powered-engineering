@@ -253,7 +253,7 @@ class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
                 _figure(
                   context,
                   AppStrings.periodCollectedRate,
-                  '%${figures.collectedPercent.toStringAsFixed(1)}',
+                  '%${figures.collectedPercent.toStringAsFixed(1).replaceAll('.', ',')}',
                 ),
                 _figure(context, 'Borçlu daire', '${figures.unitsOwing}'),
               ],
@@ -387,7 +387,7 @@ class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
                   _figure(
                     context,
                     AppStrings.allPeriodsCollectedRate,
-                    '%${percent.toStringAsFixed(1)}',
+                    '%${percent.toStringAsFixed(1).replaceAll('.', ',')}',
                   ),
               ],
             ),

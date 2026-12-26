@@ -68,8 +68,8 @@ extension _UnitWorkspace on _OwnersResidentsModulePageState {
       title: '${person.fullName} için daire seçin',
       options: units,
       labelOf: (h) => h.unitNo > 0
-          ? '${h.block} • Daire ${h.unitNo}'
-          : '${h.block} • Daire Atanmadı',
+          ? unitLabel(h.block, h.unitNo)
+          : '${blockLabel(h.block)} · Daire Atanmadı',
       idOf: (h) => 'person_role_unit_${h.unitId}',
     );
     if (picked == null || !mounted) return;
@@ -195,7 +195,7 @@ class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
         }
         final ho = matches.first;
         final title = ho.unitNo > 0
-            ? '${ho.block} • Daire ${ho.unitNo}'
+            ? unitLabel(ho.block, ho.unitNo)
             : '${ho.block} • Daire Atanmadı';
         final subtitle = 'Kat ${ho.floor} • Arsa Payı: ${ho.landShare}';
         final body = Column(

@@ -24,7 +24,7 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
         builder: (context, setDlgState) {
           return AppFullscreenPage(
             title: 'Mülk Tapu Devri & Satış İşlemi',
-            subtitle: '${blockLabel(ho.block)} Daire ${ho.unitNo}',
+            subtitle: unitLabel(ho.block, ho.unitNo),
             bottomBar: AppFullscreenPage.buildBottomBar(
               context: ctx,
               children: [
@@ -403,7 +403,7 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
       context: context,
       title: 'Daireyi Sil',
       message: [
-        '${blockLabel(ho.block)} Daire ${ho.unitNo} tamamen silinecek.',
+        '${unitLabel(ho.block, ho.unitNo)} tamamen silinecek.',
         if (detached.isNotEmpty)
           'Daireyle bağlantısı kaldırılacak kişiler:\n${detached.join('\n')}',
         'Silmek istediğinize emin misiniz?',

@@ -129,7 +129,7 @@ class AddBlockForm:
         return self
 
     def preview_text(self) -> str:
-        """The live unit-range preview ('A-01 … A-05 • 5 daire'); empty until the range is valid."""
+        """The live unit-range preview ('A Blok D:1 … A Blok D:5 • 5 daire'); empty until the range is valid."""
         preview = by_id(self.page, "block_form_range_preview")
         preview.wait_for(timeout=10_000)
         return text_of(preview)

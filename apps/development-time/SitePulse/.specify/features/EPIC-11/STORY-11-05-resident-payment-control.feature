@@ -51,6 +51,7 @@ Feature: Selecting debts, disputes and virman requests
     Given two checkouts open for the same liability
     When both payments are captured
     Then the second intent fails with a reason and its authorization is voided
+    And the ledger's own refusal reason is kept for site staff
     And only one receipt exists
 
   @SC-11-05-93 @layer:backend @linked

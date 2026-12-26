@@ -598,6 +598,11 @@ class PaymentsPhase3RemoteDatasource {
     })) as Map<String, dynamic>,
   );
 
+  Future<List<PaymentPlanApprover>> paymentPlanApprovers() async =>
+      _rows(await _get('/api/v1/payment-plans/approvers'))
+          .map(PaymentPlanApprover.fromJson)
+          .toList();
+
   Future<void> createPaymentPlan(
     String unitId, {
     required String debtorType,
