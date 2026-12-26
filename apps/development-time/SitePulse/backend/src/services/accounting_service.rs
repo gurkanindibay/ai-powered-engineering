@@ -515,12 +515,7 @@ fn push_opening_corrections(opening: &SiteOpening, out: &mut Vec<Entry>) {
             OpeningTarget::Credit => (de::OPENING_BALANCE, de::ADVANCES_RECEIVED),
         };
         for (label, debit, credit, amount) in [
-            (
-                "iptal",
-                credit,
-                debit,
-                c.old_amount + c.old_late_fee,
-            ),
+            ("iptal", credit, debit, c.old_amount + c.old_late_fee),
             ("düzeltme", debit, credit, c.new_amount + c.new_late_fee),
         ] {
             if amount > Decimal::ZERO {

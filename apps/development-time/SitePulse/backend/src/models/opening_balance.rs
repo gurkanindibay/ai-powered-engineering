@@ -5,8 +5,9 @@ use std::collections::HashMap;
 use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
+use sitepulse_domain::domain::{FinanceError, FinanceResult};
 
-use super::DebtorType;
+use super::{DebtStatus, DebtorType, DuesLiability};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -397,4 +398,57 @@ pub struct OpeningBalanceView {
     /// Debts including earlier late fees.
     pub total_debts: Decimal,
     pub total_credits: Decimal,
+}
+
+/// The liability after a debt correction. A debt cannot go below what has been
+/// paid on it; one corrected to nothing is cancelled.
+pub fn corrected_liability(
+    mut due: DuesLiability,
+    correction: &OpeningCorrection,
+) -> FinanceResult<DuesLiability> {
+    let penalty = due.delay_penalty - correction.old_late_fee + correction.new_late_fee;
+    let removed = correction.new_amount.is_zero() && correction.new_late_fee.is_zero();
+    let paid = due.paid_principal + due.paid_penalty;
+    if (removed && paid > Decimal::ZERO)
+        || correction.new_amount < due.paid_principal
+        || (!removed && penalty < due.paid_penalty)
+    {
+        return Err(FinanceError::Conflict(
+            "A debt cannot be reduced below what has already been paid on it".into(),
+        ));
+    }
+    due.principal_amount = correction.new_amount;
+    due.delay_penalty = penalty.max(Decimal::ZERO);
+    due.total_amount = due.principal_amount + due.delay_penalty;
+    due.status = if removed {
+        DebtStatus::Cancelled
+    } else if paid >= due.total_amount {
+        DebtStatus::Paid
+    } else {
+        DebtStatus::Overdue
+    };
+    Ok(due)
+}
+
+/// The debt line a correction that adds a missed debt stands for.
+pub fn debt_line(correction: &OpeningCorrection) -> FinanceResult<OpeningLine> {
+    let (Some(unit_id), Some(debtor_type)) = (correction.unit_id.clone(), correction.debtor_type)
+    else {
+        return Err(FinanceError::Invalid(
+            "Choose the flat and the debtor".into(),
+        ));
+    };
+    Ok(OpeningLine {
+        unit_id,
+        debtor_type,
+        liable_person_id: correction.liable_person_id,
+        kind: OpeningLineKind::Debt,
+        period_key: correction.period_key.clone(),
+        due_date: correction.due_date,
+        principal: correction.new_amount,
+        late_fee: correction.new_late_fee,
+        note: None,
+        due_id: correction.due_id.clone(),
+        line_id: None,
+    })
 }

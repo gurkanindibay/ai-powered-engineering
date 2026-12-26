@@ -362,20 +362,15 @@ fn correction(target: OpeningTarget, unit: &str, amount: &str) -> CorrectOpening
 }
 
 async fn close_month(state: &AppState, period: &str) {
-    state
-        .inner
-        .write()
-        .await
-        .dues_periods
-        .push(DuesPeriod {
-            id: "opening-month".to_string(),
-            site_id: SITE.to_string(),
-            period_name: period.to_string(),
-            due_date: day(2026, 5, 15),
-            status: DuesPeriodStatus::Closed,
-            review_status: Default::default(),
-            created_at: None,
-        });
+    state.inner.write().await.dues_periods.push(DuesPeriod {
+        id: "opening-month".to_string(),
+        site_id: SITE.to_string(),
+        period_name: period.to_string(),
+        due_date: day(2026, 5, 15),
+        status: DuesPeriodStatus::Closed,
+        review_status: Default::default(),
+        created_at: None,
+    });
 }
 
 // covers: SC-07-28-07
@@ -398,7 +393,10 @@ async fn a_correction_after_the_first_month_closed_is_reversed_and_replaced_toda
     assert_eq!(view.total_debts, d("790.00"));
     let record = view.opening.expect("opening").corrections[0].clone();
     assert!(record.effective_date > day(2026, 5, 31));
-    assert_eq!((record.old_amount, record.new_amount), (d("900.00"), d("700.00")));
+    assert_eq!(
+        (record.old_amount, record.new_amount),
+        (d("900.00"), d("700.00"))
+    );
     let journal = AccountingService::new(&state)
         .journal(SITE, None, None)
         .await;
@@ -418,7 +416,10 @@ async fn a_correction_after_the_first_month_closed_is_reversed_and_replaced_toda
     assert_eq!(posted, [d("-990.00"), d("790.00")]);
     let inner = state.inner.read().await;
     let due = inner.dues.iter().find(|due| due.id == due_id).expect("due");
-    assert_eq!((due.principal_amount, due.delay_penalty), (d("700.00"), d("90.00")));
+    assert_eq!(
+        (due.principal_amount, due.delay_penalty),
+        (d("700.00"), d("90.00"))
+    );
 }
 
 #[tokio::test]
@@ -502,7 +503,10 @@ async fn a_correction_needs_a_reason_and_cannot_go_below_what_is_paid_or_used() 
     let reserve_above_money = correction(OpeningTarget::Reserve, &unit, "99999.00");
     for refused in [silent, unchanged, reserve_above_money] {
         let result = correct(&state, &caller, refused).await;
-        assert!(matches!(result, Err(FinanceError::Invalid(_))), "{result:?}");
+        assert!(
+            matches!(result, Err(FinanceError::Invalid(_))),
+            "{result:?}"
+        );
     }
     state
         .inner
@@ -516,7 +520,10 @@ async fn a_correction_needs_a_reason_and_cannot_go_below_what_is_paid_or_used() 
     let mut below = correction(OpeningTarget::Debt, &unit, "700.00");
     below.due_id = Some(due_id);
     let result = correct(&state, &caller, below).await;
-    assert!(matches!(result, Err(FinanceError::Conflict(_))), "{result:?}");
+    assert!(
+        matches!(result, Err(FinanceError::Conflict(_))),
+        "{result:?}"
+    );
 }
 
 // covers: SC-07-28-08
@@ -704,9 +711,7 @@ async fn confirming_in_postgres_posts_everything_and_blocks_earlier_months() {
     state.pool = Some(db.pool.clone());
     let mut caller = manager("usr-site-manager-1");
     caller.site_id = site_id.clone();
-    let view = correct(&state, &caller, request)
-        .await
-        .expect("correction");
+    let view = correct(&state, &caller, request).await.expect("correction");
     let written = view.opening.expect("opening").corrections;
     let principal: Decimal = client
         .query_one(

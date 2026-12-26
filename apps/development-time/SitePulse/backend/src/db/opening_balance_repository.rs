@@ -407,7 +407,8 @@ pub(super) async fn post_credit(
     Ok(())
 }
 
-pub const CREDIT_ALREADY_USED: &str = "The credit cannot be reduced below what has already been used";
+pub const CREDIT_ALREADY_USED: &str =
+    "The credit cannot be reduced below what has already been used";
 
 /// Creates the open liability of an opening debt (OB-7). The late fee up to the
 /// opening date is kept; new late fee starts on it (OB-9).

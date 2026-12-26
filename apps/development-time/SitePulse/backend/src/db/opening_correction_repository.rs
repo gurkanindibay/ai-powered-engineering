@@ -10,7 +10,6 @@ use super::opening_balance_repository::{
 };
 use super::{audit_in_tx, base::require_id, tenant_guard::begin_tenant_tx};
 use crate::models::*;
-use crate::services::opening_correction::{corrected_liability, debt_line, Planned};
 
 /// What a correction wrote, for the in-memory mirror.
 pub struct StoredCorrection {
@@ -95,12 +94,7 @@ async fn change_liability(
     tx.execute(
         "UPDATE dues_liabilities SET principal_amount=$2, delay_penalty=$3, status=$4::text
           WHERE id=$1",
-        &[
-            &due_id,
-            &due.principal_amount,
-            &due.delay_penalty,
-            &status,
-        ],
+        &[&due_id, &due.principal_amount, &due.delay_penalty, &status],
     )
     .await
     .map_err(storage)?;
@@ -114,7 +108,7 @@ pub async fn correct(
     pool: Option<&Pool>,
     site_id: &str,
     current_due: Option<DuesLiability>,
-    plan: impl FnOnce(&SiteOpening) -> FinanceResult<Planned> + Send,
+    plan: impl FnOnce(&SiteOpening) -> FinanceResult<OpeningCorrection> + Send,
 ) -> FinanceResult<Option<StoredCorrection>> {
     let Some(pool) = pool else {
         return Ok(None);
@@ -130,7 +124,7 @@ pub async fn correct(
         .map_err(storage)?
         .pop()
         .ok_or_else(|| FinanceError::NotFound("Opening balances were not found".into()))?;
-    let Planned { mut correction } = plan(&opening)?;
+    let mut correction = plan(&opening)?;
     let date: NaiveDate = opening.opening_date;
     let mut due = None;
     let mut owners = Vec::new();
@@ -153,8 +147,7 @@ pub async fn correct(
                 due = Some(change_liability(&tx, &correction, id, current).await?);
             }
             (OpeningTarget::Debt, None) => {
-                let person =
-                    liable_person(&tx, unit, debtor, correction.liable_person_id).await?;
+                let person = liable_person(&tx, unit, debtor, correction.liable_person_id).await?;
                 correction.liable_person_id = Some(person);
                 let line = debt_line(&correction)?;
                 let (id, joint) = insert_liability(&tx, site, unit, &line, date).await?;
@@ -164,8 +157,7 @@ pub async fn correct(
                 owners = joint;
             }
             (OpeningTarget::Credit, _) => {
-                let person =
-                    liable_person(&tx, unit, debtor, correction.liable_person_id).await?;
+                let person = liable_person(&tx, unit, debtor, correction.liable_person_id).await?;
                 correction.liable_person_id = Some(person);
                 let delta = correction.new_amount - correction.old_amount;
                 post_credit(&tx, unit, debtor, person, delta, "Devir alacağı düzeltmesi").await?;

@@ -16,11 +16,6 @@ use crate::services::finance_common::*;
 use crate::services::opening_balance_service::{confirmed_opening, opening_due_ids, view};
 use crate::state::{AppState, AppStateInner};
 
-/// A checked correction, not yet stored.
-pub struct Planned {
-    pub correction: OpeningCorrection,
-}
-
 /// OB-12: dated on the opening date while the first month and year are open,
 /// otherwise today, in the first month that still takes entries.
 fn correction_date(inner: &AppStateInner, site_id: &str, opening_date: NaiveDate) -> NaiveDate {
@@ -61,7 +56,7 @@ fn plan(
     request: &CorrectOpeningRequest,
     effective_date: NaiveDate,
     actor: &str,
-) -> FinanceResult<Planned> {
+) -> FinanceResult<OpeningCorrection> {
     let reason = request.reason.trim().to_string();
     if !(5..=500).contains(&reason.chars().count()) {
         return Err(invalid("The reason needs 5 to 500 characters"));
@@ -174,14 +169,20 @@ fn plan(
                     && l.unit_id == unit
                     && l.debtor_type == debtor
                     && l.due_id.as_deref().is_some_and(|due| {
-                        opening.debts().get(due).is_some_and(|(p, f)| !(p + f).is_zero())
+                        opening
+                            .debts()
+                            .get(due)
+                            .is_some_and(|(p, f)| !(p + f).is_zero())
                     })
             }) || opening.corrections.iter().any(|c| {
                 c.target == OpeningTarget::Debt
                     && c.unit_id.as_deref() == Some(unit.as_str())
                     && c.debtor_type == Some(debtor)
                     && c.due_id.as_deref().is_some_and(|due| {
-                        opening.debts().get(due).is_some_and(|(p, f)| !(p + f).is_zero())
+                        opening
+                            .debts()
+                            .get(due)
+                            .is_some_and(|(p, f)| !(p + f).is_zero())
                     })
             });
             if owes && !request.amount.is_zero() {
@@ -216,58 +217,7 @@ fn plan(
     {
         return Err(invalid("The correction changes nothing"));
     }
-    Ok(Planned { correction })
-}
-
-/// The liability after a debt correction. A debt cannot go below what has been
-/// paid on it; one corrected to nothing is cancelled.
-pub fn corrected_liability(
-    mut due: DuesLiability,
-    correction: &OpeningCorrection,
-) -> FinanceResult<DuesLiability> {
-    let penalty = due.delay_penalty - correction.old_late_fee + correction.new_late_fee;
-    let removed = correction.new_amount.is_zero() && correction.new_late_fee.is_zero();
-    let paid = due.paid_principal + due.paid_penalty;
-    if (removed && paid > Decimal::ZERO)
-        || correction.new_amount < due.paid_principal
-        || (!removed && penalty < due.paid_penalty)
-    {
-        return Err(conflict(
-            "A debt cannot be reduced below what has already been paid on it",
-        ));
-    }
-    due.principal_amount = correction.new_amount;
-    due.delay_penalty = penalty.max(Decimal::ZERO);
-    due.total_amount = due.principal_amount + due.delay_penalty;
-    due.status = if removed {
-        DebtStatus::Cancelled
-    } else if paid >= due.total_amount {
-        DebtStatus::Paid
-    } else {
-        DebtStatus::Overdue
-    };
-    Ok(due)
-}
-
-/// The debt line a correction that adds a missed debt stands for.
-pub fn debt_line(correction: &OpeningCorrection) -> FinanceResult<OpeningLine> {
-    let (Some(unit_id), Some(debtor_type)) = (correction.unit_id.clone(), correction.debtor_type)
-    else {
-        return Err(invalid("Choose the flat and the debtor"));
-    };
-    Ok(OpeningLine {
-        unit_id,
-        debtor_type,
-        liable_person_id: correction.liable_person_id,
-        kind: OpeningLineKind::Debt,
-        period_key: correction.period_key.clone(),
-        due_date: correction.due_date,
-        principal: correction.new_amount,
-        late_fee: correction.new_late_fee,
-        note: None,
-        due_id: correction.due_id.clone(),
-        line_id: None,
-    })
+    Ok(correction)
 }
 
 /// Applies a correction without a database, checking what the database would.
@@ -275,9 +225,8 @@ fn correct_in_memory(
     inner: &AppStateInner,
     opening_date: NaiveDate,
     current_due: Option<DuesLiability>,
-    planned: Planned,
+    mut correction: OpeningCorrection,
 ) -> FinanceResult<StoredCorrection> {
-    let mut correction = planned.correction;
     correction.id = confirmed_opening_ids(inner) + 1;
     let mut due = None;
     match (correction.target, correction.due_id.is_some()) {
