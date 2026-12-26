@@ -129,7 +129,7 @@ Replaces local `review_dispatcher.py` + `review-serve`:
   2. Materializes `REVIEW_BOT_KEY` from GitHub Secrets to a `0600` temp file (never logged or committed).
   3. Runs a reviewer model (with configurable fallback order, e.g., Claude → Codex → DeepSeek).
   4. Posts **exactly one** review per round pinned to `--commit <head_sha>` via `scripts/review_bot.py`.
-- **Safety**: Collaborator/author restriction prevents untrusted forks from accessing secrets or spending quota.
+- **Safety**: Collaborator/author restriction prevents untrusted forks from accessing secrets or spending quota. Note that `pull_request` and `check_suite` triggers on fork PRs do not receive repository secrets; any move to `pull_request_target` must never check out or execute PR-head code while `REVIEW_BOT_KEY` is present.
 
 ### 5.3 Fix Loop & Minor-Notes Follow-Up (`pr-fix-loop.yml`)
 - **On `CHANGES_REQUESTED`**:
@@ -152,7 +152,7 @@ Replaces the local `pr_merge_coordinator.py` daemon:
       python3 scripts/pr_merge_coordinator.py once --pr <pr> --apply
     ```
   - Retains every existing safety check: claimed PR only, current-head approval from `local-reviewer-agent[bot]`, all reported checks passing, mergeable state, and minor-notes acknowledgment gate.
-  - On merge, releases claim labels (`issue_claim.py release`) and deletes the branch.
+  - **Claim release:** `pr_merge_coordinator.py` itself only runs `gh pr merge --squash --delete-branch` and does not release claims; releasing claim labels (`issue_claim.py release`) must be a separate workflow step after the coordinator succeeds.
 
 ### 5.5 Hybrid Local Development (DeepSeek / Local PC)
 No separate local daemon is required:
@@ -189,7 +189,7 @@ Two practical execution modes work without a local PC:
 |---|---|
 | Bot credentials in cloud | Store `REVIEW_BOT_APP_ID`, `REVIEW_BOT_INSTALLATION_ID`, `REVIEW_BOT_KEY` in GitHub Actions Secrets; write key to `$RUNNER_TEMP` with `chmod 600` |
 | CI triggering on bot pushes | Use fine-grained PAT `AGENT_RELAUNCH_TOKEN` (same pattern as `agent-relaunch.yml`) |
-| Untrusted issue/PR protection | Enforce `OWNER` / `MEMBER` / `COLLABORATOR` check before invoking any paid model or bot secret |
+| Untrusted issue/PR protection | Enforce `OWNER` / `MEMBER` / `COLLABORATOR` check before invoking any paid model or bot secret. `pull_request` / `check_suite` triggers on fork PRs do not receive secrets; if `pull_request_target` is ever used, never check out or run PR-head code with `REVIEW_BOT_KEY` present. |
 | No duplicate reviewers/mergers | Disable local `harness_stack.py` and `harness-watchdog.service` once cloud workflows are enabled |
 | Concurrency control | Use GitHub Actions `concurrency:` groups keyed by issue/PR number (`cancel-in-progress: false`) |
 | Cost & loop runaway protection | Bound `--max-turns`, workflow `timeout-minutes`, and max repair rounds (2 attempts before escalating to `blocked`) |

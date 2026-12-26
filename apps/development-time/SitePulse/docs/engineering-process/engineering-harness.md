@@ -261,6 +261,8 @@ When you add or change a safety rule, add or update its scenario. When a mutant 
 
 The implementation provides the sequential runtime, configurable model gateway, role contracts, project adapter, bounded repairs, fault tests and pilot evaluation tooling. Deployment-specific credentials/proxy enforcement, complete project images, live provider qualification, representative held-out feature trials, staffing and cost/latency acceptance decisions remain required. Parallel branch integration, native provider-specific bridges, artifact-store signing, fleet scheduling/dashboarding, AST classification and external tracker integrations remain follow-on work. They are not represented as finished by fixture tests.
 
+For the draft design on moving development, review, and merging off a local PC onto GitHub Actions while keeping local DeepSeek development compatible, see [Cloud-Native Engineering Harness Analysis](cloud-harness-analysis.md).
+
 ## Test run records (gate captures)
 
 A gate may declare `"captures": ["<directory>"]`. After the gate runs in its disposable copy of the candidate, the controller reads the **new** UTF-8 text files under those directories (files already tracked in the candidate are ignored; at most 64 files of 256 KiB each; links are rejected) and stores them in that gate's evidence, which is hashed and audited like all other evidence. The candidate itself is never modified.
