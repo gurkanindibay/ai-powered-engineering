@@ -308,7 +308,13 @@ void showAnnouncementsDialog(
                       tag: 'Site Duyurusu',
                       tagColor: AppColors.accentCyan,
                       title: item.title,
-                      date: _formatAnnouncementDate(item.createdAt),
+                      date: [
+                        _formatAnnouncementDate(item.createdAt),
+                        if (item.editedAt case final edited?)
+                          'Düzenlendi ${_formatAnnouncementDate(edited)} '
+                              '${edited.hour.toString().padLeft(2, '0')}:'
+                              '${edited.minute.toString().padLeft(2, '0')}',
+                      ].join(' · '),
                       desc: item.body,
                     ),
                   ),

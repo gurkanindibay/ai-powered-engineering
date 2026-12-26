@@ -3921,6 +3921,7 @@ async fn when_an_ihtarname_was_sent_then_workspace_shows_its_date_and_new_case_s
             sent_at: Some(now),
             withdrawn_at: None,
             withdrawn_by: None,
+            edited_at: None,
         });
         inner.finance.dunning_actions.push(DunningAction {
             id: 9902,

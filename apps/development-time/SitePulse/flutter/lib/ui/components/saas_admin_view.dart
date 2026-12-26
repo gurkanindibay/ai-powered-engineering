@@ -495,6 +495,7 @@ class SaasAdminView extends StatelessWidget {
                         onTap: open,
                         borderRadius: BorderRadius.circular(8),
                         child: Container(
+                          constraints: const BoxConstraints(minHeight: kMinTouchTarget),
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                           decoration: BoxDecoration(
                             color: AppColors.accentGreen.withValues(alpha: 0.12),
@@ -538,6 +539,7 @@ class SaasAdminView extends StatelessWidget {
                         child: Opacity(
                           opacity: site.adminName.isEmpty ? 0.45 : 1,
                           child: Container(
+                          constraints: const BoxConstraints(minHeight: kMinTouchTarget),
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                           decoration: BoxDecoration(
                             color: AppColors.accentCyan.withValues(alpha: 0.12),
@@ -573,6 +575,7 @@ class SaasAdminView extends StatelessWidget {
                           onTap: () => onDeleteSiteTap!(site),
                           borderRadius: BorderRadius.circular(8),
                           child: Container(
+                            constraints: const BoxConstraints(minHeight: kMinTouchTarget),
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                             decoration: BoxDecoration(
                               color: Colors.red.withValues(alpha: 0.12),
