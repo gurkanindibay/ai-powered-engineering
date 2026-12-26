@@ -308,10 +308,11 @@ void main() {
       expect(find.textContaining('Eşleşmeyenler'), findsOneWidget);
     });
 
-    test('when transaction belongs to already paid flat then marks status as ZATEN_YUKLENDI and prevents double collection', () {
+    test('when a new transaction belongs to an already paid flat then offers it as ONAY_BEKLIYOR for open debt or advance', () {
       // Selim Ak (A Blok D:1) is already paid in initial seeded data
       final flatA1 = controller.flatsList.firstWhere((f) => f.block == 'A' && f.unitNo == 1);
       expect(flatA1.isPaid, true);
+      final initialAdvance = flatA1.advanceBalance;
 
       const line = 'HAVALE - SELIM AK A BLOK D:1 AIDAT ODEMESI - ₺1.250,00';
       controller.parseBankStatement(line);
@@ -320,18 +321,20 @@ void main() {
       final item = controller.reconciliationQueue.first;
 
       expect(item.matchedUnitDesc, 'A Blok D:1');
-      expect(item.status, 'ZATEN_YUKLENDI');
-      expect(item.isAlreadyUploaded, true);
-      expect(item.confidenceScore, 100);
-      expect(item.amountMatchesBalance, true);
-      expect(item.notes, contains('Daha önce zaten yüklenmiş'));
+      expect(item.status, 'ONAY_BEKLIYOR');
+      expect(item.isAlreadyUploaded, false);
+      expect(item.outstandingBalance, Decimal.zero);
+      expect(item.notes, contains('Seçili dönemde açık aidat borcu bulunmuyor'));
 
-      // Ensure select all does not include already uploaded items for approval
       final pendingCount = controller.reconciliationQueue.where((q) => q.isPendingApproval).length;
-      expect(pendingCount, 0);
+      expect(pendingCount, 1);
+
+      controller.confirmReconciliation([item.matchId]);
+      final updatedA1 = controller.flatsList.firstWhere((f) => f.block == 'A' && f.unitNo == 1);
+      expect(updatedA1.advanceBalance, initialAdvance + Decimal.parse('1250.00'));
     });
 
-    test('when flat is confirmed in one statement, subsequent statement with same unit is flagged as ZATEN_YUKLENDI', () {
+    test('when the exact same free-form transaction is confirmed and uploaded again then flags it as ZATEN_YUKLENDI', () {
       // First statement: A Blok D:14 (Ahmet Yilmaz) is pending
       const line1 = 'HAVALE - AHMET YILMAZ A BLOK D:14 EYLUL AIDAT - ₺1.423,33';
       controller.parseBankStatement(line1);
@@ -344,7 +347,7 @@ void main() {
       controller.confirmReconciliation([firstMatch.matchId]);
       expect(controller.reconciliationQueue.first.isApproved, true);
 
-      // Second statement: Manager uploads statement again or new statement with same payment
+      // Re-uploading the exact same line produces the same AUTO-* transaction id
       const line2 = 'HAVALE - AHMET YILMAZ A BLOK D:14 EYLUL AIDAT - ₺1.423,33';
       controller.parseBankStatement(line2);
 
@@ -352,7 +355,116 @@ void main() {
       final secondMatch = controller.reconciliationQueue.first;
       expect(secondMatch.status, 'ZATEN_YUKLENDI');
       expect(secondMatch.isAlreadyUploaded, true);
-      expect(secondMatch.notes, contains('Daha önce zaten yüklenmiş'));
+      expect(secondMatch.notes, contains('Daha önce zaten yüklenmiş işlem'));
+    });
+
+    test('after approving a flat transfer, a second transfer with a new reference is offered and booked while re-uploading the first reference is refused', () async {
+      // Regression for #1969 (T1-11)
+      controller.configureBankAccount(
+        bankCode: 'GARANTI_BBVA',
+        iban: 'TR120006200000000000001001',
+        accountHolder: 'Begonya Sitesi Yönetimi',
+      );
+      const firstCsv = 'Tarih;Referans;Açıklama;Tutar\n'
+          '18.11.2026;REF9100;A BLOK D:14 AHMET YILMAZ;1.423,33\n';
+      expect(
+        controller.parseBankStatementFile(
+          fileName: 'ekstre1.csv',
+          bytes: Uint8List.fromList(utf8.encode(firstCsv)),
+        ),
+        true,
+      );
+      final first = controller.reconciliationQueue.single;
+      expect(first.status, 'ONAY_BEKLIYOR');
+      expect(await controller.confirmReconciliation([first.matchId]), true);
+
+      // Second, different transfer for the same flat immediately after approval (no reload)
+      const secondCsv = 'Tarih;Referans;Açıklama;Tutar\n'
+          '19.11.2026;REF9101;A BLOK D:14 AHMET YILMAZ;1.520,00\n';
+      expect(
+        controller.parseBankStatementFile(
+          fileName: 'ekstre2.csv',
+          bytes: Uint8List.fromList(utf8.encode(secondCsv)),
+        ),
+        true,
+      );
+      final second = controller.reconciliationQueue.single;
+      expect(second.transaction.transactionId, 'REF9101');
+      expect(second.matchedUnitDesc, 'A Blok D:14');
+      expect(second.status, 'ONAY_BEKLIYOR');
+      expect(second.isAlreadyUploaded, false);
+      expect(second.outstandingBalance, Decimal.zero);
+      expect(second.amountMatchesBalance, false);
+
+      expect(await controller.confirmReconciliation([second.matchId]), true);
+      final flat14 = controller.flatsList.firstWhere((f) => f.block == 'A' && f.unitNo == 14);
+      expect(flat14.advanceBalance, Decimal.parse('1520.00'));
+
+      // Re-uploading the first transaction reference is still refused
+      expect(
+        controller.parseBankStatementFile(
+          fileName: 'ekstre1-retry.csv',
+          bytes: Uint8List.fromList(utf8.encode(firstCsv)),
+        ),
+        true,
+      );
+      final duplicate = controller.reconciliationQueue.single;
+      expect(duplicate.transaction.transactionId, 'REF9100');
+      expect(duplicate.status, 'ZATEN_YUKLENDI');
+      expect(duplicate.isAlreadyUploaded, true);
+    });
+
+    test('new transfer for a flat stays approvable after switching Aidat month picker to a paid month, and approved reference stays refused across months', () async {
+      // Regression for #1969 (T5-16)
+      controller.setFlatsForTesting(controller.flatsList);
+      controller.configureBankAccount(
+        bankCode: 'GARANTI_BBVA',
+        iban: 'TR120006200000000000001001',
+        accountHolder: 'Begonya Sitesi Yönetimi',
+      );
+
+      // Select a paid month where A Blok D:1 is marked paid with a paidDateStr
+      controller.setSelectedDuesMonth('Ağustos 2026');
+      final augD1 = controller.flatsList.firstWhere((f) => f.block == 'A' && f.unitNo == 1);
+      expect(augD1.isPaid, true);
+      expect(augD1.paidDateStr, '12 Ağu');
+
+      const csv1 = 'Tarih;Referans;Açıklama;Tutar\n'
+          '15.11.2026;REF-AUG-D1;A BLOK D:1 SELIM AK;1.250,00\n';
+      expect(
+        controller.parseBankStatementFile(
+          fileName: 'aug.csv',
+          bytes: Uint8List.fromList(utf8.encode(csv1)),
+        ),
+        true,
+      );
+      final first = controller.reconciliationQueue.single;
+      expect(first.status, 'ONAY_BEKLIYOR');
+      expect(first.isAlreadyUploaded, false);
+      expect(first.outstandingBalance, Decimal.zero);
+      expect(await controller.confirmReconciliation([first.matchId]), true);
+
+      // Switch to another month where D:1 is also marked paid and verify:
+      // 1) a new transfer reference is offered, 2) the already approved reference is refused.
+      controller.setSelectedDuesMonth('Ekim 2026');
+      const csv2 = 'Tarih;Referans;Açıklama;Tutar\n'
+          '16.11.2026;REF-OCT-D1;A BLOK D:1 SELIM AK;1.250,00\n'
+          '15.11.2026;REF-AUG-D1;A BLOK D:1 SELIM AK;1.250,00\n';
+      expect(
+        controller.parseBankStatementFile(
+          fileName: 'oct.csv',
+          bytes: Uint8List.fromList(utf8.encode(csv2)),
+        ),
+        true,
+      );
+      final items = controller.reconciliationQueue;
+      expect(items.length, 2);
+      final newTransfer = items.firstWhere((i) => i.transaction.transactionId == 'REF-OCT-D1');
+      final repeatedTransfer = items.firstWhere((i) => i.transaction.transactionId == 'REF-AUG-D1');
+      expect(newTransfer.status, 'ONAY_BEKLIYOR');
+      expect(newTransfer.isAlreadyUploaded, false);
+      expect(repeatedTransfer.status, 'ZATEN_YUKLENDI');
+      expect(repeatedTransfer.isAlreadyUploaded, true);
     });
 
     test('when confirming reconciliation with optional message then records host notification message', () {

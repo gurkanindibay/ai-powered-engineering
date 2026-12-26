@@ -151,7 +151,6 @@ void main() {
       ],
       flatsList: const [],
       processedTransactionIds: {},
-      processedUnitKeys: {},
     );
     expect(queue[0].matchId, 'WAITING');
     expect(queue[0].status, 'ESLESTIRILEMEDI');

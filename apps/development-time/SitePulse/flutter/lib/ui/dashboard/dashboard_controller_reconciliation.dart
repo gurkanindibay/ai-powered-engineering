@@ -187,7 +187,6 @@ extension DashboardControllerReconciliation on DashboardController {
       existingQueue: previous,
       flatsList: _flatsList,
       processedTransactionIds: _processedTransactionIds,
-      processedUnitKeys: _processedUnitKeys,
     );
     reconciliationController.recordStatement(
       previous: previous,
@@ -314,11 +313,8 @@ extension DashboardControllerReconciliation on DashboardController {
     for (final item in _reconciliationQueue) {
       if (matchIds.contains(item.matchId)) {
         updatedQueue.add(item.copyWith(status: 'ONAYLANDI'));
-        _processedTransactionIds.add(item.transaction.transactionId);
-        if (item.matchedUnitNumber != null) {
-          _processedUnitKeys.add(
-            '${cleanBlock(item.matchedBlock)}_${item.matchedUnitNumber}',
-          );
+        if (item.transaction.transactionId.isNotEmpty) {
+          _processedTransactionIds.add(item.transaction.transactionId);
         }
 
         // Persist remembered sender IBAN for future automatic payments matching
