@@ -462,6 +462,10 @@ pub struct StatementReceipt {
     /// virman out of the advance negative, zero when the advance did not move.
     #[serde(default)]
     pub advance_change: Decimal,
+    /// The months this document settled (period labels, oldest first); empty
+    /// for a pure advance top-up.
+    #[serde(default)]
+    pub periods: Vec<String>,
 }
 
 impl StatementReceipt {
@@ -482,6 +486,17 @@ impl StatementReceipt {
             payment_channel: receipt.payment_channel.as_str().to_string(),
             total_amount: receipt.total_amount,
             reversed,
+            periods: receipt
+                .allocation_breakdown
+                .iter()
+                .map(|item| {
+                    let month = crate::domain::billing_period::BillingPeriod::parse(&item.period);
+                    (month.ok(), item.period.clone())
+                })
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
+                .map(|(_, period)| period)
+                .collect(),
             advance_change: if receipt.receipt_type == crate::models::LEDGER_KIND_COLLECTION {
                 change
             } else {
@@ -498,6 +513,9 @@ pub struct ResidentStatement {
     pub as_of: NaiveDate,
     pub debtors: Vec<StatementDebtor>,
     pub receipts: Vec<StatementReceipt>,
+    /// Older receipts were left out of `receipts`. Read by the PDF only.
+    #[serde(skip)]
+    pub receipts_truncated: bool,
     /// Approved accrual corrections (cancel, re-issue, credit note) of this unit.
     #[serde(default)]
     pub corrections: Vec<StatementCorrection>,

@@ -115,7 +115,9 @@ class BankFileParser {
 
       final sheetXml = utf8.decode(sheetFile.content as List<int>, allowMalformed: true);
       final rowReg = RegExp(r'<row\s+r="(\d+)"[^>]*>(.*?)</row>', dotAll: true);
-      final cReg = RegExp(r'<c\s+([^>]+)>(.*?)</c>', dotAll: true);
+      // A self-closing (empty) cell must not swallow the one after it.
+      final cReg = RegExp(r'<c\s+([^>]*?)(?:/>|>(.*?)</c>)', dotAll: true);
+      final inlineTextReg = RegExp(r'<t[^>]*>(.*?)</t>', dotAll: true);
 
       for (final rowMatch in rowReg.allMatches(sheetXml)) {
         final rowNum = int.parse(rowMatch.group(1)!);
@@ -136,7 +138,10 @@ class BankFileParser {
           final vMatch = RegExp(r'<v>(.*?)</v>').firstMatch(body);
           final rawVal = vMatch?.group(1) ?? '';
 
-          String finalVal = rawVal;
+          // Inline strings keep their text in the cell instead of sharedStrings.
+          String finalVal = attrs.contains('t="inlineStr"')
+              ? inlineTextReg.allMatches(body).map((m) => m.group(1) ?? '').join()
+              : rawVal;
           if (isShared && int.tryParse(rawVal) != null) {
             final idx = int.parse(rawVal);
             if (idx < sharedStrings.length) {

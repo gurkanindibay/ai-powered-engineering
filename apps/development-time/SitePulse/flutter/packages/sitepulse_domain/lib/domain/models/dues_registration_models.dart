@@ -158,6 +158,7 @@ class ProvisionedSiteCredentials {
   final String temporaryPassword;
   final String planType;
   final bool isRenewal;
+  final DateTime? temporaryPasswordExpiresAt;
 
   const ProvisionedSiteCredentials({
     required this.siteId,
@@ -167,6 +168,7 @@ class ProvisionedSiteCredentials {
     required this.temporaryPassword,
     required this.planType,
     this.isRenewal = false,
+    this.temporaryPasswordExpiresAt,
   });
 }
 

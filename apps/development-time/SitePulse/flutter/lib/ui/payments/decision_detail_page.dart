@@ -3,11 +3,17 @@ import 'package:intl/intl.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
+
+import 'package:sitepulse/l10n/governance_strings.dart';
+
 import '../components/audit_labels.dart';
+
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
+
 import 'widgets/finance_hub_widgets.dart';
 
 /// The decision book list entry; tapping it opens the decision.
@@ -52,26 +58,38 @@ class DecisionDetailPage extends StatelessWidget {
             SelectableText(decision.text),
             const SizedBox(height: AppSpacing.lg),
             Text(
-              decision.outcome == 'ACCEPTED' ? 'Kabul edildi' : 'Reddedildi',
+              decision.outcome == 'ACCEPTED'
+                  ? GovernanceStrings.decisionAccepted
+                  : GovernanceStrings.decisionRejected,
             ),
             if (decision.decidedOn case final decidedOn?)
               Text(
-                'Karar tarihi: ${DateFormat('dd.MM.yyyy').format(decidedOn)}',
+                GovernanceStrings.decisionDecidedOn(
+                  DateFormat('dd.MM.yyyy').format(decidedOn),
+                ),
               ),
-            if (decision.fiscalYear case final year?) Text('Mali yıl: $year'),
-            Text('Karar kuralı: ${_rule(decision.rule)}'),
+            if (decision.fiscalYear case final year?)
+              Text(GovernanceStrings.decisionFiscalYear(year)),
+            Text(GovernanceStrings.decisionRule(_rule(decision.rule))),
             if (!decision.recordedWithoutVoting)
-              Text('Oylar: kabul ${decision.yes} / ret ${decision.no}'),
+              Text(GovernanceStrings.decisionVotes(decision.yes, decision.no)),
             if (meeting != null) ...[
               Text(
-                'Toplantı: ${meeting.location}${at == null ? '' : ' · ${DateFormat('dd.MM.yyyy HH:mm').format(at)}'}',
+                GovernanceStrings.decisionMeeting(
+                  '${meeting.location}${at == null ? '' : ' · ${DateFormat('dd.MM.yyyy HH:mm').format(at)}'}',
+                ),
               ),
               Text(
-                'Yeter sayısı: bağımsız bölüm ${meeting.unitsPresent} / ${meeting.unitsTotal} · arsa payı ${meeting.landSharePresent} / ${meeting.landShareTotal}',
+                GovernanceStrings.decisionQuorum(
+                  meeting.unitsPresent,
+                  meeting.unitsTotal,
+                  meeting.landSharePresent,
+                  meeting.landShareTotal,
+                ),
               ),
             ],
             if (decision.attachmentRef case final reference?)
-              Text('Ek belge: $reference'),
+              Text(GovernanceStrings.decisionAttachment(reference)),
           ],
         ),
       ),
@@ -79,11 +97,11 @@ class DecisionDetailPage extends StatelessWidget {
   }
 
   String _rule(String code) => switch (code) {
-    'SIMPLE' => 'Basit çoğunluk',
-    'TWO_THIRDS' => 'Üçte iki',
-    'FOUR_FIFTHS' => 'Beşte dört',
-    'UNANIMOUS' => 'Oy birliği',
-    'RECORDED' => 'Karar defterinden kayıt (uygulamada oylanmadı)',
+    'SIMPLE' => GovernanceStrings.decisionRuleSimple,
+    'TWO_THIRDS' => GovernanceStrings.decisionRuleTwoThirds,
+    'FOUR_FIFTHS' => GovernanceStrings.decisionRuleFourFifths,
+    'UNANIMOUS' => GovernanceStrings.decisionRuleUnanimous,
+    'RECORDED' => GovernanceStrings.decisionRuleRecorded,
     _ => code,
   };
 }

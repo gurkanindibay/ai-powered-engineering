@@ -52,6 +52,14 @@ class PaymentsPhase2RemoteDatasource {
     return ResidentStatement.fromJson(_decode(r) as Map<String, dynamic>);
   }
 
+  Future<List<int>> statementPdf(String unitId) async {
+    final r = await _client
+        .get(_client.uri('/api/v1/residents/$unitId/statement/pdf'))
+        .timeout(_timeout);
+    if (r.statusCode != 200) _decode(r);
+    return r.bodyBytes;
+  }
+
   Future<List<int>> receiptPdf(String receiptNumber, {String? siteId}) async {
     final r = await _client
         .get(_client.uri(

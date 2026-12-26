@@ -177,20 +177,19 @@ class _ResidentCapitalProjectDetailsPageState
     final anchor = _accruedShareAnchor();
     if (anchor != null && project.totalBudget > Decimal.zero) {
       final (due, inst) = anchor;
-      final share = (due.principalAmount *
-              project.totalBudget /
-              inst.installmentBudget)
-          .toDecimal(scaleOnInfinitePrecision: 12)
-          .round(scale: 2);
+      final share =
+          (due.principalAmount * project.totalBudget / inst.installmentBudget)
+              .toDecimal(scaleOnInfinitePrecision: 12)
+              .round(scale: 2);
       return (share, 'Tahakkuk eden taksitten hesaplandı');
     }
     if (project.allocationBasis != 'BY_LAND_SHARE' &&
         project.totalUnitsCount > 0 &&
         project.totalBudget > Decimal.zero) {
-      final share = (project.totalBudget /
-              Decimal.fromInt(project.totalUnitsCount))
-          .toDecimal(scaleOnInfinitePrecision: 12)
-          .round(scale: 2);
+      final share =
+          (project.totalBudget / Decimal.fromInt(project.totalUnitsCount))
+              .toDecimal(scaleOnInfinitePrecision: 12)
+              .round(scale: 2);
       return (share, 'Eşit paylaşım (${project.totalUnitsCount} daire)');
     }
     return null;
@@ -254,7 +253,11 @@ class _ResidentCapitalProjectDetailsPageState
         SpTone.neutral,
         Icons.schedule,
       ),
-      null => ('Dairenize borç yok', SpTone.neutral, Icons.remove_circle_outline),
+      null => (
+        'Dairenize borç yok',
+        SpTone.neutral,
+        Icons.remove_circle_outline,
+      ),
       _ => ('Ödeme bekliyor', SpTone.warning, Icons.schedule),
     };
     final estimated = due == null && !installment.isAccrued
@@ -266,9 +269,7 @@ class _ResidentCapitalProjectDetailsPageState
         due.id.isNotEmpty &&
         widget.onPayInstallment != null;
     return ListTile(
-      key: Key(
-        'resident_capital_installment_${installment.installmentNumber}',
-      ),
+      key: Key('resident_capital_installment_${installment.installmentNumber}'),
       contentPadding: EdgeInsets.zero,
       leading: Icon(icon, color: tone.accent(context)),
       title: Text('${installment.installmentNumber}. Taksit'),

@@ -52,3 +52,15 @@ Feature: Capital project creation and budget allocation
     Then the change is refused without a decision reference
     And with it only the open installment is rebudgeted
     And the project cannot be cancelled until its liabilities are cancelled
+
+  @SC-10-01-08 @linked @layer:backend @role_manager
+  Scenario: A budget edit keeps the contract amount
+    Given a capital project has a contract amount below its budget
+    When the manager raises only the budget
+    Then the contract amount is unchanged
+
+  @SC-10-01-09 @linked @layer:backend @role_manager
+  Scenario: A stale edit cannot undo a budget revision
+    Given a title edit was prepared before a budget revision was saved
+    When the title edit is saved
+    Then it is refused and the revised budget, decision and installments remain

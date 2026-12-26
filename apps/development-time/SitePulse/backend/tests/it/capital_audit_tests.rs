@@ -331,3 +331,71 @@ async fn after_an_accrual_budget_needs_a_decision_and_cancel_needs_reversal() {
     }
     service.cancel_project(&project.id, "Stop").await.unwrap();
 }
+
+// covers: SC-10-01-08
+#[tokio::test]
+async fn a_budget_edit_keeps_the_contract_amount() {
+    let state = AppState::new_with_test_fixtures();
+    let service = CapitalProjectService::new(state.clone());
+    let mut request = project_request(30);
+    request.contract_amount = Some(Decimal::from(800));
+    let project = service.create_project(request).await.unwrap();
+
+    let update = UpdateCapitalProjectRequest {
+        total_budget: Some(Decimal::from(1500)),
+        ..Default::default()
+    };
+    service.update_project(&project.id, update).await.unwrap();
+
+    let stored = service.get_project(&project.id).await.unwrap();
+    assert_eq!(stored.total_budget, Decimal::from(1500));
+    assert_eq!(stored.contract_amount, Some(Decimal::from(800)));
+}
+
+// covers: SC-10-01-09
+#[tokio::test]
+async fn a_stale_edit_cannot_undo_a_budget_revision() {
+    let state = AppState::new_with_test_fixtures();
+    let service = CapitalProjectService::new(state.clone());
+    let mut request = project_request(0);
+    request.installments = Some(
+        (1..=2)
+            .map(|number| CreateInstallmentItem {
+                installment_number: number,
+                total_installments: 2,
+                due_date: support::site_today(),
+                installment_budget: Decimal::from(600),
+                percentage: None,
+            })
+            .collect(),
+    );
+    let project = service.create_project(request).await.unwrap();
+    service.accrue_installment(&project.id, 1).await.unwrap();
+
+    let title_only = UpdateCapitalProjectRequest {
+        title: Some("Renamed".to_string()),
+        ..Default::default()
+    };
+    let stale = service.plan_update(&project.id, title_only).await.unwrap();
+    let revision = UpdateCapitalProjectRequest {
+        total_budget: Some(Decimal::from(1500)),
+        decision_reference: Some("2026/04".to_string()),
+        ..Default::default()
+    };
+    service.update_project(&project.id, revision).await.unwrap();
+
+    assert!(matches!(
+        service.commit_update(stale).await,
+        Err(CapitalProjectError::Conflict(_))
+    ));
+    let stored = service.get_project(&project.id).await.unwrap();
+    assert_eq!(stored.total_budget, Decimal::from(1500));
+    assert_eq!(stored.decision_reference.as_deref(), Some("2026/04"));
+    let budgets: Vec<Decimal> = service
+        .list_installments(&project.id)
+        .await
+        .iter()
+        .map(|i| i.installment_budget)
+        .collect();
+    assert_eq!(budgets, vec![Decimal::from(600), Decimal::from(900)]);
+}

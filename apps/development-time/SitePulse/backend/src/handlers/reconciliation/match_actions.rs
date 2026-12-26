@@ -1,4 +1,4 @@
-use super::confirm_support::mark_approved;
+use super::confirm_support::{mark_approved, show_assigned_flat};
 use super::*;
 use crate::services::payment_confirmation_notice::{
     notification_summary, send_payment_confirmation,
@@ -285,10 +285,12 @@ pub async fn confirm_reconciliation(
                 m.assigned_unit_id = line.item.assigned_unit_id.clone();
                 m.assigned_debtor_role = line.item.assigned_debtor_role;
             }
+            show_assigned_flat(m, &line.unit, &line.payer_name);
             mark_approved(m, receipt);
             confirmed_matches.push(m.clone());
         } else {
             let mut m = line.item.clone();
+            show_assigned_flat(&mut m, &line.unit, &line.payer_name);
             mark_approved(&mut m, receipt);
             inner.reconciliation_queue.push(m.clone());
             confirmed_matches.push(m);

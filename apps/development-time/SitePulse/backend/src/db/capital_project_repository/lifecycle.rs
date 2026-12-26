@@ -5,17 +5,59 @@ use std::collections::HashMap;
 use chrono::{DateTime, Utc};
 use deadpool_postgres::{GenericClient, Pool};
 
-use super::{capital_db_error, CapitalProjectDbError};
-use crate::models::{CapitalProject, CapitalProjectInstallment, CapitalProjectStatus};
+use super::{capital_db_error, load_installments, load_projects, CapitalProjectDbError};
+use crate::models::{CapitalProject, CapitalProjectInstallment};
+
+/// Everything an edit is planned from. An edit is refused when this differs
+/// between planning and writing, so a stale request cannot undo a newer one.
+pub fn edit_revision(
+    project: &CapitalProject,
+    installments: &[CapitalProjectInstallment],
+) -> String {
+    let mut schedule: Vec<_> = installments
+        .iter()
+        .map(|i| {
+            (
+                i.installment_number,
+                i.due_date,
+                i.installment_budget.normalize(),
+                i.is_accrued,
+            )
+        })
+        .collect();
+    schedule.sort_unstable();
+    format!(
+        "{:?}",
+        (
+            (&project.title, project.category, &project.description),
+            (
+                project.total_budget.normalize(),
+                project.allocation_basis,
+                project.status
+            ),
+            (project.target_start_date, project.target_completion_date),
+            (
+                &project.contractor_name,
+                &project.contractor_tax_no,
+                &project.contractor_iban,
+                project.contract_amount.map(|a| a.normalize()),
+            ),
+            &project.decision_reference,
+            schedule,
+        )
+    )
+}
+
+pub const STALE_EDIT_MESSAGE: &str = "Proje bu sırada değişti; sayfayı yenileyip tekrar deneyin.";
 
 /// Writes an edited project and replaces its open installments in one
-/// transaction. Refused when the number of accrued installments changed since
-/// the edit was planned.
+/// transaction. Refused when the locked rows no longer match
+/// `planned_revision` (see [`edit_revision`]).
 pub async fn update_project_in_db(
     pool: Option<&Pool>,
     project: &CapitalProject,
     open_installments: &[CapitalProjectInstallment],
-    accrued_count: i64,
+    planned_revision: &str,
     total_count: i32,
 ) -> Result<(), CapitalProjectDbError> {
     const OP: &str = "update";
@@ -35,25 +77,23 @@ pub async fn update_project_in_db(
     crate::db::tx_bind_tenant(&tx, site_num)
         .await
         .map_err(|e| capital_db_error(OP, &e))?;
-    let status: CapitalProjectStatus = tx
-        .query_one(
-            "SELECT status FROM capital_projects WHERE id = $1 AND site_id = $2 FOR UPDATE",
-            &[&project_id, &site_num],
-        )
+    tx.query_one(
+        "SELECT id FROM capital_projects WHERE id = $1 AND site_id = $2 FOR UPDATE",
+        &[&project_id, &site_num],
+    )
+    .await
+    .map_err(|e| capital_db_error(OP, &e))?;
+    let locked = load_projects(&tx, Some(site_num))
         .await
         .map_err(|e| capital_db_error(OP, &e))?
-        .get("status");
-    let accrued: i64 = tx
-        .query_one(
-            "SELECT COUNT(*) FROM capital_project_installments WHERE project_id = $1 AND is_accrued",
-            &[&project_id],
-        )
+        .into_iter()
+        .find(|p| p.id == project.id);
+    let schedule = load_installments(&tx, project_id)
         .await
-        .map_err(|e| capital_db_error(OP, &e))?
-        .get(0);
-    if status == CapitalProjectStatus::Cancelled || accrued != accrued_count {
+        .map_err(|e| capital_db_error(OP, &e))?;
+    if locked.map(|p| edit_revision(&p, &schedule)).as_deref() != Some(planned_revision) {
         return Err(CapitalProjectDbError::Conflict(
-            "Proje bu sırada değişti; sayfayı yenileyip tekrar deneyin.".to_string(),
+            STALE_EDIT_MESSAGE.to_string(),
         ));
     }
     tx.execute(

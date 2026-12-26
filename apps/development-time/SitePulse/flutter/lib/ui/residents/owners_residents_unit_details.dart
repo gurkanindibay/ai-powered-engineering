@@ -93,13 +93,18 @@ extension _UnitDetails on _UnitWorkspacePageState {
       InkWell(
         key: Key('workspace_person_${slot}_$personId'),
         onTap: () => widget.onOpenPerson(personId),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Text(
-            name,
-            style: style.copyWith(
-              decoration: TextDecoration.underline,
-              color: AppColors.accentCyan,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: kMinTouchTarget),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Text(
+              name,
+              style: style.copyWith(
+                decoration: TextDecoration.underline,
+                color: AppColors.accentCyan,
+              ),
             ),
           ),
         ),

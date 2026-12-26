@@ -1,3 +1,4 @@
+import 'package:sitepulse/l10n/handoff_strings.dart';
 import 'package:sitepulse/repository_registry.dart';
 import '../features/finance_operations/bank_workflows.dart';
 import '../features/finance_operations/company_workflow.dart';
@@ -7,7 +8,6 @@ import '../../testing/test_id.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import '../navigation/sub_view.dart';
 import '../../l10n/app_strings.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
@@ -437,8 +437,7 @@ class SaasAdminView extends StatelessWidget {
                             )),
                             if (credential.temporaryPasswordExpiresAt case final expiresAt?)
                               Text(
-                                'Geçici şifre son geçerlilik: '
-                                '${DateFormat('dd.MM.yyyy HH:mm').format(expiresAt.toLocal())}',
+                                HandoffStrings.temporaryPasswordValidUntil(expiresAt),
                                 style: TextStyle(
                                   color: AppColors.textSecondary(context),
                                   fontSize: 12,

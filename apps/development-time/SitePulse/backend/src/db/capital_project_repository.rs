@@ -17,7 +17,10 @@ use crate::models::{
 pub const CANCELLED_MESSAGE: &str = "İptal edilmiş demirbaş projesinde işlem yapılamaz.";
 
 mod lifecycle;
-pub use lifecycle::{cancel_blocker, cancel_project_in_db, load_due_links, update_project_in_db};
+pub use lifecycle::{
+    cancel_blocker, cancel_project_in_db, edit_revision, load_due_links, update_project_in_db,
+    STALE_EDIT_MESSAGE,
+};
 
 /// Repository-level error mapping cleanly to `CapitalProjectError`.
 pub enum CapitalProjectDbError {
@@ -292,16 +295,23 @@ pub async fn list_installments_in_db(
     pool: &Pool,
     project_id: &str,
 ) -> Vec<CapitalProjectInstallment> {
-    let mut list = Vec::new();
     // tenant-guard: platform — project_id already verified by handler scope.
     let (Ok(mut conn), Some(p_id)) = (pool.get().await, crate::db::parse_id_to_i64(project_id))
     else {
-        return list;
+        return Vec::new();
     };
     let Ok(client) = crate::db::begin_platform_read(&mut conn).await else {
-        return list;
+        return Vec::new();
     };
-    let Ok(rows) = client
+    load_installments(&client, p_id).await.unwrap_or_default()
+}
+
+/// The installment schedule of one project, in installment order.
+async fn load_installments(
+    client: &impl GenericClient,
+    project_id: i64,
+) -> Result<Vec<CapitalProjectInstallment>, tokio_postgres::Error> {
+    let rows = client
         .query(
             r#"
             SELECT id, project_id, installment_number, total_installments,
@@ -310,29 +320,28 @@ pub async fn list_installments_in_db(
             WHERE project_id = $1
             ORDER BY installment_number ASC
             "#,
-            &[&p_id],
+            &[&project_id],
         )
-        .await
-    else {
-        return list;
-    };
-    for r in rows {
-        let id_num: i64 = r.get("id");
-        let p_id_num: i64 = r.get("project_id");
-        list.push(CapitalProjectInstallment {
-            id: id_num.to_string(),
-            project_id: p_id_num.to_string(),
-            installment_number: r.get("installment_number"),
-            total_installments: r.get("total_installments"),
-            due_date: r.get("due_date"),
-            installment_budget: r.get("installment_budget"),
-            percentage: r.get("percentage"),
-            is_accrued: r.get("is_accrued"),
-            accrued_at: r.get("accrued_at"),
-            created_at: r.get("created_at"),
-        });
-    }
-    list
+        .await?;
+    Ok(rows
+        .iter()
+        .map(|r| {
+            let id_num: i64 = r.get("id");
+            let p_id_num: i64 = r.get("project_id");
+            CapitalProjectInstallment {
+                id: id_num.to_string(),
+                project_id: p_id_num.to_string(),
+                installment_number: r.get("installment_number"),
+                total_installments: r.get("total_installments"),
+                due_date: r.get("due_date"),
+                installment_budget: r.get("installment_budget"),
+                percentage: r.get("percentage"),
+                is_accrued: r.get("is_accrued"),
+                accrued_at: r.get("accrued_at"),
+                created_at: r.get("created_at"),
+            }
+        })
+        .collect())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -591,14 +600,64 @@ pub async fn record_disbursement_in_db(
     Ok((dis_id, authorized_by))
 }
 
+/// Aggregated billed, paid, and previous-owner amounts for one unit in a
+/// capital project.
+#[derive(Debug, Clone, Default)]
+pub struct UnitCapitalTotals {
+    pub total_accrued: Decimal,
+    pub total_paid: Decimal,
+    pub previous_owner_name: Option<String>,
+    pub previous_owner_share: Decimal,
+    pub previous_owner_paid: Decimal,
+}
+
+/// Folds the project's linked in-memory dues for one unit into [`UnitCapitalTotals`],
+/// attributing charges with a different `liable_person_id` to the previous owner.
+/// When multiple distinct former owners exist, `previous_owner_name` is `None`.
+pub fn fold_unit_capital_totals(
+    dues: &[crate::models::DuesLiability],
+    users: &[crate::models::User],
+    unit_id: &str,
+    current_owner_person_id: Option<i64>,
+) -> UnitCapitalTotals {
+    let mut prev_ids = std::collections::HashSet::new();
+    let mut acc = UnitCapitalTotals::default();
+    for d in dues.iter().filter(|d| {
+        d.unit_id == unit_id
+            && d.expense_type == crate::models::ExpenseType::CapitalDues
+            && d.status != crate::models::DebtStatus::Cancelled
+    }) {
+        acc.total_accrued += d.principal_amount;
+        acc.total_paid += d.paid_principal;
+        if let Some(pid) = d.liable_person_id {
+            if current_owner_person_id != Some(pid) {
+                acc.previous_owner_share += d.principal_amount;
+                acc.previous_owner_paid += d.paid_principal;
+                prev_ids.insert(pid);
+            }
+        }
+    }
+    if prev_ids.len() == 1 {
+        if let Some(pid) = prev_ids.into_iter().next() {
+            let pid_str = pid.to_string();
+            acc.previous_owner_name = users
+                .iter()
+                .find(|u| u.id == pid_str)
+                .map(|u| u.full_name.clone());
+        }
+    }
+    acc
+}
+
 /// Billed and paid amounts of every unit for one project, matched by the
 /// project link like the project's collected total, so both always agree.
-/// `None` without PostgreSQL, where dues carry no project link.
+/// Also reports the portion still assigned to a previous owner (after a title
+/// transfer). `None` without PostgreSQL, where dues carry no project link.
 pub async fn linked_unit_totals(
     pool: Option<&Pool>,
     site_id: Option<i64>,
     project_id: Option<i64>,
-) -> Result<Option<HashMap<String, (Decimal, Decimal)>>, CapitalProjectDbError> {
+) -> Result<Option<HashMap<String, UnitCapitalTotals>>, CapitalProjectDbError> {
     const OP: &str = "unit totals";
     let Some(pool) = pool else {
         return Ok(None);
@@ -612,19 +671,62 @@ pub async fn linked_unit_totals(
     let tx = crate::db::begin_tenant_read(&mut client, site_id)
         .await
         .map_err(|e| capital_db_error(OP, &e))?;
+    // person-scope: site
     let rows = tx
         .query(
-            "SELECT unit_id::text, SUM(principal_amount), SUM(paid_principal)
-             FROM dues_liabilities
-             WHERE capital_project_id = $1 AND status <> 'CANCELLED'
-             GROUP BY unit_id",
+            "SELECT d.unit_id::text,
+                    SUM(d.principal_amount),
+                    SUM(d.paid_principal),
+                    COALESCE(SUM(CASE
+                        WHEN d.liable_person_id IS NOT NULL
+                             AND (u.owner_person_id IS NULL OR d.liable_person_id <> u.owner_person_id)
+                        THEN d.principal_amount
+                        ELSE 0
+                    END), 0),
+                    COALESCE(SUM(CASE
+                        WHEN d.liable_person_id IS NOT NULL
+                             AND (u.owner_person_id IS NULL OR d.liable_person_id <> u.owner_person_id)
+                        THEN d.paid_principal
+                        ELSE 0
+                    END), 0),
+                    CASE
+                        WHEN COUNT(DISTINCT CASE
+                            WHEN d.liable_person_id IS NOT NULL
+                                 AND (u.owner_person_id IS NULL OR d.liable_person_id <> u.owner_person_id)
+                            THEN d.liable_person_id
+                            ELSE NULL
+                        END) = 1
+                        THEN MAX(CASE
+                            WHEN d.liable_person_id IS NOT NULL
+                                 AND (u.owner_person_id IS NULL OR d.liable_person_id <> u.owner_person_id)
+                            THEN p.full_name
+                            ELSE NULL
+                        END)
+                        ELSE NULL
+                    END
+             FROM dues_liabilities d
+             JOIN units u ON u.id = d.unit_id
+             LEFT JOIN persons p ON p.id = d.liable_person_id
+             WHERE d.capital_project_id = $1 AND d.status <> 'CANCELLED'
+             GROUP BY d.unit_id",
             &[&project_id],
         )
         .await
         .map_err(|e| capital_db_error(OP, &e))?;
     Ok(Some(
         rows.iter()
-            .map(|r| (r.get(0), (r.get(1), r.get(2))))
+            .map(|r| {
+                (
+                    r.get(0),
+                    UnitCapitalTotals {
+                        total_accrued: r.get(1),
+                        total_paid: r.get(2),
+                        previous_owner_share: r.get(3),
+                        previous_owner_paid: r.get(4),
+                        previous_owner_name: r.get(5),
+                    },
+                )
+            })
             .collect(),
     ))
 }

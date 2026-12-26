@@ -129,6 +129,14 @@ fn plan_installments(
     Ok(open)
 }
 
+/// A validated edit and the revision of the rows it was planned from.
+pub struct ProjectEdit {
+    project: CapitalProject,
+    open: Vec<CapitalProjectInstallment>,
+    total_count: i32,
+    planned_revision: String,
+}
+
 fn text(value: &Option<String>, current: &Option<String>) -> Option<String> {
     match value {
         Some(v) if v.trim().is_empty() => None,
@@ -145,6 +153,16 @@ impl CapitalProjectService {
         project_id: &str,
         req: UpdateCapitalProjectRequest,
     ) -> Result<CapitalProject, CapitalProjectError> {
+        let edit = self.plan_update(project_id, req).await?;
+        self.commit_update(edit).await
+    }
+
+    /// Validates an edit against the current project and schedule.
+    pub async fn plan_update(
+        &self,
+        project_id: &str,
+        req: UpdateCapitalProjectRequest,
+    ) -> Result<ProjectEdit, CapitalProjectError> {
         let current = self.require_open_project(project_id).await?;
         let installments = self.list_installments(project_id).await;
         let accrued = installments.iter().filter(|i| i.is_accrued).count();
@@ -184,18 +202,48 @@ impl CapitalProjectService {
         project.contractor_name = text(&req.contractor_name, &current.contractor_name);
         project.contractor_tax_no = text(&req.contractor_tax_no, &current.contractor_tax_no);
         project.contractor_iban = text(&req.contractor_iban, &current.contractor_iban);
-        if budget != current.total_budget {
-            project.contract_amount = current.contract_amount.map(|_| budget);
-        }
         project.installments_count = i64::from(total_count);
-        project.decision_reference = decision.or(current.decision_reference);
+        project.decision_reference = decision.or(current.decision_reference.clone());
+        Ok(ProjectEdit {
+            planned_revision: repo::edit_revision(&current, &installments),
+            project,
+            open,
+            total_count,
+        })
+    }
 
-        let accrued_count =
-            i64::try_from(accrued).map_err(|_| invalid("Taksit sayısı çok büyük."))?;
-        repo::update_project_in_db(self.db(), &project, &open, accrued_count, total_count)
+    /// Writes a planned edit; a conflict when the project changed since.
+    pub async fn commit_update(
+        &self,
+        edit: ProjectEdit,
+    ) -> Result<CapitalProject, CapitalProjectError> {
+        let ProjectEdit {
+            project,
+            open,
+            total_count,
+            planned_revision,
+        } = edit;
+        let project_id = project.id.as_str();
+        repo::update_project_in_db(self.db(), &project, &open, &planned_revision, total_count)
             .await
             .map_err(map_repo_err)?;
         let mut inner = self.state.inner.write().await;
+        if self.db().is_none() {
+            let stored: Vec<_> = inner
+                .capital_installments
+                .iter()
+                .filter(|i| i.project_id == project_id)
+                .cloned()
+                .collect();
+            let revision = inner
+                .capital_projects
+                .iter()
+                .find(|p| p.id == project_id)
+                .map(|p| repo::edit_revision(p, &stored));
+            if revision.as_deref() != Some(planned_revision.as_str()) {
+                return Err(conflict(repo::STALE_EDIT_MESSAGE));
+            }
+        }
         let mut next_id = inner
             .capital_installments
             .iter()
@@ -225,7 +273,7 @@ impl CapitalProjectService {
         {
             *slot = project.clone();
         }
-        info!("Updated capital project {}", project_id);
+        info!("Updated capital project {}", project.id);
         Ok(project)
     }
 

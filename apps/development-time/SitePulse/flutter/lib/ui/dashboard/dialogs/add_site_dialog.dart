@@ -1,3 +1,4 @@
+import 'package:sitepulse/l10n/handoff_strings.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -21,6 +22,9 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
   final formKey = GlobalKey<FormState>();
   bool isSaving = false;
   String? localError;
+  final emailFieldKey = GlobalKey<FormFieldState<String>>();
+  // The address the server refused as already registered.
+  String? takenEmail;
 
   // The login used when the e-mail field stays blank; announced on the form.
   String generatedLogin(String siteName) {
@@ -66,6 +70,7 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
     setDialogState(() {
       isSaving = true;
       localError = null;
+      takenEmail = null;
     });
 
     final blocks = blocksCtrl.text
@@ -93,12 +98,19 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
         }
         controller.fetchSaasSites();
       } else {
+        final refusal = controller.lastSiteRegistrationError;
+        // Any code here means the address is taken.
+        final emailTaken = controller.authSessionStore.lastSiteRegistrationErrorCode != null;
         setDialogState(() {
           isSaving = false;
-          localError =
-              controller.lastSiteRegistrationError ??
-              'Site kaydedilemedi. Lütfen bilgileri kontrol ediniz.';
+          if (emailTaken) {
+            takenEmail = effectiveAdminEmail;
+          } else {
+            localError =
+                refusal ?? 'Site kaydedilemedi. Lütfen bilgileri kontrol ediniz.';
+          }
         });
+        if (emailTaken) formKey.currentState?.validate();
       }
     } catch (e) {
       setDialogState(() {
@@ -134,6 +146,8 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
         ),
         bottomBar: AppFullscreenPage.buildBottomBar(
           context: ctx,
+          // The save label is long; give it the wider share on a phone.
+          flexes: const [1, 2],
           children: [
             OutlinedButton(
               onPressed: isSaving ? null : () => Navigator.pop(ctx),
@@ -178,6 +192,7 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
                       )
                     : const Text(
                         'Siteyi Kaydet & Yetkilendir',
+                        textAlign: TextAlign.center,
                         style: TextStyle(fontWeight: FontWeight.bold),
                       ),
               ),
@@ -227,7 +242,12 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
                 textInputAction: TextInputAction.next,
                 controller: nameCtrl,
                 // The e-mail helper below names the login made from this.
-                onChanged: (_) => setDialogState(() {}),
+                onChanged: (_) {
+                  setDialogState(() {});
+                  // A blank e-mail takes its login from the name, so a
+                  // taken-address error must be checked again here.
+                  if (takenEmail != null) emailFieldKey.currentState?.validate();
+                },
                 validator: (v) => (v ?? '').trim().isEmpty ? 'Site adı zorunludur.' : null,
                 autovalidateMode: AutovalidateMode.onUserInteraction,
                 style: TextStyle(
@@ -361,10 +381,17 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
             testId(
               'add_site_admin_email_field',
               TextFormField(
+                key: emailFieldKey,
                 textInputAction: TextInputAction.next,
                 controller: adminEmailCtrl,
                 validator: (v) {
                   final email = (v ?? '').trim();
+                  final effective = email.isNotEmpty
+                      ? email
+                      : generatedLogin(nameCtrl.text.trim());
+                  if (effective == takenEmail) {
+                    return HandoffStrings.emailTaken;
+                  }
                   return email.isEmpty || email.contains('@')
                       ? null
                       : 'Geçerli bir e-posta adresi giriniz.';

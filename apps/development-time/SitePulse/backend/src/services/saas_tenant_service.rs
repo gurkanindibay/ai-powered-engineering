@@ -257,6 +257,7 @@ impl SaasTenantService {
             admin_full_name: request.site_admin_full_name,
             admin_email: email_norm,
             temporary_password: temp_pass,
+            temporary_password_expires_at: Some(expires_at),
             must_change_password: true,
             created_at: Utc::now(),
             blocks: blocks_list,
@@ -865,6 +866,7 @@ impl SaasTenantService {
                     admin_full_name: res.user_name,
                     admin_email: res.user_email,
                     temporary_password: temp_pass,
+                    temporary_password_expires_at: Some(expires_at),
                     must_change_password: true,
                     renewed_at: Utc::now(),
                 });
@@ -943,6 +945,7 @@ impl SaasTenantService {
             admin_full_name,
             admin_email,
             temporary_password: temp_pass,
+            temporary_password_expires_at: Some(expires_at),
             must_change_password: true,
             renewed_at: Utc::now(),
         })

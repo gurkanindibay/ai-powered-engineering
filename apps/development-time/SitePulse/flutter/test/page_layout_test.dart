@@ -48,7 +48,16 @@ void main() {
                 )
               : find.descendant(
                   of: find.byType(BottomNavigationBar),
-                  matching: find.text(destination),
+                  // The smallest phones show the short labels (#1844).
+                  matching: find.text(
+                    width < 360
+                        ? const {
+                                'Aidat Yönetimi': 'Aidat',
+                                'Sakinler & Malikler': 'Sakinler',
+                              }[destination] ??
+                              destination
+                        : destination,
+                  ),
                 );
           await tester.tap(navTarget);
           await tester.pumpAndSettle();

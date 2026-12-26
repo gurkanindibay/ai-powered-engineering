@@ -23,6 +23,7 @@ READ_CASES = (
     ("/api/v1/residents/{unit_id}/operating-budget", "unit_id", "unit", False),
     ("/api/v1/residents/{unit_id}/payment-plans", "unit_id", "unit", False),
     ("/api/v1/residents/{unit_id}/statement", "unit_id", "unit", False),
+    ("/api/v1/residents/{unit_id}/statement/pdf", "unit_id", "unit", False),
     ("/api/v1/residents/{unit_id}/virman-requests", "unit_id", "unit", False),
     ("/api/v1/collections/open-dues/{id}", "id", "unit", False),
     ("/api/v1/site-admin/units/{id}/occupancy-history", "id", "unit", True),

@@ -39,6 +39,7 @@ import 'package:sitepulse_data/logging/app_logger.dart';
 import '../../testing/test_id.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import '../../l10n/app_strings.dart';
+import '../../l10n/email_refusal.dart';
 import 'package:http/http.dart' as http;
 import 'role_permission_scopes.dart';
 import 'dashboard_session_helpers.dart';
@@ -413,8 +414,6 @@ class DashboardController extends ChangeNotifier {
 
   set _authMessage(String? value) => authSessionStore.authMessage = value;
   String? get authMessage => authSessionStore.authMessage;
-  String? get _lastSiteRegistrationError =>
-      authSessionStore.lastSiteRegistrationError;
   String? get lastSiteRegistrationError => authSessionStore.lastSiteRegistrationError;
   set _lastSiteRegistrationError(String? value) =>
       authSessionStore.lastSiteRegistrationError = value;
@@ -527,11 +526,11 @@ class DashboardController extends ChangeNotifier {
   List<String> get availableDuesMonths => _availableDuesMonths;
   List<String> _availableDuesMonths = [];
 
-  List<DuesPeriodItem> get duesPeriods => _duesPeriods;
-  List<DuesPeriodItem> _duesPeriods = [];
-
+  List<DuesPeriodItem> get duesPeriods => _duesPeriods ?? const [];
+  List<DuesPeriodItem>? _duesPeriods; // Null until loaded; test mode has no backend.
+  bool get duesPeriodsKnown => _duesPeriods != null || isTestMode;
   bool get canAccrueSelectedDuesPeriod =>
-      findDuesPeriod(_duesPeriods, _selectedDuesMonth)?.canAccrue ?? true;
+      findDuesPeriod(duesPeriods, _selectedDuesMonth)?.canAccrue ?? true;
 
   Future<void> fetchDuesPeriods() async {
     final siteId = _currentManagedSite?.id;

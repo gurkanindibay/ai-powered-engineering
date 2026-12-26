@@ -2732,6 +2732,16 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/residents/{unit_id}/statement/pdf",
+      "applicability": "tenant_reference",
+      "reason": "Route accepts tenant resource path parameter unit_id.",
+      "evidence": "backend/src/app.rs: handlers::get_resident_statement_pdf (Require(UnitRead))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/residents/{unit_id}/virman-requests",
       "applicability": "tenant_reference",
       "reason": "Route accepts tenant resource path parameter unit_id.",

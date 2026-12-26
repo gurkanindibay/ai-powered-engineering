@@ -571,7 +571,7 @@ class _DeleteSitePageState extends State<_DeleteSitePage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '${site.name} sitesi platformdan silinecek. Bu işlem geri alınamaz.\n\nEtkilenecekler:\n$affected',
+            '${site.name} platformdan silinecek. Bu işlem geri alınamaz.\n\nEtkilenecekler:\n$affected',
             style: TextStyle(
               color: AppColors.textSecondary(context),
               fontSize: 13,
@@ -586,7 +586,10 @@ class _DeleteSitePageState extends State<_DeleteSitePage> {
               controller: _name,
               onSubmitted: (_) => _confirm(),
               decoration: InputDecoration(
-                labelText: 'Onay için site adını yazın: ${site.name}',
+                // A label is cut to one line; the name to type must stay whole.
+                labelText: 'Onay için site adını yazın',
+                helperText: site.name,
+                helperMaxLines: 3,
                 errorText: _error,
                 border: const OutlineInputBorder(),
               ),

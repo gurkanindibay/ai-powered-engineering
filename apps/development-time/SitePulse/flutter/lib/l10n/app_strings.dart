@@ -4,9 +4,11 @@
 /// locale can be added by moving this class to ARB files
 /// (`flutter gen-l10n`) without touching every screen. Screen-specific copy
 /// still lives with its screen.
+import 'package:sitepulse/l10n/handoff_strings.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 
+import 'email_refusal.dart';
 import 'english_detection.dart';
 
 class AppStrings {
@@ -286,7 +288,7 @@ class AppStrings {
       return 'Sunucudan beklenmeyen bir yanıt alındı. Lütfen tekrar deneyin.';
     }
     if (code == 'EMAIL_ALREADY_EXISTS' || code == 'EMAIL_NOT_AVAILABLE') {
-      return 'Bu e-posta adresi başka bir hesapta kullanılıyor.';
+      return HandoffStrings.emailTaken;
     }
     if (code == 'INTERNAL_SERVER_ERROR' || code == 'DATABASE_ERROR') {
       return 'Sunucuda bir hata meydana geldi. Sistem yöneticisine bildirildi.';
@@ -531,19 +533,8 @@ class AppStrings {
     if (existingUnits != null) {
       return 'Blok ${existingUnits.group(1)} içinde şu daireler zaten mevcut: ${existingUnits.group(2)}';
     }
-    if (normalized.contains(
-          'an account with this email address already exists',
-        ) ||
-        normalized.contains(
-          'this email address cannot be used for a new account',
-        ) ||
-        normalized.contains('email_already_exists') ||
-        normalized.contains('email_not_available') ||
-        normalized.contains('uq_users_active_email_lower') ||
-        normalized.contains('uq_users_email_lower') ||
-        normalized.contains('users_email_key') ||
-        normalized.contains('uq_persons_site_email')) {
-      return 'Bu e-posta adresi başka bir hesapta kullanılıyor.';
+    if (namesTakenEmail(normalized)) {
+      return HandoffStrings.emailTaken;
     }
     if (normalized.contains('this site is no longer active')) {
       return 'Bu site artık aktif değil. Lütfen yöneticinizle iletişime geçin.';
