@@ -1864,12 +1864,26 @@ async fn same_month_accrual_waiting_ahead_of_close_is_included_in_the_snapshot()
 async fn timestamp_migration_widens_an_int_registry_and_applies() {
     let db = TestDb::create("timestamp_migration_widens_registry").await;
     let client = db.owner.get().await.expect("registry setup connection");
+    // A pre-timestamp registry holds only the sequential versions, which fit INT.
     client
-        .batch_execute("ALTER TABLE schema_migrations ALTER COLUMN version TYPE INT")
+        .batch_execute(&format!(
+            "DELETE FROM schema_migrations WHERE version > {max};
+             ALTER TABLE schema_migrations ALTER COLUMN version TYPE INT",
+            max = i32::MAX
+        ))
         .await
         .expect("restore the pre-timestamp registry");
     drop(client);
-    assert!(migrations::run(&db.owner)
+    let sequential: Vec<_> = migrations::MIGRATIONS
+        .iter()
+        .filter(|m| m.version <= i64::from(i32::MAX))
+        .map(|m| migrations::Migration {
+            version: m.version,
+            name: m.name,
+            sql: m.sql,
+        })
+        .collect();
+    assert!(migrations::run_set(&db.owner, &sequential)
         .await
         .expect("an INT registry with nothing pending still starts")
         .is_empty());

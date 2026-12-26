@@ -50,22 +50,39 @@ pub async fn create(tag: &str) -> TestDatabase {
     }
 }
 
+/// PostgreSQL's identifier limit (`NAMEDATALEN - 1`), fixed at server build time.
+const MAX_IDENTIFIER_LEN: usize = 63;
+
+/// The run id is cut to whatever the prefix and the version leave free, so the
+/// name stays valid however long version numbers become.
+fn template_name(run_id: &str, version: i64) -> String {
+    let prefix = "sp_it_tpl_";
+    let suffix = format!("_v{version}");
+    let safe_run_id: String = run_id
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .take(MAX_IDENTIFIER_LEN.saturating_sub(prefix.len() + suffix.len()))
+        .collect();
+    format!("{prefix}{safe_run_id}{suffix}")
+}
+
+#[test]
+fn template_names_fit_postgresql_whatever_the_version_and_run_id() {
+    let run_id = format!("manual_{}", "a".repeat(64));
+    for version in [112, 20_261_226_152_754, i64::MAX] {
+        let name = template_name(&run_id, version);
+        assert!(name.len() <= MAX_IDENTIFIER_LEN, "{name}");
+        assert!(name.ends_with(&format!("_v{version}")), "{name}");
+    }
+}
+
 async fn ensure_template() -> String {
     let run_id = std::env::var("NEXTEST_RUN_ID").unwrap_or_else(|_| {
         MANUAL_RUN_ID
             .get_or_init(|| format!("manual_{}", uuid::Uuid::new_v4().simple()))
             .clone()
     });
-    let safe_run_id = run_id
-        .chars()
-        .filter(char::is_ascii_alphanumeric)
-        .take(40)
-        .collect::<String>();
-    let template = format!(
-        "sp_it_tpl_{}_v{}",
-        safe_run_id,
-        migrations::latest_version()
-    );
+    let template = template_name(&run_id, migrations::latest_version());
     let admin =
         db::create_admin_pool_for("postgres").expect("DB_PASS is required for PostgreSQL tests");
     let client = admin.get().await.expect("PostgreSQL admin connection");
