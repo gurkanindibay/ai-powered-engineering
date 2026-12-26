@@ -97,6 +97,23 @@ IconData capitalProjectCategoryIcon(String cat) {
   }
 }
 
+String formatCapitalInstallmentAccrualToast(
+  Map<String, dynamic> res, {
+  required int installmentNumber,
+  required Decimal budget,
+}) {
+  final raw = res['message']?.toString().trim() ?? '';
+  final formatted = formatTry(budget);
+  if (raw.isEmpty) {
+    return '$formatted tutarındaki $installmentNumber. taksit başarıyla tahakkuk ettirildi.';
+  }
+  final unformattedAmount = RegExp(r'₺?\d+(?:\.\d{2})?');
+  if (raw.contains('tutarındaki') && unformattedAmount.hasMatch(raw)) {
+    return raw.replaceFirst(unformattedAmount, formatted);
+  }
+  return raw;
+}
+
 Future<void> confirmCapitalInstallmentAccrual(
   BuildContext context, {
   required bool Function() isMounted,
@@ -106,6 +123,7 @@ Future<void> confirmCapitalInstallmentAccrual(
   required int installmentNumber,
   required Decimal budget,
 }) async {
+  ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
   final confirmed = await showSpPage<bool>(
     context: context,
     builder: (ctx) => SpAlertPage(
@@ -209,10 +227,20 @@ Future<void> confirmCapitalInstallmentAccrual(
   if (confirmed == true && isMounted()) {
     final res = await accrueCapitalInstallment(projectId, installmentNumber);
     if (isMounted()) {
-      SpToast.success(
-        context,
-        res['message']?.toString() ?? 'Taksit başarıyla tahakkuk ettirildi.',
+      final isSuccess = res['success'] != false;
+      final message = formatCapitalInstallmentAccrualToast(
+        res,
+        installmentNumber: installmentNumber,
+        budget: budget,
       );
+      if (isSuccess) {
+        SpToast.success(context, message);
+      } else {
+        SpToast.error(
+          context,
+          res['message']?.toString() ?? 'Taksit tahakkuk ettirilemedi.',
+        );
+      }
     }
   }
 }

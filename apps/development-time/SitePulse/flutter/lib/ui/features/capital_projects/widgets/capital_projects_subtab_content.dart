@@ -18,6 +18,7 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
     required this.disbursements,
     required this.onAccrueInstallment,
     required this.onRecordDisbursement,
+    this.onCollectShare,
   });
 
   final int activeSubTab;
@@ -32,6 +33,7 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
   )
   onAccrueInstallment;
   final void Function(String projectId) onRecordDisbursement;
+  final void Function(UnitCapitalShareItem share)? onCollectShare;
 
   @override
   Widget build(BuildContext context) {
@@ -312,18 +314,51 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(height: 2),
-                          testId(
-                            'unit_share_${share.block}_${share.unitNumber}',
-                            Text(
-                              'Arsa Payı: ${share.landShare}/1000 • Toplam Pay: ${formatTry(share.totalProjectShare)}',
-                              style: TextStyle(
-                                color: AppColors.textSecondary(context),
-                                fontSize: Theme.of(context)
-                                    .textTheme
-                                    .bodySmall!
-                                    .fontSize,
-                              ),
-                            ),
+                          Builder(
+                            builder: (context) {
+                              final prevShare = share.previousOwnerShare;
+                              final hasPrevShare =
+                                  prevShare != null && prevShare > Decimal.zero;
+                              final currentShare = hasPrevShare &&
+                                      share.totalProjectShare > prevShare
+                                  ? share.totalProjectShare - prevShare
+                                  : share.totalProjectShare;
+                              final prevLabel =
+                                  (share.previousOwnerName ?? '').trim();
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  testId(
+                                    'unit_share_${share.block}_${share.unitNumber}',
+                                    Text(
+                                      hasPrevShare
+                                          ? 'Arsa Payı: ${share.landShare}/1000 • Mevcut malik: ${formatTry(currentShare)}'
+                                          : 'Arsa Payı: ${share.landShare}/1000 • Toplam Pay: ${formatTry(share.totalProjectShare)}',
+                                      style: TextStyle(
+                                        color: AppColors.textSecondary(context),
+                                        fontSize: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall!
+                                            .fontSize,
+                                      ),
+                                    ),
+                                  ),
+                                  if (hasPrevShare)
+                                    Text(
+                                      prevLabel.isEmpty
+                                          ? 'Eski malik payı: ${formatTry(prevShare)}'
+                                          : 'Eski malik ($prevLabel): ${formatTry(prevShare)}',
+                                      style: TextStyle(
+                                        color: AppColors.textSecondary(context),
+                                        fontSize: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall!
+                                            .fontSize,
+                                      ),
+                                    ),
+                                ],
+                              );
+                            },
                           ),
                         ],
                       ),
@@ -358,6 +393,26 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                                 : AppColors.warningText(context),
                           ),
                         ),
+                        if (!share.isSettled && onCollectShare != null) ...[
+                          const SizedBox(height: 4),
+                          testId(
+                            'btn_collect_unit_share_${share.unitId}',
+                            TextButton.icon(
+                              key: Key('btn_collect_unit_share_${share.unitId}'),
+                              onPressed: () => onCollectShare!(share),
+                              icon: const Icon(Icons.payments_outlined, size: 14),
+                              label: const Text('Tahsil Et'),
+                              style: TextButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ],

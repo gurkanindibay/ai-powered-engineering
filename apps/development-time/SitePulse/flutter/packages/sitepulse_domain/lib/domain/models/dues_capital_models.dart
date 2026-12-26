@@ -233,6 +233,8 @@ class UnitCapitalShareItem {
   final int unitNumber;
   final String ownerName;
   final String? ownerPhone;
+  final String? previousOwnerName;
+  final Decimal? previousOwnerShare;
   final int landShare;
   final Decimal totalProjectShare;
   final Decimal totalAccrued;
@@ -246,6 +248,8 @@ class UnitCapitalShareItem {
     required this.unitNumber,
     required this.ownerName,
     this.ownerPhone,
+    this.previousOwnerName,
+    this.previousOwnerShare,
     required this.landShare,
     required this.totalProjectShare,
     required this.totalAccrued,
@@ -255,12 +259,17 @@ class UnitCapitalShareItem {
   });
 
   factory UnitCapitalShareItem.fromJson(Map<String, dynamic> json) {
+    final prevShareRaw = json['previous_owner_share'];
     return UnitCapitalShareItem(
       unitId: json['unit_id']?.toString() ?? '',
       block: json['block']?.toString() ?? 'A',
       unitNumber: json['unit_number'] is int ? json['unit_number'] : 1,
       ownerName: json['owner_name']?.toString() ?? '',
       ownerPhone: json['owner_phone']?.toString(),
+      previousOwnerName: json['previous_owner_name']?.toString(),
+      previousOwnerShare: prevShareRaw == null
+          ? null
+          : readDecimal(json, 'previous_owner_share'),
       landShare: json['land_share'] is int ? json['land_share'] : 24,
       totalProjectShare: readDecimal(json, 'total_project_share'),
       totalAccrued: readDecimal(json, 'total_accrued'),

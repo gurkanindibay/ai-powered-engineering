@@ -58,13 +58,18 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
     }
   }
 
-  void _selectSubTab(int index) => setState(() => _activeSubTab = index);
+  void _selectSubTab(int index) {
+    ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
+    setState(() => _activeSubTab = index);
+  }
 
   void _openProjectWizard() {
+    ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
     Navigator.of(context).push(
       MaterialPageRoute<Object?>(
         builder: (_) => CapitalProjectWizardPage(
           createCapitalProject: widget.controller.createCapitalProject,
+          unitCount: widget.controller.activeCapitalProject?.totalUnitsCount,
         ),
       ),
     );
@@ -83,6 +88,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
   }
 
   void _openDisbursementModal(String projectId) {
+    ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
     showSpSheetPage<Object?>(
       context: context,
       backgroundColor: AppColors.card(context),
@@ -234,19 +240,14 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                             ),
                           ],
                         ),
-                      if (widget.controller.activeCapitalProject != null) ...[
+                      if (activeProj != null) ...[
                         testId(
                           'btn_export_capital_audit',
                           OutlinedButton.icon(
                             key: const Key('btn_export_capital_audit'),
-                            onPressed: () => _exportAudit(
-                              widget.controller.activeCapitalProject!.id,
-                            ),
+                            onPressed: () => _exportAudit(activeProj.id),
                             icon: const Icon(Icons.download, size: 16),
-                            label: const Text(
-                              'Denetim Raporu (CSV)',
-                              style: TextStyle(fontSize: 13),
-                            ),
+                            label: const Text('Denetim Raporu (CSV)', style: TextStyle(fontSize: 13)),
                           ),
                         ),
                       ],
