@@ -626,6 +626,10 @@ pub struct UnitCapitalShareSummary {
     pub owner_name: String,
     #[serde(default)]
     pub owner_phone: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_owner_name: Option<String>,
+    #[serde(default)]
+    pub previous_owner_share: Decimal,
     pub land_share: i32,
     pub total_project_share: Decimal,
     pub total_accrued: Decimal,

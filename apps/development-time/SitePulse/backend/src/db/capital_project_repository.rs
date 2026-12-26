@@ -565,14 +565,59 @@ pub async fn record_disbursement_in_db(
     Ok((dis_id, authorized_by))
 }
 
+/// Aggregated billed, paid, and previous-owner amounts for one unit in a
+/// capital project.
+#[derive(Debug, Clone, Default)]
+pub struct UnitCapitalTotals {
+    pub total_accrued: Decimal,
+    pub total_paid: Decimal,
+    pub previous_owner_name: Option<String>,
+    pub previous_owner_share: Decimal,
+}
+
+/// Folds in-memory capital dues for one unit into [`UnitCapitalTotals`],
+/// attributing charges with a different `liable_person_id` to the previous owner.
+pub fn fold_unit_capital_totals(
+    dues: &[crate::models::DuesLiability],
+    users: &[crate::models::User],
+    unit_id: &str,
+    period_prefix: &str,
+    current_owner_person_id: Option<i64>,
+) -> UnitCapitalTotals {
+    dues.iter()
+        .filter(|d| {
+            d.unit_id == unit_id
+                && d.expense_type == crate::models::ExpenseType::CapitalDues
+                && d.period.starts_with(period_prefix)
+        })
+        .fold(UnitCapitalTotals::default(), |mut acc, d| {
+            acc.total_accrued += d.principal_amount;
+            acc.total_paid += d.paid_principal;
+            if let Some(pid) = d.liable_person_id {
+                if current_owner_person_id != Some(pid) {
+                    acc.previous_owner_share += d.principal_amount;
+                    if acc.previous_owner_name.is_none() {
+                        let pid_str = pid.to_string();
+                        acc.previous_owner_name = users
+                            .iter()
+                            .find(|u| u.id == pid_str)
+                            .map(|u| u.full_name.clone());
+                    }
+                }
+            }
+            acc
+        })
+}
+
 /// Billed and paid amounts of every unit for one project, matched by the
 /// project link like the project's collected total, so both always agree.
-/// `None` without PostgreSQL, where dues carry no project link.
+/// Also reports the portion still assigned to a previous owner (after a title
+/// transfer). `None` without PostgreSQL, where dues carry no project link.
 pub async fn linked_unit_totals(
     pool: Option<&Pool>,
     site_id: Option<i64>,
     project_id: Option<i64>,
-) -> Result<Option<HashMap<String, (Decimal, Decimal)>>, CapitalProjectDbError> {
+) -> Result<Option<HashMap<String, UnitCapitalTotals>>, CapitalProjectDbError> {
     const OP: &str = "unit totals";
     let Some(pool) = pool else {
         return Ok(None);
@@ -588,17 +633,43 @@ pub async fn linked_unit_totals(
         .map_err(|e| capital_db_error(OP, &e))?;
     let rows = tx
         .query(
-            "SELECT unit_id::text, SUM(principal_amount), SUM(paid_principal)
-             FROM dues_liabilities
-             WHERE capital_project_id = $1 AND status <> 'CANCELLED'
-             GROUP BY unit_id",
+            "SELECT d.unit_id::text,
+                    SUM(d.principal_amount),
+                    SUM(d.paid_principal),
+                    COALESCE(SUM(CASE
+                        WHEN d.liable_person_id IS NOT NULL
+                             AND (u.owner_person_id IS NULL OR d.liable_person_id <> u.owner_person_id)
+                        THEN d.principal_amount
+                        ELSE 0
+                    END), 0),
+                    MAX(CASE
+                        WHEN d.liable_person_id IS NOT NULL
+                             AND (u.owner_person_id IS NULL OR d.liable_person_id <> u.owner_person_id)
+                        THEN p.full_name
+                        ELSE NULL
+                    END)
+             FROM dues_liabilities d
+             JOIN units u ON u.id = d.unit_id
+             LEFT JOIN persons p ON p.id = d.liable_person_id
+             WHERE d.capital_project_id = $1 AND d.status <> 'CANCELLED'
+             GROUP BY d.unit_id",
             &[&project_id],
         )
         .await
         .map_err(|e| capital_db_error(OP, &e))?;
     Ok(Some(
         rows.iter()
-            .map(|r| (r.get(0), (r.get(1), r.get(2))))
+            .map(|r| {
+                (
+                    r.get(0),
+                    UnitCapitalTotals {
+                        total_accrued: r.get(1),
+                        total_paid: r.get(2),
+                        previous_owner_share: r.get(3),
+                        previous_owner_name: r.get(4),
+                    },
+                )
+            })
             .collect(),
     ))
 }

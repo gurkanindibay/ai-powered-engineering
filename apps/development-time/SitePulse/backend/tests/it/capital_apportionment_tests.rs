@@ -400,3 +400,56 @@ async fn when_site_has_archived_unit_then_capital_accrual_excludes_it_and_shares
 
     test_db.drop_db().await;
 }
+
+#[tokio::test]
+async fn when_unit_sold_then_previous_owner_share_is_reported() {
+    let state = state_with_two_sites().await;
+    {
+        let mut inner = state.inner.write().await;
+        let site_user_template = inner.users[0].clone();
+        let mut prev_owner = site_user_template.clone();
+        prev_owner.id = "101".to_string();
+        prev_owner.site_id = "site-90".to_string();
+        prev_owner.full_name = "Eski Malik".to_string();
+        let mut new_owner = site_user_template;
+        new_owner.id = "202".to_string();
+        new_owner.site_id = "site-90".to_string();
+        new_owner.full_name = "Yeni Malik".to_string();
+        inner.users.push(prev_owner);
+        inner.users.push(new_owner);
+        inner.units[0].owner_user_id = Some("202".to_string());
+    }
+    let service = CapitalProjectService::new(state.clone());
+    let project = service
+        .create_project(project_request(
+            "site-90",
+            "Roof Waterproofing",
+            "900.00",
+            AllocationBasis::EqualPerUnit,
+        ))
+        .await
+        .unwrap();
+    service.accrue_installment(&project.id, 1).await.unwrap();
+    {
+        let mut inner = state.inner.write().await;
+        for due in inner.dues.iter_mut() {
+            if due.unit_id == "x-1"
+                && due.expense_type == ExpenseType::CapitalDues
+                && due.period.starts_with("Roof Waterproofing: ")
+            {
+                due.liable_person_id = Some(101);
+            }
+        }
+    }
+
+    let summary = service.get_unit_capital_shares(&project.id).await.unwrap();
+    let unit_one = summary.iter().find(|s| s.unit_id == "x-1").unwrap();
+    assert_eq!(unit_one.owner_name, "Yeni Malik");
+    assert_eq!(unit_one.previous_owner_name.as_deref(), Some("Eski Malik"));
+    assert_eq!(unit_one.previous_owner_share, d("300.00"));
+    assert_eq!(unit_one.total_project_share, d("300.00"));
+
+    let unit_two = summary.iter().find(|s| s.unit_id == "x-2").unwrap();
+    assert_eq!(unit_two.previous_owner_name, None);
+    assert_eq!(unit_two.previous_owner_share, Decimal::ZERO);
+}

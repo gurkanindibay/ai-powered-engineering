@@ -18,6 +18,7 @@ import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import '../../../components/sp_dialog_pages.dart';
 
 
+import '../../payments/views/payment_tracking_page.dart';
 import 'capital_project_wizard_page.dart';
 import 'record_disbursement_page.dart';
 import '../widgets/capital_projects_subtab_content.dart';
@@ -63,15 +64,25 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
     setState(() => _activeSubTab = index);
   }
 
+  int? _wizardUnitCount() {
+    final siteUnits = widget.controller.homeOwners.map((h) => h.unitId).toSet().length;
+    final projUnits = widget.controller.activeCapitalProject?.totalUnitsCount;
+    return siteUnits > 0 ? siteUnits : ((projUnits ?? 0) > 0 ? projUnits : null);
+  }
+
   void _openProjectWizard() {
     ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
-    Navigator.of(context).push(
-      MaterialPageRoute<Object?>(
-        builder: (_) => CapitalProjectWizardPage(
-          createCapitalProject: widget.controller.createCapitalProject,
-          unitCount: widget.controller.activeCapitalProject?.totalUnitsCount,
-        ),
-      ),
+    Navigator.of(context).push(MaterialPageRoute<Object?>(
+      builder: (_) => CapitalProjectWizardPage(createCapitalProject: widget.controller.createCapitalProject, unitCount: _wizardUnitCount()),
+    ));
+  }
+
+  void _collectShare(String projectId, UnitCapitalShareItem share) {
+    ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
+    PaymentTrackingActions.openRecordManualPayment(
+      context, controller: widget.controller, initialUnitId: share.unitId, initialRole: 'OWNER',
+      initialAmount: share.remainingDebt > Decimal.zero ? share.remainingDebt : null,
+      onSaved: () { if (mounted) { widget.controller.fetchUnitCapitalShares(projectId); widget.controller.fetchCapitalProjects(); } },
     );
   }
 
@@ -90,8 +101,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
   void _openDisbursementModal(String projectId) {
     ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
     showSpSheetPage<Object?>(
-      context: context,
-      backgroundColor: AppColors.card(context),
+      context: context, backgroundColor: AppColors.card(context),
       builder: (_) => RecordDisbursementModal(
         activeProject: widget.controller.activeCapitalProject,
         recordCapitalDisbursement: widget.controller.recordCapitalDisbursement,
@@ -164,23 +174,12 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
               ),
               child: Row(
                 children: [
-                  const Icon(
-                    Icons.verified_user_rounded,
-                    color: AppColors.accentCyan,
-                    size: 20,
-                  ),
+                  const Icon(Icons.verified_user_rounded, color: AppColors.accentCyan, size: 20),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       '634 Sayılı Kat Mülkiyeti Kanunu (KMK 20/b) Standardı: Demirbaş ve yenileme giderleri yasal olarak doğrudan kat maliklerine borçlandırılır; bağımsız hesap havuzunda toplanır.',
-                      style: TextStyle(
-                        color: AppColors.textPrimary(context),
-                        fontSize: Theme.of(context)
-                            .textTheme
-                            .bodySmall!
-                            .fontSize,
-                        fontWeight: FontWeight.w500,
-                      ),
+                      style: TextStyle(color: AppColors.textPrimary(context), fontSize: Theme.of(context).textTheme.bodySmall?.fontSize ?? 12, fontWeight: FontWeight.w500),
                     ),
                   ),
                 ],
@@ -741,6 +740,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                                   budget: budget,
                                 ),
                         onRecordDisbursement: _openDisbursementModal,
+                        onCollectShare: (share) => _collectShare(activeProj.id, share),
                       ),
                     ),
                   ],

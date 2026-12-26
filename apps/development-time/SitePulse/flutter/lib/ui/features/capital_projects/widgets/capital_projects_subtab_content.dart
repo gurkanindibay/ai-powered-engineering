@@ -129,8 +129,8 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                               color: AppColors.textSecondary(context),
                               fontSize: Theme.of(context)
                                   .textTheme
-                                  .bodySmall!
-                                  .fontSize,
+                                  .bodySmall
+                                  ?.fontSize ?? 12,
                             ),
                           ),
                         ],
@@ -171,8 +171,8 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                                   color: AppColors.successText(context),
                                   fontSize: Theme.of(context)
                                       .textTheme
-                                      .bodySmall!
-                                      .fontSize,
+                                      .bodySmall
+                                      ?.fontSize ?? 12,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
@@ -207,8 +207,8 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                                 style: TextStyle(
                                   fontSize: Theme.of(context)
                                       .textTheme
-                                      .bodySmall!
-                                      .fontSize,
+                                      .bodySmall
+                                      ?.fontSize ?? 12,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
@@ -255,7 +255,7 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                 child: Text(
                   'Yalnızca Ev Sahipleri Borçlandırılır (KMK 20)',
                   style: TextStyle(
-                    fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
+                    fontSize: Theme.of(context).textTheme.bodySmall?.fontSize ?? 12,
                     fontWeight: FontWeight.bold,
                     color: AppColors.primaryText(context),
                   ),
@@ -295,8 +295,8 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                           color: AppColors.primaryText(context),
                           fontSize: Theme.of(context)
                               .textTheme
-                              .bodySmall!
-                              .fontSize,
+                              .bodySmall
+                              ?.fontSize ?? 12,
                         ),
                       ),
                     ),
@@ -338,8 +338,8 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                                         color: AppColors.textSecondary(context),
                                         fontSize: Theme.of(context)
                                             .textTheme
-                                            .bodySmall!
-                                            .fontSize,
+                                            .bodySmall
+                                            ?.fontSize ?? 12,
                                       ),
                                     ),
                                   ),
@@ -352,8 +352,8 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                                         color: AppColors.textSecondary(context),
                                         fontSize: Theme.of(context)
                                             .textTheme
-                                            .bodySmall!
-                                            .fontSize,
+                                            .bodySmall
+                                            ?.fontSize ?? 12,
                                       ),
                                     ),
                                 ],
@@ -372,8 +372,8 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                             fontWeight: FontWeight.bold,
                             fontSize: Theme.of(context)
                                 .textTheme
-                                .bodySmall!
-                                .fontSize,
+                                .bodySmall
+                                ?.fontSize ?? 12,
                             color: AppColors.successText(context),
                           ),
                         ),
@@ -385,8 +385,8 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                           style: TextStyle(
                             fontSize: Theme.of(context)
                                 .textTheme
-                                .bodySmall!
-                                .fontSize,
+                                .bodySmall
+                                ?.fontSize ?? 12,
                             fontWeight: FontWeight.bold,
                             color: share.isSettled
                                 ? AppColors.successText(context)
@@ -463,7 +463,7 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                   label: Text(
                     'Hakediş Kaydet',
                     style: TextStyle(
-                      fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
+                      fontSize: Theme.of(context).textTheme.bodySmall?.fontSize ?? 12,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -536,8 +536,8 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                                 color: AppColors.textSecondary(context),
                                 fontSize: Theme.of(context)
                                     .textTheme
-                                    .bodySmall!
-                                    .fontSize,
+                                    .bodySmall
+                                    ?.fontSize ?? 12,
                               ),
                             ),
                           ],
@@ -564,8 +564,8 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                               color: AppColors.textSecondary(context),
                               fontSize: Theme.of(context)
                                   .textTheme
-                                  .bodySmall!
-                                  .fontSize,
+                                  .bodySmall
+                                  ?.fontSize ?? 12,
                             ),
                           ),
                         ],
