@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 /// Shared UI strings, Turkish (the default and today the only locale).
 ///
 /// Repeated words live here once so a wording change is one edit and a second
@@ -278,6 +280,42 @@ class AppStrings {
   static const sortByUnitAscendingShort = '↑ Daire';
   static const sortByUnitDescendingShort = '↓ Daire';
 
+  static bool _namesTakenEmail(String normalized) =>
+      normalized.contains(
+        'an account with this email address already exists',
+      ) ||
+      normalized.contains(
+        'this email address cannot be used for a new account',
+      ) ||
+      normalized.contains('email_already_exists') ||
+      normalized.contains('email_not_available') ||
+      normalized.contains('uq_users_active_email_lower') ||
+      normalized.contains('uq_users_email_lower') ||
+      normalized.contains('users_email_key') ||
+      normalized.contains('uq_persons_site_email');
+
+  /// The refusal code of a taken e-mail address, or null for any other refusal.
+  /// Some refusals carry only a generic `CONFLICT` code or plain text, so the
+  /// server's own message is read too; the localized wording never is.
+  static String? emailTakenCode(String body) {
+    var code = '';
+    var message = body;
+    try {
+      final decoded = jsonDecode(body);
+      final error = decoded is Map<String, dynamic> ? decoded['error'] : null;
+      if (error is Map<String, dynamic>) {
+        code = '${error['code']}';
+        message = '${error['message']}';
+      }
+    } on FormatException {
+      // Plain text body: the message is the body itself.
+    }
+    if (code == 'EMAIL_ALREADY_EXISTS' || code == 'EMAIL_NOT_AVAILABLE') {
+      return code;
+    }
+    return _namesTakenEmail(message.toLowerCase()) ? 'EMAIL_ALREADY_EXISTS' : null;
+  }
+
   /// Returns a user-friendly Turkish message for standard backend error codes.
   static String localizedErrorMessage(String? code, {String? fallback}) {
     final usableFallback = fallback?.trim().isNotEmpty == true
@@ -532,18 +570,7 @@ class AppStrings {
     if (existingUnits != null) {
       return 'Blok ${existingUnits.group(1)} içinde şu daireler zaten mevcut: ${existingUnits.group(2)}';
     }
-    if (normalized.contains(
-          'an account with this email address already exists',
-        ) ||
-        normalized.contains(
-          'this email address cannot be used for a new account',
-        ) ||
-        normalized.contains('email_already_exists') ||
-        normalized.contains('email_not_available') ||
-        normalized.contains('uq_users_active_email_lower') ||
-        normalized.contains('uq_users_email_lower') ||
-        normalized.contains('users_email_key') ||
-        normalized.contains('uq_persons_site_email')) {
+    if (_namesTakenEmail(normalized)) {
       return HandoffStrings.emailTaken;
     }
     if (normalized.contains('this site is no longer active')) {

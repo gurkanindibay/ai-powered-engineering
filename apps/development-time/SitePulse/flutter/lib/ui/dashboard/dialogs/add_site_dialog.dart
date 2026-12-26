@@ -22,6 +22,7 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
   final formKey = GlobalKey<FormState>();
   bool isSaving = false;
   String? localError;
+  final emailFieldKey = GlobalKey<FormFieldState<String>>();
   // The address the server refused as already registered.
   String? takenEmail;
 
@@ -98,7 +99,8 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
         controller.fetchSaasSites();
       } else {
         final refusal = controller.lastSiteRegistrationError;
-        final emailTaken = refusal == HandoffStrings.emailTaken;
+        // Any code here means the address is taken.
+        final emailTaken = controller.lastSiteRegistrationErrorCode != null;
         setDialogState(() {
           isSaving = false;
           if (emailTaken) {
@@ -240,7 +242,12 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
                 textInputAction: TextInputAction.next,
                 controller: nameCtrl,
                 // The e-mail helper below names the login made from this.
-                onChanged: (_) => setDialogState(() {}),
+                onChanged: (_) {
+                  setDialogState(() {});
+                  // A blank e-mail takes its login from the name, so a
+                  // taken-address error must be checked again here.
+                  if (takenEmail != null) emailFieldKey.currentState?.validate();
+                },
                 validator: (v) => (v ?? '').trim().isEmpty ? 'Site adı zorunludur.' : null,
                 autovalidateMode: AutovalidateMode.onUserInteraction,
                 style: TextStyle(
@@ -374,6 +381,7 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
             testId(
               'add_site_admin_email_field',
               TextFormField(
+                key: emailFieldKey,
                 textInputAction: TextInputAction.next,
                 controller: adminEmailCtrl,
                 validator: (v) {

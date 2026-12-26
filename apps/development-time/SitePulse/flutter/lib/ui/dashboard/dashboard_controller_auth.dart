@@ -26,6 +26,7 @@ extension DashboardControllerAuth on DashboardController {
     _isAuthenticated = false;
     _authMessage = null;
     _lastSiteRegistrationError = null;
+    _lastSiteRegistrationErrorCode = null;
     _provisionedCredentials = null;
     _provisionedHomeOwner = null;
     _clearSessionAndSiteData();
@@ -65,6 +66,7 @@ extension DashboardControllerAuth on DashboardController {
     _provisionedHomeOwner = null;
     _authMessage = null;
     _lastSiteRegistrationError = null;
+    _lastSiteRegistrationErrorCode = null;
     notify();
   }
 
@@ -686,6 +688,7 @@ extension DashboardControllerAuth on DashboardController {
     List<String>? blocks,
   }) async {
     _lastSiteRegistrationError = null;
+    _lastSiteRegistrationErrorCode = null;
     final siteBlocks = blocks ?? const <String>[];
     // The placeholder is for the offline test mode only; live responses must carry the password.
     final tempPassword = 'SP-${DateTime.now().millisecondsSinceEpoch.toString().substring(9)}-PASS';
@@ -747,6 +750,8 @@ extension DashboardControllerAuth on DashboardController {
           notify();
           return true;
         } else {
+          _lastSiteRegistrationErrorCode =
+              AppStrings.emailTakenCode(utf8.decode(response.bodyBytes));
           _lastSiteRegistrationError = extractErrorMessage(
             response,
             fallback: 'Site kaydı başarısız oldu (HTTP ${response.statusCode})',

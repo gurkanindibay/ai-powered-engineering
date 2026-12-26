@@ -416,6 +416,10 @@ class DashboardController extends ChangeNotifier {
   String? get lastSiteRegistrationError => authSessionStore.lastSiteRegistrationError;
   set _lastSiteRegistrationError(String? value) =>
       authSessionStore.lastSiteRegistrationError = value;
+  String? get lastSiteRegistrationErrorCode =>
+      authSessionStore.lastSiteRegistrationErrorCode;
+  set _lastSiteRegistrationErrorCode(String? value) =>
+      authSessionStore.lastSiteRegistrationErrorCode = value;
 
   static const _e2eSessionKey = 'e2e_session';
   // Theme state lives in an isolated ThemeStore so theme changes never notify

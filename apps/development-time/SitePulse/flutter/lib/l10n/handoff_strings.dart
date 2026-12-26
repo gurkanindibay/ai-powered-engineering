@@ -1,10 +1,10 @@
+import 'package:intl/intl.dart';
+
 /// Wording shown where one role hands work to another.
 abstract final class HandoffStrings {
   static String temporaryPasswordValidUntil(DateTime expiresAt) {
-    final local = expiresAt.toLocal();
-    String two(int value) => value.toString().padLeft(2, '0');
-    return 'Geçici şifre son geçerlilik: ${two(local.day)}.${two(local.month)}.'
-        '${local.year} ${two(local.hour)}:${two(local.minute)}';
+    final stamp = DateFormat('dd.MM.yyyy HH:mm').format(expiresAt.toLocal());
+    return 'Geçici şifre son geçerlilik: $stamp';
   }
 
   static const String accrualPastDueDate =
