@@ -287,7 +287,7 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
 
   Future<void> _confirmAssignment(FlatPaymentStatus flat) async {
     final txn = widget.item.transaction;
-    bool sendMessage = true;
+    bool sendMessage = false;
     bool rememberIban = txn.senderIban != null && txn.senderIban!.isNotEmpty;
     final messageController = TextEditingController(
       text:
@@ -329,7 +329,7 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Ev Sahibi & Ödeme Eşleştirme Onayı',
+                                  'Ödeme Eşleştirme Onayı',
                                   style: TextStyle(
                                     color: AppColors.textPrimary(dialogCtx),
                                     fontSize: 16,
@@ -338,7 +338,7 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'Ödemeyi ev sahibi ile eşleştirin ve bildirim gönderin',
+                                  'Ödemeyi daire ile eşleştirip onaylayın',
                                   style: TextStyle(
                                     color: AppColors.textSecondary(dialogCtx),
                                     fontSize: 12,
@@ -367,7 +367,7 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
                                 const Icon(Icons.apartment, color: AppColors.accentCyan, size: 16),
                                 const SizedBox(width: 6),
                                 Text(
-                                  'Daire / Ev Sahibi: ${flat.flatDesc}',
+                                  'Daire: ${flat.flatDesc}',
                                   style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                                 ),
                               ],
@@ -494,7 +494,7 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
                           contentPadding: EdgeInsets.zero,
                           dense: true,
                           title: Text(
-                            'Ev Sahibine Bilgilendirme Mesajı Gönder (Opsiyonel)',
+                            'Sakine Bilgilendirme Mesajı Gönder (Opsiyonel)',
                             style: TextStyle(
                               color: AppColors.textPrimary(dialogCtx),
                               fontSize: 12,
@@ -513,7 +513,7 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
                           decoration: InputDecoration(
                             labelText: 'Mesaj metni',
                             floatingLabelBehavior: FloatingLabelBehavior.always,
-                            hintText: 'Ev sahibine iletilecek mesaj metnini düzenleyebilirsiniz...',
+                            hintText: 'Sakine iletilecek mesaj metnini düzenleyebilirsiniz...',
                             filled: true,
                             fillColor: isDark ? AppColors.lightTextPrimary : const Color(0xFFF8FAFC),
                             border: OutlineInputBorder(

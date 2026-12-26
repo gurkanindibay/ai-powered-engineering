@@ -20955,6 +20955,83 @@
         ]
       }
     },
+    "/api/v1/residents/{unit_id}/statement/pdf": {
+      "get": {
+        "description": "GET residents {unit_id} statement pdf\n\n**Authorization Policy**: Requires explicit permission `UnitRead`.",
+        "parameters": [
+          {
+            "description": "Identifier parameter `unit_id`",
+            "in": "path",
+            "name": "unit_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful request."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid input, syntax, or validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required or JWT expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server or database error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "GET residents {unit_id} statement pdf",
+        "tags": [
+          "Resident Portal"
+        ]
+      }
+    },
     "/api/v1/residents/{unit_id}/virman-requests": {
       "get": {
         "description": "GET residents {unit_id} virman-requests\n\n**Authorization Policy**: Requires explicit permission `UnitRead`.",

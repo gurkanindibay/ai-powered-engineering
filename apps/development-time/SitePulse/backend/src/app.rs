@@ -273,6 +273,7 @@ routes! {
     get "/api/v1/payment-provider/sandbox/checkout/{reference}" => handlers::sandbox_checkout_page, Public;
     post "/api/v1/payment-provider/sandbox/checkout/{reference}/complete" => handlers::sandbox_checkout_complete, Public;
     get "/api/v1/residents/{unit_id}/statement" => handlers::get_resident_statement_logged, Require(UnitRead);
+    get "/api/v1/residents/{unit_id}/statement/pdf" => handlers::get_resident_statement_pdf, Require(UnitRead);
     get "/api/v1/residents/{unit_id}/operating-budget" => handlers::get_resident_operating_budget, Require(UnitRead);
     post "/api/v1/residents/{unit_id}/payment-intents" => handlers::create_payment_intent_v2, Require(UnitPay);
     get "/api/v1/residents/{unit_id}/payment-intents/{intent_id}" => handlers::get_payment_intent, Require(UnitPay);

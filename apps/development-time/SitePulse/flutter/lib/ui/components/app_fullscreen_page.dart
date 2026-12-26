@@ -75,6 +75,20 @@ class AppFullscreenPage extends StatelessWidget {
                 width: double.infinity,
                 child: children.first,
               )
+            // Three buttons side by side break their labels mid-word on a
+            // phone, so there they stack.
+            : children.length > 2 &&
+                  MediaQuery.sizeOf(context).width < AppBreakpoints.medium
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (int i = 0; i < children.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 8),
+                    children[i],
+                  ],
+                ],
+              )
             : Row(
                 children: [
                   for (int i = 0; i < children.length; i++) ...[

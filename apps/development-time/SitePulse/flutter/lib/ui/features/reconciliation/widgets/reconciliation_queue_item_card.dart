@@ -126,7 +126,8 @@ class ReconciliationQueueItemCard extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: isAlreadyUploaded
                             ? Colors.blue.withValues(alpha: 0.15)
-                            : (item.confidenceScore == 100
+                            : (item.confidenceScore == 100 ||
+                                      item.assignedUnitId != null
                                   ? AppColors.accentGreen.withValues(
                                       alpha: 0.15,
                                     )
@@ -144,11 +145,14 @@ class ReconciliationQueueItemCard extends StatelessWidget {
                             ? 'Daha Önce İşlendi'
                             : (isUnmatched
                                   ? 'Daire Bulunamadı'
-                                  : '%${item.confidenceScore} Güven'),
+                                  : (item.assignedUnitId != null
+                                        ? 'Elle eşleştirildi'
+                                        : '%${item.confidenceScore} Güven')),
                         style: TextStyle(
                           color: isAlreadyUploaded
                               ? Colors.blueAccent
-                              : (item.confidenceScore == 100
+                              : (item.confidenceScore == 100 ||
+                                        item.assignedUnitId != null
                                     ? AppColors.successText(context)
                                     : (isUnmatched
                                           ? AppColors.warningText(context)
