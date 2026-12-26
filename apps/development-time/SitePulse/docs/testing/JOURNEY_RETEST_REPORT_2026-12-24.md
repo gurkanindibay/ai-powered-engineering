@@ -19,7 +19,7 @@ All 44 role journeys and the cross-role chain (#1445) were walked. Some steps co
 
 ### By area
 
-Seven issues that are only about raw codes or English text are not in this table; they are under "Raw codes and English text".
+Eight issues that are only about raw codes or English text are not in this table; they are under "Raw codes and English text".
 
 | Area | Issues |
 |---|---|
@@ -29,6 +29,7 @@ Seven issues that are only about raw codes or English text are not in this table
 | Setup and residents | #1645 #1646 #1647 #1685 #1686 #1687 #1688 |
 | Bank and collections | #1649 #1650 #1651 #1652 #1653 #1655 #1656 |
 | Capital projects | #1657 #1658 #1659 #1671 |
+| Flat labels | #1666 #1678 |
 | Test data | #1672 |
 
 ## Raw codes and English text
