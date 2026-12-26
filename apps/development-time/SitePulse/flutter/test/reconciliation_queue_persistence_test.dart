@@ -85,6 +85,16 @@ ReconciliationQueueItem _item(String id, String status, String amount) =>
     );
 
 void main() {
+  test('confirmation sends the manager selected flat alongside the automatic match', () {
+    final item = _item('p1', 'ONAY_BEKLIYOR', '100.00').copyWith(
+      matchedUnitId: '14',
+      assignedUnitId: '15',
+    );
+    final json = item.toJson('site-1');
+    expect(json['matched_unit_id'], '14');
+    expect(json['assigned_unit_id'], '15');
+  });
+
   test('toJson preserves unmatched and pending statuses instead of forcing pending', () {
     final unmatched = _item('u1', 'ESLESTIRILEMEDI', '250.00').toJson('site-1');
     expect(unmatched['status'], 'UNMATCHED');
