@@ -31,8 +31,7 @@ class ResidentStatementPage extends StatefulWidget {
   /// the resident's own actions and are not offered to them.
   final bool staffView;
 
-  /// A staff role that only reads (the accountant): no manager instructions and
-  /// no receipt downloads, which the server refuses it.
+  /// Read-only staff (accountant): no instructions, no receipt downloads.
   final bool readOnlyRole;
 
   /// Optional due ids preselected for payment when opening the statement.
@@ -193,14 +192,7 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                 const SizedBox(height: 14),
               ],
               if (widget.readOnlyRole)
-                testId(
-                  'statement_read_only_note',
-                  const SpGuidanceCard(
-                    icon: Icons.visibility_outlined,
-                    title: 'Salt okunur görünüm',
-                    message: 'Bu dairenin hesap hareketleri yalnızca okunur.',
-                  ),
-                )
+                const ReadOnlyStatementNote()
               else if (widget.staffView)
                 testId(
                   'statement_staff_note',
@@ -733,14 +725,17 @@ class _ReceiptRow extends StatelessWidget {
             fontSize: SpFontSize.caption,
           ),
         ),
-        trailing: testId(
-          'statement_receipt_pdf_${receipt.receiptNumber}',
-          IconButton(
-            tooltip: 'PDF indir',
-            icon: const Icon(Icons.picture_as_pdf_outlined),
-            onPressed: () => downloadReceiptPdf(context, receipt.receiptNumber),
-          ),
-        ),
+        trailing: !canDownload
+            ? null
+            : testId(
+                'statement_receipt_pdf_${receipt.receiptNumber}',
+                IconButton(
+                  tooltip: 'PDF indir',
+                  icon: const Icon(Icons.picture_as_pdf_outlined),
+                  onPressed: () =>
+                      downloadReceiptPdf(context, receipt.receiptNumber),
+                ),
+              ),
       ),
     );
   }

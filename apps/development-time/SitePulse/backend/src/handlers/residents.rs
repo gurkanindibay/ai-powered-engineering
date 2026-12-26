@@ -72,10 +72,14 @@ pub async fn get_unit_tenant(
     let tenant = history
         .into_iter()
         .find(|item| item.is_active && item.role == DebtorType::Tenant)
-        .map(|item| crate::models::UnitTenantSummary {
-            full_name: item.person_name,
-            move_in_date: item.start_date,
-        });
+        .map(|item| {
+            Ok::<_, chrono::ParseError>(crate::models::UnitTenantSummary {
+                move_in_date: item.start_date.parse()?,
+                full_name: item.person_name,
+            })
+        })
+        .transpose()
+        .map_err(|e| AppError::internal(crate::error::sanitized("Internal error", &e)))?;
     KvkkService::new(&state)
         .log_access(
             &Caller::from_claims(&ctx.claims),

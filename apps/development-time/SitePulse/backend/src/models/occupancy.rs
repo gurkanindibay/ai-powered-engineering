@@ -156,7 +156,7 @@ pub struct UnitOccupantDto {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UnitTenantSummary {
     pub full_name: String,
-    pub move_in_date: String,
+    pub move_in_date: NaiveDate,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

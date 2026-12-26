@@ -1,9 +1,9 @@
-import 'package:sitepulse_domain/domain/models/household_relationship.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse/ui/features/residents/view_models/residents_controller.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/household_relationship.dart';
 import 'package:sitepulse_domain/domain/models/person_directory_models.dart';
 import 'package:sitepulse_domain/domain/models/person_ref.dart';
 import 'package:sitepulse_domain/domain/models/unit_state.dart';

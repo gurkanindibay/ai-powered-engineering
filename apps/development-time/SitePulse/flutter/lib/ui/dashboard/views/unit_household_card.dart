@@ -9,6 +9,7 @@ import 'package:sitepulse_domain/domain/models/household_relationship.dart';
 import '../../../domain/logging/app_logger.dart';
 
 import '../../../l10n/app_strings.dart';
+import '../../../l10n/occupancy_strings.dart';
 import '../../../testing/test_id.dart';
 import '../../components/sp_dialog_pages.dart';
 import '../../design_system/sp_feedback.dart';
@@ -383,10 +384,14 @@ class _UnitTenantTileState extends State<_UnitTenantTile> {
           key: const Key('household_tenant'),
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.key_outlined),
-          title: Text('Kiracı: ${tenant.fullName}'),
+          title: Text(OccupancyStrings.unitTenantName(tenant.fullName)),
           subtitle: since == null
               ? null
-              : Text('Taşınma tarihi: ${DateFormat('dd.MM.yyyy').format(since)}'),
+              : Text(
+                  OccupancyStrings.unitTenantSince(
+                    DateFormat('dd.MM.yyyy').format(since),
+                  ),
+                ),
         ),
       );
     },

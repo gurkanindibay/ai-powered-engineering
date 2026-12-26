@@ -795,10 +795,16 @@ void main() {
         await tester.tap(row);
         await tester.pumpAndSettle();
         expect(find.text('2020-01-02'), findsOneWidget);
+        // covers: SC-08-04-05
+        await tester.tap(find.text('2020-01-02'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('1'));
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
         await pickPerson(tester, 'module_move_in_pick_existing_btn', 4);
         await tester.tap(find.byKey(const Key('module_confirm_move_in_btn')));
         await tester.pumpAndSettle();
-        expect(datedController.submittedDate, DateTime(2020, 1, 2));
+        expect(datedController.submittedDate, DateTime(2020, 1, 1));
         expect(find.text('Kiracı girişi tamamlandı'), findsOneWidget);
         final invite = find.byKey(const Key('module_invite_tenant_btn'));
         await tester.ensureVisible(invite);

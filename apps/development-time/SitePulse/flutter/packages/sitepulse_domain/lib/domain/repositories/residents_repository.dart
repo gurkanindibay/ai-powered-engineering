@@ -1,7 +1,7 @@
-import '../models/household_relationship.dart';
 import 'package:decimal/decimal.dart';
 
 import '../models/dues_models.dart';
+import '../models/household_relationship.dart';
 import '../models/person_directory_models.dart';
 import '../models/person_ref.dart';
 import '../models/unit_state.dart';

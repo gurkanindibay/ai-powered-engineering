@@ -563,7 +563,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                                     ConnectionState.done,
                                 label: replaces
                                     ? 'Geçerlilik Tarihi'
-                                    : 'Taşınma Tarihi',
+                                    : OccupancyStrings.moveInDateLabel,
                                 error: dateError,
                               )
                             : SpEffectiveDateField(
@@ -574,7 +574,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                                 ),
                                 label: replaces
                                     ? 'Geçerlilik Tarihi'
-                                    : 'Taşınma Tarihi',
+                                    : OccupancyStrings.moveInDateLabel,
                                 value: effectiveDate,
                                 lastDate: serverToday,
                                 errorText: dateError,
@@ -621,9 +621,8 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
     );
   }
 
-  /// T3 owner move-in or C3 owner takes the unit back: a confirmation naming
-  /// the owner on record, with no person fields. With several owners the
-  /// manager picks one of them (decision A1).
+  /// T3 owner move-in or C3 take-back: confirms the owner on record, with no
+  /// person fields. With several owners the manager picks one (decision A1).
   void _openOwnerMoveIn(
     HomeOwnerItem ho, {
     OccupancyCommand command = OccupancyCommand.ownerMoveIn,
@@ -726,8 +725,9 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                                 key: const Key(
                                   'module_owner_move_in_effective_date',
                                 ),
-                                label: 'Taşınma Tarihi',
-                                value: pickedDate ?? state.today ?? DateTime.now(),
+                                label: OccupancyStrings.moveInDateLabel,
+                                value:
+                                    pickedDate ?? state.today ?? DateTime.now(),
                                 onChanged: (d) =>
                                     setDlgState(() => pickedDate = d),
                               ),
