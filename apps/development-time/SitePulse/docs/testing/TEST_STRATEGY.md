@@ -1,6 +1,6 @@
 # SitePulse Test Strategy and Report (single source)
 
-Reconciliation assignment tests cover a manager overriding an automatic flat match. The PostgreSQL route test verifies the selected flat's payment and saved assignment while the original debt stays open. Flutter tests cover serialization of the selected flat.
+Reconciliation assignment tests cover a manager overriding an automatic flat match, the block name on a manually assigned unmatched line, and resolving a new unit's debtor role without reusing the previous unit's role. The PostgreSQL route test verifies the selected flat's payment and saved assignment while the original debt stays open. Flutter tests cover serialization of the selected flat.
 
 PostgreSQL router coverage checks that accountants can select correction debts on their assigned site while foreign flats and unrelated residents remain denied.
 
