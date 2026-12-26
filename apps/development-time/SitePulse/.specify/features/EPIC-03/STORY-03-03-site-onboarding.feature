@@ -36,14 +36,14 @@ Feature: New site onboarding and tenant provisioning workflow
     When the login is derived from it
     Then the letters are transliterated instead of dropped
 
-  @SC-03-03-06 @layer:flutter @linked @edge @role_saas_admin
+  @SC-03-03-06 @layer:flutter @linked @edge @role_saas
   Scenario: A taken manager e-mail is marked once, on its field
     Given an account that already uses the manager's e-mail address
     When the platform admin saves a new site with that address
     Then the e-mail field says the account already exists
     And no second message is shown for the same refusal
 
-  @SC-03-03-07 @layer:flutter @linked @core @role_saas_admin
+  @SC-03-03-07 @layer:flutter @linked @core @role_saas
   Scenario: The one-time password screen says when the password expires
     Given a site has just been registered
     When its manager credentials are shown
