@@ -73,6 +73,7 @@ async fn rented_flat() -> (AppState, Vec<User>) {
         user("usr-ten-1", Role::HomeResident, "10"),
         user("usr-own-2", Role::HomeOwner, "10"),
         user("usr-acc-1", Role::Accountant, "10"),
+        user("usr-aud-1", Role::Auditor, "10"),
     ];
     {
         let mut inner = state.inner.write().await;
@@ -168,4 +169,18 @@ async fn when_accountant_reads_a_statement_then_only_assigned_site_flats_open_an
     assert_eq!(logged(&state, "STATEMENT").await, 1);
     let (status, _) = get(&state, &users[3], "/api/v1/residents/d-240/statement").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+// covers: SC-07-16-07
+#[tokio::test]
+async fn when_auditor_reads_a_statement_then_it_is_refused_and_not_logged() {
+    let (state, users) = rented_flat().await;
+
+    let (status, _) = get(&state, &users[4], "/api/v1/residents/d-140/statement").await;
+
+    assert!(matches!(
+        status,
+        StatusCode::FORBIDDEN | StatusCode::NOT_FOUND
+    ));
+    assert_eq!(logged(&state, "STATEMENT").await, 0);
 }
