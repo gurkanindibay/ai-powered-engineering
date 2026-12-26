@@ -281,6 +281,18 @@ fn success_override(method: &str, path: &str) -> Option<SuccessOverride> {
                 }
             })))
         }
+        ("get", "/api/v1/approvals/waiting") => Some(SuccessOverride::ArrayOf(serde_json::json!({
+            "type": "object",
+            "required": ["queue", "count"],
+            "properties": {
+                "queue": {"type": "string", "enum": [
+                    "EXPENSE_INVOICES", "ADJUSTMENTS", "CORRECTIONS", "PERIOD_REOPENS",
+                    "VIRMAN_REQUESTS", "DISPUTES", "SELLER_PAYS_OVERRIDES",
+                    "ADVANCE_EXIT_SETTLEMENTS", "PAYMENT_PLANS"
+                ]},
+                "count": {"type": "integer", "minimum": 0}
+            }
+        }))),
         ("get", "/api/v1/dues/periods/{period_id}/snapshots") => {
             Some(SuccessOverride::ArrayOf(serde_json::json!({
                 "type": "object",

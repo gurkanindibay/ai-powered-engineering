@@ -272,3 +272,44 @@ fn payment_plan_approvers_openapi_schema_accepts_empty_and_populated_arrays() {
     ];
     validate(serde_json::to_value(&populated).unwrap());
 }
+
+#[test]
+fn when_waiting_approvals_are_documented_then_schema_is_an_array_of_queue_counts() {
+    use sitepulse_backend::models::{ApprovalQueue, WaitingApproval};
+
+    let spec: serde_json::Value =
+        serde_json::from_str(sitepulse_backend::openapi::get_openapi_spec_json())
+            .expect("generated OpenAPI document must be valid JSON");
+    let schema = &spec["paths"]["/api/v1/approvals/waiting"]["get"]["responses"]["200"]["content"]
+        ["application/json"]["schema"];
+    assert_eq!(schema["type"], "array");
+    assert_eq!(
+        schema["items"]["required"],
+        serde_json::json!(["queue", "count"])
+    );
+    assert_eq!(schema["items"]["properties"]["count"]["type"], "integer");
+
+    let queues = [
+        ApprovalQueue::ExpenseInvoices,
+        ApprovalQueue::Adjustments,
+        ApprovalQueue::Corrections,
+        ApprovalQueue::PeriodReopens,
+        ApprovalQueue::VirmanRequests,
+        ApprovalQueue::Disputes,
+        ApprovalQueue::SellerPaysOverrides,
+        ApprovalQueue::AdvanceExitSettlements,
+        ApprovalQueue::PaymentPlans,
+    ];
+    let serialized: Vec<serde_json::Value> = queues
+        .into_iter()
+        .map(|queue| {
+            serde_json::to_value(WaitingApproval { queue, count: 1 }).expect("row must serialize")
+                ["queue"]
+                .clone()
+        })
+        .collect();
+    assert_eq!(
+        schema["items"]["properties"]["queue"]["enum"],
+        serde_json::Value::Array(serialized)
+    );
+}

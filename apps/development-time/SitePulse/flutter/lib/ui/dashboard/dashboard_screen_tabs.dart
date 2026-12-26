@@ -164,7 +164,10 @@ extension _DashboardTabs on _DashboardScreenState {
               ],
             ),
             const SizedBox(height: AppSpacing.lg),
-            const WaitingApprovalsCard(siteName: '', readOnly: true),
+            WaitingApprovalsCard(
+              siteName: widget.controller.userSession.siteName,
+              readOnly: true,
+            ),
             const AuditorClosedPeriods(),
             const SizedBox(height: AppSpacing.lg),
             const FinanceHubView(readOnly: true),
