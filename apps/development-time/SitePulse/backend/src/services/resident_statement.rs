@@ -197,7 +197,7 @@ pub fn visible_receipts<'a>(
 
 /// The persons whose own debt `due_id` is. An owner jointly liable for a
 /// tenant charge (KMK 22) is not one: the tenant's payment of it stays private.
-fn due_debtors(inner: &AppStateInner, due_id: &str) -> Vec<i64> {
+pub(crate) fn due_debtors(inner: &AppStateInner, due_id: &str) -> Vec<i64> {
     let tenant_charge = inner.dues.iter().find(|due| {
         crate::auth::same_id(&due.id, due_id) && due.debtor_type.as_str() == DEBTOR_TENANT
     });

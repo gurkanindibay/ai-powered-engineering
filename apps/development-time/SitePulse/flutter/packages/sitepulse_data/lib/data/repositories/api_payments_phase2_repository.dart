@@ -2,11 +2,14 @@ import 'package:decimal/decimal.dart';
 
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase2_repository.dart';
+import 'package:sitepulse_domain/domain/models/resident_year_statement.dart';
+import 'package:sitepulse_domain/domain/repositories/resident_year_statement_repository.dart';
 import '../datasources/payments_phase2_remote_datasource.dart';
 import '../datasources/sitepulse_api_client.dart';
 
 /// Concrete [PaymentsPhase2Repository] backed by [PaymentsPhase2RemoteDatasource].
-class ApiPaymentsPhase2Repository implements PaymentsPhase2Repository {
+class ApiPaymentsPhase2Repository
+    implements PaymentsPhase2Repository, ResidentYearStatementRepository {
   final PaymentsPhase2RemoteDatasource _datasource;
 
   ApiPaymentsPhase2Repository({
@@ -26,6 +29,14 @@ class ApiPaymentsPhase2Repository implements PaymentsPhase2Repository {
   @override
   Future<List<int>> statementPdf(String unitId) =>
       _datasource.statementPdf(unitId);
+
+  @override
+  Future<List<ResidentYearStatement>> yearStatements(String unitId) =>
+      _datasource.yearStatements(unitId);
+
+  @override
+  Future<List<int>> yearStatementPdf(String unitId, int fiscalYear) =>
+      _datasource.yearStatementPdf(unitId, fiscalYear);
 
   @override
   Future<List<int>> receiptPdf(String receiptNumber, {String? siteId}) =>

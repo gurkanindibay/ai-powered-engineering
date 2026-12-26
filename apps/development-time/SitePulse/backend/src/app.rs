@@ -277,6 +277,8 @@ routes! {
     post "/api/v1/payment-provider/sandbox/checkout/{reference}/complete" => handlers::sandbox_checkout_complete, Public;
     get "/api/v1/residents/{unit_id}/statement" => handlers::get_resident_statement_logged, RequireAny(&[UnitRead, FinanceRead]);
     get "/api/v1/residents/{unit_id}/statement/pdf" => handlers::get_resident_statement_pdf, Require(UnitRead);
+    get "/api/v1/residents/{unit_id}/year-statements" => handlers::get_resident_year_statements, Require(UnitRead);
+    get "/api/v1/residents/{unit_id}/year-statements/{fiscal_year}/pdf" => handlers::get_resident_year_statement_pdf, Require(UnitRead);
     get "/api/v1/residents/{unit_id}/tenant" => handlers::get_unit_tenant, Require(UnitManageHousehold);
     get "/api/v1/residents/{unit_id}/operating-budget" => handlers::get_resident_operating_budget, Require(UnitRead);
     post "/api/v1/residents/{unit_id}/payment-intents" => handlers::create_payment_intent_v2, Require(UnitPay);

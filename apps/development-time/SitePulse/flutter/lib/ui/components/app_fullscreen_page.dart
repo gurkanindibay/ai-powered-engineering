@@ -58,11 +58,43 @@ class AppFullscreenPage extends StatelessWidget {
   }
 
   /// Builds a sticky bottom action bar tailored for Papara-style full screen pages.
+  /// When [maxWidth] is set, the buttons are centered within that width so they
+  /// stay aligned with the page body on wide viewports instead of stretching
+  /// edge-to-edge.
   static Widget buildBottomBar({
     required BuildContext context,
     required List<Widget> children,
     List<int>? flexes,
+    double? maxWidth,
   }) {
+    final content = children.length == 1
+        ? SizedBox(
+            width: double.infinity,
+            child: children.first,
+          )
+        // Three buttons side by side break their labels mid-word on a
+        // phone, so there they stack.
+        : children.length > 2 &&
+              MediaQuery.sizeOf(context).width < AppBreakpoints.medium
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (int i = 0; i < children.length; i++) ...[
+                if (i > 0) const SizedBox(height: 8),
+                children[i],
+              ],
+            ],
+          )
+        : Row(
+            children: [
+              for (int i = 0; i < children.length; i++) ...[
+                if (i > 0) const SizedBox(width: 12),
+                Expanded(flex: flexes?[i] ?? 1, child: children[i]),
+              ],
+            ],
+          );
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
       decoration: BoxDecoration(
@@ -71,32 +103,14 @@ class AppFullscreenPage extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: children.length == 1
-            ? SizedBox(
-                width: double.infinity,
-                child: children.first,
-              )
-            // Three buttons side by side break their labels mid-word on a
-            // phone, so there they stack.
-            : children.length > 2 &&
-                  MediaQuery.sizeOf(context).width < AppBreakpoints.medium
-            ? Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (int i = 0; i < children.length; i++) ...[
-                    if (i > 0) const SizedBox(height: 8),
-                    children[i],
-                  ],
-                ],
-              )
-            : Row(
-                children: [
-                  for (int i = 0; i < children.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 12),
-                    Expanded(flex: flexes?[i] ?? 1, child: children[i]),
-                  ],
-                ],
+        child: maxWidth == null
+            ? content
+            : Align(
+                alignment: Alignment.center,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: maxWidth),
+                  child: content,
+                ),
               ),
       ),
     );

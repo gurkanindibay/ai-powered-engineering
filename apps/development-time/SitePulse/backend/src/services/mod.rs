@@ -39,6 +39,7 @@ mod resident_statement_joint;
 pub mod resident_statement_pdf;
 mod resident_statement_timeline;
 pub mod resident_units;
+pub mod resident_year_statement;
 pub mod saas_tenant_service;
 pub mod site_admin_service;
 pub mod site_bank_account_service;

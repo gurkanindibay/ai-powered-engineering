@@ -59,6 +59,7 @@ class BatchReminderConfirmDialog extends StatelessWidget {
       ),
       bottomBar: AppFullscreenPage.buildBottomBar(
         context: context,
+        maxWidth: 640,
         children: [
           OutlinedButton(
             onPressed: () => Navigator.of(context).pop(false),

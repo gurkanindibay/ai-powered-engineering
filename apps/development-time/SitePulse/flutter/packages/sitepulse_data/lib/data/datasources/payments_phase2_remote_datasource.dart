@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
+import 'package:sitepulse_domain/domain/models/resident_year_statement.dart';
 import 'sitepulse_api_client.dart';
 
 /// Remote datasource for SPEC-007 statements, receipt PDFs, card intents,
@@ -55,6 +56,25 @@ class PaymentsPhase2RemoteDatasource {
   Future<List<int>> statementPdf(String unitId) async {
     final r = await _client
         .get(_client.uri('/api/v1/residents/$unitId/statement/pdf'))
+        .timeout(_timeout);
+    if (r.statusCode != 200) _decode(r);
+    return r.bodyBytes;
+  }
+
+  Future<List<ResidentYearStatement>> yearStatements(String unitId) async {
+    final r = await _client
+        .get(_client.uri('/api/v1/residents/$unitId/year-statements'))
+        .timeout(_timeout);
+    return (_decode(r) as List<dynamic>)
+        .map((e) => ResidentYearStatement.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<List<int>> yearStatementPdf(String unitId, int fiscalYear) async {
+    final r = await _client
+        .get(_client.uri(
+          '/api/v1/residents/$unitId/year-statements/$fiscalYear/pdf',
+        ))
         .timeout(_timeout);
     if (r.statusCode != 200) _decode(r);
     return r.bodyBytes;

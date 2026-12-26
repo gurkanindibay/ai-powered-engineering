@@ -10,6 +10,10 @@ fn value<T: Serialize>(item: &T) -> PaymentResult<serde_json::Value> {
 // Include every state input that affects authorization, reversal or allocation,
 // and every state collection changed by those operations. Any concurrent writer
 // to these inputs invalidates the staged result before it can be published.
+//
+// Serializes most of the state on every call, so this path is for demo and test
+// deployments only. Do not reuse it for production-sized data; PostgreSQL mode
+// uses row and advisory locks instead.
 fn fingerprint(inner: &crate::state::AppStateInner) -> PaymentResult<Vec<serde_json::Value>> {
     let mut reservations: Vec<_> = inner.pending_exit_advance_reservations.iter().collect();
     reservations.sort_by(|a, b| a.0.cmp(b.0));

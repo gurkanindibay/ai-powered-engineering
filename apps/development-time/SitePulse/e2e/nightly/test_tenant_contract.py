@@ -24,6 +24,7 @@ READ_CASES = (
     ("/api/v1/residents/{unit_id}/payment-plans", "unit_id", "unit", False),
     ("/api/v1/residents/{unit_id}/statement", "unit_id", "unit", False),
     ("/api/v1/residents/{unit_id}/statement/pdf", "unit_id", "unit", False),
+    ("/api/v1/residents/{unit_id}/year-statements", "unit_id", "unit", False),
     ("/api/v1/residents/{unit_id}/virman-requests", "unit_id", "unit", False),
     ("/api/v1/collections/open-dues/{id}", "id", "unit", False),
     ("/api/v1/site-admin/units/{id}/occupancy-history", "id", "unit", True),
@@ -274,6 +275,7 @@ def test_fiscal_years_follow_manager_site(api, fresh_two_sites):
         "/api/v1/fiscal-years/2026/unit-statements",
         f"/api/v1/fiscal-years/2026/units/{unit}/statement",
         f"/api/v1/fiscal-years/2026/units/{unit}/statement/pdf",
+        f"/api/v1/residents/{unit}/year-statements/2026/pdf",
     ):
         status, body = get_response(api, path, second.token)
         assert status in {403, 404}, f"GET {path} returned {status}: {body[:300]}"

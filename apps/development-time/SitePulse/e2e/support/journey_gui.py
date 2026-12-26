@@ -19,18 +19,24 @@ from support.money import parse_try
 E2E = Path(__file__).resolve().parents[1]
 
 
+_OWN_TEXT_JS = """e => [...e.childNodes]
+    .filter(n => n.nodeType === 3 || (n.nodeType === 1 && n.tagName !== 'FLT-SEMANTICS' && n.tagName !== 'FLT-SEMANTICS-CONTAINER'))
+    .map(n => n.textContent)
+    .join('')"""
+
+
 def page_lines(page: Page) -> list[str]:
     """Every label the Flutter semantics tree currently exposes, one visible line each, in document order."""
     raw = page.evaluate(
-        """() => {
+        f"""() => {{
+            const ownText = {_OWN_TEXT_JS};
             const lines = [];
-            for (const e of document.querySelectorAll('flt-semantics')) {
-                const own = [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('');
-                const text = (e.getAttribute('aria-label') || own || '').trim();
+            for (const e of document.querySelectorAll('flt-semantics')) {{
+                const text = (e.getAttribute('aria-label') || ownText(e) || '').trim();
                 if (text) lines.push(text);
-            }
+            }}
             return lines;
-        }"""
+        }}"""
     )
     return [part.strip() for line in raw for part in line.split("\n") if part.strip()]
 
@@ -44,13 +50,13 @@ def page_lines_until(page: Page, pattern: re.Pattern[str], timeout_ms: int = 10_
     flags = "i" if pattern.flags & re.IGNORECASE else ""
     try:
         page.wait_for_function(
-            """([source, flags]) => {
+            f"""([source, flags]) => {{
+                const ownText = {_OWN_TEXT_JS};
                 const re = new RegExp(source, flags);
-                return [...document.querySelectorAll('flt-semantics')].some(e => {
-                    const own = [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('');
-                    return re.test(e.getAttribute('aria-label') || own || '');
-                });
-            }""",
+                return [...document.querySelectorAll('flt-semantics')].some(e =>
+                    re.test(e.getAttribute('aria-label') || ownText(e) || '')
+                );
+            }}""",
             arg=[pattern.pattern, flags],
             timeout=timeout_ms,
         )

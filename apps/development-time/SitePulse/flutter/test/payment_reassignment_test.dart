@@ -225,6 +225,7 @@ void main() {
       MaterialApp(
         home: PaymentReassignmentQueuePage(
           repository: repo,
+          residents: _Residents(),
           verifyStepUp: (_) async {
             verified++;
             return true;
@@ -233,8 +234,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.text('A D:1 → A D:2'), findsOneWidget);
     await tester.tap(find.byKey(const Key('reassignment_approve_PRG-1')));
     await tester.pumpAndSettle();
+    expect(find.textContaining('(A D:2)'), findsOneWidget);
     await tester.tap(find.byKey(const Key('btn_confirmation_confirm')));
     await tester.pumpAndSettle();
     expect(verified, 1);
@@ -246,7 +249,12 @@ void main() {
   testWidgets('rejection requires confirmation', (tester) async {
     final repo = _Payments();
     await tester.pumpWidget(
-      MaterialApp(home: PaymentReassignmentQueuePage(repository: repo)),
+      MaterialApp(
+        home: PaymentReassignmentQueuePage(
+          repository: repo,
+          residents: _Residents(),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('reassignment_reject_PRG-1')));
@@ -264,7 +272,12 @@ void main() {
   ) async {
     final repo = _Payments();
     await tester.pumpWidget(
-      MaterialApp(home: PaymentReassignmentQueuePage(repository: repo)),
+      MaterialApp(
+        home: PaymentReassignmentQueuePage(
+          repository: repo,
+          residents: _Residents(),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('TAH-1'), findsOneWidget);
@@ -281,7 +294,12 @@ void main() {
   testWidgets('step-up cancellation never retries approval', (tester) async {
     final repo = _Payments()..stepUp = true;
     await tester.pumpWidget(
-      MaterialApp(home: PaymentReassignmentQueuePage(repository: repo)),
+      MaterialApp(
+        home: PaymentReassignmentQueuePage(
+          repository: repo,
+          residents: _Residents(),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('reassignment_approve_PRG-1')));
