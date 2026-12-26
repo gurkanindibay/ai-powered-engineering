@@ -40,6 +40,7 @@ async fn new_site() -> (AppState, String) {
 
 fn debt(unit: &str) -> OpeningLine {
     OpeningLine {
+        line_id: None,
         unit_id: unit.to_string(),
         debtor_type: DebtorType::Owner,
         liable_person_id: None,
@@ -352,7 +353,18 @@ async fn confirming_in_postgres_posts_everything_and_blocks_earlier_months() {
         bank: d("42000.00"),
         reserve: Decimal::ZERO,
         vendor_payables: Decimal::ZERO,
-        lines: vec![debt(&unit.to_string())],
+        // The credit comes first, so each line must be linked by its own row.
+        lines: vec![
+            OpeningLine {
+                kind: OpeningLineKind::Credit,
+                period_key: None,
+                due_date: None,
+                principal: d("600.00"),
+                late_fee: Decimal::ZERO,
+                ..debt(&unit.to_string())
+            },
+            debt(&unit.to_string()),
+        ],
         confirmed_by: None,
         confirmed_at: None,
     };
@@ -369,7 +381,8 @@ async fn confirming_in_postgres_posts_everything_and_blocks_earlier_months() {
 
     let stored = client
         .query_one(
-            "SELECT origin, delay_penalty, penalty_accrued_through FROM dues_liabilities WHERE unit_id=$1",
+            "SELECT origin, delay_penalty, penalty_accrued_through, status, id
+               FROM dues_liabilities WHERE unit_id=$1",
             &[&unit],
         )
         .await
@@ -377,6 +390,25 @@ async fn confirming_in_postgres_posts_everything_and_blocks_earlier_months() {
     assert_eq!(stored.get::<_, String>(0), "OPENING");
     assert_eq!(stored.get::<_, Decimal>(1), d("90.00"));
     assert_eq!(stored.get::<_, NaiveDate>(2), day(2026, 5, 1));
+    assert_eq!(stored.get::<_, String>(3), "OVERDUE");
+    assert_eq!(confirmed.dues[0].0.status, DebtStatus::Overdue);
+    let links: Vec<(String, Option<i64>)> = client
+        .query(
+            "SELECT kind, due_id FROM site_opening_lines WHERE site_id=$1 ORDER BY id",
+            &[&site],
+        )
+        .await
+        .expect("opening lines")
+        .iter()
+        .map(|row| (row.get(0), row.get(1)))
+        .collect();
+    assert_eq!(
+        links,
+        [
+            ("CREDIT".to_string(), None),
+            ("DEBT".to_string(), Some(stored.get::<_, i64>(4))),
+        ]
+    );
     let year_start: NaiveDate = client
         .query_one(
             "SELECT start_date FROM fiscal_years WHERE site_id=$1",

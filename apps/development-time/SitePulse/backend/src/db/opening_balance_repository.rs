@@ -61,7 +61,7 @@ pub(super) async fn load_openings<C: GenericClient>(
     let lines = client
         .query(
             "SELECT site_id, unit_id, debtor_type, liable_person_id, kind, period_key, due_date,
-                    principal, late_fee, note, due_id
+                    principal, late_fee, note, due_id, id
                FROM site_opening_lines WHERE $1::bigint IS NULL OR site_id = $1 ORDER BY id",
             &[&site],
         )
@@ -72,6 +72,7 @@ pub(super) async fn load_openings<C: GenericClient>(
             continue;
         };
         opening.lines.push(OpeningLine {
+            line_id: Some(row.get(11)),
             unit_id: row.get::<_, i64>(1).to_string(),
             debtor_type: row.get(2),
             liable_person_id: row.get(3),
@@ -304,7 +305,7 @@ pub async fn confirm(
                 "INSERT INTO dues_liabilities (unit_id, period, period_key, principal_amount, due_date,
                      status, delay_penalty, debtor_type, expense_type, penalty_accrued_through,
                      liable_person_id, origin)
-                 VALUES ($1,$2,$3,$4,$5,'PENDING',$6,$7::text,$8,$9,$10,'OPENING') RETURNING id",
+                 VALUES ($1,$2,$3,$4,$5,'OVERDUE',$6,$7::text,$8,$9,$10,'OPENING') RETURNING id",
                 &[
                     &unit,
                     &label,
@@ -338,23 +339,14 @@ pub async fn confirm(
         line.due_id = Some(due_id.to_string());
         dues.push((opening_liability(due_id.to_string(), line, date), owners));
     }
-    // Lines are stored in the order they were loaded.
-    let line_ids = tx
-        .query(
-            "SELECT id FROM site_opening_lines WHERE site_id=$1 ORDER BY id",
-            &[&site],
-        )
-        .await
-        .map_err(storage)?;
-    for (row, line) in line_ids.iter().zip(&opening.lines) {
-        let id: i64 = row.get(0);
+    for line in &opening.lines {
         let due = line
             .due_id
             .as_deref()
             .and_then(|due| due.parse::<i64>().ok());
         tx.execute(
             "UPDATE site_opening_lines SET due_id=$2, liable_person_id=$3 WHERE id=$1",
-            &[&id, &due, &line.liable_person_id],
+            &[&line.line_id, &due, &line.liable_person_id],
         )
         .await
         .map_err(storage)?;
