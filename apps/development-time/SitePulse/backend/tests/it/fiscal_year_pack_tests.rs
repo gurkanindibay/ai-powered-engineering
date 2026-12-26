@@ -598,3 +598,43 @@ async fn y5_reopen_voids_snapshot_across_state_reload() {
     );
     assert!(!statements[0].is_final);
 }
+
+// covers: SC-07-20-12
+#[tokio::test]
+async fn resident_roles_cannot_read_aggregate_unit_year_statements() {
+    let state = year_fixture().await;
+    capture_year_snapshot(
+        &state,
+        SITE,
+        2026,
+        "mgr@begonya.com",
+        state.now(),
+        FiscalYearSnapshotStatus::Final,
+    )
+    .await
+    .unwrap();
+    let owner = bearer(&state, "owner-1", Role::HomeOwner, Some(UNIT)).await;
+    let tenant = bearer(&state, "tenant-1", Role::HomeResident, None).await;
+    {
+        let mut inner = state.inner.write().await;
+        let unit = inner.units.iter_mut().find(|unit| unit.id == UNIT).unwrap();
+        unit.tenant_user_id = Some("tenant-1".to_string());
+    }
+    let app = sitepulse_backend::app::build_router(state.clone());
+    for authorization in [&owner, &tenant] {
+        for suffix in ["statement", "statement/pdf"] {
+            let response = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri(format!("/api/v1/fiscal-years/2026/units/{UNIT}/{suffix}"))
+                        .header("Authorization", authorization)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        }
+    }
+}
