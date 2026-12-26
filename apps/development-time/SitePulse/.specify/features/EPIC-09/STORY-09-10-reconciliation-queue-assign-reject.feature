@@ -89,3 +89,9 @@ Feature: Reconciliation queue manual assign and reject
     Given a matched bank transfer waiting for approval
     When the site manager approves it
     Then the dues period summary shows the collected amount without signing in again
+
+  @SC-09-10-24 @layer:flutter @core @role_manager @linked
+  Scenario: Full-screen reconciliation and approval confirmations show owner-to-advance warning
+    Given an owner transfer for a flat occupied by a tenant who owes dues
+    When the manager inspects the full-screen reconciliation view, single or batch confirmation, or manual assignment confirmation
+    Then each screen names the sender instead of the tenant and warns that the transfer goes to advance unless applied to the tenant debt

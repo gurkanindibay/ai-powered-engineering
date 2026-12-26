@@ -16,20 +16,8 @@ import 'skipped_statement_lines.dart';
 /// Client-side estimate of how a matched transfer will be applied to [owed],
 /// the debt on its value date, or else the listed `outstandingBalance`
 /// (server-side allocation is authoritative when the payment is posted).
-String describeImportAllocation(ReconciliationQueueItem item, {Decimal? owed}) {
-  final amount = item.transaction.amount;
-  final balance = owed ?? item.outstandingBalance;
-  if (balance == null || balance <= Decimal.zero) {
-    return 'Avans / peşin ödeme';
-  }
-  if (amount == balance) {
-    return 'Borcun tamamı (${formatTry(balance)})';
-  }
-  if (amount > balance) {
-    return '${formatTry(balance)} borç + ${formatTry(amount - balance)} avans';
-  }
-  return 'Kısmi ödeme (${formatTry(balance)} borçtan)';
-}
+String describeImportAllocation(ReconciliationQueueItem item, {Decimal? owed}) =>
+    describeReconciliationAllocation(item, owed: owed);
 
 /// Shows the statement import summary with a selectable breakdown of every
 /// matched transfer before bulk approval posts any payment.
