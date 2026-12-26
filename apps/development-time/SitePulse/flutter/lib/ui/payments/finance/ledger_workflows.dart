@@ -509,9 +509,10 @@ const _internalReferences = {
 /// `2026-11-19` as `19.11.2026`.
 String _journalDate(String isoDate) => trDay(isoDate);
 
-/// Strips internal trailing ids from journal descriptions (e.g. `Gecikme tazminatı · 21`).
+/// Strips internal trailing ids from generated journal descriptions
+/// (e.g. `Gecikme tazminatı · 21`) while preserving invoice numbers like `#123`.
 String _cleanJournalDescription(String description) =>
-    description.replaceFirst(RegExp(r'\s*[·#]\s*\d+\s*$'), '').trim();
+    description.replaceFirst(RegExp(r'\s*·\s*\d+\s*$'), '').trim();
 
 String _sourceLabel(String source) => switch (source) {
   'ACCRUAL' => 'Tahakkuk',
