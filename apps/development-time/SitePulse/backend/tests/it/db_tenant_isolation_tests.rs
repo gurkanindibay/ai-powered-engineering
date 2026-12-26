@@ -1285,10 +1285,70 @@ async fn reconciliation_assignment_is_persisted_for_its_site_only() {
     .await
     .expect("the guarded update runs");
     assert!(
-        !matched,
-        "an automatically matched item takes no assignment"
+        matched,
+        "an automatically matched item accepts a manager assignment"
     );
 
+    t.drop_db().await;
+}
+
+// covers: SC-07-02-09
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn when_a_matched_transfer_is_reassigned_then_the_selected_unit_is_paid() {
+    let t = TestDb::create("recon_override").await;
+    let site = t.site_id("begonya-sitesi").await;
+    let original = t.unit_of(site).await;
+    let selected = t
+        .scalar_i64(&format!(
+            "SELECT id FROM units WHERE site_id = {site} AND id <> {original} ORDER BY id LIMIT 1"
+        ))
+        .await;
+    t.exec(&format!(
+        "INSERT INTO dues_liabilities (unit_id, period, principal_amount, due_date, status, debtor_type) \
+         VALUES ({original}, 'RECON-OVERRIDE', 100.00, CURRENT_DATE + 30, 'PENDING', 'OWNER'), \
+                ({selected}, 'RECON-OVERRIDE', 100.00, CURRENT_DATE + 30, 'PENDING', 'OWNER'); \
+         INSERT INTO reconciliation_queue (match_id, transaction_id, txn_date, amount, description, status, site_id, matched_unit_id) \
+         VALUES ('MATCH-OVERRIDE', 'TX-OVERRIDE', CURRENT_DATE, 100.00, 'Transfer', 'PENDING_APPROVAL', {site}, {original})"
+    )).await;
+    let state = t.state().await;
+    let app = build_router(state);
+    let token = manager_token(&app, site).await;
+    let queue = db::fetch_reconciliation_queue_from_db(&t.pool, Some(&site.to_string()))
+        .await
+        .expect("load queue");
+    let mut item = serde_json::to_value(
+        queue
+            .iter()
+            .find(|m| m.match_id == "MATCH-OVERRIDE")
+            .expect("seeded match"),
+    )
+    .expect("serialize match");
+    item["assigned_unit_id"] = serde_json::json!(selected.to_string());
+    item["assigned_debtor_role"] = serde_json::json!("OWNER");
+    let (status, response) = call(&app, "POST", "/api/v1/bank/statements/confirm-reconciliation", &token,
+        Some(serde_json::json!({"site_id": site.to_string(), "match_ids": ["MATCH-OVERRIDE"], "matches": [item]}))).await;
+    assert_eq!(status, StatusCode::OK, "{response}");
+    assert_eq!(
+        t.scalar_i64(
+            "SELECT unit_id FROM payment_entries WHERE external_reference = 'TX-OVERRIDE'"
+        )
+        .await,
+        selected
+    );
+    assert_eq!(t.scalar_text(&format!("SELECT paid_principal::text FROM dues_liabilities WHERE unit_id = {original} AND period = 'RECON-OVERRIDE' ")).await, "0.00");
+    assert_eq!(t.scalar_text(&format!("SELECT paid_principal::text FROM dues_liabilities WHERE unit_id = {selected} AND period = 'RECON-OVERRIDE' ")).await, "100.00");
+    assert_eq!(
+        t.scalar_i64(
+            "SELECT assigned_unit_id FROM reconciliation_queue WHERE match_id = 'MATCH-OVERRIDE'"
+        )
+        .await,
+        selected
+    );
+    assert_eq!(
+        t.scalar_text("SELECT assigned_debtor_role FROM reconciliation_queue WHERE match_id = 'MATCH-OVERRIDE'").await,
+        "OWNER"
+    );
     t.drop_db().await;
 }
 
