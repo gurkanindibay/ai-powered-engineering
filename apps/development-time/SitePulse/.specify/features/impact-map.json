@@ -4,7 +4,7 @@
     "^e2e/(support|pages)/",
     "^e2e/(conftest\\.py|pytest\\.ini|requirements\\.txt)$",
     "^backend/src/(main|lib|state|migrations|openapi)\\.rs$",
-    "^backend/(migrations/|Cargo\\.(toml|lock)$)",
+    "^backend/(migrations/|build\\.rs$|Cargo\\.(toml|lock)$)",
     "^flutter/(pubspec\\.(yaml|lock)$|lib/main\\.dart$)"
   ],
   "smoke_only_patterns": [

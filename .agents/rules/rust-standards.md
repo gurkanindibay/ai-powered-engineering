@@ -18,7 +18,7 @@ When modifying, generating, or reviewing Rust source code in this workspace:
 1. **Contract-First Design:** Define DTOs, domain models, and trait interfaces before implementation.
 2. **Numeric Safety:** Enforce `rust_decimal::Decimal` and PostgreSQL `NUMERIC(15,2)` for all monetary/calculation fields. Forbid `f32`/`f64`.
 3. **Error Taxonomy:** Define strongly typed error enums (`AppError`) with `thiserror` and standard Axum `IntoResponse` JSON error envelopes.
-4. **Append-Only Migrations:** Design immutable SQL migrations (`V*.sql`) registered in `migrations.rs`.
+4. **Append-Only Migrations:** Design immutable SQL migrations. Create each with `python3 scripts/new_migration.py <name>` (timestamp version, registered by `build.rs`); never number one by hand.
 
 ### For Developer Agent (The Maker):
 1. **Zero Clippy Warnings:** All code must compile cleanly with `cargo clippy --all-targets -- -D warnings`.

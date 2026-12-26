@@ -128,7 +128,7 @@ echo "▶ [2/4] Applying core database schema & migrations..."
 # backend's migration runner uses, so the backend will not re-apply them.
 run_sql_stdin << 'EOF'
 CREATE TABLE IF NOT EXISTS schema_migrations (
-    version INT PRIMARY KEY, name TEXT NOT NULL, checksum TEXT NOT NULL,
+    version BIGINT PRIMARY KEY, name TEXT NOT NULL, checksum TEXT NOT NULL,
     applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP);
 EOF
 while IFS= read -r migration; do
