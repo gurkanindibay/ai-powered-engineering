@@ -1,3 +1,6 @@
+#[path = "payment_recording_mirror.rs"]
+mod mirror;
+
 use super::payment_preview::allocation_preview;
 use super::*;
 use crate::models::ManualPaymentPreview;
@@ -8,7 +11,29 @@ impl PaymentTrackingService {
         &self,
         req: RecordManualPaymentRequest,
         preview: Option<&mut Option<ManualPaymentPreview>>,
+        mut reassignment: Option<&mut super::payment_reassignment::ReassignmentApproval>,
     ) -> PaymentResult<PaymentReceipt> {
+        // A process-local lock orders each DB commit and its cache mirror. The
+        // database transaction remains authoritative across multiple processes.
+        let _ledger_write = if preview.is_none() {
+            Some(self.state.ledger_write_lock.lock().await)
+        } else {
+            None
+        };
+        let due_baseline = if reassignment.is_some() {
+            let inner = self.state.inner.read().await;
+            inner
+                .dues
+                .iter()
+                .filter_map(|due| {
+                    serde_json::to_value(due)
+                        .ok()
+                        .map(|value| (due.id.clone(), value))
+                })
+                .collect::<std::collections::HashMap<_, _>>()
+        } else {
+            std::collections::HashMap::new()
+        };
         let now = self.state.clock.now();
         let PreparedManualPayment {
             site_id,
@@ -340,7 +365,8 @@ impl PaymentTrackingService {
         let mut adjustments: Vec<crate::models::LedgerAdjustment> = Vec::new();
         let mut penalty_refund = Decimal::ZERO;
         let mut accrual_rewrites: Vec<AccrualRewrite> = Vec::new();
-        let (receipt, settled_dues, mut entry) = if let Some(ref pool) = self.state.pool {
+        let mut reversal_effects = None;
+        let (receipt, settled_dues, entry) = if let Some(ref pool) = self.state.pool {
             let site_num =
                 crate::db::require_id("site", &site_id).map_err(PaymentError::Invalid)?;
             let unit_num =
@@ -365,6 +391,25 @@ impl PaymentTrackingService {
                 .await
                 .map_err(|e| db_err(e.into()))?;
 
+            if let Some(approval) = reassignment.as_mut() {
+                reversal_effects = Some(
+                    mirror::prepare_reassignment(
+                        &tx,
+                        mirror::ReassignmentInput {
+                            state: &self.state,
+                            site_id: &site_id,
+                            site_num,
+                            request: &req,
+                            approval,
+                            unit_num,
+                            now,
+                            today,
+                        },
+                    )
+                    .await?,
+                );
+            }
+
             if let Some(key) = idempotency_key.as_deref() {
                 if let Some(rid) = crate::db::tx_find_idempotent_receipt(&tx, site_num, key)
                     .await
@@ -380,17 +425,20 @@ impl PaymentTrackingService {
                     return verify_idempotent_replay(existing, &unit_id, payment_amount, key);
                 }
             }
-            if let Some(requested_at) = req.payment_date {
-                super::payment_period::ensure_month_open_in_transaction(
-                    &self.state,
-                    &tx,
-                    &site_id,
-                    site_num,
-                    requested_at,
-                    req.value_date,
-                )
-                .await?;
+            if reassignment.is_none() {
+                if let Some(requested_at) = req.payment_date {
+                    super::payment_period::ensure_month_open_in_transaction(
+                        &self.state,
+                        &tx,
+                        &site_id,
+                        site_num,
+                        requested_at,
+                        req.value_date,
+                    )
+                    .await?;
+                }
             }
+
             if !crate::db::tx_lock_unit(&tx, unit_num, site_num)
                 .await
                 .map_err(db_err)?
@@ -563,6 +611,26 @@ impl PaymentTrackingService {
                     .await
                     .map_err(db_err)?;
             }
+            if let Some(approval) = reassignment.as_mut() {
+                let reversal = reversal_effects.as_ref().ok_or_else(|| {
+                    PaymentError::Unavailable("Reassignment reversal is missing".to_string())
+                })?;
+                approval.item.status = crate::models::REQUEST_APPROVED.to_string();
+                approval.item.decided_by = Some(approval.actor.clone());
+                approval.item.decided_at = Some(now);
+                approval.item.decision_note = approval.decision_note.clone();
+                approval.item.reversal_receipt_number =
+                    Some(reversal.reversal.receipt_number.clone());
+                approval.item.replacement_receipt_number = Some(receipt.receipt_number.clone());
+                approval.item.self_approved = approval.self_approved;
+                crate::db::payment_reassignment_repository::tx_update(
+                    &tx,
+                    site_num,
+                    &approval.item,
+                )
+                .await
+                .map_err(db_err)?;
+            }
             tx.commit().await.map_err(|e| {
                 PaymentError::Unavailable(format!("Payment was not recorded: {}", e))
             })?;
@@ -674,118 +742,29 @@ impl PaymentTrackingService {
 
         // Apply the committed result to the in-memory view.
         let mut inner = self.state.inner.write().await;
-        for settled in &settled_dues {
-            if let Some(d) = inner
-                .dues
-                .iter_mut()
-                .find(|d| crate::auth::same_id(&d.id, &settled.id))
-            {
-                let unit_key = d.unit_id.clone();
-                *d = settled.clone();
-                d.unit_id = unit_key;
-            }
-        }
-        if receipt.allocated_advance > Decimal::ZERO {
-            inner.adjust_advance(&unit.id, &credit_debtor, receipt.allocated_advance);
-        }
-        if penalty_refund > Decimal::ZERO {
-            inner.adjust_advance(&unit.id, &credit_debtor, penalty_refund);
-        }
-        inner.finance.adjustments.extend(adjustments);
-        for rewrite in accrual_rewrites {
-            let stale = |a: &crate::models::LateFeeAccrual| {
-                a.due_id == rewrite.due_id && a.accrual_date > rewrite.after
-            };
-            let had_rows = inner.finance.late_fee_accruals.iter().any(stale);
-            // With PostgreSQL the rows were rewritten in the transaction (ids set);
-            // in memory they are rewritten only where the daily job had written some.
-            if !had_rows && rewrite.rows.iter().all(|r| r.id == 0) {
-                continue;
-            }
-            inner.finance.late_fee_accruals.retain(|a| !stale(a));
-            let mut next_id = inner
-                .finance
-                .late_fee_accruals
-                .iter()
-                .map(|a| a.id)
-                .max()
-                .unwrap_or(0)
-                + 1;
-            for mut row in rewrite.rows {
-                if row.id == 0 {
-                    row.id = next_id;
-                    next_id += 1;
-                }
-                inner.finance.late_fee_accruals.push(row);
-            }
-        }
-        if let Some(key) = idempotency_key.as_deref() {
-            inner
-                .payment_idempotency
-                .insert(idempotency_slot(&site_id, key), receipt.id);
-        }
-        let cleared = receipt.allocated_principal + receipt.allocated_penalty;
-        let match_status = if cleared > Decimal::ZERO && receipt.allocated_advance > Decimal::ZERO {
-            PaymentMatchStatus::PartiallyMatched
-        } else if cleared > Decimal::ZERO {
-            PaymentMatchStatus::MatchedDebt
-        } else {
-            PaymentMatchStatus::MatchedAdvance
-        };
-        inner.payment_receipts.push(receipt.clone());
-        let homeowner_id = match unmatched_entry.as_deref() {
-            Some(uid) => uid.to_string(),
-            None => format!("rec-{}", receipt.id),
-        };
-        if let Some(existing) = inner
-            .payment_entries
-            .iter_mut()
-            .find(|e| unmatched_entry.is_some() && e.id == entry.id)
-        {
-            existing.settlement_status = SettlementStatus::Settled;
-            existing.receipt_id = entry.receipt_id;
-            existing.receipt_number = entry.receipt_number.clone();
-        } else {
-            if unmatched_entry.is_some() {
-                // The pending row lives only in the legacy homeowner view.
-                entry.external_reference = entry
-                    .external_reference
-                    .clone()
-                    .or_else(|| Some(homeowner_id.clone()));
-            }
-            inner.payment_entries.push(entry);
-        }
-        if let Some(h) = inner
-            .homeowner_payments
-            .iter_mut()
-            .find(|h| h.id == homeowner_id)
-        {
-            h.status = match_status;
-            h.cleared_debt_amount = cleared;
-            h.advance_credit_amount = receipt.allocated_advance;
-            h.reference_code = h
-                .reference_code
-                .clone()
-                .or_else(|| Some(receipt.receipt_number.clone()));
-        } else {
-            inner
-                .homeowner_payments
-                .push(crate::models::HomeownerPaymentRecord {
-                    id: homeowner_id,
-                    unit_id: unit.id.clone(),
-                    block_id: unit.block_id.clone(),
-                    unit_number: unit.unit_number,
-                    homeowner_name: Some(req.payer_name.clone()),
-                    amount: payment_amount,
-                    payment_method: req.payment_channel,
-                    reference_code: Some(receipt.receipt_number.clone()),
-                    note: req.description.clone(),
-                    status: match_status,
-                    cleared_debt_amount: cleared,
-                    advance_credit_amount: receipt.allocated_advance,
-                    created_at: issued_at,
-                });
-        }
+        mirror::apply(
+            &mut inner,
+            mirror::PaymentMirror {
+                reversal_effects: reversal_effects.as_ref(),
+                today,
+                settled_dues: &settled_dues,
+                reassignment: reassignment.is_some(),
+                due_baseline: &due_baseline,
+                receipt: &receipt,
+                unit: &unit,
+                credit_debtor: &credit_debtor,
+                penalty_refund,
+                adjustments,
+                accrual_rewrites,
+                idempotency_key: idempotency_key.as_deref(),
+                site_id: &site_id,
+                unmatched_entry: unmatched_entry.as_deref(),
+                entry,
+                req: &req,
+                payment_amount,
+                issued_at,
+            },
+        );
         Ok(receipt)
     }
 }

@@ -761,3 +761,119 @@ async fn sole_manager_self_approves_payment_reassignment_with_step_up() {
         .iter()
         .any(|e| e.reference_id == approved.id && e.self_approved));
 }
+
+#[tokio::test]
+async fn reassignment_failure_leaves_original_payment_and_request_unchanged() {
+    let now = Utc.with_ymd_and_hms(2026, 12, 10, 11, 0, 0).unwrap();
+    let state = setup_two_period_fixture(now).await;
+    let payments = PaymentTrackingService::new(state.clone());
+    let original = payments
+        .record_and_allocate_payment(RecordManualPaymentRequest {
+            site_id: Some(SITE.to_string()),
+            unit_id: UNIT_A.to_string(),
+            amount: d("500.00"),
+            payer_name: "Payer".to_string(),
+            payer_role: DebtorType::Owner,
+            payment_channel: PaymentChannel::BankTransfer,
+            payment_date: Some(now),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let request = payments
+        .request_payment_reassignment(
+            RequestPaymentReassignmentRequest {
+                site_id: Some(SITE.to_string()),
+                receipt: original.receipt_number.clone(),
+                target_unit_id: UNIT_B.to_string(),
+                target_payer_role: DebtorType::Owner,
+                target_payer_name: Some("Payer".to_string()),
+                reason: "Wrong unit".to_string(),
+                ..Default::default()
+            },
+            &manager_authz("requester"),
+        )
+        .await
+        .unwrap();
+    state.inner.write().await.units.retain(|u| u.id != UNIT_B);
+    let result = payments
+        .decide_payment_reassignment(
+            SITE,
+            &request.id,
+            DecidePaymentReassignmentRequest {
+                approve: true,
+                ..Default::default()
+            },
+            &manager_authz("approver"),
+        )
+        .await;
+    assert!(matches!(
+        result,
+        Err(PaymentError::NotFound(ref message)) if message.contains("Daire bulunamadı")
+    ));
+    let inner = state.inner.read().await;
+    assert_eq!(inner.payment_receipts.len(), 1);
+    assert_eq!(inner.payment_entries.len(), 1);
+    assert_eq!(
+        inner
+            .dues
+            .iter()
+            .find(|d| d.id == "due-nov-a")
+            .unwrap()
+            .paid_principal,
+        original.allocated_principal
+    );
+    assert_eq!(inner.finance.payment_reassignments[0].status, "PENDING");
+}
+
+#[tokio::test]
+async fn concurrent_reassignment_approvals_commit_only_once() {
+    let now = Utc.with_ymd_and_hms(2026, 12, 10, 11, 0, 0).unwrap();
+    let state = setup_two_period_fixture(now).await;
+    let payments = PaymentTrackingService::new(state.clone());
+    let original = payments
+        .record_and_allocate_payment(RecordManualPaymentRequest {
+            site_id: Some(SITE.to_string()),
+            unit_id: UNIT_A.to_string(),
+            amount: d("500.00"),
+            payer_name: "Payer".to_string(),
+            payer_role: DebtorType::Owner,
+            payment_channel: PaymentChannel::BankTransfer,
+            payment_date: Some(now),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let request = payments
+        .request_payment_reassignment(
+            RequestPaymentReassignmentRequest {
+                site_id: Some(SITE.to_string()),
+                receipt: original.receipt_number,
+                target_unit_id: UNIT_B.to_string(),
+                target_payer_role: DebtorType::Owner,
+                target_payer_name: Some("Payer".to_string()),
+                reason: "Wrong unit".to_string(),
+                ..Default::default()
+            },
+            &manager_authz("requester"),
+        )
+        .await
+        .unwrap();
+    let decision = DecidePaymentReassignmentRequest {
+        approve: true,
+        ..Default::default()
+    };
+    let auth = manager_authz("approver");
+    let (first, second) = tokio::join!(
+        payments.decide_payment_reassignment(SITE, &request.id, decision.clone(), &auth),
+        payments.decide_payment_reassignment(SITE, &request.id, decision, &auth),
+    );
+    assert_ne!(first.is_ok(), second.is_ok());
+    let inner = state.inner.read().await;
+    assert_eq!(inner.payment_receipts.len(), 3);
+    assert_eq!(inner.payment_entries.len(), 3);
+    assert_eq!(
+        inner.finance.payment_reassignments[0].status,
+        REQUEST_APPROVED
+    );
+}

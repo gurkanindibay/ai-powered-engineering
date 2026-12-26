@@ -97,6 +97,20 @@ class PaymentTrackingReceiptActions {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (controller.userRole == UserRole.siteManager &&
+                  receipt.receiptNumber.startsWith('TAH-') &&
+                  !receipt.cancelled)
+                testId('btn_request_payment_reassignment', OutlinedButton.icon(
+                  key: const Key('btn_request_payment_reassignment'),
+                  icon: const Icon(Icons.swap_horiz),
+                  label: const Text('Ödeme aktarımı iste'),
+                  onPressed: () async {
+                    final sent = await PaymentReassignmentRequestPage.open(ctx, receipt);
+                    if (sent == true && ctx.mounted) {
+                      SpToast.success(ctx, 'Aktarım talebi onaya gönderildi.');
+                    }
+                  },
+                )),
               if (receipt.cancelled)
                 Padding(
                   padding: const EdgeInsets.only(bottom: AppSpacing.md),
