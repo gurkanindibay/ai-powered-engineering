@@ -779,3 +779,109 @@ async fn every_spec009_record_round_trips_through_postgresql() {
     assert_eq!(adjusted, d("999.00"));
     test_db.drop_db().await;
 }
+
+/// A second pending transfer that the in-memory check misses (a concurrent
+/// request) is refused by the partial unique index with the service's 409.
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn when_a_pending_virman_exists_only_in_the_database_then_the_index_answers_with_the_409() {
+    let test_db = crate::test_db::create("virman_pending_index").await;
+    let pool = test_db.pool.clone();
+    let state = AppState::with_pool(Some(pool.clone()));
+    {
+        let mut inner = state.inner.write().await;
+        sitepulse_backend::services::state_sync::load_all_from_db(&pool, &mut inner)
+            .await
+            .unwrap();
+    }
+    let (site, unit) = {
+        let inner = state.inner.read().await;
+        let unit = inner
+            .units
+            .iter()
+            .find(|u| !u.site_id.is_empty())
+            .cloned()
+            .expect("seeded unit");
+        (unit.site_id.clone(), unit.id.clone())
+    };
+    let mgr = Caller {
+        site_id: site.clone(),
+        user_id: "1".into(),
+        email: "m@pg".into(),
+        role: Role::SiteManager,
+        unit_id: None,
+    };
+    let today = site_today();
+    let store = FinanceStore::new(&state);
+    // The transfer target (tenant) needs an open debt.
+    store
+        .insert_due(DuesLiability {
+            id: String::new(),
+            unit_id: unit.clone(),
+            period: format!("PG test {}", uuid::Uuid::new_v4().simple()),
+            principal_amount: d("1000.00"),
+            delay_penalty: Decimal::ZERO,
+            total_amount: d("1000.00"),
+            due_date: today - Days::new(15),
+            status: DebtStatus::Pending,
+            paid_principal: Decimal::ZERO,
+            paid_penalty: Decimal::ZERO,
+            debtor_type: DebtorType::Tenant,
+            expense_type: ExpenseType::OperationalDues,
+            penalty_accrued_through: None,
+            grace_days: 0,
+            effective_due_date: None,
+            liable_person_id: None,
+        })
+        .await
+        .unwrap()
+        .unwrap();
+    state.inner.write().await.advance_balances.insert(
+        unit.clone(),
+        UnitAdvance {
+            owner: d("500.00"),
+            tenant: Decimal::ZERO,
+        },
+    );
+    // The pending row goes to the database and memory; memory is then cleared
+    // so the service's in-memory check cannot see it, as in a concurrent race.
+    store
+        .insert(
+            VirmanRequest {
+                id: 0,
+                site_id: site.clone(),
+                unit_id: unit.clone(),
+                source_debtor: "OWNER".into(),
+                target_debtor: "TENANT".into(),
+                amount: d("10.00"),
+                note: None,
+                requested_by: "1".into(),
+                status: "PENDING".into(),
+                decided_by: None,
+                decided_at: None,
+                decision_note: None,
+                receipt_number: None,
+                created_at: chrono::TimeZone::timestamp_opt(&Utc, 0, 0).unwrap(),
+            },
+            col::virman_requests,
+        )
+        .await
+        .unwrap();
+    state.inner.write().await.finance.virman_requests.clear();
+    let result = ResidentRequestService::new(&state)
+        .create_virman_request(
+            &mgr,
+            &unit,
+            CreateVirmanRequest {
+                amount: d("20.00"),
+                source_debtor: Some("OWNER".into()),
+                note: None,
+            },
+        )
+        .await;
+    assert!(matches!(
+        result,
+        Err(sitepulse_backend::services::finance_common::FinanceError::Conflict(ref m))
+            if m == "A transfer request for this account is already waiting for a decision"
+    ));
+}
