@@ -3577,7 +3577,34 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "items": {
+                    "properties": {
+                      "count": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "queue": {
+                        "enum": [
+                          "EXPENSE_INVOICES",
+                          "ADJUSTMENTS",
+                          "CORRECTIONS",
+                          "PERIOD_REOPENS",
+                          "VIRMAN_REQUESTS",
+                          "DISPUTES",
+                          "SELLER_PAYS_OVERRIDES",
+                          "ADVANCE_EXIT_SETTLEMENTS",
+                          "PAYMENT_PLANS"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "queue",
+                      "count"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
                 }
               }
             },
