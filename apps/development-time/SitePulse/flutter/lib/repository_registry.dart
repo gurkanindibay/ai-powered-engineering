@@ -1,5 +1,6 @@
 import 'package:meta/meta.dart';
 
+import 'package:sitepulse_domain/domain/repositories/opening_balance_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/accountant_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/accrual_correction_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/accrual_settings_repository.dart';
@@ -37,6 +38,7 @@ class RepositoryRegistry {
   static FiscalYearRepository Function()? _fiscalYears;
   static StatementBalanceRepository Function()? _statementBalances;
   static ManagementTermRepository Function()? _managementTerms;
+  static OpeningBalanceRepository Function()? _openingBalances;
   static AccountantRepository Function()? _accountant;
   static ProfessionalRepository Function()? _professionals;
   static PublicRegistrationRepository Function()? _publicRegistration;
@@ -58,6 +60,7 @@ class RepositoryRegistry {
     FiscalYearRepository Function()? fiscalYears,
     StatementBalanceRepository Function()? statementBalances,
     ManagementTermRepository Function()? managementTerms,
+    OpeningBalanceRepository Function()? openingBalances,
     AccountantRepository Function()? accountant,
     ProfessionalRepository Function()? professionals,
     PublicRegistrationRepository Function()? publicRegistration,
@@ -77,6 +80,7 @@ class RepositoryRegistry {
     _fiscalYears = fiscalYears;
     _statementBalances = statementBalances;
     _managementTerms = managementTerms;
+    _openingBalances = openingBalances;
     _accountant = accountant;
     _professionals = professionals;
     _publicRegistration = publicRegistration;
@@ -99,6 +103,7 @@ class RepositoryRegistry {
     _fiscalYears = null;
     _statementBalances = null;
     _managementTerms = null;
+    _openingBalances = null;
     _accountant = null;
     _professionals = null;
     _publicRegistration = null;
@@ -167,6 +172,10 @@ class RepositoryRegistry {
   /// Null when none is registered, so the surrounding screen hides the card.
   static ManagementTermRepository? managementTermsOrNull() =>
       _managementTerms?.call();
+
+  /// Null when none is registered, so the surrounding screen hides the entry.
+  static OpeningBalanceRepository? openingBalancesOrNull() =>
+      _openingBalances?.call();
 
   static T _require<T>(T? value, String name) {
     if (value == null) {

@@ -7,6 +7,7 @@ import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'package:sitepulse_domain/domain/models/opening_balance_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase2_repository.dart';
@@ -451,7 +452,9 @@ class _DebtorCard extends StatelessWidget {
                             ),
                             Text(
                               [
-                                i.expenseType == 'CAPITAL_DUES'
+                                i.openingBalance
+                                    ? openingDebtLabel
+                                    : i.expenseType == 'CAPITAL_DUES'
                                     ? 'Demirbaş'
                                     : 'Aidat',
                                 if (i.dueDate != null)

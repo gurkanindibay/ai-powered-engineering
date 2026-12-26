@@ -1,5 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:sitepulse_domain/domain/models/opening_balance_models.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
@@ -246,7 +247,7 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
                 _selected.add(i.dueId);
               }),
               title: Text(
-                '${DuesPeriodLifecycle.monthTitle(i.period, i.periodStatus)} · ${formatTry(i.totalOutstanding)}${_jointDueIds.contains(i.dueId) ? ' · müşterek sorumluluk' : ''}',
+                '${DuesPeriodLifecycle.monthTitle(i.period, i.periodStatus)} · ${formatTry(i.totalOutstanding)}${_jointDueIds.contains(i.dueId) ? ' · müşterek sorumluluk' : ''}${i.openingBalance ? ' · $openingDebtLabel' : ''}',
                 style: TextStyle(
                   color: AppColors.textPrimary(context),
                   fontSize: SpFontSize.body,

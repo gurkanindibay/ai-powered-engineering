@@ -36,6 +36,15 @@ pub fn opening_of<'a>(inner: &'a AppStateInner, site_id: &str) -> Option<&'a Sit
         .find(|opening| crate::auth::same_id(&opening.site_id, site_id))
 }
 
+/// Liability ids created by a confirmed opening debt line (OB-7).
+pub fn opening_due_ids<'a>(inner: &'a AppStateInner, site_id: &str) -> HashSet<&'a str> {
+    confirmed_opening(inner, site_id)
+        .into_iter()
+        .flat_map(|opening| opening.lines.iter())
+        .filter_map(|line| line.due_id.as_deref())
+        .collect()
+}
+
 pub fn confirmed_opening<'a>(inner: &'a AppStateInner, site_id: &str) -> Option<&'a SiteOpening> {
     opening_of(inner, site_id).filter(|opening| opening.status == OpeningStatus::Confirmed)
 }
@@ -64,7 +73,21 @@ fn view(inner: &AppStateInner, site_id: &str) -> OpeningBalanceView {
             .map(|line| line.principal + line.late_fee)
             .sum()
     };
+    let mut units: Vec<OpeningUnit> = site_units(inner, site_id)
+        .map(|unit| OpeningUnit {
+            unit_id: unit.id.clone(),
+            block: inner.block_label(&unit.block_id),
+            unit_number: unit.unit_number,
+            has_tenant: unit.tenant_user_id.is_some(),
+        })
+        .collect();
+    units.sort_by(|a, b| (&a.block, a.unit_number).cmp(&(&b.block, b.unit_number)));
     OpeningBalanceView {
+        fiscal_year_start_month: start_month.map_or_else(
+            || u32::from(crate::models::default_fiscal_year_start_month()),
+            u32::from,
+        ),
+        units,
         total_debts: total(OpeningLineKind::Debt),
         total_credits: total(OpeningLineKind::Credit),
         first_year,

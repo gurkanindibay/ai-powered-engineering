@@ -90,8 +90,23 @@ pub struct OpeningFiscalYear {
     pub end_date: NaiveDate,
 }
 
+/// A flat opening balances can be entered for. Carries no personal data, so every
+/// finance reader may see it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OpeningUnit {
+    pub unit_id: String,
+    pub block: String,
+    pub unit_number: i32,
+    /// A tenant is on record, so a debt or credit may belong to the tenant.
+    pub has_tenant: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OpeningBalanceView {
+    /// The site's fiscal year start month, to preview the first year.
+    pub fiscal_year_start_month: u32,
+    /// The site's flats.
+    pub units: Vec<OpeningUnit>,
     /// `None` until a draft is saved.
     pub opening: Option<SiteOpening>,
     /// The first fiscal year the opening date gives.

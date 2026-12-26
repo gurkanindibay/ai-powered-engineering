@@ -1,7 +1,8 @@
 @EPIC-07 @STORY-07-28
 Feature: Opening balances and first fiscal year of a site that joins mid-year
   Rules OB-1 to OB-16 in .specify/specs/010-opening-balances-first-fiscal-year/spec.md.
-  The backend slice is built; corrections and the year-end block are pending.
+  The backend and the entry screens are built; corrections and the year-end block
+  are pending.
 
   @SC-07-28-01 @layer:backend @linked
   Scenario: OB-2 and OB-3 the first fiscal year starts on the opening date
@@ -69,3 +70,37 @@ Feature: Opening balances and first fiscal year of a site that joins mid-year
     Given a saved draft
     When the accountant tries to confirm it
     Then the request is forbidden
+
+  @SC-07-28-11 @layer:flutter @linked
+  Scenario: OB-1 and OB-10 the manager enters, reviews and confirms on a phone
+    Given a manager on the opening balances screen of a site with no billed month
+    When they enter the date, money and a flat debt and confirm the review
+    Then the draft is saved, confirmed once and shown read-only
+
+  @SC-07-28-12 @layer:flutter @linked
+  Scenario: OB-6 a CSV of debts and credits is previewed before it is taken
+    Given a CSV with a wrong row
+    When the manager previews it
+    Then the row error is shown and nothing can be taken until it is fixed
+
+  @SC-07-28-13 @layer:flutter @linked
+  Scenario: OB-13 the manual journal form offers no opening kind
+    When the manager opens a new journal entry
+    Then the kind choices do not include the opening kind
+
+  @SC-07-28-14 @layer:flutter @linked
+  Scenario: OB-7 a carried-over debt is labelled on the statement
+    Given a confirmed opening debt
+    When the flat statement is shown
+    Then the open item is labelled "Devir borcu"
+
+  @SC-07-28-15 @layer:flutter @linked
+  Scenario: OB-10 the auditor and accountant only read the opening balances
+    Given saved or confirmed opening balances
+    When a reader without finance management opens them
+    Then totals and flat lines are shown with no entry actions
+
+  @SC-07-28-16 @layer:flutter @linked
+  Scenario: the setup list offers opening balances until they are confirmed
+    Given a site that has billed no month
+    Then the opening balances step is offered while unconfirmed only

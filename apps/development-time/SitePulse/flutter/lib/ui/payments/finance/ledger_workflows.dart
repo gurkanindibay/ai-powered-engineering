@@ -614,7 +614,8 @@ class _JournalFormState extends State<_JournalForm> {
       ),
       FinanceSelectionField(
         label: 'Kayıt türü',
-        options: _journalKinds.keys.toList(),
+        // Opening balances are entered on their own screen (SPEC-010 OB-13).
+        options: _journalKinds.keys.where((k) => k != 'OPENING').toList(),
         labelOf: (kind) => _journalKinds[kind]!,
         value: _kind,
         onChanged: (kind) => setState(() => _kind = kind),

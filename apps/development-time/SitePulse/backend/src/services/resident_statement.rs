@@ -4,6 +4,7 @@
 //! receipts; site staff see both. Figures are as of today: the KMK 20 penalty is
 //! accrued to date, amounts are what is still unpaid.
 
+use crate::services::opening_balance_service::opening_due_ids;
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
 
@@ -532,6 +533,7 @@ fn debtor_sections(
             let effective_due_date = d.fee_due_date();
             let days_overdue = (today - effective_due_date).num_days().max(0);
             let item = StatementOpenItem {
+                opening_balance: opening_due_ids(inner, &unit.site_id).contains(d.id.as_str()),
                 due_id: d.id.clone(),
                 period: d.period.clone(),
                 period_status: period_status_of(inner, &unit.site_id, &d.period),

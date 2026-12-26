@@ -49,6 +49,7 @@ import '../features/finance_operations/company_workflow.dart';
 import '../features/finance_operations/finance_workflow.dart';
 import '../features/finance_operations/site_finance_workflows.dart';
 
+import '../features/opening_balances/widgets/opening_desk_link.dart';
 import 'accountant_queues_section.dart';
 import 'finance_approval_queue_actions.dart';
 import 'payment_trace_section.dart';
@@ -363,6 +364,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
         )),
         const SizedBox(height: AppSpacing.md),
         LedgerWorkflowActions(repository: _repo, canManage: _manage, refreshLedger: _refresh),
+        OpeningDeskLink(canManage: _manage, onClosed: _refresh),
         const SizedBox(height: AppSpacing.md),
         const Text('Bütçe, yedek akçe ve KMK 35 hesap raporu genel kurulda numaralı bir karara bağlanır.'),
         testId('finance_ledger_assembly_link', TextButton.icon(

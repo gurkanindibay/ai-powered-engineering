@@ -116,9 +116,12 @@ The postings are derived from these rows, like the rest of the ledger (SPEC-009)
 
 **Built (backend):** OB-1 to OB-11, OB-16, the API (`GET`/`PUT /api/v1/accounting/opening-balances`, `POST .../confirm`), migration V112, and the part of OB-13 and OB-15 noted below.
 
-**Not built:** the UI flow of §4, CSV upload (Q6), corrections (OB-12), the year-end opening balances block (OB-14), the opening credit line in flat statements (OB-15), the "Devir borcu" label (OB-7), and removing `OPENING` from the manual journal form (OB-13; the API already refuses it once a site has confirmed).
+**Built (screens):** the four-step entry of §4 with CSV preview (Q6), the read-only view for the auditor and accountant, the setup step, the "Devir borcu" label on the flat statement (OB-7), and `OPENING` removed from the manual journal form (OB-13). The API also returns the site's flats and fiscal start month (for the screens) and marks opening debts on statement open items.
+
+**Not built:** corrections and their "Düzeltme ekle" action (OB-12), the year-end opening balances block (OB-14), and the opening credit line in flat statements (OB-15).
 
 **Departures:**
 - `penalty_accrued_through` of an opening debt is D, not D-1: the late fee code counts the days after that date, so D-1 would add one day on D itself, against SC-07-28-03.
 - An opening debt cannot be changed with an accrual correction; waiver and write-off work as for any debt. This stays until OB-12 is built.
 - The budget-versus-actual rows of the yearly account report still use the calendar year.
+- The setup step is offered before the first accrual but does not block it, since a site with nothing to carry over need not confirm.

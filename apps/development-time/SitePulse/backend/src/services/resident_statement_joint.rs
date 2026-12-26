@@ -1,5 +1,6 @@
 //! Joint-liability (KMK 22) helpers for the resident account statement.
 
+use crate::services::opening_balance_service::opening_due_ids;
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
 
@@ -43,6 +44,7 @@ pub(super) fn joint_items_for_owner(
             let effective_due_date = due.fee_due_date();
             let days_overdue = (today - effective_due_date).num_days().max(0);
             StatementOpenItem {
+                opening_balance: opening_due_ids(inner, &unit.site_id).contains(due.id.as_str()),
                 due_id: due.id.clone(),
                 period: due.period.clone(),
                 period_status: period_status_of(inner, &unit.site_id, &due.period),
