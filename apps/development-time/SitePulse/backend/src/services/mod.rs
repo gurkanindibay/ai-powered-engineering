@@ -75,6 +75,7 @@ pub mod kvkk_service;
 pub mod late_fee_service;
 pub mod lease_service;
 pub mod notification_service;
+pub mod opening_balance_service;
 pub mod person_directory_service;
 pub mod person_import_service;
 pub mod person_merge_service;

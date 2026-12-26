@@ -129,6 +129,12 @@ pub async fn create_dues_period(
     }
     payload.period_name = billing_period.label();
     let inner = state.inner.read().await;
+    crate::services::opening_balance_service::refuse_month_before_opening(
+        &inner,
+        &payload.site_id,
+        billing_period,
+    )
+    .map_err(|error| (StatusCode::CONFLICT, error.to_string()))?;
 
     // Check if period already exists
     if let Some(existing) = inner.dues_periods.iter().find(|p| {
@@ -239,6 +245,12 @@ pub async fn accrue_monthly_dues(
     let (units_in_site, planned, mut skipped, budget_id, proration_enabled, accrued_on) = {
         let inner = state.inner.read().await;
         crate::services::billing_period_service::ensure_open_for_accrual(
+            &inner,
+            &payload.site_id,
+            billing_period,
+        )
+        .map_err(|error| (StatusCode::CONFLICT, error.to_string()))?;
+        crate::services::opening_balance_service::refuse_month_before_opening(
             &inner,
             &payload.site_id,
             billing_period,

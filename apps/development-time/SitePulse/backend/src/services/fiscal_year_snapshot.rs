@@ -257,7 +257,8 @@ fn unit_balances(
             continue;
         };
         let net = line.debit - line.credit;
-        if line.date < start {
+        // OB-15: opening debt is dated on the first day but is part of the opening balance.
+        if line.date < start || line.source == "OPENING" {
             row.opening_balance += net;
             continue;
         }

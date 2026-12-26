@@ -27,6 +27,7 @@ pub struct DbLoadedSnapshot {
     pub joint_liability_owners: HashMap<String, Vec<JointLiabilityOwner>>,
     pub dues_periods: Vec<DuesPeriod>,
     pub fiscal_years: Vec<crate::models::FiscalYearRecord>,
+    pub openings: Vec<crate::models::SiteOpening>,
     pub fiscal_year_snapshots: Vec<crate::models::FiscalYearSnapshot>,
     pub fiscal_year_audit_reports: Vec<crate::models::FiscalYearAuditReport>,
     pub fiscal_year_assembly_decisions: Vec<crate::models::FiscalYearAssemblyDecision>,

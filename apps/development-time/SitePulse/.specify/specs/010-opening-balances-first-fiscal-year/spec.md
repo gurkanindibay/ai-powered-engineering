@@ -1,7 +1,7 @@
 # Specification: Opening Balances and the First Fiscal Year (site that joins mid-year)
 
 > **Feature ID:** SPEC-010
-> **Status:** DRAFT, waiting for product-owner review (no code yet)
+> **Status:** IN PROGRESS. Built with the recommended answers of §6; see §7.
 > **Issue:** #1739 (ambiguity 6 of the 2026-12-24 journey retest report, PR #1693)
 > **Story:** STORY-07-28, [scenarios](../../features/EPIC-07/STORY-07-28-opening-balances-first-fiscal-year.feature)
 > **Target roles:** Site Manager (enters and confirms); Auditor and Accountant (read)
@@ -111,3 +111,14 @@ The postings are derived from these rows, like the rest of the ledger (SPEC-009)
 | Q5 | One total per flat, or month by month? | Month by month when known; one "earlier debt" line with a due date is accepted. |
 | Q6 | CSV upload in the first version? | Yes, with preview. Typing a large site flat by flat is error-prone. It can be split into a second PR. |
 | Q7 | What about sites that already billed months in SitePulse? | Not in this version. They keep today's behaviour. |
+
+## 7. Implementation status (#1739)
+
+**Built (backend):** OB-1 to OB-11, OB-16, the API (`GET`/`PUT /api/v1/accounting/opening-balances`, `POST .../confirm`), migration V109, and the part of OB-13 and OB-15 noted below.
+
+**Not built:** the UI flow of §4, CSV upload (Q6), corrections (OB-12), the year-end opening balances block (OB-14), the opening credit line in flat statements (OB-15), the "Devir borcu" label (OB-7), and removing `OPENING` from the manual journal form (OB-13; the API already refuses it once a site has confirmed).
+
+**Departures:**
+- `penalty_accrued_through` of an opening debt is D, not D-1: the late fee code counts the days after that date, so D-1 would add one day on D itself, against SC-07-28-03.
+- An opening debt cannot be changed with an accrual correction; waiver and write-off work as for any debt. This stays until OB-12 is built.
+- The budget-versus-actual rows of the yearly account report still use the calendar year.

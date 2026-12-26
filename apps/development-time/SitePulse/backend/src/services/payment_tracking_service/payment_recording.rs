@@ -410,6 +410,7 @@ impl PaymentTrackingService {
                 .into_iter()
                 .map(|d| calc.calculate_delay_penalty(d, today))
                 .collect();
+            let openings = opening_fees(&*self.state.inner.read().await, &site_id);
             let mut histories = std::collections::HashMap::new();
             for d in dues
                 .iter()
@@ -424,10 +425,10 @@ impl PaymentTrackingService {
                         .map_err(db_err)?,
                 );
             }
-            let rewinds = rewind_penalties(&calc, &mut dues, &histories, today);
+            let rewinds = rewind_penalties(&calc, &mut dues, &histories, today, &openings);
             let (lines, surplus, designated_any) = allocate(&mut dues)?;
             let reevaluations =
-                finish_penalty_reevaluation(&calc, &mut dues, rewinds, &lines, today);
+                finish_penalty_reevaluation(&calc, &mut dues, rewinds, &lines, today, &openings);
 
             if let Some(preview) = preview {
                 *preview = Some(allocation_preview(&dues, &lines, surplus));
@@ -506,7 +507,7 @@ impl PaymentTrackingService {
                 if deleted > 0 {
                     let mut rows = crate::services::late_fee_service::rewritten_accruals(
                         &site_id,
-                        &re.original,
+                        &accrual_basis(&re.original, &openings),
                         &re.payments,
                         today,
                         re.original.penalty_accrued_through.unwrap_or(today),
@@ -628,11 +629,12 @@ impl PaymentTrackingService {
                 .max()
                 .unwrap_or(0)
                 + 1;
+            let openings = opening_fees(&inner, &site_id);
             drop(inner);
-            let rewinds = rewind_penalties(&calc, &mut dues, &histories, today);
+            let rewinds = rewind_penalties(&calc, &mut dues, &histories, today, &openings);
             let (lines, surplus, designated_any) = allocate(&mut dues)?;
             let reevaluations =
-                finish_penalty_reevaluation(&calc, &mut dues, rewinds, &lines, today);
+                finish_penalty_reevaluation(&calc, &mut dues, rewinds, &lines, today, &openings);
             if let Some(preview) = preview {
                 *preview = Some(allocation_preview(&dues, &lines, surplus));
                 return Ok(build_receipt(&ctx, &dues, &lines, surplus, 0));
@@ -646,7 +648,7 @@ impl PaymentTrackingService {
                     after: today,
                     rows: crate::services::late_fee_service::rewritten_accruals(
                         &site_id,
-                        &re.original,
+                        &accrual_basis(&re.original, &openings),
                         &re.payments,
                         today,
                         re.original.penalty_accrued_through.unwrap_or(today),

@@ -1,53 +1,47 @@
 @EPIC-07 @STORY-07-28
 Feature: Opening balances and first fiscal year of a site that joins mid-year
-  Draft rules OB-1 to OB-16 in .specify/specs/010-opening-balances-first-fiscal-year/spec.md.
-  Awaiting product-owner review; nothing here is implemented.
+  Rules OB-1 to OB-16 in .specify/specs/010-opening-balances-first-fiscal-year/spec.md.
+  The backend slice is built; corrections and the year-end block are pending.
 
-  # Pending: #1739 spec (SPEC-010) awaits product-owner review; not implemented.
-  @SC-07-28-01 @pending
+  @SC-07-28-01
   Scenario: OB-2 and OB-3 the first fiscal year starts on the opening date
     Given a new site with fiscal start month 1 and no billed month
     When the manager confirms opening balances with opening date 2026-05-01
     Then fiscal year 2026 runs from 2026-05-01 to 2026-12-31
     And billing April 2026 is refused
 
-  # Pending: #1739 spec (SPEC-010) awaits product-owner review; not implemented.
-  @SC-07-28-02 @pending
+  @SC-07-28-02
   Scenario: OB-5 and OB-10 opening balances are not income or expense
     Given a draft with cash 1500.00, bank 42000.00 and one flat debt of 900.00
     When the manager confirms it
     Then cash, bank and receivables hold those amounts against the opening account
     And the income and expense of fiscal year 2026 are 0.00
 
-  # Pending: #1739 spec (SPEC-010) awaits product-owner review; not implemented.
-  @SC-07-28-03 @pending
+  @SC-07-28-03
   Scenario: OB-7 and OB-9 an opening debt is payable and new late fee starts on the opening date
     Given an opening debt of 900.00 due 2026-02-10 with an earlier late fee of 90.00
     When the debt is read on the opening date
     Then it owes 900.00 principal and 90.00 late fee
     And later late fee is calculated on 900.00 from the opening date only
 
-  # Pending: #1739 spec (SPEC-010) awaits product-owner review; not implemented.
-  @SC-07-28-04 @pending
+  @SC-07-28-04
   Scenario: OB-8 an opening credit is used like any advance
     Given a flat with an opening credit of 600.00
     When the flat is billed 500.00
     Then the advance pays the bill and 100.00 credit remains
 
-  # Pending: #1739 spec (SPEC-010) awaits product-owner review; not implemented.
-  @SC-07-28-05 @pending
+  @SC-07-28-05
   Scenario: OB-10 a draft changes nothing
     Given a saved draft with a flat debt
     Then the flat shows no debt and the ledger has no opening line
 
-  # Pending: #1739 spec (SPEC-010) awaits product-owner review; not implemented.
-  @SC-07-28-06 @pending
+  @SC-07-28-06
   Scenario: OB-11 opening balances are refused once a month is billed
     Given a site that has billed a month
     When the manager confirms opening balances
     Then the request is refused and nothing is posted
 
-  # Pending: #1739 spec (SPEC-010) awaits product-owner review; not implemented.
+  # Pending: #1739 corrections (OB-12) are not built yet.
   @SC-07-28-07 @pending
   Scenario: OB-12 a correction reverses and replaces with a reason
     Given confirmed opening balances and the first month already closed
@@ -55,7 +49,7 @@ Feature: Opening balances and first fiscal year of a site that joins mid-year
     Then a reversal and a new line are posted today
     And the closed month snapshot is unchanged
 
-  # Pending: #1739 spec (SPEC-010) awaits product-owner review; not implemented.
+  # Pending: #1739 year-end opening balances block (OB-14) is not built yet.
   @SC-07-28-08 @pending
   Scenario: OB-14 and OB-15 the year-end pack shows opening balances separately
     Given confirmed opening balances in a year ready to close
@@ -63,16 +57,14 @@ Feature: Opening balances and first fiscal year of a site that joins mid-year
     Then the pack has an opening balances block
     And each flat shows opening debt in its opening balance and not in accrued
 
-  # Pending: #1739 spec (SPEC-010) awaits product-owner review; not implemented.
-  @SC-07-28-09 @pending
+  @SC-07-28-09
   Scenario: OB-16 the yearly account report follows the fiscal year
     Given a first fiscal year from 2026-05-01
     When the account report of that year is read
     Then it starts on 2026-05-01
     And opening cash plus money in minus money out equals closing cash
 
-  # Pending: #1739 spec (SPEC-010) awaits product-owner review; not implemented.
-  @SC-07-28-10 @pending
+  @SC-07-28-10
   Scenario: OB-10 only a finance manager can confirm
     Given a saved draft
     When the accountant tries to confirm it

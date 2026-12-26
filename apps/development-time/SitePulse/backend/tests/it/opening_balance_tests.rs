@@ -1,0 +1,405 @@
+//! STORY-07-28: opening balances of a site that joins mid-year (SPEC-010).
+
+use chrono::{Days, NaiveDate};
+use rust_decimal::Decimal;
+use sitepulse_backend::models::*;
+use sitepulse_backend::services::accounting_service::AccountingService;
+use sitepulse_backend::services::advance_offset_service::{settle_advances, OffsetScope};
+use sitepulse_backend::services::finance_common::{Caller, FinanceError};
+use sitepulse_backend::services::opening_balance_service::OpeningBalanceService;
+use sitepulse_backend::services::DuesCalculationService;
+use sitepulse_backend::state::AppState;
+
+use crate::billing_period_lifecycle_tests::{liability, manager, SITE};
+
+fn d(value: &str) -> Decimal {
+    Decimal::from_str_exact(value).expect("decimal")
+}
+
+fn day(year: i32, month: u32, day: u32) -> NaiveDate {
+    NaiveDate::from_ymd_opt(year, month, day).expect("date")
+}
+
+/// A site that has billed nothing yet, and one of its flats.
+async fn new_site() -> (AppState, String) {
+    let state = AppState::new_with_test_fixtures();
+    let mut inner = state.inner.write().await;
+    inner.dues.clear();
+    inner.dues_periods.clear();
+    inner.fiscal_years.clear();
+    let unit = inner
+        .units
+        .iter()
+        .find(|unit| unit.site_id == SITE)
+        .map(|unit| unit.id.clone())
+        .expect("a seeded flat");
+    inner.advance_balances.clear();
+    drop(inner);
+    (state, unit)
+}
+
+fn debt(unit: &str) -> OpeningLine {
+    OpeningLine {
+        unit_id: unit.to_string(),
+        debtor_type: DebtorType::Owner,
+        liable_person_id: None,
+        kind: OpeningLineKind::Debt,
+        period_key: Some("2026-02".to_string()),
+        due_date: Some(day(2026, 2, 10)),
+        principal: d("900.00"),
+        late_fee: d("90.00"),
+        note: None,
+        due_id: None,
+    }
+}
+
+fn request(lines: Vec<OpeningLine>) -> SaveOpeningRequest {
+    SaveOpeningRequest {
+        opening_date: day(2026, 5, 1),
+        cash: d("1500.00"),
+        bank: d("42000.00"),
+        reserve: d("2000.00"),
+        vendor_payables: d("750.00"),
+        lines,
+    }
+}
+
+async fn confirmed(state: &AppState, lines: Vec<OpeningLine>) -> OpeningBalanceView {
+    let service = OpeningBalanceService::new(state);
+    let caller = manager("usr-site-manager-1");
+    service
+        .save_draft(&caller, request(lines))
+        .await
+        .expect("draft saves");
+    service.confirm(&caller).await.expect("confirmation")
+}
+
+async fn balance_of(state: &AppState, account: &str) -> Decimal {
+    AccountingService::new(state)
+        .journal(SITE, None, None)
+        .await
+        .iter()
+        .flat_map(|entry| entry.lines.iter())
+        .filter(|line| line.account_code == account)
+        .map(|line| line.debit - line.credit)
+        .sum()
+}
+
+// covers: SC-07-28-01
+#[tokio::test]
+async fn the_first_fiscal_year_starts_on_the_opening_date() {
+    let (state, _) = new_site().await;
+    let view = confirmed(&state, Vec::new()).await;
+
+    let year = view.first_year.expect("first year");
+    assert_eq!(
+        (year.year, year.start_date, year.end_date),
+        (2026, day(2026, 5, 1), day(2026, 12, 31))
+    );
+    assert_eq!(state.inner.read().await.fiscal_years.len(), 1);
+    let (status, _) = sitepulse_backend::handlers::accrue_monthly_dues(
+        axum::extract::State(state.clone()),
+        sitepulse_backend::tenancy::TenantScope::site(SITE),
+        axum::Json(AccrueDuesPeriodRequest {
+            site_id: SITE.to_string(),
+            period: "2026-04".to_string(),
+            amount: Some(d("500.00")),
+            due_date: day(2026, 4, 15),
+        }),
+    )
+    .await
+    .expect_err("April is before the opening date");
+    assert_eq!(status, axum::http::StatusCode::CONFLICT);
+}
+
+// covers: SC-07-28-02
+#[tokio::test]
+async fn opening_balances_are_not_income_or_expense() {
+    let (state, unit) = new_site().await;
+    confirmed(&state, vec![debt(&unit)]).await;
+
+    assert_eq!(balance_of(&state, "100").await, d("1500.00"));
+    assert_eq!(balance_of(&state, "102").await, d("42000.00"));
+    assert_eq!(balance_of(&state, "320").await, d("-750.00"));
+    assert_eq!(balance_of(&state, "549").await, d("-2000.00"));
+    let report = AccountingService::new(&state)
+        .account_report(SITE, 2026)
+        .await
+        .expect("report");
+    assert_eq!(report.dues_accrued, Decimal::ZERO);
+    assert_eq!(report.total_expenses, Decimal::ZERO);
+    assert!(report.trial_balance_balanced);
+}
+
+// covers: SC-07-28-03
+#[tokio::test]
+async fn an_opening_debt_keeps_its_late_fee_and_accrues_from_the_opening_date() {
+    let (state, unit) = new_site().await;
+    confirmed(&state, vec![debt(&unit)]).await;
+    let due = state.inner.read().await.dues[0].clone();
+    let calc = DuesCalculationService::new();
+
+    let on_opening = calc.calculate_delay_penalty(due.clone(), day(2026, 5, 1));
+    assert_eq!(
+        (on_opening.principal_amount, on_opening.delay_penalty),
+        (d("900.00"), d("90.00"))
+    );
+    let later = calc.calculate_delay_penalty(due, day(2026, 5, 1) + Days::new(30));
+    assert_eq!(later.delay_penalty, d("135.00"));
+}
+
+// covers: SC-07-28-04
+#[tokio::test]
+async fn an_opening_credit_pays_a_later_bill() {
+    let (state, unit) = new_site().await;
+    let credit = OpeningLine {
+        kind: OpeningLineKind::Credit,
+        period_key: None,
+        due_date: None,
+        principal: d("600.00"),
+        late_fee: Decimal::ZERO,
+        ..debt(&unit)
+    };
+    confirmed(&state, vec![credit]).await;
+    assert_eq!(balance_of(&state, "340").await, d("-600.00"));
+
+    let mut bill = liability("due-may", "500.00", "0.00");
+    bill.unit_id = unit.clone();
+    bill.period = "2026-05".to_string();
+    bill.due_date = day(2099, 1, 15);
+    state.inner.write().await.dues.push(bill);
+    settle_advances(
+        &state,
+        OffsetScope::Unit {
+            site_id: SITE,
+            unit_id: &unit,
+        },
+    )
+    .await
+    .expect("offset");
+
+    let inner = state.inner.read().await;
+    assert_eq!(inner.dues[0].status, DebtStatus::Paid);
+    assert_eq!(inner.advance_balances[&unit].owner, d("100.00"));
+}
+
+// covers: SC-07-28-05
+#[tokio::test]
+async fn a_draft_changes_nothing() {
+    let (state, unit) = new_site().await;
+    let view = OpeningBalanceService::new(&state)
+        .save_draft(&manager("usr-site-manager-1"), request(vec![debt(&unit)]))
+        .await
+        .expect("draft saves");
+
+    assert_eq!(view.total_debts, d("990.00"));
+    assert!(state.inner.read().await.dues.is_empty());
+    assert!(AccountingService::new(&state)
+        .journal(SITE, None, None)
+        .await
+        .iter()
+        .all(|entry| entry.source != "OPENING"));
+}
+
+// covers: SC-07-28-06
+#[tokio::test]
+async fn confirmation_is_refused_once_a_month_is_billed() {
+    let (state, _) = new_site().await;
+    let service = OpeningBalanceService::new(&state);
+    let caller = manager("usr-site-manager-1");
+    service
+        .save_draft(&caller, request(Vec::new()))
+        .await
+        .expect("draft saves");
+    let mut bill = liability("due-may", "500.00", "0.00");
+    bill.unit_id = state
+        .inner
+        .read()
+        .await
+        .units
+        .iter()
+        .find(|unit| unit.site_id == SITE)
+        .map(|unit| unit.id.clone())
+        .expect("flat");
+    state.inner.write().await.dues.push(bill);
+
+    let refused = service.confirm(&caller).await.expect_err("already billed");
+    assert!(matches!(refused, FinanceError::Conflict(_)), "{refused:?}");
+    assert_eq!(balance_of(&state, "500").await, Decimal::ZERO);
+}
+
+// covers: SC-07-28-09
+#[tokio::test]
+async fn the_account_report_follows_the_first_fiscal_year() {
+    let (state, _) = new_site().await;
+    confirmed(&state, Vec::new()).await;
+
+    let report = AccountingService::new(&state)
+        .account_report(SITE, 2026)
+        .await
+        .expect("report");
+    assert_eq!(report.period_start, day(2026, 5, 1));
+    assert_eq!(report.opening_cash, d("43500.00"));
+    assert_eq!(
+        report.opening_cash + report.collected - report.expenses_paid,
+        report.closing_cash
+    );
+}
+
+// covers: SC-07-28-10
+#[tokio::test]
+async fn only_a_finance_manager_can_confirm() {
+    use axum::{body::Body, http::Request};
+    use tower::ServiceExt;
+
+    let (state, _) = new_site().await;
+    let accountant = {
+        let mut inner = state.inner.write().await;
+        let mut accountant = inner
+            .users
+            .iter()
+            .find(|user| user.id == "usr-site-manager-1")
+            .cloned()
+            .expect("seeded manager");
+        accountant.id = "usr-accountant-1".to_string();
+        accountant.email = "accountant@example.test".to_string();
+        accountant.role = Role::Accountant;
+        inner.users.push(accountant.clone());
+        inner.user_site_roles.push(UserSiteRoleRecord {
+            user_id: accountant.id.clone(),
+            site_id: SITE.to_string(),
+            role: Role::Accountant,
+        });
+        accountant
+    };
+    crate::accountant_fixtures::record_agreements(&state).await;
+    let token = sitepulse_backend::security::create(&state, &accountant, None)
+        .await
+        .expect("session")
+        .access_token;
+    let response = sitepulse_backend::app::build_router(state)
+        .oneshot(
+            Request::post("/api/v1/accounting/opening-balances/confirm")
+                .header("authorization", format!("Bearer {token}"))
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(response.status(), axum::http::StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn invalid_drafts_and_second_confirmations_are_refused() {
+    let (state, unit) = new_site().await;
+    let service = OpeningBalanceService::new(&state);
+    let caller: Caller = manager("usr-site-manager-1");
+    let credit = OpeningLine {
+        kind: OpeningLineKind::Credit,
+        late_fee: Decimal::ZERO,
+        ..debt(&unit)
+    };
+    let both = service
+        .save_draft(&caller, request(vec![debt(&unit), credit]))
+        .await
+        .expect_err("debt and credit");
+    assert!(matches!(both, FinanceError::Invalid(_)), "{both:?}");
+    let mut mid_month = request(Vec::new());
+    mid_month.opening_date = day(2026, 5, 2);
+    assert!(service.save_draft(&caller, mid_month).await.is_err());
+
+    confirmed(&state, Vec::new()).await;
+    assert!(service.confirm(&caller).await.is_err());
+    assert!(service
+        .save_draft(&caller, request(Vec::new()))
+        .await
+        .is_err());
+}
+
+// covers: SC-07-28-02, SC-07-28-06
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn confirming_in_postgres_posts_everything_and_blocks_earlier_months() {
+    use sitepulse_backend::db::opening_balance_repository as repo;
+
+    let db = crate::test_db::create("opening_balances").await;
+    let client = db.owner.get().await.expect("test connection");
+    client
+        .batch_execute("TRUNCATE dues_periods, dues_liabilities, fiscal_years CASCADE")
+        .await
+        .expect("a site with no billing yet");
+    let row = client
+        .query_one(
+            "SELECT u.site_id, u.id, u.owner_person_id FROM units u
+              WHERE u.owner_person_id IS NOT NULL AND u.deleted_at IS NULL ORDER BY u.id LIMIT 1",
+            &[],
+        )
+        .await
+        .expect("seeded owned flat");
+    let (site, unit, owner): (i64, i64, i64) = (row.get(0), row.get(1), row.get(2));
+    let site_id = site.to_string();
+    let draft = SiteOpening {
+        site_id: site_id.clone(),
+        opening_date: day(2026, 5, 1),
+        status: OpeningStatus::Draft,
+        cash: d("1500.00"),
+        bank: d("42000.00"),
+        reserve: Decimal::ZERO,
+        vendor_payables: Decimal::ZERO,
+        lines: vec![debt(&unit.to_string())],
+        confirmed_by: None,
+        confirmed_at: None,
+    };
+    repo::save_draft(&db.pool, &draft).await.expect("draft");
+
+    let confirmed = repo::confirm(&db.pool, &site_id, "manager@example.test")
+        .await
+        .expect("confirmation");
+    assert_eq!(confirmed.dues.len(), 1);
+    assert_eq!(confirmed.dues[0].0.liable_person_id, Some(owner));
+
+    let stored = client
+        .query_one(
+            "SELECT origin, delay_penalty, penalty_accrued_through FROM dues_liabilities WHERE unit_id=$1",
+            &[&unit],
+        )
+        .await
+        .expect("opening liability");
+    assert_eq!(stored.get::<_, String>(0), "OPENING");
+    assert_eq!(stored.get::<_, Decimal>(1), d("90.00"));
+    assert_eq!(stored.get::<_, NaiveDate>(2), day(2026, 5, 1));
+    let year_start: NaiveDate = client
+        .query_one(
+            "SELECT start_date FROM fiscal_years WHERE site_id=$1",
+            &[&site],
+        )
+        .await
+        .expect("first year")
+        .get(0);
+    assert_eq!(year_start, day(2026, 5, 1));
+
+    assert!(repo::confirm(&db.pool, &site_id, "manager@example.test")
+        .await
+        .is_err());
+    assert!(repo::save_draft(&db.pool, &draft).await.is_err());
+    let early = client
+        .execute(
+            "INSERT INTO dues_periods (site_id, period_name, period_key, due_date, status)
+             VALUES ($1, 'Nisan 2026', '2026-04', DATE '2026-04-15', 'ACTIVE')",
+            &[&site],
+        )
+        .await;
+    assert!(early.is_err(), "April is before the opening date");
+
+    drop(client);
+    let name = db.name.clone();
+    drop(db.pool);
+    drop(db.owner);
+    db.admin
+        .get()
+        .await
+        .expect("admin connection")
+        .batch_execute(&format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)"))
+        .await
+        .expect("drop test database");
+}

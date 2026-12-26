@@ -158,6 +158,46 @@ struct ReceiptContext {
 
 const VIRMAN_NOTE: &str = "Avans bakiyesinden demirbaş/ortak gider borcuna virman işlemi.";
 
+/// Opening debts by liability id: the entered late fee and the opening date.
+type OpeningFees = std::collections::HashMap<String, (Decimal, NaiveDate)>;
+
+fn opening_fees(inner: &crate::state::AppStateInner, site_id: &str) -> OpeningFees {
+    crate::services::opening_balance_service::confirmed_opening(inner, site_id)
+        .into_iter()
+        .flat_map(|o| {
+            o.lines
+                .iter()
+                .filter_map(|line| Some((line.due_id.clone()?, (line.late_fee, o.opening_date))))
+        })
+        .collect()
+}
+
+/// The liability as the day rows see it: an opening debt accrues from the opening date.
+fn accrual_basis(due: &DuesLiability, openings: &OpeningFees) -> DuesLiability {
+    let mut basis = due.clone();
+    if let Some((_, start)) = openings.get(&due.id) {
+        basis.effective_due_date = Some(*start);
+    }
+    basis
+}
+
+fn fee_through(
+    calc: &crate::services::DuesCalculationService,
+    due: &DuesLiability,
+    opening: Option<(Decimal, NaiveDate)>,
+    through: NaiveDate,
+    payments: &[(NaiveDate, Decimal)],
+) -> Decimal {
+    let (kept, start) = opening.unwrap_or((Decimal::ZERO, due.fee_due_date()));
+    kept + calc.penalty_through_with_grace(
+        due.principal_amount,
+        start,
+        through,
+        payments,
+        due.grace_days,
+    )
+}
+
 /// Key of `AppStateInner.payment_idempotency`: the site id in its numeric form
 /// (in-memory `site-1` and PostgreSQL `1` are the same site) and the key.
 /// A liability whose late fee is re-evaluated because a payment carries a value
@@ -196,6 +236,7 @@ fn rewind_penalties(
     dues: &mut [DuesLiability],
     histories: &std::collections::HashMap<String, Vec<(NaiveDate, Decimal)>>,
     payment_date: NaiveDate,
+    openings: &OpeningFees,
 ) -> Vec<PenaltyRewind> {
     let mut rewinds = Vec::new();
     for (index, d) in dues.iter_mut().enumerate() {
@@ -208,16 +249,14 @@ fn rewind_penalties(
         if history.iter().map(|h| h.1).sum::<Decimal>() != d.paid_principal {
             continue;
         }
+        let terms = openings.get(&d.id).copied();
+        // Nothing was accrued here before the opening date (SPEC-010 OB-9).
+        if terms.is_some_and(|(_, start)| payment_date < start) {
+            continue;
+        }
         let original = d.clone();
-        d.delay_penalty = calc
-            .penalty_through_with_grace(
-                d.principal_amount,
-                d.fee_due_date(),
-                payment_date,
-                history,
-                d.grace_days,
-            )
-            .min(original.delay_penalty);
+        d.delay_penalty =
+            fee_through(calc, d, terms, payment_date, history).min(original.delay_penalty);
         d.penalty_accrued_through = Some(payment_date);
         rewinds.push(PenaltyRewind {
             index,
@@ -238,6 +277,7 @@ fn finish_penalty_reevaluation(
     rewinds: Vec<PenaltyRewind>,
     lines: &[dues_ledger::AllocationLine],
     payment_date: NaiveDate,
+    openings: &OpeningFees,
 ) -> Vec<PenaltyReevaluation> {
     let mut out = Vec::new();
     for rw in rewinds {
@@ -250,15 +290,14 @@ fn finish_penalty_reevaluation(
         if line.settlement.principal > Decimal::ZERO {
             history.push((payment_date, line.settlement.principal));
         }
-        let recalculated = calc
-            .penalty_through_with_grace(
-                rw.original.principal_amount,
-                rw.original.fee_due_date(),
-                accrued_through,
-                &history,
-                rw.original.grace_days,
-            )
-            .min(rw.original.delay_penalty);
+        let recalculated = fee_through(
+            calc,
+            &rw.original,
+            openings.get(&rw.original.id).copied(),
+            accrued_through,
+            &history,
+        )
+        .min(rw.original.delay_penalty);
         let d = &mut dues[rw.index];
         let refund = (d.paid_penalty - recalculated).max(Decimal::ZERO);
         d.paid_penalty -= refund;
