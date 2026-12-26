@@ -165,7 +165,7 @@ In accordance with `num-overflow-explicit`, `num-cast-try-from`, and statutory r
 2. **Append-Only Versioned Migrations:**  
    SQL migrations (`backend/migrations/V*.sql`) are strictly immutable once committed. Every new schema change must:
    - Introduce a new sequential file `V<n+1>__descriptive_name.sql`.
-   - Be registered in `backend/src/migrations.rs`.
+   - Be created with `python3 scripts/new_migration.py <name>`, which names it with a UTC timestamp. Never pick a number by hand: parallel branches would pick the same one. `build.rs` registers the file.
    - Pass the automated upgrade test in `scripts/schema_integrity_check.py`.
 3. **Optimistic Locking:**  
    All entity records undergoing concurrent state updates (such as unit balances) must include an integer `version` column. Concurrent update collisions must be reported as a conflict (HTTP 409), never silently overwritten. (`AppError::Conflict` is the target variant once the typed error taxonomy of section 5 is in place.)

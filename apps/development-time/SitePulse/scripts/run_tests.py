@@ -347,6 +347,7 @@ AREAS: Dict[str, AreaSpec] = {
             r"backend/db/",
             r"backend/src/db\.rs",
             r"backend/src/migrations\.rs",
+            r"backend/build\.rs",
             r"backend/src/models/",
             r"scripts/schema_integrity_check\.py",
             r"scripts/memory_persistence_lint\.py",

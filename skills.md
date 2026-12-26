@@ -909,4 +909,6 @@ python3 scripts/agent_notify.py resolve --ref "#1118" --by "<name>" --json
 python3 scripts/agent_notify.py peers --json
 ```
 
+## SitePulse Migration Creator (`new_migration.py`)
 
+Never number a migration by hand: `python3 apps/development-time/SitePulse/scripts/new_migration.py <name>` (`--json`) creates `backend/migrations/V<UTC timestamp>__<name>.sql`; `build.rs` registers it.

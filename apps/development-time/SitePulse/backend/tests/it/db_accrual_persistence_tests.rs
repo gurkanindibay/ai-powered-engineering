@@ -1858,3 +1858,29 @@ async fn same_month_accrual_waiting_ahead_of_close_is_included_in_the_snapshot()
     assert_eq!(snapshot.accrued, Decimal::new(15000, 2));
     db.drop_db().await;
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn timestamp_migration_widens_an_int_registry_and_applies() {
+    let db = TestDb::create("timestamp_migration_widens_registry").await;
+    let client = db.owner.get().await.expect("registry setup connection");
+    client
+        .batch_execute("ALTER TABLE schema_migrations ALTER COLUMN version TYPE INT")
+        .await
+        .expect("restore the pre-timestamp registry");
+    drop(client);
+    assert!(migrations::run(&db.owner)
+        .await
+        .expect("an INT registry with nothing pending still starts")
+        .is_empty());
+
+    let pending = migrations::Migration {
+        version: 29990101000000,
+        name: "V29990101000000__probe.sql",
+        sql: "SELECT 1",
+    };
+    let applied = migrations::run_set(&db.owner, &[pending])
+        .await
+        .expect("apply a timestamp migration");
+    assert_eq!(applied, vec![29990101000000]);
+}

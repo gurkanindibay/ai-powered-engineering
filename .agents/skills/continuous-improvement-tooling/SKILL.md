@@ -190,6 +190,7 @@ Use these before writing ad-hoc commands (details and examples in [skills.md](fi
 | `harness_pages.py` | `scripts/engineering_harness/harness_pages.py` | Projects validated structured harness evidence into public-safe latest/history/per-run Pages routes; handles retries, stale/out-of-order reports and missing artifacts, verifies staged/remote routes, and scans the full staged site for private diagnostics (`build`, `record-missing`, `verify`, `verify-remote`, `mark-master`, `placeholder`; `--help`, `--json`) |
 | `agent_notify.py` | `scripts/agent_notify.py` | Cross-agent shared notice board (`.agents/local/agent-notices.json`) and peer lookup for broadcasting shared `origin/master`, CI, or infra blockers (`post`, `list`, `resolve`, `peers`; `--help`, `--json`) |
 
+| `new_migration.py` | `apps/development-time/SitePulse/scripts/new_migration.py` | Creates a SitePulse SQL migration named with a UTC timestamp so parallel branches cannot pick the same number (`<name>`, `--json`, `--help`) |
 
 ## Registered workspace orchestration tool
 

@@ -8,6 +8,7 @@ WORKDIR /app
 COPY Cargo.toml Cargo.lock ./
 RUN mkdir -p src/bin && echo 'fn main() {}' > src/main.rs && echo 'fn main() {}' > src/bin/hash_password.rs \
     && touch src/lib.rs && cargo build --release --locked --bin sitepulse-backend || true
+COPY build.rs ./
 COPY src ./src
 COPY migrations ./migrations
 COPY db/seed ./db/seed

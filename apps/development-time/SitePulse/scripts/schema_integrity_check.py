@@ -519,8 +519,9 @@ def assert_true(db: str, query: str) -> tuple[bool, list[str]]:
 def migrations() -> list[pathlib.Path]:
     files = sorted(MIGRATIONS_DIR.glob("V*__*.sql"), key=lambda p: int(p.stem.split("__")[0][1:]))
     versions = [int(p.stem.split("__")[0][1:]) for p in files]
-    if versions != list(range(1, len(files) + 1)):
-        raise RuntimeError(f"migration versions are not contiguous from V1: {versions}")
+    duplicates = sorted({v for v in versions if versions.count(v) > 1})
+    if duplicates:
+        raise RuntimeError(f"duplicate migration versions: {duplicates}")
     return files
 
 
@@ -582,6 +583,7 @@ def check() -> dict:
         replay(upgraded, old)
         data = psql(upgraded, V7_DATA)
         findings.append({"check": f"upgrade: V{UPGRADE_FROM}-era rows load", "ok": data.returncode == 0, "detail": [data.stderr.strip()] if data.returncode else []})
+        upgrade_check = f"upgrade: migrations after V{UPGRADE_FROM} apply on existing rows"
         try:
             before_v33 = [path for path in new if int(path.stem.split("__")[0][1:]) < 33]
             replay(upgraded, before_v33)
@@ -594,9 +596,9 @@ def check() -> dict:
             if legacy_contact.returncode != 0:
                 raise RuntimeError(f"cannot seed the legacy primary contact: {legacy_contact.stderr.strip()}")
             replay(upgraded, [path for path in new if int(path.stem.split("__")[0][1:]) >= 33])
-            findings.append({"check": f"upgrade: V{UPGRADE_FROM + 1}..V{len(files)} apply on existing rows", "ok": True, "detail": []})
+            findings.append({"check": upgrade_check, "ok": True, "detail": []})
         except RuntimeError as exc:
-            findings.append({"check": f"upgrade: V{UPGRADE_FROM + 1}..V{len(files)} apply on existing rows", "ok": False, "detail": [str(exc)]})
+            findings.append({"check": upgrade_check, "ok": False, "detail": [str(exc)]})
         for name, query in UPGRADE_ASSERTIONS:
             ok, detail = assert_true(upgraded, query)
             findings.append({"check": f"upgrade: {name}", "ok": ok, "detail": detail})
