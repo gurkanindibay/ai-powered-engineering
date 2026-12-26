@@ -505,13 +505,8 @@ impl PaymentTrackingService {
                     .await
                     .map_err(db_err)?;
                 if deleted > 0 {
-                    let mut rows = crate::services::late_fee_service::rewritten_accruals(
-                        &site_id,
-                        &accrual_basis(&re.original, &openings),
-                        &re.payments,
-                        today,
-                        re.original.penalty_accrued_through.unwrap_or(today),
-                    );
+                    let mut rows =
+                        rewritten_rows(&site_id, &re.original, &re.payments, today, &openings);
                     for row in rows.iter_mut() {
                         row.id = crate::db::finance_records::insert(&*tx, row)
                             .await
@@ -646,13 +641,7 @@ impl PaymentTrackingService {
                 accrual_rewrites.push(AccrualRewrite {
                     due_id: re.due.id.clone(),
                     after: today,
-                    rows: crate::services::late_fee_service::rewritten_accruals(
-                        &site_id,
-                        &accrual_basis(&re.original, &openings),
-                        &re.payments,
-                        today,
-                        re.original.penalty_accrued_through.unwrap_or(today),
-                    ),
+                    rows: rewritten_rows(&site_id, &re.original, &re.payments, today, &openings),
                 });
                 if re.reversed > Decimal::ZERO {
                     let mut adjustment = penalty_reevaluation_adjustment(

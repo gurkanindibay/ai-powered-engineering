@@ -195,9 +195,7 @@ impl OpeningBalanceService {
                 confirmed_at: None,
             }
         };
-        if let Some(pool) = self.state.db_pool() {
-            repo::save_draft(pool, &draft).await?;
-        }
+        repo::save_draft(self.state.db_pool(), &draft).await?;
         let mut inner = self.state.inner.write().await;
         if confirmed_opening(&inner, &caller.site_id).is_some() {
             return Err(conflict("Opening balances are already confirmed"));
@@ -219,21 +217,14 @@ impl OpeningBalanceService {
             check_opening_date(draft.opening_date, site_today(&inner, &caller.site_id))
                 .map_err(|e| invalid(e.to_string()))?;
         }
-        let confirmed = match self.state.db_pool() {
-            Some(pool) => {
-                let confirmed = repo::confirm(pool, &caller.site_id, &caller.actor()).await?;
-                let mut inner = self.state.inner.write().await;
-                apply(&mut inner, &caller.site_id, confirmed);
-                return Ok(view(&inner, &caller.site_id));
-            }
-            None => {
-                let mut inner = self.state.inner.write().await;
-                let confirmed = confirm_in_memory(&inner, caller)?;
-                apply(&mut inner, &caller.site_id, confirmed);
-                view(&inner, &caller.site_id)
-            }
+        let stored = repo::confirm(self.state.db_pool(), &caller.site_id, &caller.actor()).await?;
+        let mut inner = self.state.inner.write().await;
+        let confirmed = match stored {
+            Some(confirmed) => confirmed,
+            None => confirm_in_memory(&inner, caller)?,
         };
-        Ok(confirmed)
+        apply(&mut inner, &caller.site_id, confirmed);
+        Ok(view(&inner, &caller.site_id))
     }
 }
 

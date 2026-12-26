@@ -306,14 +306,20 @@ async fn invalid_drafts_and_second_confirmations_are_refused() {
     assert!(matches!(both, FinanceError::Invalid(_)), "{both:?}");
     let mut mid_month = request(Vec::new());
     mid_month.opening_date = day(2026, 5, 2);
-    assert!(service.save_draft(&caller, mid_month).await.is_err());
+    assert!(matches!(
+        service.save_draft(&caller, mid_month).await,
+        Err(FinanceError::Invalid(_))
+    ));
 
     confirmed(&state, Vec::new()).await;
-    assert!(service.confirm(&caller).await.is_err());
-    assert!(service
-        .save_draft(&caller, request(Vec::new()))
-        .await
-        .is_err());
+    assert!(matches!(
+        service.confirm(&caller).await,
+        Err(FinanceError::Conflict(_))
+    ));
+    assert!(matches!(
+        service.save_draft(&caller, request(Vec::new())).await,
+        Err(FinanceError::Conflict(_))
+    ));
 }
 
 // covers: SC-07-28-02, SC-07-28-06
@@ -350,11 +356,14 @@ async fn confirming_in_postgres_posts_everything_and_blocks_earlier_months() {
         confirmed_by: None,
         confirmed_at: None,
     };
-    repo::save_draft(&db.pool, &draft).await.expect("draft");
-
-    let confirmed = repo::confirm(&db.pool, &site_id, "manager@example.test")
+    repo::save_draft(Some(&db.pool), &draft)
         .await
-        .expect("confirmation");
+        .expect("draft");
+
+    let confirmed = repo::confirm(Some(&db.pool), &site_id, "manager@example.test")
+        .await
+        .expect("confirmation")
+        .expect("stored in PostgreSQL");
     assert_eq!(confirmed.dues.len(), 1);
     assert_eq!(confirmed.dues[0].0.liable_person_id, Some(owner));
 
@@ -378,10 +387,14 @@ async fn confirming_in_postgres_posts_everything_and_blocks_earlier_months() {
         .get(0);
     assert_eq!(year_start, day(2026, 5, 1));
 
-    assert!(repo::confirm(&db.pool, &site_id, "manager@example.test")
-        .await
-        .is_err());
-    assert!(repo::save_draft(&db.pool, &draft).await.is_err());
+    assert!(matches!(
+        repo::confirm(Some(&db.pool), &site_id, "manager@example.test").await,
+        Err(FinanceError::Conflict(_))
+    ));
+    assert!(matches!(
+        repo::save_draft(Some(&db.pool), &draft).await,
+        Err(FinanceError::Conflict(_))
+    ));
     let early = client
         .execute(
             "INSERT INTO dues_periods (site_id, period_name, period_key, due_date, status)
@@ -389,7 +402,11 @@ async fn confirming_in_postgres_posts_everything_and_blocks_earlier_months() {
             &[&site],
         )
         .await;
-    assert!(early.is_err(), "April is before the opening date");
+    let refused = early.expect_err("April is before the opening date");
+    assert_eq!(
+        refused.code(),
+        Some(&tokio_postgres::error::SqlState::CHECK_VIOLATION)
+    );
 
     drop(client);
     let name = db.name.clone();

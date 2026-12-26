@@ -46,7 +46,7 @@ pub fn check_opening_date(date: NaiveDate, today: NaiveDate) -> Result<(), Openi
 
 /// OB-4.
 pub fn check_amount(amount: Decimal) -> Result<(), OpeningError> {
-    if amount < Decimal::ZERO || amount.round_dp(2) != amount {
+    if amount < Decimal::ZERO || amount.normalize().scale() > 2 {
         return Err(OpeningError::InvalidAmount);
     }
     // NUMERIC(15,2).

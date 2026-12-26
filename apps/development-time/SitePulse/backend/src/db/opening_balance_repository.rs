@@ -162,7 +162,11 @@ async fn liable_person(
     })
 }
 
-pub async fn save_draft(pool: &Pool, opening: &SiteOpening) -> FinanceResult<()> {
+/// Stores the draft; without a database only the in-memory mirror keeps it.
+pub async fn save_draft(pool: Option<&Pool>, opening: &SiteOpening) -> FinanceResult<()> {
+    let Some(pool) = pool else {
+        return Ok(());
+    };
     let site = require_id("site", &opening.site_id).map_err(FinanceError::Invalid)?;
     let mut client = pool.get().await.map_err(storage)?;
     let tx = begin_tenant_tx(&mut client, site).await.map_err(storage)?;
@@ -218,8 +222,16 @@ pub async fn save_draft(pool: &Pool, opening: &SiteOpening) -> FinanceResult<()>
     tx.commit().await.map_err(storage)
 }
 
-/// OB-10 and OB-11: posts the stored draft in one transaction.
-pub async fn confirm(pool: &Pool, site_id: &str, actor: &str) -> FinanceResult<ConfirmedOpening> {
+/// OB-10 and OB-11: posts the stored draft in one transaction. `None` without a
+/// database, where the caller posts in memory.
+pub async fn confirm(
+    pool: Option<&Pool>,
+    site_id: &str,
+    actor: &str,
+) -> FinanceResult<Option<ConfirmedOpening>> {
+    let Some(pool) = pool else {
+        return Ok(None);
+    };
     let site = require_id("site", site_id).map_err(FinanceError::Invalid)?;
     let mut client = pool.get().await.map_err(storage)?;
     let tx = begin_tenant_tx(&mut client, site).await.map_err(storage)?;
@@ -402,12 +414,12 @@ pub async fn confirm(pool: &Pool, site_id: &str, actor: &str) -> FinanceResult<C
     opening.status = OpeningStatus::Confirmed;
     opening.confirmed_by = Some(actor.to_string());
     opening.confirmed_at = Some(now);
-    Ok(ConfirmedOpening {
+    Ok(Some(ConfirmedOpening {
         opening,
         dues,
         fiscal_year_id: year_id.to_string(),
         effective_on,
-    })
+    }))
 }
 
 /// The liability a confirmed debt line becomes.

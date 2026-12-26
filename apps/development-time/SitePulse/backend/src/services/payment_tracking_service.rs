@@ -158,46 +158,6 @@ struct ReceiptContext {
 
 const VIRMAN_NOTE: &str = "Avans bakiyesinden demirbaş/ortak gider borcuna virman işlemi.";
 
-/// Opening debts by liability id: the entered late fee and the opening date.
-type OpeningFees = std::collections::HashMap<String, (Decimal, NaiveDate)>;
-
-fn opening_fees(inner: &crate::state::AppStateInner, site_id: &str) -> OpeningFees {
-    crate::services::opening_balance_service::confirmed_opening(inner, site_id)
-        .into_iter()
-        .flat_map(|o| {
-            o.lines
-                .iter()
-                .filter_map(|line| Some((line.due_id.clone()?, (line.late_fee, o.opening_date))))
-        })
-        .collect()
-}
-
-/// The liability as the day rows see it: an opening debt accrues from the opening date.
-fn accrual_basis(due: &DuesLiability, openings: &OpeningFees) -> DuesLiability {
-    let mut basis = due.clone();
-    if let Some((_, start)) = openings.get(&due.id) {
-        basis.effective_due_date = Some(*start);
-    }
-    basis
-}
-
-fn fee_through(
-    calc: &crate::services::DuesCalculationService,
-    due: &DuesLiability,
-    opening: Option<(Decimal, NaiveDate)>,
-    through: NaiveDate,
-    payments: &[(NaiveDate, Decimal)],
-) -> Decimal {
-    let (kept, start) = opening.unwrap_or((Decimal::ZERO, due.fee_due_date()));
-    kept + calc.penalty_through_with_grace(
-        due.principal_amount,
-        start,
-        through,
-        payments,
-        due.grace_days,
-    )
-}
-
 /// Key of `AppStateInner.payment_idempotency`: the site id in its numeric form
 /// (in-memory `site-1` and PostgreSQL `1` are the same site) and the key.
 /// A liability whose late fee is re-evaluated because a payment carries a value
@@ -810,6 +770,8 @@ pub(super) fn verify_idempotent_replay(
     Ok(existing)
 }
 
+mod opening_fees;
+use opening_fees::{fee_through, opening_fees, rewritten_rows, OpeningFees};
 mod payment_input;
 use payment_input::{prepare_manual_payment, PreparedManualPayment};
 
