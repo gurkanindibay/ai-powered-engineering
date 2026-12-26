@@ -91,6 +91,7 @@ async fn closed_nov_open_dec_fixture() -> AppState {
         per_unit: vec![DuesPeriodUnitSnapshot {
             unit_id: UNIT.into(),
             accrued: d("1500.00"),
+            late_fees: Decimal::ZERO,
             collected: d("1500.00"),
             outstanding: Decimal::ZERO,
         }],

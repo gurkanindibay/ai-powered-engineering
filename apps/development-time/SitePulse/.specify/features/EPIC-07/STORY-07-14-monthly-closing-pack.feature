@@ -103,3 +103,12 @@ Feature: Monthly closing pack
     Given a flat row at 375 px width
     When it is shown
     Then the open amount is aligned right and each other figure has its own line
+
+  @SC-07-14-92 @layer:backend @linked @core @role_auditor
+  Scenario: The closing pack reads as evidence and can be reconciled
+    Given a closed month with a late fee, an uncharged flat and a resolved finding
+    When the closing pack is rendered
+    Then the late fee is shown apart from the dues with a note on the trial balance
+    And the uncharged flat reads "Tahakkuk yok"
+    And the finding shows its reporter, date and state without any e-mail address
+    And the trial balance rows carry account names and a reconciliation to the open amount

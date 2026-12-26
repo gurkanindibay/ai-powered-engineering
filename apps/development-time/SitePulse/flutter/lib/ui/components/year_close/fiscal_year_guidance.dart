@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
+import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
 
 import '../../../testing/test_id.dart';
 import 'finance_desk_link.dart';
@@ -27,25 +29,41 @@ class YearClosePrerequisitesCard extends StatelessWidget {
     super.key,
     required this.year,
     required this.role,
+    this.endDate,
   });
   final int year;
   final UserRole role;
 
+  /// Last day of the fiscal year, `yyyy-MM-dd`.
+  final String? endDate;
+
   @override
-  Widget build(BuildContext context) => testId(
-    'fiscal_year_prerequisites',
-    SpGuidanceCard(
-      key: const Key('fiscal_year_prerequisites'),
-      icon: Icons.checklist_outlined,
-      title: '$year yıl sonu kapanışı ön koşulları',
-      message:
-          '1. 12 ayın tamamı kapatılmalı.\n'
-          '2. Mali yıl 31 Aralık $year tarihinde sona ermeli.\n'
-          '3. Kapanıştan sonra denetçi raporu imzalamalı.\n'
-          '4. Genel kurul kararı Karar defterine kaydedilmeli.',
-      action: FinanceDeskLink.ledger(role: role),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final end =
+        DateTime.tryParse(endDate ?? '') ??
+        DateTime(year, DateTime.december, 31);
+    String day(DateTime date) =>
+        '${date.day} ${periodKeyLabel(DateFormat('yyyy-MM').format(date))}';
+    final opens = day(DateTime(end.year, end.month, end.day + 1));
+    return testId(
+      'fiscal_year_prerequisites',
+      SpGuidanceCard(
+        key: const Key('fiscal_year_prerequisites'),
+        icon: Icons.checklist_outlined,
+        title: '$year yıl sonu kapanışı ön koşulları',
+        message:
+            '1. İlk aidat döneminden itibaren yılın bütün ayları kapatılmalı; '
+            'sistem öncesi aylar sayılmaz.\n'
+            '2. Mali yıl ${day(end)} tarihinde sona ermeli.\n'
+            '3. Kapanıştan sonra denetçi raporu imzalamalı.\n'
+            '4. Genel kurul kararı Karar defterine kaydedilmeli.\n'
+            'Yıl sonu kapanışını muhasebeci (atanmamışsa yönetici) $opens '
+            'tarihinden itibaren bu sayfadaki "Yıl sonu kapanışını başlat" '
+            'düğmesiyle yapar.',
+        action: FinanceDeskLink.ledger(role: role),
+      ),
+    );
+  }
 }
 
 /// Ties the year's statements to the numbered decisions of the decisions book.
