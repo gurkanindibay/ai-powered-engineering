@@ -316,6 +316,21 @@ fn success_override(method: &str, path: &str) -> Option<SuccessOverride> {
                 }
             })))
         }
+        ("get", "/api/v1/registration/history") => {
+            Some(SuccessOverride::ArrayOf(serde_json::json!({
+                "type": "object",
+                "required": ["request_id", "block", "unit_no", "full_name", "is_resident", "status", "submitted_at"],
+                "properties": {
+                    "request_id": {"type": "string"}, "block": {"type": "string"},
+                    "unit_no": {"type": "integer"}, "full_name": {"type": "string"},
+                    "is_resident": {"type": "boolean"}, "status": {"type": "string"},
+                    "submitted_at": {"type": "string", "format": "date-time"},
+                    "decided_at": {"type": "string", "format": "date-time", "nullable": true},
+                    "decided_by_name": {"type": "string", "nullable": true},
+                    "rejection_reason": {"type": "string", "nullable": true}
+                }
+            })))
+        }
         ("delete", "/api/v1/saas/companies/{id}/members/{membership_id}") => {
             Some(SuccessOverride::NoContent)
         }
