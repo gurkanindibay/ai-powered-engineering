@@ -2,6 +2,7 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/components/accountant/accountant_board_view.dart';
+import 'package:sitepulse/ui/components/accountant/accountant_board_widgets.dart';
 import 'package:sitepulse/ui/components/accountant/accountant_site_page.dart';
 import 'package:sitepulse/ui/components/dues/dues_close_wizard.dart';
 import 'package:sitepulse/ui/components/dues/month_check_labels.dart';
@@ -343,6 +344,112 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  // covers: SC-07-18-15
+  testWidgets('a missed automatic close names the unmet check', (tester) async {
+    final repository = _FakeAccountantRepository()
+      ..rows = [
+        AccountantBoardRow.fromJson({
+          'site_id': '1',
+          'site_name': 'Akasya',
+          'checklist_status': 'BLOCKED',
+          'period_name': '2026-10',
+          'blocked_checks': ['C6'],
+          'days_overdue': 3,
+          'close_due_date': '2026-11-10',
+          'auto_close_date': '2026-11-10',
+        }),
+      ];
+    await pumpBoard(tester, repository, const Size(375, 800));
+
+    expect(
+      find.text(
+        'Otomatik kapanış tamamlanmadı: Bu ayın ödemeleri dağıtılmalı.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Otomatik kapanış 10.11.2026'), findsNothing);
+  });
+
+  // covers: SC-07-18-17, SC-07-18-18
+  testWidgets('narrow site screen', (tester) async {
+    tester.view.physicalSize = const Size(375, 812);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    DuesPeriodItem month(String id, String name, int number) => DuesPeriodItem(
+      id: id,
+      siteId: '1',
+      periodName: name,
+      dueDate: DateTime(2026, number, 28),
+      status: 'ACTIVE',
+    );
+    final repository = _FakeAccountantRepository()
+      ..sitePeriods = [
+        month('nov', 'Kasım 2026', 11),
+        month('sep', 'Eylül 2026', 9),
+      ];
+    final site = (await repository.board()).first;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AccountantSitePage(
+          site: site,
+          repository: repository,
+          periodRepository: _FakePeriodRepository(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widget<SpFilterChip>(
+            find.ancestor(
+              of: find.textContaining('Eylül 2026 ·'),
+              matching: find.byType(SpFilterChip),
+            ),
+          )
+          .selected,
+      isTrue,
+    );
+    expect(find.text('Engel'), findsOneWidget);
+    final appBar = find.byType(AppBar);
+    for (final id in ['fiscal_year_open', 'accountant_finance_hub']) {
+      expect(find.byKey(Key(id)), findsOneWidget);
+      expect(
+        find.descendant(of: appBar, matching: find.byKey(Key(id))),
+        findsNothing,
+      );
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  // covers: SC-07-18-17
+  testWidgets('waiting months', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: AccountantBoardSites(
+              rows: [
+                AccountantBoardRow.fromJson({
+                  'site_id': '1',
+                  'site_name': 'Akasya',
+                  'checklist_status': 'READY',
+                  'period_name': 'Eylül 2026',
+                  'months_awaiting_close': 2,
+                  'waiting_periods': ['Eylül 2026', 'Ekim 2026'],
+                }),
+              ],
+              compare: false,
+              onOpen: null,
+              onClose: null,
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Bekleyen aylar: Eylül 2026, Ekim 2026'), findsOneWidget);
+  });
 
   // covers: SC-07-18-11
   testWidgets('shows totals and each site amounts on a phone', (tester) async {

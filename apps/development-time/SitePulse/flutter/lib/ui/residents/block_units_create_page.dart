@@ -1,3 +1,4 @@
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -5,7 +6,11 @@ import 'package:flutter/services.dart';
 import '../../l10n/app_strings.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
+import '../components/sp_dialog_pages.dart';
 import '../dashboard/dashboard_controller.dart';
+
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
@@ -64,9 +69,19 @@ class _BlockUnitsCreatePageState extends State<BlockUnitsCreatePage> {
   final _houseTypeController = TextEditingController();
   final _duesController = TextEditingController();
 
+  final _errorKey = GlobalKey();
+
   Decimal? _monthlyDues;
   bool _isSaving = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.refreshHouseTypes().then((_) {
+      if (mounted) setState(() {});
+    });
+  }
 
   @override
   void dispose() {
@@ -99,8 +114,8 @@ class _BlockUnitsCreatePageState extends State<BlockUnitsCreatePage> {
     }
     final code = _blockCode.isEmpty ? 'A' : _blockCode;
     final end = start + count - 1;
-    final first = '$code-${start.toString().padLeft(2, '0')}';
-    final last = '$code-${end.toString().padLeft(2, '0')}';
+    final first = unitLabel(code, start);
+    final last = unitLabel(code, end);
     return '$first … $last • $count daire';
   }
 
@@ -112,7 +127,7 @@ class _BlockUnitsCreatePageState extends State<BlockUnitsCreatePage> {
     final houseType = _houseTypeController.text.trim();
     final duesText = _duesController.text.trim();
     if (duesText.isNotEmpty && houseType.isEmpty) {
-      setState(() => _error = 'Aidat tanımlamak için konut tipi girin.');
+      _showError('Aidat tanımlamak için konut tipi girin.');
       return;
     }
 
@@ -127,13 +142,45 @@ class _BlockUnitsCreatePageState extends State<BlockUnitsCreatePage> {
     );
     if (!mounted) return;
     if (error != null) {
-      setState(() {
-        _isSaving = false;
-        _error = error;
-      });
+      setState(() => _isSaving = false);
+      _showError(error);
       return;
     }
     Navigator.pop(context, true);
+  }
+
+  /// The reason sits at the end of the form: bring it into view (#1715).
+  void _showError(String message) {
+    setState(() => _error = message);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _errorKey.currentContext;
+      if (target != null) {
+        Scrollable.ensureVisible(
+          target,
+          duration: const Duration(milliseconds: 250),
+          alignment: 1,
+        );
+      }
+    });
+  }
+
+  /// Picking a registered house type fills its name and amount.
+  Future<void> _pickHouseType() async {
+    final type = await showSpSelection<HouseTypeTariff>(
+      context: context,
+      title: 'Konut tipi seçin',
+      options: widget.controller.houseTypes,
+      labelOf: (t) => t.typeName,
+      subtitleOf: (t) => '${formatTry(t.duesAmount)} / ay',
+      idOf: (t) => 'block_form_house_type_${t.id}',
+    );
+    if (type == null || !mounted) return;
+    setState(() {
+      _houseTypeController.text = type.typeName;
+      _duesController.text = MoneyFormatter.formatPlain(type.duesAmount);
+      _monthlyDues = type.duesAmount;
+      _error = null;
+    });
   }
 
   String? _requiredInt(
@@ -345,13 +392,24 @@ class _BlockUnitsCreatePageState extends State<BlockUnitsCreatePage> {
                 key: const Key(BlockUnitsCreatePage.houseTypeId),
                 controller: _houseTypeController,
                 textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Konut tipi',
                   hintText: 'örn. 2+1',
                   helperText:
                       'Var olan bir konut tipi yalnızca aynı aidatla kullanılabilir; '
                       'farklı aidat kaydedilmez.',
                   helperMaxLines: 2,
+                  suffixIcon: controller.houseTypes.isEmpty
+                      ? null
+                      : testId(
+                          'block_form_pick_house_type',
+                          IconButton(
+                            key: const Key('block_form_pick_house_type'),
+                            tooltip: 'Var olan konut tiplerinden seç',
+                            onPressed: _pickHouseType,
+                            icon: const Icon(Icons.list_alt_outlined),
+                          ),
+                        ),
                 ),
               ),
             ),
@@ -373,13 +431,17 @@ class _BlockUnitsCreatePageState extends State<BlockUnitsCreatePage> {
             ),
             if (_error != null) ...[
               const SizedBox(height: AppSpacing.md),
-              testId(
-                BlockUnitsCreatePage.errorId,
-                Text(
-                  _error!,
-                  key: const Key(BlockUnitsCreatePage.errorId),
-                  style: text.bodyMedium?.copyWith(
-                    color: SpTone.danger.foreground(context),
+              Semantics(
+                key: _errorKey,
+                liveRegion: true,
+                child: testId(
+                  BlockUnitsCreatePage.errorId,
+                  Text(
+                    _error!,
+                    key: const Key(BlockUnitsCreatePage.errorId),
+                    style: text.bodyMedium?.copyWith(
+                      color: SpTone.danger.foreground(context),
+                    ),
                   ),
                 ),
               ),

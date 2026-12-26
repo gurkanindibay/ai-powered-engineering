@@ -11,6 +11,7 @@ import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:sitepulse_domain/domain/formatting/json_decimal.dart';
 import 'package:sitepulse_domain/domain/repositories/finance_operations_repository.dart';
 
+import '../../components/tr_formats.dart';
 import 'finance_workflow.dart';
 
 String _unitName(FinanceRecord unit) => unit.text('block_name').isEmpty
@@ -315,78 +316,91 @@ String? heatSplitPreview(Map<String, String> texts) {
 
 Future<void> showHeatPeriods(
   BuildContext context,
-  FinanceOperationsRepository repo,
-) => showFinanceWorkflow(
+  FinanceOperationsRepository repo, {
+  bool readOnly = false,
+}) => showFinanceWorkflow(
   context,
   title: 'Isınma gideri paylaşımı',
   load: repo.heatPeriods,
   build: (context, periods, reload) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      financeActions([
-        financeAction(
-          'finance_ops_new_heat',
-          'Isınma dönemi ekle',
-          () => openFinanceForm(
-            context,
-            reload,
-            title: 'Isınma dönemi ekle',
-            fields: const [
-              FinanceField('label', 'Dönem adı'),
-              FinanceField(
-                'period_start',
-                'Başlangıç',
-                kind: FinanceFieldKind.date,
-              ),
-              FinanceField('period_end', 'Bitiş', kind: FinanceFieldKind.date),
-              FinanceField(
-                'total_cost',
-                'Toplam gider',
-                kind: FinanceFieldKind.money,
-              ),
-              FinanceField(
-                'consumption_share_percent',
-                'Tüketim payı (%)',
-                kind: FinanceFieldKind.percent,
-                initial: '70',
-                helper:
-                    'Tüketim payı sayaç okumalarına, kalanı seçilen paylaşım '
-                    'anahtarına göre dağıtılır.',
-              ),
-              FinanceField(
-                'allocation_key',
-                'Paylaşım anahtarı (kalan pay)',
-                initial: 'AREA_M2',
-                options: heatAllocationKeys,
-              ),
-              FinanceField(
-                'due_date',
-                'Son ödeme günü',
-                kind: FinanceFieldKind.date,
-              ),
-            ],
-            preview: heatSplitPreview,
-            breakdown: (values) => heatUnitPreview(repo, values),
-            save: repo.createHeatPeriod,
+      if (!readOnly)
+        financeActions([
+          financeAction(
+            'finance_ops_new_heat',
+            'Isınma dönemi ekle',
+            () => openFinanceForm(
+              context,
+              reload,
+              title: 'Isınma dönemi ekle',
+              fields: const [
+                FinanceField('label', 'Dönem adı'),
+                FinanceField(
+                  'period_start',
+                  'Başlangıç',
+                  kind: FinanceFieldKind.date,
+                ),
+                FinanceField(
+                  'period_end',
+                  'Bitiş',
+                  kind: FinanceFieldKind.date,
+                ),
+                FinanceField(
+                  'total_cost',
+                  'Toplam gider',
+                  kind: FinanceFieldKind.money,
+                ),
+                FinanceField(
+                  'consumption_share_percent',
+                  'Tüketim payı (%)',
+                  kind: FinanceFieldKind.percent,
+                  initial: '70',
+                  helper:
+                      'Tüketim payı sayaç okumalarına, kalanı seçilen paylaşım '
+                      'anahtarına göre dağıtılır.',
+                ),
+                FinanceField(
+                  'allocation_key',
+                  'Paylaşım anahtarı (kalan pay)',
+                  initial: 'AREA_M2',
+                  options: heatAllocationKeys,
+                ),
+                FinanceField(
+                  'due_date',
+                  'Son ödeme günü',
+                  kind: FinanceFieldKind.date,
+                  atLeast: 'period_end',
+                  atLeastMessage:
+                      'Son ödeme günü dönem bitişinden önce olamaz.',
+                ),
+              ],
+              preview: heatSplitPreview,
+              breakdown: (values) => heatUnitPreview(repo, values),
+              save: repo.createHeatPeriod,
+            ),
           ),
-        ),
-        financeAction('finance_ops_heat_areas', 'Daire m² bilgileri', () async {
-          await _showUnitAreas(context, repo);
-          if (context.mounted) reload();
-        }),
-      ]),
+          financeAction(
+            'finance_ops_heat_areas',
+            'Daire m² bilgileri',
+            () async {
+              await _showUnitAreas(context, repo);
+              if (context.mounted) reload();
+            },
+          ),
+        ]),
       financeRows([
         for (final period in periods)
           ListTile(
             title: Text(period.text('label')),
             subtitle: Text(
-              '${period.text('period_start')} · ${period.text('period_end')}',
+              '${trDay(period.text('period_start'))} – ${trDay(period.text('period_end'))}',
             ),
             trailing: financeAction(
               'finance_ops_heat_${period.id}',
               'Aç',
               () async {
-                await _showHeatPeriod(context, repo, period);
+                await _showHeatPeriod(context, repo, period, readOnly);
                 if (context.mounted) reload();
               },
             ),
@@ -400,7 +414,7 @@ Future<void> showHeatPeriods(
 Widget _heatCharges(FinanceRecord detail) => Column(
   crossAxisAlignment: CrossAxisAlignment.stretch,
   children: [
-    Text('Son ödeme günü · ${detail.text('due_date')}'),
+    Text('Son ödeme günü · ${trDay(detail.text('due_date'))}'),
     for (final share in detail.rows('shares'))
       ListTile(
         title: Text(share.text('unit_label')),
@@ -414,10 +428,14 @@ Future<void> _showHeatPeriod(
   BuildContext outer,
   FinanceOperationsRepository repo,
   FinanceRecord period,
+  bool readOnly,
 ) => showFinanceWorkflow(
   outer,
   title: period.text('label'),
-  load: () async => (await repo.heatPeriod(period.id), await repo.units()),
+  load: () async => (
+    await repo.heatPeriod(period.id),
+    readOnly ? <FinanceRecord>[] : await repo.units(),
+  ),
   build: (context, data, reload) {
     final (detail, units) = data;
     final draft = detail.text('status') == 'DRAFT';
@@ -469,7 +487,7 @@ Future<void> _showHeatPeriod(
                 }),
               ),
             ),
-          if (draft && shares.isNotEmpty)
+          if (!readOnly && draft && shares.isNotEmpty)
             financeAction(
               'finance_ops_heat_approve',
               'Isınma giderini onayla',
@@ -481,28 +499,44 @@ Future<void> _showHeatPeriod(
                       title: 'Isınma giderini tahakkuk ettir',
                       fields: const [],
                       breakdown: (_) => _heatCharges(detail),
-                      save: (_) => repo.approveHeatPeriod(period.id),
+                      submitLabel:
+                          'Tahakkuk ettir (${detail.money('total_cost')})',
+                      save: (_) async {
+                        await repo.approveHeatPeriod(period.id);
+                        if (!context.mounted) return;
+                        SpToast.success(
+                          context,
+                          '${detail.money('total_cost')} ısınma gideri '
+                          '${shares.length} daireye tahakkuk ettirildi.',
+                        );
+                      },
                     ),
             ),
         ]),
         if (draft && unread.isNotEmpty)
           Text('Onay için okuması eksik daireler: ${unread.join(', ')}'),
-        financeRows([
-          for (final share in shares)
-            ListTile(
-              title: Text(share.text('unit_label')),
-              subtitle: Text(
-                share['reading_missing'] == true
-                    ? 'Okuma bekliyor · Sabit ${share.money('fixed_amount')}'
-                    : unread.isNotEmpty
-                    ? 'Sabit ${share.money('fixed_amount')} · Tüketim tüm okumalar girilince hesaplanır'
-                    : 'Sabit ${share.money('fixed_amount')} · Tüketim ${share.money('consumption_amount')}',
+        financeRows(
+          [
+            for (final share in shares)
+              ListTile(
+                title: Text(share.text('unit_label')),
+                subtitle: Text(
+                  share['reading_missing'] == true
+                      ? 'Okuma bekliyor · Sabit ${share.money('fixed_amount')}'
+                      : unread.isNotEmpty
+                      ? 'Sabit ${share.money('fixed_amount')} · Tüketim tüm okumalar girilince hesaplanır'
+                      : 'Sabit ${share.money('fixed_amount')} · Tüketim ${share.money('consumption_amount')}',
+                ),
+                trailing: unread.isEmpty
+                    ? Text(share.money('total_amount'))
+                    : null,
               ),
-              trailing: unread.isEmpty
-                  ? Text(share.money('total_amount'))
-                  : null,
-            ),
-        ], 'Hesaplanan pay yok'),
+          ],
+          'Hesaplanan pay yok',
+          emptyHint: units.isEmpty
+              ? 'Daire sayaç okumaları girilince paylar hesaplanır.'
+              : '${units.length} dairenin okuması gerekli.',
+        ),
       ],
     );
   },

@@ -60,7 +60,11 @@ class _IssueReportStatusPageState extends State<IssueReportStatusPage> {
     try {
       await RepositoryRegistry.financeOperations().updateIssueReport(
         widget.report['id'] as int,
-        {'status': _status, 'note': _note.text},
+        {
+          'site_id': widget.report['site_id']?.toString(),
+          'status': _status,
+          'note': _note.text,
+        },
       );
       if (!mounted) return;
       SpToast.success(context, 'Talep güncellendi.');
@@ -75,8 +79,6 @@ class _IssueReportStatusPageState extends State<IssueReportStatusPage> {
   @override
   Widget build(BuildContext context) => AppFullscreenPage(
     title: 'Talep TLP-${widget.report['id']}',
-    subtitle: widget.report['description']?.toString(),
-    subtitleMaxLines: 3,
     icon: const Icon(Icons.build_outlined),
     bottomBar: AppFullscreenPage.buildBottomBar(
       context: context,
@@ -97,6 +99,15 @@ class _IssueReportStatusPageState extends State<IssueReportStatusPage> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // In the body so a long description is never cut (#1875).
+        testId(
+          'issue_report_description',
+          Text(
+            widget.report['description']?.toString() ?? '',
+            key: const Key('issue_report_description'),
+          ),
+        ),
+        const SizedBox(height: 16),
         Wrap(
           spacing: 8,
           children: [

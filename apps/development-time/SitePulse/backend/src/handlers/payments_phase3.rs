@@ -17,6 +17,7 @@ use crate::models::*;
 use crate::services::accounting_service::AccountingService;
 use crate::services::advance_exit_settlement_service::AdvanceExitSettlementService;
 use crate::services::analytics_service::AnalyticsService;
+use crate::services::approval_views;
 use crate::services::assembly_service::AssemblyService;
 use crate::services::autopay_service::AutopayService;
 use crate::services::bank_matching_service::BankMatchingService;
@@ -38,8 +39,11 @@ use crate::services::plan_service::PlanService;
 use crate::services::portfolio_service::PortfolioService;
 use crate::services::receipt_document::{render_text_document, TextDocument};
 use crate::services::resident_request_service::ResidentRequestService;
+use crate::services::resident_statement_pdf;
+use crate::services::resident_year_statement;
 use crate::services::sale_clearance_service::SaleClearanceService;
 use crate::state::AppState;
+use crate::tenancy::TenantScope;
 
 pub(super) type ApiError = (StatusCode, Json<serde_json::Value>);
 pub(super) type ApiResult<T> = Result<Json<T>, ApiError>;
@@ -80,6 +84,26 @@ pub(super) fn fail(e: FinanceError) -> ApiError {
         );
     }
     api_error(status, e.to_string())
+}
+
+/// Management company refusals carry a stable code, so clients never have to
+/// match the English message.
+const COMPANY_TAX_ID_EXISTS: &str = "COMPANY_TAX_ID_EXISTS";
+const COMPANY_HAS_INVOICES: &str = "COMPANY_HAS_INVOICES";
+
+fn coded_company_fail(code: &'static str, e: FinanceError) -> ApiError {
+    match e {
+        FinanceError::Conflict(msg) => (
+            StatusCode::CONFLICT,
+            Json(serde_json::json!({
+                "status": "ERROR",
+                "code": code,
+                "message": msg,
+                "error": { "code": code, "message": msg },
+            })),
+        ),
+        other => fail(other),
+    }
 }
 
 pub(super) fn ok<T>(r: Result<T, FinanceError>) -> ApiResult<T> {
@@ -251,16 +275,174 @@ pub async fn get_resident_statement_logged(
     Ok(statement)
 }
 
+fn own_year_statements(
+    inner: &crate::state::AppStateInner,
+    ctx: &AuthzContext,
+    unit_id: &str,
+) -> Vec<ResidentYearStatement> {
+    let person_id =
+        crate::auth::find_account(&inner.users, &ctx.claims.sub).and_then(|user| user.person_id);
+    resident_year_statement::statements(inner, &ctx.claims.site_id, unit_id, person_id)
+}
+
+/// The caller's own year-end statements on a unit (#1813).
+pub async fn get_resident_year_statements(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Path(unit): Path<String>,
+) -> Result<Json<Vec<ResidentYearStatement>>, ApiError> {
+    let statements = own_year_statements(&*state.inner.read().await, &ctx, &unit);
+    log(&state, &caller(&ctx), ACCESS_VIEW, "STATEMENT", Some(&unit)).await?;
+    Ok(Json(statements))
+}
+
+/// One year of [`get_resident_year_statements`] as a PDF.
+pub async fn get_resident_year_statement_pdf(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Path((unit, fiscal_year)): Path<(String, i32)>,
+) -> Result<Response, ApiError> {
+    let (rows, site_name) = {
+        let inner = state.inner.read().await;
+        let mut rows = own_year_statements(&inner, &ctx, &unit);
+        rows.retain(|row| row.fiscal_year == fiscal_year);
+        let site_name = inner
+            .sites
+            .iter()
+            .find(|site| crate::auth::same_id(&site.id, &ctx.claims.site_id))
+            .map(|site| site.name.clone());
+        (rows, site_name)
+    };
+    let issuer = resident_statement_pdf::issuer_name(site_name, &ctx.claims.site_id);
+    let document = resident_year_statement::document(&rows, issuer).ok_or_else(|| {
+        api_error(
+            StatusCode::NOT_FOUND,
+            "Bu yıl için ekstre bulunamadı".to_string(),
+        )
+    })?;
+    let bytes = render_text_document(&document).map_err(|e| {
+        tracing::error!(error = %e, "year statement PDF rendering failed");
+        api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Ekstre PDF oluşturulamadı".to_string(),
+        )
+    })?;
+    log(
+        &state,
+        &caller(&ctx),
+        ACCESS_EXPORT,
+        "STATEMENT",
+        Some(&unit),
+    )
+    .await?;
+    let disposition = format!("attachment; filename=\"yillik-ekstre-{fiscal_year}.pdf\"");
+    Ok((
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "application/pdf".to_string()),
+            (header::CONTENT_DISPOSITION, disposition),
+        ],
+        bytes,
+    )
+        .into_response())
+}
+
+/// The same statement as a PDF, so a resident can keep or show it (#1772).
+pub async fn get_resident_statement_pdf(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    claims: axum::Extension<crate::auth::Claims>,
+    access: axum::Extension<crate::authorization::StatementAccess>,
+    path: Path<String>,
+) -> Result<Response, ApiError> {
+    let unit = path.0.clone();
+    let Json(statement) = super::get_resident_statement(State(state.clone()), claims, access, path)
+        .await
+        .map_err(|(s, m)| api_error(s, m))?;
+    let site_name = {
+        let inner = state.inner.read().await;
+        inner
+            .sites
+            .iter()
+            .find(|site| crate::auth::same_id(&site.id, &ctx.claims.site_id))
+            .map(|site| site.name.clone())
+    };
+    let issuer = resident_statement_pdf::issuer_name(site_name, &ctx.claims.site_id);
+    let bytes = render_text_document(&resident_statement_pdf::document(&statement, issuer))
+        .map_err(|e| {
+            tracing::error!(error = %e, "statement PDF rendering failed");
+            api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Ekstre PDF oluşturulamadı".to_string(),
+            )
+        })?;
+    log(
+        &state,
+        &caller(&ctx),
+        ACCESS_EXPORT,
+        "STATEMENT",
+        Some(&unit),
+    )
+    .await?;
+    let disposition = format!(
+        "attachment; filename=\"hesap-ekstresi-{}.pdf\"",
+        statement.as_of.format("%Y-%m-%d")
+    );
+    Ok((
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "application/pdf".to_string()),
+            (header::CONTENT_DISPOSITION, disposition),
+        ],
+        Bytes::from(bytes),
+    )
+        .into_response())
+}
+
+/// The open debts of one unit of the session's site, for picking the debt of a
+/// waiver or write-off (CL-3), with a KVKK access-log row. Receipts, corrections
+/// and timelines of the statement are not returned.
+pub async fn get_unit_open_dues(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Path(id): Path<String>,
+) -> Result<Json<ResidentStatement>, ApiError> {
+    let statement = {
+        let inner = state.inner.read().await;
+        let unit = inner
+            .units
+            .iter()
+            .find(|u| {
+                crate::auth::same_id(&u.id, &id)
+                    && crate::authorization::same_site(&u.site_id, &ctx.claims.site_id)
+            })
+            .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "Unit not found".to_string()))?;
+        let today = crate::services::finance_common::site_today(&inner, &unit.site_id);
+        let mut statement = crate::services::resident_statement::build_statement_for_person(
+            &inner, unit, None, None, today,
+        );
+        statement.receipts.clear();
+        statement.corrections.clear();
+        statement.debtors.retain(|d| !d.open_items.is_empty());
+        for debtor in &mut statement.debtors {
+            debtor.timeline.clear();
+        }
+        statement
+    };
+    // Own resource name so KVKK audit rows of open-dues picks are not mistaken for full statement reads.
+    log(&state, &caller(&ctx), ACCESS_VIEW, "OPEN_DUES", Some(&id)).await?;
+    Ok(Json(statement))
+}
+
 /// The SPEC-007 receipt PDF, with a KVKK access-log row.
 pub async fn get_payment_receipt_pdf_logged(
     State(state): State<AppState>,
     ctx: AuthzContext,
-    claims: axum::Extension<crate::auth::Claims>,
     path: Path<String>,
     query: Query<super::SiteQuery>,
 ) -> Result<Response, ApiError> {
     let id = path.0.clone();
-    let response = super::get_payment_receipt_pdf(State(state.clone()), claims, path, query)
+    let response = super::get_payment_receipt_pdf(State(state.clone()), ctx.clone(), path, query)
         .await
         .map_err(|(s, m)| api_error(s, m))?;
     KvkkService::new(&state)
@@ -532,8 +714,13 @@ pub async fn create_seller_pays_override(
 pub async fn list_seller_pays_overrides(
     State(state): State<AppState>,
     ctx: AuthzContext,
-) -> ApiResult<Vec<SellerPaysOverride>> {
-    ok(SaleClearanceService::new(&state).list(&caller(&ctx)).await)
+) -> ApiResult<Vec<SellerPaysOverrideView>> {
+    let caller = caller(&ctx);
+    let listed = SaleClearanceService::new(&state).list(&caller).await;
+    ok(match listed {
+        Ok(requests) => Ok(approval_views::seller_pays_views(&state, &caller, requests).await),
+        Err(error) => Err(error),
+    })
 }
 
 pub async fn decide_seller_pays_override(
@@ -564,7 +751,7 @@ pub async fn unit_virman_requests(
     State(state): State<AppState>,
     ctx: AuthzContext,
     Path(unit_id): Path<String>,
-) -> Json<Vec<VirmanRequest>> {
+) -> Json<Vec<VirmanRequestView>> {
     Json(
         ResidentRequestService::new(&state)
             .virman_requests(&caller(&ctx), Some(&unit_id))
@@ -575,7 +762,7 @@ pub async fn unit_virman_requests(
 pub async fn site_virman_requests(
     State(state): State<AppState>,
     ctx: AuthzContext,
-) -> Json<Vec<VirmanRequest>> {
+) -> Json<Vec<VirmanRequestView>> {
     Json(
         ResidentRequestService::new(&state)
             .virman_requests(&caller(&ctx), None)
@@ -611,12 +798,11 @@ pub async fn unit_disputes(
     State(state): State<AppState>,
     ctx: AuthzContext,
     Path(unit_id): Path<String>,
-) -> Json<Vec<LedgerDispute>> {
-    Json(
-        ResidentRequestService::new(&state)
-            .disputes(&caller(&ctx), Some(&unit_id))
-            .await,
-    )
+) -> Json<Vec<DisputeView>> {
+    let disputes = ResidentRequestService::new(&state)
+        .disputes(&caller(&ctx), Some(&unit_id))
+        .await;
+    Json(approval_views::dispute_views(&state, disputes).await)
 }
 
 pub async fn create_issue_report(
@@ -673,13 +859,19 @@ pub async fn site_issue_reports(
 
 pub async fn update_issue_report(
     State(state): State<AppState>,
+    scope: TenantScope,
     ctx: AuthzContext,
     Path(id): Path<i64>,
     Json(req): Json<UpdateIssueReportRequest>,
-) -> ApiResult<ResidentIssueReport> {
+) -> Response {
+    let actor = match super::announcements::acting_on(scope, &ctx, req.site_id.clone()) {
+        Ok(actor) => actor,
+        Err(denied) => return denied.json().into_response(),
+    };
     ok(ResidentRequestService::new(&state)
-        .update_issue_report(&caller(&ctx), id, req)
+        .update_issue_report(&actor, id, req)
         .await)
+    .into_response()
 }
 
 pub async fn unit_announcements(
@@ -697,12 +889,11 @@ pub async fn unit_announcements(
 pub async fn site_disputes(
     State(state): State<AppState>,
     ctx: AuthzContext,
-) -> Json<Vec<LedgerDispute>> {
-    Json(
-        ResidentRequestService::new(&state)
-            .disputes(&caller(&ctx), None)
-            .await,
-    )
+) -> Json<Vec<DisputeView>> {
+    let disputes = ResidentRequestService::new(&state)
+        .disputes(&caller(&ctx), None)
+        .await;
+    Json(approval_views::dispute_views(&state, disputes).await)
 }
 
 pub async fn resolve_dispute(
@@ -883,11 +1074,7 @@ pub async fn list_expenses(
     State(state): State<AppState>,
     ctx: AuthzContext,
 ) -> Json<Vec<ExpenseView>> {
-    Json(
-        AccountingService::new(&state)
-            .expenses(&ctx.claims.site_id)
-            .await,
-    )
+    Json(AccountingService::new(&state).expenses(&caller(&ctx)).await)
 }
 
 pub async fn create_expense(
@@ -908,7 +1095,7 @@ pub async fn approve_expense(
     Path(id): Path<i64>,
 ) -> ApiResult<ExpenseView> {
     ok(AccountingService::new(&state)
-        .approve_expense(&caller(&ctx), id)
+        .approve_expense_with_step_up(&caller(&ctx), id, ctx.stepped_up)
         .await)
 }
 
@@ -1344,7 +1531,7 @@ pub async fn list_plans(
 ) -> Json<Vec<PaymentPlanView>> {
     Json(
         PlanService::new(&state)
-            .plans(&ctx.claims.site_id, None)
+            .plans_for(&caller(&ctx), None)
             .await,
     )
 }
@@ -1359,6 +1546,28 @@ pub async fn unit_plans(
             .plans(&ctx.claims.site_id, Some(&unit_id))
             .await,
     )
+}
+
+pub async fn list_plan_approvers(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+) -> Json<Vec<PaymentPlanApprover>> {
+    Json(
+        PlanService::new(&state)
+            .eligible_approvers(&caller(&ctx))
+            .await,
+    )
+}
+
+pub async fn decide_plan(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Path(id): Path<i64>,
+    Json(req): Json<DecideRequest>,
+) -> ApiResult<PaymentPlan> {
+    ok(PlanService::new(&state)
+        .decide_plan(&caller(&ctx), id, req, ctx.stepped_up)
+        .await)
 }
 
 pub async fn create_plan(
@@ -1397,12 +1606,11 @@ pub async fn run_plans(
 pub async fn list_adjustments(
     State(state): State<AppState>,
     ctx: AuthzContext,
-) -> Json<Vec<LedgerAdjustment>> {
-    Json(
-        PlanService::new(&state)
-            .adjustments(&ctx.claims.site_id)
-            .await,
-    )
+) -> Json<Vec<AdjustmentView>> {
+    let adjustments = PlanService::new(&state)
+        .adjustments(&ctx.claims.site_id)
+        .await;
+    Json(approval_views::adjustment_views(&state, &caller(&ctx), adjustments).await)
 }
 
 pub async fn request_adjustment(
@@ -1435,12 +1643,57 @@ pub async fn decide_adjustment(
 pub async fn list_corrections(
     State(state): State<AppState>,
     ctx: AuthzContext,
-) -> Json<Vec<AccrualCorrection>> {
-    Json(
-        CorrectionService::new(&state)
-            .list(&ctx.claims.site_id)
-            .await,
+) -> Json<Vec<AccrualCorrectionView>> {
+    let corrections = CorrectionService::new(&state)
+        .list(&ctx.claims.site_id)
+        .await;
+    Json(approval_views::correction_views(&state, &caller(&ctx), corrections).await)
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CorrectionDebtsQuery {
+    pub unit_id: String,
+}
+
+/// The debts of one flat of the caller's site, for picking the one to correct.
+/// Receipts and corrections are left out: the accountant needs the debts only.
+///
+/// # Errors
+/// Refuses a flat that is not in the caller's site.
+pub async fn list_correction_debts(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Query(q): Query<CorrectionDebtsQuery>,
+) -> Result<Json<ResidentStatement>, ApiError> {
+    let statement = {
+        let inner = state.inner.read().await;
+        let unit = inner
+            .units
+            .iter()
+            .find(|u| {
+                crate::auth::same_id(&u.id, &q.unit_id)
+                    && crate::auth::same_id(&u.site_id, &ctx.claims.site_id)
+            })
+            .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "Unit not found".to_string()))?;
+        let mut statement = crate::services::resident_statement::build_statement(
+            &inner,
+            unit,
+            None,
+            crate::services::finance_common::site_today(&inner, &unit.site_id),
+        );
+        statement.receipts.clear();
+        statement.corrections.clear();
+        statement
+    };
+    log(
+        &state,
+        &caller(&ctx),
+        ACCESS_VIEW,
+        "STATEMENT",
+        Some(&q.unit_id),
     )
+    .await?;
+    Ok(Json(statement))
 }
 
 pub async fn request_correction(
@@ -1723,7 +1976,7 @@ pub async fn close_agenda_item(
 pub async fn list_decisions(
     State(state): State<AppState>,
     ctx: AuthzContext,
-) -> Json<Vec<AssemblyDecision>> {
+) -> Json<Vec<DecisionView>> {
     Json(
         AssemblyService::new(&state)
             .decisions(&ctx.claims.site_id)
@@ -1785,7 +2038,11 @@ pub async fn create_company(
     State(state): State<AppState>,
     Json(req): Json<CreateCompanyRequest>,
 ) -> Result<(StatusCode, Json<ManagementCompany>), ApiError> {
-    created(PortfolioService::new(&state).create_company(req).await)
+    PortfolioService::new(&state)
+        .create_company(req)
+        .await
+        .map(|v| (StatusCode::CREATED, Json(v)))
+        .map_err(|e| coded_company_fail(COMPANY_TAX_ID_EXISTS, e))
 }
 
 pub async fn attach_company_site(
@@ -1806,7 +2063,11 @@ pub async fn update_company(
     Path(id): Path<i64>,
     Json(req): Json<CreateCompanyRequest>,
 ) -> ApiResult<ManagementCompany> {
-    ok(PortfolioService::new(&state).update_company(id, req).await)
+    PortfolioService::new(&state)
+        .update_company(id, req)
+        .await
+        .map(Json)
+        .map_err(|e| coded_company_fail(COMPANY_TAX_ID_EXISTS, e))
 }
 
 pub async fn delete_company(
@@ -1816,7 +2077,7 @@ pub async fn delete_company(
     PortfolioService::new(&state)
         .delete_company(id)
         .await
-        .map_err(fail)?;
+        .map_err(|e| coded_company_fail(COMPANY_HAS_INVOICES, e))?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -1855,6 +2116,24 @@ pub async fn add_company_member(
     Json(req): Json<AddMemberRequest>,
 ) -> Result<(StatusCode, Json<ManagementCompanyMember>), ApiError> {
     created(PortfolioService::new(&state).add_member(id, req).await)
+}
+
+pub async fn list_company_members(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> ApiResult<Vec<CompanyMember>> {
+    ok(PortfolioService::new(&state).members(id).await)
+}
+
+pub async fn remove_company_member(
+    State(state): State<AppState>,
+    Path((id, membership_id)): Path<(i64, i64)>,
+) -> Result<StatusCode, ApiError> {
+    PortfolioService::new(&state)
+        .remove_member(id, membership_id)
+        .await
+        .map_err(fail)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn portfolio_summary(
@@ -1944,4 +2223,34 @@ pub async fn send_collection_reminder(
     ok(CollectionsWorkspaceService::new(&state)
         .send_reminder(&caller(&ctx), req)
         .await)
+}
+
+/// Requests the caller can decide, counted per queue (#1863).
+pub async fn waiting_approvals(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+) -> ApiResult<Vec<WaitingApproval>> {
+    ok(crate::services::approval_queue_service::waiting_approvals(&state, &caller(&ctx)).await)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn company_conflicts_carry_a_stable_code() {
+        let (status, Json(body)) = coded_company_fail(
+            COMPANY_TAX_ID_EXISTS,
+            FinanceError::Conflict("duplicate".to_string()),
+        );
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(body["error"]["code"], "COMPANY_TAX_ID_EXISTS");
+
+        let (status, Json(body)) = coded_company_fail(
+            COMPANY_HAS_INVOICES,
+            FinanceError::NotFound("missing".to_string()),
+        );
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert!(body["error"]["code"].is_null());
+    }
 }

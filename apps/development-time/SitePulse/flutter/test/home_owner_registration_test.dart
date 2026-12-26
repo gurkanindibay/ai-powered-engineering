@@ -59,6 +59,8 @@ void main() {
     expect(controller.homeOwners.any((h) => h.ownerFullName == 'Ece Yalın'), isFalse);
     expect(controller.provisionedHomeOwner, isNull);
     expect(controller.lastHomeOwnerError, 'Bu e-posta adresi başka bir hesapta kullanılıyor.');
+    // The form shows it; no snackbar repeats it.
+    expect(controller.authMessage, isNull);
     expect(controller.isRegisteringHomeOwner, isFalse);
   });
 

@@ -9,9 +9,10 @@ use rust_decimal::Decimal;
 
 use super::{find_period, not_found, BillingPeriodService, FinanceResult};
 use crate::models::{
-    DuesPeriodReopenRequest, DuesPeriodSnapshot, DuesPeriodUnitSnapshot, JournalEntryView,
+    DuesPeriodReopenRequest, DuesPeriodReviewRecord, DuesPeriodSnapshot, DuesPeriodUnitSnapshot,
+    JournalEntryView,
 };
-use crate::services::finance_common::{label_of, local_date, site_name};
+use crate::services::finance_common::{actor_display_name, label_of, local_date, site_name};
 use crate::services::receipt_document::{try_amount, DocSection, DocTable, TextDocument};
 use crate::state::AppStateInner;
 
@@ -101,7 +102,7 @@ fn document(
     let mut sections = vec![summary_section(snapshot)];
     if let Some(previous) = previous {
         if let Some(reopen) = reopen {
-            sections.push(reopen_section(reopen));
+            sections.push(reopen_section(inner, reopen));
         }
         if let Some(note) = &snapshot.change_note {
             sections.push(paragraphs_section(
@@ -134,7 +135,7 @@ fn document(
                 && review.reviewed_at >= snapshot.closed_at
                 && next_close.is_none_or(|next| review.reviewed_at < next)
         })
-        .filter_map(|review| review.comment.clone())
+        .filter_map(|review| finding_line(inner, review, next_close))
         .collect();
     sections.push(paragraphs_section(
         "Denetim bulguları".to_string(),
@@ -151,7 +152,7 @@ fn document(
             format!(
                 "Kapanış tarihi: {} · Kapatan: {}",
                 local_date(inner, &snapshot.site_id, snapshot.closed_at).format("%d.%m.%Y"),
-                actor_label(&snapshot.closed_by)
+                person_label(inner, &snapshot.closed_by)
             ),
         ],
         title: format!(
@@ -165,18 +166,51 @@ fn document(
     }
 }
 
-/// `user:<id> <email>` reads as the email; automatic closes name the system.
-fn actor_label(actor: &str) -> String {
+/// The person's name, never their e-mail address; automatic closes name the system.
+fn person_label(inner: &AppStateInner, actor: &str) -> String {
     if actor == "system" {
         return "Sistem (otomatik kapanış)".to_string();
     }
-    actor
-        .split_once('<')
-        .and_then(|(_, rest)| rest.split_once('>'))
-        .map(|(email, _)| email)
-        .filter(|email| !email.is_empty())
-        .unwrap_or(actor)
-        .to_string()
+    let name = actor_display_name(inner, actor);
+    if name == actor || name.contains('@') {
+        return "Adı kayıtlı olmayan kullanıcı".to_string();
+    }
+    name
+}
+
+/// One audit finding with who raised it, when, and whether it was resolved
+/// before the next finding or the next close.
+fn finding_line(
+    inner: &AppStateInner,
+    finding: &DuesPeriodReviewRecord,
+    next_close: Option<chrono::DateTime<chrono::Utc>>,
+) -> Option<String> {
+    let comment = finding.comment.as_ref()?;
+    let later = || {
+        inner.dues_period_reviews.iter().filter(|review| {
+            crate::auth::same_id(&review.site_id, &finding.site_id)
+                && crate::auth::same_id(&review.period_id, &finding.period_id)
+        })
+    };
+    let until = later()
+        .filter(|review| {
+            review.status == sitepulse_domain::domain::PeriodReviewStatus::FindingRaised.as_str()
+                && review.reviewed_at > finding.reviewed_at
+        })
+        .map(|review| review.reviewed_at)
+        .chain(next_close)
+        .min();
+    let resolved = later().any(|review| {
+        review.status == sitepulse_domain::domain::PeriodReviewStatus::FindingResolved.as_str()
+            && review.reviewed_at >= finding.reviewed_at
+            && until.is_none_or(|until| review.reviewed_at < until)
+    });
+    Some(format!(
+        "{comment} · Bildiren: {} · {} · Durum: {}",
+        person_label(inner, &finding.reviewer_id),
+        local_date(inner, &finding.site_id, finding.reviewed_at).format("%d.%m.%Y"),
+        if resolved { "Çözüldü" } else { "Açık" }
+    ))
 }
 
 fn totals(snapshot: &DuesPeriodSnapshot) -> [(&'static str, Decimal); 4] {
@@ -200,23 +234,47 @@ fn paragraphs_section(heading: String, mut paragraphs: Vec<String>, empty: &str)
 }
 
 fn summary_section(snapshot: &DuesPeriodSnapshot) -> DocSection {
+    let mut rows: Vec<(String, String)> = totals(snapshot)
+        .into_iter()
+        .map(|(label, amount)| (label.to_string(), try_amount(amount)))
+        .collect();
+    let late_fees: Decimal = snapshot.per_unit.iter().map(|unit| unit.late_fees).sum();
+    let mut paragraphs = Vec::new();
+    if late_fees > Decimal::ZERO {
+        rows.insert(
+            1,
+            (
+                "Tahakkuk içindeki aidat".into(),
+                try_amount(snapshot.accrued - late_fees),
+            ),
+        );
+        rows.insert(
+            2,
+            (
+                "Tahakkuk içindeki gecikme bedeli".into(),
+                try_amount(late_fees),
+            ),
+        );
+        paragraphs.push(
+            "Gecikme bedeli deftere oluştuğu günün tarihiyle işlenir; ay bittikten sonra oluşan bedel bu ayın mizanında yer almaz."
+                .to_string(),
+        );
+    }
     DocSection {
         heading: Some("Kapanış özeti".into()),
-        rows: totals(snapshot)
-            .into_iter()
-            .map(|(label, amount)| (label.to_string(), try_amount(amount)))
-            .collect(),
+        rows,
+        paragraphs,
         ..DocSection::default()
     }
 }
 
-fn reopen_section(reopen: &DuesPeriodReopenRequest) -> DocSection {
+fn reopen_section(inner: &AppStateInner, reopen: &DuesPeriodReopenRequest) -> DocSection {
     let mut paragraphs = vec![
         format!("Gerekçe: {}", reopen.reason),
-        format!("Talep eden: {}", actor_label(&reopen.requested_by)),
+        format!("Talep eden: {}", person_label(inner, &reopen.requested_by)),
     ];
     if let Some(decided_by) = &reopen.decided_by {
-        paragraphs.push(format!("Onaylayan: {}", actor_label(decided_by)));
+        paragraphs.push(format!("Onaylayan: {}", person_label(inner, decided_by)));
     }
     paragraphs_section("Yeniden açma gerekçesi".into(), paragraphs, "")
 }
@@ -452,6 +510,21 @@ fn units_section(inner: &AppStateInner, snapshot: &DuesPeriodSnapshot) -> DocSec
                 try_amount(unit.outstanding),
             ]
         })
+        .chain(
+            snapshot
+                .account_report
+                .uncharged_units
+                .iter()
+                .flatten()
+                .map(|label| {
+                    vec![
+                        label.clone(),
+                        "Tahakkuk yok".to_string(),
+                        "-".to_string(),
+                        "-".to_string(),
+                    ]
+                }),
+        )
         .collect();
     DocSection {
         heading: Some("Daire bazında".into()),
@@ -467,31 +540,45 @@ fn units_section(inner: &AppStateInner, snapshot: &DuesPeriodSnapshot) -> DocSec
 
 fn trial_balance_section(snapshot: &DuesPeriodSnapshot) -> DocSection {
     let balance = &snapshot.trial_balance;
-    // Table cells are cut to the column width, so names are listed in full above it.
-    let names = balance
-        .rows
-        .iter()
-        .map(|row| format!("{} – {}", row.account_code, row.account_name))
-        .collect();
     let rows = balance
         .rows
         .iter()
         .map(|row| {
             vec![
-                row.account_code.clone(),
+                format!("{} {}", row.account_code, row.account_name),
                 try_amount(row.debit),
                 try_amount(row.credit),
                 try_amount(row.balance),
             ]
         })
         .collect();
+    let mut totals = vec![
+        ("Toplam borç".into(), try_amount(balance.total_debit)),
+        ("Toplam alacak".into(), try_amount(balance.total_credit)),
+    ];
+    let mut paragraphs = Vec::new();
+    // Ties the receivables account to the open amount of the flats table.
+    if let Some(receivable) = balance.rows.iter().find(|row| row.account_code == "120") {
+        totals.extend([
+            ("120 hesabı bakiyesi".into(), try_amount(receivable.balance)),
+            (
+                "Ayın açık tutarı (daire bazında)".into(),
+                try_amount(snapshot.outstanding),
+            ),
+            (
+                "Mutabakat farkı".into(),
+                try_amount(snapshot.outstanding - receivable.balance),
+            ),
+        ]);
+        paragraphs.push(
+            "Mutabakat farkı: mizan yalnızca bu ay tarihli kayıtları gösterir. Tahakkuktan önce alınan ödemeler (avans), sonradan işlenen gecikme bedelleri ve başka aya tarihlenen kayıtlar farkı oluşturur."
+                .to_string(),
+        );
+    }
     DocSection {
         heading: Some("Mizan".into()),
-        rows: vec![
-            ("Toplam borç".into(), try_amount(balance.total_debit)),
-            ("Toplam alacak".into(), try_amount(balance.total_credit)),
-        ],
-        paragraphs: names,
+        rows: totals,
+        paragraphs,
         table: Some(DocTable {
             headers: ["Hesap", "Borç", "Alacak", "Bakiye"]
                 .map(String::from)
@@ -516,6 +603,7 @@ mod tests {
 
     fn entry(reference: &str) -> JournalEntryView {
         JournalEntryView {
+            id: String::new(),
             unit_id: None,
             unit_label: None,
             date: chrono::NaiveDate::default(),
@@ -555,6 +643,7 @@ mod tests {
                 outstanding: Decimal::ZERO,
                 corrections: Decimal::ZERO,
                 per_unit: Vec::new(),
+                uncharged_units: None,
             },
             journal_entries: references.iter().map(|value| entry(value)).collect(),
             snapshot_version: 1,

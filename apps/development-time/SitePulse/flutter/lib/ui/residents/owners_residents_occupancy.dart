@@ -2,6 +2,59 @@ part of 'owners_residents_module_page.dart';
 
 /// Move-in, move-out, ownership transfer, unit history, IBAN details and archiving.
 extension _OccupancyActions on _OwnersResidentsModulePageState {
+  /// The server's refusal in Turkish.
+  String _refusalReason(String? message) =>
+      AppStrings.localizedErrorMessage(null, fallback: message);
+
+  Widget _transitionComplete(
+    BuildContext ctx, {
+    required String title,
+    required String detail,
+    Widget? action,
+  }) => AppFullscreenPage(
+    title: title,
+    bottomBar: AppFullscreenPage.buildBottomBar(
+      context: ctx,
+      children: [
+        testId(
+          'module_occupancy_complete_close_btn',
+          ElevatedButton(
+            key: const Key('module_occupancy_complete_close_btn'),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Kapat'),
+          ),
+        ),
+      ],
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(detail),
+        if (action != null) ...[const SizedBox(height: 16), action],
+      ],
+    ),
+  );
+
+  Future<void> _inviteTenant(BuildContext ctx, HomeOwnerItem ho) async {
+    if (ho.siteId.isEmpty) {
+      SpToast.error(ctx, 'Davet oluşturmak için site seçin.');
+      return;
+    }
+    final residents = widget.controller.residentsController;
+    final ok = await residents.generateSiteInviteLink(siteId: ho.siteId);
+    final invite = residents.unitInviteInfo;
+    residents.clearInviteInfo();
+    if (!ctx.mounted) return;
+    if (!ok || invite == null) {
+      SpToast.error(
+        ctx,
+        residents.inviteErrorMessage ?? 'Davet bağlantısı oluşturulamadı.',
+      );
+      return;
+    }
+    showInviteDialog(ctx, invite);
+  }
+
   void _openMoveOut(HomeOwnerItem ho) {
     final notesCtrl = TextEditingController();
     final advanceAmountCtrl = TextEditingController();
@@ -21,241 +74,264 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                 },
               )
         : null;
-    var effectiveDate = DateTime.now();
+    final stateFuture = widget.controller.fetchOccupancyState(ho.unitId);
+    DateTime? pickedDate;
+    DateTime? serverToday;
+    String? dateError;
     var settlementChoice = AdvanceExitSettlementChoice.keep;
-    const sourceDebtor = 'TENANT';
     final settlementRequestKey =
         '${ho.unitId}-${DateTime.now().microsecondsSinceEpoch}';
     Decimal? settlementAmount;
     var isSubmitting = false;
     var moveOutCompleted = false;
+    DateTime? savedMoveOutDate;
+    var completed = false;
+    var completionDetail = '';
     AppFullscreenPage.push<Object?>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setMoveOutState) => AppFullscreenPage(
-          title: 'Sakin Ayrılışı (Tahliye)',
-          subtitle: '${blockLabel(ho.block)} Daire ${ho.unitNo}',
-          bottomBar: AppFullscreenPage.buildBottomBar(
-            context: ctx,
-            children: [
-              OutlinedButton(
-                onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
-                child: const Text(AppStrings.cancel),
-              ),
-              testId(
-                'module_confirm_move_out_btn',
-                ElevatedButton(
-                  key: const Key('module_confirm_move_out_btn'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.warningFill,
-                    foregroundColor: Colors.white,
+      builder: (ctx) => FutureBuilder<UnitOccupancyState?>(
+        future: stateFuture,
+        builder: (ctx, stateSnapshot) => StatefulBuilder(
+          builder: (ctx, setMoveOutState) {
+            serverToday = stateSnapshot.data?.today;
+            final effectiveDate = pickedDate ?? serverToday;
+            if (completed) {
+              return _transitionComplete(
+                ctx,
+                title: 'Tahliye tamamlandı',
+                detail: completionDetail,
+              );
+            }
+            return AppFullscreenPage(
+              title: 'Sakin Ayrılışı (Tahliye)',
+              subtitle: unitLabel(ho.block, ho.unitNo),
+              bottomBar: AppFullscreenPage.buildBottomBar(
+                context: ctx,
+                children: [
+                  OutlinedButton(
+                    onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
+                    child: const Text(AppStrings.cancel),
                   ),
-                  onPressed: isSubmitting
-                      ? null
-                      : () async {
-                          if (settlementChoice !=
-                                  AdvanceExitSettlementChoice.keep &&
-                              (settlementAmount == null ||
-                                  settlementAmount! <= Decimal.zero)) {
-                            SpToast.error(
-                              ctx,
-                              'İade veya aktarım için geçerli bir tutar girin.',
-                            );
-                            return;
-                          }
-                          setMoveOutState(() => isSubmitting = true);
-                          if (!moveOutCompleted) {
-                            final success = await widget.controller
-                                .moveOutResident(
-                                  ho.unitId,
-                                  notes: notesCtrl.text.trim(),
-                                  effectiveDate: effectiveDate,
-                                );
-                            if (!success) {
-                              if (ctx.mounted) {
-                                setMoveOutState(() => isSubmitting = false);
+                  testId(
+                    'module_confirm_move_out_btn',
+                    ElevatedButton(
+                      key: const Key('module_confirm_move_out_btn'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.warningFill,
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed:
+                          isSubmitting ||
+                              stateSnapshot.connectionState !=
+                                  ConnectionState.done
+                          ? null
+                          : () async {
+                              if (settlementChoice !=
+                                      AdvanceExitSettlementChoice.keep &&
+                                  (settlementAmount == null ||
+                                      settlementAmount! <= Decimal.zero)) {
                                 SpToast.error(
                                   ctx,
-                                  'Tahliye işlemi kaydedilemedi.',
+                                  'İade veya aktarım için geçerli bir tutar girin.',
                                 );
+                                return;
                               }
-                              return;
-                            }
-                            moveOutCompleted = true;
-                          }
-                          var settlementMessage = '';
-                          if (settlementChoice !=
-                              AdvanceExitSettlementChoice.keep) {
-                            final requestError = await widget.controller
-                                .requestAdvanceExitSettlement(
-                                  unitId: ho.unitId,
-                                  kind:
-                                      settlementChoice ==
-                                          AdvanceExitSettlementChoice.payout
-                                      ? 'PAYOUT'
-                                      : 'TRANSFER',
-                                  sourceDebtor: sourceDebtor,
-                                  requestKey: settlementRequestKey,
-                                  amount: settlementAmount!,
-                                  beneficiaryName:
-                                      ho.tenantFullName ??
-                                      ho.activeResponsibleResidentName,
-                                  beneficiaryPersonId: ho.tenantPersonId,
-                                  targetDebtor:
-                                      settlementChoice ==
-                                          AdvanceExitSettlementChoice.transfer
-                                      ? (sourceDebtor == 'OWNER'
-                                            ? 'TENANT'
-                                            : 'OWNER')
-                                      : null,
-                                  note: notesCtrl.text.trim(),
-                                );
-                            settlementMessage = requestError == null
-                                ? ' İade/aktarım talebi ikinci yetkili onayına gönderildi.'
-                                : ' Tahliye kaydedildi, ancak avans talebi oluşturulamadı: $requestError';
-                            if (requestError != null) {
+                              setMoveOutState(() => isSubmitting = true);
+                              if (!moveOutCompleted) {
+                                final result = await widget.controller
+                                    .applyOccupancyTransition(
+                                      ho.unitId,
+                                      command: OccupancyCommand.moveOut,
+                                      notes: notesCtrl.text.trim(),
+                                      effectiveDate: effectiveDate,
+                                    );
+                                if (!result.ok) {
+                                  if (ctx.mounted) {
+                                    final reason = _refusalReason(
+                                      result.message,
+                                    );
+                                    setMoveOutState(() {
+                                      isSubmitting = false;
+                                      dateError =
+                                          reason.startsWith('Geçerlilik')
+                                          ? reason
+                                          : null;
+                                    });
+                                    SpToast.error(
+                                      ctx,
+                                      'Tahliye işlemi kaydedilemedi. $reason',
+                                    );
+                                  }
+                                  return;
+                                }
+                                savedMoveOutDate = effectiveDate;
+                                moveOutCompleted = true;
+                              }
+                              var settlementMessage = '';
+                              if (settlementChoice !=
+                                  AdvanceExitSettlementChoice.keep) {
+                                final requestError =
+                                    await _requestTenantSettlement(
+                                      ho,
+                                      choice: settlementChoice,
+                                      amount: settlementAmount!,
+                                      requestKey: settlementRequestKey,
+                                      note: notesCtrl.text.trim(),
+                                    );
+                                settlementMessage = requestError == null
+                                    ? ' İade/aktarım talebi ikinci yetkili onayına gönderildi.'
+                                    : ' Tahliye kaydedildi, ancak avans talebi oluşturulamadı: $requestError';
+                                if (requestError != null) {
+                                  if (ctx.mounted) {
+                                    setMoveOutState(() => isSubmitting = false);
+                                    SpToast.error(
+                                      ctx,
+                                      'Tahliye kaydedildi. Avans talebi oluşturulamadı: $requestError',
+                                    );
+                                  }
+                                  return;
+                                }
+                              }
                               if (ctx.mounted) {
-                                setMoveOutState(() => isSubmitting = false);
-                                SpToast.error(ctx, requestError);
+                                setMoveOutState(() {
+                                  completed = true;
+                                  completionDetail =
+                                      '${ho.activeResponsibleResidentName} için tahliye kaydedildi. '
+                                      'Geçerlilik tarihi: ${savedMoveOutDate == null ? 'Sunucu tarihi' : formatEffectiveDate(savedMoveOutDate!)}.'
+                                      "${settlementChoice == AdvanceExitSettlementChoice.keep ? ' Avans iade veya aktarım talebi oluşturulmadı.' : ' ${settlementChoice == AdvanceExitSettlementChoice.payout ? 'İade' : 'Aktarım'} talebi: ${formatTry(settlementAmount!)}.$settlementMessage'}";
+                                });
                               }
-                              return;
-                            }
-                          }
-                          if (ctx.mounted) {
-                            Navigator.pop(ctx);
-                            SpToast.success(
-                              this.context,
-                              'Sakin tahliye işlemi kaydedildi.$settlementMessage',
-                            );
-                          }
-                        },
-                  child: isSubmitting
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            color: Colors.white,
-                            strokeWidth: 2,
-                          ),
-                        )
-                      : const Text('Tahliyeyi Onayla'),
-                ),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Ayrılan Sakin: ${ho.activeResponsibleResidentName}',
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 14,
-                ),
-              ),
-              const SizedBox(height: 12),
-              if (ho.isTenantOccupied)
-                FutureBuilder<ResidentStatement>(
-                  future: statementFuture,
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState != ConnectionState.done) {
-                      return const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 12),
-                        child: LinearProgressIndicator(),
-                      );
-                    }
-                    if (snapshot.hasError || snapshot.data == null) {
-                      return testId(
-                        'checkout_debt_error',
-                        const Text('Kiracı borç özeti yüklenemedi.'),
-                      );
-                    }
-                    StatementDebtor? tenant;
-                    for (final debtor in snapshot.data!.debtors) {
-                      if (debtor.debtorType == 'TENANT' && !debtor.isFormer) {
-                        tenant = debtor;
-                        break;
-                      }
-                    }
-                    if (tenant == null) {
-                      return testId(
-                        'checkout_debt_error',
-                        const Text('Aktif kiracının borç özeti bulunamadı.'),
-                      );
-                    }
-                    return testId(
-                      'checkout_open_debt',
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Açık kiracı borcu · ${tenant.name} (sayfa açıldığındaki tutar)',
+                            },
+                      child: isSubmitting
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                color: Colors.white,
+                                strokeWidth: 2,
                               ),
-                              const SizedBox(height: 8),
-                              testId(
-                                'checkout_debt_principal',
-                                Text(
-                                  'Anapara: ${formatTry(tenant.principalOutstanding)}',
-                                ),
-                              ),
-                              testId(
-                                'checkout_debt_late_fee',
-                                Text(
-                                  'Gecikme tazminatı: ${formatTry(tenant.penaltyOutstanding)}',
-                                ),
-                              ),
-                              const Divider(),
-                              testId(
-                                'checkout_debt_total',
-                                Text(
-                                  'Toplam açık borç: ${formatTry(tenant.totalOutstanding)}',
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              const SizedBox(height: 12),
-              testId(
-                'module_move_out_effective_date',
-                SpEffectiveDateField(
-                  key: const Key('module_move_out_effective_date'),
-                  value: effectiveDate,
-                  onChanged: (d) => setMoveOutState(() => effectiveDate = d),
-                ),
+                            )
+                          : const Text('Tahliyeyi Onayla'),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 12),
-              AdvanceExitSettlementFields(
-                advanceBalance: ho.advanceBalance,
-                choice: settlementChoice,
-                onChoiceChanged: (choice) =>
-                    setMoveOutState(() => settlementChoice = choice),
-                sourceDebtor: sourceDebtor,
-                amountController: advanceAmountCtrl,
-                onAmountChanged: (amount) =>
-                    setMoveOutState(() => settlementAmount = amount),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Ayrılan Sakin: ${ho.activeResponsibleResidentName}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  if (ho.isTenantOccupied)
+                    TenantExitSection(statement: statementFuture!),
+                  const SizedBox(height: 12),
+                  if (moveOutCompleted)
+                    const Text(
+                      'Tahliye kaydedildi. Avans talebini yeniden deneyebilirsiniz.',
+                    ),
+                  AbsorbPointer(
+                    absorbing: moveOutCompleted || isSubmitting,
+                    child: testId(
+                      'module_move_out_effective_date',
+                      effectiveDate == null
+                          ? _serverDatePlaceholder(
+                              loading:
+                                  stateSnapshot.connectionState !=
+                                  ConnectionState.done,
+                              label: 'Geçerlilik Tarihi',
+                              error: dateError,
+                            )
+                          : SpEffectiveDateField(
+                              key: const Key('module_move_out_effective_date'),
+                              value: effectiveDate,
+                              lastDate: serverToday,
+                              errorText: dateError,
+                              onChanged: (d) => setMoveOutState(() {
+                                pickedDate = d;
+                                dateError = null;
+                              }),
+                            ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  if (statementFuture != null)
+                    _tenantAdvanceFields(
+                      statementFuture,
+                      choice: settlementChoice,
+                      onChoiceChanged: (choice) =>
+                          setMoveOutState(() => settlementChoice = choice),
+                      amountController: advanceAmountCtrl,
+                      onAmountChanged: (amount) =>
+                          setMoveOutState(() => settlementAmount = amount),
+                    ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    textInputAction: TextInputAction.newline,
+                    controller: notesCtrl,
+                    enabled: !moveOutCompleted && !isSubmitting,
+                    maxLines: 3,
+                    decoration: const InputDecoration(
+                      labelText: 'Tahliye Notları / Anahtar Teslim Durumu',
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 12),
-              TextFormField(
-                textInputAction: TextInputAction.newline,
-                controller: notesCtrl,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Tahliye Notları / Anahtar Teslim Durumu',
-                ),
-              ),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );
   }
+
+  /// Refund or transfer of the departing tenant's credit, from their own
+  /// statement section, never the flat's total.
+  Widget _tenantAdvanceFields(
+    Future<ResidentStatement> statement, {
+    required AdvanceExitSettlementChoice choice,
+    required ValueChanged<AdvanceExitSettlementChoice> onChoiceChanged,
+    required TextEditingController amountController,
+    required ValueChanged<Decimal?> onAmountChanged,
+  }) => FutureBuilder<ResidentStatement>(
+    future: statement,
+    builder: (context, snapshot) => AdvanceExitSettlementFields(
+      advanceBalance:
+          snapshot.data?.debtors
+              .where((d) => d.debtorType == 'TENANT' && !d.isFormer)
+              .firstOrNull
+              ?.advanceBalance ??
+          Decimal.zero,
+      choice: choice,
+      onChoiceChanged: onChoiceChanged,
+      sourceDebtor: 'TENANT',
+      amountController: amountController,
+      onAmountChanged: onAmountChanged,
+    ),
+  );
+
+  Future<String?> _requestTenantSettlement(
+    HomeOwnerItem ho, {
+    required AdvanceExitSettlementChoice choice,
+    required Decimal amount,
+    required String requestKey,
+    String note = '',
+  }) => widget.controller.requestAdvanceExitSettlement(
+    unitId: ho.unitId,
+    kind: choice == AdvanceExitSettlementChoice.payout ? 'PAYOUT' : 'TRANSFER',
+    sourceDebtor: 'TENANT',
+    requestKey: requestKey,
+    amount: amount,
+    beneficiaryName: ho.tenantFullName ?? ho.activeResponsibleResidentName,
+    beneficiaryPersonId: ho.tenantPersonId,
+    targetDebtor: choice == AdvanceExitSettlementChoice.transfer
+        ? 'OWNER'
+        : null,
+    note: note,
+  );
 
   /// The tenant form for T2 (vacant unit), C1 (replace the tenant) and C2 (the
   /// owner rents the unit out). An owner never moves in through this form:
@@ -266,6 +342,23 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
   }) {
     PersonRef? person;
     bool isSaving = false;
+    final replaces = command == OccupancyCommand.replaceTenant;
+    final Future<ResidentStatement>? statementFuture = replaces
+        ? widget.paymentsRepository.statement(ho.unitId)
+        : null;
+    final stateFuture = widget.controller.fetchOccupancyState(ho.unitId);
+    DateTime? pickedDate;
+    DateTime? serverToday;
+    String? dateError;
+    var settlementChoice = AdvanceExitSettlementChoice.keep;
+    Decimal? settlementAmount;
+    var transitionDone = false;
+    DateTime? savedMoveInDate;
+    var completed = false;
+    var completionDetail = '';
+    final advanceAmountCtrl = TextEditingController();
+    final settlementRequestKey =
+        '${ho.unitId}-${DateTime.now().microsecondsSinceEpoch}';
 
     final title = switch (command) {
       OccupancyCommand.replaceTenant => 'Kiracı Değişikliği',
@@ -283,109 +376,247 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
 
     AppFullscreenPage.push<Object?>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDlgState) {
-          return AppFullscreenPage(
-            title: title,
-            subtitle: '${blockLabel(ho.block)} Daire ${ho.unitNo}',
-            bottomBar: AppFullscreenPage.buildBottomBar(
-              context: ctx,
-              children: [
-                OutlinedButton(
-                  onPressed: isSaving ? null : () => Navigator.pop(ctx),
-                  child: const Text(AppStrings.cancel),
-                ),
-                testId(
-                  'module_confirm_move_in_btn',
-                  ElevatedButton(
-                    key: const Key('module_confirm_move_in_btn'),
-                    onPressed: isSaving
-                        ? null
-                        : () async {
-                            final messenger = ScaffoldMessenger.of(
-                              this.context,
-                            );
-                            if (person == null) {
-                              messenger.showSnackBar(
-                                spSnackBar(
-                                  kind: ToastKind.warning,
-                                  content: const Text(
-                                    'İşlem için bir kişi seçin veya oluşturun.',
-                                  ),
-                                ),
-                              );
-                              return;
-                            }
-                            setDlgState(() => isSaving = true);
-                            final result = await widget.controller
-                                .applyOccupancyTransition(
-                                  ho.unitId,
-                                  command: command,
-                                  person: person,
-                                );
-                            if (!ctx.mounted) return;
-                            setDlgState(() => isSaving = false);
-                            if (!result.ok) {
-                              messenger.showSnackBar(
-                                spSnackBar(
-                                  kind: ToastKind.error,
-                                  content: Text(
-                                    result.message ?? 'Giriş kaydedilemedi. Bilgileri kontrol edip tekrar deneyin.',
-                                  ),
-                                ),
-                              );
-                              return;
-                            }
-                            Navigator.pop(ctx);
-                            SpToast.showOn(
-                              messenger,
-                              'Kiracı girişi başarıyla yapıldı.',
-                              ToastKind.success,
-                            );
-                          },
-                    child: const Text('Girişi Tamamla'),
-                  ),
-                ),
-              ],
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+      builder: (ctx) => FutureBuilder<UnitOccupancyState?>(
+        future: stateFuture,
+        builder: (context, stateSnapshot) => StatefulBuilder(
+          builder: (context, setDlgState) {
+            serverToday = stateSnapshot.data?.today;
+            final effectiveDate = pickedDate ?? serverToday;
+            if (completed) {
+              return _transitionComplete(
+                ctx,
+                title: 'Kiracı girişi tamamlandı',
+                detail: completionDetail,
+                action:
+                    widget.controller.userSession.role == UserRole.siteManager
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Site davet bağlantısı kiracıya gönderilebilir. '
+                            'Kayıt başvurusu yönetici onayı gerektirir.',
+                          ),
+                          const SizedBox(height: 8),
+                          testId(
+                            'module_invite_tenant_btn',
+                            OutlinedButton.icon(
+                              key: const Key('module_invite_tenant_btn'),
+                              onPressed: () => _inviteTenant(ctx, ho),
+                              icon: const Icon(Icons.share_outlined),
+                              label: const Text('Uygulama daveti oluştur'),
+                            ),
+                          ),
+                        ],
+                      )
+                    : null,
+              );
+            }
+            return AppFullscreenPage(
+              title: title,
+              subtitle: unitLabel(ho.block, ho.unitNo),
+              bottomBar: AppFullscreenPage.buildBottomBar(
+                context: ctx,
                 children: [
-                  Text(
-                    settlementNote,
-                    style: TextStyle(
-                      color: AppColors.textSecondary(ctx),
-                      fontSize: 12,
-                    ),
+                  OutlinedButton(
+                    onPressed: isSaving ? null : () => Navigator.pop(ctx),
+                    child: const Text(AppStrings.cancel),
                   ),
-                  const SizedBox(height: 16),
-                  SpPersonField(
-                    repository: widget.personRepository,
-                    roleContext: 'tenant',
-                    unitId: ho.unitId,
-                    value: person,
-                    onChanged: (value) => setDlgState(() => person = value),
-                    id: 'module_move_in_pick_existing_btn',
+                  testId(
+                    'module_confirm_move_in_btn',
+                    ElevatedButton(
+                      key: const Key('module_confirm_move_in_btn'),
+                      onPressed:
+                          isSaving ||
+                              stateSnapshot.connectionState !=
+                                  ConnectionState.done
+                          ? null
+                          : () async {
+                              final messenger = ScaffoldMessenger.of(
+                                this.context,
+                              );
+                              if (person == null) {
+                                messenger.showSnackBar(
+                                  spSnackBar(
+                                    kind: ToastKind.warning,
+                                    content: const Text(
+                                      'İşlem için bir kişi seçin veya oluşturun.',
+                                    ),
+                                  ),
+                                );
+                                return;
+                              }
+                              final settles =
+                                  settlementChoice !=
+                                  AdvanceExitSettlementChoice.keep;
+                              if (settles &&
+                                  (settlementAmount == null ||
+                                      settlementAmount! <= Decimal.zero)) {
+                                SpToast.error(
+                                  ctx,
+                                  'İade veya aktarım için geçerli bir tutar girin.',
+                                );
+                                return;
+                              }
+                              setDlgState(() => isSaving = true);
+                              if (!transitionDone) {
+                                final result = await widget.controller
+                                    .applyOccupancyTransition(
+                                      ho.unitId,
+                                      command: command,
+                                      person: person,
+                                      effectiveDate: pickedDate ?? serverToday,
+                                    );
+                                if (!ctx.mounted) return;
+                                if (!result.ok) {
+                                  setDlgState(() => isSaving = false);
+                                  final reason = result.message == null
+                                      ? 'Giriş kaydedilemedi. Bilgileri kontrol edip tekrar deneyin.'
+                                      : _refusalReason(result.message);
+                                  setDlgState(
+                                    () => dateError =
+                                        reason.startsWith('Geçerlilik')
+                                        ? reason
+                                        : null,
+                                  );
+                                  messenger.showSnackBar(
+                                    spSnackBar(
+                                      kind: ToastKind.error,
+                                      content: Text(reason),
+                                    ),
+                                  );
+                                  return;
+                                }
+                                savedMoveInDate = effectiveDate;
+                                transitionDone = true;
+                              }
+                              if (settles) {
+                                final requestError =
+                                    await _requestTenantSettlement(
+                                      ho,
+                                      choice: settlementChoice,
+                                      amount: settlementAmount!,
+                                      requestKey: settlementRequestKey,
+                                    );
+                                if (!ctx.mounted) return;
+                                if (requestError != null) {
+                                  setDlgState(() => isSaving = false);
+                                  SpToast.error(
+                                    ctx,
+                                    'Giriş kaydedildi. Avans talebi oluşturulamadı: $requestError',
+                                  );
+                                  return;
+                                }
+                              }
+                              if (!ctx.mounted) return;
+                              setDlgState(() {
+                                completed = true;
+                                completionDetail =
+                                    'Kiracı girişi kaydedildi. '
+                                    'Taşınma tarihi: ${savedMoveInDate == null ? 'Sunucu tarihi' : formatEffectiveDate(savedMoveInDate!)}.'
+                                    "${settles ? ' ${settlementChoice == AdvanceExitSettlementChoice.payout ? 'İade' : 'Aktarım'} talebi: ${formatTry(settlementAmount!)}. İkinci yetkili onayına gönderildi.' : ''}";
+                              });
+                            },
+                      child: const Text('Girişi Tamamla'),
+                    ),
                   ),
                 ],
               ),
-            ),
-          );
-        },
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      settlementNote,
+                      style: TextStyle(
+                        color: AppColors.textSecondary(ctx),
+                        fontSize: 12,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    if (transitionDone)
+                      const Text(
+                        'Giriş kaydedildi. Avans talebini yeniden deneyebilirsiniz.',
+                      ),
+                    AbsorbPointer(
+                      absorbing: transitionDone || isSaving,
+                      child: testId(
+                        replaces
+                            ? 'module_tenant_change_effective_date'
+                            : 'module_move_in_effective_date',
+                        effectiveDate == null
+                            ? _serverDatePlaceholder(
+                                loading:
+                                    stateSnapshot.connectionState !=
+                                    ConnectionState.done,
+                                label: replaces
+                                    ? 'Geçerlilik Tarihi'
+                                    : OccupancyStrings.moveInDateLabel,
+                                error: dateError,
+                              )
+                            : SpEffectiveDateField(
+                                key: Key(
+                                  replaces
+                                      ? 'module_tenant_change_effective_date'
+                                      : 'module_move_in_effective_date',
+                                ),
+                                label: replaces
+                                    ? 'Geçerlilik Tarihi'
+                                    : OccupancyStrings.moveInDateLabel,
+                                value: effectiveDate,
+                                lastDate: serverToday,
+                                errorText: dateError,
+                                onChanged: (d) => setDlgState(() {
+                                  pickedDate = d;
+                                  dateError = null;
+                                }),
+                              ),
+                      ),
+                    ),
+                    if (statementFuture != null) ...[
+                      const SizedBox(height: 12),
+                      TenantExitSection(statement: statementFuture),
+                      const SizedBox(height: 12),
+                      _tenantAdvanceFields(
+                        statementFuture,
+                        choice: settlementChoice,
+                        onChoiceChanged: (choice) =>
+                            setDlgState(() => settlementChoice = choice),
+                        amountController: advanceAmountCtrl,
+                        onAmountChanged: (amount) =>
+                            setDlgState(() => settlementAmount = amount),
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    AbsorbPointer(
+                      absorbing: transitionDone || isSaving,
+                      child: SpPersonField(
+                        repository: widget.personRepository,
+                        roleContext: 'tenant',
+                        unitId: ho.unitId,
+                        value: person,
+                        onChanged: (value) => setDlgState(() => person = value),
+                        id: 'module_move_in_pick_existing_btn',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
       ),
     );
   }
 
-  /// T3 owner move-in or C3 owner takes the unit back: a confirmation naming
-  /// the owner on record, with no person fields. With several owners the
-  /// manager picks one of them (decision A1).
+  /// T3 owner move-in or C3 take-back: confirms the owner on record, with no
+  /// person fields. With several owners the manager picks one (decision A1).
   void _openOwnerMoveIn(
     HomeOwnerItem ho, {
     OccupancyCommand command = OccupancyCommand.ownerMoveIn,
   }) {
     final stateFuture = widget.controller.fetchOccupancyState(ho.unitId);
     int? selectedOwner;
+    DateTime? pickedDate;
     bool isSaving = false;
     final takesBack = command == OccupancyCommand.ownerTakesBack;
 
@@ -414,7 +645,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                 title: takesBack
                     ? 'Kat Maliki Daireyi Geri Alsın'
                     : 'Kat Maliki Taşınsın',
-                subtitle: '${blockLabel(ho.block)} Daire ${ho.unitNo}',
+                subtitle: unitLabel(ho.block, ho.unitNo),
                 bottomBar: AppFullscreenPage.buildBottomBar(
                   context: ctx,
                   children: [
@@ -437,6 +668,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                                     .applyOccupancyTransition(
                                       ho.unitId,
                                       command: command,
+                                      effectiveDate: pickedDate,
                                       ownerPersonId: owners.length > 1
                                           ? ownerId
                                           : null,
@@ -472,6 +704,23 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                     : Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: testId(
+                              'module_owner_move_in_effective_date',
+                              SpEffectiveDateField(
+                                key: const Key(
+                                  'module_owner_move_in_effective_date',
+                                ),
+                                label: OccupancyStrings.moveInDateLabel,
+                                value:
+                                    pickedDate ?? state.today ?? DateTime.now(),
+                                lastDate: state.today,
+                                onChanged: (d) =>
+                                    setDlgState(() => pickedDate = d),
+                              ),
+                            ),
+                          ),
                           if (takesBack)
                             Padding(
                               padding: const EdgeInsets.only(bottom: 12),
@@ -533,157 +782,6 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
             },
           );
         },
-      ),
-    );
-  }
-
-  void _openUnitHistory(HomeOwnerItem ho) {
-    final historyFuture = widget.controller.fetchOccupancyHistory(ho.unitId);
-
-    AppFullscreenPage.push<Object?>(
-      context: context,
-      builder: (ctx) => FutureBuilder<List<OccupancyHistoryItem>>(
-        future: historyFuture,
-        builder: (context, snapshot) {
-          final historyList = snapshot.data ?? [];
-          final isLoading = snapshot.connectionState == ConnectionState.waiting;
-
-          return AppFullscreenPage(
-            title: 'Daire Sakin & İkamet Tarihçesi',
-            subtitle: '${blockLabel(ho.block)} Daire ${ho.unitNo}',
-            bottomBar: AppFullscreenPage.buildBottomBar(
-              context: ctx,
-              children: [
-                ElevatedButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text(AppStrings.close),
-                ),
-              ],
-            ),
-            child: isLoading
-                ? const SpSkeletonList()
-                : (historyList.isEmpty
-                      ? const Center(
-                          child: Padding(
-                            padding: EdgeInsets.all(32),
-                            child: Text(
-                              'Bu daire için kayıtlı geçmiş ikamet bulunmuyor.',
-                            ),
-                          ),
-                        )
-                      : ListView.separated(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          itemCount: historyList.length,
-                          separatorBuilder: (_, __) =>
-                              const Divider(height: 24),
-                          itemBuilder: (c, idx) {
-                            final item = historyList[idx];
-                            final lines = [
-                              '${item.role.toUpperCase() == 'TENANT' ? 'Kiracı' : 'Kat Maliki'} • Giriş: ${item.startDate}'
-                                  '${item.endDate != null ? ' • Çıkış: ${item.endDate}' : ' • Devam Ediyor'}',
-                              if (item.exitBalance > Decimal.zero)
-                                'Kapanış Bakiyesi: ${formatTry(item.exitBalance)} Borç',
-                              if (item.notes != null && item.notes!.isNotEmpty)
-                                'Not: ${item.notes}',
-                            ];
-                            return testId(
-                              'history_item_${item.id}',
-                              ListTile(
-                                leading: CircleAvatar(
-                                  backgroundColor: item.isActive
-                                      ? AppColors.accentGreen.withValues(
-                                          alpha: 0.15,
-                                        )
-                                      : AppColors.border(context),
-                                  child: Icon(
-                                    item.isActive
-                                        ? Icons.person
-                                        : Icons.person_outline,
-                                    color: item.isActive
-                                        ? AppColors.accentGreen
-                                        : AppColors.textSecondary(context),
-                                  ),
-                                ),
-                                title: Text(
-                                  item.personName,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                subtitle: Text(lines.join('\n')),
-                                isThreeLine: lines.length > 1,
-                              ),
-                            );
-                          },
-                        )),
-          );
-        },
-      ),
-    );
-  }
-
-  void _openIbanDetails(HomeOwnerItem ho) {
-    AppFullscreenPage.push<Object?>(
-      context: context,
-      builder: (ctx) => AppFullscreenPage(
-        title: 'Sanal IBAN & Banka Eşleşme',
-        subtitle: '${blockLabel(ho.block)} Daire ${ho.unitNo}',
-        bottomBar: AppFullscreenPage.buildBottomBar(
-          context: ctx,
-          children: [
-            ElevatedButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text(AppStrings.close),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppColors.surface(ctx),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: AppColors.accentCyan.withValues(alpha: 0.4),
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Daireye Özel Tahsisli Sanal IBAN',
-                    style: TextStyle(
-                      color: AppColors.primaryText(context),
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  SpIbanCopyRow(
-                    iban: widget.controller.activeUnit.virtualIban ?? '',
-                    compact: true,
-                    copyButtonId: 'btn_unit_iban_copy',
-                  ),
-                  if ((widget.controller.activeUnit.virtualIban ?? '')
-                      .trim()
-                      .isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      'Bu IBAN numarasına gönderilen tüm FAST/Havale ödemeleri %100 doğrulukla doğrudan bu dairenin aidat borcuna mahsup edilir.',
-                      style: TextStyle(
-                        color: AppColors.textSecondary(ctx),
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

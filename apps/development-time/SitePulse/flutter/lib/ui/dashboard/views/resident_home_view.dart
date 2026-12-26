@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:sitepulse/l10n/app_strings.dart';
 
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
@@ -49,6 +50,14 @@ class ResidentHomeView extends StatefulWidget {
 class _ResidentHomeViewState extends State<ResidentHomeView> {
   bool _isLoadingCapitalProjectDetails = false;
 
+  Future<void> _switchUnit(MyUnit unit) async {
+    final load = widget.controller.residentDashboardLoad..markUnanswered();
+    await widget.controller.switchUnit(unit);
+    if (mounted && !load.isAnswered(unit.unitId)) {
+      SpToast.error(context, AppStrings.unitSwitchFailed);
+    }
+  }
+
   Future<void> _openCapitalProjectDetails(CapitalDuesSummary summary) async {
     if (_isLoadingCapitalProjectDetails) return;
     setState(() => _isLoadingCapitalProjectDetails = true);
@@ -66,7 +75,26 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
           details: details,
           outstandingBalance: summary.outstandingBalance,
           flatDues: widget.controller.duesList,
-          onPay: _openStatementToPay,
+          onPay: () async {
+            await _openStatementToPay();
+            final left = widget.controller.capitalDues
+                .where((d) => d.projectId == summary.projectId)
+                .fold(Decimal.zero, (sum, d) => sum + d.outstandingBalance);
+            return (
+              outstandingBalance: left,
+              flatDues: widget.controller.duesList,
+            );
+          },
+          onPayInstallment: (dueId) async {
+            await _openStatementToPay(preselectedDueIds: {dueId});
+            final left = widget.controller.capitalDues
+                .where((d) => d.projectId == summary.projectId)
+                .fold(Decimal.zero, (sum, d) => sum + d.outstandingBalance);
+            return (
+              outstandingBalance: left,
+              flatDues: widget.controller.duesList,
+            );
+          },
         ),
       );
     } finally {
@@ -74,13 +102,16 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
     }
   }
 
-  Future<void> _openStatementToPay() async {
+  Future<void> _openStatementToPay({
+    Set<String> preselectedDueIds = const {},
+  }) async {
     final unit = widget.controller.activeUnit;
     await AppFullscreenPage.push<Object?>(
       context: context,
       builder: (_) => ResidentStatementPage(
         unitId: unit.id,
         subtitle: unitLabel(unit.block, unit.unitNo),
+        initialSelectedDueIds: preselectedDueIds,
       ),
     );
     await widget.controller.fetchResidentDashboard(unit.id);
@@ -114,6 +145,10 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
       HeroBalanceCard(
         dues: dues,
         showOwnerBadge: isOwner,
+        jointlyLiableTotal: isOwner ? unit.jointlyLiableTotal : null,
+        myUnits: controller.myUnits,
+        unitId: unit.id,
+        onSwitchUnit: _switchUnit,
         siteName: unit.siteName,
         unitName: unitLabel(unit.block, unit.unitNo),
         isOffline: controller.isOffline,

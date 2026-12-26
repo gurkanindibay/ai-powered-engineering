@@ -360,6 +360,10 @@ def test_resident_cannot_read_another_unit_financial_records(request, api, actor
         selin = api.login(selin_email, site_a.manager_password)
 
         # Target 1: A-5 at Selin's site
+        # Only the flat's owner reads the tenant summary (#1731).
+        s0, _, _ = http_call(api, "GET", f"/api/v1/residents/{unit_a5}/tenant", selin.token)
+        assert s0 in (403, 404)
+
         s1, r1, _ = http_call(api, "GET", f"/api/v1/residents/{unit_a5}/statement", selin.token)
         assert s1 in (403, 404)
         assert b"460.00" not in r1

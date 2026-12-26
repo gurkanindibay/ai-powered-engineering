@@ -4,6 +4,7 @@ pub mod advance_exit_settlement_repository;
 pub mod advance_offset_repository;
 pub mod announcement_repository;
 pub mod assembly_budget_repository;
+mod audit_in_tx;
 pub mod auth_repository;
 pub mod bank_account_repository;
 pub mod base;
@@ -18,11 +19,17 @@ pub mod fiscal_year_assembly_repository;
 pub mod fiscal_year_audit_repository;
 pub mod fiscal_year_close_repository;
 pub mod fiscal_year_repository;
+pub mod issue_report_repository;
 pub mod management_handover_repository;
 pub mod management_term_repository;
 pub mod occupancy_repository;
+pub mod opening_balance_repository;
+/// OB-11.
+pub const OPENING_AFTER_BILLING: &str =
+    "Opening balances cannot be confirmed once a month has been billed";
 pub mod payment_intent_repository;
 pub mod payment_ops_repository;
+pub mod payment_reassignment_repository;
 pub mod payment_repository;
 pub mod person_directory_repository;
 pub mod person_import_repository;

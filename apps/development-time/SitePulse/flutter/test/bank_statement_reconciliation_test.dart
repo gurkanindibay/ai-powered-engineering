@@ -230,7 +230,10 @@ void main() {
 
       // Verify confirmation dialog and optional message request are presented
       expect(find.text('Eşleştirme ve Tahsilat Onayı'), findsOneWidget);
-      expect(find.text('Ev Sahiplerine / Sakinlere Bilgilendirme Mesajı Gönder (Opsiyonel)'), findsOneWidget);
+      expect(find.text('Sakinlere Bilgilendirme Mesajı Gönder (Opsiyonel)'), findsOneWidget);
+      // Off until the manager asks for it (#1778).
+      await tester.tap(find.text('Sakinlere Bilgilendirme Mesajı Gönder (Opsiyonel)'));
+      await tester.pumpAndSettle();
 
       // Confirm in dialog
       final dialogConfirmBtn = find.text('Onayla ve Kaydet');
@@ -369,9 +372,10 @@ void main() {
       expect(sent.unitNo, 14);
       expect(sent.amount, Decimal.parse('1423.33'));
       expect(sent.messageText, customMsg);
-      expect(controller.reconciliationSuccessMessage, contains('bilgilendirme mesajı iletildi'));
+      expect(controller.reconciliationSuccessMessage, isNot(contains('mesajı iletildi')));
     });
 
+    // covers: SC-11-09-06
     testWidgets('when matching host in ManualUnitAssignmentPage, requires confirmation and optional message request', (tester) async {
       const line = '01.07.2026;TXN99;Bilinmeyen Aciklama;1.320,00;TL';
       controller.parseBankStatement(line);
@@ -419,8 +423,22 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verify confirmation dialog and optional message request appear
-      expect(find.text('Ev Sahibi & Ödeme Eşleştirme Onayı'), findsOneWidget);
-      expect(find.text('Ev Sahibine Bilgilendirme Mesajı Gönder (Opsiyonel)'), findsOneWidget);
+      expect(find.text('Ödeme Eşleştirme Onayı'), findsOneWidget);
+      expect(find.text('Sakine Bilgilendirme Mesajı Gönder (Opsiyonel)'), findsOneWidget);
+      // A money message is sent only when the manager asks for it (#1778).
+      expect(
+        tester
+            .widgetList<CheckboxListTile>(find.byType(CheckboxListTile))
+            .last
+            .value,
+        isFalse,
+      );
+
+      // Ask for the message, which is off by default.
+      await tester.ensureVisible(find.text('Sakine Bilgilendirme Mesajı Gönder (Opsiyonel)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sakine Bilgilendirme Mesajı Gönder (Opsiyonel)'));
+      await tester.pumpAndSettle();
 
       // Confirm match
       final confirmBtn = find.text('Eşleştirmeyi Onayla');
@@ -689,6 +707,112 @@ void main() {
       final ok = await netController.confirmReconciliation([matchId]);
       expect(ok, false);
       expect(netController.reconciliationQueue.single.isPendingApproval, true);
+    });
+
+    DashboardController onlineController(http.Response Function() confirm) {
+      final previous = ApiClient.transport;
+      addTearDown(() => ApiClient.transport = previous);
+      ApiClient.transport = MockClient((request) async {
+        if (request.url.path == '/api/v1/bank/statements/confirm-reconciliation') {
+          return confirm();
+        }
+        return http.Response('', 404);
+      });
+      final c = DashboardController(startAuthenticated: true, isTestMode: false);
+      c.loadTestFixtures();
+      c.configureBankAccount(
+        bankCode: 'GARANTI_BBVA',
+        iban: 'TR120006200000000000001001',
+        accountHolder: 'Begonya Sitesi Yönetimi',
+      );
+      c.isTestMode = false;
+      c.switchSessionRole(UserRole.siteManager);
+      c.parseBankStatementFile(
+        fileName: 'ekstre.csv',
+        bytes: Uint8List.fromList(utf8.encode(
+          'Tarih;Referans;Açıklama;Tutar\n'
+          '16.11.2026;TXN-1824;BILINMEYEN GONDERICI;250,00\n',
+        )),
+      );
+      return c;
+    }
+
+    // covers: SC-09-10-20
+    test('a refused manual assignment keeps the line unmatched and gives the reason (#1824)', () async {
+      final c = onlineController(
+        () => http.Response('Statement line x was not settled: duplicate', 409),
+      );
+      final item = c.reconciliationQueue.single;
+      final flat = c.flatsList.first;
+
+      final ok = await c.assignAndConfirmTransaction(
+        item: item,
+        block: flat.block,
+        unitNo: flat.unitNo,
+      );
+
+      expect(ok, false);
+      final after = c.reconciliationQueue.single;
+      expect(after.status, item.status);
+      expect(after.matchedUnitNumber, item.matchedUnitNumber);
+      expect(c.reconciliationController.confirmationError, contains('duplicate'));
+      expect(c.reconciliationSuccessMessage, isNull);
+    });
+
+    // covers: SC-09-10-22
+    test('a partly settled batch reports who was notified, from structured fields', () async {
+      final c = onlineController(
+        () => http.Response.bytes(
+          utf8.encode(json.encode({
+            'error': {
+              'code': 'BATCH_PARTLY_SETTLED',
+              'message': 'Reworded server text.',
+              'details': {
+                'settled_count': 1,
+                'notification_summary': '1 kişiye uygulama bildirimi gönderildi.',
+              },
+            },
+          })),
+          400,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        ),
+      );
+      final r = c.reconciliationController;
+
+      final ok = await r.submitConfirmation(
+        siteId: 'site-1',
+        matchIds: const ['m-1', 'm-2'],
+        matches: const [],
+        rememberSenderIban: false,
+        settlesOwnerCapitalDues: false,
+      );
+
+      expect(ok, false);
+      expect(r.confirmationPartlySettled, true);
+      expect(r.confirmationError, contains('1 kişiye uygulama bildirimi gönderildi.'));
+    });
+
+    // covers: SC-09-10-21
+    test('the approval banner only repeats what the server says was sent (#1826)', () async {
+      final c = onlineController(
+        () => http.Response.bytes(
+          utf8.encode(json.encode({
+            'notification_summary': '1 kişiye bildirim ulaştırılamadı.',
+          })),
+          200,
+        ),
+      );
+      final flat = c.flatsList.first;
+      final ok = await c.assignAndConfirmTransaction(
+        item: c.reconciliationQueue.single,
+        block: flat.block,
+        unitNo: flat.unitNo,
+        optionalHostMessage: 'Ödemeniz alındı.',
+      );
+
+      expect(ok, true);
+      expect(c.reconciliationSuccessMessage, contains('1 kişiye bildirim ulaştırılamadı.'));
+      expect(c.reconciliationSuccessMessage, isNot(contains('iletildi')));
     });
   });
 }

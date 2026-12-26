@@ -66,6 +66,20 @@ def test_epic07_rust_linked_scenarios() -> None:
 
 
 @pytest.mark.epic_07
+@pytest.mark.suite_covers("SC-07-28-01")
+@pytest.mark.suite_covers("SC-07-28-02")
+@pytest.mark.suite_covers("SC-07-28-03")
+@pytest.mark.suite_covers("SC-07-28-04")
+@pytest.mark.suite_covers("SC-07-28-05")
+@pytest.mark.suite_covers("SC-07-28-06")
+@pytest.mark.suite_covers("SC-07-28-09")
+@pytest.mark.suite_covers("SC-07-28-10")
+@pytest.mark.layer("cargo")
+def test_epic07_opening_balance_linked_scenarios() -> None:
+    run_suite(["cargo", "test", "--locked", "--test", "opening_balance_tests"], BACKEND)
+
+
+@pytest.mark.epic_07
 @pytest.mark.suite_covers("SC-07-08-01")
 @pytest.mark.suite_covers("SC-07-08-02")
 @pytest.mark.suite_covers("SC-07-08-04")
@@ -95,6 +109,25 @@ def test_epic07_proration_linked_scenarios() -> None:
 @pytest.mark.layer("cargo")
 def test_epic07_accrual_corrections_linked_scenarios() -> None:
     run_suite(["cargo", "test", "--locked", "--test", "accrual_corrections_tests"], BACKEND)
+
+
+@pytest.mark.epic_07
+@pytest.mark.suite_covers("SC-07-28-11")
+@pytest.mark.suite_covers("SC-07-28-12")
+@pytest.mark.suite_covers("SC-07-28-14")
+@pytest.mark.suite_covers("SC-07-28-15")
+@pytest.mark.suite_covers("SC-07-28-16")
+@pytest.mark.suite_covers("SC-07-28-17")
+@pytest.mark.layer("cargo")
+def test_epic07_opening_balance_screen_scenarios() -> None:
+    run_suite(["flutter", "test", "test/opening_balances_test.dart"], FLUTTER)
+
+
+@pytest.mark.epic_07
+@pytest.mark.suite_covers("SC-07-28-13")
+@pytest.mark.layer("cargo")
+def test_epic07_journal_kind_linked_scenarios() -> None:
+    run_suite(["flutter", "test", "test/finance_hub_workflows_test.dart"], FLUTTER)
 
 
 @pytest.mark.epic_07

@@ -15,6 +15,10 @@ pub enum AppError {
     #[error("{0}")]
     InvalidInvitation(String),
 
+    /// A validation rejection with a stable machine-readable code.
+    #[error("Validation error: {1}")]
+    CodedValidation(&'static str, String),
+
     #[error("Resource not found: {0}")]
     NotFound(String),
 
@@ -108,6 +112,10 @@ impl IntoResponse for AppError {
                 msg,
                 None,
             ),
+            AppError::CodedValidation(code, msg) => {
+                tracing::warn!(trace_id = %trace_id, code, "Coded validation rejection");
+                (StatusCode::BAD_REQUEST, code.to_string(), msg, None)
+            }
             AppError::Validation(msg, details) => {
                 tracing::warn!(trace_id = %trace_id, error = %msg, "Validation rejection");
                 (
@@ -251,7 +259,9 @@ impl From<crate::authorization::SecurityError> for AppError {
                 AppError::Forbidden(err.to_string())
             }
             SecurityError::NotFound => AppError::NotFound(err.to_string()),
-            SecurityError::BadRequest => AppError::Validation(err.to_string(), None),
+            SecurityError::BadRequest | SecurityError::RegistrationBeforeVacancy(_) => {
+                AppError::Validation(err.to_string(), None)
+            }
             SecurityError::Unavailable => AppError::Unavailable(err.to_string()),
             SecurityError::Conflict => AppError::Conflict(err.to_string()),
             SecurityError::RegistrationOwnerRequired => AppError::coded_conflict(
@@ -306,6 +316,7 @@ impl From<crate::services::site_bank_account_service::BankAccountError> for AppE
         use crate::services::site_bank_account_service::BankAccountError;
         match err {
             BankAccountError::Invalid(msg) => AppError::Validation(msg, None),
+            BankAccountError::Refused(code, msg) => AppError::CodedValidation(code, msg),
             BankAccountError::Unavailable(msg) => AppError::Unavailable(sanitized(
                 "Bank account storage is temporarily unavailable",
                 &msg,

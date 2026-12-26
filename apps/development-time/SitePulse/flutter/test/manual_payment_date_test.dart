@@ -12,7 +12,10 @@ import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse/ui/components/sp_effective_date_field.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/features/payments/views/payment_tracking_page.dart';
+import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+
+import 'test_fixtures.dart';
 
 void main() {
   // covers: SC-07-27-05
@@ -256,6 +259,46 @@ void main() {
     expect(find.textContaining(':00:00'), findsNothing);
   });
 
+  testWidgets('a cancelled receipt says so and cannot be cancelled again', (
+    tester,
+  ) async {
+    final controller = DashboardController(isTestMode: true)
+      ..loadZeroDataFixtures(role: UserRole.siteManager);
+    addTearDown(controller.dispose);
+    tester.view.physicalSize = const Size(1280, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    final receipt = PaymentReceiptDto.fromJson(const {
+      'id': 1,
+      'unit_id': '19',
+      'receipt_number': 'TAH-2026-000010',
+      'payer_name': 'Can Öztürk',
+      'total_amount': '1522.50',
+      'issued_at': '2026-12-22T00:00:00Z',
+      'cancelled': true,
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => ElevatedButton(
+            onPressed: () => PaymentTrackingReceiptActions.openReceiptViewer(
+              context,
+              controller: controller,
+              identifier: receipt.receiptNumber,
+              confirmedReceipt: receipt,
+            ),
+            child: const Text('Open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('receipt_cancelled_banner')), findsOneWidget);
+    expect(find.byKey(const Key('btn_reverse_receipt')), findsNothing);
+  });
+
   // covers: SC-09-04-90
   testWidgets('general collection picks the payer role from occupancy', (
     tester,
@@ -304,5 +347,98 @@ void main() {
     await tester.tap(find.textContaining('D:5').last);
     await tester.pumpAndSettle();
     expect(find.text('Kiracı'), findsOneWidget);
+  });
+
+  // covers: SC-09-04-18
+  testWidgets('a backdated collection follows the date and keeps a refusal', (
+    tester,
+  ) async {
+    final previous = ApiClient.transport;
+    final today = DateTime.now();
+    ApiClient.transport = MockClient((request) async {
+      if (request.url.path == '/api/v1/payments/record-manual/preview') {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        final backdated = body['payment_date'] != null;
+        final amount = Decimal.parse(body['amount'].toString());
+        final owed = Decimal.parse(backdated ? '1500.00' : '1522.50');
+        return http.Response(
+          jsonEncode({
+            'items': <Object>[],
+            'advance': '0.00',
+            'excess': amount > owed ? '${amount - owed}' : '0',
+          }),
+          200,
+        );
+      }
+      if (request.url.path == '/api/v1/payments/record-manual') {
+        return http.Response(
+          jsonEncode({
+            'message': 'The payment exceeds the selected outstanding balance',
+          }),
+          400,
+        );
+      }
+      return http.Response('{}', 200);
+    });
+    final controller = DashboardController(isTestMode: false);
+    addTearDown(() {
+      controller.dispose();
+      ApiClient.transport = previous;
+    });
+    tester.view.physicalSize = const Size(1280, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () => PaymentTrackingActions.openRecordManualPayment(
+                context,
+                controller: controller,
+                initialUnitId: '2',
+                targetPeriod: '2026-11',
+                periodFlats: [
+                  FlatPaymentStatus(
+                    id: '2',
+                    block: 'A',
+                    unitNo: 2,
+                    residentName: 'Resident',
+                    amountDue: Decimal.parse('1522.50'),
+                    daysOverdue: 0,
+                    isPaid: false,
+                    collectableDueIds: const {
+                      'OWNER': ['due-2'],
+                    },
+                  ),
+                ],
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    Future<void> settlePreview() async {
+      for (var i = 0; i < 2; i++) {
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pumpAndSettle();
+      }
+    }
+
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await settlePreview();
+    tester
+        .widget<SpEffectiveDateField>(find.byType(SpEffectiveDateField))
+        .onChanged(today.subtract(const Duration(days: 20)));
+    await tester.pump();
+    await settlePreview();
+    expect(find.text('1500,00'), findsOneWidget);
+
+    await tester.tap(find.text('Tahsilatı Kaydet & Makbuz Üret'));
+    await tester.pumpAndSettle();
+    expect(find.text('1500,00'), findsOneWidget);
+    expect(find.textContaining('seçili borcun tahsilat'), findsOneWidget);
   });
 }

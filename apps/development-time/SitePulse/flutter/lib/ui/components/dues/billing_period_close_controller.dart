@@ -26,6 +26,9 @@ class BillingPeriodCloseController extends ChangeNotifier {
   /// Bumped after a mode switch so open screens read the mode again.
   static final ValueNotifier<int> siteModeRevision = ValueNotifier<int>(0);
 
+  /// Bumped after a reopen decision so open month lists read the months again.
+  static final ValueNotifier<int> periodsRevision = ValueNotifier<int>(0);
+
   /// Null when it cannot be read; callers then show the standard presentation,
   /// which hides nothing.
   Future<SiteModeStatus?> loadSiteMode() async {

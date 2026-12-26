@@ -46,7 +46,7 @@ from harness.loop.verification_gates import (  # noqa: E402
     run_command,
     run_gate,
 )
-from db_psql import ensure_runtime_identity  # noqa: E402
+from db_psql import default_container, ensure_runtime_identity  # noqa: E402
 from sandbox_env import force_log_sender  # noqa: E402
 
 # Fast Python-only gates come first so a lint violation fails in seconds, before any compile.
@@ -186,6 +186,7 @@ AREAS: Dict[str, AreaSpec] = {
             "limitation::",
             "money::",
             "occupancy_proration::",
+            "opening_balance::",
             "payer_match::",
             "period_refusal::",
             "sale_clearance::",
@@ -214,8 +215,8 @@ AREAS: Dict[str, AreaSpec] = {
         ],
         e2e_markers=["area_finance"],
         path_patterns=[
-            r"backend/crates/sitepulse-domain/src/domain/(?:accountant_access|accrual_schedule|apportionment|billing_period|collection_metrics|double_entry|dunning|finance_error|heat_share|iban|installments|joint_liability|limitation|money|occupancy_proration|period_lifecycle|period_refusal|reopen_approval|self_approval|payer_match|sale_clearance|tax_id|virtual_iban)\.rs",
-            r"backend/src/services/.*(?:aidat|payment|reconciliation|bank|capital|plan|budget|tariff|dispute|virtual_iban|receipt|autopay|collections|dunning|heat_share|operating_budget|accounting)",
+            r"backend/crates/sitepulse-domain/src/domain/(?:accountant_access|accrual_schedule|apportionment|billing_period|collection_metrics|double_entry|dunning|finance_error|heat_share|iban|installments|joint_liability|limitation|money|occupancy_proration|opening_balance|period_lifecycle|period_refusal|reopen_approval|self_approval|payer_match|sale_clearance|tax_id|virtual_iban)\.rs",
+            r"backend/src/services/.*(?:aidat|payment|reconciliation|bank|capital|plan|budget|tariff|dispute|virtual_iban|receipt|autopay|collections|dunning|heat_share|operating_budget|accounting|opening_balance)",
             r"backend/src/db/finance_.*",
             r"backend/tests/.*(?:financial|payment|capital)",
             r"flutter/lib/ui/(?:dues|reconciliation|capital|payments)/",
@@ -752,7 +753,7 @@ def main(argv=None) -> int:
 
     if args.from_dev_container:
         try:
-            container = os.environ.get("SITEPULSE_PG_CONTAINER", "sitepulse-postgres")
+            container = default_container()
             result = subprocess.run(
                 ["docker", "inspect", container], capture_output=True, text=True, timeout=15, check=True
             )

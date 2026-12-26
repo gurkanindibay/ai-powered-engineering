@@ -73,6 +73,43 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    // covers: SC-08-11-06
+    testWidgets('deleting a unit names the flat and everyone detached from it', (tester) async {
+      await openModule(tester);
+      await openUnitActions(tester, 'unit-ws');
+      final delete = find.byKey(const Key('workspace_action_delete_unit-ws'));
+      await tester.ensureVisible(delete);
+      await tester.tap(delete);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Daireyi Sil'), findsWidgets);
+      expect(find.textContaining('D:24 tamamen silinecek'), findsOneWidget);
+      expect(find.textContaining('Kat maliki: Kemal Ev Sahibi'), findsOneWidget);
+      expect(find.textContaining('Kiracı: Ayşe Kiracı'), findsOneWidget);
+    });
+
+    // covers: SC-08-11-06
+    testWidgets('a resident who only shares the owner name is still listed for deletion', (tester) async {
+      final index = controller.homeOwners.indexWhere((h) => h.unitId == 'unit-ws');
+      controller.homeOwners[index] = controller.homeOwners[index].copyWith(
+        ownerPersonId: 1,
+        householdResidents: const [
+          UnitResidentMember(id: 'r1', personId: 1, fullName: 'Kemal Ev Sahibi', relationship: 'Kendisi'),
+          UnitResidentMember(id: 'r2', personId: 9, fullName: 'Kemal Ev Sahibi', relationship: 'Oğlu'),
+        ],
+      );
+      await openModule(tester);
+      await openUnitActions(tester, 'unit-ws');
+      final delete = find.byKey(const Key('workspace_action_delete_unit-ws'));
+      await tester.ensureVisible(delete);
+      await tester.tap(delete);
+      await tester.pumpAndSettle();
+
+      expect('Sakin: Kemal Ev Sahibi'.allMatches(
+        tester.widget<Text>(find.textContaining('tamamen silinecek')).data!,
+      ), hasLength(1));
+    });
+
     // covers: SC-08-11-01, SC-08-11-04
     testWidgets('actions follow the allowed commands of a tenant-occupied unit in one tap', (tester) async {
       await openModule(tester);

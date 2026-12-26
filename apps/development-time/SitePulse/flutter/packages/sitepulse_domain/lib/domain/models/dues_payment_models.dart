@@ -165,28 +165,6 @@ class DuesPeriodSummary {
   }
 }
 
-/// Live collection figures of a billing period, as returned by
-/// `GET /api/v1/dues/periods/{id}/collection`. They keep moving after a period
-/// is closed; the close snapshot itself never changes.
-/// The latest finding an auditor raised on a period.
-class PeriodFinding {
-  final String comment;
-  final String authorName;
-  final DateTime recordedAt;
-
-  const PeriodFinding({
-    required this.comment,
-    required this.authorName,
-    required this.recordedAt,
-  });
-
-  factory PeriodFinding.fromJson(Map<String, dynamic> json) => PeriodFinding(
-    comment: (json['comment'] ?? '').toString(),
-    authorName: (json['author_name'] ?? '').toString(),
-    recordedAt: DateTime.parse(json['recorded_at'] as String),
-  );
-}
-
 /// One unit's billed, paid and open amounts of a period.
 class PeriodUnitCollection {
   final String unitLabel;
@@ -207,63 +185,6 @@ class PeriodUnitCollection {
         accrued: readDecimal(json, 'accrued'),
         collected: readDecimal(json, 'collected'),
         outstanding: readDecimal(json, 'outstanding'),
-      );
-}
-
-class DuesPeriodCollection {
-  final String periodId;
-  final Decimal accrued;
-  final Decimal collectedByClose;
-  final Decimal collectedAfterClose;
-  final Decimal lateFeesAfterClose;
-  final Decimal correctionsAfterClose;
-  final Decimal currentOutstanding;
-  final int unitsOwing;
-
-  /// Share of the accrued amount collected so far, in percent.
-  final Decimal collectedPercent;
-
-  const DuesPeriodCollection({
-    required this.periodId,
-    required this.accrued,
-    required this.collectedByClose,
-    required this.collectedAfterClose,
-    required this.lateFeesAfterClose,
-    required this.correctionsAfterClose,
-    required this.currentOutstanding,
-    required this.unitsOwing,
-    required this.collectedPercent,
-    this.accruedLateFees,
-    this.finding,
-    this.perUnit = const [],
-  });
-
-  final List<PeriodUnitCollection> perUnit;
-
-  /// Late fees inside [accrued]; null or zero when there is no split to show.
-  final Decimal? accruedLateFees;
-
-  final PeriodFinding? finding;
-
-  factory DuesPeriodCollection.fromJson(Map<String, dynamic> json) =>
-      DuesPeriodCollection(
-        periodId: (json['period_id'] ?? '').toString(),
-        accrued: readDecimal(json, 'accrued'),
-        collectedByClose: readDecimal(json, 'collected_by_close'),
-        collectedAfterClose: readDecimal(json, 'collected_after_close'),
-        lateFeesAfterClose: readDecimal(json, 'late_fees_after_close'),
-        correctionsAfterClose: readDecimal(json, 'corrections_after_close'),
-        currentOutstanding: readDecimal(json, 'current_outstanding'),
-        unitsOwing: (json['units_owing'] as num?)?.toInt() ?? 0,
-        collectedPercent: readDecimal(json, 'collected_percent'),
-        accruedLateFees: readDecimalOrNull(json, 'accrued_late_fees'),
-        finding: json['finding'] == null
-            ? null
-            : PeriodFinding.fromJson(json['finding'] as Map<String, dynamic>),
-        perUnit: [
-          for (final row in json['per_unit'] as List<dynamic>? ?? const [])
-            PeriodUnitCollection.fromJson(row as Map<String, dynamic>),
-        ],
       );
 }
 
@@ -298,6 +219,7 @@ class CloseCheckResult {
       );
 
   bool get isBlocked => status == 'BLOCKED';
+  bool get isWarning => status == 'WARNING';
   bool get needsReason => status == 'WARNING' && reasonRequired;
 }
 
@@ -518,6 +440,10 @@ class PaymentReceiptDto {
   final DateTime? valueDate;
   final String? issuerTaxId;
 
+  /// A reversal has cancelled this receipt.
+  final bool cancelled;
+  final ReceiptBankLineDto? bankLine;
+
   const PaymentReceiptDto({
     required this.id,
     required this.siteId,
@@ -542,6 +468,8 @@ class PaymentReceiptDto {
     required this.issuedAt,
     this.valueDate,
     this.issuerTaxId,
+    this.cancelled = false,
+    this.bankLine,
   });
 
   DebtorType get payerType => DebtorType.fromCode(payerRole);
@@ -579,6 +507,8 @@ class PaymentReceiptDto {
     }
 
     return PaymentReceiptDto(
+      cancelled: json['cancelled'] == true,
+      bankLine: ReceiptBankLineDto.tryParse(json['bank_line']),
       id: (json['id'] as num?)?.toInt() ?? 0,
       siteId: json['site_id']?.toString() ?? '',
       unitId: json['unit_id']?.toString() ?? '',
@@ -644,7 +574,14 @@ class ManualPaymentPreviewDto {
   final List<ManualPaymentPreviewItemDto> items;
   final Decimal advance;
 
-  const ManualPaymentPreviewDto({required this.items, required this.advance});
+  /// Part of the amount above what the selected debts owe on the payment date.
+  final Decimal? excess;
+
+  const ManualPaymentPreviewDto({
+    required this.items,
+    required this.advance,
+    this.excess,
+  });
 
   factory ManualPaymentPreviewDto.fromJson(Map<String, dynamic> json) =>
       ManualPaymentPreviewDto(
@@ -653,6 +590,7 @@ class ManualPaymentPreviewDto {
             ManualPaymentPreviewItemDto.fromJson(item as Map<String, dynamic>),
         ],
         advance: readDecimal(json, 'advance'),
+        excess: readDecimal(json, 'excess'),
       );
 }
 

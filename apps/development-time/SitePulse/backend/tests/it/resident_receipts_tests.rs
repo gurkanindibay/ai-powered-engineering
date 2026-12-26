@@ -583,6 +583,9 @@ async fn when_a_tenant_reads_the_dashboard_then_the_owners_capital_balance_is_hi
         let owner_due = inner.dues.iter_mut().find(|x| x.id == "own-1448").unwrap();
         owner_due.expense_type = ExpenseType::CapitalDues;
         owner_due.period = "Roof: Taksit 1".to_string();
+        inner
+            .capital_due_links
+            .insert("own-1448".to_string(), "cproj-1463".to_string());
     }
 
     let staff = dashboard(&state, "usr-site-manager-1", Role::SiteManager).await;
@@ -592,4 +595,185 @@ async fn when_a_tenant_reads_the_dashboard_then_the_owners_capital_balance_is_hi
     let view = dashboard(&state, TENANT, Role::HomeOwner).await;
 
     assert_eq!(view["capital_dues"].as_array().unwrap().len(), 0);
+}
+
+fn claims_of(user: &str, role: Role) -> sitepulse_backend::auth::Claims {
+    let token = sitepulse_backend::auth::issue_token(user, "", role, "site-1", None).unwrap();
+    let mut claims = sitepulse_backend::auth::verify_token(&token).unwrap();
+    claims.role = role;
+    claims.site_id = "site-1".to_string();
+    claims
+}
+
+// covers: SC-07-16-05
+#[tokio::test]
+async fn when_the_owner_pays_the_tenants_debt_then_the_tenant_can_read_the_receipt() {
+    let state = let_unit().await;
+    state.inner.write().await.joint_liability_owners.insert(
+        "ten-1448".to_string(),
+        vec![JointLiabilityOwner {
+            person_id: OWNER_PERSON,
+            tenant_person_id: Some(TENANT_PERSON),
+            start_date: crate::support::site_today(),
+            end_date: Some(crate::support::site_today()),
+        }],
+    );
+    let paid = PaymentTrackingService::new(state.clone())
+        .record_and_allocate_payment(RecordManualPaymentRequest {
+            site_id: Some("site-1".to_string()),
+            unit_id: UNIT.to_string(),
+            amount: d("100.00"),
+            payer_name: "Owner".to_string(),
+            payer_role: DebtorType::Owner,
+            payment_channel: PaymentChannel::BankTransfer,
+            settles_tenant_joint_liability: true,
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(paid.on_behalf_of_person_id, Some(TENANT_PERSON));
+    sitepulse_backend::authorization::resource(
+        &state,
+        &claims_of(TENANT, Role::HomeResident),
+        "receipt",
+        &paid.receipt_number,
+    )
+    .await
+    .expect("the debtor reads the proof that her debt was paid");
+}
+
+// covers: SC-01-05-02
+#[tokio::test]
+async fn when_the_owner_pays_the_tenants_debt_then_the_tenants_row_names_the_payer() {
+    let state = let_unit().await;
+    state.inner.write().await.joint_liability_owners.insert(
+        "ten-1448".to_string(),
+        vec![JointLiabilityOwner {
+            person_id: OWNER_PERSON,
+            tenant_person_id: Some(TENANT_PERSON),
+            start_date: crate::support::site_today(),
+            end_date: Some(crate::support::site_today()),
+        }],
+    );
+    PaymentTrackingService::new(state.clone())
+        .record_and_allocate_payment(RecordManualPaymentRequest {
+            site_id: Some("site-1".to_string()),
+            unit_id: UNIT.to_string(),
+            amount: d("100.00"),
+            payer_name: "Owner".to_string(),
+            payer_role: DebtorType::Owner,
+            payment_channel: PaymentChannel::BankTransfer,
+            settles_tenant_joint_liability: true,
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    let view = dashboard(&state, TENANT, Role::HomeResident).await;
+
+    let row = view["transactions"]
+        .as_array()
+        .expect("transactions")
+        .iter()
+        .find(|row| row["is_credit"] == true)
+        .expect("the paid row");
+    assert!(
+        row["subtitle"]
+            .as_str()
+            .is_some_and(|text| text.ends_with("Ödeyen: Owner")),
+        "row {row}"
+    );
+}
+
+// covers: SC-07-16-06
+#[tokio::test]
+async fn when_the_accountant_picks_a_debt_then_the_flats_debts_are_listed() {
+    let state = let_unit().await;
+    let claims = claims_of("usr-accountant-1780", Role::Accountant);
+    let listed = sitepulse_backend::handlers::list_correction_debts(
+        axum::extract::State(state),
+        sitepulse_backend::authorization::AuthzContext {
+            claims,
+            permissions: Permission::permissions_for_role(Role::Accountant),
+            request_id: "correction-debts".to_string(),
+            stepped_up: false,
+        },
+        axum::extract::Query(sitepulse_backend::handlers::CorrectionDebtsQuery {
+            unit_id: UNIT.to_string(),
+        }),
+    )
+    .await
+    .expect("debts");
+    assert!(listed.0.receipts.is_empty());
+    assert!(listed
+        .0
+        .debtors
+        .iter()
+        .flat_map(|debtor| &debtor.open_items)
+        .any(|item| item.due_id == "ten-1448"));
+}
+
+// covers: SC-13-10-13
+#[tokio::test]
+async fn when_an_owner_has_two_flats_then_the_dashboard_lists_both_with_their_debts() {
+    let state = let_unit().await;
+    {
+        let mut inner = state.inner.write().await;
+        let mut second = inner.units.iter().find(|u| u.id == UNIT).unwrap().clone();
+        second.id = "d-99".to_string();
+        second.unit_number = 99;
+        second.owner_user_id = Some(OWNER.to_string());
+        second.tenant_user_id = None;
+        inner.units.push(second);
+        inner
+            .units
+            .iter_mut()
+            .find(|u| u.id == UNIT)
+            .unwrap()
+            .owner_user_id = Some(OWNER.to_string());
+        let mut due = inner
+            .dues
+            .iter()
+            .find(|x| x.id == "own-1448")
+            .unwrap()
+            .clone();
+        due.id = "own-99".to_string();
+        due.unit_id = "d-99".to_string();
+        inner.dues.push(due);
+    }
+
+    let view = dashboard(&state, OWNER, Role::HomeOwner).await;
+
+    let listed: Vec<(&str, Decimal)> = view["my_units"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|u| {
+            (
+                u["unit_id"].as_str().unwrap(),
+                d(u["outstanding"].as_str().unwrap()),
+            )
+        })
+        .collect();
+    assert!(listed.contains(&(UNIT, d("1000.00"))), "{listed:?}");
+    assert!(listed.contains(&("d-99", d("1000.00"))), "{listed:?}");
+
+    let tenant = dashboard(&state, TENANT, Role::HomeResident).await;
+    assert!(tenant["my_units"].as_array().unwrap().is_empty());
+}
+
+// covers: SC-08-03-05
+#[tokio::test]
+async fn when_a_tenant_leaves_then_their_advance_does_not_pass_to_the_next_tenant() {
+    let state = let_unit_with_advances().await;
+    let mut inner = state.inner.write().await;
+
+    inner.hold_role_advance(UNIT, &TENANT_PERSON.to_string(), "TENANT");
+
+    assert_eq!(inner.advance_of(UNIT, "TENANT"), Decimal::ZERO);
+    assert_eq!(
+        inner.held_advance_of(UNIT, &TENANT_PERSON.to_string(), "TENANT"),
+        d("30.00")
+    );
+    assert_eq!(inner.advance_of(UNIT, "OWNER"), d("70.00"));
 }

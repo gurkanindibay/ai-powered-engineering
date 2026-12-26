@@ -1069,7 +1069,12 @@ async fn with_roof_project(state: &AppState, recorded: &str) {
         installments_count: 1,
         created_at: None,
         created_by: None,
+        decision_reference: None,
+        cancel_reason: None,
     });
+    inner
+        .capital_due_links
+        .insert("due-roof".to_string(), "cproj-roof".to_string());
 }
 
 // covers: SC-07-12-75
@@ -1180,6 +1185,9 @@ async fn yc4_passes_for_two_projects_that_share_a_title() {
         due.period = "Roof: Taksit 2/2".to_string();
         due.expense_type = ExpenseType::CapitalDues;
         inner.dues.push(due);
+        inner
+            .capital_due_links
+            .insert("due-roof-2".to_string(), "cproj-roof-2".to_string());
     }
     let check = yc4(&state).await;
     assert_eq!(
@@ -1260,6 +1268,7 @@ fn empty_closing_record(period_id: &str, key: &str) -> DuesPeriodSnapshot {
             collected: Decimal::ZERO,
             outstanding: Decimal::ZERO,
             corrections: Decimal::ZERO,
+            uncharged_units: None,
             per_unit: Vec::new(),
         },
         journal_entries: Vec::new(),
@@ -1300,4 +1309,32 @@ async fn a_newer_rejected_budget_does_not_replace_the_approved_one_in_the_pack()
         snapshot.next_year_budget.expect("pack budget").budget_id,
         "budget-2027"
     );
+}
+
+/// #1814: debt carried into the statement is as of year end, without the late
+/// fee booked afterwards.
+#[tokio::test]
+async fn carried_debt_leaves_out_late_fees_charged_after_year_end() {
+    let state = closing_year().await;
+    {
+        let mut inner = state.inner.write().await;
+        let mut old = liability("due-2025", "30.00", "0.00");
+        old.period = "2025-12".to_string();
+        old.due_date = date(2025, 12, 15);
+        old.delay_penalty = d("5.00");
+        old.penalty_accrued_through = Some(date(2027, 1, 10));
+        inner.dues.push(old);
+    }
+
+    let preview = FiscalYearCloseService::new(&state)
+        .preview(&manager("manager-close"), 2026)
+        .await
+        .unwrap();
+
+    let debt = unit_row(&preview)
+        .carried_forward_debts
+        .iter()
+        .find(|debt| debt.due_id == "due-2025")
+        .expect("carried debt");
+    assert_eq!(debt.remaining_amount, d("30.00"));
 }

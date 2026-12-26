@@ -23,6 +23,7 @@ class _Periods extends Fake implements PaymentsPhase3Repository {}
 
 class _Documents extends Fake implements FiscalYearDocumentRepository {
   final List<String> requests = [];
+  FiscalYearAuditReport? report;
 
   static final statement = FiscalYearUnitStatement.fromJson({
     'period_start': '2025-01-01',
@@ -71,6 +72,7 @@ class _Documents extends Fake implements FiscalYearDocumentRepository {
   @override
   Future<FiscalYearAuditReport> auditReport(int year) async {
     requests.add('audit:$year');
+    if (report case final report?) return report;
     return const FiscalYearAuditReport(
       status: 'PENDING',
       snapshotVersion: 2,
@@ -161,6 +163,18 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  // covers: SC-07-20-12
+  testWidgets('the flat statement list totals the closing balances', (
+    tester,
+  ) async {
+    await open(tester, UserRole.auditor);
+    await tap(tester, 'fiscal_year_unit_statements_open');
+
+    expect(find.text('Toplam kapanış bakiyesi'), findsOneWidget);
+    await tap(tester, 'fiscal_year_unit_statements_download');
+    expect(saved.single.$1, 'yil-sonu-2025.pdf');
+  });
+
   // covers: SC-07-20-09
   testWidgets(
     'manager downloads the pack and views and downloads a unit statement',
@@ -171,6 +185,8 @@ void main() {
       await tester.tap(find.text('A Blok 8'));
       await tester.pumpAndSettle();
       expect(find.text('Kesinleşti'), findsOneWidget);
+      // SC-07-20-12: dates read as dd.MM.yyyy, not ISO.
+      expect(find.textContaining('31.12.2025'), findsOneWidget);
       expect(find.text('Kapanış bakiyesi'), findsOneWidget);
 
       final download = find.byKey(
@@ -196,6 +212,47 @@ void main() {
     },
   );
 
+  testWidgets('audit report shows the figures the auditor signs', (
+    tester,
+  ) async {
+    repository.report = FiscalYearAuditReport.fromJson({
+      'status': 'PENDING',
+      'snapshot_version': 1,
+      'no_independent_review': false,
+      'findings': <dynamic>[],
+      'signatures': [
+        {'user_id': '7', 'email': 'a@b.test', 'vote': 'APPROVE'},
+      ],
+      'signer_names': {'7': 'Ayşe Yılmaz'},
+      'figures': {
+        'total_income': '1200.50',
+        'total_expense': '200.00',
+        'net_result': '1000.50',
+        'reserve_balance': '50.00',
+        'receivables': '75.00',
+        'debtor_count': 2,
+      },
+      'open_findings': ['Gelecek yılın işletme projesi hazır olmalı. [Uyarı]'],
+    });
+
+    await open(tester, UserRole.auditor);
+    await tap(tester, 'fiscal_year_audit_report_open');
+
+    for (final label in [
+      'Toplam gelir',
+      'Toplam gider',
+      'Net fark',
+      'Yedek akçe bakiyesi',
+      'Daire alacakları',
+      'Borçlu daire sayısı',
+      'Gelecek yılın işletme projesi hazır olmalı. [Uyarı]',
+      'Ayşe Yılmaz',
+    ]) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+    expect(find.textContaining('1.000,50'), findsOneWidget);
+  });
+
   // covers: SC-07-24-07
   testWidgets('auditor signs a pending report and downloads the signed PDF', (
     tester,
@@ -205,6 +262,7 @@ void main() {
     await tap(tester, 'fiscal_year_audit_review');
     await tester.enterText(find.byType(TextFormField), 'Reviewed the snapshot');
     await tap(tester, 'fiscal_year_audit_submit');
+    await tap(tester, 'btn_confirm_ok');
 
     expect(find.text('İmzalandı'), findsOneWidget);
     expect(find.byKey(const Key('fiscal_year_audit_review')), findsNothing);
@@ -237,6 +295,7 @@ void main() {
       '  Disputed balance  ',
     );
     await tap(tester, 'fiscal_year_audit_submit');
+    await tap(tester, 'btn_confirm_ok');
     expect(repository.requests, [
       'audit:2025',
       'sign:2025:dissent:null:Disputed balance:false',

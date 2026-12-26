@@ -30,7 +30,7 @@ class PaymentTrackingActions {
       else
         for (final unit in controller.homeOwners)
           unit.unitId:
-              '${unit.block}${unit.block.toUpperCase().contains('BLOK') ? '' : ' Blok'} D:${unit.unitNo}',
+              unitLabel(unit.block, unit.unitNo),
     };
     if (units.isEmpty ||
         (targeted &&
@@ -65,6 +65,10 @@ class PaymentTrackingActions {
     bool offersTenant() =>
         tenantUnitIds.contains(unitId) || initialRole == 'TENANT';
 
+    // The amount this form filled in itself; a typed amount is never replaced.
+    var prefill = '';
+    var autoAmount = '';
+
     void selectDebtor() {
       final flat = flatsById[unitId];
       final roles = flat?.collectableDueIds.keys.toList() ?? const [];
@@ -75,6 +79,7 @@ class PaymentTrackingActions {
         amountCtrl.text = role == null
             ? ''
             : flat.amountDue.toStringAsFixed(2).replaceAll('.', ',');
+        prefill = autoAmount = amountCtrl.text;
       }
     }
 
@@ -178,6 +183,18 @@ class PaymentTrackingActions {
                           }
 
                           if (!ctx.mounted) return;
+                          // A refusal keeps the form and what was typed (#1761).
+                          final refused = controller
+                              .paymentsController
+                              .manualPaymentRefused;
+                          if (receipt == null && refused) {
+                            setDialogState(() => saving = false);
+                            SpToast.error(
+                              ctx,
+                              controller.paymentsController.manualPaymentError!,
+                            );
+                            return;
+                          }
                           Navigator.pop(ctx);
                           if (!context.mounted) return;
                           if (receipt == null) {
@@ -294,6 +311,9 @@ class PaymentTrackingActions {
                         onChanged: (date) => setDialogState(() {
                           paymentDate = date;
                           offerAlternative = false;
+                          if (amountCtrl.text == autoAmount) {
+                            amountCtrl.text = autoAmount = prefill;
+                          }
                         }),
                       ),
                     ),
@@ -438,6 +458,12 @@ class PaymentTrackingActions {
                       ),
                     ),
                     ManualPaymentPreviewPanel(
+                      // The targeted month already has its notice at the top.
+                      closedNotice: (periods) => closedMonthsNotice(
+                        controller.duesPeriods,
+                        periods.where((period) => period != targetPeriod),
+                        offerAlternative ? DateTime.now() : paymentDate,
+                      ),
                       changes: Listenable.merge([amountCtrl, nameCtrl]),
                       signature: () => [
                         unitId,
@@ -472,6 +498,20 @@ class PaymentTrackingActions {
                               valueDate: offerAlternative ? paymentDate : null,
                               settlesOwnerCapitalDues: settlesOwnerCapitalDues,
                             );
+                      },
+                      // The late fee depends on the date: a pre-filled
+                      // amount follows what was owed on that day.
+                      onExcess: (excess) {
+                        final amount = MoneyInput.parse(amountCtrl.text).amount;
+                        if (!targeted ||
+                            amountCtrl.text != autoAmount ||
+                            amount == null ||
+                            amount <= excess) {
+                          return;
+                        }
+                        amountCtrl.text = autoAmount = (amount - excess)
+                            .toStringAsFixed(2)
+                            .replaceAll('.', ',');
                       },
                       onClosedMonth: () {
                         if (!ctx.mounted || offerAlternative) return;
@@ -516,10 +556,11 @@ class PaymentTrackingActions {
     await controller.fetchHomeOwners(siteId: controller.currentManagedSite?.id);
     if (!context.mounted) return;
     final units = controller.homeOwners;
-    final amountCtrl = TextEditingController(text: '1400.00');
-    final noteCtrl = TextEditingController(
-      text: 'Ev sahibi onaylı avanstan demirbaşa virman',
-    );
+    // Empty on purpose: the manager states the amount and the reason (#1823).
+    final amountCtrl = TextEditingController();
+    final noteCtrl = TextEditingController();
+    String? transferError;
+    bool sending = false;
     String? unitId = units.any((u) => u.unitId == initialUnitId)
         ? initialUnitId
         : (units.where((u) => u.advanceBalance > Decimal.zero).firstOrNull ??
@@ -545,7 +586,7 @@ class PaymentTrackingActions {
                       backgroundColor: Colors.indigo,
                       foregroundColor: Colors.white,
                     ),
-                    onPressed: () async {
+                    onPressed: sending ? null : () async {
                       final amountError = validateMoneyInput(amountCtrl.text);
                       final amt = MoneyInput.parse(amountCtrl.text).amount;
                       if (amountError != null || amt == null) {
@@ -557,16 +598,45 @@ class PaymentTrackingActions {
                         return;
                       }
 
-                      final selected = unitId;
-                      if (selected == null) return;
+                      final unit = units
+                          .where((u) => u.unitId == unitId)
+                          .firstOrNull;
+                      if (unit == null) return;
+                      if (amt > unit.advanceBalance) {
+                        setDialogState(() => transferError =
+                            'Tutar dairenin avans bakiyesini aşamaz (${formatTry(unit.advanceBalance)}).');
+                        return;
+                      }
+                      final confirmed = await showSpConfirmDialog(
+                        ctx,
+                        title: 'Virmanı onaylıyor musunuz?',
+                        message:
+                            '${unitLabel(unit.block, unit.unitNo)} avansından ${formatTry(amt)} demirbaş borcuna aktarılacak.',
+                        confirmLabel: 'Aktar',
+                      );
+                      if (!confirmed || !ctx.mounted) return;
+                      setDialogState(() {
+                        transferError = null;
+                        sending = true;
+                      });
+                      final note = noteCtrl.text.trim();
                       final res = await controller.executeInterLedgerTransfer(
-                        unitId: selected,
+                        unitId: unit.unitId,
                         amount: amt,
-                        note: noteCtrl.text.trim(),
+                        note: note.isEmpty ? null : note,
                       );
 
-                      if (ctx.mounted) Navigator.pop(ctx);
-                      if (res != null && context.mounted) {
+                      if (!ctx.mounted) return;
+                      if (res == null) {
+                        setDialogState(() {
+                          sending = false;
+                          transferError = controller.paymentsController.interLedgerError ??
+                              'Virman yapılamadı.';
+                        });
+                        return;
+                      }
+                      Navigator.pop(ctx);
+                      if (context.mounted) {
                         SpToast.success(
                           context,
                           res['message']?.toString() ?? 'Virman başarılı',
@@ -660,6 +730,7 @@ class PaymentTrackingActions {
                       restrictInput: true,
                       decoration: const InputDecoration(
                         prefixText: '₺ ',
+                        hintText: '0,00',
                         border: OutlineInputBorder(),
                       ),
                     ),
@@ -670,13 +741,29 @@ class PaymentTrackingActions {
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 6),
-                  TextFormField(
-                    textInputAction: TextInputAction.done,
-                    controller: noteCtrl,
-                    decoration: const InputDecoration(
-                      border: OutlineInputBorder(),
+                  testId(
+                    'virman_note_input',
+                    TextFormField(
+                      key: const Key('virman_note_input'),
+                      textInputAction: TextInputAction.done,
+                      controller: noteCtrl,
+                      decoration: const InputDecoration(
+                        hintText: 'İsteğe bağlı açıklama',
+                        border: OutlineInputBorder(),
+                      ),
                     ),
                   ),
+                  if (transferError != null) ...[
+                    const SizedBox(height: 12),
+                    testId(
+                      'virman_error',
+                      Text(
+                        transferError!,
+                        key: const Key('virman_error'),
+                        style: TextStyle(color: AppColors.dangerText(ctx)),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

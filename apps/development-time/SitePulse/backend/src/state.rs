@@ -138,6 +138,8 @@ impl Default for AppSettings {
 pub struct AppState {
     pub security: Arc<tokio::sync::Mutex<crate::security::MemorySecurity>>,
     pub registration_submit_lock: Arc<tokio::sync::Mutex<()>>,
+    /// Serializes this process's ledger commits and their in-memory mirrors.
+    pub ledger_write_lock: Arc<tokio::sync::Mutex<()>>,
     pub inner: Arc<RwLock<AppStateInner>>,
     pub pool: Option<deadpool_postgres::Pool>,
     pub clock: Arc<dyn crate::domain::clock::Clock>,
@@ -177,6 +179,8 @@ pub struct AppStateInner {
     pub house_types: Vec<crate::models::HouseTypeTariff>,
     pub dues_periods: Vec<crate::models::DuesPeriod>,
     pub fiscal_years: Vec<crate::models::FiscalYearRecord>,
+    /// Opening balances of sites that joined mid-year (SPEC-010).
+    pub openings: Vec<crate::models::SiteOpening>,
     pub fiscal_year_snapshots: Vec<crate::models::FiscalYearSnapshot>,
     pub fiscal_year_audit_reports: Vec<crate::models::FiscalYearAuditReport>,
     pub fiscal_year_assembly_decisions: Vec<crate::models::FiscalYearAssemblyDecision>,
@@ -194,6 +198,8 @@ pub struct AppStateInner {
     pub payment_receipts: Vec<crate::models::PaymentReceipt>,
     pub payment_entries: Vec<crate::models::PaymentEntry>,
     pub capital_projects: Vec<crate::models::CapitalProject>,
+    /// Capital project of each accrued capital due, by due id.
+    pub capital_due_links: std::collections::HashMap<String, String>,
     pub capital_installments: Vec<crate::models::CapitalProjectInstallment>,
     pub capital_disbursements: Vec<crate::models::CapitalContractorDisbursement>,
     /// İşletme projesi per site and fiscal year (SPEC-007 R5), with lines and shares.
@@ -283,6 +289,7 @@ impl AppStateInner {
             house_types: Vec::new(),
             dues_periods: Vec::new(),
             fiscal_years: Vec::new(),
+            openings: Vec::new(),
             fiscal_year_snapshots: Vec::new(),
             fiscal_year_audit_reports: Vec::new(),
             fiscal_year_assembly_decisions: Vec::new(),
@@ -295,11 +302,12 @@ impl AppStateInner {
             blocks: Vec::new(),
             kuveyt_turk_client_id: std::env::var("KT_CLIENT_ID").ok(),
             kuveyt_turk_client_secret: std::env::var("KT_CLIENT_SECRET").ok(),
-            auto_scheduler_enabled: std::env::var("SITEPULSE_E2E").is_ok_and(|v| v == "true"),
+            auto_scheduler_enabled: crate::config::auto_scheduler_enabled(),
             unit_occupancies: HashMap::new(),
             payment_receipts: Vec::new(),
             payment_entries: Vec::new(),
             capital_projects: Vec::new(),
+            capital_due_links: Default::default(),
             capital_installments: Vec::new(),
             capital_disbursements: Vec::new(),
             operating_budgets: Vec::new(),
@@ -793,6 +801,16 @@ impl AppStateInner {
         }
     }
 
+    /// Moves a unit's role advance to a hold for the person leaving that role,
+    /// so the next holder of the role never inherits it.
+    pub fn hold_role_advance(&mut self, unit_id: &str, person_id: &str, debtor_type: &str) {
+        let balance = self.advance_of(unit_id, debtor_type);
+        if balance > Decimal::ZERO {
+            self.adjust_advance(unit_id, debtor_type, -balance);
+            self.hold_advance(unit_id, person_id, debtor_type, balance);
+        }
+    }
+
     pub fn seed(&mut self) {
         self.seed_test_fixtures();
     }
@@ -829,12 +847,12 @@ impl AppStateInner {
         self.site_modes.clear();
         self.payment_intents.clear();
         self.finance = crate::finance_book::FinanceBook::default();
-        self.auto_scheduler_enabled = std::env::var("SITEPULSE_E2E").is_ok_and(|v| v == "true");
+        self.auto_scheduler_enabled = crate::config::auto_scheduler_enabled();
         self.seed_system_lookups();
     }
 
     pub fn reset_all_payments_and_balances(&mut self) {
-        self.auto_scheduler_enabled = std::env::var("SITEPULSE_E2E").is_ok_and(|v| v == "true");
+        self.auto_scheduler_enabled = crate::config::auto_scheduler_enabled();
         self.advance_balances.clear();
         self.person_advance_holds.clear();
         self.pending_exit_advance_reservations.clear();
@@ -934,6 +952,8 @@ impl AppStateInner {
                 installments_count: 3,
                 created_at: Some(Utc::now()),
                 created_by: None,
+                decision_reference: None,
+                cancel_reason: None,
             });
 
             self.capital_installments
@@ -1012,6 +1032,7 @@ impl AppState {
         Self {
             security: Arc::default(),
             registration_submit_lock: Arc::default(),
+            ledger_write_lock: Arc::default(),
             inner: Arc::new(RwLock::new(inner)),
             pool,
             // The process clock, so the E2E fixture date reaches the services too.

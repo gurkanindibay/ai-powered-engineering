@@ -1,6 +1,12 @@
 # SitePulse Test Strategy and Report (single source)
 
+Payment reassignment widget tests cover request validation, target selection, review decisions and step-up handling. PostgreSQL tests cover request durability, tenant isolation, current-roster approval, rollback after ledger writes, and concurrent approval decisions; memory-mode tests cover rollback and concurrent decisions.
+
+Move-in and move-out widget tests cover server-day defaults, inline date refusals, completion summaries, settlement retries preserving saved occupancy dates, and the manager’s site registration invitation. The invitation remains subject to registration approval. Browser journey helpers dismiss the transition summary before returning to the unit workspace.
+
 **Status:** Active, single source of truth for SitePulse testing · **Last assessed:** 2026-12-20 at `8364ead3f3` · **Coverage update:** 2026-12-23 at `1f9b361f06` · **Owner:** SitePulse maintainers
+
+Annual statement access tests verify that resident owners and tenants cannot read aggregate unit snapshots or PDFs.
 
 Registration approval coverage checks that a missing owner returns a typed conflict and that the manager sees Turkish guidance while the application stays in the queue.
 
@@ -214,6 +220,16 @@ Every test starts from a named, versioned state, not from data it invents. The j
 **Hang bound.** `pytest-timeout` limits each test body. Because its signal cannot free a browser call, a fixture setup or a teardown that never returns, `e2e/support/hang_guard.py` arms a watchdog for the whole runtest protocol — setup, call and teardown, with an allowance for the first setup of a lane to build the stack — and again for the session finalizers after the last test. It ends the pytest process at the deadline and prints every thread's stack. The rest of that lane does not run; the job fails and keeps its artifacts. With no `junit.xml` written, the hung test is named in a job error annotation and in `.artifacts/hang-guard.json`.
 
 **Environments.** Local runs use `run_tests.py`. CI uses the GitHub service PostgreSQL. Each browser shard downloads the debug backend and `web-e2e` bundle produced by the workflow's `build-e2e` job. Real Google OIDC, the SMS provider and the live bank are replaced by in-repo fakes with recorded contracts, so their scenarios can run instead of staying skipped or pending.
+
+**Dedicated local test database (Docker only).** Docker is enough: the tooling runs SQL through `docker exec`. Create a dedicated test container once; its password is random and lives only in the container's environment:
+
+```bash
+POSTGRES_PASSWORD=$(python3 -c 'import secrets;print(secrets.token_hex(24))') docker run -d --name sitepulse-test-pg \
+  --restart unless-stopped -p 127.0.0.1:55440:5432 -e POSTGRES_PASSWORD -e POSTGRES_USER=sitepulse_user \
+  -e POSTGRES_DB=sitepulse -v sitepulse-test-pg-data:/var/lib/postgresql/data postgres:16-alpine -c max_connections=300
+```
+
+Then run `SITEPULSE_PG_CONTAINER=sitepulse-test-pg python3 apps/development-time/SitePulse/scripts/run_tests.py --from-dev-container --changed --base origin/master --summary`. `--from-dev-container` reads the connection settings from that container, so no `DB_PASS` or `.env` is needed.
 
 ## Execution lanes and CI
 

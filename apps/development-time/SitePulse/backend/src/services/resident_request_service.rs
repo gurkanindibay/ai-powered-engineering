@@ -23,6 +23,51 @@ pub const ISSUE_REPORT_STATUSES: [&str; 3] = [ISSUE_REPORT_OPEN, "IN_PROGRESS", 
 pub const ISSUE_REPORT_CATEGORIES: [&str; 5] =
     ["Asansör", "Tesisat / Su", "Aydınlatma", "Otopark", "Diğer"];
 
+/// The 409 message for a second pending transfer on one account (the service
+/// check and the `uq_virman_request_pending` index both answer with it).
+pub const VIRMAN_PENDING_MESSAGE: &str =
+    "A transfer request for this account is already waiting for a decision";
+
+const VIRMAN_PENDING_INDEX: &str = "uq_virman_request_pending";
+
+fn is_pending_virman_violation(error: &(dyn std::error::Error + 'static)) -> bool {
+    error
+        .downcast_ref::<tokio_postgres::Error>()
+        .and_then(tokio_postgres::Error::as_db_error)
+        .is_some_and(|db| {
+            db.code() == &tokio_postgres::error::SqlState::UNIQUE_VIOLATION
+                && db.constraint() == Some(VIRMAN_PENDING_INDEX)
+        })
+}
+
+fn other_debtor(source: &str) -> &'static str {
+    if source == DEBTOR_OWNER {
+        DEBTOR_TENANT
+    } else {
+        DEBTOR_OWNER
+    }
+}
+
+/// Whether the section's advance can be moved: the other account owes something
+/// and no request for this account is waiting (#1861).
+pub(crate) fn can_request_virman(
+    inner: &crate::state::AppStateInner,
+    unit_id: &str,
+    section: &StatementDebtor,
+) -> bool {
+    section.advance_balance > Decimal::ZERO
+        && inner.dues.iter().any(|d| {
+            crate::auth::same_id(&d.unit_id, unit_id)
+                && d.debtor_type.as_str() != section.debtor_type
+                && is_open(d)
+        })
+        && !inner.finance.virman_requests.iter().any(|r| {
+            r.status == REQUEST_PENDING
+                && r.source_debtor == section.debtor_type
+                && crate::auth::same_id(&r.unit_id, unit_id)
+        })
+}
+
 pub struct ResidentRequestService {
     state: AppState,
     store: FinanceStore,
@@ -59,6 +104,23 @@ impl ResidentRequestService {
                     (None, asked) => asked,
                 };
                 let available = inner.available_advance_of(&unit.id, source);
+                let target = other_debtor(source);
+                if !inner.dues.iter().any(|d| {
+                    crate::auth::same_id(&d.unit_id, &unit.id)
+                        && d.debtor_type.as_str() == target
+                        && is_open(d)
+                }) {
+                    return Err(conflict(
+                        "The other account has no open debt to offset; a transfer is not possible",
+                    ));
+                }
+                if inner.finance.virman_requests.iter().any(|r| {
+                    r.status == REQUEST_PENDING
+                        && r.source_debtor == source
+                        && crate::auth::same_id(&r.unit_id, &unit.id)
+                }) {
+                    return Err(conflict(VIRMAN_PENDING_MESSAGE));
+                }
                 Ok((unit, (source, available)))
             })
             .await?;
@@ -69,11 +131,7 @@ impl ResidentRequestService {
                 source, balance, req.amount
             )));
         }
-        let target = if source == DEBTOR_OWNER {
-            DEBTOR_TENANT
-        } else {
-            DEBTOR_OWNER
-        };
+        let target = other_debtor(source);
         let request = VirmanRequest {
             id: 0,
             site_id: caller.site_id.clone(),
@@ -90,14 +148,22 @@ impl ResidentRequestService {
             receipt_number: None,
             created_at: Utc::now(),
         };
-        Ok(self.store.insert(request, col::virman_requests).await?)
+        match self.store.insert(request, col::virman_requests).await {
+            Ok(saved) => Ok(saved),
+            // A concurrent request won the race past the in-memory check; the
+            // partial unique index refuses the second one with the same 409.
+            Err(error) if is_pending_virman_violation(error.as_ref()) => {
+                Err(conflict(VIRMAN_PENDING_MESSAGE))
+            }
+            Err(error) => Err(error.into()),
+        }
     }
 
     pub async fn virman_requests(
         &self,
         caller: &Caller,
         unit_id: Option<&str>,
-    ) -> Vec<VirmanRequest> {
+    ) -> Vec<VirmanRequestView> {
         self.store
             .read(|inner| {
                 inner
@@ -106,7 +172,15 @@ impl ResidentRequestService {
                     .iter()
                     .filter(|r| crate::auth::same_id(&r.site_id, &caller.site_id))
                     .filter(|r| unit_id.is_none_or(|u| crate::auth::same_id(&r.unit_id, u)))
-                    .cloned()
+                    .map(|r| VirmanRequestView {
+                        unit_label: label_of(inner, &r.unit_id),
+                        requester_name: inner
+                            .users
+                            .iter()
+                            .find(|u| r.requested_by.starts_with(&format!("user:{} ", u.id)))
+                            .map(|u| u.full_name.clone()),
+                        request: r.clone(),
+                    })
                     .collect()
             })
             .await
@@ -168,6 +242,8 @@ impl ResidentRequestService {
             request.status = REQUEST_APPROVED.to_string();
             request.receipt_number = Some(response.receipt_number);
         } else {
+            // The resident is shown why the request was refused (#1861).
+            non_empty(decision.note.as_deref().unwrap_or_default(), 3, "note")?;
             request.status = REQUEST_REJECTED.to_string();
         }
         request.decided_by = Some(caller.actor());
@@ -238,6 +314,16 @@ impl ResidentRequestService {
                     .iter()
                     .filter(|d| crate::auth::same_id(&d.site_id, &caller.site_id))
                     .filter(|d| unit_id.is_none_or(|u| crate::auth::same_id(&d.unit_id, u)))
+                    // A resident sees only the disputes of their own side of
+                    // the flat: the view names the person who owes.
+                    .filter(|d| {
+                        inner
+                            .units
+                            .iter()
+                            .find(|u| crate::auth::same_id(&u.id, &d.unit_id))
+                            .and_then(|unit| resident_debtor(caller, unit))
+                            .is_none_or(|own| d.debtor_type == own)
+                    })
                     .cloned()
                     .collect()
             })
@@ -360,11 +446,20 @@ impl ResidentRequestService {
             })
             .await
             .ok_or_else(|| FinanceError::NotFound("issue report".into()))?;
+        let changes = serde_json::json!({
+            "previous_status": report.status,
+            "status": req.status,
+            "previous_note": report.status_note,
+            "note": note,
+        });
         report.status = req.status;
         report.status_note = note;
         report.status_updated_at = Some(Utc::now());
         report.status_updated_by = Some(caller.actor());
-        Ok(self.store.update(report, col::issue_reports).await?)
+        Ok(self
+            .store
+            .change_issue_report_status(report, &caller.actor(), changes)
+            .await?)
     }
 
     /// Reports of one unit (residents) or of the whole site (staff, `unit_id` None).

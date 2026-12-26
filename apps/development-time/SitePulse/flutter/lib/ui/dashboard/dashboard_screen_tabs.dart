@@ -124,6 +124,7 @@ extension _DashboardTabs on _DashboardScreenState {
                     ),
                 child: ManagerCockpitView(
                   controller: widget.controller,
+                  queueAnchorKey: _managerQueueAnchor,
                   onAddResidentTap: _openAddResident,
                   onInviteResidentsTap:
                       widget.controller.generateSiteInviteLink,
@@ -164,6 +165,10 @@ extension _DashboardTabs on _DashboardScreenState {
               ],
             ),
             const SizedBox(height: AppSpacing.lg),
+            WaitingApprovalsCard(
+              siteName: widget.controller.userSession.siteName,
+              readOnly: true,
+            ),
             const AuditorClosedPeriods(),
             const SizedBox(height: AppSpacing.lg),
             const FinanceHubView(readOnly: true),

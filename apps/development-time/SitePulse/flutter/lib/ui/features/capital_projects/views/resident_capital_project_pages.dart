@@ -99,15 +99,25 @@ class TenantCapitalProjectsGuidance extends StatelessWidget {
   }
 }
 
-class ResidentCapitalProjectDetailsPage extends StatelessWidget {
+/// What a payment changes on the project screen.
+typedef CapitalFlatPosition = ({
+  Decimal outstandingBalance,
+  List<DuesLiability> flatDues,
+});
+
+class ResidentCapitalProjectDetailsPage extends StatefulWidget {
   final ResidentCapitalProjectDetails details;
   final Decimal outstandingBalance;
 
   /// This flat's liabilities; the schedule shows its shares, never the site's.
   final List<DuesLiability> flatDues;
 
-  /// Opens the screen where the resident picks the open installments to pay.
-  final VoidCallback? onPay;
+  /// Opens the screen where the resident picks the open installments to pay,
+  /// and returns the flat's position once that screen closes.
+  final Future<CapitalFlatPosition?> Function()? onPay;
+
+  /// Optional callback passing a specific installment due id to preselect.
+  final Future<CapitalFlatPosition?> Function(String dueId)? onPayInstallment;
 
   const ResidentCapitalProjectDetailsPage({
     super.key,
@@ -115,7 +125,108 @@ class ResidentCapitalProjectDetailsPage extends StatelessWidget {
     required this.outstandingBalance,
     this.flatDues = const [],
     this.onPay,
+    this.onPayInstallment,
   });
+
+  @override
+  State<ResidentCapitalProjectDetailsPage> createState() =>
+      _ResidentCapitalProjectDetailsPageState();
+}
+
+class _ResidentCapitalProjectDetailsPageState
+    extends State<ResidentCapitalProjectDetailsPage> {
+  late Decimal outstandingBalance = widget.outstandingBalance;
+  late List<DuesLiability> flatDues = widget.flatDues;
+
+  ResidentCapitalProjectDetails get details => widget.details;
+
+  Future<void> _pay([String? dueId]) async {
+    final CapitalFlatPosition? position;
+    if (dueId != null && widget.onPayInstallment != null) {
+      position = await widget.onPayInstallment!(dueId);
+    } else if (widget.onPay != null) {
+      position = await widget.onPay!();
+    } else {
+      return;
+    }
+    if (!mounted || position == null) return;
+    setState(() {
+      outstandingBalance = position!.outstandingBalance;
+      flatDues = position.flatDues;
+    });
+  }
+
+  /// Returns the first accrued installment with both a matching positive
+  /// principal due and a positive installment budget.
+  (DuesLiability, CapitalProjectInstallmentItem)? _accruedShareAnchor() {
+    for (final inst in details.installments) {
+      final due = _dueFor(inst.installmentNumber);
+      if (due != null &&
+          due.principalAmount > Decimal.zero &&
+          inst.installmentBudget > Decimal.zero) {
+        return (due, inst);
+      }
+    }
+    return null;
+  }
+
+  /// Estimates the flat's total project share from actual budgets
+  /// (`accruedPrincipal * totalBudget / accruedInstallmentBudget`) or equal split.
+  (Decimal, String)? _flatTotalShare() {
+    final project = details.project;
+    final anchor = _accruedShareAnchor();
+    if (anchor != null && project.totalBudget > Decimal.zero) {
+      final (due, inst) = anchor;
+      final share = (due.principalAmount *
+              project.totalBudget /
+              inst.installmentBudget)
+          .toDecimal(scaleOnInfinitePrecision: 12)
+          .round(scale: 2);
+      return (share, 'Tahakkuk eden taksitten hesaplandı');
+    }
+    if (project.allocationBasis != 'BY_LAND_SHARE' &&
+        project.totalUnitsCount > 0 &&
+        project.totalBudget > Decimal.zero) {
+      final share = (project.totalBudget /
+              Decimal.fromInt(project.totalUnitsCount))
+          .toDecimal(scaleOnInfinitePrecision: 12)
+          .round(scale: 2);
+      return (share, 'Eşit paylaşım (${project.totalUnitsCount} daire)');
+    }
+    return null;
+  }
+
+  Decimal? _estimatedAmountFor(CapitalProjectInstallmentItem installment) {
+    if (installment.installmentBudget <= Decimal.zero) return null;
+    final anchor = _accruedShareAnchor();
+    if (anchor != null) {
+      final (due, inst) = anchor;
+      return (due.principalAmount *
+              installment.installmentBudget /
+              inst.installmentBudget)
+          .toDecimal(scaleOnInfinitePrecision: 12)
+          .round(scale: 2);
+    }
+    final project = details.project;
+    if (project.allocationBasis != 'BY_LAND_SHARE' &&
+        project.totalUnitsCount > 0) {
+      return (installment.installmentBudget /
+              Decimal.fromInt(project.totalUnitsCount))
+          .toDecimal(scaleOnInfinitePrecision: 12)
+          .round(scale: 2);
+    }
+    return null;
+  }
+
+  String? _firstUnpaidDueId() {
+    for (final inst in details.installments) {
+      final due = _dueFor(inst.installmentNumber);
+      if (due != null && due.status != DebtStatus.paid && due.id.isNotEmpty) {
+        return due.id;
+      }
+    }
+    return null;
+  }
 
   /// Accrual names capital dues `<project title>: Taksit n/m`.
   DuesLiability? _dueFor(int installmentNumber) {
@@ -146,6 +257,14 @@ class ResidentCapitalProjectDetailsPage extends StatelessWidget {
       null => ('Dairenize borç yok', SpTone.neutral, Icons.remove_circle_outline),
       _ => ('Ödeme bekliyor', SpTone.warning, Icons.schedule),
     };
+    final estimated = due == null && !installment.isAccrued
+        ? _estimatedAmountFor(installment)
+        : null;
+    final canPayThis =
+        due != null &&
+        due.status != DebtStatus.paid &&
+        due.id.isNotEmpty &&
+        widget.onPayInstallment != null;
     return ListTile(
       key: Key(
         'resident_capital_installment_${installment.installmentNumber}',
@@ -156,11 +275,15 @@ class ResidentCapitalProjectDetailsPage extends StatelessWidget {
       subtitle: Text(
         'Son ödeme: ${trDay(installment.dueDate.toIso8601String())}',
       ),
+      onTap: canPayThis ? () => _pay(due.id) : null,
       trailing: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          if (due != null) Text(formatTry(due.totalAmount)),
+          if (due != null)
+            Text(formatTry(due.totalAmount))
+          else if (estimated != null)
+            Text('Tahmini ${formatTry(estimated)}'),
           SpStatusBadge(label: label, tone: tone),
         ],
       ),
@@ -195,22 +318,43 @@ class ResidentCapitalProjectDetailsPage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          Wrap(
-            spacing: 24,
-            runSpacing: 12,
-            children: [
-              SpMetricValue(
-                label: 'Proje Bütçesi',
-                value: formatTry(project.totalBudget),
-                tone: SpTone.accent,
-              ),
-              SpMetricValue(
-                label: 'Dairenizin Kalan Borcu',
-                value: formatTry(outstandingBalance),
-                tone: SpTone.warning,
-              ),
-            ],
+          Builder(
+            builder: (context) {
+              final flatShare = _flatTotalShare();
+              return Wrap(
+                spacing: 24,
+                runSpacing: 12,
+                children: [
+                  SpMetricValue(
+                    label: 'Proje Bütçesi',
+                    value: formatTry(project.totalBudget),
+                    tone: SpTone.accent,
+                  ),
+                  if (flatShare != null)
+                    SpMetricValue(
+                      label: 'Dairenizin Toplam Payı',
+                      value: formatTry(flatShare.$1),
+                      tone: SpTone.info,
+                    ),
+                  SpMetricValue(
+                    label: 'Dairenizin Kalan Borcu',
+                    value: formatTry(outstandingBalance),
+                    tone: SpTone.warning,
+                  ),
+                ],
+              );
+            },
           ),
+          if (_flatTotalShare() case (_, final basisNote)) ...[
+            const SizedBox(height: 4),
+            Text(
+              basisNote,
+              style: TextStyle(
+                color: AppColors.textSecondary(context),
+                fontSize: 12,
+              ),
+            ),
+          ],
           if (project.description?.trim().isNotEmpty == true) ...[
             const SizedBox(height: 16),
             Text(
@@ -266,13 +410,14 @@ class ResidentCapitalProjectDetailsPage extends StatelessWidget {
               ],
             ),
           ),
-          if (onPay != null && outstandingBalance > Decimal.zero) ...[
+          if ((widget.onPay != null || widget.onPayInstallment != null) &&
+              outstandingBalance > Decimal.zero) ...[
             const SizedBox(height: 16),
             testId(
               'resident_capital_project_pay',
               FilledButton.icon(
                 key: const Key('resident_capital_project_pay'),
-                onPressed: onPay,
+                onPressed: () => _pay(_firstUnpaidDueId()),
                 icon: const Icon(Icons.credit_card),
                 label: const Text('Ödeme Yap'),
               ),

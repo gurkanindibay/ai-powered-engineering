@@ -92,6 +92,7 @@ pub(crate) async fn add_successful_close_notice(state: &AppState, period_key: &s
             sent_at: Some(sent_at),
             withdrawn_at: None,
             withdrawn_by: None,
+            edited_at: None,
         });
 }
 
@@ -318,7 +319,7 @@ async fn snapshot_history_http_requires_permission_and_scopes_results() {
                 .unwrap();
             let rows: serde_json::Value = serde_json::from_slice(&body).unwrap();
             let row = rows[0].as_object().unwrap();
-            assert_eq!(row.len(), 7);
+            assert_eq!(row.len(), 8);
             assert_eq!(row["snapshot_version"], 1);
             assert!(!row.contains_key("journal_entries"));
         }
@@ -980,6 +981,57 @@ async fn finding_requires_a_comment_without_changing_review_status() {
         state.inner.read().await.dues_periods[0].review_status,
         PeriodReviewStatus::AwaitingReview
     );
+}
+
+// covers: SC-07-25-27
+#[tokio::test]
+async fn resolving_a_finding_needs_a_note_and_records_who_did_it() {
+    let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
+    let auditor = Caller {
+        site_id: SITE.to_string(),
+        user_id: "auditor-note".to_string(),
+        email: "auditor-note@example.com".to_string(),
+        role: Role::Auditor,
+        unit_id: None,
+    };
+    let review = |status, comment: Option<&str>, request_id: &'static str| {
+        let request = ReviewDuesPeriodRequest {
+            status,
+            comment: comment.map(str::to_string),
+        };
+        let (state, auditor) = (&state, &auditor);
+        async move {
+            sitepulse_backend::services::billing_period_review_service::review(
+                state, auditor, PERIOD_ID, request, request_id,
+            )
+            .await
+        }
+    };
+    review(
+        PeriodReviewStatus::FindingRaised,
+        Some("Missing invoice"),
+        "r1",
+    )
+    .await
+    .unwrap();
+    let refused = review(PeriodReviewStatus::FindingResolved, None, "r2").await;
+    assert!(matches!(refused, Err(FinanceError::Invalid(_))));
+    review(
+        PeriodReviewStatus::FindingResolved,
+        Some("Invoice attached"),
+        "r3",
+    )
+    .await
+    .unwrap();
+    let latest = BillingPeriodService::new(&state)
+        .collection(SITE, PERIOD_ID)
+        .await
+        .unwrap()
+        .latest_review
+        .unwrap();
+    assert_eq!(latest.status, "FINDING_RESOLVED");
+    assert_eq!(latest.comment.as_deref(), Some("Invoice attached"));
+    assert!(!latest.author_name.is_empty());
 }
 
 // covers: SC-07-25-04
@@ -3846,4 +3898,219 @@ async fn y1_returns_a_reopened_ended_year_to_closing_and_keeps_its_pack_void() {
         sitepulse_domain::domain::FiscalYearState::Closing
     );
     assert!(year.snapshot_voided && year.audit_signature_voided);
+}
+
+/// #1810: a statement line of today is stamped with the recording time, so the
+/// month closed afterwards holds it in its snapshot and nothing is "after close".
+#[tokio::test]
+async fn a_same_day_statement_receipt_is_not_counted_again_after_the_close() {
+    let state = fixture(DuesPeriodStatus::Active, "1400.00", "0.00").await;
+    let day = NaiveDate::from_ymd_opt(2026, 11, 5).unwrap();
+    let state = state.with_clock(Arc::new(FixedClock(
+        day.and_hms_opt(0, 0, 0).unwrap().and_utc(),
+    )));
+    let due_id = state.inner.read().await.dues[0].id.clone();
+    let receipt = PaymentTrackingService::new(state.clone())
+        .record_and_allocate_payment(RecordManualPaymentRequest {
+            site_id: Some(SITE.to_string()),
+            unit_id: UNIT.to_string(),
+            amount: d("1400.00"),
+            payer_name: "A-14 owner".to_string(),
+            payer_role: DebtorType::Owner,
+            payment_channel: PaymentChannel::BankStatement,
+            payment_date: Some(day.and_hms_opt(9, 0, 0).unwrap().and_utc()),
+            value_date: Some(day),
+            designation: Some(PaymentDesignation {
+                due_ids: vec![due_id],
+                periods: vec!["Ekim 2026".into()],
+                exact: true,
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        receipt.issued_at,
+        day.and_hms_opt(0, 0, 0).unwrap().and_utc()
+    );
+
+    let service = BillingPeriodService::new(&state);
+    service
+        .close(&manager("manager-close"), PERIOD_ID, "close-request")
+        .await
+        .unwrap();
+    let inner = state.inner.read().await;
+    let snapshot = &inner.dues_period_snapshots[0];
+    assert!(inner
+        .payment_receipts
+        .iter()
+        .all(|r| r.issued_at <= snapshot.closed_at));
+}
+
+/// "Today" for a statement line is the site's local day, not the default zone's.
+#[tokio::test]
+async fn a_statement_line_is_dated_by_the_sites_time_zone() {
+    let state = fixture(DuesPeriodStatus::Active, "1400.00", "0.00").await;
+    state.inner.write().await.sites[0].timezone = "America/New_York".to_string();
+    let day = NaiveDate::from_ymd_opt(2026, 11, 5).unwrap();
+    // 5 November in both zones; the line's instant is still 4 November in New York.
+    let now = day.and_hms_opt(15, 0, 0).unwrap().and_utc();
+    let arrived = day.and_hms_opt(1, 0, 0).unwrap().and_utc();
+    let state = state.with_clock(Arc::new(FixedClock(now)));
+    let request = RecordManualPaymentRequest {
+        site_id: Some(SITE.to_string()),
+        unit_id: UNIT.to_string(),
+        amount: d("100.00"),
+        payer_name: "A-14 owner".to_string(),
+        payer_role: DebtorType::Owner,
+        payment_channel: PaymentChannel::BankStatement,
+        payment_date: Some(arrived),
+        ..Default::default()
+    };
+    let service = PaymentTrackingService::new(state.clone());
+
+    let without_site = service
+        .record_and_allocate_payment(RecordManualPaymentRequest {
+            site_id: None,
+            ..request.clone()
+        })
+        .await;
+    assert!(
+        matches!(without_site, Err(PaymentError::Invalid(_))),
+        "{without_site:?}"
+    );
+
+    let receipt = service.record_and_allocate_payment(request).await.unwrap();
+    assert_eq!(receipt.issued_at, arrived);
+}
+
+/// The read model also lists person cards, which keep the invited auditor's
+/// role name; they cannot sign in and must not enlarge the board (#1717).
+pub(crate) fn auditor_person_card() -> sitepulse_backend::models::User {
+    sitepulse_backend::models::User {
+        id: "person-9".to_string(),
+        email: "auditor-1@example.test".to_string(),
+        password_hash: None,
+        auth_provider: Default::default(),
+        google_sub: None,
+        avatar_url: None,
+        full_name: "Only Auditor".to_string(),
+        phone: String::new(),
+        role: Role::Auditor,
+        site_id: SITE.to_string(),
+        must_change_password: false,
+        created_at: chrono::DateTime::UNIX_EPOCH,
+        person_id: Some(9),
+    }
+}
+
+// covers: SC-07-25-18
+#[tokio::test]
+async fn the_only_auditors_finding_applies_beside_their_person_card() {
+    let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
+    {
+        let mut inner = state.inner.write().await;
+        let card = auditor_person_card();
+        let mut account = card.clone();
+        account.id = "auditor-1".to_string();
+        account.password_hash = Some("hash".to_string());
+        inner.users.extend([account, card]);
+    }
+    let auditor = Caller {
+        site_id: SITE.to_string(),
+        user_id: "auditor-1".to_string(),
+        email: "auditor-1@example.test".to_string(),
+        role: Role::Auditor,
+        unit_id: None,
+    };
+    let reviewed = sitepulse_backend::services::billing_period_review_service::review(
+        &state,
+        &auditor,
+        PERIOD_ID,
+        ReviewDuesPeriodRequest {
+            status: PeriodReviewStatus::FindingRaised,
+            comment: Some("Missing invoice".to_string()),
+        },
+        "only-auditor-finding",
+    )
+    .await
+    .unwrap();
+    assert_eq!(reviewed.review_status, PeriodReviewStatus::FindingRaised);
+}
+
+// covers: SC-07-19-12
+#[tokio::test]
+async fn the_accountant_can_withdraw_their_own_reopen_request() {
+    let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
+    let service = BillingPeriodService::new(&state);
+    let accountant = Caller {
+        site_id: SITE.to_string(),
+        user_id: "accountant-1".to_string(),
+        email: "accountant@example.test".to_string(),
+        role: Role::Accountant,
+        unit_id: None,
+    };
+    let request = service
+        .request_reopen(
+            &accountant,
+            PERIOD_ID,
+            RequestPeriodReopen {
+                reason: "Missing supplier invoice discovered".to_string(),
+            },
+            "accountant-reopen",
+        )
+        .await
+        .unwrap();
+
+    let withdrawn = sitepulse_backend::services::billing_period_review_service::withdraw_reopen(
+        &state,
+        &accountant,
+        &request.id,
+        "accountant-withdrawal",
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(withdrawn.status, "WITHDRAWN");
+}
+
+// covers: SC-07-17-22
+#[tokio::test]
+async fn a_site_billed_from_mid_year_needs_only_the_months_since_then() {
+    let state = fixture(DuesPeriodStatus::Closed, "", "").await;
+    let service = BillingPeriodService::new(&state);
+    let months_closed = |evaluation: sitepulse_backend::models::CloseEvaluation| {
+        evaluation
+            .checks
+            .iter()
+            .find(|check| check.check_id == "YC1")
+            .map(|check| format!("{:?}", check.status))
+    };
+    state
+        .inner
+        .write()
+        .await
+        .dues_periods
+        .retain(|period| period.site_id != SITE || period.id == PERIOD_ID);
+
+    let gap = service.evaluate_year_close(SITE, 2026).await.unwrap();
+    assert_eq!(months_closed(gap).as_deref(), Some("Blocked"));
+
+    for month in [11, 12] {
+        let mut next = period(DuesPeriodStatus::Closed);
+        next.id = format!("period-{month}");
+        next.period_name = format!("2026-{month}");
+        state.inner.write().await.dues_periods.push(next);
+    }
+    let complete = service.evaluate_year_close(SITE, 2026).await.unwrap();
+    assert_eq!(months_closed(complete).as_deref(), Some("Passed"));
+
+    // An early draft was never activated, so it does not move the first month.
+    let mut draft = period(DuesPeriodStatus::Draft);
+    draft.id = "period-draft".to_string();
+    draft.period_name = "2026-02".to_string();
+    state.inner.write().await.dues_periods.push(draft);
+    let with_draft = service.evaluate_year_close(SITE, 2026).await.unwrap();
+    assert_eq!(months_closed(with_draft).as_deref(), Some("Passed"));
 }

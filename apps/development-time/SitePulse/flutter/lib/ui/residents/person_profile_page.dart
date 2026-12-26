@@ -1,3 +1,9 @@
+import 'package:decimal/decimal.dart';
+import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
+
+import '../payments/unit_balances.dart';
+
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
 
@@ -40,6 +46,9 @@ class PersonProfilePage extends StatefulWidget {
   /// Called after the card changed, so other views of the same person can reload.
   final Future<void> Function(PersonSummary person)? onChanged;
 
+  /// Loads open debt per unit; no balance is shown without it.
+  final Future<UnitBalances?> Function()? loadBalances;
+
   /// Whether the caller has RBAC permission to manage this person's login.
   final bool canManageLogin;
 
@@ -51,6 +60,7 @@ class PersonProfilePage extends StatefulWidget {
     this.onOpenUnit,
     this.onGiveRole,
     this.onChanged,
+    this.loadBalances,
     this.canManageLogin = true,
   }) : _api = api,
        _repository = repository;
@@ -61,6 +71,7 @@ class PersonProfilePage extends StatefulWidget {
 
 class _PersonProfilePageState extends State<PersonProfilePage> {
   PersonProfile? _profile;
+  UnitBalances? _balances;
   String? _error;
   bool _resending = false;
   bool _savingId = false;
@@ -72,6 +83,12 @@ class _PersonProfilePageState extends State<PersonProfilePage> {
   void initState() {
     super.initState();
     _load();
+    _loadBalances();
+  }
+
+  Future<void> _loadBalances() async {
+    final balances = await widget.loadBalances?.call();
+    if (mounted && balances != null) setState(() => _balances = balances);
   }
 
   Future<void> _load() async {
@@ -370,6 +387,24 @@ class _PersonProfilePageState extends State<PersonProfilePage> {
           else ...[
             _contact(context, profile.person, profile),
             const SizedBox(height: AppSpacing.lg),
+            Text('Daireler', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: AppSpacing.sm),
+            if (profile.units.isEmpty)
+              const SpGuidanceCard(icon: Icons.home_outlined, title: 'Daire kaydı yok', message: 'Bu kişi şu an hiçbir daireye bağlı değil.')
+            else
+              for (var i = 0; i < profile.units.length; i++)
+                _TimelineEntry(
+                  unit: profile.units[i],
+                  balance: profile.units[i].active
+                      ? _balances?.forRelation(
+                          profile.units[i].unitId,
+                          profile.units[i].relation,
+                        )
+                      : null,
+                  last: i == profile.units.length - 1,
+                  onTap: widget.onOpenUnit == null ? null : () => widget.onOpenUnit!(profile.units[i].unitId),
+                ),
+            const SizedBox(height: AppSpacing.lg),
             _login(context, profile),
             const SizedBox(height: AppSpacing.xl),
             _identity(context, profile),
@@ -381,18 +416,6 @@ class _PersonProfilePageState extends State<PersonProfilePage> {
               const SizedBox(height: AppSpacing.xl),
             ],
             _mergeSection(context, profile),
-            const SizedBox(height: AppSpacing.xl),
-            Text('Daireler', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: AppSpacing.sm),
-            if (profile.units.isEmpty)
-              const SpGuidanceCard(icon: Icons.home_outlined, title: 'Daire kaydı yok', message: 'Bu kişi şu an hiçbir daireye bağlı değil.')
-            else
-              for (var i = 0; i < profile.units.length; i++)
-                _TimelineEntry(
-                  unit: profile.units[i],
-                  last: i == profile.units.length - 1,
-                  onTap: widget.onOpenUnit == null ? null : () => widget.onOpenUnit!(profile.units[i].unitId),
-                ),
           ],
         ],
       ),
@@ -650,7 +673,15 @@ class _TimelineEntry extends StatelessWidget {
   final bool last;
   final VoidCallback? onTap;
 
-  const _TimelineEntry({required this.unit, required this.last, this.onTap});
+  /// Open debt of this person on the unit; `null` when not known or not owed.
+  final Decimal? balance;
+
+  const _TimelineEntry({
+    required this.unit,
+    required this.last,
+    this.balance,
+    this.onTap,
+  });
 
   String _date(DateTime? d) =>
       d == null ? '—' : '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
@@ -662,7 +693,8 @@ class _TimelineEntry extends StatelessWidget {
         ? '${_date(unit.startDate)} – devam ediyor'
         : '${_date(unit.startDate)} – ${_date(unit.endDate)}';
     final entry = Semantics(
-      label: '${unit.block} daire ${unit.unitNo}, ${unit.relationLabel}, $period',
+      label:
+          '${unitLabel(unit.block, unit.unitNo)}, ${unit.relationLabel}, $period${balance == null ? '' : ', bakiye borcu ${formatTry(balance!)}'}',
       button: onTap != null,
       child: IntrinsicHeight(
         child: Row(
@@ -686,12 +718,25 @@ class _TimelineEntry extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        Expanded(child: Text('${unit.block} • Daire ${unit.unitNo}', style: Theme.of(context).textTheme.titleSmall)),
+                        Expanded(child: Text(unitLabel(unit.block, unit.unitNo), style: Theme.of(context).textTheme.titleSmall)),
                         SpStatusBadge(label: unit.relationLabel, tone: tone),
                       ],
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     Text(period, style: Theme.of(context).textTheme.bodySmall),
+                    if (balance != null)
+                      testId(
+                        'person_unit_balance_${unit.unitId}',
+                        Text(
+                          'Bakiye borcu: ${formatTry(balance!)}',
+                          style: Theme.of(context).textTheme.titleSmall
+                              ?.copyWith(
+                                color: balance! > Decimal.zero
+                                    ? SpTone.danger.foreground(context)
+                                    : SpTone.success.foreground(context),
+                              ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -704,7 +749,7 @@ class _TimelineEntry extends StatelessWidget {
     return testId(
       'person_unit_${unit.unitId}',
       InkWell(key: Key('person_unit_${unit.unitId}'), onTap: onTap, child: entry),
-      label: '${unit.block} daire ${unit.unitNo} çalışma alanını aç',
+      label: '${unitLabel(unit.block, unit.unitNo)} çalışma alanını aç',
     );
   }
 }

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
 
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
@@ -65,6 +67,17 @@ class _SellerPaysOverrideQueuePageState extends State<SellerPaysOverrideQueuePag
   void _reload() => setState(() => _requests = _load());
 
   Future<void> _decide(SellerPaysOverrideItem item, {required bool approve}) async {
+    final total = item.installmentsTotal;
+    final confirmed = await showSpConfirmDialog(
+      context,
+      title: approve ? 'Talep onaylansın mı?' : 'Talep reddedilsin mi?',
+      message: '${_flat(item)} · Satıcı: ${item.sellerName} · Alıcı: ${item.buyerName}\n'
+          '${approve ? 'Kalan demirbaş taksitleri${total == null ? '' : ' (${formatTry(total)})'} satıcıya yazılacak.' : 'Kalan demirbaş taksitleri alıcıya yazılacak.'}',
+      confirmLabel: approve ? 'Onayla' : 'Reddet',
+      confirmKey: 'seller_pays_confirm',
+      destructive: !approve,
+    );
+    if (!confirmed || !mounted) return;
     setState(() => _workingId = item.id);
     final note = _noteController.text.trim();
     try {
@@ -88,6 +101,11 @@ class _SellerPaysOverrideQueuePageState extends State<SellerPaysOverrideQueuePag
     }
   }
 
+  static final _day = DateFormat('dd.MM.yyyy');
+
+  static String _flat(SellerPaysOverrideItem item) =>
+      item.unitLabel.isEmpty ? 'Daire ${item.unitId}' : item.unitLabel;
+
   @override
   Widget build(BuildContext context) => AppFullscreenPage(
         title: 'Satıcı öder talepleri',
@@ -108,10 +126,10 @@ class _SellerPaysOverrideQueuePageState extends State<SellerPaysOverrideQueuePag
                 tone: SpTone.danger,
               );
             }
-            final pending = (snapshot.data ?? const <SellerPaysOverrideItem>[])
-                .where((item) => item.status == 'PENDING')
-                .toList();
-            if (pending.isEmpty) {
+            final all = snapshot.data ?? const <SellerPaysOverrideItem>[];
+            final pending = all.where((item) => item.status == 'PENDING').toList();
+            final decided = all.where((item) => item.status != 'PENDING').toList();
+            if (all.isEmpty) {
               return const SpGuidanceCard(
                 icon: Icons.check_circle_outline,
                 title: 'Bekleyen satıcı öder talebi yok',
@@ -132,7 +150,11 @@ class _SellerPaysOverrideQueuePageState extends State<SellerPaysOverrideQueuePag
                   ),
                 )),
                 const SizedBox(height: AppSpacing.md),
+                if (pending.isEmpty) const Text('Bekleyen satıcı öder talebi yok'),
                 for (final item in pending) _card(context, item),
+                if (decided.isNotEmpty)
+                  Text('Karar geçmişi', style: Theme.of(context).textTheme.titleSmall),
+                for (final item in decided) _card(context, item),
               ],
             );
           },
@@ -156,14 +178,40 @@ class _SellerPaysOverrideQueuePageState extends State<SellerPaysOverrideQueuePag
               Row(
                 children: [
                   Expanded(
-                    child: Text('Daire ${item.unitId}', style: Theme.of(context).textTheme.titleMedium),
+                    child: Text(_flat(item), style: Theme.of(context).textTheme.titleMedium),
                   ),
-                  SpStatusBadge(label: recordStatusLabel(item.status), tone: SpTone.warning),
+                  SpStatusBadge(
+                    label: recordStatusLabel(item.status),
+                    tone: switch (item.status) {
+                      'APPROVED' => SpTone.success,
+                      'REJECTED' => SpTone.danger,
+                      _ => SpTone.warning,
+                    },
+                  ),
                 ],
               ),
               const SizedBox(height: AppSpacing.xs),
+              Text('Satıcı: ${item.sellerName} · Alıcı: ${item.buyerName}'),
+              if (item.transferDate != null) Text('Satış tarihi: ${_day.format(item.transferDate!)}'),
+              for (final i in item.installments)
+                Text('${i.projectTitle} · ${i.installmentNumber}. taksit · ${formatTry(i.amount)}'),
+              if (item.installments.isNotEmpty && item.installmentsTotal != null)
+                Text('Toplam: ${formatTry(item.installmentsTotal!)}', style: Theme.of(context).textTheme.titleSmall),
               Text('Gerekçe: ${item.reason}'),
-              Text('Talep eden: ${item.requestedBy}'),
+              Text('Talep eden: ${accessActorLabel(item.requestedBy)}'),
+              if (item.status != 'PENDING')
+                Text([
+                  if (item.decidedBy != null) 'Karar: ${accessActorLabel(item.decidedBy!)}',
+                  if (item.decidedAt != null) _day.format(item.decidedAt!.toLocal()),
+                  if ((item.decisionNote ?? '').isNotEmpty) item.decisionNote!,
+                ].join(' · '))
+              else if (!item.callerCanApprove)
+                testId('seller_pays_own_request_${item.id}', Padding(
+                  key: Key('seller_pays_own_request_${item.id}'),
+                  padding: const EdgeInsets.only(top: AppSpacing.sm),
+                  child: const Text('Kendi talebiniz: onay veya ret için başka bir yönetici gerekir.'),
+                ))
+              else ...[
               const SizedBox(height: AppSpacing.sm),
               Wrap(
                 spacing: AppSpacing.sm,
@@ -180,6 +228,7 @@ class _SellerPaysOverrideQueuePageState extends State<SellerPaysOverrideQueuePag
                   )),
                 ],
               ),
+              ],
             ],
           ),
         ),

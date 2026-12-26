@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/ui/components/app_fullscreen_page.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse/ui/navigation/sub_view.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
@@ -104,7 +106,7 @@ Future<void> _deleteCompany(
   } catch (error) {
     if (!context.mounted) return;
     // An invoice may have been issued since the page was loaded.
-    if (error is ApiException && error.isConflict) {
+    if (error is ApiException && error.code == 'COMPANY_HAS_INVOICES') {
       SpToast.error(context, _invoicedCompanyMessage);
     } else {
       SpToast.exception(context, error);
@@ -116,9 +118,7 @@ const _invoicedCompanyMessage =
     'Hizmet faturası kesilmiş bir şirket silinemez.';
 
 Map<String, String> _companyFieldErrors(Object error) =>
-    error is ApiException &&
-        error.isConflict &&
-        error.message.contains('tax id')
+    error is ApiException && error.code == 'COMPANY_TAX_ID_EXISTS'
     ? const {'tax_id': 'Bu vergi numarasıyla kayıtlı bir şirket var.'}
     : const {};
 
@@ -203,9 +203,10 @@ Future<void> _showCompany(
     await repo.companySummary(company.id),
     await repo.feeInvoices(company.id),
     await repo.companyOptions(),
+    await repo.companyMembers(company.id),
   ),
   build: (context, data, reload) {
-    final (summary, invoices, options) = data;
+    final (summary, invoices, options, members) = data;
     final siteNames = {for (final site in sites) site.id: site.name};
     final bound = {
       for (final id in options['bound_site_ids'] as List) id.toString(),
@@ -214,7 +215,11 @@ Future<void> _showCompany(
       for (final s in sites)
         if (!bound.contains(s.id)) s,
     ];
-    final users = options.rows('users');
+    final memberIds = {for (final m in members) m.text('user_ref')};
+    final users = [
+      for (final u in options.rows('users'))
+        if (!memberIds.contains(u.text('id'))) u,
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -253,12 +258,9 @@ Future<void> _showCompany(
                 save: (body) => repo.attachSite(company.id, body),
               ),
             ),
-          financeAction(
-            'finance_ops_add_member',
-            'Üye ekle',
-            () => openFinanceForm(
+          financeAction('finance_ops_add_member', 'Üye ekle', () async {
+            final added = await showFinanceForm(
               context,
-              reload,
               title: 'Şirkete üye ekle',
               fields: [
                 FinanceField(
@@ -275,24 +277,15 @@ Future<void> _showCompany(
                 ),
               ],
               save: (body) => repo.addCompanyMember(company.id, body),
-            ),
-          ),
+            );
+            if (!added || !context.mounted) return;
+            reload();
+            SpToast.success(context, 'Üye eklendi.');
+          }),
           financeAction(
             'finance_ops_issue_fees',
             'Hizmet faturası düzenle',
-            () => openFinanceForm(
-              context,
-              reload,
-              title: 'Hizmet faturası düzenle',
-              fields: const [
-                FinanceField(
-                  'period',
-                  'Fatura dönemi',
-                  kind: FinanceFieldKind.month,
-                ),
-              ],
-              save: (body) => repo.issueFeeInvoices(company.id, body),
-            ),
+            () => _issueFees(context, reload, repo, company.id, siteNames),
           ),
           financeAction('finance_ops_edit_company', 'Şirketi düzenle', () {
             final current = summary.record('company');
@@ -329,21 +322,33 @@ Future<void> _showCompany(
               save: (body) => repo.updateCompany(company.id, body),
             );
           }),
-          financeAction(
-            'finance_ops_delete_company',
-            'Şirketi sil',
-            invoices.isEmpty
-                ? () => _deleteCompany(context, repo, company)
-                : null,
-          ),
         ]),
-        if (invoices.isNotEmpty) const Text(_invoicedCompanyMessage),
         const SizedBox(height: AppSpacing.md),
         _PortfolioSummary(
           summary,
           onSiteTap: (site) =>
               _showSite(context, repo, company.id, site, reload),
         ),
+        Text('Üyeler', style: Theme.of(context).textTheme.titleMedium),
+        financeRows(
+          [
+            for (final member in members)
+              ListTile(
+                key: ValueKey('finance_ops_member_${member['membership_id']}'),
+                contentPadding: EdgeInsets.zero,
+                title: Text(_memberName(member)),
+                subtitle: Text(member.text('email')),
+                trailing: financeAction(
+                  'finance_ops_remove_member_${member['membership_id']}',
+                  'Çıkar',
+                  () => _removeMember(context, repo, company, member, reload),
+                ),
+              ),
+          ],
+          'Şirkette üye yok',
+          emptyHint: '"Üye ekle" ile portföyü görebilecek bir yönetici ekleyin.',
+        ),
+        const SizedBox(height: AppSpacing.md),
         Text(
           'Hizmet faturaları',
           style: Theme.of(context).textTheme.titleMedium,
@@ -374,10 +379,123 @@ Future<void> _showCompany(
           'Hizmet faturası yok',
           emptyHint: '"Hizmet faturası düzenle" ile bir dönemi faturalayın.',
         ),
+        // Deleting the company is kept apart from the everyday actions.
+        const Divider(height: AppSpacing.xl),
+        testId(
+          'finance_ops_delete_company',
+          OutlinedButton.icon(
+            key: const ValueKey('finance_ops_delete_company'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.dangerText(context),
+            ),
+            icon: const Icon(SpIcons.delete, size: 18),
+            label: const Text('Şirketi sil'),
+            onPressed: invoices.isEmpty
+                ? () => _deleteCompany(context, repo, company)
+                : null,
+          ),
+        ),
+        if (invoices.isNotEmpty) const Text(_invoicedCompanyMessage),
       ],
     );
   },
 );
+
+String _memberName(FinanceRecord member) =>
+    member.text('full_name').isEmpty
+    ? 'Hesap bulunamadı'
+    : member.text('full_name');
+
+Future<void> _removeMember(
+  BuildContext context,
+  FinanceOperationsRepository repo,
+  FinanceRecord company,
+  FinanceRecord member,
+  VoidCallback reload,
+) async {
+  final confirmed = await showSpConfirmDialog(
+    context,
+    title: 'Üye çıkarılsın mı?',
+    message:
+        '${_memberName(member)} artık ${company.text('name')} portföyünü göremez.',
+    confirmLabel: 'Üyeyi çıkar',
+    destructive: true,
+    confirmKey: 'btn_confirm_remove_member',
+  );
+  if (!confirmed || !context.mounted) return;
+  try {
+    await repo.removeCompanyMember(company.id, member['membership_id'] as int);
+    if (!context.mounted) return;
+    reload();
+    SpToast.success(context, 'Üye çıkarıldı.');
+  } catch (error) {
+    if (context.mounted) SpToast.exception(context, error);
+  }
+}
+
+/// Picks a month, shows what would be invoiced, and issues only on consent.
+Future<void> _issueFees(
+  BuildContext context,
+  VoidCallback reload,
+  FinanceOperationsRepository repo,
+  int companyId,
+  Map<String, String> siteNames,
+) async {
+  final now = DateTime.now();
+  final months = <String, String>{
+    for (var back = -1; back < 12; back++)
+      DateTime(now.year, now.month - back)
+          .toIso8601String()
+          .substring(0, 7): trMonthLabel(
+        DateTime(now.year, now.month - back).toIso8601String().substring(0, 7),
+      ),
+  };
+  var period = '';
+  var preview = const <FinanceRecord>[];
+  final chosen = await showFinanceForm(
+    context,
+    title: 'Hizmet faturası düzenle',
+    fields: [FinanceField('period', 'Fatura dönemi', options: months)],
+    save: (body) async {
+      period = body['period'] as String;
+      preview = await repo.issueFeeInvoices(companyId, {
+        'period': period,
+        'preview': true,
+      });
+    },
+  );
+  if (!chosen || !context.mounted) return;
+  if (preview.isEmpty) {
+    SpToast.info(
+      context,
+      '${months[period]} için faturalanacak site yok (dönem zaten faturalanmış olabilir).',
+    );
+    return;
+  }
+  final confirmed = await showSpConfirmDialog(
+    context,
+    title: '${preview.length} hizmet faturası kesilsin mi?',
+    message: [
+      for (final invoice in preview)
+        '${siteNames[invoice.text('site_id')] ?? 'Site'}: matrah '
+            '${invoice.money('net_amount')} + KDV ${invoice.money('vat_amount')} '
+            '= ${invoice.money('total_amount')}',
+    ].join('\n'),
+    confirmLabel: 'Faturaları kes',
+  );
+  if (!confirmed || !context.mounted) return;
+  try {
+    final issued = await repo.issueFeeInvoices(companyId, {'period': period});
+    if (context.mounted) {
+      SpToast.success(context, '${issued.length} fatura kesildi.');
+    }
+  } catch (error) {
+    if (context.mounted) {
+      SpToast.error(context, AppStrings.userErrorMessage(error));
+    }
+  }
+  reload();
+}
 
 String _documentLabel(FinanceRecord invoice) =>
     switch (invoice.text('document_type')) {

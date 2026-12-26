@@ -34,9 +34,9 @@ class _TrackingPaymentsRepository extends ApiPaymentsPhase3Repository {
   bool sawStepUpFailure = false;
 
   @override
-  Future<void> decideAdjustment(int id, bool approve) async {
+  Future<void> decideAdjustment(int id, bool approve, {String? note}) async {
     try {
-      await super.decideAdjustment(id, approve);
+      await super.decideAdjustment(id, approve, note: note);
     } on ApiFailure catch (error) {
       sawStepUpFailure = error.code == 'STEP_UP_REQUIRED';
       rethrow;
@@ -174,6 +174,7 @@ Map<String, dynamic> _statementSectionsFixture() {
 
 Future<void> _pumpStatementSections(WidgetTester tester) async {
   ApiClient.transport = MockClient((request) async {
+    if (request.url.path.endsWith('/disputes')) return _json(<Object>[]);
     expect(request.url.path, '/api/v1/residents/14/statement');
     return _json(_statementSectionsFixture());
   });
@@ -379,6 +380,26 @@ void main() {
     expect(find.byKey(const Key('finance_tab_operations')), findsNothing);
   });
 
+  testWidgets('the auditor view offers approval only where the server accepts it', (tester) async {
+    // covers: SC-11-07-09
+    Map<String, Object> invoice(int id, bool auditorMayApprove) => {
+          'id': id, 'vendor_name': 'Temiz A.Ş.', 'invoice_number': 'F-$id', 'invoice_date': '2026-11-01', 'category': 'CLEANING',
+          'total_amount': '400.00', 'open_amount': '400.00', 'status': 'PENDING_APPROVAL', 'needs_auditor': false,
+          'auditor_may_approve': auditorMayApprove,
+        };
+    ApiClient.transport = MockClient((request) async {
+      if (request.url.path == '/api/v1/accounting/expenses') {
+        return _json([invoice(1, false), invoice(2, true), invoice(3, true)..remove('auditor_may_approve')]);
+      }
+      return _json([]);
+    });
+    await tester.pumpWidget(_app(const FinanceHubView(readOnly: true)));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('expense_approve_1')), findsNothing);
+    expect(find.byKey(const Key('expense_approve_2')), findsOneWidget);
+    expect(find.byKey(const Key('expense_approve_3')), findsNothing);
+  });
+
   testWidgets('when a reopen approval is refused with RC-7 then the hub says '
       'where to request the months together', (tester) async {
     ApiClient.transport = MockClient((request) async {
@@ -407,6 +428,8 @@ void main() {
     await tester.tap(find.byKey(const Key('finance_tab_requests')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('reopen_approve_r1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reopen_confirm_r1')));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('aidat dönemleri tablosundan birlikte isteyin'), findsOneWidget);
@@ -502,7 +525,7 @@ void main() {
             'unit_id': '9', 'unit_label': 'B Blok D:9', 'block_id': 'B', 'block_label': 'B Blok',
             'debtor_type': 'TENANT', 'resident_name': 'Mehmet Demir',
             'periods': [
-              {'period': 'Kasım 2026', 'outstanding': '1080.00'},
+              {'period': 'Kasım 2026', 'period_status': 'CLOSED', 'outstanding': '1080.00'},
             ],
             'bucket': '60_plus', 'oldest_days_overdue': 70,
             'principal_outstanding': '1000.00', 'accrued_penalty': '80.00', 'total_outstanding': '1080.00',
@@ -525,6 +548,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Son hatırlatma: 01.12.2026'), findsOneWidget);
     expect(find.textContaining('Ödeme sözü: ₺50,00 · 15.12.2026'), findsOneWidget);
+    expect(
+      find.text('Kasım 2026 · KAPALI — kalan borç ₺1.080,00'),
+      findsOneWidget,
+    );
 
     expect(find.byKey(const Key('collections_row_7_owner')), findsOneWidget);
     expect(find.byKey(const Key('collections_row_9_tenant')), findsOneWidget);
@@ -562,7 +589,19 @@ void main() {
     };
     ApiClient.transport = MockClient((request) async {
       if (request.method == 'GET') {
-        return _json(request.url.path == '/api/v1/collections/workspace' ? workspaceResponse : []);
+        if (request.url.path == '/api/v1/collections/workspace') {
+          return _json(workspaceResponse);
+        }
+        if (request.url.path == '/api/v1/payment-plans/approvers') {
+          return _json([
+            {
+              'id': 'usr-site-manager-2',
+              'full_name': 'Ayşe Yılmaz',
+              'role': 'SITE_MANAGER',
+            },
+          ]);
+        }
+        return _json([]);
       }
       actions[request.url.path] = jsonDecode(request.body) as Map<String, dynamic>;
       return _json({}, 201);
@@ -588,12 +627,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Zeynep Kaya (Kiracı)'), findsOneWidget);
     expect(find.textContaining(formatTry(d('1000.00'))), findsOneWidget);
-    await tester.enterText(find.byKey(const Key('field_plan_approver')), 'manager-2');
-    await tester.pumpAndSettle();
+    // #1853: no typed approver; the plan waits for a second person.
+    expect(find.byKey(const Key('field_plan_approver')), findsNothing);
     expect(tester.widget<FilledButton>(find.byKey(const Key('btn_plan_submit'))).onPressed, isNotNull);
     await tester.tap(find.byKey(const Key('btn_plan_submit')));
     await tester.pumpAndSettle();
     expect(actions['/api/v1/payment-plans']?['debtor_type'], 'TENANT');
+    expect(actions['/api/v1/payment-plans']?.containsKey('approved_by'), isFalse);
 
     await tester.tap(find.byKey(const Key('btn_collections_remind_15_tenant')));
     await tester.pumpAndSettle();
@@ -611,6 +651,153 @@ void main() {
     await tester.pumpAndSettle();
     expect(actions['/api/v1/collections/cases']?['debtor_type'], 'TENANT');
     expect(find.text('Takip dosyaları'), findsOneWidget);
+  });
+
+  testWidgets('payment plan explains missing approver on single-manager site', (tester) async {
+    final workspaceResponse = {
+      'as_of_date': '2026-12-06',
+      'total_outstanding': '1000.00',
+      'rows': [
+        {
+          'unit_id': '2',
+          'debtor_type': 'OWNER',
+          'unit_label': 'A Blok D:2',
+          'block_id': 'A',
+          'block_label': 'A Blok',
+          'resident_name': 'Mehmet Demir',
+          'periods': [
+            {'period': 'Kasım 2026', 'outstanding': '1000.00'},
+          ],
+          'bucket': '1_30',
+          'oldest_days_overdue': 12,
+          'principal_outstanding': '1000.00',
+          'accrued_penalty': '0.00',
+          'total_outstanding': '1000.00',
+          'overdue_outstanding': '1000.00',
+          'plan_outstanding': '1000.00',
+          'last_reminder_on': null,
+          'promise': null,
+          'plan_id': null,
+          'case_id': null,
+          'case_status': null,
+        },
+      ],
+    };
+    ApiClient.transport = MockClient((request) async {
+      if (request.url.path == '/api/v1/collections/workspace') {
+        return _json(workspaceResponse);
+      }
+      if (request.url.path == '/api/v1/payment-plans/approvers') {
+        return _json([]);
+      }
+      return _json([]);
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: CollectionsWorkspacePanel(
+              repository: ApiPaymentsPhase3Repository(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('btn_collections_plan_2_owner')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining('Bu sitede sizden farklı bir site yöneticisi veya denetçi'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('field_plan_approver')), findsNothing);
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const Key('btn_plan_submit')))
+          .onPressed,
+      isNotNull,
+    );
+  });
+
+  testWidgets('payment plan keeps form open and shows inline error on submit failure', (tester) async {
+    final workspaceResponse = {
+      'as_of_date': '2026-12-06',
+      'total_outstanding': '1000.00',
+      'rows': [
+        {
+          'unit_id': '2',
+          'debtor_type': 'OWNER',
+          'unit_label': 'A Blok D:2',
+          'block_id': 'A',
+          'block_label': 'A Blok',
+          'resident_name': 'Mehmet Demir',
+          'periods': [
+            {'period': 'Kasım 2026', 'outstanding': '1000.00'},
+          ],
+          'bucket': '1_30',
+          'oldest_days_overdue': 12,
+          'principal_outstanding': '1000.00',
+          'accrued_penalty': '0.00',
+          'total_outstanding': '1000.00',
+          'overdue_outstanding': '1000.00',
+          'plan_outstanding': '1000.00',
+          'last_reminder_on': null,
+          'promise': null,
+          'plan_id': null,
+          'case_id': null,
+          'case_status': null,
+        },
+      ],
+    };
+    ApiClient.transport = MockClient((request) async {
+      if (request.method == 'GET') {
+        if (request.url.path == '/api/v1/collections/workspace') {
+          return _json(workspaceResponse);
+        }
+        if (request.url.path == '/api/v1/payment-plans/approvers') {
+          return _json([
+            {
+              'id': 'usr-auditor-1',
+              'full_name': 'Ali Denetçi',
+              'role': 'AUDITOR',
+            },
+          ]);
+        }
+        return _json([]);
+      }
+      return _json({
+        'error': 'A plan is approved by a second person (four-eyes)',
+      }, 403);
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: CollectionsWorkspacePanel(
+              repository: ApiPaymentsPhase3Repository(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('btn_collections_plan_2_owner')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('btn_plan_submit')));
+    await tester.pumpAndSettle();
+
+    // Form stays open with the inline error preserved.
+    expect(find.byKey(const Key('btn_plan_submit')), findsOneWidget);
+    expect(
+      find.text('Plan için farklı bir yöneticinin onayı gerekir.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('promise submitted from a debtor row includes that debtor type', (tester) async {
@@ -651,13 +838,14 @@ void main() {
     expect(find.textContaining('A Blok D:7 · Kiracı'), findsOneWidget);
     expect(
       tester.widget<SpMoneyFormField>(find.byType(SpMoneyFormField)).controller!.text,
-      '120.00',
+      '₺120,00',
     );
     await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));
     await tester.pumpAndSettle();
 
     expect(savedPromise?['unit_id'], '7');
     expect(savedPromise?['debtor_type'], 'TENANT');
+    expect(savedPromise?['promised_amount'], '120.00');
   });
 
   testWidgets('filter picker dismissal preserves active period and block filters', (tester) async {
@@ -846,13 +1034,20 @@ void main() {
     // covers: SC-11-05-03
     var statementReads = 0;
     ApiClient.transport = MockClient((request) async {
-      if (request.url.path.endsWith('/payment-intents')) {
+      if (request.url.path.contains('/payment-intents')) {
         return _json({
           'id': 'i1',
           'amount': '80.00',
           'status': 'CREATED',
           'checkout_url': 'https://payments.example.test/checkout/i1',
         });
+      }
+      if (request.url.path.endsWith('/disputes')) return _json(<Object>[]);
+      if (request.url.path.endsWith('/virman-requests')) {
+        return _json(<Object?>[]);
+      }
+      if (request.url.path.endsWith('/year-statements')) {
+        return _json(<Object?>[]);
       }
       statementReads++;
       return _json(_statementSectionsFixture());
@@ -901,7 +1096,7 @@ void main() {
         {
           'debtor_type': 'OWNER', 'name': 'Ahmet', 'current_due': '0', 'overdue_1_30_days': '150.00', 'overdue_31_60_days': '0',
           'overdue_61_90_days': '0', 'overdue_90_plus_days': '0', 'principal_outstanding': '150.00', 'penalty_outstanding': '0',
-          'total_outstanding': '150.00', 'advance_balance': '25.00',
+          'total_outstanding': '150.00', 'advance_balance': '25.00', 'can_request_virman': true,
           'open_items': [
             {
               'due_id': '9', 'period': 'Ekim 2026', 'expense_type': 'OPERATIONAL_DUES', 'due_date': '2026-10-15', 'days_overdue': 24,
@@ -1058,6 +1253,8 @@ void main() {
       await tester.ensureVisible(approval);
       await tester.tap(approval);
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('adjustment_confirm_approve')));
+      await tester.pumpAndSettle();
 
       expect(repository.sawStepUpFailure, isTrue);
       expect(find.byKey(const Key('step_up_password')), findsOneWidget);
@@ -1102,6 +1299,8 @@ void main() {
 
       await tester.ensureVisible(approval);
       await tester.tap(approval);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('adjustment_confirm_approve')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('step_up_password')), findsOneWidget);
       Navigator.of(tester.element(find.byKey(const Key('step_up_password')))).pop(false);

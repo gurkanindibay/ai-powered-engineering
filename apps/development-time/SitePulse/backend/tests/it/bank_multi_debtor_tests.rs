@@ -90,6 +90,7 @@ async fn confirm(
     )
     .await
     .map(|(_, axum::Json(res))| res)
+    .map_err(|e| (e.0, e.1))
 }
 
 // covers: SC-07-03-03, SC-13-12-05
@@ -676,4 +677,59 @@ async fn when_unassigned_confirmation_has_unrecognized_sender_and_person_stamped
         .unwrap();
     assert_eq!(due.paid_principal, Decimal::ZERO);
     assert_eq!(receipt.allocated_advance, d("800.00"));
+}
+
+// covers: SC-07-03-92
+#[tokio::test]
+async fn when_a_stranger_pays_the_flat_iban_then_the_current_debtors_charge_is_settled() {
+    let state = state_with(vec![]).await;
+    let person = {
+        let inner = state.inner.read().await;
+        let unit = inner.units.iter().find(|u| u.id == UNIT).unwrap();
+        inner
+            .users
+            .iter()
+            .find(|u| Some(&u.id) == unit.owner_user_id.as_ref())
+            .and_then(|u| u.person_id)
+    };
+    assert!(person.is_some(), "the seeded owner has a person record");
+    state.inner.write().await.dues.push(DuesLiability {
+        liable_person_id: person,
+        ..due("stranger-owner", DebtorType::Owner)
+    });
+
+    let response = send(&state, webhook("TX-STRANGER-01", Some("Yabancı Biri"))).await;
+    assert_eq!(response.cleared_amount, d("800.00"));
+    assert_eq!(response.advance_payment, Decimal::ZERO);
+}
+
+// covers: SC-07-03-93
+#[tokio::test]
+async fn when_a_payer_preview_is_asked_then_it_names_the_role_posting_would_use() {
+    use sitepulse_backend::handlers::{PayerPreviewLine, PayerPreviewRequest};
+    let state = state_with(vec![due("preview-tenant", DebtorType::Tenant)]).await;
+    let owner_name = {
+        let inner = state.inner.read().await;
+        let unit = inner.units.iter().find(|u| u.id == UNIT).unwrap();
+        inner
+            .users
+            .iter()
+            .find(|u| Some(&u.id) == unit.owner_user_id.as_ref())
+            .map(|u| u.full_name.clone())
+    };
+    let axum::Json(preview) = sitepulse_backend::handlers::preview_statement_payers(
+        axum::extract::State(state.clone()),
+        sitepulse_backend::tenancy::TenantScope::platform(),
+        axum::Json(PayerPreviewRequest {
+            site_id: "site-1".to_string(),
+            lines: vec![PayerPreviewLine {
+                match_id: "M1".to_string(),
+                unit_id: UNIT.to_string(),
+                sender_name: owner_name,
+            }],
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(preview.items[0].payer_role, DebtorType::Owner);
 }

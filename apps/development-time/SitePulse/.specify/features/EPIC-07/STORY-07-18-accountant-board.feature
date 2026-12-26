@@ -85,3 +85,49 @@ Feature: Accountant board across sites
     When the accountant selects a month
     Then that month's details and closing checks are shown
     And a failed check load offers a retry
+
+  @SC-07-18-15 @layer:flutter @linked @edge @role_accountant
+  Scenario: A missed automatic close names the unmet checks
+    Given an open month is past its automatic closing date with a blocked close check
+    When the accountant opens the board
+    Then the site says automatic closing did not happen and names the unmet check
+    And no past date is announced as a coming automatic close
+
+  @SC-07-18-16 @layer:backend @linked @core @role_accountant
+  Scenario: The board row names every month that waits to be closed
+    Given an assigned site has ended months that are still open
+    When the accountant loads the board
+    Then the row lists those months, oldest first
+
+  @SC-07-18-17 @layer:flutter @linked @core @role_accountant
+  Scenario: Opening a site lands on the month to close next
+    Given a site has several open months and more than one is waiting
+    When the accountant reads the board and opens the site
+    Then the card names every waiting month
+    And the oldest open month is selected
+
+  @SC-07-18-18 @layer:flutter @linked @edge @role_accountant
+  Scenario: Close checks state their result and the narrow header keeps the site name
+    Given an open month with a passing and a blocking check on a 375 px screen
+    When the accountant opens the site
+    Then each check says Tamam or Engel and blocking checks come first
+    And the year and finance actions are below the app bar
+
+  @SC-07-18-19 @layer:flutter @linked @core @role_accountant
+  Scenario: A closed month shows the corrections that wait for a decision
+    Given a correction of a closed month is pending
+    When the accountant opens that month
+    Then the month names the flat, the kind and the pending amount
+
+  @SC-07-18-20 @layer:backend @linked @edge @role_accountant
+  Scenario: Heating shares list flats in number order
+    Given flats numbered past nine
+    When the heating shares are listed
+    Then the flats are ordered by number
+
+  @SC-07-18-21 @layer:flutter @linked @core @role_accountant
+  Scenario: The accountant reads the heating split
+    Given the accountant opens the finance desk
+    When the accountant opens a draft heating period
+    Then dates are shown the Turkish way
+    And no action that changes the period is offered

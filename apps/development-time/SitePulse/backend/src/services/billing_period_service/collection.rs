@@ -100,6 +100,23 @@ pub(super) fn collection_for(
                 recorded_at: review.reviewed_at,
             })
         });
+    let latest_review = inner
+        .dues_period_reviews
+        .iter()
+        .rev()
+        .find(|review| {
+            crate::auth::same_id(&review.site_id, site_id)
+                && crate::auth::same_id(&review.period_id, period_id)
+        })
+        .map(|review| crate::models::PeriodReviewEntry {
+            status: review.status.clone(),
+            comment: review.comment.clone(),
+            author_name: crate::services::finance_common::actor_display_name(
+                inner,
+                &review.reviewer_id,
+            ),
+            recorded_at: review.reviewed_at,
+        });
     let mut per_unit: Vec<_> = live
         .per_unit
         .iter()
@@ -121,8 +138,21 @@ pub(super) fn collection_for(
         })
         .collect();
     per_unit.sort_by(|a, b| a.unit_label.cmp(&b.unit_label));
-    let accrued_late_fees = if snapshot.is_some() {
-        Decimal::ZERO
+    // A closed month answers from its closing record, so later flats do not change it.
+    let uncharged_units = match snapshot {
+        Some(snapshot) => snapshot
+            .account_report
+            .uncharged_units
+            .clone()
+            .unwrap_or_default(),
+        None => uncharged_unit_labels(
+            inner,
+            site_id,
+            live.per_unit.iter().map(|unit| unit.unit_id.as_str()),
+        ),
+    };
+    let accrued_late_fees = if let Some(snapshot) = snapshot {
+        snapshot.per_unit.iter().map(|unit| unit.late_fees).sum()
     } else {
         inner
             .dues
@@ -140,7 +170,9 @@ pub(super) fn collection_for(
     };
     Ok(DuesPeriodCollection {
         accrued_late_fees,
+        uncharged_units,
         finding,
+        latest_review,
         per_unit,
         period_id: period.id.clone(),
         period_key: key.key(),
@@ -154,6 +186,26 @@ pub(super) fn collection_for(
         units_owing,
         collected_percent,
     })
+}
+
+/// Labels of the site's flats that are not among the charged unit ids.
+pub(crate) fn uncharged_unit_labels<'a>(
+    inner: &AppStateInner,
+    site_id: &str,
+    charged: impl Iterator<Item = &'a str>,
+) -> Vec<String> {
+    let charged: Vec<&str> = charged.collect();
+    let mut labels: Vec<String> = inner
+        .units
+        .iter()
+        .filter(|unit| {
+            crate::auth::same_id(&unit.site_id, site_id)
+                && !charged.iter().any(|id| crate::auth::same_id(id, &unit.id))
+        })
+        .map(|unit| crate::services::finance_common::unit_label(inner, unit))
+        .collect();
+    labels.sort();
+    labels
 }
 
 /// Units nobody occupies in `month` and that have no accrual: the close check

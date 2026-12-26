@@ -9,6 +9,8 @@ use sitepulse_backend::models::*;
 use sitepulse_backend::services::accounting_service::AccountingService;
 use sitepulse_backend::services::analytics_service::AnalyticsService;
 use sitepulse_backend::services::announcement_service::AnnouncementService;
+use sitepulse_backend::services::approval_queue_service::waiting_approvals;
+use sitepulse_backend::services::approval_views;
 use sitepulse_backend::services::assembly_service::AssemblyService;
 use sitepulse_backend::services::autopay_service::AutopayService;
 use sitepulse_backend::services::bank_matching_service::BankMatchingService;
@@ -849,6 +851,31 @@ async fn when_a_site_announcement_is_published_then_residents_can_read_it() {
     assert_eq!(resident_notices[0].body, "Salı 10:00-14:00");
 }
 
+// covers: SC-02-05-07
+#[tokio::test]
+async fn when_an_announcement_is_saved_unchanged_then_it_carries_no_edit_time() {
+    let state = fixture().await;
+    let made = NotificationService::new(&state)
+        .broadcast(&manager(), "NOTICE_BOARD", "ANNOUNCEMENT", "Su", "Salı")
+        .await
+        .unwrap();
+    let service = AnnouncementService::new(&state);
+
+    service
+        .edit(&manager(), made.id, " Su ", "Salı\n")
+        .await
+        .unwrap();
+    let list = service.site_announcements(SITE).await;
+    assert!(list.items[0].edited_at.is_none());
+
+    service
+        .edit(&manager(), made.id, "Su", "Çarşamba")
+        .await
+        .unwrap();
+    let list = service.site_announcements(SITE).await;
+    assert!(list.items[0].edited_at.is_some());
+}
+
 #[tokio::test]
 async fn when_no_announcement_exists_then_the_site_list_is_empty_and_not_fabricated() {
     let state = fixture().await;
@@ -1013,6 +1040,7 @@ async fn when_an_issue_report_targets_an_unknown_unit_then_it_is_refused() {
 
 #[tokio::test]
 // covers: SC-11-05-01
+// covers: SC-11-05-95
 async fn when_a_tenant_requests_a_virman_and_staff_approve_then_the_owner_debt_is_settled_from_the_tenant_advance(
 ) {
     let state = fixture().await;
@@ -1077,6 +1105,33 @@ async fn when_a_tenant_requests_a_virman_and_staff_approve_then_the_owner_debt_i
         .await
         .unwrap();
     assert_eq!(req.source_debtor, "TENANT");
+    // #1861: one waiting request per account.
+    assert!(matches!(
+        svc.create_virman_request(
+            &tenant(),
+            "d-15",
+            CreateVirmanRequest {
+                amount: d("50.00"),
+                source_debtor: None,
+                note: None
+            }
+        )
+        .await,
+        Err(FinanceError::Conflict(_))
+    ));
+    // A rejection tells the resident why.
+    assert!(matches!(
+        svc.decide_virman(
+            &manager(),
+            req.id,
+            DecideRequest {
+                approve: false,
+                note: None
+            }
+        )
+        .await,
+        Err(FinanceError::Invalid(_))
+    ));
     let decided = svc
         .decide_virman(
             &manager(),
@@ -1440,6 +1495,11 @@ async fn when_an_expense_is_approved_then_four_eyes_and_the_auditor_threshold_ap
         acc.approve_expense(&manager(), small.invoice.id).await,
         Err(FinanceError::Forbidden(_))
     ));
+    assert!(!small.auditor_may_approve);
+    assert!(matches!(
+        acc.approve_expense(&auditor(), small.invoice.id).await,
+        Err(FinanceError::Forbidden(_))
+    ));
     let approved = acc
         .approve_expense(&manager2(), small.invoice.id)
         .await
@@ -1483,11 +1543,22 @@ async fn when_an_expense_is_approved_then_four_eyes_and_the_auditor_threshold_ap
         .unwrap();
     assert_eq!(after_manager.invoice.status, EXPENSE_PENDING);
     assert!(after_manager.needs_auditor);
+    assert!(after_manager.auditor_may_approve);
     let after_auditor = acc
         .approve_expense(&auditor(), large.invoice.id)
         .await
         .unwrap();
     assert_eq!(after_auditor.invoice.status, EXPENSE_APPROVED);
+    let auditor_first = acc
+        .create_expense(&manager(), expense(v.id, "F-3", "30000.00", "MAINTENANCE"))
+        .await
+        .unwrap();
+    let signed = acc
+        .approve_expense(&auditor(), auditor_first.invoice.id)
+        .await
+        .unwrap();
+    assert_eq!(signed.invoice.status, EXPENSE_PENDING);
+    assert!(!signed.auditor_may_approve);
     assert!(
         acc.create_expense(&manager(), expense(v.id, "F-2", "1.00", "OTHER"))
             .await
@@ -2185,6 +2256,7 @@ async fn when_a_waiver_is_approved_by_a_second_person_then_what_is_owed_drops_an
 
 #[tokio::test]
 // covers: SC-11-10-02
+// covers: SC-11-10-91
 async fn when_a_plan_is_kept_it_completes_and_waives_the_penalty_and_when_late_it_breaks() {
     let state = fixture().await;
     push_due(
@@ -2214,7 +2286,16 @@ async fn when_a_plan_is_kept_it_completes_and_waives_the_penalty_and_when_late_i
     )
     .await;
     let plans = PlanService::new(&state);
-    let req = |approver: &str| CreatePaymentPlanRequest {
+    let approvers = plans.eligible_approvers(&manager()).await;
+    assert!(
+        !approvers.iter().any(|a| a.id == "usr-site-manager-1"),
+        "caller must not appear as an eligible approver"
+    );
+    assert!(
+        approvers.iter().any(|a| a.id == "usr-site-manager-2"),
+        "second site manager must appear as an eligible approver"
+    );
+    let req = || CreatePaymentPlanRequest {
         unit_id: "d-14".into(),
         debtor_type: None,
         due_ids: vec![],
@@ -2222,19 +2303,38 @@ async fn when_a_plan_is_kept_it_completes_and_waives_the_penalty_and_when_late_i
         first_due_date: today(),
         grace_days: Some(5),
         waive_penalty_on_completion: true,
-        approved_by: approver.into(),
+        note: None,
+    };
+    let plan = plans.create_plan(&manager(), req()).await.unwrap();
+    // #1853: nothing is in force until a second person decides.
+    assert_eq!(plan.plan.status, "PENDING");
+    assert_eq!(plan.plan.approved_by, None);
+    assert!(matches!(
+        plans.create_plan(&manager(), req()).await,
+        Err(FinanceError::Conflict(_))
+    ));
+    let approve = || DecideRequest {
+        approve: true,
         note: None,
     };
     assert!(matches!(
         plans
-            .create_plan(&manager(), req("usr-site-manager-1"))
+            .decide_plan(&manager(), plan.plan.id, approve(), true)
             .await,
         Err(FinanceError::Forbidden(_))
     ));
-    let plan = plans
-        .create_plan(&manager(), req("usr-site-manager-2"))
+    assert!(matches!(
+        plans
+            .decide_plan(&auditor(), plan.plan.id, approve(), false)
+            .await,
+        Err(FinanceError::StepUp(_))
+    ));
+    let active = plans
+        .decide_plan(&auditor(), plan.plan.id, approve(), true)
         .await
         .unwrap();
+    assert_eq!(active.status, "ACTIVE");
+    assert!(active.approved_by.is_some());
     assert_eq!(
         plan.installments.iter().map(|i| i.amount).sum::<Decimal>(),
         d("900.00")
@@ -2262,8 +2362,17 @@ async fn when_a_plan_is_kept_it_completes_and_waives_the_penalty_and_when_late_i
         due.delay_penalty = d("40.00");
         due.total_amount = d("640.00");
     }
-    let second = plans
-        .create_plan(&manager(), req("usr-site-manager-2"))
+    let second = plans.create_plan(&manager(), req()).await.unwrap();
+    plans
+        .decide_plan(
+            &auditor(),
+            second.plan.id,
+            DecideRequest {
+                approve: true,
+                note: None,
+            },
+            true,
+        )
         .await
         .unwrap();
     PaymentTrackingService::new(state.clone())
@@ -2280,6 +2389,84 @@ async fn when_a_plan_is_kept_it_completes_and_waives_the_penalty_and_when_late_i
         .unwrap();
     let done = plans.run(SITE, None).await.unwrap();
     assert_eq!(done.completed, vec![second.plan.id]);
+}
+
+#[tokio::test]
+async fn eligible_approvers_uses_site_role_and_excludes_other_sites() {
+    let state = fixture().await;
+    let site_b = "site-2";
+    {
+        let mut inner = state.inner.write().await;
+        // Clone site A metadata to create site B.
+        let mut b = inner.sites.iter().find(|s| s.id == SITE).unwrap().clone();
+        b.id = site_b.into();
+        b.name = "Site B".into();
+        inner.sites.push(b);
+
+        // Manager calling from site B.
+        inner.users.push(User {
+            id: "usr-site-b-mgr".into(),
+            site_id: site_b.into(),
+            full_name: "Site B Manager".into(),
+            email: "mgr-b@test.local".into(),
+            phone: String::new(),
+            password_hash: None,
+            role: Role::SiteManager,
+            must_change_password: false,
+            auth_provider: AuthProvider::Local,
+            google_sub: None,
+            avatar_url: None,
+            created_at: chrono::DateTime::from_timestamp(1_767_225_600, 0).expect("fixed ts"),
+            person_id: None,
+        });
+
+        // HomeOwner at site A who holds Role::Auditor at site B via user_site_roles.
+        inner.users.push(User {
+            id: "usr-owner-a-auditor-b".into(),
+            site_id: SITE.into(),
+            full_name: "Owner A Auditor B".into(),
+            email: "oaab@test.local".into(),
+            phone: String::new(),
+            password_hash: None,
+            role: Role::HomeOwner,
+            must_change_password: false,
+            auth_provider: AuthProvider::Local,
+            google_sub: None,
+            avatar_url: None,
+            created_at: chrono::DateTime::from_timestamp(1_767_225_600, 0).expect("fixed ts"),
+            person_id: None,
+        });
+        inner.user_site_roles.push(UserSiteRoleRecord {
+            user_id: "usr-owner-a-auditor-b".into(),
+            site_id: site_b.into(),
+            role: Role::Auditor,
+        });
+    }
+
+    let caller_b = Caller {
+        site_id: site_b.into(),
+        ..caller("usr-site-b-mgr", Role::SiteManager)
+    };
+    let approvers = PlanService::new(&state).eligible_approvers(&caller_b).await;
+
+    let cross_site = approvers
+        .iter()
+        .find(|a| a.id == "usr-owner-a-auditor-b")
+        .expect("owner at A with AUDITOR role at B must be eligible at B");
+    assert_eq!(cross_site.role, Role::Auditor);
+
+    assert!(
+        !approvers.iter().any(|a| a.id == "usr-site-manager-1"),
+        "site A manager must not be eligible at site B"
+    );
+    assert!(
+        !approvers.iter().any(|a| a.id == "usr-site-manager-2"),
+        "second site A manager must not be eligible at site B"
+    );
+    assert!(
+        !approvers.iter().any(|a| a.id == "usr-site-b-mgr"),
+        "caller must not be eligible as their own approver"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -2708,10 +2895,25 @@ async fn when_a_management_company_invoices_its_sites_then_each_period_is_invoic
         p.summary(&owner(), company.id).await,
         Err(FinanceError::Forbidden(_))
     ));
+    let previewed = p
+        .issue_invoices(
+            company.id,
+            IssueFeeInvoicesRequest {
+                preview: true,
+                period: "2027-01".into(),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(previewed.len(), 1);
+    assert_eq!(previewed[0].total_amount, d("6000.00"));
+    assert_eq!(previewed[0].status, "PREVIEW");
+    assert!(p.invoices(company.id).await.is_empty());
     let invoices = p
         .issue_invoices(
             company.id,
             IssueFeeInvoicesRequest {
+                preview: false,
                 period: "2027-01".into(),
             },
         )
@@ -2725,6 +2927,7 @@ async fn when_a_management_company_invoices_its_sites_then_each_period_is_invoic
         .issue_invoices(
             company.id,
             IssueFeeInvoicesRequest {
+                preview: false,
                 period: "2027-01".into()
             }
         )
@@ -2735,6 +2938,7 @@ async fn when_a_management_company_invoices_its_sites_then_each_period_is_invoic
         .issue_invoices(
             company.id,
             IssueFeeInvoicesRequest {
+                preview: false,
                 period: "2027-13".into()
             }
         )
@@ -2817,7 +3021,7 @@ async fn when_another_site_acts_then_it_never_sees_or_changes_this_sites_records
         site_id: "site-2".into(),
         ..manager2()
     };
-    assert!(acc.expenses("site-2").await.is_empty());
+    assert!(acc.expenses(&other).await.is_empty());
     assert!(matches!(
         acc.approve_expense(&other, e.invoice.id).await,
         Err(FinanceError::NotFound(_))
@@ -3300,9 +3504,20 @@ async fn when_a_unit_has_a_plan_or_a_case_then_the_debtor_row_shows_it() {
                 first_due_date: today() + Days::new(5),
                 grace_days: Some(5),
                 waive_penalty_on_completion: false,
-                approved_by: "usr-site-manager-2".into(),
                 note: None,
             },
+        )
+        .await
+        .unwrap();
+    PlanService::new(&state)
+        .decide_plan(
+            &manager2(),
+            plan.plan.id,
+            DecideRequest {
+                approve: true,
+                note: None,
+            },
+            true,
         )
         .await
         .unwrap();
@@ -3602,4 +3817,554 @@ async fn when_a_flat_has_nobody_registered_then_heating_approval_charges_no_one(
         state.inner.read().await.dues.is_empty(),
         "nothing is posted"
     );
+}
+
+#[tokio::test]
+// covers: SC-11-07-08, SC-11-07-11
+async fn when_the_recorder_is_the_only_manager_then_the_auditor_may_approve_below_the_limit() {
+    let state = fixture().await;
+    state
+        .inner
+        .write()
+        .await
+        .users
+        .retain(|u| u.id != "usr-site-manager-2");
+    let acc = AccountingService::new(&state);
+    let v = vendor(&state).await;
+    let small = acc
+        .create_expense(&manager(), expense(v.id, "F-9", "400.00", "CLEANING"))
+        .await
+        .unwrap();
+    assert!(small.auditor_may_approve);
+    let approved = acc
+        .approve_expense(&auditor(), small.invoice.id)
+        .await
+        .unwrap();
+    assert_eq!(approved.invoice.status, EXPENSE_APPROVED);
+}
+
+#[tokio::test]
+// covers: SC-11-07-08
+async fn when_the_site_has_no_active_manager_then_the_auditor_may_approve_below_the_limit() {
+    let state = fixture().await;
+    let acc = AccountingService::new(&state);
+    let v = vendor(&state).await;
+    let small = acc
+        .create_expense(&manager(), expense(v.id, "F-10", "400.00", "CLEANING"))
+        .await
+        .unwrap();
+    state
+        .inner
+        .write()
+        .await
+        .users
+        .retain(|u| u.role != Role::SiteManager);
+    let approved = acc
+        .approve_expense(&auditor(), small.invoice.id)
+        .await
+        .unwrap();
+    assert_eq!(approved.invoice.status, EXPENSE_APPROVED);
+}
+
+#[tokio::test]
+// covers: SC-11-07-11
+async fn when_the_recorder_is_the_sole_manager_then_self_approval_requires_step_up_and_records_flag(
+) {
+    let state = fixture().await;
+    state
+        .inner
+        .write()
+        .await
+        .users
+        .retain(|u| u.id != "usr-site-manager-2");
+    let acc = AccountingService::new(&state);
+    let v = vendor(&state).await;
+    let small = acc
+        .create_expense(&manager(), expense(v.id, "F-sm5-1", "400.00", "CLEANING"))
+        .await
+        .unwrap();
+    assert!(
+        small.may_approve,
+        "sole manager should see approve button for SM-5 self-approval"
+    );
+    assert!(
+        small.auditor_may_approve,
+        "auditor fallback stays available for below-limit invoices on sole-manager sites"
+    );
+    let inbox =
+        sitepulse_backend::services::approval_queue_service::waiting_approvals(&state, &manager())
+            .await
+            .unwrap();
+    assert!(
+        inbox
+            .iter()
+            .any(|q| q.queue == ApprovalQueue::ExpenseInvoices && q.count == 1),
+        "sole-manager recorder should see their pending invoice in the approval inbox"
+    );
+    assert!(matches!(
+        acc.approve_expense_with_step_up(&manager(), small.invoice.id, false)
+            .await,
+        Err(FinanceError::StepUp(_))
+    ));
+    let approved = acc
+        .approve_expense_with_step_up(&manager(), small.invoice.id, true)
+        .await
+        .unwrap();
+    assert_eq!(approved.invoice.status, EXPENSE_APPROVED);
+    assert!(approved.invoice.approvals[0].self_approved);
+    assert!(approved.signatures[0].self_approved);
+}
+
+#[tokio::test]
+// covers: SC-11-07-11
+async fn when_two_managers_exist_then_the_recorder_cannot_self_approve_even_with_step_up() {
+    let state = fixture().await;
+    let acc = AccountingService::new(&state);
+    let v = vendor(&state).await;
+    let small = acc
+        .create_expense(&manager(), expense(v.id, "F-sm5-2", "400.00", "CLEANING"))
+        .await
+        .unwrap();
+    assert!(!small.may_approve);
+    let inbox =
+        sitepulse_backend::services::approval_queue_service::waiting_approvals(&state, &manager())
+            .await
+            .unwrap();
+    assert!(
+        !inbox
+            .iter()
+            .any(|q| q.queue == ApprovalQueue::ExpenseInvoices),
+        "recorder on a multi-manager site should not see their own invoice in the approval inbox"
+    );
+    assert!(matches!(
+        acc.approve_expense_with_step_up(&manager(), small.invoice.id, true)
+            .await,
+        Err(FinanceError::Forbidden(_))
+    ));
+}
+
+#[tokio::test]
+// covers: SC-11-07-11
+async fn when_an_accountant_exists_then_the_sole_manager_cannot_self_approve() {
+    let state = fixture().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.users.retain(|u| u.id != "usr-site-manager-2");
+        inner.users.push(User {
+            id: "site-acc-sm5".to_string(),
+            site_id: SITE.to_string(),
+            full_name: "Site Accountant".to_string(),
+            email: "acc-sm5@example.com".to_string(),
+            phone: String::new(),
+            password_hash: Some("h".to_string()),
+            role: Role::Accountant,
+            must_change_password: false,
+            auth_provider: AuthProvider::Local,
+            google_sub: None,
+            avatar_url: None,
+            created_at: chrono::DateTime::UNIX_EPOCH,
+            person_id: None,
+        });
+        inner
+            .accountant_data_agreements
+            .push(AccountantDataAgreement {
+                user_id: "site-acc-sm5".to_string(),
+                site_id: SITE.to_string(),
+                signed_on: NaiveDate::from_ymd_opt(2025, 1, 1).unwrap(),
+                reference: "DPA-SM5".to_string(),
+            });
+    }
+    let acc = AccountingService::new(&state);
+    let v = vendor(&state).await;
+    let small = acc
+        .create_expense(&manager(), expense(v.id, "F-sm5-acc", "400.00", "CLEANING"))
+        .await
+        .unwrap();
+    assert!(!small.may_approve);
+    let inbox =
+        sitepulse_backend::services::approval_queue_service::waiting_approvals(&state, &manager())
+            .await
+            .unwrap();
+    assert!(
+        !inbox
+            .iter()
+            .any(|q| q.queue == ApprovalQueue::ExpenseInvoices),
+        "sole manager on a site with an accountant should not see their own invoice in the inbox"
+    );
+    assert!(matches!(
+        acc.approve_expense_with_step_up(&manager(), small.invoice.id, true)
+            .await,
+        Err(FinanceError::Forbidden(_))
+    ));
+}
+
+#[tokio::test]
+// covers: SC-11-07-11
+async fn when_the_sole_manager_self_approves_above_limit_then_the_auditor_must_still_sign() {
+    let state = fixture().await;
+    state
+        .inner
+        .write()
+        .await
+        .users
+        .retain(|u| u.id != "usr-site-manager-2");
+    let acc = AccountingService::new(&state);
+    let v = vendor(&state).await;
+    let large = acc
+        .create_expense(&manager(), expense(v.id, "F-sm5-3", "90000.00", "OTHER"))
+        .await
+        .unwrap();
+    assert!(large.may_approve);
+    let signed = acc
+        .approve_expense_with_step_up(&manager(), large.invoice.id, true)
+        .await
+        .unwrap();
+    assert_eq!(signed.invoice.status, EXPENSE_PENDING);
+    assert!(signed.needs_auditor && !signed.needs_manager);
+    assert!(signed.invoice.approvals[0].self_approved);
+    assert!(signed.signatures[0].self_approved);
+    assert!(
+        matches!(
+            acc.approve_expense_with_step_up(&manager(), large.invoice.id, false)
+                .await,
+            Err(FinanceError::Conflict(_))
+        ),
+        "re-submitting after already signing should return 409 conflict rather than step-up"
+    );
+    let approved = acc
+        .approve_expense(&auditor(), large.invoice.id)
+        .await
+        .unwrap();
+    assert_eq!(approved.invoice.status, EXPENSE_APPROVED);
+}
+
+#[tokio::test]
+// covers: SC-11-11-09
+async fn when_the_due_date_precedes_the_period_end_then_the_heating_period_is_refused() {
+    let state = fixture().await;
+    let result = HeatShareService::new(&state)
+        .create_period(
+            &manager(),
+            CreateHeatPeriodRequest {
+                label: "Erken vade".into(),
+                period_start: days_ago(40),
+                period_end: days_ago(10),
+                total_cost: d("10000.00"),
+                consumption_share_percent: None,
+                allocation_key: Some("LAND_SHARE".into()),
+                due_date: days_ago(11),
+            },
+        )
+        .await;
+    assert!(matches!(result, Err(FinanceError::Invalid(_))));
+}
+
+#[tokio::test]
+// covers: SC-11-05-20
+async fn when_a_dispute_is_listed_then_it_names_the_flat_person_month_and_amount_to_its_own_side() {
+    let state = fixture().await;
+    push_due(
+        &state,
+        liability(
+            "dv-1",
+            "d-15",
+            "Ekim",
+            "1800.00",
+            today(),
+            DebtorType::Owner,
+            ExpenseType::OperationalDues,
+        ),
+    )
+    .await;
+    let service = ResidentRequestService::new(&state);
+    service
+        .create_dispute(
+            &owner(),
+            "d-15",
+            CreateDisputeRequest {
+                due_id: "dv-1".into(),
+                reason: "Bu dönemi nakit ödedim".into(),
+            },
+        )
+        .await
+        .unwrap();
+    let disputes = service.disputes(&manager(), None).await;
+    let views = approval_views::dispute_views(&state, disputes).await;
+    assert_eq!(views.len(), 1);
+    assert_eq!(views[0].period, "Ekim");
+    assert_eq!(views[0].open_amount, Some(d("1800.00")));
+    assert!(!views[0].unit_label.is_empty());
+    assert!(!views[0].debtor_name.is_empty());
+    assert_eq!(service.disputes(&owner(), Some("d-15")).await.len(), 1);
+    assert!(
+        service.disputes(&tenant(), Some("d-15")).await.is_empty(),
+        "the tenant does not see the owner's dispute"
+    );
+}
+
+#[tokio::test]
+// covers: SC-11-05-21
+async fn when_requests_wait_then_each_approver_counts_only_the_queues_and_requests_they_can_decide()
+{
+    let state = fixture().await;
+    push_due(
+        &state,
+        liability(
+            "wa-1",
+            "d-14",
+            "Ekim",
+            "1800.00",
+            today(),
+            DebtorType::Owner,
+            ExpenseType::OperationalDues,
+        ),
+    )
+    .await;
+    PlanService::new(&state)
+        .create_plan(
+            &manager(),
+            CreatePaymentPlanRequest {
+                unit_id: "d-14".into(),
+                debtor_type: None,
+                due_ids: vec![],
+                installment_count: 3,
+                first_due_date: today(),
+                grace_days: Some(5),
+                waive_penalty_on_completion: false,
+                note: None,
+            },
+        )
+        .await
+        .unwrap();
+    PlanService::new(&state)
+        .request_adjustment(
+            &manager(),
+            RequestAdjustmentRequest {
+                due_id: "wa-1".into(),
+                kind: ADJUSTMENT_WRITE_OFF.into(),
+                amount: Some(d("100.00")),
+                reason: "Yanlış tahakkuk edildi".into(),
+            },
+            "MANUAL",
+        )
+        .await
+        .unwrap();
+    ResidentRequestService::new(&state)
+        .create_dispute(
+            &owner(),
+            "d-14",
+            CreateDisputeRequest {
+                due_id: "wa-1".into(),
+                reason: "Bu dönemi nakit ödedim".into(),
+            },
+        )
+        .await
+        .unwrap();
+    let count = |rows: &[WaitingApproval], queue: ApprovalQueue| {
+        rows.iter().find(|r| r.queue == queue).map(|r| r.count)
+    };
+    let requester = waiting_approvals(&state, &manager()).await.unwrap();
+    assert_eq!(count(&requester, ApprovalQueue::Adjustments), None);
+    assert_eq!(count(&requester, ApprovalQueue::Disputes), Some(1));
+    let second = waiting_approvals(&state, &manager2()).await.unwrap();
+    assert_eq!(count(&second, ApprovalQueue::Adjustments), Some(1));
+    assert_eq!(count(&requester, ApprovalQueue::PaymentPlans), None);
+    assert_eq!(count(&second, ApprovalQueue::PaymentPlans), Some(1));
+    let audit = waiting_approvals(&state, &auditor()).await.unwrap();
+    assert_eq!(count(&audit, ApprovalQueue::Adjustments), None);
+    assert_eq!(count(&audit, ApprovalQueue::Disputes), None);
+    assert_eq!(count(&audit, ApprovalQueue::PaymentPlans), Some(1));
+    assert!(waiting_approvals(&state, &owner())
+        .await
+        .unwrap()
+        .is_empty());
+}
+
+// covers: SC-07-18-20
+#[test]
+fn when_flats_go_past_nine_then_they_sort_by_number() {
+    use sitepulse_backend::services::heat_share_service::flat_key;
+    let mut labels = vec!["A D:10", "B D:1", "A D:3", "A D:1"];
+    labels.sort_by(|a, b| flat_key(a).cmp(&flat_key(b)));
+    assert_eq!(labels, ["A D:1", "A D:3", "A D:10", "B D:1"]);
+}
+
+#[tokio::test]
+async fn when_an_ihtarname_was_sent_then_workspace_shows_its_date_and_new_case_starts_at_notice_sent(
+) {
+    let state = fixture().await;
+    let due_id = "d-14-ihtar".to_string();
+    push_due(
+        &state,
+        liability(
+            &due_id,
+            "d-14",
+            "Eylül 2026",
+            "1675.00",
+            days_ago(90),
+            DebtorType::Owner,
+            ExpenseType::OperationalDues,
+        ),
+    )
+    .await;
+    let sent_on = days_ago(2);
+    let now = sitepulse_backend::e2e_clock::now_utc();
+    let unit = state
+        .inner
+        .read()
+        .await
+        .units
+        .iter()
+        .find(|u| u.id == "d-14")
+        .unwrap()
+        .clone();
+    let recipient = NotificationService::new(&state)
+        .debtor_recipient(&unit, "OWNER")
+        .await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.finance.notifications.push(Notification {
+            id: 9901,
+            site_id: unit.site_id.clone(),
+            unit_id: Some("d-14".into()),
+            recipient_ref: recipient.reference,
+            recipient_name: recipient.name,
+            channel: "LETTER".into(),
+            category: "DEBT_NOTICE".into(),
+            subject: "İhtarname: Eylül 2026 borcu".into(),
+            body: "İhtarname taslağı".into(),
+            status: NOTIFY_SENT.into(),
+            block_reason: None,
+            provider_ref: None,
+            dedupe_key: "dunning:d-14-ihtar:2".into(),
+            created_at: now,
+            sent_at: Some(now),
+            withdrawn_at: None,
+            withdrawn_by: None,
+            edited_at: None,
+        });
+        inner.finance.dunning_actions.push(DunningAction {
+            id: 9902,
+            site_id: unit.site_id.clone(),
+            due_id: due_id.clone(),
+            step_index: 2,
+            kind: "IHTARNAME".into(),
+            channel: "LETTER".into(),
+            notification_id: Some(9901),
+            executed_on: sent_on,
+            outcome: NOTIFY_SENT.into(),
+        });
+    }
+
+    let ws = workspace(&state, WorkspaceFilter::default()).await;
+    let row = ws
+        .rows
+        .iter()
+        .find(|r| r.unit_id == "d-14" && r.debtor_type == "OWNER")
+        .unwrap();
+    assert_eq!(row.last_reminder_on, Some(sent_on));
+
+    let case = CollectionsService::new(&state)
+        .open_case(
+            &manager(),
+            OpenCaseRequest {
+                unit_id: "d-14".into(),
+                debtor_type: Some("OWNER".into()),
+                due_ids: vec![due_id],
+                note: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(case.case.status, "NOTICE_SENT");
+    assert_eq!(case.events.len(), 1);
+    assert_eq!(case.events[0].to_status, "NOTICE_SENT");
+}
+
+// covers: SC-10-05-05
+#[tokio::test]
+async fn expense_view_lists_signatures_and_who_may_sign() {
+    let state = fixture().await;
+    let v = vendor(&state).await;
+    let acc = AccountingService::new(&state);
+    let created = acc
+        .create_expense(&manager(), expense(v.id, "F-sig", "90000.00", "OTHER"))
+        .await
+        .unwrap();
+    assert!(!created.may_approve, "the recorder cannot sign");
+    let signed = acc
+        .approve_expense(&manager2(), created.invoice.id)
+        .await
+        .unwrap();
+    assert!(!signed.may_approve, "already signed");
+    assert_eq!(signed.signatures.len(), 1);
+    assert!(signed.needs_auditor && !signed.needs_manager);
+    assert!(acc.expenses(&auditor()).await[0].may_approve);
+
+    let rejected = acc
+        .reject_expense(
+            &manager2(),
+            created.invoice.id,
+            RejectExpenseRequest {
+                reason: "Wrong amount".into(),
+            },
+        )
+        .await
+        .unwrap();
+    assert!(rejected.rejected_by_name.is_some());
+    assert!(rejected.invoice.rejected_at.is_some());
+    assert!(!rejected.may_approve);
+}
+
+// covers: SC-11-12-30
+#[tokio::test]
+async fn nothing_is_recorded_before_the_meeting_starts() {
+    let state = fixture().await;
+    let asm = AssemblyService::new(&state);
+    let meeting = asm
+        .create_meeting(
+            &manager(),
+            CreateMeetingRequest {
+                kind: None,
+                call_number: None,
+                scheduled_at: "2099-01-01T16:00:00Z".parse().unwrap(),
+                location: "Toplantı salonu".into(),
+                agenda: vec![AgendaItemInput {
+                    title: "Bahçe düzenlemesi".into(),
+                    description: None,
+                    rule: None,
+                    linked_budget_id: None,
+                }],
+            },
+        )
+        .await
+        .unwrap();
+    let attendance = asm
+        .record_attendance(
+            &manager(),
+            meeting.meeting.id,
+            RecordAttendanceRequest {
+                attendance: Vec::new(),
+                held_on: None,
+            },
+        )
+        .await;
+    assert!(matches!(attendance, Err(FinanceError::Conflict(_))));
+    let item = meeting.agenda[0].id;
+    let votes = asm
+        .cast_votes(&manager(), item, CastVotesRequest { votes: Vec::new() })
+        .await;
+    assert!(matches!(votes, Err(FinanceError::Conflict(_))));
+    let closed = asm
+        .close_item(
+            &manager(),
+            item,
+            CloseAgendaItemRequest {
+                decision_text: "Bahçe düzenlenecektir".into(),
+                attachment_ref: None,
+            },
+        )
+        .await;
+    assert!(matches!(closed, Err(FinanceError::Conflict(_))));
+    assert!(asm.decisions("site-1").await.is_empty());
 }

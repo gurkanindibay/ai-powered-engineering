@@ -10,7 +10,7 @@ use crate::db_person_api_tests::{call, manager_token, TestDb};
 
 #[tokio::test]
 #[ignore = "requires PostgreSQL"]
-// covers: SC-02-05-03, SC-02-05-04
+// covers: SC-02-05-03, SC-02-05-04, SC-02-05-06
 async fn a_manager_edits_and_withdraws_a_published_announcement() {
     let t = TestDb::create("announcements").await;
     let a = t.site_id("begonya-sitesi").await;
@@ -45,6 +45,7 @@ async fn a_manager_edits_and_withdraws_a_published_announcement() {
     let token = manager_token(&app, a).await;
     let (_, listed) = call(&app, "GET", &listed_url, &token, None).await;
     assert_eq!(listed["items"][0]["body"], "Çarşamba", "{listed}");
+    assert!(listed["items"][0]["edited_at"].is_string(), "{listed}");
 
     // An edit that read the announcement before the withdrawal and writes after it.
     let stale = t.state().await;
@@ -63,6 +64,7 @@ async fn a_manager_edits_and_withdraws_a_published_announcement() {
             AnnouncementChange::Edit {
                 title: "Su kesintisi".into(),
                 body: "Perşembe".into(),
+                at: chrono::DateTime::UNIX_EPOCH,
             },
             "stale-editor",
             "ANNOUNCEMENT_EDITED",
@@ -137,5 +139,13 @@ async fn the_managers_status_and_note_on_a_fault_report_reach_the_flat() {
     let (_, listed) = call(&app, "GET", &flat_url, &token, None).await;
     assert_eq!(listed[0]["status"], "IN_PROGRESS", "{listed}");
     assert_eq!(listed[0]["status_note"], "Usta yarın gelecek", "{listed}");
+    assert_eq!(
+        t.scalar_i64(
+            "SELECT COUNT(*) FROM audit_events
+              WHERE action = 'ISSUE_REPORT_STATUS_CHANGED' AND changes->>'status' = 'IN_PROGRESS'"
+        )
+        .await,
+        1
+    );
     t.drop_db().await;
 }

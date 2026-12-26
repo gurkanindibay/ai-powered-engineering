@@ -29,3 +29,22 @@ Feature: Accountant role, multi-site access, and KVKK contact grants
     When the accountant closes a month or invokes the close-authority gate
     Then close authorization succeeds for the accountant
     And site setup, fiscal-year start, and payment reversal remain forbidden
+
+  @SC-07-16-05 @layer:backend @linked @role_resident
+  Scenario: The tenant reads the receipt of a debt the owner paid for them
+    Given the flat's owner pays the tenant's joint debt
+    When the tenant opens that receipt
+    Then the receipt is shown to the tenant
+
+  @SC-07-16-06 @layer:backend @linked @role_manager
+  Scenario: The accountant picks a debt to correct
+    Given a flat of the accountant's site has open debts
+    When the accountant picks the flat for an accrual correction
+    Then its debts are listed with their open amounts and without receipts
+
+  @SC-07-16-07 @layer:backend @linked @role_manager
+  Scenario: The accountant reads a flat's account history
+    Given a flat of the accountant's assigned site
+    When the accountant opens the flat from the residents list
+    Then its statement is shown read-only and the view is access logged
+    And a flat of another site is refused

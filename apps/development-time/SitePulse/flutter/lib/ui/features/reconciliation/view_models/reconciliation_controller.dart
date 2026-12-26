@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:decimal/decimal.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show DateUtils;
+import 'package:sitepulse_domain/domain/models/skipped_bank_line.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
@@ -37,6 +39,58 @@ class ReconciliationController extends ChangeNotifier {
   SiteBankAccount? _siteBankAccount;
   SiteBankAccount? get siteBankAccount => _siteBankAccount;
   set siteBankAccount(SiteBankAccount? value) => _siteBankAccount = value;
+
+  /// Lines of the last parsed statement that were not imported.
+  List<SkippedBankLine> skippedLines = const [];
+
+  /// Transaction lines found in the last parsed statement.
+  int statementLineCount = 0;
+
+  /// Lines of the last statement that were already waiting in the queue.
+  int alreadyWaitingCount = 0;
+
+  void resetStatementReport() {
+    skippedLines = const [];
+    statementLineCount = 0;
+    alreadyWaitingCount = 0;
+  }
+
+  /// Keeps what the last parse left out, and how many of its rows ([next]) were
+  /// already waiting in the queue ([previous]).
+  void recordStatement({
+    required List<ReconciliationQueueItem> previous,
+    required List<ReconciliationQueueItem> next,
+    required List<SkippedBankLine> skipped,
+    required int lineCount,
+  }) {
+    final waiting = previous
+        .where((e) => e.isPendingApproval || e.status == 'ESLESTIRILEMEDI')
+        .map((e) => e.matchId)
+        .toSet();
+    skippedLines = skipped;
+    statementLineCount = lineCount;
+    alreadyWaitingCount = next.where((e) => waiting.contains(e.matchId)).length;
+  }
+
+  /// The first skipped lines, for the message of a refused statement.
+  static String firstSkipped(List<SkippedBankLine> skipped) => skipped
+      .take(3)
+      .map((s) => ' Satır ${s.lineNumber}: ${s.reason}.')
+      .join();
+
+  /// Actionable internet-branch export hint for a refused statement format.
+  static String formatRejectionHint(String? expectedFormat) {
+    return switch (expectedFormat?.toUpperCase()) {
+      'EXCEL' =>
+        ' İpucu: Banka internet şubesinden hesap hareketlerini "Excel (.xlsx)" olarak dışa aktarın veya içe aktarma penceresinden örnek Excel şablonunu indirin.',
+      'CSV' =>
+        ' İpucu: Banka internet şubesinden hesap hareketlerini "CSV (.csv)" olarak dışa aktarın veya farklı bir format kullanmak için banka hesabını değiştirin.',
+      'MT940' =>
+        ' İpucu: Banka internet şubesinden hesap hareketlerini "SWIFT MT940 (.sta / .txt)" olarak dışa aktarın veya farklı bir format kullanmak için banka hesabını değiştirin.',
+      _ =>
+        ' İpucu: Banka internet şubesinden Excel (.xlsx / .xls), CSV (.csv) veya SWIFT MT940 (.sta) formatında dışa aktarım yapın.',
+    };
+  }
 
   String? _bankStatementError;
   String? get bankStatementError => _bankStatementError;
@@ -75,6 +129,18 @@ class ReconciliationController extends ChangeNotifier {
     }
   }
 
+  /// Statement rows sent to the server per request.
+  static const stageBatchSize = 500;
+
+  /// Whose debt posting each line would settle; empty when there is no server.
+  Future<Map<String, String>> payerRoles(
+    List<ReconciliationQueueItem> items,
+  ) async {
+    final siteId = siteIdProvider() ?? activeUnitSiteIdProvider();
+    if (_isTestMode || siteId == null || siteId.isEmpty) return const {};
+    return _repository.payerRoles(siteId: siteId, items: items);
+  }
+
   /// Persists unapproved statement rows so they survive reloads before approval or rejection.
   Future<bool> persistQueue(List<ReconciliationQueueItem> items) async {
     if (_isTestMode) return true;
@@ -89,7 +155,17 @@ class ReconciliationController extends ChangeNotifier {
         .toList(growable: false);
     if (toStage.isEmpty) return true;
     try {
-      await _repository.stageQueue(siteId: siteId, items: toStage);
+      // A year of statement lines in one body is refused by the server (413).
+      for (var from = 0; from < toStage.length; from += stageBatchSize) {
+        final to = from + stageBatchSize;
+        await _repository.stageQueue(
+          siteId: siteId,
+          items: toStage.sublist(
+            from,
+            to < toStage.length ? to : toStage.length,
+          ),
+        );
+      }
       return true;
     } catch (error, stackTrace) {
       AppLogger.warn(
@@ -112,6 +188,15 @@ class ReconciliationController extends ChangeNotifier {
     final merged = List<ReconciliationQueueItem>.from(liveItems);
     final seenMatchIds = liveItems.map((item) => item.matchId).toSet();
     for (final item in localItems) {
+      // A waiting line that the latest upload could match (same row, no
+      // duplicate) keeps that match over the stored unmatched one.
+      final index = merged.indexWhere((live) => live.matchId == item.matchId);
+      if (index != -1 &&
+          item.isPendingApproval &&
+          merged[index].status == 'ESLESTIRILEMEDI') {
+        merged[index] = item;
+        continue;
+      }
       final keepLocally =
           item.status == 'ESLESTIRILEMEDI' ||
           item.status == 'ONAY_BEKLIYOR' ||
@@ -258,7 +343,13 @@ class ReconciliationController extends ChangeNotifier {
     try {
       final account = await _repository.bankAccount(effectiveSiteId);
       if (!requestIsCurrent(requestGeneration)) return;
+      final changed = account?.bankCode != _siteBankAccount?.bankCode ||
+          account?.statementFormat != _siteBankAccount?.statementFormat ||
+          account?.iban != _siteBankAccount?.iban;
       _siteBankAccount = account;
+      if (changed) {
+        _bankStatementError = null;
+      }
       notifyListeners();
     } catch (error) {
       AppLogger.warn(
@@ -299,8 +390,97 @@ class ReconciliationController extends ChangeNotifier {
         _bankAccountNeedsStepUp = true;
         return;
       }
-      revertBankAccount('Banka hesabı sunucuya kaydedilemedi. Lütfen tekrar deneyin.');
+      revertBankAccount(_bankAccountRefusal(error));
     }
+  }
+
+  /// The server's reason in Turkish. Retrying is only advised when it can help.
+  static String _bankAccountRefusal(Object error) {
+    if (error is! ApiException || !error.isValidation) {
+      return 'Banka hesabı sunucuya kaydedilemedi. Lütfen tekrar deneyin.';
+    }
+    final detail = error.message;
+    final reason = switch (error.code) {
+      'IBAN_CHECK_DIGITS' => 'IBAN kontrol basamağı geçerli değil.',
+      'IBAN_BANK_MISMATCH' => 'IBAN seçilen bankaya ait değil.',
+      _ => 'Sunucu yanıtı: $detail',
+    };
+    return 'Banka hesabı kaydedilmedi. $reason';
+  }
+
+  /// Why the last approval was refused, and what the server says it sent.
+  String? confirmationError;
+  String? notificationSummary;
+  bool confirmationPartlySettled = false;
+
+  void clearConfirmationOutcome() {
+    confirmationError = null;
+    notificationSummary = null;
+    confirmationPartlySettled = false;
+  }
+
+  /// Asks the server to approve statement lines. False means nothing may be
+  /// shown as approved; [confirmationError] then says why.
+  Future<bool> submitConfirmation({
+    required String siteId,
+    required List<String> matchIds,
+    required List<ReconciliationQueueItem> matches,
+    String? optionalMessage,
+    required bool rememberSenderIban,
+    required bool settlesOwnerCapitalDues,
+    Map<String, String> debtorAssignments = const {},
+  }) async {
+    clearConfirmationOutcome();
+    try {
+      notificationSummary = await _repository.confirmMatches(
+        siteId: siteId,
+        matchIds: matchIds,
+        matches: matches,
+        optionalMessage: optionalMessage,
+        rememberSenderIban: rememberSenderIban,
+        settlesOwnerCapitalDues: settlesOwnerCapitalDues,
+        debtorAssignments: debtorAssignments,
+      );
+      return true;
+    } on ApiException catch (e) {
+      AppLogger.warn(
+        'confirmReconciliation remote rejected',
+        tag: 'ReconciliationController',
+        context: {'status': e.statusCode},
+      );
+      final reason = e.isConflict
+          ? 'Bu banka hareketi daha önce işlenmiş veya başka bir kayıtla çakışıyor.'
+          : 'Sunucu onayı reddetti (${e.statusCode}).';
+      confirmationError = e.message.isEmpty
+          ? 'Onaylanamadı. $reason'
+          : 'Onaylanamadı. $reason Sunucu yanıtı: ${e.message}';
+      final settled = e.details?['settled_count'];
+      confirmationPartlySettled = settled is int && settled > 0;
+      final summary = e.details?['notification_summary'];
+      if (summary is String && summary.isNotEmpty) {
+        notificationSummary = summary;
+        confirmationError = '$confirmationError $summary';
+      }
+    } catch (e) {
+      AppLogger.error(
+        'confirmReconciliation remote error',
+        tag: 'ReconciliationController',
+        error: e,
+      );
+      confirmationError =
+          'Sunucudan yanıt alınamadı; onay doğrulanamadı. Listeyi yenileyip kontrol edin.';
+    }
+    notifyListeners();
+    return false;
+  }
+
+  /// Puts a line back after a refused approval.
+  static void replaceInQueue(
+    List<ReconciliationQueueItem> queue,
+    ReconciliationQueueItem item,
+  ) {
+    final idx = queue.indexWhere((m) => m.matchId == item.matchId);
+    if (idx != -1) queue[idx] = item;
   }
 
   static String cleanBlock(String? b) => cleanBlockLabel(b);
@@ -332,11 +512,28 @@ class ReconciliationController extends ChangeNotifier {
     );
     final List<ReconciliationQueueItem> parsedMatches = [];
     final Set<String> seenIdsInBatch = {};
+    final earlier = existingQueue
+        .where(
+          (e) =>
+              e.isRejected ||
+              e.isPendingApproval ||
+              e.status == 'ESLESTIRILEMEDI',
+        )
+        .toList();
     for (int i = 0; i < rows.length; i++) {
       final r = rows[i];
       final rawId = r.rawId.isNotEmpty ? r.rawId : '$fallbackPrefix-${i + 1}';
       final isDuplicateInBatch = !seenIdsInBatch.add(rawId);
-      parsedMatches.add(
+      // The same line uploaded again (reference, date and amount) keeps its
+      // stored row instead of becoming a second one.
+      final found = earlier.indexWhere(
+        (e) =>
+            e.transaction.transactionId == rawId &&
+            e.transaction.amount == r.amount &&
+            DateUtils.isSameDay(e.transaction.date, r.date),
+      );
+      final stored = found == -1 ? null : earlier.removeAt(found);
+      final matched =
         matchTransactionToRoster(
           description: r.description,
           amount: r.amount,
@@ -349,8 +546,22 @@ class ReconciliationController extends ChangeNotifier {
           isIncoming: r.isIncoming,
           isDuplicateInBatch: isDuplicateInBatch,
           rowIndex: i,
-        ),
-      );
+          existingMatchId: stored?.matchId,
+        );
+      if (stored != null && stored.isRejected) {
+        parsedMatches.add(
+          matched.copyWith(
+            status: 'ZATEN_YUKLENDI',
+            notes: 'Bu satır daha önce reddedildi.',
+          ),
+        );
+      } else if (stored != null &&
+          stored.isPendingApproval &&
+          matched.status == 'ESLESTIRILEMEDI') {
+        parsedMatches.add(stored);
+      } else {
+        parsedMatches.add(matched);
+      }
     }
     return parsedMatches;
   }
@@ -374,6 +585,7 @@ class ReconciliationController extends ChangeNotifier {
     bool isIncoming = true,
     bool isDuplicateInBatch = false,
     int rowIndex = 0,
+    String? existingMatchId,
   }) {
     String? matchedBlock;
     int? matchedUnitNo;
@@ -473,7 +685,7 @@ class ReconciliationController extends ChangeNotifier {
 
     if (!isIncoming) {
       return ReconciliationQueueItem(
-        matchId:
+        matchId: existingMatchId ??
             'MATCH-${DateTime.now().millisecondsSinceEpoch}-$rowIndex-${rawId.hashCode.abs() % 1000}',
         transaction: BankStatementParsedItem(
           transactionId: rawId,
@@ -553,7 +765,7 @@ class ReconciliationController extends ChangeNotifier {
     }
 
     return ReconciliationQueueItem(
-      matchId:
+      matchId: existingMatchId ??
           'MATCH-${DateTime.now().millisecondsSinceEpoch}-$rowIndex-${rawId.hashCode.abs() % 1000}',
       transaction: BankStatementParsedItem(
         transactionId: rawId,

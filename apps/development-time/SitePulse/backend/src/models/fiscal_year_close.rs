@@ -18,6 +18,10 @@ pub struct FiscalYearMonth {
     pub snapshot_version: Option<i32>,
     pub closed_by: Option<String>,
     pub closed_at: Option<DateTime<Utc>>,
+    /// The month is earlier than the site's first billing period, so the year
+    /// close does not ask for it.
+    #[serde(default)]
+    pub before_start: bool,
 }
 
 /// The year's movement on one income or expense account.
@@ -109,6 +113,10 @@ pub struct FiscalYearSnapshot {
     /// Each manager's share of the year, when management changed during it (TM-8).
     #[serde(default)]
     pub manager_figures: Vec<YearManagerFigures>,
+    /// Each liable person's own year figures (#1813). Snapshots captured before
+    /// it existed have none, so residents are shown nothing for those years.
+    #[serde(default)]
+    pub person_balances: Vec<FiscalYearPersonBalance>,
 }
 
 /// What the books show for the days one set of managers was in office (TM-8).
@@ -264,6 +272,37 @@ pub struct FiscalYearOverview {
     pub assembly_decision: Option<FiscalYearAssemblyDecision>,
     #[serde(default)]
     pub release_names: std::collections::BTreeMap<String, String>,
+}
+
+/// What one person owed on one unit, in one debtor role, over a fiscal year.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FiscalYearPersonBalance {
+    pub unit_id: String,
+    pub unit_label: String,
+    pub person_id: i64,
+    pub debtor_type: String,
+    pub opening_balance: Decimal,
+    pub charges: Decimal,
+    pub late_fees: Decimal,
+    pub paid: Decimal,
+    pub closing_balance: Decimal,
+}
+
+/// A resident's own line of a year snapshot.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ResidentYearStatement {
+    pub fiscal_year: i32,
+    pub period_start: NaiveDate,
+    pub period_end: NaiveDate,
+    pub snapshot_version: i32,
+    pub is_final: bool,
+    pub debtor_type: String,
+    pub unit_label: String,
+    pub opening_balance: Decimal,
+    pub charges: Decimal,
+    pub late_fees: Decimal,
+    pub paid: Decimal,
+    pub closing_balance: Decimal,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

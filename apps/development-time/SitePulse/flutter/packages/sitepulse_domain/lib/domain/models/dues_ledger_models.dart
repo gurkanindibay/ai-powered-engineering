@@ -69,6 +69,31 @@ class DuesLiability {
   }
 }
 
+/// One of the flats a resident is tied to, with what they owe on it (#1711).
+class MyUnit {
+  final String unitId;
+  final String block;
+  final int unitNo;
+  final Decimal outstanding;
+  final String? virtualIban;
+
+  const MyUnit({
+    required this.unitId,
+    required this.block,
+    required this.unitNo,
+    required this.outstanding,
+    this.virtualIban,
+  });
+
+  factory MyUnit.fromJson(Map<String, dynamic> json) => MyUnit(
+    unitId: json['unit_id'] as String? ?? '',
+    block: json['block'] as String? ?? '',
+    unitNo: (json['unit_number'] as num?)?.toInt() ?? 0,
+    outstanding: readDecimal(json, 'outstanding'),
+    virtualIban: json['virtual_iban'] as String?,
+  );
+}
+
 class CapitalDuesSummary {
   final String projectId;
   final String projectTitle;
@@ -139,6 +164,16 @@ class ApartmentUnit {
       block.isNotEmpty && unitNo > 0 ? unitLabel(block, unitNo) : '';
   String get unitNumber => unitNo > 0 ? unitNo.toString() : '';
 
+  /// Another of the resident's flats; money of the previous one is dropped.
+  ApartmentUnit viewing(MyUnit other) => copyWith(
+    id: other.unitId,
+    block: other.block,
+    unitNo: other.unitNo,
+    virtualIban: other.virtualIban ?? '',
+    advancePayment: Decimal.zero,
+    jointlyLiableTotal: Decimal.zero,
+  );
+
   ApartmentUnit copyWith({
     String? id,
     String? siteId,
@@ -178,6 +213,9 @@ class AccountTransactionItem {
   final String date;
   final bool isCredit;
 
+  /// The row moves advance balance onto a debt.
+  final bool isAdvanceOffset;
+
   /// The receipt the backend issued for this payment; `id` is the bank's transaction id.
   final String? receiptNumber;
 
@@ -188,6 +226,7 @@ class AccountTransactionItem {
     required this.amount,
     required this.date,
     required this.isCredit,
+    this.isAdvanceOffset = false,
     this.receiptNumber,
   });
 
@@ -195,6 +234,8 @@ class AccountTransactionItem {
   bool get isDelayPenalty => id.endsWith('-penalty');
 
   String get amountStr {
+    // Advance spent on a debt is not money paid in (#1751).
+    if (isAdvanceOffset) return '-${MoneyFormatter.format(amount.abs())}';
     if (isCredit || isDelayPenalty) {
       return MoneyFormatter.formatCredit(amount);
     }
@@ -209,6 +250,7 @@ class AccountTransactionItem {
       amount: readDecimal(json, 'amount'),
       date: json['date'] as String? ?? 'Bugün',
       isCredit: json['is_credit'] as bool? ?? false,
+      isAdvanceOffset: json['is_advance_offset'] as bool? ?? false,
       receiptNumber: json['receipt_number'] as String?,
     );
   }

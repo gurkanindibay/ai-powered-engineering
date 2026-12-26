@@ -59,3 +59,16 @@ Feature: Person import from Excel
     Given a file whose row has no owner phone
     When the manager imports the file
     Then the owner is registered without a phone, as a person card allows
+
+  @SC-12-09-10 @layer:flutter @linked @edge
+  Scenario: Turkish letters written as XML character references are read
+    Given a workbook that stores non-ASCII letters as numeric references
+    When the file is read
+    Then the names and yes-no values carry the Turkish letters
+
+  # Pending: not automated in Gherkin yet; covered by unit or integration tests.
+  @SC-12-09-11 @pending @role_manager
+  Scenario: An owner of two flats imports as one person
+    Given a file lists the same owner name and e-mail on two flats
+    When the file is imported
+    Then one person owns both flats and warnings read as Turkish sentences

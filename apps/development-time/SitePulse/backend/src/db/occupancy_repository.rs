@@ -212,7 +212,26 @@ pub async fn apply_occupancy_command(
     let plan = unit_state::plan(snapshot.state, command)?;
     let incoming = incoming_person(&snapshot, &plan, input)?;
     unit_state::validate_effective_date(input.effective_date, input.today)?;
+    if plan.closes.is_none() && plan.opens.is_some() {
+        let vacant_since = vacant_since(tx, unit_id).await?;
+        unit_state::validate_move_in_date(input.effective_date, vacant_since)?;
+    }
     execute_plan(tx, &snapshot, plan, incoming, input).await
+}
+
+/// The end of the unit's latest closed session, if it ever had one.
+async fn vacant_since(
+    tx: &Transaction<'_>,
+    unit_id: i64,
+) -> Result<Option<NaiveDate>, OccupancyError> {
+    let row = tx
+        .query_one(
+            // person-scope: person — the unit id is resolved within the site before the snapshot
+            "SELECT MAX(end_date) FROM unit_occupancies WHERE unit_id = $1 AND NOT is_active",
+            &[&unit_id],
+        )
+        .await?;
+    Ok(row.get(0))
 }
 
 /// The person whose session the plan opens, validated against the owners.
@@ -283,6 +302,9 @@ pub async fn execute_plan(
         }
         _ => None,
     };
+    if let Some(leaver) = closed.as_ref().filter(|c| c.role == SessionRole::Tenant) {
+        hold_tenant_advance(tx, snapshot.unit_id, leaver.person_id, input.effective_date).await?;
+    }
     let opened = match (plan.opens, incoming) {
         (Some((role, _)), Some(person_id)) => Some(
             open_session(
@@ -381,6 +403,81 @@ pub async fn exit_balance(
         )
         .await?;
     Ok(row.get(0))
+}
+
+/// Moves the unit's TENANT advance to a hold for the departing tenant, so the
+/// next tenant starts without it and only the leaver can claim it (#1789).
+///
+/// The ledger reuses the `TITLE_TRANSFER_*` entry types of a title transfer: the
+/// money moves the same way. Tenant exits are told apart by `debtor_type = 'TENANT'`
+/// and their `TENANT-EXIT-<person>-<date>` reference.
+async fn hold_tenant_advance(
+    tx: &Transaction<'_>,
+    unit_id: i64,
+    person_id: i64,
+    date: NaiveDate,
+) -> Result<(), OccupancyError> {
+    let storage = |e: tokio_postgres::Error| OccupancyError::Storage(e.to_string());
+    let balance: rust_decimal::Decimal = tx
+        .query_opt(
+            "SELECT balance FROM advance_balances
+              WHERE unit_id = $1 AND debtor_type = 'TENANT' FOR UPDATE",
+            &[&unit_id],
+        )
+        .await
+        .map_err(storage)?
+        .map_or(rust_decimal::Decimal::ZERO, |row| row.get(0));
+    if balance <= rust_decimal::Decimal::ZERO {
+        return Ok(());
+    }
+    tx.execute(
+        "INSERT INTO person_advance_holds
+             (site_id, unit_id, person_id, debtor_type, balance, updated_at)
+         SELECT site_id, id, $2, 'TENANT', $3, CURRENT_TIMESTAMP
+           FROM units WHERE id = $1
+         ON CONFLICT (unit_id, person_id, debtor_type) DO UPDATE SET
+             balance = person_advance_holds.balance + EXCLUDED.balance,
+             updated_at = CURRENT_TIMESTAMP",
+        &[&unit_id, &person_id, &balance],
+    )
+    .await
+    .map_err(storage)?;
+    tx.execute(
+        "UPDATE advance_balances SET balance = balance - $2, updated_at = CURRENT_TIMESTAMP
+          WHERE unit_id = $1 AND debtor_type = 'TENANT'",
+        &[&unit_id, &balance],
+    )
+    .await
+    .map_err(storage)?;
+    let reference = format!("TENANT-EXIT-{person_id}-{date}");
+    tx.execute(
+        "INSERT INTO advance_ledger_entries
+             (unit_id, debtor_type, person_id, entry_type, amount, reference_id, description)
+         VALUES ($1, 'TENANT', $2, 'TITLE_TRANSFER_HOLD', $3, $4, $5)",
+        &[
+            &unit_id,
+            &person_id,
+            &balance,
+            &reference,
+            &format!("Departed tenant's advance held after move-out on {date}"),
+        ],
+    )
+    .await
+    .map_err(storage)?;
+    tx.execute(
+        "INSERT INTO advance_ledger_entries
+             (unit_id, debtor_type, entry_type, amount, reference_id, description)
+         VALUES ($1, 'TENANT', 'TITLE_TRANSFER_DEBIT', $2, $3, $4)",
+        &[
+            &unit_id,
+            &balance,
+            &reference,
+            &format!("Tenant advance moved to the departing tenant's hold on {date}"),
+        ],
+    )
+    .await
+    .map_err(storage)?;
+    Ok(())
 }
 
 async fn close_session(

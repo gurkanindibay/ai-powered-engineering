@@ -25,4 +25,29 @@ Feature: Payment plans, waivers and write-offs
     Given a staff member authorized to request an adjustment
     When the member selects a waiver or write-off and records the reason
     Then an adjustment request is sent for approval with the selected due and amount
-    And an unknown debt reference shows a specific error
+    And the accountant picks the debt from the same list as the manager, with no typed reference
+
+  @SC-11-10-05 @layer:flutter @linked
+  Scenario: A manager on a site with an accountant is not offered a waiver request
+    Given a site with an assigned accountant
+    When the manager opens the waiver and write-off approvals
+    Then no request button is shown and the screen says the accountant files these
+
+  @SC-11-10-06 @layer:backend @linked
+  Scenario: A delay fee not yet written by the daily job can be waived
+    Given an overdue debt whose delay fee is only computed on read
+    When a waiver is requested and approved by a second person
+    Then the fee shown on the screen is waived and the ledger still balances
+
+  @SC-11-10-91 @layer:backend @linked
+  Scenario: A payment plan waits for the second person who approves it
+    Given a site manager who requests an installment plan
+    When nobody has decided it yet
+    Then the plan is pending and the requester cannot approve it
+    And a second manager or the auditor approves it only after password step-up
+
+  @SC-11-10-07 @layer:backend @linked
+  Scenario: A manager's waiver request is refused with a waiver-specific reason
+    Given a site with an assigned accountant
+    When the manager sends a waiver request
+    Then it is refused and the reason names waivers and write-offs, not period closing

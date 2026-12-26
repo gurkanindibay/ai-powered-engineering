@@ -53,6 +53,9 @@ mod fiscal_year_close_tests;
 #[path = "it/billing_period_tests.rs"]
 mod billing_period_tests;
 
+#[path = "it/opening_balance_tests.rs"]
+mod opening_balance_tests;
+
 #[path = "it/capital_apportionment_tests.rs"]
 mod capital_apportionment_tests;
 #[path = "it/capital_audit_tests.rs"]
@@ -73,6 +76,11 @@ mod db_accrual_persistence_tests;
 
 #[path = "it/db_advance_exit_settlements_tests.rs"]
 mod db_advance_exit_settlements_tests;
+
+#[path = "it/db_payment_reassignment_repository_tests.rs"]
+mod db_payment_reassignment_repository_tests;
+#[path = "it/db_payment_reassignment_service_tests.rs"]
+mod db_payment_reassignment_service_tests;
 
 #[path = "it/db_audit_access_events_tests.rs"]
 mod db_audit_access_events_tests;
@@ -198,9 +206,14 @@ mod payment_compliance_tests;
 #[path = "it/payment_ledger_hardening_tests.rs"]
 mod payment_ledger_hardening_tests;
 
+#[path = "it/payment_collection_batch_tests.rs"]
+mod payment_collection_batch_tests;
+
 #[path = "it/payments_phase2_tests.rs"]
 mod payments_phase2_tests;
 
+#[path = "it/approval_card_tests.rs"]
+mod approval_card_tests;
 #[path = "it/payments_phase3_tests.rs"]
 mod payments_phase3_tests;
 
@@ -212,6 +225,8 @@ mod person_security_tests;
 
 #[path = "it/reconciliation_assignment_tests.rs"]
 mod reconciliation_assignment_tests;
+#[path = "it/resident_statement_pdf_tests.rs"]
+mod resident_statement_pdf_tests;
 
 #[path = "it/sale_clearance_tests.rs"]
 mod sale_clearance_tests;
@@ -263,6 +278,8 @@ mod fiscal_year_audit_tests;
 #[path = "it/assembly_budget_tests.rs"]
 mod assembly_budget_tests;
 
+#[path = "it/fiscal_year_assembly_finalize_tests.rs"]
+mod fiscal_year_assembly_finalize_tests;
 #[path = "it/fiscal_year_assembly_tests.rs"]
 mod fiscal_year_assembly_tests;
 
@@ -286,5 +303,7 @@ mod reopen_impact_tests;
 #[path = "it/bulk_tariff_correction_tests.rs"]
 mod bulk_tariff_correction_tests;
 
+#[path = "it/flat_visibility_tests.rs"]
+mod flat_visibility_tests;
 #[path = "it/remaining_period_refusals_tests.rs"]
 mod remaining_period_refusals_tests;

@@ -84,10 +84,10 @@ extension DashboardControllerResidents on DashboardController {
         );
         _lastHomeOwnerError = null;
       } on ApiException catch (error) {
+        // The open form shows the refusal; a snackbar would repeat it (#1714).
         _lastHomeOwnerError = error.statusCode >= 500
             ? 'Sakin kaydedilemedi. Lütfen tekrar deneyin. (Referans: ${error.traceId ?? '-'})'
             : AppStrings.localizedErrorMessage(error.code, fallback: error.message);
-        _authMessage = _lastHomeOwnerError;
       } catch (error) {
         AppLogger.warn(
           'Home owner registration did not reach the server',
@@ -95,7 +95,6 @@ extension DashboardControllerResidents on DashboardController {
         );
         _lastHomeOwnerError =
             'Sunucuya ulaşılamadı. Kayıt yapılmadı; bağlantınızı kontrol edip tekrar deneyin.';
-        _authMessage = _lastHomeOwnerError;
       } finally {
         _isRegisteringHomeOwner = false;
         notify();
@@ -234,7 +233,7 @@ extension DashboardControllerResidents on DashboardController {
       phone: phone,
       tenantEmail: hasExplicitTenant ? tenantEmail : (isTenant ? email : null),
       tenantPhone: hasExplicitTenant ? tenantPhone : (isTenant ? phone : null),
-      landShare: '${landShare ?? 1}/24',
+      landShare: '${landShare ?? 1}',
       monthlyDues: dues,
       houseType: effectiveHouseType,
       isResident: isResident,
@@ -567,33 +566,7 @@ extension DashboardControllerResidents on DashboardController {
     person: person,
   );
 
-  /// EPIC-08 §3.3: one guarded occupancy command.
-  Future<OccupancyTransitionResult> applyOccupancyTransition(
-    String unitId, {
-    required OccupancyCommand command,
-    int? personId,
-    String? fullName,
-    String? email,
-    String? phone,
-    int? ownerPersonId,
-    PersonRef? person,
-    String? notes,
-  }) => residentsController.applyOccupancyTransition(
-    unitId: unitId,
-    command: command,
-    personId: personId,
-    fullName: fullName,
-    email: email,
-    phone: phone,
-    ownerPersonId: ownerPersonId,
-    person: person,
-    notes: notes,
-  );
-
-  Future<UnitOccupancyState?> fetchOccupancyState(String unitId) =>
-      residentsController.fetchOccupancyState(unitId);
-
-  Future<bool> moveOutResident(String unitId, {String? notes, DateTime? effectiveDate}) =>
+  Future<OccupancyTransitionResult> moveOutResident(String unitId, {String? notes, DateTime? effectiveDate}) =>
       residentsController.moveOutResident(
         unitId,
         notes: notes,
@@ -621,8 +594,8 @@ extension DashboardControllerResidents on DashboardController {
   Future<List<OccupancyHistoryItem>> fetchOccupancyHistory(String unitId) =>
       residentsController.fetchOccupancyHistory(unitId);
 
-  Future<void> approveRegistration(String requestId) async {
-    final approved = await residentsController.approveRegistration(requestId);
+  Future<void> approveRegistration(String requestId, {DateTime? moveInDate}) async {
+    final approved = await residentsController.approveRegistration(requestId, moveInDate: moveInDate);
     if (approved == null) return;
     final target = approved.request;
     final tempPassword = approved.temporaryPassword;
@@ -746,8 +719,10 @@ extension DashboardControllerResidents on DashboardController {
     errorMessage: (r) => extractErrorMessage(r, fallback: 'Talebiniz iletilemedi.'),
   );
 
-  Future<({bool rejected, String? error})> rejectRegistration(String requestId, {String? reason}) =>
-      residentsController.rejectRegistration(requestId, reason: reason);
+  Future<({bool rejected, String? error})> rejectRegistration(
+    String requestId, {
+    String? reason,
+  }) => residentsController.rejectRegistration(requestId, reason: reason);
 
   void clearApprovalSuccess() {
     _approvalSuccessInfo = null;
@@ -757,7 +732,7 @@ extension DashboardControllerResidents on DashboardController {
   Future<void> generateUnitInviteLink() async {
     final generated = await residentsController.generateUnitInviteLink(
       unitId: _activeUnit.id,
-      unitLabel: '${_activeUnit.block} D:${_activeUnit.unitNo}',
+      unitLabel: unitLabel(_activeUnit.block, _activeUnit.unitNo),
     );
     if (!generated) _authMessage = residentsController.inviteErrorMessage;
   }
@@ -781,6 +756,7 @@ extension DashboardControllerResidents on DashboardController {
     bool newOwnerMovesIn = false,
     PersonRef? newOwner,
     String? sellerPaysOverrideReason,
+    DateTime? transferDate,
   }) => residentsController.transferUnitOwnership(
     unitId: unitId,
     newOwnerName: newOwnerName,
@@ -791,6 +767,7 @@ extension DashboardControllerResidents on DashboardController {
     newOwnerMovesIn: newOwnerMovesIn,
     newOwner: newOwner,
     sellerPaysOverrideReason: sellerPaysOverrideReason,
+    transferDate: transferDate,
   );
 
 }

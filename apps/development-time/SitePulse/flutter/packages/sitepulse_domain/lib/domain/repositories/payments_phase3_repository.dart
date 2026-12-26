@@ -3,6 +3,7 @@ import 'package:sitepulse_domain/domain/models/finance_hub_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
+import 'package:sitepulse_domain/domain/models/payment_reassignment_models.dart';
 import 'package:sitepulse_domain/domain/models/period_snapshot.dart';
 
 /// Repository contract for SPEC-009 finance desk, resident self-service,
@@ -143,6 +144,24 @@ abstract interface class PaymentsPhase3Repository {
 
   Future<void> decideVirman(int id, bool approve, {String? note});
 
+  Future<PaymentReassignment> requestPaymentReassignment({
+    required String siteId,
+    required String receipt,
+    required String targetUnitId,
+    required String targetPayerRole,
+    required String targetPayerName,
+    required String reason,
+  });
+
+  Future<List<PaymentReassignment>> paymentReassignments();
+
+  Future<void> decidePaymentReassignment(
+    String id, {
+    required String siteId,
+    required bool approve,
+    String? note,
+  });
+
   Future<AdvanceExitSettlement> createAdvanceExitSettlement(
     String unitId, {
     required String kind,
@@ -181,6 +200,9 @@ abstract interface class PaymentsPhase3Repository {
   Future<List<DisputeItem>> unitDisputes(String unitId);
 
   Future<List<DisputeItem>> siteDisputes();
+
+  /// Requests the signed-in user can decide, counted per queue.
+  Future<List<WaitingApproval>> waitingApprovals();
 
   Future<void> resolveDispute(int id, bool accept, String note);
 
@@ -235,12 +257,16 @@ abstract interface class PaymentsPhase3Repository {
     String? note,
   });
 
+  Future<List<PaymentPlanApprover>> paymentPlanApprovers();
+
+  /// Approves or rejects a pending payment plan as the second person.
+  Future<void> decidePaymentPlan(int id, bool approve, {String? note});
+
   Future<void> createPaymentPlan(
     String unitId, {
     required String debtorType,
     required int installmentCount,
     required DateTime firstDueDate,
-    required String approvedBy,
   });
 
   Future<void> openCollectionCase(
@@ -261,7 +287,7 @@ abstract interface class PaymentsPhase3Repository {
 
   Future<List<AdjustmentItem>> adjustments();
 
-  Future<void> decideAdjustment(int id, bool approve);
+  Future<void> decideAdjustment(int id, bool approve, {String? note});
 
   Future<Map<String, dynamic>> runDunning({bool preview = false});
 

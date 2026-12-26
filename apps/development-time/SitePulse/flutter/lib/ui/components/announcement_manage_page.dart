@@ -92,6 +92,7 @@ class _AnnouncementManagePageState extends State<AnnouncementManagePage> {
 
   Widget _row(FinanceRecord item) {
     final created = DateTime.tryParse(item['created_at']?.toString() ?? '');
+    final edited = DateTime.tryParse(item['edited_at']?.toString() ?? '');
     return FinanceHubRow(
       id: 'announcement_${item['id']}',
       title: item['title']?.toString() ?? '',
@@ -99,6 +100,8 @@ class _AnnouncementManagePageState extends State<AnnouncementManagePage> {
         item['body']?.toString() ?? '',
         if (created != null)
           DateFormat('dd.MM.yyyy HH:mm').format(created.toLocal()),
+        if (edited != null)
+          'Düzenlendi ${DateFormat('dd.MM.yyyy HH:mm').format(edited.toLocal())}',
       ].join(' · '),
       actions: [
         FinanceHubAction(

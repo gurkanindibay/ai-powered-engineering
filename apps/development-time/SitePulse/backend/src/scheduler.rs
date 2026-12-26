@@ -264,6 +264,21 @@ pub async fn run_accrual_with_report(
                 });
             }
             for billing_period in plan.periods {
+                // SPEC-010 OB-3: nothing is billed before the opening date.
+                if crate::services::opening_balance_service::refuse_month_before_opening(
+                    &inner,
+                    &site_id,
+                    billing_period,
+                )
+                .is_err()
+                {
+                    tracing::debug!(
+                        site_id = %site_id,
+                        period = %billing_period.key(),
+                        "[Scheduler] Month is before the site's opening date; not accrued"
+                    );
+                    continue;
+                }
                 let period = billing_period.label();
                 let due_date = schedule.due_date_for(billing_period);
                 let mut batch = SiteBatch {
@@ -301,8 +316,13 @@ pub async fn run_accrual_with_report(
                     )
                     .filter(|_| is_owned || !proration_enabled);
                     let Some(debtor) = debtor else {
+                        let reason = if proration_enabled {
+                            "no titled owner"
+                        } else {
+                            "no owner or tenant"
+                        };
                         batch.skipped.push(format!(
-                            "{}: no titled owner",
+                            "{}: {reason}",
                             inner.unit_label(&unit.block_id, unit.unit_number)
                         ));
                         continue;

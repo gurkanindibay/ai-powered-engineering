@@ -40,8 +40,8 @@ pub async fn fetch_unit_capital_dues_from_db(
              AND dl.unit_id = $2
              AND dl.status <> 'CANCELLED'
             WHERE cp.site_id = $1
-            GROUP BY cp.id, cp.title
-            HAVING COALESCE(SUM(GREATEST(
+            GROUP BY cp.id, cp.title, cp.status
+            HAVING (cp.status = 'ACTIVE' AND COUNT(dl.id) > 0) OR COALESCE(SUM(GREATEST(
                        dl.principal_amount + dl.delay_penalty
                        - dl.paid_principal - dl.paid_penalty, 0
                    )), 0) > 0
@@ -372,47 +372,73 @@ pub async fn insert_accrued_due(
             .unwrap_or_else(|_| {
                 crate::domain::billing_period::BillingPeriod::of_date(due.due_date)
             });
-        let start = period.first_day();
-        let end = period.last_day();
-        let owners = tx
-            .query(
-                r#"
-                SELECT person_id, GREATEST(start_date, $2::date),
-                       LEAST(COALESCE(end_date - 1, $3::date), $3::date)
-                FROM unit_ownerships
-                WHERE unit_id = $1 AND start_date <= $3
-                  AND COALESCE(end_date, 'infinity'::date) >= $2
-                  AND GREATEST(start_date, $2::date) <= LEAST(COALESCE(end_date - 1, $3::date), $3::date)
-                ORDER BY start_date, person_id
-                "#,
-                &[&unit, &start, &end],
-            )
-            .await?;
-        for owner in owners {
-            let owner_person_id: i64 = owner.get(0);
-            let liable_from: NaiveDate = owner.get(1);
-            let liable_through: NaiveDate = owner.get(2);
-            tx.execute(
-                r#"
-                INSERT INTO dues_liability_joint_owners
-                    (site_id, due_id, owner_person_id, tenant_person_id, liable_from, liable_through)
-                VALUES ($1, $2, $3, $4, $5, $6)
-                ON CONFLICT (due_id, owner_person_id, liable_from, liable_through) DO NOTHING
-                "#,
-                &[
-                    &site,
-                    &due_id,
-                    &owner_person_id,
-                    &tenant_person_id,
-                    &liable_from,
-                    &liable_through,
-                ],
-            )
-            .await?;
-        }
+        tx_record_joint_owners(
+            &tx,
+            site,
+            unit,
+            due_id,
+            tenant_person_id,
+            (period.first_day(), period.last_day()),
+        )
+        .await?;
     }
     tx.commit().await?;
     Ok(Some(due_id))
+}
+
+/// KMK 22: the owners of the billed month are jointly liable for a tenant's charge.
+pub(super) async fn tx_record_joint_owners(
+    tx: &deadpool_postgres::Transaction<'_>,
+    site: i64,
+    unit: i64,
+    due_id: i64,
+    tenant_person_id: Option<i64>,
+    (start, end): (NaiveDate, NaiveDate),
+) -> DbResult<Vec<crate::models::JointLiabilityOwner>> {
+    let owners = tx
+        .query(
+            r#"
+            SELECT person_id, GREATEST(start_date, $2::date),
+                   LEAST(COALESCE(end_date - 1, $3::date), $3::date)
+            FROM unit_ownerships
+            WHERE unit_id = $1 AND start_date <= $3
+              AND COALESCE(end_date, 'infinity'::date) >= $2
+              AND GREATEST(start_date, $2::date) <= LEAST(COALESCE(end_date - 1, $3::date), $3::date)
+            ORDER BY start_date, person_id
+            "#,
+            &[&unit, &start, &end],
+        )
+        .await?;
+    let mut recorded = Vec::with_capacity(owners.len());
+    for owner in owners {
+        let owner_person_id: i64 = owner.get(0);
+        let liable_from: NaiveDate = owner.get(1);
+        let liable_through: NaiveDate = owner.get(2);
+        tx.execute(
+            r#"
+            INSERT INTO dues_liability_joint_owners
+                (site_id, due_id, owner_person_id, tenant_person_id, liable_from, liable_through)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            ON CONFLICT (due_id, owner_person_id, liable_from, liable_through) DO NOTHING
+            "#,
+            &[
+                &site,
+                &due_id,
+                &owner_person_id,
+                &tenant_person_id,
+                &liable_from,
+                &liable_through,
+            ],
+        )
+        .await?;
+        recorded.push(crate::models::JointLiabilityOwner {
+            person_id: owner_person_id,
+            tenant_person_id,
+            start_date: liable_from,
+            end_date: Some(liable_through),
+        });
+    }
+    Ok(recorded)
 }
 
 pub async fn load_joint_liability_owners(

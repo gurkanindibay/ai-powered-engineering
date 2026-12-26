@@ -1325,12 +1325,25 @@ async fn when_confirming_reconciliation_with_optional_message_then_reports_notif
 
     assert_eq!(status, axum::http::StatusCode::OK);
     assert_eq!(res.confirmed_count, 1);
-    assert!(res.message_sent);
-    assert!(res
-        .notification_summary
-        .as_ref()
-        .unwrap()
-        .contains("iletildi"));
+    // The claim must be backed by a logged notification to the payer (#1826).
+    let inner = state.inner.read().await;
+    let logged: Vec<_> = inner
+        .finance
+        .notifications
+        .iter()
+        .filter(|n| n.category == "PAYMENT_CONFIRMATION")
+        .collect();
+    assert_eq!(logged.len(), 1);
+    assert!(logged[0].body.contains("onaylanmıştır"));
+    let delivered = logged[0].status == "SENT";
+    assert_eq!(res.message_sent, delivered);
+    let summary = res.notification_summary.as_ref().unwrap();
+    assert!(!summary.contains("iletildi"), "{summary}");
+    assert!(summary.contains(if delivered {
+        "1 kişiye uygulama bildirimi gönderildi"
+    } else {
+        "1 kişiye bildirim ulaştırılamadı"
+    }));
 }
 
 // covers: SC-07-06-01
@@ -1412,6 +1425,7 @@ async fn when_site_manager_changes_bank_account_then_previous_account_deactivate
 
 #[tokio::test]
 async fn when_invalid_bank_code_or_iban_then_configuration_fails_validation() {
+    use sitepulse_backend::services::site_bank_account_service::BankAccountError;
     let state = AppState::new();
     let service = SiteBankAccountService::new(state.clone());
 
@@ -1482,7 +1496,10 @@ async fn when_invalid_bank_code_or_iban_then_configuration_fails_validation() {
         configured_by: None,
     };
     let err5 = service.configure_account("site-1", req_bad_checksum).await;
-    assert!(err5.unwrap_err().to_string().contains("check digits"));
+    assert!(matches!(
+        err5,
+        Err(BankAccountError::Refused("IBAN_CHECK_DIGITS", _))
+    ));
 
     // 6. Valid IBAN of a different bank than the one selected
     let req_bank_mismatch = ConfigureBankAccountRequest {
@@ -1492,7 +1509,10 @@ async fn when_invalid_bank_code_or_iban_then_configuration_fails_validation() {
         configured_by: None,
     };
     let err6 = service.configure_account("site-1", req_bank_mismatch).await;
-    assert!(err6.unwrap_err().to_string().contains("does not belong to"));
+    assert!(matches!(
+        err6,
+        Err(BankAccountError::Refused("IBAN_BANK_MISMATCH", _))
+    ));
 
     // 7. Multi-byte input of IBAN length must be rejected, not panic
     let req_multibyte = ConfigureBankAccountRequest {
@@ -1767,6 +1787,8 @@ async fn when_querying_resident_dashboard_then_separates_capital_dues_by_project
         installments_count: 1,
         created_at: None,
         created_by: None,
+        decision_reference: None,
+        cancel_reason: None,
     };
     state
         .inner
@@ -1774,6 +1796,12 @@ async fn when_querying_resident_dashboard_then_separates_capital_dues_by_project
         .await
         .capital_projects
         .push(project.clone());
+    state
+        .inner
+        .write()
+        .await
+        .capital_due_links
+        .insert("capital-due-d14".to_string(), project.id.clone());
     state.inner.write().await.dues.push(DuesLiability {
         id: "capital-due-d14".to_string(),
         unit_id: "d-14".to_string(),
@@ -5252,7 +5280,7 @@ async fn when_changing_password_then_policy_is_uniform_and_errors_do_not_enumera
         .await
         .unwrap_err()
         .to_string();
-    assert!(short.contains("at least"));
+    assert!(short.contains("en az"));
     let unknown = service
         .change_password(ChangePasswordRequest {
             email: "nobody@example.com".to_string(),
@@ -5263,6 +5291,23 @@ async fn when_changing_password_then_policy_is_uniform_and_errors_do_not_enumera
         .unwrap_err()
         .to_string();
     assert!(!unknown.to_lowercase().contains("not found"));
+    // #1873: a wrong current password is a refused field, never a 401 sign-out.
+    let wrong = service
+        .change_password(ChangePasswordRequest {
+            email: "ahmet.yilmaz@begonya.com".to_string(),
+            current_password: format!("wrong-{}", uuid::Uuid::new_v4()),
+            new_password: format!("ValidPass-{}", uuid::Uuid::new_v4()),
+        })
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            wrong,
+            sitepulse_backend::services::auth_service::IdentityError::Invalid(ref message)
+                if message.contains("Mevcut şifre yanlış")
+        ),
+        "{wrong}"
+    );
 }
 
 #[test]
@@ -6014,4 +6059,38 @@ async fn when_sites_differ_in_time_zone_then_global_overdue_uses_each_sites_date
     }
     let stats = SaasTenantService::new(state).get_global_stats().await;
     assert_eq!(stats.overdue_amount, Decimal::new(7, 0));
+}
+
+#[tokio::test]
+// covers: SC-08-11-07
+async fn when_deleting_unit_whose_id_collides_with_a_user_id_then_other_unit_survives() {
+    let state = AppState::new();
+    let service = SiteAdminService::new(state.clone());
+    let (deleted_id, survivor_id) = {
+        let mut inner = state.inner.write().await;
+        let mut empty = inner.units.first().expect("seeded unit").clone();
+        empty.id = "990007".to_string();
+        empty.site_id = "site-1".to_string();
+        empty.unit_number = 97;
+        empty.owner_user_id = None;
+        empty.tenant_user_id = None;
+        // The survivor's owner happens to carry the deleted unit's number.
+        let mut survivor = empty.clone();
+        survivor.id = "990005".to_string();
+        survivor.unit_number = 95;
+        survivor.owner_user_id = Some(empty.id.clone());
+        let ids = (empty.id.clone(), survivor.id.clone());
+        inner.units.push(empty);
+        inner.units.push(survivor);
+        ids
+    };
+
+    service
+        .delete_home_owner("site-1", &deleted_id)
+        .await
+        .expect("empty unit is deletable");
+
+    let inner = state.inner.read().await;
+    assert!(!inner.units.iter().any(|u| u.id == deleted_id));
+    assert!(inner.units.iter().any(|u| u.id == survivor_id));
 }

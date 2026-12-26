@@ -28,6 +28,10 @@ class StatementOpenItem {
   final Decimal totalOutstanding;
   final String? operatingBudgetId;
   final bool limitationWarning;
+  final bool isJointlyLiable;
+
+  /// A debt carried over from before the site's opening date (OB-7).
+  final bool openingBalance;
 
   const StatementOpenItem({
     required this.dueId,
@@ -43,6 +47,8 @@ class StatementOpenItem {
     required this.totalOutstanding,
     required this.operatingBudgetId,
     required this.limitationWarning,
+    this.isJointlyLiable = false,
+    this.openingBalance = false,
   });
 
   factory StatementOpenItem.fromJson(Map<String, dynamic> j) =>
@@ -60,6 +66,38 @@ class StatementOpenItem {
         totalOutstanding: _dec(j['total_outstanding']),
         operatingBudgetId: j['operating_budget_id']?.toString(),
         limitationWarning: j['limitation_warning'] == true,
+        isJointlyLiable: j['is_jointly_liable'] == true,
+        openingBalance: j['opening_balance'] == true,
+      );
+}
+
+/// A settled tenant liability for which an owner was jointly liable (KMK 22).
+/// Contains no tenant name, receipt number or payment channel.
+class StatementJointPaidItem {
+  final String dueId;
+  final String period;
+  final String expenseType;
+  final Decimal amountPaid;
+  final String paidByRole;
+  final DateTime? paidAt;
+
+  const StatementJointPaidItem({
+    required this.dueId,
+    required this.period,
+    required this.expenseType,
+    required this.amountPaid,
+    required this.paidByRole,
+    this.paidAt,
+  });
+
+  factory StatementJointPaidItem.fromJson(Map<String, dynamic> j) =>
+      StatementJointPaidItem(
+        dueId: j['due_id']?.toString() ?? '',
+        period: j['period']?.toString() ?? '',
+        expenseType: j['expense_type']?.toString() ?? '',
+        amountPaid: _dec(j['amount_paid']),
+        paidByRole: j['paid_by_role']?.toString() ?? 'UNKNOWN',
+        paidAt: _date(j['paid_at']),
       );
 }
 
@@ -110,14 +148,19 @@ class StatementDebtor {
   final Decimal totalOutstanding;
   final Decimal advanceBalance;
   final Decimal heldAdvanceBalance;
+
+  /// The other account owes something and no transfer request is waiting.
+  final bool canRequestVirman;
   final List<StatementOpenItem> openItems;
   final Decimal jointlyLiableTotal;
   final List<StatementOpenItem> jointlyLiableOpenItems;
+  final List<StatementJointPaidItem> jointlyLiablePaidItems;
 
   /// Own liabilities in month order, including settled ones.
   final List<StatementPeriodEntry> timeline;
 
   const StatementDebtor({
+    this.canRequestVirman = false,
     required this.debtorType,
     required this.name,
     this.liablePersonId,
@@ -135,6 +178,7 @@ class StatementDebtor {
     required this.openItems,
     required this.jointlyLiableTotal,
     required this.jointlyLiableOpenItems,
+    this.jointlyLiablePaidItems = const [],
     this.timeline = const [],
   });
 
@@ -152,11 +196,15 @@ class StatementDebtor {
     penaltyOutstanding: _dec(j['penalty_outstanding']),
     totalOutstanding: _dec(j['total_outstanding']),
     advanceBalance: _dec(j['advance_balance']),
+    canRequestVirman: j['can_request_virman'] == true,
     heldAdvanceBalance: _dec(j['held_advance_balance']),
     openItems: _list(j['open_items']).map(StatementOpenItem.fromJson).toList(),
     jointlyLiableTotal: _dec(j['jointly_liable_total']),
     jointlyLiableOpenItems: _list(j['jointly_liable_open_items'])
         .map(StatementOpenItem.fromJson)
+        .toList(),
+    jointlyLiablePaidItems: _list(j['jointly_liable_paid_items'])
+        .map(StatementJointPaidItem.fromJson)
         .toList(),
     timeline: _list(j['timeline']).map(StatementPeriodEntry.fromJson).toList(),
   );
@@ -171,6 +219,12 @@ class StatementReceipt {
   final Decimal totalAmount;
   final bool reversed;
 
+  /// What this document did to the advance balance (signed).
+  final Decimal? advanceChange;
+
+  /// The months this document settled, oldest first.
+  final List<String> periods;
+
   const StatementReceipt({
     required this.receiptNumber,
     required this.receiptType,
@@ -179,7 +233,11 @@ class StatementReceipt {
     required this.paymentChannel,
     required this.totalAmount,
     required this.reversed,
+    this.advanceChange,
+    this.periods = const [],
   });
+
+  bool get isAdvanceOffset => paymentChannel == 'INTER_LEDGER';
 
   bool get isReversal => receiptType == 'REVERSAL';
 
@@ -191,6 +249,8 @@ class StatementReceipt {
     paymentChannel: j['payment_channel']?.toString() ?? '',
     totalAmount: _dec(j['total_amount']),
     reversed: j['reversed'] == true,
+    advanceChange: _dec(j['advance_change']),
+    periods: (j['periods'] as List? ?? const []).map((p) => '$p').toList(),
   );
 }
 

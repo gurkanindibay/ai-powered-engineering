@@ -102,7 +102,7 @@ def test_f1_units_without_people_show_as_unassigned(request, api, actors, stack,
 
         lines = _units_page_lines(page)
         assert "Boş Daire (7)" in lines and "Tümü (7)" in lines
-        assert [f"A Blok {n}" for n in range(1, 8)] == [line for line in lines if re.fullmatch(r"A Blok \d+", line)]
+        assert [f"A Blok D:{n}" for n in range(1, 8)] == [line for line in lines if re.fullmatch(r"A Blok D:\d+", line)]
         assert _count(lines, "Sakin kaydı yok") == 7
         assert _count(lines, "Sorumlu: Boş Daire") == 7
 
@@ -171,7 +171,7 @@ def test_f2_people_without_a_period_have_no_debt(request, api, actors, stack, pa
         open_dues_segment(page, 0)
         lines = page_lines(page)
         assert "Henüz Aidat Dönemi Yok" in lines
-        assert "Geciken (0)" in lines and "Ödeyen (0)" in lines
+        assert "Geciken (0)" in lines and "Borcu Kalmayan (0)" in lines
         assert by_id(page, "btn_open_accrual_dialog").count() == 1  # the offered first action
         assert amount_of(page, "cockpit_remaining_debt") == Decimal("0.00") if by_id(
             page, "cockpit_remaining_debt").count() else True
@@ -230,7 +230,7 @@ def test_f0_site_grows_to_f2_through_the_screens(request, api, actors, stack, pa
         assert_site_equals_f1(stack, site)
         lines = _units_page_lines(page)
         assert "Boş Daire (7)" in lines and "Tümü (7)" in lines
-        assert [f"A Blok {n}" for n in range(1, 8)] == [line for line in lines if re.fullmatch(r"A Blok \d+", line)]
+        assert [f"A Blok D:{n}" for n in range(1, 8)] == [line for line in lines if re.fullmatch(r"A Blok D:\d+", line)]
         assert _count(lines, "Sakin kaydı yok") == 7
         assert _count(lines, "Sorumlu: Boş Daire") == 7
 
@@ -446,7 +446,7 @@ def test_f5_unit_search_zero_matches_is_recoverable(request, api, actors, stack,
         lines = page_lines_until(page, EMPTY_STATE)
         assert any("bulunamadı" in line.lower() or "bulunamadi" in line.lower() or "bulunmuyor" in line.lower() for line in lines), \
             f"the directory reports no zero-match message; it shows: {lines[:20]}"
-        assert not any("A Blok 1" in line or "Ayşe Kaya" in line or "A-01" in line or "A-1" in line for line in lines)
+        assert not any("A Blok D:1" in line or "Ayşe Kaya" in line or "A-01" in line or "A-1" in line for line in lines)
 
         # Clear search
         clear_btn = by_id(page, "resident_search_clear_btn")
@@ -459,8 +459,8 @@ def test_f5_unit_search_zero_matches_is_recoverable(request, api, actors, stack,
             fill(page, "module_search_input", "")
 
         # All units reappear and site unit count remains 7
-        refreshed_lines = page_lines_until(page, re.compile(r"A Blok 1|Ayşe Kaya|A-01|A-1"))
-        assert any("A Blok 1" in line or "Ayşe Kaya" in line or "A-01" in line or "A-1" in line for line in refreshed_lines), \
+        refreshed_lines = page_lines_until(page, re.compile(r"A Blok D:1|Ayşe Kaya|A-01|A-1"))
+        assert any("A Blok D:1" in line or "Ayşe Kaya" in line or "A-01" in line or "A-1" in line for line in refreshed_lines), \
             f"the directory stayed empty after clearing the search; it shows: {refreshed_lines[:20]}"
         assert stack.sql(f"SELECT COUNT(*) FROM units WHERE site_id = {int(fixture.site_id)};") == "7"
 
@@ -521,20 +521,20 @@ def test_f5_checkout_shows_tenant_debt_and_owner_remains_collectible(
             "button",
             name=re.compile(r"(?:Previous month|Önceki ay)", re.IGNORECASE),
         )
-        # DatePicker opens on the browser's current month; step back to Nov 2026 if needed.
-        for _ in range(3):
-            if target_day.is_visible():
-                break
-            prev_month.click()
+        # The picker opens on the server's month: November 2026 itself, or a later one when an
+        # earlier clock-driven test moved it. Let each month render before stepping back, or a
+        # picker already on November is skipped past.
+        prev_month.wait_for(state="visible")
+        for _ in range(24):
             try:
                 target_day.wait_for(state="visible", timeout=1_500)
                 break
             except PlaywrightTimeoutError:
-                pass
+                prev_month.click()
         target_day.click()
         page.get_by_role("button", name="Tamam", exact=True).click()
         by_id(page, "module_confirm_move_out_btn").click()
-        by_id(page, "module_confirm_move_out_btn").wait_for(state="detached", timeout=15_000)
+        Occupancy(page).close_completion()
 
         before = api.resident_statement(fixture.manager, unit)
         tenant_receipt_numbers = [

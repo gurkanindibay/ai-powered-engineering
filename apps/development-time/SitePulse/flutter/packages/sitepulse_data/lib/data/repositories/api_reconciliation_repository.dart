@@ -131,4 +131,67 @@ class ApiReconciliationRepository implements ReconciliationRepository {
       _client.decode(response) as Map<String, dynamic>,
     );
   }
+
+  @override
+  Future<String?> confirmMatches({
+    required String siteId,
+    required List<String> matchIds,
+    required List<ReconciliationQueueItem> matches,
+    String? optionalMessage,
+    required bool rememberSenderIban,
+    required bool settlesOwnerCapitalDues,
+    Map<String, String> debtorAssignments = const {},
+  }) async {
+    final response = await _client
+        .post(
+          _client.uri('/api/v1/bank/statements/confirm-reconciliation'),
+          headers: const {'Content-Type': 'application/json'},
+          body: json.encode({
+            'site_id': siteId,
+            'match_ids': matchIds,
+            'matches': matches.map((item) => item.toJson(siteId)).toList(),
+            'remember_sender_iban': rememberSenderIban,
+            'optional_message': optionalMessage,
+            if (debtorAssignments.isNotEmpty)
+              'debtor_assignments': debtorAssignments,
+            'owner_capital_match_ids': settlesOwnerCapitalDues
+                ? matchIds
+                : <String>[],
+          }),
+        )
+        .timeout(const Duration(seconds: 5));
+    if (response.statusCode == 204) return null;
+    final body = _client.decode(response);
+    final summary = body is Map ? body['notification_summary']?.toString() : null;
+    return summary == null || summary.isEmpty ? null : summary;
+  }
+
+  @override
+  Future<Map<String, String>> payerRoles({
+    required String siteId,
+    required List<ReconciliationQueueItem> items,
+  }) async {
+    final response = await _client.post(
+      _client.uri('/api/v1/bank/statements/payer-preview'),
+      headers: const {'Content-Type': 'application/json'},
+      body: json.encode({
+        'site_id': siteId,
+        'lines': [
+          for (final item in items)
+            if (item.matchedUnitId != null)
+              {
+                'match_id': item.matchId,
+                'unit_id': item.matchedUnitId,
+                'sender_name': item.transaction.senderName,
+              },
+        ],
+      }),
+    );
+    final body = _client.decode(response) as Map<String, dynamic>;
+    return {
+      for (final line in (body['items'] as List? ?? const []))
+        (line as Map<String, dynamic>)['match_id'].toString():
+            line['payer_role'].toString(),
+    };
+  }
 }

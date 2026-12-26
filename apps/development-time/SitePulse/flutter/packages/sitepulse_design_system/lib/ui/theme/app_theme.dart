@@ -134,6 +134,13 @@ class AppRadius {
 
 /// Layout breakpoints in logical pixels.
 class AppBreakpoints {
+  /// The smallest phones (320 px wide), where labels are shortened.
+  static const double narrowPhone = 360;
+
+  /// Phone layouts inside cards, lists and full pages.
+  static const double compactCard = 460;
+  static const double phone = 480;
+  static const double compactList = 560;
   static const double medium = 600;
   static const double table = 720;
   static const double expanded = 840;
@@ -279,6 +286,8 @@ class AppTheme {
     const minButtonSize = Size(kMinTouchTarget, kMinTouchTarget);
     return ThemeData(
       useMaterial3: true,
+      // Phone browsers reporting a desktop platform still get 48px targets (#1844).
+      materialTapTargetSize: MaterialTapTargetSize.padded,
       brightness: brightness,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: background,

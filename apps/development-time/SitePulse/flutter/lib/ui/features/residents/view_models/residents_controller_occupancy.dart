@@ -11,6 +11,7 @@ extension ResidentsOccupancyController on ResidentsController {
     int? ownerPersonId,
     PersonRef? person,
     String? notes,
+    String? effectiveDate,
   }) async {
     if (!isTestModeProvider()) {
       try {
@@ -25,6 +26,7 @@ extension ResidentsOccupancyController on ResidentsController {
           ownerPersonId: ownerPersonId,
           person: person,
           notes: notes,
+          effectiveDate: effectiveDate,
         );
         if (result.ok) await fetchHomeOwners(siteId: _knownSiteId());
         return result;
@@ -102,32 +104,35 @@ extension ResidentsOccupancyController on ResidentsController {
     }
   }
 
-  Future<bool> moveOutResident(
+  Future<OccupancyTransitionResult> moveOutResident(
     String unitId, {
     String? notes,
     required String endDate,
   }) async {
     if (!isTestModeProvider()) {
       try {
-        final success = await _repository.moveOutResident(
+        final result = await _repository.moveOutResident(
           unitId: unitId,
           siteId: _resolveSiteId(),
           notes: notes,
           endDate: endDate,
         );
-        if (success) await fetchHomeOwners(siteId: _knownSiteId());
-        return success;
+        if (result.ok) await fetchHomeOwners(siteId: _knownSiteId());
+        return result;
       } catch (error) {
         AppLogger.warn(
           'Move-out failed',
           tag: 'ResidentsController',
           error: error,
         );
-        return false;
+        return const OccupancyTransitionResult.failure(
+          'Sunucuya ulaşılamadı. Lütfen tekrar deneyin.',
+        );
       }
     }
     final index = homeOwners.indexWhere((owner) => owner.unitId == unitId);
-    if (index < 0) return false;
+    if (index < 0)
+      return const OccupancyTransitionResult.failure('Daire bulunamadı.');
     homeOwners[index] = homeOwners[index].copyWith(
       occupancyStatus: 'VACANT',
       tenantFullName: null,
@@ -144,7 +149,7 @@ extension ResidentsOccupancyController on ResidentsController {
           )
           .toList();
     publishChanges();
-    return true;
+    return const OccupancyTransitionResult.success();
   }
 
   Future<bool> moveInResident(

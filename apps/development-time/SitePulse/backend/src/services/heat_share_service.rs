@@ -139,6 +139,26 @@ fn readings_of(inner: &AppStateInner, period_id: i64) -> Vec<HeatMeterReading> {
     r
 }
 
+/// Flat order as people count: `A D:2` before `A D:10`.
+#[must_use]
+pub fn flat_key(label: &str) -> Vec<(&str, u64)> {
+    let mut key = Vec::new();
+    let mut rest = label;
+    while !rest.is_empty() {
+        let start = rest
+            .find(|c: char| c.is_ascii_digit())
+            .unwrap_or(rest.len());
+        let (text, tail) = rest.split_at(start);
+        let end = tail
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(tail.len());
+        let (digits, next) = tail.split_at(end);
+        key.push((text, digits.parse().unwrap_or(0)));
+        rest = next;
+    }
+    key
+}
+
 /// Draft shares for every unit of the site. A unit without a reading carries
 /// its share of the remaining (fixed) part, consumes nothing and is flagged.
 /// Nothing is returned before the first reading.
@@ -208,7 +228,7 @@ fn view(
     site_units: &[HeatUnit],
 ) -> FinanceResult<HeatPeriodView> {
     let mut warning = None;
-    let shares = if period.status == "APPROVED" {
+    let mut shares: Vec<HeatShareView> = if period.status == "APPROVED" {
         inner
             .finance
             .heat_shares
@@ -240,6 +260,7 @@ fn view(
             }
         }
     };
+    shares.sort_by(|a, b| flat_key(&a.unit_label).cmp(&flat_key(&b.unit_label)));
     Ok(HeatPeriodView {
         warning,
         period: period.clone(),
@@ -268,7 +289,10 @@ impl HeatShareService {
         let label = non_empty(&req.label, 3, "label")?;
         money(req.total_cost, "total_cost")?;
         if req.period_end < req.period_start {
-            return Err(invalid("period_end is before period_start"));
+            return Err(invalid("Dönem bitişi başlangıçtan önce olamaz."));
+        }
+        if req.due_date < req.period_end {
+            return Err(invalid("Son ödeme tarihi dönem bitişinden önce olamaz."));
         }
         let percent = parse_percent(req.consumption_share_percent)?;
         let allocation_key = parse_key(req.allocation_key.as_deref())?;
@@ -360,7 +384,7 @@ impl HeatShareService {
                 current_reading: Decimal::ZERO,
             })
             .collect();
-        let shares: Vec<HeatShareView> = units
+        let mut shares: Vec<HeatShareView> = units
             .into_iter()
             .zip(split(req.total_cost, percent, &inputs).map_err(|e| invalid(e.to_string()))?)
             .map(|(unit, share)| HeatShareView {
@@ -374,6 +398,7 @@ impl HeatShareService {
                 reading_missing: false,
             })
             .collect();
+        shares.sort_by(|a, b| flat_key(&a.unit_label).cmp(&flat_key(&b.unit_label)));
         Ok(HeatPreviewView {
             total_amount: shares.iter().map(|s| s.total_amount).sum(),
             shares,
@@ -562,7 +587,8 @@ impl HeatShareService {
             .store
             .read(|inner| preview(inner, &period, &units))
             .await?;
-        let missing = missing_reading_labels(&required_units, &shares);
+        let mut missing = missing_reading_labels(&required_units, &shares);
+        missing.sort_by(|a, b| flat_key(a).cmp(&flat_key(b)));
         if shares.is_empty() {
             return Err(conflict("Record the meter readings first"));
         }
@@ -589,7 +615,7 @@ impl HeatShareService {
             .collect();
         if !ownerless.is_empty() {
             return Err(conflict(format!(
-                "No owner or tenant is registered for: {}. Register one before approving",
+                "Kayıtlı malik veya sakini olmayan daireler var: {}. Onaylamadan önce bu dairelere malik veya sakin ekleyin.",
                 ownerless.join(", ")
             )));
         }

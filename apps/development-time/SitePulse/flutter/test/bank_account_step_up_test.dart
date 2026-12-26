@@ -1,9 +1,12 @@
 @Tags(['finance'])
 library;
 
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
+import 'package:sitepulse/ui/features/reconciliation/views/bank_statement_reconciliation_page.dart';
 import 'package:sitepulse/ui/features/reconciliation/widgets/reconciliation_account_section.dart';
 import 'package:sitepulse/ui/features/reconciliation/view_models/reconciliation_controller.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
@@ -13,6 +16,23 @@ import 'package:sitepulse_domain/domain/repositories/reconciliation_repository.d
 import 'test_fixtures.dart';
 
 class _Repo implements ReconciliationRepository {
+  @override
+  Future<String?> confirmMatches({
+    required String siteId,
+    required List<String> matchIds,
+    required List<ReconciliationQueueItem> matches,
+    String? optionalMessage,
+    required bool rememberSenderIban,
+    required bool settlesOwnerCapitalDues,
+    Map<String, String> debtorAssignments = const {},
+  }) async => throw UnimplementedError();
+
+  @override
+  Future<Map<String, String>> payerRoles({
+    required String siteId,
+    required List<ReconciliationQueueItem> items,
+  }) async => const {};
+
   _Repo(this.outcomes);
   final List<Object?> outcomes; // an exception to throw, or null to succeed
   int saves = 0;
@@ -123,7 +143,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('reconciliation_add_bank_account_btn')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField).first, 'TR620020500009863791600001');
+    await tester.enterText(find.byType(TextFormField).first, 'TR190020500009863791600001');
     await tester.enterText(find.byType(TextFormField).last, 'Begonya Sitesi Yönetimi');
     await tester.tap(find.text('Kaydet & Formatı Uygula'));
     await tester.pumpAndSettle();
@@ -135,5 +155,63 @@ void main() {
     expect(find.text('Şifre doğrulanmadı. Banka hesabı değiştirilmedi.'), findsOneWidget);
     expect(find.textContaining('olarak güncellendi'), findsNothing);
     expect(controller.siteBankAccount, isNull);
+  });
+
+  // covers: SC-07-06-09
+  test('a server IBAN refusal is shown in Turkish, without advising a retry (#1828)', () async {
+    final controller = _controller(_Repo([
+      const ApiException(
+        message: 'Reworded server text.',
+        statusCode: 400,
+        code: 'IBAN_CHECK_DIGITS',
+      ),
+    ]));
+    _save(controller);
+    await controller.bankAccountSync;
+    expect(controller.bankStatementError, contains('kontrol basamağı'));
+    expect(controller.bankStatementError, isNot(contains('tekrar deneyin')));
+  });
+
+  // covers: SC-07-06-10
+  testWidgets('a mistyped IBAN is named at the field, before the password step (#1828)', (tester) async {
+    final repo = _Repo([_stepUp]);
+    final controller = DashboardController(
+      startAuthenticated: true,
+      reconciliationRepository: repo,
+    );
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: SingleChildScrollView(child: ReconciliationAccountSection(controller: controller))),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reconciliation_add_bank_account_btn')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).first, 'TR200020500009863791600001');
+    await tester.enterText(find.byType(TextFormField).last, 'Begonya Sitesi Yönetimi');
+    await tester.tap(find.text('Kaydet & Formatı Uygula'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('IBAN kontrol basamağı geçerli değil.'), findsWidgets);
+    expect(find.byKey(const Key('step_up_password')), findsNothing);
+    expect(repo.saves, 0);
+  });
+
+  // covers: SC-07-06-11
+  testWidgets('the statement page shows the new bank as soon as it is saved (#1827)', (tester) async {
+    final controller = DashboardController(startAuthenticated: true, isTestMode: true);
+    controller.parseBankStatementFile(fileName: 'eski.pdf', bytes: Uint8List(0));
+    await tester.pumpWidget(MaterialApp(
+      home: BankStatementReconciliationPage(controller: controller),
+    ));
+    await tester.pumpAndSettle();
+
+    controller.configureBankAccount(
+      bankCode: 'AKBANK',
+      iban: 'TR960004600009863791600001',
+      accountHolder: 'Begonya Sitesi Yönetimi',
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Akbank'), findsWidgets);
+    expect(find.textContaining('Format Reddedildi'), findsNothing);
   });
 }

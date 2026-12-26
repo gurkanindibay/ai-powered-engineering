@@ -1,5 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:sitepulse_domain/domain/models/skipped_bank_line.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
@@ -10,6 +11,7 @@ import '../../../testing/test_id.dart';
 import '../../design_system/sp_feedback.dart';
 import '../../features/reconciliation/widgets/reconciliation_debt_view.dart';
 import '../sp_dialog_pages.dart';
+import 'skipped_statement_lines.dart';
 
 /// Client-side estimate of how a matched transfer will be applied to [owed],
 /// the debt on its value date, or else the listed `outstandingBalance`
@@ -34,9 +36,23 @@ String describeImportAllocation(ReconciliationQueueItem item, {Decimal? owed}) {
 class ImportSummaryReviewDialog extends StatefulWidget {
   final List<ReconciliationQueueItem> queue;
   final String fileName;
-  final Future<bool> Function(List<String> matchIds) onConfirm;
+  final List<SkippedBankLine> skippedLines;
+  final int statementLineCount;
+  final int alreadyWaitingCount;
+  final Future<bool> Function(
+    List<String> matchIds,
+    Map<String, String> debtorAssignments,
+  )
+  onConfirm;
+
+  /// Whose debt posting each line settles, by match id.
+  final Future<Map<String, String>> Function(List<ReconciliationQueueItem>)?
+  loadPayerRoles;
   final VoidCallback onShowUnmatched;
   final VoidCallback? onOpenDetail;
+
+  /// Why [onConfirm] last returned false.
+  final String? Function()? failureReason;
 
   /// Debt on a transfer's value date, late fee included.
   final Future<ReconciliationDebtQuote?> Function(DateTime)? loadDebtQuote;
@@ -45,10 +61,15 @@ class ImportSummaryReviewDialog extends StatefulWidget {
     super.key,
     required this.queue,
     required this.fileName,
+    this.skippedLines = const [],
+    this.statementLineCount = 0,
+    this.alreadyWaitingCount = 0,
     required this.onConfirm,
     required this.onShowUnmatched,
     this.onOpenDetail,
+    this.failureReason,
     this.loadDebtQuote,
+    this.loadPayerRoles,
   });
 
   @override
@@ -62,6 +83,10 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
   late final List<ReconciliationQueueItem> _alreadyUploadedItems;
   late final List<ReconciliationQueueItem> _expenseItems;
   late final Set<String> _selectedIds;
+  late final Future<Map<String, String>> _payerRoles;
+
+  /// Match id to the debtor role the manager moved the line to.
+  final Map<String, String> _movedTo = {};
 
   /// One quote per value date in the statement.
   final Map<DateTime, Future<ReconciliationDebtQuote?>> _quotes = {};
@@ -83,7 +108,13 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
     _alreadyUploadedItems = queue.where((q) => q.isAlreadyUploaded).toList();
     _expenseItems = queue.where((q) => q.status == 'GIDER').toList();
     _selectedIds = _matchedItems.map((m) => m.matchId).toSet();
+    _payerRoles =
+        (widget.loadPayerRoles?.call(_matchedItems) ?? Future.value(const {}))
+          ..ignore();
   }
+
+  static String _valueDate(DateTime d) =>
+      '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
 
   Decimal _sum(Iterable<ReconciliationQueueItem> items) {
     var total = Decimal.zero;
@@ -111,6 +142,7 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
     final selectedSum = _sum(selectedMatched);
     final unmatchedSum = _sum(_unmatchedItems);
     final alreadyUploadedSum = _sum(_alreadyUploadedItems);
+    final expenseSum = _sum(_expenseItems);
 
     return SpDialogPage(
       backgroundColor: isDark ? AppColors.darkSurface : AppColors.lightSurface,
@@ -245,17 +277,39 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
                                     ),
                                   ],
                                 ),
-                                subtitle: ImportRowDebt(
-                                  quote: _quoteFor(item.transaction.date),
-                                  unitId: item.matchedUnitId,
-                                  paying: item.transaction.amount,
-                                  estimate: (owed) => Text(
-                                    'Tahmini: ${describeImportAllocation(item, owed: owed)}',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: AppColors.textSecondary(context),
+                                subtitle: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Valör: ${_valueDate(item.transaction.date)}',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: AppColors.textSecondary(context),
+                                      ),
                                     ),
-                                  ),
+                                    ImportRowDebt(
+                                      quote: _quoteFor(item.transaction.date),
+                                      unitId: item.matchedUnitId,
+                                      paying: item.transaction.amount,
+                                      matchId: item.matchId,
+                                      payerRoles: _payerRoles,
+                                      movedTo: _movedTo[item.matchId],
+                                      onMove: (role) => setState(() {
+                                        if (role == null) {
+                                          _movedTo.remove(item.matchId);
+                                        } else {
+                                          _movedTo[item.matchId] = role;
+                                        }
+                                      }),
+                                      estimate: (owed) => Text(
+                                        'Tahmini: ${describeImportAllocation(item, owed: owed)}',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: AppColors.textSecondary(context),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             );
@@ -284,12 +338,19 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
                     if (_expenseItems.isNotEmpty) ...[
                       const SizedBox(height: AppSpacing.sm),
                       _SummaryTile(
+                        id: 'import_summary_expense',
                         tone: SpTone.neutral,
                         icon: Icons.receipt_long,
                         label: 'Gider / Masraf (${_expenseItems.length})',
-                        amountText: 'Aidattan Düşüldü',
+                        subtitle: 'Tahsilata dahil edilmedi',
+                        amountText: formatTry(expenseSum),
                       ),
                     ],
+                    SkippedStatementLines(
+                      skipped: widget.skippedLines,
+                      lineCount: widget.statementLineCount,
+                      alreadyWaiting: widget.alreadyWaitingCount,
+                    ),
                   ],
                 ),
               ),
@@ -314,7 +375,10 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
                                     selectedMatched.map((m) => m.matchId).toList();
                                 final messenger = ScaffoldMessenger.of(context);
                                 Navigator.pop(context);
-                                final ok = await widget.onConfirm(ids);
+                                final ok = await widget.onConfirm(ids, {
+                                  for (final id in ids)
+                                    if (_movedTo[id] case final role?) id: role,
+                                });
                                 if (ok) {
                                   SpToast.showOn(
                                     messenger,
@@ -324,7 +388,8 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
                                 } else {
                                   SpToast.showOn(
                                     messenger,
-                                    'Aidat tahsilatı onaylanamadı. Lütfen tekrar deneyin.',
+                                    widget.failureReason?.call() ??
+                                        'Aidat tahsilatı onaylanamadı. Lütfen tekrar deneyin.',
                                     ToastKind.error,
                                   );
                                 }
@@ -404,6 +469,7 @@ class _SummaryTile extends StatelessWidget {
   final SpTone tone;
   final IconData icon;
   final String label;
+  final String? subtitle;
   final String amountText;
 
   const _SummaryTile({
@@ -411,6 +477,7 @@ class _SummaryTile extends StatelessWidget {
     required this.tone,
     required this.icon,
     required this.label,
+    this.subtitle,
     required this.amountText,
   });
 
@@ -428,32 +495,45 @@ class _SummaryTile extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Flexible(
-            child: Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              runSpacing: 4,
+          Expanded(
+            child: Row(
               children: [
                 Icon(icon, color: tone.accent(context), size: 18),
                 const SizedBox(width: AppSpacing.sm),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: tone.accent(context),
-                    fontSize: 13,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        label,
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: tone.accent(context),
+                          fontSize: 13,
+                        ),
+                      ),
+                      if (subtitle != null)
+                        Text(
+                          subtitle!,
+                          style: TextStyle(
+                            color: AppColors.textSecondary(context),
+                            fontSize: 12,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ],
             ),
           ),
-          Flexible(
-            child: Text(
-              amountText,
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: tone.accent(context),
-                fontSize: 14,
-              ),
+          const SizedBox(width: AppSpacing.sm),
+          Text(
+            amountText,
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              color: tone.accent(context),
+              fontSize: 14,
             ),
           ),
         ],

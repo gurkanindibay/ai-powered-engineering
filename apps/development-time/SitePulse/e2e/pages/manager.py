@@ -35,6 +35,11 @@ class ManagerCockpit:
         """Approve a request; returns the temporary password the dialog shows."""
         by_id(self.page, f"btn_approve_{request_id}").click()
         password = by_id(self.page, "approval_credentials_password")
+        confirm = by_id(self.page, "btn_confirm_tenant_approval")
+        # A tenant application asks for confirmation before it is approved.
+        confirm.or_(password).wait_for(timeout=15_000)
+        if confirm.count():
+            confirm.click()
         password.wait_for(timeout=15_000)
         value = text_of(password)
         by_id(self.page, "btn_close_approval_dialog").click()
@@ -124,7 +129,7 @@ class AddBlockForm:
         return self
 
     def preview_text(self) -> str:
-        """The live unit-range preview ('A-01 … A-05 • 5 daire'); empty until the range is valid."""
+        """The live unit-range preview ('A Blok D:1 … A Blok D:5 • 5 daire'); empty until the range is valid."""
         preview = by_id(self.page, "block_form_range_preview")
         preview.wait_for(timeout=10_000)
         return text_of(preview)
@@ -374,11 +379,18 @@ class Occupancy:
         by_id(self.page, "module_move_in_pick_existing_btn").wait_for(timeout=10_000)
         PersonPicker(self.page, "module_move_in_pick_existing_btn").create(full_name, phone=phone, email=email)
         by_id(self.page, "module_confirm_move_in_btn").click()
-        by_id(self.page, "module_confirm_move_in_btn").wait_for(state="detached", timeout=15_000)
+        self.close_completion()
         UnitWorkspace(self.page).close()
 
     def move_out(self, unit_id: str) -> None:
         UnitWorkspace(self.page).open(unit_id).action(unit_id, "move_out")
         by_id(self.page, "module_confirm_move_out_btn").click()
-        by_id(self.page, "module_confirm_move_out_btn").wait_for(state="detached", timeout=15_000)
+        self.close_completion()
         UnitWorkspace(self.page).close()
+
+    def close_completion(self) -> None:
+        """Dismiss the successful transition summary before returning to the workspace."""
+        close = by_id(self.page, "module_occupancy_complete_close_btn")
+        close.wait_for(state="visible", timeout=15_000)
+        close.click()
+        close.wait_for(state="detached", timeout=10_000)

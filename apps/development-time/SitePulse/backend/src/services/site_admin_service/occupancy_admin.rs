@@ -59,6 +59,7 @@ impl SiteAdminService {
         crate::domain::unit_state::plan(state, crate::domain::unit_state::Command::MoveOut)
             .map_err(|e| SiteAdminError::Conflict(e.to_string()))?;
         let tenant = unit.tenant_user_id.take();
+        let held_key = unit.id.clone();
         for key in [
             unit_numeric.to_string(),
             format!("d-{}", unit_numeric),
@@ -67,9 +68,16 @@ impl SiteAdminService {
         ] {
             inner.unit_members.remove(&key);
         }
+        if let Some(person) = tenant
+            .as_deref()
+            .and_then(|id| crate::auth::find_account(&inner.users, id))
+            .and_then(|u| u.person_id)
+        {
+            inner.hold_role_advance(&held_key, &person.to_string(), DebtorType::Tenant.as_str());
+        }
         let person_name = tenant
             .as_deref()
-            .and_then(|id| inner.users.iter().find(|u| u.id == id))
+            .and_then(|id| crate::auth::find_account(&inner.users, id))
             .map_or_else(|| "Tenant".to_string(), |u| u.full_name.clone());
         let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
         Ok(crate::models::OccupancyHistoryItem {

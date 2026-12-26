@@ -12,11 +12,21 @@ class SpEffectiveDateField extends StatelessWidget {
   final ValueChanged<DateTime> onChanged;
   final String label;
 
+  /// The latest selectable day when the server's date is known.
+  final DateTime? lastDate;
+  final String? errorText;
+
+  /// How the picked day is shown; the wire format by default.
+  final String Function(DateTime) format;
+
   const SpEffectiveDateField({
     super.key,
     required this.value,
     required this.onChanged,
     this.label = 'Geçerlilik Tarihi',
+    this.lastDate,
+    this.errorText,
+    this.format = formatEffectiveDate,
   });
 
   @override
@@ -24,7 +34,7 @@ class SpEffectiveDateField extends StatelessWidget {
     return buttonSemantics(child: InkWell(
       onTap: () async {
         final now = DateTime.now();
-        final today = DateTime(now.year, now.month, now.day);
+        final today = lastDate ?? DateTime(now.year, now.month, now.day);
         final picked = await showDatePicker(
           context: context,
           initialDate: value.isAfter(today) ? today : value,
@@ -34,8 +44,13 @@ class SpEffectiveDateField extends StatelessWidget {
         if (picked != null) onChanged(picked);
       },
       child: InputDecorator(
-        decoration: InputDecoration(labelText: label, suffixIcon: const Icon(Icons.calendar_today, size: 18)),
-        child: Text(formatEffectiveDate(value)),
+        decoration: InputDecoration(
+          labelText: label,
+          errorText: errorText,
+          errorMaxLines: 3,
+          suffixIcon: const Icon(Icons.calendar_today, size: 18),
+        ),
+        child: Text(format(value)),
       ),
     ));
   }

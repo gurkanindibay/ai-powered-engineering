@@ -125,3 +125,23 @@ Feature: Official digital payment receipt and voucher export
     Given an owner-occupied flat without a tenant
     When the manager opens the general cash collection
     Then the payer role is the owner and no tenant role is offered
+
+  # Pending: not automated in Gherkin yet; covered by unit or integration tests.
+  @SC-09-04-91 @pending @role_manager
+  Scenario: A cancelled receipt is marked and cannot be cancelled again
+    Given a collection receipt was cancelled
+    When the manager opens the cash stream and the receipt
+    Then the receipt reads as cancelled and the reversal as a negative amount
+
+  @SC-09-04-18 @layer:flutter @core @role_manager @linked
+  Scenario: A backdated collection follows what was owed on that day
+    Given a flat whose open month carries a late fee today
+    When the site manager moves the collection date before the fee started
+    Then the pre-filled amount drops to what was owed on that day
+    And a refused collection keeps the form and the typed values
+
+  @SC-09-04-19 @layer:api @core @role_manager @linked
+  Scenario: A preview reports the amount above the selected debt
+    Given an open month selected for collection
+    When the previewed amount is more than that month owes
+    Then the preview states the excess and recording it is refused

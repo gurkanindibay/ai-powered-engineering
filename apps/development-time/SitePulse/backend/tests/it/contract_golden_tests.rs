@@ -32,6 +32,7 @@ fn rust_occupancy_response_matches_shared_flutter_golden() {
             start_date: NaiveDate::from_ymd_opt(2026, 4, 1).expect("valid fixture date"),
         }),
         allowed_commands: vec![CommandKind::MoveOut, CommandKind::ReplaceTenant],
+        today: NaiveDate::from_ymd_opt(2026, 4, 2).expect("valid fixture date"),
     };
 
     assert_eq!(

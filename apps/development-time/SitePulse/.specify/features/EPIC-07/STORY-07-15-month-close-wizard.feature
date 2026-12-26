@@ -57,3 +57,16 @@ Feature: Month close wizard
     When the manager reviews and expands the later month's checklist summary
     Then the passed count excludes that prerequisite from its numerator
     And the checklist shows it will be checked again after the earlier month closes
+
+  @SC-07-15-10 @layer:flutter @linked @edge @role_accountant
+  Scenario: The accountant is told why the automatic close did not run
+    Given an assigned accountant and a month past its automatic close day
+    When the accountant opens the site
+    Then a card says the automatic close did not complete and why
+
+  # Pending: not automated in Gherkin yet; covered by unit or integration tests.
+  @SC-07-15-11 @pending @role_accountant
+  Scenario: A statement receipt of the closing day is counted once
+    Given a bank statement line dated today is approved
+    When the month is closed the same day
+    Then nothing is shown as collected after the close

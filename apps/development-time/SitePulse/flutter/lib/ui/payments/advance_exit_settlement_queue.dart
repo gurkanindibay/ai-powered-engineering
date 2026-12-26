@@ -89,6 +89,8 @@ class _AdvanceExitSettlementQueuePageState
       Icons.assignment_turned_in_outlined,
       color: AppColors.accentCyan,
     ),
+    // The list scrolls itself; inside the page's scroll view it has no height.
+    isScrollable: false,
     actions: [
           testId('advance_exit_settlement_refresh', IconButton(
             key: const Key('advance_exit_settlement_refresh'),

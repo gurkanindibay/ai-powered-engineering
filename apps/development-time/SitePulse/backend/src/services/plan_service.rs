@@ -18,7 +18,9 @@ use crate::models::*;
 use crate::services::dues_ledger;
 use crate::services::finance_common::*;
 use crate::services::finance_store::FinanceStore;
+use crate::services::late_fee_service::LateFeeService;
 use crate::services::notification_service::{Message, NotificationService};
+use crate::services::DuesCalculationService;
 use crate::state::{AppState, AppStateInner};
 
 /// Principal and penalty paid on `due_ids` by receipts issued on or after `since`
@@ -92,7 +94,19 @@ pub fn plan_view(inner: &AppStateInner, plan: &PaymentPlan, as_of: NaiveDate) ->
                 status: i.status.to_string(),
             })
             .collect(),
+        can_decide: false,
     }
+}
+
+/// The site managers and auditors who may decide a payment plan request.
+fn plan_approvers(inner: &AppStateInner, site_id: &str, today: NaiveDate) -> Vec<User> {
+    [Role::SiteManager, Role::Auditor]
+        .into_iter()
+        .flat_map(|role| {
+            crate::services::management_term_service::role_holders(inner, site_id, role, today)
+        })
+        .cloned()
+        .collect()
 }
 
 pub struct PlanService {
@@ -120,7 +134,14 @@ impl PlanService {
     ) -> FinanceResult<LedgerAdjustment> {
         if source == "MANUAL" {
             crate::services::billing_period_service::require_close_authority(&self.state, caller)
-                .await?;
+                .await
+                .map_err(|error| match error {
+                    FinanceError::Forbidden(_) if caller.is_staff() => FinanceError::Forbidden(
+                        "An accountant is assigned to this site; only the accountant can request waivers or write-offs"
+                            .to_string(),
+                    ),
+                    other => other,
+                })?;
         }
         let reason = non_empty(&req.reason, 5, "reason")?;
         let kind = match req.kind.trim().to_ascii_uppercase().as_str() {
@@ -128,9 +149,16 @@ impl PlanService {
             ADJUSTMENT_WRITE_OFF => ADJUSTMENT_WRITE_OFF,
             other => return Err(invalid(format!("Unknown adjustment kind '{}'", other))),
         };
+        // The screens show the late fee evaluated up to today, which the daily job
+        // may not have written yet (#1849).
         let due = self
             .store
-            .read(|inner| find_due(inner, &caller.site_id, &req.due_id).cloned())
+            .read(|inner| {
+                find_due(inner, &caller.site_id, &req.due_id).map(|stored| {
+                    DuesCalculationService::new()
+                        .calculate_delay_penalty(stored.clone(), site_today(inner, &caller.site_id))
+                })
+            })
             .await?;
         let open = if kind == ADJUSTMENT_PENALTY_WAIVER {
             dues_ledger::outstanding_penalty(&due)
@@ -245,6 +273,9 @@ impl PlanService {
             })
             .await?;
         if decision.approve {
+            LateFeeService::new(&self.state)
+                .run_liability(&adj.site_id, &adj.due_id)
+                .await;
             self.apply(&mut adj).await?;
             adj.status = REQUEST_APPROVED.to_string();
         } else {
@@ -290,6 +321,45 @@ impl PlanService {
     // Plans
     // -----------------------------------------------------------------------
 
+    /// Other active site managers or auditors who may approve a payment plan
+    /// created by `caller` (four-eyes).
+    pub async fn eligible_approvers(&self, caller: &Caller) -> Vec<PaymentPlanApprover> {
+        let today =
+            crate::services::management_term_service::today(&self.state, &caller.site_id).await;
+        self.store
+            .read(|inner| {
+                let mut seen = std::collections::HashSet::new();
+                let mut out: Vec<PaymentPlanApprover> = [Role::SiteManager, Role::Auditor]
+                    .into_iter()
+                    .flat_map(|role| {
+                        crate::services::management_term_service::role_holders(
+                            inner,
+                            &caller.site_id,
+                            role,
+                            today,
+                        )
+                        .into_iter()
+                        .map(move |u| (role, u))
+                    })
+                    .filter(|(_, u)| !crate::auth::same_id(&u.id, &caller.user_id))
+                    .filter(|(_, u)| seen.insert(u.id.clone()))
+                    .map(|(role, u)| PaymentPlanApprover {
+                        id: u.id.clone(),
+                        full_name: u.full_name.clone(),
+                        role,
+                    })
+                    .collect();
+                out.sort_by(|a, b| {
+                    a.full_name
+                        .to_lowercase()
+                        .cmp(&b.full_name.to_lowercase())
+                        .then_with(|| a.id.cmp(&b.id))
+                });
+                out
+            })
+            .await
+    }
+
     pub async fn create_plan(
         &self,
         caller: &Caller,
@@ -302,33 +372,10 @@ impl PlanService {
         }
         let count = u32::try_from(req.installment_count)
             .map_err(|_| invalid("installment_count must be positive"))?;
-        let today =
-            crate::services::management_term_service::today(&self.state, &caller.site_id).await;
-        let (unit, due_ids, total, approver) = self
+        let (unit, due_ids, total) = self
             .store
             .read(|inner| {
                 let unit = find_unit(inner, &caller.site_id, &req.unit_id)?;
-                let approver = [Role::SiteManager, Role::Auditor]
-                    .into_iter()
-                    .flat_map(|role| {
-                        crate::services::management_term_service::role_holders(
-                            inner,
-                            &caller.site_id,
-                            role,
-                            today,
-                        )
-                    })
-                    .find(|u| crate::auth::same_id(&u.id, req.approved_by.trim()))
-                    .ok_or_else(|| {
-                        invalid(
-                            "approved_by must be another site manager or the auditor of this site",
-                        )
-                    })?;
-                if crate::auth::same_id(&approver.id, &caller.user_id) {
-                    return Err(FinanceError::Forbidden(
-                        "A plan is approved by a second person (four-eyes)".into(),
-                    ));
-                }
                 let candidates: Vec<&DuesLiability> = inner
                     .dues
                     .iter()
@@ -361,26 +408,19 @@ impl PlanService {
                     return Err(conflict("The debtor has no open items to restructure"));
                 }
                 for d in &chosen {
-                    if inner
-                        .finance
-                        .plans
-                        .iter()
-                        .any(|p| p.status == PLAN_ACTIVE && p.due_ids.contains(&d.id))
-                    {
+                    if inner.finance.plans.iter().any(|p| {
+                        (p.status == PLAN_ACTIVE || p.status == PLAN_PENDING)
+                            && p.due_ids.contains(&d.id)
+                    }) {
                         return Err(conflict(format!(
-                            "Liability {} is already in an active plan",
+                            "Liability {} is already in an active or pending plan",
                             d.id
                         )));
                     }
                 }
                 let total: Decimal = chosen.iter().map(|d| dues_ledger::outstanding(d)).sum();
                 let ids: Vec<String> = chosen.iter().map(|d| d.id.clone()).collect();
-                Ok((
-                    unit,
-                    ids,
-                    total,
-                    format!("user:{} <{}>", approver.id, approver.email),
-                ))
+                Ok((unit, ids, total))
             })
             .await?;
         let schedule = installments::schedule(total, count, req.first_due_date)
@@ -389,6 +429,7 @@ impl PlanService {
             .store
             .read(|inner| site_today(inner, &caller.site_id))
             .await;
+        // Nothing is in force until a second person decides (#1853).
         let plan = PaymentPlan {
             id: 0,
             site_id: caller.site_id.clone(),
@@ -400,12 +441,13 @@ impl PlanService {
             first_due_date: req.first_due_date,
             grace_days: grace,
             waive_penalty_on_completion: req.waive_penalty_on_completion,
-            status: PLAN_ACTIVE.to_string(),
+            status: PLAN_PENDING.to_string(),
             opened_on: today,
             created_by: caller.actor(),
-            approved_by: approver,
+            approved_by: None,
             closed_on: None,
             note: opt_text(&req.note),
+            decision_note: None,
         };
         let rows: Vec<PaymentPlanInstallment> = schedule
             .iter()
@@ -429,6 +471,105 @@ impl PlanService {
             .await)
     }
 
+    /// Approves (the plan starts today) or rejects a pending plan request. The
+    /// decider is a second site manager or the auditor, after password step-up.
+    pub async fn decide_plan(
+        &self,
+        caller: &Caller,
+        plan_id: i64,
+        decision: DecideRequest,
+        stepped_up: bool,
+    ) -> FinanceResult<PaymentPlan> {
+        let mut plan = self.find_plan(&caller.site_id, plan_id).await?;
+        if plan.status != PLAN_PENDING {
+            return Err(conflict(format!("Plan {} is {}", plan.id, plan.status)));
+        }
+        let today =
+            crate::services::management_term_service::today(&self.state, &caller.site_id).await;
+        let approver = self
+            .store
+            .read(|inner| {
+                plan_approvers(inner, &caller.site_id, today)
+                    .into_iter()
+                    .find(|u| crate::auth::same_id(&u.id, &caller.user_id))
+            })
+            .await
+            .ok_or_else(|| {
+                FinanceError::Forbidden(
+                    "Only a site manager or the auditor of this site can decide a plan".into(),
+                )
+            })?;
+        if same_actor(&plan.created_by, &caller.actor()) {
+            return Err(FinanceError::Forbidden(
+                "A plan is approved by a second person (four-eyes)".into(),
+            ));
+        }
+        if decision.approve {
+            if !stepped_up {
+                return Err(FinanceError::StepUp(
+                    "Confirm your password to approve a payment plan".into(),
+                ));
+            }
+            let late = (today - plan.first_due_date).num_days() > i64::from(plan.grace_days);
+            if late {
+                return Err(conflict(
+                    "The first instalment date has passed; reject this request and create a new plan",
+                ));
+            }
+            let open = self
+                .store
+                .read(|inner| {
+                    plan.due_ids
+                        .iter()
+                        .map(|id| {
+                            inner
+                                .dues
+                                .iter()
+                                .find(|d| d.id == *id && is_open(d))
+                                .map(dues_ledger::outstanding)
+                        })
+                        .collect::<Option<Vec<Decimal>>>()
+                })
+                .await;
+            if !open
+                .is_some_and(|amounts| amounts.into_iter().sum::<Decimal>() >= plan.total_amount)
+            {
+                return Err(conflict(
+                    "The debt changed since the request; reject it and create a new plan",
+                ));
+            }
+            plan.status = PLAN_ACTIVE.to_string();
+            plan.opened_on = today;
+        } else {
+            plan.status = PLAN_REJECTED.to_string();
+            plan.closed_on = Some(today);
+        }
+        plan.approved_by = Some(format!("user:{} <{}>", approver.id, approver.email));
+        plan.decision_note = opt_text(&decision.note);
+        Ok(self.store.update(plan, col::plans).await?)
+    }
+
+    /// Plans as `caller` sees them: pending ones say whether the caller can decide.
+    pub async fn plans_for(&self, caller: &Caller, unit_id: Option<&str>) -> Vec<PaymentPlanView> {
+        let today =
+            crate::services::management_term_service::today(&self.state, &caller.site_id).await;
+        let eligible = self
+            .store
+            .read(|inner| {
+                plan_approvers(inner, &caller.site_id, today)
+                    .iter()
+                    .any(|u| crate::auth::same_id(&u.id, &caller.user_id))
+            })
+            .await;
+        let mut views = self.plans(&caller.site_id, unit_id).await;
+        for view in &mut views {
+            view.can_decide = eligible
+                && view.plan.status == PLAN_PENDING
+                && !same_actor(&view.plan.created_by, &caller.actor());
+        }
+        views
+    }
+
     pub async fn plans(&self, site_id: &str, unit_id: Option<&str>) -> Vec<PaymentPlanView> {
         self.store
             .read(|inner| {
@@ -447,7 +588,7 @@ impl PlanService {
 
     pub async fn cancel_plan(&self, caller: &Caller, plan_id: i64) -> FinanceResult<PaymentPlan> {
         let mut plan = self.find_plan(&caller.site_id, plan_id).await?;
-        if plan.status != PLAN_ACTIVE {
+        if plan.status != PLAN_ACTIVE && plan.status != PLAN_PENDING {
             return Err(conflict(format!("Plan {} is {}", plan.id, plan.status)));
         }
         plan.status = PLAN_CANCELLED.to_string();
@@ -572,7 +713,7 @@ impl PlanService {
                 requested_by: plan.created_by.clone(),
                 requested_at: Utc::now(),
                 status: REQUEST_APPROVED.to_string(),
-                decided_by: Some(plan.approved_by.clone()),
+                decided_by: plan.approved_by.clone(),
                 decided_at: Some(Utc::now()),
                 decision_note: None,
                 principal_before: None,

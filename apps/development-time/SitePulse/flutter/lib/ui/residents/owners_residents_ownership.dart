@@ -7,6 +7,10 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
     final notesCtrl = TextEditingController();
     final advanceAmountCtrl = TextEditingController();
     bool isSubmitting = false;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    // Null until the manager picks a day: the server then books its own today.
+    DateTime? transferDate;
     bool newOwnerMovesIn = false;
     bool sellerPaysRemaining = false;
     final sellerPaysReasonCtrl = TextEditingController();
@@ -24,7 +28,7 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
         builder: (context, setDlgState) {
           return AppFullscreenPage(
             title: 'Mülk Tapu Devri & Satış İşlemi',
-            subtitle: '${blockLabel(ho.block)} Daire ${ho.unitNo}',
+            subtitle: unitLabel(ho.block, ho.unitNo),
             bottomBar: AppFullscreenPage.buildBottomBar(
               context: ctx,
               children: [
@@ -102,6 +106,7 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                                         newOwnerEmail: details.email,
                                         newOwner: selected,
                                         notes: notesCtrl.text.trim(),
+                                        transferDate: transferDate,
                                         newOwnerMovesIn:
                                             ho.isOwnerOccupied &&
                                             newOwnerMovesIn,
@@ -272,7 +277,23 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                   ),
                   const SizedBox(height: 12),
                   // STORY-08-05: what stays with the seller and what goes to the buyer.
-                  SaleClearancePanel(unitId: ho.unitId),
+                  SaleClearancePanel(
+                    unitId: ho.unitId,
+                    effectiveDate: transferDate,
+                  ),
+                  const SizedBox(height: 12),
+                  testId(
+                    'module_transfer_date',
+                    SpEffectiveDateField(
+                      key: const Key('module_transfer_date'),
+                      label: 'Tapu Tescil Tarihi',
+                      value: transferDate ?? today,
+                      lastDate: today,
+                      format: DateFormat('dd.MM.yyyy').format,
+                      onChanged: (date) =>
+                          setDlgState(() => transferDate = date),
+                    ),
+                  ),
                   const SizedBox(height: 20),
                   Text(
                     'Yeni Kat Maliki Bilgileri',
@@ -385,11 +406,29 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
   }
 
   void _openDeleteUnit(HomeOwnerItem ho) async {
+    // The command removes the whole flat, so the dialog names it and everyone
+    // who is detached with it, not only the owner.
+    // Match by person card; fall back to the name only when an id is unknown.
+    bool isPerson(UnitResidentMember r, int? id, String? name) =>
+        r.personId != null && id != null ? r.personId == id : r.fullName == name;
+    final detached = [
+      if (ho.ownerFullName.trim().isNotEmpty) 'Kat maliki: ${ho.ownerFullName}',
+      if (ho.tenantFullName?.trim().isNotEmpty ?? false)
+        'Kiracı: ${ho.tenantFullName}',
+      for (final resident in ho.householdResidents)
+        if (!isPerson(resident, ho.ownerPersonId, ho.ownerFullName) &&
+            !isPerson(resident, ho.tenantPersonId, ho.tenantFullName))
+          'Sakin: ${resident.fullName}',
+    ];
     final confirmed = await AppFullscreenPage.pushConfirmation(
       context: context,
-      title: 'Kat Malikini Sil',
-      message:
-          '${ho.ownerFullName} isimli kat malikini silmek istediğinize emin misiniz?',
+      title: 'Daireyi Sil',
+      message: [
+        '${unitLabel(ho.block, ho.unitNo)} tamamen silinecek.',
+        if (detached.isNotEmpty)
+          'Daireyle bağlantısı kaldırılacak kişiler:\n${detached.join('\n')}',
+        'Silmek istediğinize emin misiniz?',
+      ].join('\n\n'),
       confirmLabel: 'Evet, Sil',
     );
     if (confirmed == true) {
@@ -400,9 +439,9 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
         SpToast.show(
           context,
           success
-              ? 'Kat maliki başarıyla silindi.'
+              ? 'Daire silindi.'
               : (widget.controller.lastDeleteHomeOwnerError ??
-                    'Kat maliki silinirken bir hata oluştu.'),
+                    'Daire silinirken bir hata oluştu.'),
           success ? ToastKind.success : ToastKind.error,
         );
       }

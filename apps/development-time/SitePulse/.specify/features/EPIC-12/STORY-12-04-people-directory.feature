@@ -27,3 +27,15 @@ Feature: People directory
     When the manager taps Yeni Kişi Ekle and saves a new person
     Then the person is created via the persons API and the directory refreshes
     And the manager is offered to assign the person to a unit or give a role
+
+  @SC-12-04-05 @layer:flutter @linked @core @role_manager
+  Scenario: People rows stay readable on phones
+    Given the screen is 375 pixels wide
+    When the manager opens the people directory
+    Then badges sit under the contact lines and roles are shown in Turkish
+
+  @SC-12-04-06 @layer:flutter @linked @core @role_manager
+  Scenario: A person row and card name the flat and what that role owes
+    Given a tenant of a flat with open tenant debt and owner debt
+    When the manager opens the people list and the person card
+    Then both show the flat and only the tenant's debt

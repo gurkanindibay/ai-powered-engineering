@@ -17,7 +17,7 @@ Feature: Zero-data-loss move-out and exit settlement
   Scenario: Move-out can keep the advance without changing the balance
     Given departing Tenant "Zeynep Kaya" has 800.00 in the tenant advance ledger
     When the Site Manager chooses to keep the advance during move-out
-    Then the tenant advance remains unchanged
+    Then the advance remains unchanged and is held for Zeynep Kaya, not for the flat's next tenant
 
   @SC-08-03-03 @GUI-08-14 @layer:gui @linked @role_manager
   Scenario: Move-out payout is debited only after four-eyes approval
@@ -34,3 +34,16 @@ Feature: Zero-data-loss move-out and exit settlement
     Then the transfer request waits for a different authorized person to approve
     And approval debits 500.00 from tenant advance and credits 500.00 to owner advance
     And no outgoing payment is created
+
+  @SC-08-03-05 @layer:backend @linked @role_manager
+  Scenario: A new tenant never inherits the departed tenant's advance
+    Given departing Tenant "Zeynep Kaya" has 800.00 in the tenant advance ledger
+    When the Site Manager moves her out and moves a new tenant in
+    Then the new tenant's advance is 0.00
+    And only Zeynep Kaya can be refunded the 800.00
+
+  @SC-08-03-06 @layer:flutter @linked @role_manager
+  Scenario: A pending exit-advance request is listed with its decision buttons
+    Given one pending exit-advance settlement
+    When the manager opens the exit-advance queue
+    Then the request is shown with approve and reject actions

@@ -23,7 +23,10 @@ READ_CASES = (
     ("/api/v1/residents/{unit_id}/operating-budget", "unit_id", "unit", False),
     ("/api/v1/residents/{unit_id}/payment-plans", "unit_id", "unit", False),
     ("/api/v1/residents/{unit_id}/statement", "unit_id", "unit", False),
+    ("/api/v1/residents/{unit_id}/statement/pdf", "unit_id", "unit", False),
+    ("/api/v1/residents/{unit_id}/year-statements", "unit_id", "unit", False),
     ("/api/v1/residents/{unit_id}/virman-requests", "unit_id", "unit", False),
+    ("/api/v1/collections/open-dues/{id}", "id", "unit", False),
     ("/api/v1/site-admin/units/{id}/occupancy-history", "id", "unit", True),
     ("/api/v1/site-admin/units/{id}/occupancy-state", "id", "unit", True),
     ("/api/v1/site-admin/units/{unit_id}/sale-clearance", "unit_id", "unit", False),
@@ -55,6 +58,7 @@ SITE_QUERY_READ_CASES = (
     "/api/v1/payments/homeowner-records",
     "/api/v1/payments/stream",
     "/api/v1/registration/invite-link",
+    "/api/v1/registration/history",
     "/api/v1/registration/pending",
     "/api/v1/site-admin/blocks",
     "/api/v1/site-admin/home-owners",
@@ -223,6 +227,32 @@ def test_fiscal_year_settings_follow_manager_site(api, fresh_two_sites):
     assert json.loads(first_body)["start_month"] == first_month
 
 
+def test_opening_balances_follow_manager_site(api, fresh_two_sites):
+    """Opening balance reads, drafts and confirmation use the manager's own site."""
+    first, second = fresh_two_sites
+    path = "/api/v1/accounting/opening-balances"
+    status, body = get_response(
+        api,
+        path,
+        second.token,
+        method="PUT",
+        body={"opening_date": date.today().replace(day=1).isoformat(), "cash": "10.00"},
+    )
+    assert status == 200, f"Second-site PUT returned {status}: {body[:300]}"
+
+    status, body = get_response(api, path, first.token)
+    assert status == 200
+    assert json.loads(body)["opening"] is None
+
+    # The first site has no draft of its own, so it cannot confirm the second's.
+    status, body = get_response(api, f"{path}/confirm", first.token, method="POST", body={})
+    assert status == 404, f"First-site confirm returned {status}: {body[:300]}"
+
+    status, body = get_response(api, path, second.token)
+    assert status == 200
+    assert json.loads(body)["opening"]["status"] == "DRAFT"
+
+
 def test_fiscal_years_follow_manager_site(api, fresh_two_sites):
     """Year page reads and the year close act on the authenticated manager's site."""
     first, second = fresh_two_sites
@@ -245,6 +275,7 @@ def test_fiscal_years_follow_manager_site(api, fresh_two_sites):
         "/api/v1/fiscal-years/2026/unit-statements",
         f"/api/v1/fiscal-years/2026/units/{unit}/statement",
         f"/api/v1/fiscal-years/2026/units/{unit}/statement/pdf",
+        f"/api/v1/residents/{unit}/year-statements/2026/pdf",
     ):
         status, body = get_response(api, path, second.token)
         assert status in {403, 404}, f"GET {path} returned {status}: {body[:300]}"
@@ -613,6 +644,10 @@ def test_tenant_resources_require_membership(api, stack, two_sites, record_prope
         api, "/api/v1/bank/statements/confirm-reconciliation", second, first,
         {"site_id": ids["site"], "match_ids": [], "matches": []}, success={200},
     )
+    assert_write_is_site_scoped(
+        api, "/api/v1/bank/statements/payer-preview", second, first,
+        {"site_id": ids["site"], "lines": []}, success={200},
+    )
     assert_read_is_site_scoped(
         api, paths, "/api/v1/bank/statements/debt-quote",
         f"/api/v1/bank/statements/debt-quote?site_id={ids['site']}&value_date={date.today().isoformat()}",
@@ -651,6 +686,7 @@ def test_tenant_resources_require_membership(api, stack, two_sites, record_prope
     assert foreign_decision["site_id"] != owner_decision["site_id"], (
         "Foreign caller's assembly decision was stored in the other site's scope"
     )
+    arrange_tenant_debt(stack, ids)
     virman_path = "/api/v1/residents/" + str(ids["unit"]) + "/virman-requests"
     virman_body = {"source_debtor": "OWNER", "amount": "1.00", "note": "Nightly scope virman"}
     virman_status, virman_response = get_response(
@@ -1189,10 +1225,23 @@ def test_additional_tenant_resource_reads_require_membership(api, stack, actors,
         "total_cost": "104.29", "due_date": "2026-11-15",
         "allocation_key": "LAND_SHARE",
     })
+    assert_read_is_site_scoped(
+        api, paths, "/api/v1/accrual-corrections/debts",
+        "/api/v1/accrual-corrections/debts?unit_id=" + str(ids["unit"]), second, first,
+    )
     project_path = "/api/v1/capital-projects/" + str(ids["project"])
     assert_write_is_site_scoped(
         api, project_path + "/accrue-installment?site_id=" + str(ids["site"]),
         second, first, {"installment_number": 1}, success={200},
+    )
+    scoped_query = "?site_id=" + str(ids["site"])
+    assert_write_is_site_scoped(
+        api, project_path + scoped_query, second, first, {}, success={200}, method="PUT",
+    )
+    # An accrued project cannot be cancelled, so the owning manager gets 409.
+    assert_write_is_site_scoped(
+        api, project_path + "/cancel" + scoped_query, second, first,
+        {"reason": "Nightly"}, success={409},
     )
     # The certificate exists only for a tenant's payment of the owner's items:
     # move a tenant in and let them settle the owner's capital installment.
@@ -1777,6 +1826,24 @@ def arrange_open_due(api, stack, ids) -> tuple[str, date]:
     return due_id, as_of
 
 
+def arrange_tenant_debt(stack, ids) -> None:
+    """A virman request is only accepted when the other account owes something (#1861)."""
+    stack.sql(f"""
+        INSERT INTO dues_liabilities (
+            unit_id, period, period_key, dues_period_id, debtor_type, expense_type,
+            liable_person_id, principal_amount, due_date, effective_due_date, status, created_at,
+            operating_budget_id
+        )
+        SELECT u.id, p.period_name, p.period_key, p.id, 'TENANT', 'OPERATIONAL_DUES',
+               {int(ids["person"])}, 10.00, p.due_date, p.due_date, 'PENDING', p.due_date,
+               {int(ids["budget"])}
+          FROM units u
+          JOIN dues_periods p ON p.site_id = u.site_id
+         WHERE u.id = {int(ids["unit"])} AND p.id = {int(ids["period"])};
+    """)
+    stack.restart_backend()
+
+
 def arrange_implicit_read(api, stack, manager, ids, arrangement: str | None) -> tuple[str, str]:
     marker = SECOND_SITE_MARKER
     site, unit = ids["site"], str(ids["unit"])
@@ -1873,6 +1940,7 @@ def arrange_implicit_read(api, stack, manager, ids, arrangement: str | None) -> 
         })
         return "subject", marker
     if arrangement == "virman":
+        arrange_tenant_debt(stack, ids)
         post(f"/residents/{unit}/virman-requests", {"source_debtor": "OWNER", "amount": "1.00", "note": marker})
         return "note", marker
     if arrangement == "exit-settlement":
@@ -1995,6 +2063,12 @@ def test_implicit_reads_follow_manager_site(api, stack, actors, two_sites, path,
         plans = json.loads(owner_body)
         plan = next(item for item in plans if item.get("note") == marker)
         plan_id = plan["id"]
+        approver = api.login("nightly-plan-reviewer@example.test", "Nightly-Manager-2026!")
+        api.call("POST", "/api/v1/auth/step-up", approver.token, body={"password": "Nightly-Manager-2026!"})
+        assert_write_is_site_scoped(
+            api, f"/api/v1/payment-plans/{plan_id}/decide", approver, first,
+            {"approve": True}, success={200},
+        )
         cancel_plan = next(item for item in plans if item.get("note") == marker + " cancellation")
         assert_write_is_site_scoped(
             api, f"/api/v1/payment-plans/{cancel_plan['id']}/cancel", second, first,
@@ -2034,6 +2108,25 @@ def test_implicit_reads_follow_manager_site(api, stack, actors, two_sites, path,
         foreign_privacy = json.loads(foreign_body)
         assert foreign_privacy["acknowledged"] is False
         assert next(c for c in foreign_privacy["consents"] if c["channel"] == "EMAIL")["granted"] is True
+
+
+def test_waiting_approvals_count_only_the_managers_own_site(api, stack, actors, two_sites):
+    first, second, ids = two_sites
+    path = "/api/v1/approvals/waiting"
+    before = api.call("GET", path, first.token)
+    arrange_implicit_read(api, stack, second, ids, "dispute")
+    # The requester is never counted, so another manager of the second site reads.
+    email = f"nightly-approval-reviewer-{ids['site']}@example.test"
+    stack.sql(
+        "INSERT INTO users (site_id, email, password_hash, role, is_active, must_change_password) "
+        f"SELECT site_id, '{email}', password_hash, 'SITE_MANAGER', TRUE, FALSE "
+        f"FROM users WHERE id = {int(second.user['id'])};"
+    )
+    stack.restart_backend()
+    reviewer = api.login(email, "Nightly-Manager-2026!")
+    counts = {row["queue"]: row["count"] for row in api.call("GET", path, reviewer.token)}
+    assert counts.get("DISPUTES", 0) >= 1
+    assert api.call("GET", path, first.token) == before
 
 
 @pytest.mark.parametrize("method,path,body_factory", IMPLICIT_WRITE_CASES, ids=[c[1] for c in IMPLICIT_WRITE_CASES])

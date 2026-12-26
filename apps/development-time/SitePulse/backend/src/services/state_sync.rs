@@ -32,6 +32,7 @@ pub async fn load_all_from_db(pool: &Pool, state: &mut AppStateInner) -> DbResul
     state.joint_liability_owners = snap.joint_liability_owners;
     state.dues_periods = snap.dues_periods;
     state.fiscal_years = snap.fiscal_years;
+    state.openings = snap.openings;
     state.fiscal_year_snapshots = snap.fiscal_year_snapshots;
     state.fiscal_year_audit_reports = snap.fiscal_year_audit_reports;
     state.fiscal_year_assembly_decisions = snap.fiscal_year_assembly_decisions;
@@ -46,6 +47,7 @@ pub async fn load_all_from_db(pool: &Pool, state: &mut AppStateInner) -> DbResul
     state.homeowner_payments = snap.homeowner_payments;
     state.payment_receipts = snap.payment_receipts;
     state.capital_projects = snap.capital_projects;
+    state.capital_due_links = snap.capital_due_links;
     state.capital_disbursements = snap.capital_disbursements;
     state.pending_registrations = snap.pending_registrations;
     state.unit_members = snap.unit_members;

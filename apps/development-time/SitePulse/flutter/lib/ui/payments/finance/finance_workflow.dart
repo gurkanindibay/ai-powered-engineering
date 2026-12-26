@@ -247,10 +247,20 @@ String? optionalText(String? value) {
 String? requiredText(String? value, [int minLength = 1]) =>
     (value?.trim().length ?? 0) < minLength ? 'Bu alanı doldurun.' : null;
 
+/// `19.11.2026`, the form finance screens show and the date picker writes.
+String financeDateText(DateTime date) =>
+    '${date.day.toString().padLeft(2, '0')}.'
+    '${date.month.toString().padLeft(2, '0')}.${date.year}';
+
+/// Reads `GG.AA.YYYY` or `YYYY-AA-GG`; null for anything else.
 DateTime? financeDate(String? text) {
   final value = text?.trim() ?? '';
-  final date = DateTime.tryParse(value);
-  return date?.toIso8601String().split('T').first == value ? date : null;
+  final turkish = RegExp(r'^(\d{2})\.(\d{2})\.(\d{4})$').firstMatch(value);
+  final iso = turkish == null
+      ? value
+      : '${turkish.group(3)}-${turkish.group(2)}-${turkish.group(1)}';
+  final date = DateTime.tryParse(iso);
+  return date?.toIso8601String().split('T').first == iso ? date : null;
 }
 
 class FinanceDateField extends StatelessWidget {
@@ -259,27 +269,42 @@ class FinanceDateField extends StatelessWidget {
     required this.controller,
     required this.label,
     this.required = false,
-    this.showFormat = false,
   });
-
-  final bool showFormat;
 
   final TextEditingController controller;
   final String label;
   final bool required;
 
+  Future<void> _pick(BuildContext context) async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: financeDate(controller.text) ?? DateTime.now(),
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (picked != null) controller.text = financeDateText(picked);
+  }
+
   @override
   Widget build(BuildContext context) => TextFormField(
     controller: controller,
     decoration: InputDecoration(
-      labelText: label,
-      hintText: 'YYYY-AA-GG',
-      helperText: showFormat ? 'Biçim: YYYY-AA-GG' : null,
+      labelText: required ? '$label *' : label,
+      hintText: 'GG.AA.YYYY',
+      // Stays visible after typing, unlike the hint (#1832).
+      helperText: 'Biçim: GG.AA.YYYY',
+      suffixIcon: IconButton(
+        tooltip: '$label seç',
+        icon: const Icon(Icons.calendar_today, size: 18),
+        onPressed: () => _pick(context),
+      ),
     ),
     keyboardType: TextInputType.datetime,
     validator: (value) {
       if (!required && optionalText(value) == null) return null;
-      return financeDate(value) == null ? 'Geçerli bir tarih girin.' : null;
+      return financeDate(value) == null
+          ? 'Geçerli bir tarih girin (GG.AA.YYYY).'
+          : null;
     },
   );
 }

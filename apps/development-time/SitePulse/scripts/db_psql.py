@@ -30,6 +30,12 @@ DEFAULT_RUNTIME_PASSWORD = "sitepulse_runtime_local"
 TENANT_ROLE = "sitepulse_tenant"
 
 
+def default_container(env=None) -> str:
+    """Database container the tooling talks to: SITEPULSE_PG_CONTAINER, else the dev one."""
+    values = os.environ if env is None else env
+    return values.get("SITEPULSE_PG_CONTAINER", "sitepulse-postgres")
+
+
 class SetupError(RuntimeError):
     pass
 
@@ -114,7 +120,7 @@ def owner_identity_blocks_rls(psql: Psql) -> Optional[bool]:
 
 
 def ensure_runtime_identity(
-    container: str = "sitepulse-postgres",
+    container: Optional[str] = None,
     env: Optional[Mapping[str, str]] = None,
 ) -> Optional[dict[str, str]]:
     """Provision a safe runtime role locally and return the split environment.
@@ -127,7 +133,7 @@ def ensure_runtime_identity(
     if values.get("DB_ADMIN_USER"):
         return None
     try:
-        psql = Psql(container)
+        psql = Psql(container or default_container(values))
     except SetupError:
         return None
     blocked = owner_identity_blocks_rls(psql)

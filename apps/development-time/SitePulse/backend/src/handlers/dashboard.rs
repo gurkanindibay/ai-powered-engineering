@@ -6,6 +6,9 @@ use crate::services::dues_periods::{older_debt_by_unit, period_sort_key};
 use crate::services::ledger_application::is_advance_offset;
 use crate::services::resident_statement::{self, DebtScope};
 
+/// Names who paid a resident's debt on their behalf.
+const PAID_BY_LABEL: &str = "Ödeyen";
+
 fn site_ids_match(left: &str, right: &str) -> bool {
     left == right
         || matches!(
@@ -220,6 +223,17 @@ fn paid_transactions(
                     receipt.issued_at,
                 )
             });
+            // A resident also sees what another party paid on their debt:
+            // name them, or the row reads as the resident's own payment.
+            let paid_by_another = viewer.is_some_and(|role| match receipt.payer_person_id {
+                Some(payer) => viewer_person_id != Some(payer),
+                None => receipt.payer_role.as_str() != role,
+            });
+            let subtitle = if paid_by_another && !receipt.payer_name.is_empty() {
+                format!("{subtitle} • {PAID_BY_LABEL}: {}", receipt.payer_name)
+            } else {
+                subtitle
+            };
             let row = AccountTransactionDto {
                 id: matched
                     .map(|m| m.transaction.transaction_id.clone())
@@ -229,6 +243,7 @@ fn paid_transactions(
                 amount: receipt.total_amount,
                 date: date.format("%d.%m.%Y").to_string(),
                 is_credit: true,
+                is_advance_offset: receipt.payment_channel == PaymentChannel::InterLedger,
                 receipt_number: Some(receipt.receipt_number.clone()),
             };
             (date, row)
@@ -259,6 +274,7 @@ fn paid_transactions(
                     amount: m.transaction.amount,
                     date: m.transaction.date.format("%d.%m.%Y").to_string(),
                     is_credit: true,
+                    is_advance_offset: true,
                     receipt_number: None,
                 };
                 (m.transaction.date, row)
@@ -269,24 +285,37 @@ fn paid_transactions(
     rows.into_iter().map(|(_, row)| row).collect()
 }
 
+fn advance_offset_display(periods: &[&str]) -> (String, String) {
+    let subtitle = if periods.is_empty() {
+        "Avans bakiyenizden borca mahsup edildi; yeni ödeme değil".to_string()
+    } else {
+        format!(
+            "{} borcu avans bakiyenizden karşılandı; yeni ödeme değil",
+            periods.join(", ")
+        )
+    };
+    ("Avanstan mahsup".to_string(), subtitle)
+}
+
 /// Title and subtitle of a receipt that no bank statement line stands behind.
 fn receipt_display(receipt: &PaymentReceipt) -> (String, String) {
-    let method = match receipt.payment_channel {
-        PaymentChannel::CreditCard | PaymentChannel::OnlinePayment => "Kart",
-        PaymentChannel::Cash | PaymentChannel::ManualCash => "Nakit",
-        PaymentChannel::Fast => "FAST",
-        PaymentChannel::InterLedger => "Virman",
-        PaymentChannel::BankTransfer
-        | PaymentChannel::BankStatement
-        | PaymentChannel::VirtualIban => "Havale",
-        PaymentChannel::Other => "Diğer Yöntem",
-    };
     let mut periods: Vec<&str> = Vec::new();
     for item in &receipt.allocation_breakdown {
         if !item.period.is_empty() && !periods.contains(&item.period.as_str()) {
             periods.push(&item.period);
         }
     }
+    let method = match receipt.payment_channel {
+        // A virman moves money the resident already paid in (#1751).
+        PaymentChannel::InterLedger => return advance_offset_display(&periods),
+        PaymentChannel::CreditCard | PaymentChannel::OnlinePayment => "Kart",
+        PaymentChannel::Cash | PaymentChannel::ManualCash => "Nakit",
+        PaymentChannel::Fast => "FAST",
+        PaymentChannel::BankTransfer
+        | PaymentChannel::BankStatement
+        | PaymentChannel::VirtualIban => "Havale",
+        PaymentChannel::Other => "Diğer Yöntem",
+    };
     let settles_debt = receipt.allocated_principal + receipt.allocated_penalty > Decimal::ZERO;
     if !settles_debt {
         return (
@@ -447,6 +476,7 @@ pub async fn get_resident_dashboard(
                 amount: due.principal_amount,
                 date: due.due_date.format("%d.%m.%Y").to_string(),
                 is_credit: false,
+                is_advance_offset: false,
                 receipt_number: None,
             });
             // Itemized KMK delay penalty row
@@ -457,6 +487,7 @@ pub async fn get_resident_dashboard(
                 amount: due.delay_penalty,
                 date: today.format("%d.%m.%Y").to_string(),
                 is_credit: false,
+                is_advance_offset: false,
                 receipt_number: None,
             });
         } else {
@@ -472,6 +503,7 @@ pub async fn get_resident_dashboard(
                 amount: due.total_amount,
                 date: due.due_date.format("%d.%m.%Y").to_string(),
                 is_credit: false,
+                is_advance_offset: false,
                 receipt_number: None,
             });
         }
@@ -487,17 +519,24 @@ pub async fn get_resident_dashboard(
             .iter()
             .filter(|project| crate::auth::same_id(&project.site_id, &unit.site_id))
             .filter_map(|project| {
-                let period_prefix = format!("{}: Taksit ", project.title);
-                let outstanding: Decimal = unit_dues
+                let project_dues: Vec<_> = unit_dues
                     .iter()
                     .filter(|due| {
-                        due.status.is_collectable()
-                            && due.expense_type == ExpenseType::CapitalDues
-                            && due.period.starts_with(&period_prefix)
+                        due.status != DebtStatus::Cancelled
+                            && inner.capital_due_links.get(&due.id) == Some(&project.id)
                     })
+                    .collect();
+                let outstanding: Decimal = project_dues
+                    .iter()
+                    .filter(|due| due.status.is_collectable())
                     .map(|due| crate::services::dues_ledger::outstanding(due))
                     .sum();
-                (outstanding > Decimal::ZERO).then(|| CapitalDuesSummaryDto {
+                // An active project stays reachable after its installments
+                // are paid, so the coming ones can still be read (#1782).
+                let listed = outstanding > Decimal::ZERO
+                    || (!project_dues.is_empty()
+                        && project.status == crate::models::CapitalProjectStatus::Active);
+                listed.then(|| CapitalDuesSummaryDto {
                     project_id: project.id.clone(),
                     project_title: project.title.clone(),
                     outstanding_balance: outstanding,
@@ -507,6 +546,13 @@ pub async fn get_resident_dashboard(
     } else {
         Vec::new()
     };
+    let my_units = crate::services::resident_units::viewer_units(
+        &inner,
+        &ctx.claims,
+        &unit.site_id,
+        viewer_person_id,
+        today,
+    );
     let announcements =
         crate::services::announcement_service::site_announcements(&inner, &unit.site_id);
     let latest_announcement = announcements.items.first();
@@ -552,6 +598,7 @@ pub async fn get_resident_dashboard(
         jointly_liable_total,
         transactions,
         capital_dues,
+        my_units,
     };
 
     (StatusCode::OK, Json(response)).into_response()

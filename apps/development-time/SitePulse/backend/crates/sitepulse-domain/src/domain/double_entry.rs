@@ -30,6 +30,7 @@ const fn acc(code: &'static str, name: &'static str, side: NormalSide) -> Accoun
 
 pub const CASH: &str = "100";
 pub const BANK: &str = "102";
+pub const OPENING_BALANCE: &str = "500";
 pub const DUES_RECEIVABLE: &str = "120";
 pub const VENDORS_PAYABLE: &str = "320";
 pub const ADVANCES_RECEIVED: &str = "340";

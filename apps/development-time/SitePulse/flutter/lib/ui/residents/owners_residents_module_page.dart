@@ -1,6 +1,6 @@
-import '../design_system/sp_clipboard.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse/ui/design_system/sp_filter_chip.dart';
@@ -26,6 +26,7 @@ import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
 import 'package:sitepulse_domain/domain/validation/person_validators.dart';
 
 import '../../l10n/app_strings.dart';
+import '../../l10n/occupancy_strings.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
 import '../components/house_types_modal.dart';
@@ -33,18 +34,25 @@ import '../components/sp_dialog_pages.dart';
 import '../components/sp_effective_date_field.dart';
 import '../components/step_up_prompt.dart';
 import '../dashboard/dashboard_controller.dart';
+import '../dashboard/dialogs/community_dialogs.dart' show showInviteDialog;
+import '../design_system/sp_clipboard.dart';
 import '../design_system/sp_error_state.dart';
 import '../payments/resident_statement_page.dart';
 import 'advance_exit_settlement_fields.dart';
 import 'block_units_create_page.dart';
 import 'household_relationship_items.dart';
+import 'land_share.dart';
 import 'people_directory_page.dart';
+import '../components/dues/dues_flats_section.dart';
+import '../components/dues/flat_reminders.dart';
+import '../payments/unit_balances.dart';
 import 'person_profile_page.dart';
 import 'resident_directory.dart';
 import 'responsible_contact_selection.dart';
 import 'sale_clearance_panel.dart';
 import 'sp_directory_scaffold.dart';
 import 'sp_person_field.dart';
+import 'tenant_exit_summary.dart';
 import 'unit_directory_row.dart';
 
 part 'owners_residents_unit_card.dart';
@@ -53,6 +61,8 @@ part 'owners_residents_unit_details.dart';
 part 'owners_residents_registration.dart';
 part 'owners_residents_edit.dart';
 part 'owners_residents_occupancy.dart';
+part 'owners_residents_server_date.dart';
+part 'owners_residents_occupancy_details.dart';
 part 'owners_residents_ownership.dart';
 part 'owners_residents_units_tab.dart';
 
@@ -318,8 +328,8 @@ class _OwnersResidentsModulePageState extends State<OwnersResidentsModulePage>
       title: '${person.fullName} için daire seçin',
       options: units,
       labelOf: (h) => h.unitNo > 0
-          ? '${h.block} • Daire ${h.unitNo}'
-          : '${h.block} • Daire Atanmadı',
+          ? unitLabel(h.block, h.unitNo)
+          : '${blockLabel(h.block)} · Daire Atanmadı',
       idOf: (h) => 'person_assign_unit_${h.unitId}',
     );
     if (picked == null || !mounted) return;
@@ -511,6 +521,8 @@ class _OwnersResidentsModulePageState extends State<OwnersResidentsModulePage>
                 onGiveRole: _giveRole,
                 onAssignUnit: _assignUnitToPerson,
                 onChanged: _refreshPeople,
+                flatsOf: _flatsOfPerson,
+                loadBalances: _balanceLoader,
                 onImported: () {
                   widget.controller.fetchHomeOwners();
                   widget.controller.fetchSiteManagerOverview();
@@ -561,6 +573,26 @@ class _OwnersResidentsModulePageState extends State<OwnersResidentsModulePage>
                         icon: const Icon(Icons.refresh_rounded),
                         label: const Text(AppStrings.retry),
                       ),
+                    ),
+                  ),
+                ),
+              if (landShareOutliers(homeOwners) case final outliers
+                  when outliers.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                  child: testId(
+                    'land_share_outlier_warning',
+                    SpGuidanceCard(
+                      key: const Key('land_share_outlier_warning'),
+                      icon: Icons.pie_chart_outline,
+                      tone: SpTone.warning,
+                      title: 'Arsa paylarını kontrol edin',
+                      message:
+                          '${outliers.length} dairenin arsa payı sitedeki olağan '
+                          'paydan (${usualLandShare(homeOwners.map((h) => h.landShare))}) çok farklı: '
+                          '${outliers.take(5).map((h) => '${unitLabel(h.block, h.unitNo)} (${landShareValue(h.landShare)})').join(', ')}'
+                          '${outliers.length > 5 ? ' ve diğerleri' : ''}. '
+                          'Paylaşımlar ve genel kurul nisabı bu paylara göre hesaplanır.',
                     ),
                   ),
                 ),

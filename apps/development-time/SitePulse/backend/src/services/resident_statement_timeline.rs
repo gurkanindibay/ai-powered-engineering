@@ -1,6 +1,6 @@
 //! The month-by-month history of one statement section.
 
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use rust_decimal::Decimal;
 
 use crate::models::{IndependentUnit, StatementDebtor, StatementPeriodEntry};
@@ -37,7 +37,9 @@ pub(crate) fn period_timeline(
             }
         })
         .collect();
-    dues.sort_by_key(|d| (period_sort_key(&d.period), d.due_date));
+    // A capital installment is labelled by project, not by month: it sorts by
+    // the month it is due, so the running balance follows time.
+    dues.sort_by_key(|d| (timeline_month(&d.period, d.due_date), d.due_date));
     let mut running_balance = Decimal::ZERO;
     dues.into_iter()
         .map(|d| {
@@ -58,6 +60,13 @@ pub(crate) fn period_timeline(
         .collect()
 }
 
+fn timeline_month(period: &str, due_date: NaiveDate) -> (i32, u32) {
+    match period_sort_key(period) {
+        (_, 0) => (due_date.year(), due_date.month()),
+        key => key,
+    }
+}
+
 /// Fixed two-decimal scale, so a ledger rebuilt from the database after a restart
 /// serialises exactly like the one held in memory ("0.00", never "0").
 fn money(mut amount: Decimal) -> Decimal {
@@ -68,6 +77,14 @@ fn money(mut amount: Decimal) -> Decimal {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn installments_sort_in_the_month_they_are_due() {
+        let due = NaiveDate::from_ymd_opt(2026, 11, 30).unwrap_or_default();
+        let project = timeline_month("Facade: Taksit 1/3", due);
+        assert!(project > timeline_month("Ekim 2026", due));
+        assert_eq!(project, timeline_month("Kasım 2026", due));
+    }
 
     #[test]
     fn money_always_serialises_with_two_decimals() {

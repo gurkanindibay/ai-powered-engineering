@@ -196,6 +196,7 @@ fn rewind_penalties(
     dues: &mut [DuesLiability],
     histories: &std::collections::HashMap<String, Vec<(NaiveDate, Decimal)>>,
     payment_date: NaiveDate,
+    openings: &OpeningFees,
 ) -> Vec<PenaltyRewind> {
     let mut rewinds = Vec::new();
     for (index, d) in dues.iter_mut().enumerate() {
@@ -208,16 +209,14 @@ fn rewind_penalties(
         if history.iter().map(|h| h.1).sum::<Decimal>() != d.paid_principal {
             continue;
         }
+        let terms = openings.get(&d.id).copied();
+        // Nothing was accrued here before the opening date (SPEC-010 OB-9).
+        if terms.is_some_and(|(_, start)| payment_date < start) {
+            continue;
+        }
         let original = d.clone();
-        d.delay_penalty = calc
-            .penalty_through_with_grace(
-                d.principal_amount,
-                d.fee_due_date(),
-                payment_date,
-                history,
-                d.grace_days,
-            )
-            .min(original.delay_penalty);
+        d.delay_penalty =
+            fee_through(calc, d, terms, payment_date, history).min(original.delay_penalty);
         d.penalty_accrued_through = Some(payment_date);
         rewinds.push(PenaltyRewind {
             index,
@@ -238,6 +237,7 @@ fn finish_penalty_reevaluation(
     rewinds: Vec<PenaltyRewind>,
     lines: &[dues_ledger::AllocationLine],
     payment_date: NaiveDate,
+    openings: &OpeningFees,
 ) -> Vec<PenaltyReevaluation> {
     let mut out = Vec::new();
     for rw in rewinds {
@@ -250,15 +250,14 @@ fn finish_penalty_reevaluation(
         if line.settlement.principal > Decimal::ZERO {
             history.push((payment_date, line.settlement.principal));
         }
-        let recalculated = calc
-            .penalty_through_with_grace(
-                rw.original.principal_amount,
-                rw.original.fee_due_date(),
-                accrued_through,
-                &history,
-                rw.original.grace_days,
-            )
-            .min(rw.original.delay_penalty);
+        let recalculated = fee_through(
+            calc,
+            &rw.original,
+            openings.get(&rw.original.id).copied(),
+            accrued_through,
+            &history,
+        )
+        .min(rw.original.delay_penalty);
         let d = &mut dues[rw.index];
         let refund = (d.paid_penalty - recalculated).max(Decimal::ZERO);
         d.paid_penalty -= refund;
@@ -520,10 +519,7 @@ fn build_contra_entry(
         amount: original.total_amount,
         payment_channel: original.payment_channel,
         settlement_status: SettlementStatus::Reversed,
-        description: Some(format!(
-            "Reversal of {}: {}",
-            original.receipt_number, reason
-        )),
+        description: Some(format!("{} iptali: {}", original.receipt_number, reason)),
         external_reference: None,
         payment_date: reversal.issued_at,
         value_date: None,
@@ -774,6 +770,8 @@ pub(super) fn verify_idempotent_replay(
     Ok(existing)
 }
 
+mod opening_fees;
+use opening_fees::{fee_through, opening_fees, rewritten_rows, OpeningFees};
 mod payment_input;
 use payment_input::{prepare_manual_payment, PreparedManualPayment};
 
@@ -786,5 +784,7 @@ mod receipt_debtor;
 use receipt_debtor::{third_party_debtor, unit_people, unrelated_payer_debtor};
 mod payment_queries;
 mod payment_reassignment;
+mod payment_reassignment_memory;
 mod payment_recording;
+mod payment_reversal_transaction;
 mod payment_transfers;

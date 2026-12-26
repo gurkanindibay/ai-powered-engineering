@@ -12,6 +12,8 @@ import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/platform_env.dart';
+import '../components/dues/billing_period_close_controller.dart';
+import '../components/dues/reopen_approval_confirm.dart';
 import '../components/issue_report_list.dart';
 import '../components/audit_labels.dart';
 import '../components/tr_formats.dart';
@@ -30,23 +32,30 @@ import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'finance/adjustment_approvals.dart';
 import 'finance/adjustment_workflows.dart';
+import 'finance/dispute_cards.dart';
 import 'finance/dunning_workflows.dart';
 import 'finance/expense_workflows.dart';
 import 'finance/finance_workflow.dart' show managerAddsRecords;
+import 'decision_detail_page.dart';
+import 'expense_audit_lines.dart';
 import 'finance/ledger_workflows.dart';
 import 'finance/retention_workflows.dart';
+import 'finance/virman_request_rows.dart';
 import '../features/finance_operations/assembly_workflow.dart';
 import '../features/finance_operations/bank_workflows.dart';
 import '../features/finance_operations/company_workflow.dart';
 import '../features/finance_operations/finance_workflow.dart';
 import '../features/finance_operations/site_finance_workflows.dart';
 
+import '../features/opening_balances/widgets/opening_desk_link.dart';
 import 'accountant_queues_section.dart';
-import 'advance_exit_settlement_queue.dart';
-import 'seller_pays_override_queue.dart';
+import 'finance_approval_queue_actions.dart';
 import 'payment_trace_section.dart';
 import 'widgets/finance_hub_collections_cards.dart';
+import 'widgets/finance_reopen_requests.dart';
+import 'widgets/monthly_collection_rows.dart';
 import 'widgets/finance_hub_widgets.dart';
 
 /// The manager's finance desk (SPEC-009): expenses with four-eyes approval,
@@ -59,14 +68,15 @@ class FinanceHubPage extends StatelessWidget {
   final FinanceSection initialSection;
   final bool accountant;
   final bool readOnly;
-  const FinanceHubPage({super.key, required this.siteName, this.repository, this.initialSection = FinanceSection.expenses, this.accountant = false, this.readOnly = false});
+  final String? siteId;
+  const FinanceHubPage({super.key, required this.siteName, this.repository, this.initialSection = FinanceSection.expenses, this.accountant = false, this.readOnly = false, this.siteId});
 
   @override
   Widget build(BuildContext context) => AppFullscreenPage(
         title: 'Finans Masası',
         subtitle: siteName,
         icon: const Icon(Icons.account_balance_outlined, color: AppColors.accentCyan),
-        child: FinanceHubView(repository: repository, initialSection: initialSection, accountant: accountant, readOnly: readOnly),
+        child: FinanceHubView(repository: repository, initialSection: initialSection, accountant: accountant, readOnly: readOnly, siteId: siteId),
       );
 }
 
@@ -80,7 +90,8 @@ class FinanceHubView extends StatefulWidget {
   final PaymentsPhase3Repository? repository;
   final PaymentsRepository? payments;
   final FinanceSection initialSection;
-  const FinanceHubView({super.key, this.readOnly = false, this.accountant = false, this.loadDues, this.repository, this.payments, this.initialSection = FinanceSection.expenses});
+  final String? siteId;
+  const FinanceHubView({super.key, this.readOnly = false, this.accountant = false, this.loadDues, this.repository, this.payments, this.initialSection = FinanceSection.expenses, this.siteId});
 
   @override
   State<FinanceHubView> createState() => _FinanceHubViewState();
@@ -209,8 +220,9 @@ class _FinanceHubViewState extends State<FinanceHubView> {
   bool _canOpen(FinanceSection section) => switch (section) {
     // The auditor decides period reopen requests (dual control).
     FinanceSection.requests => _manage || widget.readOnly,
-    FinanceSection.operations => _manage,
-    FinanceSection.kvkk || FinanceSection.corrections => !widget.accountant,
+    // The accountant reads the heating split (#1796).
+    FinanceSection.operations => _manage || widget.accountant,
+    FinanceSection.kvkk => !widget.accountant,
     _ => true,
   };
 
@@ -271,19 +283,15 @@ class _FinanceHubViewState extends State<FinanceHubView> {
             load: () async => (await _repo.cases(), await _repo.plans(), await _repo.adjustments()),
             build: _collections,
           ),
-        FinanceSection.requests => FinanceHubLoader<(List<VirmanRequestItem>, List<DisputeItem>, List<PeriodReopenRequest>)>(
-            load: () async => (
-              // Resident requests are the manager's; the auditor only decides reopens.
-              _manage ? await _repo.siteVirmanRequests() : <VirmanRequestItem>[],
-              _manage ? await _repo.siteDisputes() : <DisputeItem>[],
-              await _repo.periodReopenRequests(status: 'PENDING'),
-            ),
-            build: _requests,
-          ),
+        FinanceSection.requests => FinanceHubLoader<FinanceRequestsData>(load: _loadRequests, build: _requests),
         FinanceSection.corrections => AccrualCorrectionsView(readOnly: widget.readOnly),
         FinanceSection.assembly => FinanceHubLoader<List<DecisionItem>>(load: _repo.decisions, build: _decisions),
         FinanceSection.analytics => FinanceHubLoader<CollectionAnalyticsData>(load: _repo.analytics, build: _analytics),
         FinanceSection.kvkk => FinanceHubLoader<List<AccessLogItem>>(load: _repo.accessLog, build: _kvkk),
+        FinanceSection.operations when widget.accountant => financeActions([
+              financeAction('finance_ops_heat', 'Isınma gideri', () =>
+                showHeatPeriods(context, RepositoryRegistry.financeOperations(), readOnly: true)),
+            ]),
         FinanceSection.operations => financeActions([
               financeAction('finance_ops_leases', 'Kira sözleşmeleri', () =>
                 showLeases(context, RepositoryRegistry.financeOperations())),
@@ -293,7 +301,8 @@ class _FinanceHubViewState extends State<FinanceHubView> {
               financeAction('finance_ops_heat', 'Isınma gideri', () =>
                 showHeatPeriods(context, RepositoryRegistry.financeOperations())),
               financeAction('finance_ops_assembly', 'Kurul toplantıları', () =>
-                showMeetings(context, RepositoryRegistry.financeOperations())),
+                showMeetings(context, RepositoryRegistry.financeOperations(),
+                  loadBudgets: () => RepositoryRegistry.paymentsPhase2().budgets())),
               financeAction('finance_ops_portfolio', 'Şirket portföyü', () =>
                 showPortfolio(context, RepositoryRegistry.financeOperations())),
             ]),
@@ -314,12 +323,14 @@ class _FinanceHubViewState extends State<FinanceHubView> {
         FinanceHubRow(
           id: 'expense_${e.id}',
           title: '${e.vendorName} · ${e.invoiceNumber}',
-          subtitle: '${budgetCategories[e.category] ?? 'Diğer'} · açık ${formatTry(e.open)}${e.needsAuditor ? ' · denetçi onayı bekleniyor' : ''}',
+          subtitle: ['${budgetCategories[e.category] ?? 'Diğer'} · açık ${formatTry(e.open)}', ...expenseAuditLines(e)].join('\n'),
           amount: e.total,
           badge: SpStatusBadge(label: recordStatusLabel(e.status), tone: _tone(e.status)),
           actions: [
             if (!widget.accountant && e.status == 'PENDING_APPROVAL') ...[
-              FinanceHubAction('expense_approve_${e.id}', 'Onayla', () => _run(() => _repo.approveExpense(e.id), 'Onay kaydedildi.')),
+              // The read-only auditor desk offers approval only where the server accepts it (#1830).
+              if (e.mayApprove && (!widget.readOnly || e.auditorMayApprove))
+                FinanceHubAction('expense_approve_${e.id}', 'Onayla', () => _run(() => _repo.approveExpense(e.id), 'Onay kaydedildi.', stepUpReason: 'Tek yönetici olarak kendi kaydettiğiniz faturayı onaylamak için şifrenizi doğrulayın.')),
               FinanceHubAction('expense_reject_${e.id}', 'Reddet', () async {
                 final reason = await showSpTextPrompt(context: context, title: 'Faturayı reddet', label: 'Gerekçe');
                 if (reason != null) await _run(() => _repo.rejectExpense(e.id, reason), 'Fatura reddedildi.');
@@ -353,6 +364,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
         )),
         const SizedBox(height: AppSpacing.md),
         LedgerWorkflowActions(repository: _repo, canManage: _manage, refreshLedger: _refresh),
+        OpeningDeskLink(canManage: _manage, onClosed: _refresh),
         const SizedBox(height: AppSpacing.md),
         const Text('Bütçe, yedek akçe ve KMK 35 hesap raporu genel kurulda numaralı bir karara bağlanır.'),
         testId('finance_ledger_assembly_link', TextButton.icon(
@@ -362,7 +374,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
           onPressed: () => _selectSection(FinanceSection.assembly),
         )),
         const SizedBox(height: AppSpacing.md),
-        _trialBalanceLine(context, '', 'Hesap', ['Borç', 'Alacak', 'Bakiye']),
+        _trialBalanceLine(context, '', 'Hesap', _trialColumns),
         for (final r in tb.rows)
           testId('trial_balance_${r.code}', InkWell(
             key: Key('trial_balance_${r.code}'),
@@ -377,17 +389,38 @@ class _FinanceHubViewState extends State<FinanceHubView> {
     );
   }
 
-  Widget _trialBalanceLine(BuildContext context, String code, String name, List<String> figures) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-        child: Row(children: [
-          SizedBox(width: 40, child: Text(code, style: TextStyle(color: AppColors.textSecondary(context), fontSize: SpFontSize.caption))),
-          Expanded(flex: 2, child: Text(name, style: TextStyle(color: AppColors.textPrimary(context), fontSize: SpFontSize.body))),
-          for (final figure in figures)
-            Expanded(
-              child: Text(figure, textAlign: TextAlign.end, style: TextStyle(color: AppColors.textPrimary(context), fontSize: SpFontSize.caption, fontWeight: FontWeight.w600)),
-            ),
-        ]),
-      );
+  static const _trialColumns = ['Borç', 'Alacak', 'Bakiye'];
+
+  /// Money never wraps: narrow screens list each figure on its own line.
+  Widget _trialBalanceLine(BuildContext context, String code, String name, List<String> figures) {
+    final codeStyle = TextStyle(color: AppColors.textSecondary(context), fontSize: SpFontSize.caption);
+    final nameStyle = TextStyle(color: AppColors.textPrimary(context), fontSize: SpFontSize.body);
+    final figureStyle = TextStyle(color: AppColors.textPrimary(context), fontSize: SpFontSize.caption, fontWeight: FontWeight.w600);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+      child: LayoutBuilder(builder: (context, constraints) {
+        if (constraints.maxWidth >= AppBreakpoints.compactList) {
+          return Row(children: [
+            SizedBox(width: 40, child: Text(code, style: codeStyle)),
+            Expanded(flex: 2, child: Text(name, style: nameStyle)),
+            for (final figure in figures)
+              Expanded(child: Text(figure, textAlign: TextAlign.end, maxLines: 1, softWrap: false, style: figureStyle)),
+          ]);
+        }
+        // The column header row has no code and is not needed here.
+        if (code.isEmpty) return const SizedBox.shrink();
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text('$code  $name', style: nameStyle),
+          for (var i = 0; i < figures.length; i++)
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              Text(_trialColumns[i], style: codeStyle),
+              Text(figures[i], maxLines: 1, softWrap: false, style: figureStyle),
+            ]),
+          const Divider(height: AppSpacing.md),
+        ]);
+      }),
+    );
+  }
 
   Future<void> _download(Future<List<int>> Function() load, String filename) async {
     try {
@@ -407,17 +440,11 @@ class _FinanceHubViewState extends State<FinanceHubView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (widget.readOnly || widget.accountant) ...[
+        if (widget.accountant)
+          AccountantQueuesSection(payments: widget.payments, collections: _repo, siteId: widget.siteId)
+        else if (widget.readOnly)
           PaymentTraceSection(repository: widget.payments),
-          const SizedBox(height: AppSpacing.lg),
-          if (widget.accountant) ...[
-            AccountantQueuesSection(
-              payments: widget.payments,
-              collections: _repo,
-            ),
-            const SizedBox(height: AppSpacing.lg),
-          ],
-        ],
+        if (widget.readOnly || widget.accountant) const SizedBox(height: AppSpacing.lg),
         if (_manage) testId('finance_run_dunning', FilledButton.icon(
           key: const Key('finance_run_dunning'),
           icon: const Icon(Icons.notifications_active_outlined),
@@ -490,64 +517,88 @@ class _FinanceHubViewState extends State<FinanceHubView> {
             plan: p,
             statusTone: _planTone(p.status),
             installmentTone: _installmentTone,
+            onDecide: (approve) => _run(
+              () => _repo.decidePaymentPlan(p.id, approve),
+              approve ? 'Plan onaylandı.' : 'Plan reddedildi.',
+              stepUpReason: 'Taksit planı onayı için şifrenizi doğrulayın.',
+            ),
           ),
         const SizedBox(height: AppSpacing.lg),
         _heading(context, 'Vazgeçme ve silme onayları'),
-        if (_adjustments) AdjustmentRequestButton(repository: _repo, loadDues: _manage ? _statement : null, onSaved: _refresh),
-        if (adjustments.where((a) => a.status == 'PENDING').isEmpty) _empty(context, 'Onay bekleyen kayıt yok.'),
-        for (final a in adjustments.where((a) => a.status == 'PENDING'))
-          FinanceHubRow(
-            id: 'adjustment_${a.id}',
-            title: adjustmentLabel(a),
-            subtitle: '${a.reason} · talep: ${accessActorLabel(a.requestedBy)}',
-            amount: a.amount,
-            badge: const SpStatusBadge(label: 'Onay bekliyor', tone: SpTone.warning),
-            actions: [
-              if (_adjustments) FinanceHubAction('adjustment_approve_${a.id}', 'Onayla', () => _run(() => _repo.decideAdjustment(a.id, true), 'Onaylandı.', stepUpReason: 'Tek yönetici onayı için şifrenizi doğrulayın.')),
-              if (_adjustments) FinanceHubAction('adjustment_reject_${a.id}', 'Reddet', () => _run(() => _repo.decideAdjustment(a.id, false), 'Reddedildi.')),
-            ],
+        if (_adjustments) AdjustmentRequestEntry(repository: _repo, accountant: widget.accountant, loadDues: widget.loadDues ?? (id) => RepositoryRegistry.paymentsPhase2().openDues(id), onSaved: _refresh),
+        AdjustmentApprovals(
+          items: adjustments,
+          canDecide: _adjustments,
+          onDecide: (item, approve, note) => _run(
+            () => _repo.decideAdjustment(item.id, approve, note: note),
+            approve ? 'Onaylandı.' : 'Reddedildi.',
+            stepUpReason: approve
+                ? 'Tek yönetici onayı için şifrenizi doğrulayın.'
+                : null,
           ),
+        ),
       ],
     );
   }
 
   // ---- requests ----------------------------------------------------------
 
-  Widget _requests(BuildContext context, (List<VirmanRequestItem>, List<DisputeItem>, List<PeriodReopenRequest>) data) {
-    final (virman, disputes, reopens) = data;
+  Future<FinanceRequestsData> _loadRequests() => loadRequests(_repo, manage: _manage);
+  Future<void> _rejectReopen(PeriodReopenRequest request) async {
+    final note = await askReopenRejectionReason(context);
+    if (note == null || !mounted) return;
+    await _run(
+      () => _repo.decideBillingPeriodReopen(request.id, false, note: note),
+      'Talep reddedildi.',
+    );
+  }
+
+  Future<void> _approveReopen(PeriodReopenRequest request) async {
+    final confirmed = await confirmReopenApproval(context, request);
+    if (!confirmed || !mounted) return;
+    await _run(
+      () async {
+        await _repo.decideBillingPeriodReopen(request.id, true);
+        BillingPeriodCloseController.periodsRevision.value++;
+      },
+      'Dönem yeniden açıldı.',
+      // Only a sole manager's own request is a single-person approval (#1839).
+      stepUpReason: _manage && request.requestedByCaller
+          ? 'Tek yönetici onayı için şifrenizi doğrulayın.'
+          : 'Yeniden açma onayı için şifrenizi doğrulayın.',
+    );
+  }
+
+  Widget _requests(BuildContext context, FinanceRequestsData data) {
+    final (virman, disputes, allReopens, impacts) = data;
+    final reopens = allReopens.where((r) => r.isPending).toList();
+    final decided = allReopens.where((r) => !r.isPending).toList().reversed.take(10).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // The second approver of these requests needs FinanceManage.
         if (_manage) ...[
           _heading(context, 'İkinci onay bekleyen devir talepleri'),
-          financeActions([
-            financeAction('finance_seller_pays_queue', 'Satıcı öder talepleri', () =>
-              SellerPaysOverrideQueuePage.open(this.context)),
-            financeAction('finance_advance_exit_queue', 'Çıkış avans talepleri', () =>
-              AdvanceExitSettlementQueuePage.open(this.context)),
-          ]),
+          const FinanceApprovalQueueActions(),
         ],
         _heading(context, 'Dönem yeniden açma talepleri'),
         if (reopens.isEmpty) _empty(context, 'Bekleyen yeniden açma talebi yok.'),
         for (final r in reopens)
-          FinanceHubRow(
-            id: 'reopen_request_${r.id}',
-            title: 'Dönem ${r.periodName ?? r.periodId} · ${accessActorLabel(r.requestedBy)}',
-            subtitle: r.reason,
-            badge: SpStatusBadge(
-              label: recordStatusLabel(r.status),
-              tone: _tone(r.status),
-            ),
+          PendingReopenRow(
+            request: r,
+            impact: impacts[r.id],
+            tone: _tone(r.status),
             actions: [
               if (r.isPending && r.requestedByCaller && _manage)
                 FinanceHubAction('reopen_withdraw_${r.id}', 'Geri çek', () => _run(() => _repo.withdrawBillingPeriodReopen(r.id), 'Talep geri çekildi.')),
               if (r.isPending && r.callerCanDecide) ...[
-                FinanceHubAction('reopen_approve_${r.id}', 'Onayla', () => _run(() => _repo.decideBillingPeriodReopen(r.id, true), 'Dönem yeniden açıldı.', stepUpReason: _manage ? 'Tek yönetici onayı için şifrenizi doğrulayın.' : null)),
-                FinanceHubAction('reopen_reject_${r.id}', 'Reddet', () => _run(() => _repo.decideBillingPeriodReopen(r.id, false), 'Talep reddedildi.')),
+                FinanceHubAction('reopen_approve_${r.id}', 'Onayla', () => _approveReopen(r)),
+                FinanceHubAction('reopen_reject_${r.id}', 'Reddet', () => _rejectReopen(r)),
               ],
             ],
           ),
+        if (decided.isNotEmpty)
+          DecidedReopenRequests(requests: decided, toneOf: _tone),
         if (_manage) ...[
         const SizedBox(height: AppSpacing.lg),
         _heading(context, 'Talep / arıza bildirimleri'),
@@ -555,39 +606,29 @@ class _FinanceHubViewState extends State<FinanceHubView> {
         const SizedBox(height: AppSpacing.lg),
         _heading(context, 'Virman talepleri'),
         if (virman.isEmpty) _empty(context, 'Virman talebi yok.'),
-        for (final v in virman)
-          FinanceHubRow(
-            id: 'virman_request_${v.id}',
-            title: 'Daire ${v.unitId}: ${debtorLabel(v.sourceDebtor)} → ${debtorLabel(v.targetDebtor)}',
-            subtitle: v.note ?? '',
-            amount: v.amount,
-            badge: SpStatusBadge(label: recordStatusLabel(v.status), tone: _tone(v.status)),
-            actions: [
-              if (v.status == 'PENDING') ...[
-                FinanceHubAction('virman_approve_${v.id}', 'Onayla', () => _run(() => _repo.decideVirman(v.id, true), 'Virman yapıldı.')),
-                FinanceHubAction('virman_reject_${v.id}', 'Reddet', () => _run(() => _repo.decideVirman(v.id, false), 'Talep reddedildi.')),
-              ],
-            ],
+        VirmanRequestRows(
+          requests: virman,
+          toneOf: _tone,
+          onDecide: (id, approve, reason) => _run(
+            () => _repo.decideVirman(id, approve, note: reason),
+            approve ? 'Virman yapıldı.' : 'Talep reddedildi.',
           ),
+        ),
         const SizedBox(height: AppSpacing.lg),
         _heading(context, 'İtirazlar'),
-        if (disputes.isEmpty) _empty(context, 'İtiraz yok.'),
-        for (final d in disputes)
-          FinanceHubRow(
-            id: 'dispute_${d.id}',
-            title: 'Daire ${d.unitId} · borç #${d.dueId}',
-            subtitle: d.resolutionNote ?? d.reason,
-            badge: SpStatusBadge(label: recordStatusLabel(d.status), tone: _tone(d.status)),
-            actions: [
-              if (d.status == 'OPEN') ...[
-                for (final accept in [true, false])
-                  FinanceHubAction('dispute_${accept ? 'accept' : 'reject'}_${d.id}', accept ? 'Kabul et' : 'Reddet', () async {
-                    final note = await showSpTextPrompt(context: context, title: 'İtirazı sonuçlandır', label: 'Açıklama');
-                    if (note != null) await _run(() => _repo.resolveDispute(d.id, accept, note), 'İtiraz sonuçlandı.');
-                  }),
-              ],
-            ],
+        DisputeCards(
+          disputes: disputes,
+          repository: _repo,
+          siteId: widget.siteId,
+          loadDues: widget.loadDues ?? (id) => RepositoryRegistry.paymentsPhase2().openDues(id),
+          onDecide: (d, accept, note) => _run(
+            () => _repo.resolveDispute(d.id, accept, note),
+            accept
+                ? 'İtiraz kabul edildi. Borç, düzeltme veya vazgeçme talebiyle değişir.'
+                : 'İtiraz reddedildi.',
           ),
+          onRequested: _refresh,
+        ),
         ],
       ],
     );
@@ -602,7 +643,8 @@ class _FinanceHubViewState extends State<FinanceHubView> {
         if (_manage) ...[
           financeActions([
             financeAction('finance_decision_add', 'Toplantı oluştur ve karar ekle', () async {
-              await showMeetings(this.context, RepositoryRegistry.financeOperations());
+              await showMeetings(this.context, RepositoryRegistry.financeOperations(),
+                  loadBudgets: () => RepositoryRegistry.paymentsPhase2().budgets());
               if (mounted) _refresh();
             }),
           ]),
@@ -618,13 +660,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
       return SpGuidanceCard(icon: Icons.gavel_outlined, title: 'Karar defteri boş', message: 'Genel kurul kararları numaralı olarak burada tutulur; bütçeye bağlı karar işletme projesini onaylar; mali yıl sonu tabloları (KMK 35, yedek akçe) da burada karara bağlanır.${_manage ? '' : ' $managerAddsRecords'}');
     }
     return Column(children: [
-      for (final d in rows)
-        FinanceHubRow(
-          id: 'decision_${d.number}',
-          title: 'Karar ${d.number}: ${d.title}',
-          subtitle: '${d.decidedOn == null ? '' : DateFormat('dd.MM.yyyy').format(d.decidedOn!)} · kabul ${d.yes} / ret ${d.no}',
-          badge: SpStatusBadge(label: recordStatusLabel(d.outcome), tone: d.outcome == 'ACCEPTED' ? SpTone.success : SpTone.danger),
-        ),
+      for (final d in rows) decisionBookRow(context, d),
     ]);
   }
 
@@ -654,14 +690,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
         ],
         const SizedBox(height: AppSpacing.lg),
         _heading(context, 'Aylık tahsilat'),
-        for (final m in a.months)
-          testId('kpi_${m.month}', Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-            child: Text(
-              '${trMonthLabel(m.month)} · tahakkuk ${formatTry(m.principalDue)} · tahsilat ${pct(m.collectionRate)} · vadesinde ${pct(m.onTimeRate)} · DSO ${m.dsoDays?.toStringAsFixed(1).replaceAll('.', ',') ?? '—'} gün',
-              style: TextStyle(color: AppColors.textPrimary(context), fontSize: SpFontSize.body),
-            ),
-          )),
+        MonthlyCollectionRows(months: a.months),
         const SizedBox(height: AppSpacing.lg),
         _heading(context, 'Riskli daireler'),
         if (a.atRisk.isEmpty) _empty(context, 'Riskli daire yok.'),

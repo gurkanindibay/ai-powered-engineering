@@ -1,6 +1,7 @@
 import 'package:decimal/decimal.dart';
 
 import '../models/dues_models.dart';
+import '../models/household_relationship.dart';
 import '../models/person_directory_models.dart';
 import '../models/person_ref.dart';
 import '../models/unit_state.dart';
@@ -62,12 +63,18 @@ abstract interface class ResidentsRepository {
 
   Future<List<RegistrationRequestItem>> pendingRegistrations(String? siteId);
 
+  /// Approved and rejected requests of the site, newest decision first.
+  Future<List<RegistrationDecisionItem>> registrationHistory(String? siteId);
+
   /// Rejects a pending registration; [reason] is the optional note the manager
   /// entered and is persisted with the rejected request.
   Future<bool> rejectRegistration(String requestId, {String? reason});
 
   /// Throws when the server refuses approval, leaving the request pending.
-  Future<RegistrationApprovalResult> approveRegistration(String requestId);
+  Future<RegistrationApprovalResult> approveRegistration(
+    String requestId, {
+    String? effectiveDate,
+  });
 
   Future<ResidentInviteLink> unitInviteLink(String unitId);
 
@@ -83,6 +90,7 @@ abstract interface class ResidentsRepository {
     required bool newOwnerMovesIn,
     int? newOwnerPersonId,
     String? sellerPaysOverrideReason,
+    DateTime? transferDate,
   });
 
   Future<HomeOwnerItem> registerHomeOwner({
@@ -122,6 +130,9 @@ abstract interface class ResidentsRepository {
   });
 
   Future<List<UnitResidentMember>> householdMembers(String unitId);
+
+  /// The current tenant of the caller's own flat, or null when it has none.
+  Future<UnitTenant?> unitTenant(String unitId);
 
   Future<bool> addHouseholdMember({
     required String unitId,
@@ -163,6 +174,7 @@ abstract interface class ResidentsRepository {
     int? ownerPersonId,
     PersonRef? person,
     String? notes,
+    String? effectiveDate,
   });
 
   Future<UnitOccupancyState?> occupancyState({
@@ -170,7 +182,7 @@ abstract interface class ResidentsRepository {
     required String siteId,
   });
 
-  Future<bool> moveOutResident({
+  Future<OccupancyTransitionResult> moveOutResident({
     required String unitId,
     required String siteId,
     String? notes,

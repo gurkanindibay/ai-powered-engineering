@@ -3,6 +3,9 @@ import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse_domain/domain/models/correction_guidance.dart';
 
 import '../../../testing/test_id.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 /// Displays only the correction paths allowed for a closed-month debt
 /// according to rules CR-1..CR-7 and EC-6.
@@ -64,12 +67,27 @@ class CorrectionGuidanceSheet extends StatelessWidget {
                       'correction_path_${descriptor.ruleCode}',
                       ListTile(
                         title: Text(descriptor.titleTr),
-                        subtitle: Text(
-                          location == null
-                              ? descriptor.descriptionTr
-                              : '${descriptor.descriptionTr}\n$location',
+                        // The approval tag sits below so the text keeps the full width.
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              location == null
+                                  ? descriptor.descriptionTr
+                                  : '${descriptor.descriptionTr}\n$location',
+                            ),
+                            // Information only, not a control (#1722).
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                top: AppSpacing.xs,
+                              ),
+                              child: SpStatusBadge(
+                                label: descriptor.approvalBadgeTr,
+                                tone: SpTone.neutral,
+                              ),
+                            ),
+                          ],
                         ),
-                        trailing: Chip(label: Text(descriptor.approvalBadgeTr)),
                         onTap: onSelectPath == null || location != null
                             ? null
                             : () => onSelectPath!(path),

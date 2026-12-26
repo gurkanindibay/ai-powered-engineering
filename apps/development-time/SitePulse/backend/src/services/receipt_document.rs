@@ -12,7 +12,7 @@ use printpdf::{
 use rust_decimal::Decimal;
 use sitepulse_domain::domain::round_money;
 
-use crate::models::{PaymentReceipt, ReceiptVerification, LEDGER_KIND_REVERSAL};
+use crate::models::{PaymentChannel, PaymentReceipt, ReceiptVerification, LEDGER_KIND_REVERSAL};
 
 const FONT_REGULAR: &[u8] = include_bytes!("../../assets/fonts/DejaVuSans.ttf");
 const FONT_BOLD: &[u8] = include_bytes!("../../assets/fonts/DejaVuSans-Bold.ttf");
@@ -195,6 +195,8 @@ pub fn render_receipt_pdf(
         "İPTAL / İADE MAKBUZU"
     } else if cancelled {
         "TAHSİLAT MAKBUZU - İPTAL EDİLDİ"
+    } else if receipt.payment_channel == PaymentChannel::InterLedger {
+        "AVANS MAHSUP BELGESİ"
     } else {
         "TAHSİLAT MAKBUZU"
     };
@@ -255,7 +257,12 @@ pub fn render_receipt_pdf(
         Some(role) => format!("{} ({})", receipt.payer_name, role_tr(role.as_str())),
         None => receipt.payer_name.clone(),
     };
-    pen.row("Ödeyen", &payer);
+    let payer_label = if receipt.payment_channel == PaymentChannel::InterLedger {
+        "Avans sahibi"
+    } else {
+        "Ödeyen"
+    };
+    pen.row(payer_label, &payer);
     if let Some(ref on_behalf) = receipt.on_behalf_of_name {
         pen.row(
             "Adına ödenen",
@@ -515,11 +522,16 @@ pub fn render_text_document(document: &TextDocument) -> Result<Vec<u8>, Document
             }
             pen.y -= 5.0;
             for row in &table.rows {
-                ensure(&mut pen, 5.0);
-                for (i, c) in row.iter().enumerate().take(columns) {
+                // The first column names the row, so it wraps instead of being cut.
+                let name = row.first().map(|c| wrap(c, chars)).unwrap_or_default();
+                ensure(&mut pen, 5.0 * name.len().max(1) as f32);
+                for (i, c) in row.iter().enumerate().take(columns).skip(1) {
                     pen.text(&cell(c), 8.0, 18.0 + width * i as f32, false);
                 }
-                pen.y -= 4.6;
+                for line in &name {
+                    pen.text(&cell(line), 8.0, 18.0, false);
+                    pen.y -= 4.6;
+                }
             }
             pen.y -= 2.0;
         }

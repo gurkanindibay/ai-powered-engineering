@@ -37,6 +37,9 @@ class PaymentsController extends ChangeNotifier {
 
   String? manualPaymentError;
 
+  /// The server refused the last manual payment, so nothing was recorded.
+  bool manualPaymentRefused = false;
+
   UnitMatchingCriteria? matchingCriteria;
 
   PaymentStreamResponseDto? _paymentStream;
@@ -497,6 +500,7 @@ class PaymentsController extends ChangeNotifier {
     String? siteId,
   }) async {
     manualPaymentError = null;
+    manualPaymentRefused = false;
     final effectiveSiteId = siteId ?? siteIdProvider() ?? '';
     if (!isTestMode) {
       try {
@@ -531,6 +535,9 @@ class PaymentsController extends ChangeNotifier {
           rethrow;
         }
         manualPaymentError = AppStrings.userErrorMessage(e);
+        // Only a rejected input keeps the form; 401/403 are not correctable there.
+        manualPaymentRefused =
+            e is ApiException && const {400, 409, 422}.contains(e.statusCode);
         AppLogger.error(
           'recordManualPayment error',
           tag: 'PaymentsController',
@@ -562,6 +569,9 @@ class PaymentsController extends ChangeNotifier {
     return receipt;
   }
 
+  /// Why the last virman was refused, for the form to show.
+  String? interLedgerError;
+
   Future<Map<String, dynamic>?> executeInterLedgerTransfer({
     required String unitId,
     required Decimal amount,
@@ -569,6 +579,7 @@ class PaymentsController extends ChangeNotifier {
     String? siteId,
   }) async {
     final effectiveSiteId = siteId ?? siteIdProvider() ?? '';
+    interLedgerError = null;
     if (!isTestMode) {
       try {
         final result = await _repository.executeInterLedgerTransfer(
@@ -597,6 +608,9 @@ class PaymentsController extends ChangeNotifier {
           tag: 'PaymentsController',
           error: e,
         );
+        interLedgerError = e is ApiException && e.message.isNotEmpty
+            ? 'Virman yapılamadı: ${e.message}'
+            : 'Sunucudan yanıt alınamadı; virman doğrulanamadı. Hareketleri kontrol edin.';
       }
       return null;
     }

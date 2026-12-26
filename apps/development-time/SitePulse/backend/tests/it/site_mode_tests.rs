@@ -111,6 +111,8 @@ async fn add_pending_expense(state: &AppState) {
         budget_id: None,
         approvals: Vec::new(),
         rejection_reason: None,
+        rejected_by: None,
+        rejected_at: None,
         created_by: MANAGER.to_string(),
         created_at: close_tick(),
         booked_on: None,

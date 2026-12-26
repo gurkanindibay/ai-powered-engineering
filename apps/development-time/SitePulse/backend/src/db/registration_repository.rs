@@ -2,7 +2,8 @@ use deadpool_postgres::Pool;
 use tracing::info;
 
 use super::base::{require_id, RepositoryError};
-use crate::models::PendingRegistrationResponse;
+use crate::models::{PendingRegistrationResponse, RegistrationDecisionResponse};
+
 pub async fn save_pending_registration(
     pool: &Pool,
     req: &PendingRegistrationResponse,
@@ -212,6 +213,11 @@ pub enum RegistrationDbError {
     NotFound,
     Conflict,
     OwnerRequired,
+    /// The tenant's move-in date precedes the flat's vacancy.
+    BeforeVacancy {
+        date: chrono::NaiveDate,
+        vacant_since: chrono::NaiveDate,
+    },
     Unavailable,
 }
 
@@ -282,13 +288,21 @@ pub struct ApprovedRegistrationDbOutcome {
     pub email: String,
 }
 
+/// When an approval takes effect: the tenant's move-in date and the site's today.
+#[derive(Debug, Clone, Copy)]
+pub struct ApprovalDates {
+    pub effective_date: chrono::NaiveDate,
+    pub today: chrono::NaiveDate,
+}
+
 pub async fn approve_registration_in_db(
     pool: Option<&Pool>,
     site: i64,
     request_id: &str,
     person_id: Option<i64>,
     password_hash: &str,
-    today: chrono::NaiveDate,
+    dates: ApprovalDates,
+    decided_by: Option<i64>,
 ) -> Result<Option<ApprovedRegistrationDbOutcome>, RegistrationDbError> {
     let Some(mut client) = crate::db::security_connection(pool)
         .await
@@ -389,10 +403,10 @@ pub async fn approve_registration_in_db(
     )
     .await
     .map_err(|_| RegistrationDbError::Unavailable)?;
-    approve_registration_occupancy(&tx, site, unit_id, person, resident, today).await?;
+    approve_registration_occupancy(&tx, site, unit_id, person, resident, dates).await?;
     tx.execute(
-        "UPDATE pending_registrations SET status='APPROVED' WHERE request_id=$1 AND site_id=$2",
-        &[&request_id, &site],
+        "UPDATE pending_registrations SET status='APPROVED', decided_by=$3, decided_at=NOW() WHERE request_id=$1 AND site_id=$2",
+        &[&request_id, &site, &decided_by],
     )
     .await
     .map_err(|_| RegistrationDbError::Unavailable)?;
@@ -408,7 +422,7 @@ async fn approve_registration_occupancy(
     unit: i64,
     person: i64,
     tenant: bool,
-    today: chrono::NaiveDate,
+    dates: ApprovalDates,
 ) -> Result<(), RegistrationDbError> {
     use super::occupancy_repository::{self as repo, OccupancyError, TransitionInput};
     use crate::domain::unit_state::{self, Command};
@@ -420,18 +434,22 @@ async fn approve_registration_occupancy(
         }
         other => {
             tracing::warn!(unit_id = unit, reason = %other, "Registration approval refused by unit state");
-            if matches!(
-                other,
-                OccupancyError::Rule(unit_state::TransitionError::OwnerRequired)
-            ) {
-                RegistrationDbError::OwnerRequired
-            } else {
-                RegistrationDbError::Conflict
+            match other {
+                OccupancyError::Rule(unit_state::TransitionError::OwnerRequired) => {
+                    RegistrationDbError::OwnerRequired
+                }
+                OccupancyError::Rule(unit_state::TransitionError::BeforeVacancy {
+                    date,
+                    vacant_since,
+                }) => RegistrationDbError::BeforeVacancy { date, vacant_since },
+                _ => RegistrationDbError::Conflict,
             }
         }
     };
+    // Only a tenant's move-in can be backdated; an owner is registered as of today.
+    let today = dates.today;
     let input = TransitionInput {
-        effective_date: today,
+        effective_date: if tenant { dates.effective_date } else { today },
         today,
         tenant_person_id: tenant.then_some(person),
         owner_person_id: (!tenant).then_some(person),
@@ -461,11 +479,53 @@ async fn approve_registration_occupancy(
     Ok(())
 }
 
+/// Decided (approved or rejected) requests of one site, newest decision first.
+/// Contact details are left out: the history answers who decided what, and why.
+pub async fn fetch_registration_history_in_db(
+    pool: Option<&Pool>,
+    site_num: i64,
+) -> Option<Vec<RegistrationDecisionResponse>> {
+    let mut conn = pool?.get().await.ok()?;
+    let client = super::tenant_guard::begin_tenant_read(&mut conn, site_num)
+        .await
+        .ok()?;
+    let rows_res = client
+        .query(
+            "SELECT r.request_id, r.block, r.unit_no, r.full_name, r.is_resident, r.status, r.submitted_at, r.decided_at, p.full_name, r.rejection_reason
+             FROM pending_registrations r
+             LEFT JOIN users u ON u.id = r.decided_by
+             LEFT JOIN persons p ON p.id = u.person_id
+             WHERE r.site_id = $1 AND r.status IN ('APPROVED','REJECTED')
+             ORDER BY r.decided_at DESC NULLS LAST, r.submitted_at DESC
+             LIMIT 100",
+            &[&site_num],
+        )
+        .await;
+    let rows = super::base::logged(rows_res, "fetch_registration_history_in_db")?;
+    Some(
+        rows.into_iter()
+            .map(|row| RegistrationDecisionResponse {
+                request_id: row.get(0),
+                block: row.get(1),
+                unit_no: row.get(2),
+                full_name: row.get(3),
+                is_resident: row.get(4),
+                status: row.get(5),
+                submitted_at: row.get(6),
+                decided_at: row.get(7),
+                decided_by_name: row.get(8),
+                rejection_reason: row.get(9),
+            })
+            .collect(),
+    )
+}
+
 pub async fn reject_registration_in_db(
     pool: Option<&Pool>,
     site: i64,
     request_id: &str,
     reason: Option<&str>,
+    decided_by: Option<i64>,
 ) -> Result<Option<PendingRegistrationResponse>, RegistrationDbError> {
     let Some(mut client) = crate::db::security_connection(pool)
         .await
@@ -482,8 +542,8 @@ pub async fn reject_registration_in_db(
         .map_err(|_| RegistrationDbError::Unavailable)?;
     let row = tx
         .query_opt(
-            "UPDATE pending_registrations SET status='REJECTED', rejection_reason=$3 WHERE request_id=$1 AND site_id=$2 AND status='PENDING' RETURNING block,unit_no,floor,full_name,email,phone,is_resident,submitted_at",
-            &[&request_id, &site, &reason],
+            "UPDATE pending_registrations SET status='REJECTED', rejection_reason=$3, decided_by=$4, decided_at=NOW() WHERE request_id=$1 AND site_id=$2 AND status='PENDING' RETURNING block,unit_no,floor,full_name,email,phone,is_resident,submitted_at",
+            &[&request_id, &site, &reason, &decided_by],
         )
         .await
         .map_err(|_| RegistrationDbError::Unavailable)?

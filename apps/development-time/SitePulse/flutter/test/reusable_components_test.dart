@@ -308,7 +308,7 @@ void main() {
 
       expect(rows[1].amount, Decimal.parse('250.00'));
       expect(rows[1].isIncoming, isFalse);
-      expect(rows[1].rawId, 'TXN-MT940-002');
+      expect(rows[1].rawId, startsWith('AUTO-'));
       expect(rows[1].description, 'ELEKTRIK FATURASI');
     });
 

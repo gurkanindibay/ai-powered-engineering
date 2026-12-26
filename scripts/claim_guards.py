@@ -415,7 +415,9 @@ def check_claim_preconditions(
     if not force:
         for meta in all_claims(state_path):
             other_issue = int(meta.get("issue", 0))
-            if other_issue != issue and meta.get("worktree") == wt_root:
+            # --allow-multi: one session may bind several of its own issues here (one PR).
+            own = (meta.get("harness"), meta.get("session")) == (harness, session)
+            if other_issue != issue and meta.get("worktree") == wt_root and not (allow_multi and own):
                 return False, (
                     f"worktree {wt_root} is already bound to active issue #{other_issue}. "
                     "Create a fresh worktree for this task (Rule 11) before claiming."

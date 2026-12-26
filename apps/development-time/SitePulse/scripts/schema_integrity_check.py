@@ -37,7 +37,10 @@ MIGRATIONS_DIR = BACKEND / "migrations"
 SEED_DIR = BACKEND / "db" / "seed"
 UPGRADE_FROM = 7
 
-CONTAINER = os.environ.get("SITEPULSE_PG_CONTAINER", "sitepulse-postgres")
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from db_psql import default_container  # noqa: E402
+
+CONTAINER = default_container()
 # Provisioning identity: this check creates databases and applies migrations, so it
 # runs as the schema owner (`DB_ADMIN_USER`) when CI separates it from the runtime role.
 DB_USER = os.environ.get("DB_ADMIN_USER") or os.environ.get("DB_USER", "sitepulse_user")

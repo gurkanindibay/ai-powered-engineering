@@ -1,0 +1,182 @@
+import 'package:flutter/material.dart';
+import 'package:sitepulse/l10n/app_strings.dart';
+import 'package:sitepulse/ui/components/sp_dialog_pages.dart';
+import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
+
+import '../../../../testing/test_id.dart';
+
+String _debtorLabel(String debtorType) =>
+    debtorType == 'TENANT' ? 'Kiracı' : 'Kat Maliki';
+
+/// Full-screen form for submitting a payment plan for second-person approval
+/// (four-eyes, #1853).
+class PaymentPlanPage extends StatefulWidget {
+  final CollectionsDebtorRow row;
+  final PaymentsPhase3Repository repository;
+  const PaymentPlanPage({
+    super.key,
+    required this.row,
+    required this.repository,
+  });
+
+  @override
+  State<PaymentPlanPage> createState() => _PaymentPlanPageState();
+}
+
+class _PaymentPlanPageState extends State<PaymentPlanPage> {
+  int _count = 3;
+  late DateTime _firstDue = DateTime.now().add(const Duration(days: 7));
+  List<PaymentPlanApprover>? _approvers;
+  bool _submitting = false;
+  Object? _submitError;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadApprovers();
+  }
+
+  Future<void> _loadApprovers() async {
+    try {
+      final approvers = await widget.repository.paymentPlanApprovers();
+      if (!mounted) return;
+      setState(() => _approvers = approvers);
+    } catch (_) {
+      // Informational only; submitting for approval still works without it.
+    }
+  }
+
+  Future<void> _submit() async {
+    if (_submitting) return;
+    setState(() {
+      _submitting = true;
+      _submitError = null;
+    });
+    try {
+      await widget.repository.createPaymentPlan(
+        widget.row.unitId,
+        debtorType: widget.row.debtorType,
+        installmentCount: _count,
+        firstDueDate: _firstDue,
+      );
+      if (!mounted) return;
+      Navigator.pop(context, true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _submitError = error;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final approvers = _approvers;
+    return SpDialogPage(
+      title:
+          'Taksit planı · ${widget.row.unitLabel} · ${_debtorLabel(widget.row.debtorType)}',
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(AppSpacing.screenGutter),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${widget.row.residentName} (${_debtorLabel(widget.row.debtorType)}) için açık borç '
+              '${formatTry(widget.row.planOutstanding)} eşit taksitlere bölünür. '
+              'Plan, ikinci bir yönetici veya denetçi Ödeme planları listesinde '
+              'onaylayana kadar yürürlüğe girmez.',
+            ),
+            const SizedBox(height: 12),
+            testId(
+              'field_plan_count',
+              DropdownButtonFormField<int>(
+                key: const Key('field_plan_count'),
+                initialValue: _count,
+                decoration: const InputDecoration(labelText: 'Taksit sayısı'),
+                items: [
+                  for (var n = 2; n <= 12; n++)
+                    DropdownMenuItem(value: n, child: Text('$n taksit')),
+                ],
+                onChanged: _submitting
+                    ? null
+                    : (v) => setState(() => _count = v ?? _count),
+              ),
+            ),
+            const SizedBox(height: 12),
+            testId(
+              'btn_plan_first_due',
+              OutlinedButton.icon(
+                icon: const Icon(Icons.event_outlined, size: 18),
+                label: Text(
+                  'İlk taksit: ${_firstDue.toIso8601String().substring(0, 10)}',
+                ),
+                onPressed: _submitting
+                    ? null
+                    : () async {
+                        final picked = await showDatePicker(
+                          context: context,
+                          initialDate: _firstDue,
+                          firstDate: DateTime.now(),
+                          lastDate: DateTime.now().add(
+                            const Duration(days: 365),
+                          ),
+                        );
+                        if (picked != null) setState(() => _firstDue = picked);
+                      },
+              ),
+            ),
+            if (approvers != null && approvers.isEmpty) ...[
+              const SizedBox(height: 12),
+              testId(
+                'plan_no_approvers_notice',
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.warningText(context).withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: AppColors.warningText(context).withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: Text(
+                    'Bu sitede sizden farklı bir site yöneticisi veya denetçi '
+                    'bulunmuyor. Plan onaya gönderildiğinde onay için uygun '
+                    'ikinci kişi gerekecektir.',
+                    style: TextStyle(color: AppColors.textPrimary(context)),
+                  ),
+                ),
+              ),
+            ],
+            if (_submitError != null) ...[
+              const SizedBox(height: 12),
+              testId(
+                'plan_submit_error',
+                Text(
+                  AppStrings.userErrorMessage(_submitError!),
+                  style: TextStyle(color: AppColors.dangerText(context)),
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
+            testId(
+              'btn_plan_submit',
+              FilledButton(
+                key: const Key('btn_plan_submit'),
+                onPressed: _submitting ? null : _submit,
+                child: Text(
+                  _submitting ? 'Gönderiliyor...' : 'Onaya gönder',
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

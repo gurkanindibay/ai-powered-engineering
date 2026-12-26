@@ -461,7 +461,9 @@ async fn when_tenant_is_replaced_then_outgoing_tenant_is_settled() {
     t.exec(&format!(
         "UPDATE unit_occupancies SET start_date = CURRENT_DATE - 60 WHERE id = {session};
          INSERT INTO dues_liabilities (unit_id, period, debtor_type, expense_type, liable_person_id, occupancy_id, principal_amount, due_date, status)
-         VALUES ({unit}, 'Ekim 2026', 'TENANT', 'OPERATIONAL_DUES', {tenant}, {session}, 1500.00, CURRENT_DATE - 10, 'PENDING');"
+         VALUES ({unit}, 'Ekim 2026', 'TENANT', 'OPERATIONAL_DUES', {tenant}, {session}, 1500.00, CURRENT_DATE - 10, 'PENDING');
+         INSERT INTO advance_balances (unit_id, debtor_type, balance) VALUES ({unit}, 'TENANT', 800.00)
+         ON CONFLICT (unit_id, debtor_type) DO UPDATE SET balance = 800.00;"
     ))
     .await;
     let effective = t.text("SELECT (CURRENT_DATE - 1)::text").await;
@@ -502,6 +504,15 @@ async fn when_tenant_is_replaced_then_outgoing_tenant_is_settled() {
     assert_eq!(body["opened"]["start_date"], effective);
     assert_eq!(body["to_state"]["occupancy"], "TENANT_OCCUPIED");
     assert_eq!(t.status(unit).await, "TENANT_OCCUPIED");
+    // The next tenant starts at zero; the money stays with the departed one.
+    assert_eq!(
+        t.text(&format!(
+            "SELECT (SELECT balance::text FROM advance_balances WHERE unit_id = {unit} AND debtor_type = 'TENANT') \
+             || '|' || (SELECT balance::text FROM person_advance_holds WHERE unit_id = {unit} AND person_id = {tenant} AND debtor_type = 'TENANT')"
+        ))
+        .await,
+        "0.00|800.00"
+    );
 
     // C3: the owner takes the unit back.
     let (status, body) = command(
@@ -852,6 +863,83 @@ async fn when_registration_is_approved_on_an_occupied_unit_then_it_is_rejected()
     t.drop_db().await;
 }
 
+// covers: SC-04-05-05
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn when_a_tenant_approval_names_a_move_in_date_then_the_occupancy_starts_that_day() {
+    let t = TestDb::create("approval_move_in_date").await;
+    let site = t.site().await;
+    let (unit, _) = t.unit_and_owner().await;
+    let (app, token) = t.app().await;
+    let (status, body) = command(
+        &app,
+        &token,
+        site,
+        unit,
+        json!({ "command": "MOVE_OUT", "effective_date": "2026-01-10" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "owner move-out: {body}");
+    t.exec(&format!(
+        "INSERT INTO pending_registrations (request_id, site_id, block, unit_no, floor, full_name, email, phone, is_resident, status)
+         VALUES ('approval-dated', {site}, 'A', 14, 4, 'New Tenant', 'approval.dated@x.test', '05321112255', TRUE, 'PENDING')"
+    ))
+    .await;
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/api/v1/registration/approve/approval-dated",
+        Some(&token),
+        Some(serde_json::json!({ "effective_date": "2999-01-01" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/api/v1/registration/approve/approval-dated",
+        Some(&token),
+        Some(serde_json::json!({ "effective_date": "2026-01-09" })),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "before the vacancy: {body}"
+    );
+    let (status, refused) = command(
+        &app,
+        &token,
+        site,
+        unit,
+        json!({ "command": "TENANT_MOVE_IN", "full_name": "Early Tenant",
+                "email": "early.tenant@x.test", "effective_date": "2026-01-09" }),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "move-in command: {refused}"
+    );
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/api/v1/registration/approve/approval-dated",
+        Some(&token),
+        Some(serde_json::json!({ "effective_date": "2026-01-15" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        t.int(&format!(
+            "SELECT count(*) FROM unit_occupancies WHERE unit_id = {unit} AND is_active AND start_date = DATE '2026-01-15'"
+        ))
+        .await,
+        1
+    );
+    t.drop_db().await;
+}
+
 // covers: SC-04-05-04
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
@@ -1061,6 +1149,30 @@ async fn when_a_registration_is_rejected_with_a_reason_then_the_reason_is_persis
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
         t.int("SELECT COUNT(*) FROM pending_registrations WHERE request_id = 'rej-reason-2' AND status = 'REJECTED' AND rejection_reason IS NULL")
+            .await,
+        1
+    );
+    // covers: SC-04-04-09
+    let (status, body) = send(
+        &app,
+        "GET",
+        &format!("/api/v1/registration/history?site_id={site}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let rows = body.as_array().expect("history rows");
+    let first = rows
+        .iter()
+        .find(|row| row["request_id"] == "rej-reason-1")
+        .expect("rejected request in history");
+    assert_eq!(first["status"], "REJECTED");
+    assert_eq!(first["rejection_reason"], "Not a resident of this site");
+    assert!(first["decided_at"].is_string(), "{first}");
+    assert!(first.get("email").is_none() && first.get("phone").is_none());
+    assert_eq!(
+        t.int("SELECT COUNT(*) FROM pending_registrations WHERE request_id = 'rej-reason-1' AND decided_by IS NOT NULL")
             .await,
         1
     );

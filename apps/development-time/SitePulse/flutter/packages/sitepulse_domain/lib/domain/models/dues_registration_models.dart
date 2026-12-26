@@ -78,11 +78,15 @@ class SiteAnnouncement {
   final String body;
   final DateTime? createdAt;
 
+  /// Set when the manager changed it after publishing.
+  final DateTime? editedAt;
+
   const SiteAnnouncement({
     required this.id,
     required this.title,
     required this.body,
     this.createdAt,
+    this.editedAt,
   });
 
   factory SiteAnnouncement.fromJson(Map<String, dynamic> json) =>
@@ -91,6 +95,8 @@ class SiteAnnouncement {
         title: json['title']?.toString() ?? '',
         body: json['body']?.toString() ?? '',
         createdAt: DateTime.tryParse(json['created_at']?.toString() ?? '')
+            ?.toLocal(),
+        editedAt: DateTime.tryParse(json['edited_at']?.toString() ?? '')
             ?.toLocal(),
       );
 }
@@ -141,7 +147,34 @@ class RegistrationRequestItem {
     required this.timeAgoStr,
   });
 
-  String get flatDesc => '$block D:$unitNo';
+  String get flatDesc => unitLabel(block, unitNo);
+}
+
+/// A decided (approved or rejected) self-registration request.
+class RegistrationDecisionItem {
+  final String id;
+  final String block;
+  final int unitNo;
+  final String fullName;
+  final bool isResident;
+  final bool approved;
+  final DateTime? decidedAt;
+  final String? decidedByName;
+  final String? rejectionReason;
+
+  const RegistrationDecisionItem({
+    required this.id,
+    required this.block,
+    required this.unitNo,
+    required this.fullName,
+    required this.isResident,
+    required this.approved,
+    this.decidedAt,
+    this.decidedByName,
+    this.rejectionReason,
+  });
+
+  String get flatDesc => unitLabel(block, unitNo);
 }
 
 class ProvisionedSiteCredentials {
@@ -152,6 +185,7 @@ class ProvisionedSiteCredentials {
   final String temporaryPassword;
   final String planType;
   final bool isRenewal;
+  final DateTime? temporaryPasswordExpiresAt;
 
   const ProvisionedSiteCredentials({
     required this.siteId,
@@ -161,6 +195,7 @@ class ProvisionedSiteCredentials {
     required this.temporaryPassword,
     required this.planType,
     this.isRenewal = false,
+    this.temporaryPasswordExpiresAt,
   });
 }
 

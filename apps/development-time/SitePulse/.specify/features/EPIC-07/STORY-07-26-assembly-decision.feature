@@ -114,3 +114,21 @@ Feature: Fiscal year assembly decision capture (Y4, Y6, T7, FY-5)
     Given a recorded assembly decision includes former officers and a missing person
     When the fiscal year page displays the decision
     Then the former officers are shown by name and the missing person by identifier
+
+  @SC-07-26-17 @layer:backend @linked
+  Scenario: A person record does not duplicate the manager to release
+    Given a site without recorded terms whose manager also has a person record
+    When the manager records the assembly decision
+    Then exactly one release decision is required for that manager
+
+  @SC-07-26-18 @layer:backend @linked
+  Scenario: Assembly approval makes the year statements final
+    Given an audited fiscal year with a draft year snapshot
+    When the assembly approval is recorded
+    Then the snapshot and unit statements are FINAL
+
+  @SC-07-26-19 @layer:flutter @linked @edge @role_auditor
+  Scenario: A reader sees the management term settings as text
+    Given an auditor opens the management term screen
+    Then the term length is shown as text without selection controls
+    And the general assembly heading shows the deadline or says none is set

@@ -312,7 +312,10 @@ class _PaymentStreamWidgetState extends State<PaymentStreamWidget> {
         final entry = stream.entries[index];
         return testId(
           'payment_entry_${entry.id}_${entry.payerRole}',
-          _buildPaymentEntryCard(entry),
+          _buildPaymentEntryCard(
+            entry,
+            paymentCancellationLabel(entry, stream.entries),
+          ),
         );
       },
     );
@@ -350,7 +353,7 @@ class _PaymentStreamWidgetState extends State<PaymentStreamWidget> {
     );
   }
 
-  Widget _buildPaymentEntryCard(PaymentEntryDto entry) {
+  Widget _buildPaymentEntryCard(PaymentEntryDto entry, String? cancellation) {
     final isTenant = entry.payerRole == 'TENANT';
     final isCapitalDesc =
         (entry.description?.toUpperCase().contains('DEMİRBAŞ') ?? false) ||
@@ -430,13 +433,24 @@ class _PaymentStreamWidgetState extends State<PaymentStreamWidget> {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Text(
-                        '+${formatTry(entry.amount)}',
+                        entry.isReversal
+                            ? formatTry(-entry.amount)
+                            : '+${formatTry(entry.amount)}',
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
-                          color: AppColors.successText(context),
+                          color: cancellation == null
+                              ? AppColors.successText(context)
+                              : AppColors.dangerText(context),
+                          decoration: cancellation != null && !entry.isReversal
+                              ? TextDecoration.lineThrough
+                              : null,
                         ),
                       ),
+                      if (cancellation != null) ...[
+                        const SizedBox(height: 2),
+                        SpStatusBadge(label: cancellation, tone: SpTone.danger),
+                      ],
                       const SizedBox(height: 2),
                       Text(
                         '${entry.paymentDate.day}.${entry.paymentDate.month}.${entry.paymentDate.year}',

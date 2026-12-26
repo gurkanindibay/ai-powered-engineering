@@ -77,7 +77,13 @@ class _DuesManagementViewState extends State<DuesManagementView> {
   }
 
   void _refreshSegment(int index) {
-    if (index == 1) widget.controller.fetchPaymentStream();
+    if (index == 1) {
+      // The performance card moves with the receipts listed below it (#1776).
+      widget.controller.paymentsController.refreshAfterLedgerChange(
+        widget.controller.currentManagedSite?.id ??
+            widget.controller.activeUnit.siteId,
+      );
+    }
     if (index == 2) widget.controller.fetchDebtAgingReport();
     if (index == 4) widget.controller.fetchCapitalProjects();
   }
@@ -529,12 +535,12 @@ class _DuesManagementViewState extends State<DuesManagementView> {
 
         const SizedBox(height: AppSpacing.lg),
 
-        if (!compact || _activeSegment == 0) ...[
+        if (_activeSegment == 0) ...[
           monthSelector,
           if (compact) const SizedBox(height: AppSpacing.md),
         ],
-        if (!compact) ...summaries,
-        const SizedBox(height: 18),
+        if (!compact && _activeSegment == 0) ...summaries,
+        SizedBox(height: (!compact && _activeSegment != 0) ? AppSpacing.sm : 18),
 
         // Alert banner while unmatched transfers wait outside their segment
         if (_activeSegment != 3 && unmatchedItems.isNotEmpty) ...[

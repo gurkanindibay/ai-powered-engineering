@@ -3,6 +3,7 @@ import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_skeleton.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tonal_button.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
@@ -16,6 +17,7 @@ import '../../design_system/sp_feedback.dart';
 import '../../navigation/sub_view.dart';
 import '../app_fullscreen_page.dart';
 import 'auditor_finding_page.dart';
+import 'billing_period_close_controller.dart';
 import 'closed_period_page.dart';
 import 'closing_pack_download.dart';
 
@@ -31,8 +33,76 @@ class AuditorClosedPeriods extends StatefulWidget {
 }
 
 class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
+  static const int _collapseFrom = 3;
+
   late Future<List<DuesPeriodItem>> _periods = _load();
   final Set<String> _submitting = {};
+  bool _expanded = false;
+  ValueNotifier<String?>? _view;
+
+  @override
+  void initState() {
+    super.initState();
+    BillingPeriodCloseController.periodsRevision.addListener(_reload);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final view = SubViewScope.maybeOf(context);
+    if (view == _view) return;
+    _view?.removeListener(_checkLink);
+    _view = view?..addListener(_checkLink);
+    _checkLink();
+  }
+
+  /// A link to a month this auditor cannot open says so and returns the URL to
+  /// the home page (#1746).
+  Future<void> _checkLink() async {
+    final parts = _view?.value?.split('/') ?? const [];
+    if (parts.length != 2 ||
+        (parts.first != 'periods' && parts.first != 'finding')) {
+      return;
+    }
+    final link = _view!.value;
+    final List<DuesPeriodItem> periods;
+    try {
+      periods = await _periods;
+    } catch (_) {
+      return; // The list shows its own error and retry.
+    }
+    if (!mounted || _view?.value != link) return;
+    if (periods.any((period) => period.id == parts.last)) return;
+    _view!.value = null;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger
+      ..hideCurrentMaterialBanner()
+      ..showMaterialBanner(
+        MaterialBanner(
+          content: const Text(AppStrings.auditorPeriodNotFound),
+          actions: [
+            TextButton(
+              onPressed: messenger.hideCurrentMaterialBanner,
+              child: const Text(AppStrings.ok),
+            ),
+          ],
+        ),
+      );
+  }
+
+  @override
+  void dispose() {
+    _view?.removeListener(_checkLink);
+    BillingPeriodCloseController.periodsRevision.removeListener(_reload);
+    super.dispose();
+  }
+
+  // A block body: setState rejects a callback that returns the future.
+  void _reload() {
+    setState(() {
+      _periods = _load();
+    });
+  }
 
   Future<void> _review(
     DuesPeriodItem period, {
@@ -47,11 +117,14 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
         comment: comment,
       );
       if (!mounted) return;
-      // A block body: setState rejects a callback that returns the future.
-      setState(() {
-        _periods = _load();
-      });
-      if (status == PeriodReviewStatus.reviewed.code) {
+      _reload();
+      final stored = (await _periods).where((item) => item.id == period.id);
+      if (!mounted) return;
+      // An audit board may still need more votes: say so, never "done".
+      if (stored.firstOrNull?.reviewStatus case final current?
+          when current != status) {
+        SpToast.info(context, AppStrings.auditorReviewVotePending);
+      } else if (status == PeriodReviewStatus.reviewed.code) {
         SpToast.success(
           context,
           AppStrings.auditorReviewMarked(period.periodName),
@@ -78,11 +151,30 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
     );
   }
 
+  Future<void> _resolve(DuesPeriodItem period) async {
+    final note = await AppFullscreenPage.push<String>(
+      context: context,
+      builder: (_) =>
+          AuditorFindingPage(periodName: period.periodName, resolving: true),
+    );
+    if (!mounted || note == null) return;
+    await _review(
+      period,
+      status: PeriodReviewStatus.findingResolved.code,
+      comment: note,
+    );
+  }
+
   Future<List<DuesPeriodItem>> _load() async {
     final periods = await (widget.periods ?? RepositoryRegistry.accountant())
         .periods(null);
     final closed = periods
-        .where((period) => period.periodStatus == DuesPeriodStatus.closed)
+        // A locked year's months stay readable (#1815).
+        .where(
+          (period) =>
+              period.periodStatus == DuesPeriodStatus.closed ||
+              period.periodStatus == DuesPeriodStatus.locked,
+        )
         .toList();
     // Newest month first; names would sort alphabetically.
     closed.sort((a, b) => b.dueDate.compareTo(a.dueDate));
@@ -110,15 +202,49 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
       }
       if (!snapshot.hasData) return const SpSkeletonList();
       final periods = snapshot.data!;
+      final canCollapse = periods.length >= _collapseFrom;
+      final visiblePeriods =
+          canCollapse && !_expanded ? periods.take(1).toList() : periods;
+      final hiddenPendingCount = canCollapse && !_expanded
+          ? periods.skip(1).where((period) {
+              if (period.periodStatus == DuesPeriodStatus.locked) return false;
+              final status = PeriodReviewStatus.fromCode(period.reviewStatus);
+              return status == PeriodReviewStatus.awaitingReview ||
+                  status == PeriodReviewStatus.findingRaised;
+            }).length
+          : 0;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            AppStrings.auditorClosedPeriods,
-            style: Theme.of(context).textTheme.titleLarge,
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                AppStrings.auditorClosedPeriods,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              if (hiddenPendingCount > 0)
+                SpStatusBadge(
+                  label: AppStrings.auditorClosedPeriodsPending(
+                    hiddenPendingCount,
+                  ),
+                  tone: SpTone.warning,
+                ),
+            ],
           ),
           if (periods.isEmpty) const Text(AppStrings.auditorClosedPeriodsEmpty),
-          for (final period in periods)
+          for (final (index, period) in visiblePeriods.indexed) ...[
+            if (index == 0 ||
+                _year(visiblePeriods[index - 1]) != _year(period))
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.sm),
+                child: Text(
+                  _year(period),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
             Builder(
               builder: (context) {
                 final reviewStatus = PeriodReviewStatus.fromCode(
@@ -154,10 +280,7 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
                                     widget.periods ??
                                     RepositoryRegistry.accountant(),
                                 onReviewed: () {
-                                  if (!mounted) return;
-                                  setState(() {
-                                    _periods = _load();
-                                  });
+                                  if (mounted) _reload();
                                 },
                               ),
                             ),
@@ -179,6 +302,11 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
                               _ => SpTone.success,
                             },
                           ),
+                          if (period.periodStatus == DuesPeriodStatus.locked)
+                            const SpStatusBadge(
+                              label: AppStrings.auditorPeriodLocked,
+                              tone: SpTone.neutral,
+                            ),
                           _PeriodTotals(
                             periodId: period.id,
                             packs: widget.packs,
@@ -207,61 +335,62 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
                               ),
                             ),
                           ),
-                          if (reviewStatus ==
-                                  PeriodReviewStatus.awaitingReview ||
-                              reviewStatus ==
-                                  PeriodReviewStatus.findingResolved)
-                            testId(
-                              'auditor_review_${period.id}',
-                              TextButton(
-                                key: Key('auditor_review_${period.id}'),
-                                onPressed: _submitting.contains(period.id)
-                                    ? null
-                                    : () => _review(
-                                        period,
-                                        status:
-                                            PeriodReviewStatus.reviewed.code,
-                                      ),
-                                child: const Text(
-                                  AppStrings.auditorReviewMarkReviewed,
-                                ),
-                              ),
-                            ),
-                          if (reviewStatus != PeriodReviewStatus.findingRaised)
-                            SubViewPage(
-                              path: 'finding/${period.id}',
-                              open: () => _finding(period),
-                              builder: (_, trigger) => testId(
-                                'auditor_finding_${period.id}',
+                          // A locked month can no longer be reviewed.
+                          if (period.periodStatus !=
+                              DuesPeriodStatus.locked) ...[
+                            if (reviewStatus ==
+                                    PeriodReviewStatus.awaitingReview ||
+                                reviewStatus ==
+                                    PeriodReviewStatus.findingResolved)
+                              testId(
+                                'auditor_review_${period.id}',
                                 TextButton(
-                                  key: Key('auditor_finding_${period.id}'),
+                                  key: Key('auditor_review_${period.id}'),
                                   onPressed: _submitting.contains(period.id)
                                       ? null
-                                      : trigger,
+                                      : () => _review(
+                                          period,
+                                          status:
+                                              PeriodReviewStatus.reviewed.code,
+                                        ),
                                   child: const Text(
-                                    AppStrings.auditorReviewRaiseFinding,
+                                    AppStrings.auditorReviewMarkReviewed,
                                   ),
                                 ),
                               ),
-                            ),
-                          if (reviewStatus == PeriodReviewStatus.findingRaised)
-                            testId(
-                              'auditor_resolve_${period.id}',
-                              TextButton(
-                                key: Key('auditor_resolve_${period.id}'),
-                                onPressed: _submitting.contains(period.id)
-                                    ? null
-                                    : () => _review(
-                                        period,
-                                        status: PeriodReviewStatus
-                                            .findingResolved
-                                            .code,
-                                      ),
-                                child: const Text(
-                                  AppStrings.auditorReviewResolveFinding,
+                            if (reviewStatus !=
+                                PeriodReviewStatus.findingRaised)
+                              SubViewPage(
+                                path: 'finding/${period.id}',
+                                open: () => _finding(period),
+                                builder: (_, trigger) => testId(
+                                  'auditor_finding_${period.id}',
+                                  TextButton(
+                                    key: Key('auditor_finding_${period.id}'),
+                                    onPressed: _submitting.contains(period.id)
+                                        ? null
+                                        : trigger,
+                                    child: const Text(
+                                      AppStrings.auditorReviewRaiseFinding,
+                                    ),
+                                  ),
                                 ),
                               ),
-                            ),
+                            if (reviewStatus ==
+                                PeriodReviewStatus.findingRaised)
+                              testId(
+                                'auditor_resolve_${period.id}',
+                                TextButton(
+                                  key: Key('auditor_resolve_${period.id}'),
+                                  onPressed: _submitting.contains(period.id)
+                                      ? null
+                                      : () => _resolve(period),
+                                  child: const Text(
+                                    AppStrings.auditorReviewResolveFinding,
+                                  ),
+                                ),
+                              ),
+                          ],
                         ],
                       ),
                     ],
@@ -269,10 +398,28 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
                 );
               },
             ),
+          ],
+          if (canCollapse)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.sm),
+              child: SpTonalButton(
+                id: 'auditor_closed_periods_toggle',
+                label: _expanded
+                    ? AppStrings.auditorClosedPeriodsShowLess
+                    : AppStrings.auditorClosedPeriodsShowAll(periods.length),
+                icon: _expanded ? Icons.expand_less : Icons.expand_more,
+                tone: hiddenPendingCount > 0
+                    ? SpTone.warning
+                    : SpTone.neutral,
+                onPressed: () => setState(() => _expanded = !_expanded),
+              ),
+            ),
         ],
       );
     },
   );
+
+  static String _year(DuesPeriodItem period) => '${period.dueDate.year}';
 }
 
 /// The billed, paid and open totals of one closed month, when readable.

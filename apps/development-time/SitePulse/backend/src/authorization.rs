@@ -35,6 +35,8 @@ pub enum SecurityError {
     Conflict,
     #[error("Register an owner for the unit before approving the tenant application")]
     RegistrationOwnerRequired,
+    #[error(transparent)]
+    RegistrationBeforeVacancy(crate::domain::unit_state::TransitionError),
     #[error("Registration address no longer matches one existing flat")]
     RegistrationInvalidUnit,
     #[error("Too many authentication attempts")]
@@ -58,6 +60,7 @@ impl IntoResponse for SecurityError {
             Self::RegistrationOwnerRequired => {
                 (StatusCode::CONFLICT, "REGISTRATION_OWNER_REQUIRED")
             }
+            Self::RegistrationBeforeVacancy(_) => (StatusCode::BAD_REQUEST, "INVALID_REQUEST"),
             Self::RegistrationInvalidUnit => (StatusCode::CONFLICT, "REGISTRATION_INVALID_UNIT"),
             Self::RateLimited => (StatusCode::TOO_MANY_REQUESTS, "RATE_LIMITED"),
         };
@@ -117,6 +120,21 @@ impl AuthzContext {
             return Err(SecurityError::NotFound);
         }
         Ok(())
+    }
+
+    /// Access to one receipt of the session's site. Returns whether the caller
+    /// is limited to their own units: a role that reads the books (the auditor,
+    /// #1754) reads every receipt of the site.
+    ///
+    /// # Errors
+    /// Rejects a caller with neither permission, or another tenant's site.
+    pub fn receipt_access(&self, site: &str) -> Result<bool, SecurityError> {
+        if self.permissions.contains(&Permission::UnitRead) {
+            self.require(Permission::UnitRead, site)?;
+            return Ok(true);
+        }
+        self.require(Permission::FinanceRead, site)?;
+        Ok(false)
     }
 }
 impl<S: Send + Sync> FromRequestParts<S> for AuthzContext {
@@ -211,6 +229,12 @@ pub async fn statement_unit(
     claims: &Claims,
     id: &str,
 ) -> Result<StatementAccess, SecurityError> {
+    // The accountant holds no unit and reads any flat of the assigned site the
+    // session is pinned to, read-only (#1742).
+    if claims.role == Role::Accountant {
+        site_unit(state, claims, id).await?;
+        return Ok(StatementAccess::Current);
+    }
     match unit(state, claims, id).await {
         Ok(()) => return Ok(StatementAccess::Current),
         Err(SecurityError::NotFound) => {}
@@ -272,6 +296,33 @@ pub async fn statement_unit(
         Err(SecurityError::NotFound)
     }
 }
+/// The unit exists in the caller's site.
+async fn site_unit(state: &AppState, claims: &Claims, id: &str) -> Result<(), SecurityError> {
+    let unit = UnitId::parse(id)?;
+    if let Some(mut conn) = crate::db::security_connection(state.db_pool()).await? {
+        let site = SiteId::parse(&claims.site_id)?;
+        let client = crate::db::begin_tenant_read(&mut conn, site.0)
+            .await
+            .map_err(|_| SecurityError::Unavailable)?;
+        return client
+            .query_opt(
+                "SELECT 1 FROM units WHERE id=$1 AND site_id=$2 AND deleted_at IS NULL",
+                &[&unit.0, &site.0],
+            )
+            .await
+            .map_err(|_| SecurityError::Unavailable)?
+            .map(|_| ())
+            .ok_or(SecurityError::NotFound);
+    }
+    let inner = state.inner.read().await;
+    inner
+        .units
+        .iter()
+        .any(|u| same_unit(&u.id, id) && same_site(&u.site_id, &claims.site_id))
+        .then_some(())
+        .ok_or(SecurityError::NotFound)
+}
+
 /// Apply the authenticated security operation.
 ///
 /// # Errors
@@ -379,7 +430,10 @@ pub async fn resource(
                             }
                         }
                         "HOME_RESIDENT" => {
-                            if payer_role != "TENANT" {
+                            // Paid on the tenant's behalf: her proof of payment.
+                            if on_behalf_of_person_id == Some(actor_person_id) {
+                                true
+                            } else if payer_role != "TENANT" {
                                 false
                             } else if let Some(pid) = payer_person_id {
                                 pid == actor_person_id
@@ -456,8 +510,9 @@ pub async fn resource(
                             && on_behalf_of_person_id == Some(actor_person_id))
                 }
                 crate::models::Role::HomeResident => {
-                    payer_role == crate::models::DebtorType::Tenant
-                        && payer_person_id == Some(actor_person_id)
+                    (payer_role == crate::models::DebtorType::Tenant
+                        && payer_person_id == Some(actor_person_id))
+                        || on_behalf_of_person_id == Some(actor_person_id)
                 }
                 _ => false,
             };
@@ -557,7 +612,8 @@ pub async fn audit_events(
          'resource_name', CASE WHEN e.resource_type='dues_period' THEN \
           (SELECT d.period_name FROM dues_periods d WHERE d.site_id = e.site_id \
            AND d.id = CASE WHEN e.resource_id ~ '^[0-9]{{1,18}}$' THEN e.resource_id::bigint END) END, \
-         'site_name', (SELECT s.name FROM sites s WHERE s.id = {scope_site})))::text \
+         'site_name', (SELECT s.name FROM sites s WHERE s.id = {scope_site}), \
+         'site_deleted', (SELECT s.deleted_at IS NOT NULL FROM sites s WHERE s.id = {scope_site})))::text \
          FROM audit_events e WHERE site_id IS NOT DISTINCT FROM $1 AND event_id<$2 AND ($4 OR action NOT IN ('AUDIT_LOG_READ','AUDIT_LOG_EXPORTED')){predicates} ORDER BY event_id DESC LIMIT $3"
     );
     let mut params: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> =

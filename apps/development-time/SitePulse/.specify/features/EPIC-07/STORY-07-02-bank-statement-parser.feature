@@ -60,3 +60,57 @@ Feature: Zero-approval bank statement parser
     Given a statement with more matches than fit the screen
     When the manager reads the import result
     Then the rows scroll in their own area and the actions stay visible
+
+  @SC-07-02-91 @layer:flutter @linked @edge @role_manager
+  Scenario: MT940 lines without a bank reference are not mistaken for earlier ones
+    Given two MT940 statements whose lines carry no bank reference
+    When a different payment sits on the same line of the second statement
+    Then it is matched and offered for approval
+
+  @SC-07-02-92 @layer:flutter @linked @edge @role_manager
+  Scenario: A quoted comma CSV is read by its named columns
+    Given a CSV statement with every field quoted and Turkish amounts
+    When the manager uploads it
+    Then amounts, dates and direction come from their own columns
+
+  @SC-07-02-93 @layer:flutter @linked @edge @role_manager
+  Scenario: Unreadable amounts are listed and never guessed
+    Given a statement with amounts that cannot be read
+    When the manager uploads it
+    Then each such line is listed with its line number and reason
+
+  @SC-07-02-94 @layer:flutter @linked @edge @role_manager
+  Scenario: A Windows-1254 statement keeps its Turkish letters
+    Given a statement saved as Windows-1254
+    When the manager uploads it
+    Then descriptions and sender names keep their Turkish letters
+
+  @SC-07-02-95 @layer:flutter @linked @edge @role_manager
+  Scenario: Impossible dates and malformed lines are reported
+    Given a statement with an impossible date and a malformed :61: line
+    When the manager uploads it
+    Then those lines are skipped and listed
+
+  @SC-07-02-96 @layer:flutter @linked @edge @role_manager
+  Scenario: Uploading a statement again adds no second row
+    Given a statement with a waiting line and a rejected line
+    When the manager uploads the same statement again
+    Then the waiting line keeps its row and the rejected line is reported as handled
+
+  @SC-07-02-97 @layer:flutter @linked
+  Scenario: A large statement is saved in batches
+    Given a statement with 1200 unmatched lines
+    When it is saved to the server
+    Then it is sent in requests of at most 500 lines
+
+  @SC-07-02-98 @layer:flutter @linked
+  Scenario: An owner transfer announces that the tenant debt stays open
+    Given an owner transfer for a flat whose tenant owes
+    When the import summary is shown
+    Then it says the tenant debt stays open and offers to apply the money to it
+
+  @SC-07-02-99 @layer:flutter @linked @edge
+  Scenario: A workbook that stores text in the cells is read
+    Given a bank .xlsx whose text cells are inline strings
+    When the statement is parsed
+    Then its transactions are read with their descriptions and amounts

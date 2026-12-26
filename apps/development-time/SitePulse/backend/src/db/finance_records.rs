@@ -102,7 +102,7 @@ finance_record!(Notification, "notifications", {
     site_id: id, unit_id: opt_id, recipient_ref: plain, recipient_name: plain, channel: plain,
     category: plain, subject: plain, body: plain, status: plain, block_reason: plain,
     provider_ref: plain, dedupe_key: plain, created_at: plain, sent_at: plain,
-    withdrawn_at: plain, withdrawn_by: plain,
+    withdrawn_at: plain, withdrawn_by: plain, edited_at: plain,
 });
 finance_record!(DunningPolicy, "dunning_policies", {
     site_id: id, enabled: plain, steps: json, updated_by: plain, updated_at: plain,
@@ -155,7 +155,7 @@ finance_record!(ExpenseInvoice, "expense_invoices", {
     site_id: id, vendor_id: plain, invoice_number: plain, invoice_date: plain, due_date: plain,
     category: plain, description: plain, net_amount: plain, vat_amount: plain,
     total_amount: plain, document_ref: plain, status: plain, budget_id: opt_id,
-    approvals: json, rejection_reason: plain, created_by: plain, created_at: plain,
+    approvals: json, rejection_reason: plain, rejected_by: plain, rejected_at: plain, created_by: plain, created_at: plain,
     booked_on: plain,
 });
 finance_record!(ExpensePayment, "expense_payments", {
@@ -193,7 +193,7 @@ finance_record!(PaymentPlan, "payment_plans", {
     site_id: id, unit_id: id, debtor_type: plain, due_ids: json, total_amount: plain,
     installment_count: plain, first_due_date: plain, grace_days: plain,
     waive_penalty_on_completion: plain, status: plain, opened_on: plain, created_by: plain,
-    approved_by: plain, closed_on: plain, note: plain,
+    approved_by: plain, closed_on: plain, note: plain, decision_note: plain,
 });
 finance_record!(PaymentPlanInstallment, "payment_plan_installments", {
     plan_id: plain, seq: plain, due_date: plain, amount: plain,
@@ -372,6 +372,35 @@ pub async fn active_site_managers(
                 id: row.try_get::<_, i64>(0)?.to_string(),
                 full_name: row.try_get(1)?,
                 email: row.try_get(2)?,
+            })
+        })
+        .collect()
+}
+
+/// A management company's members by name. A member whose account is gone keeps
+/// an empty name and e-mail so that the membership stays removable.
+pub async fn company_members(
+    client: &impl tokio_postgres::GenericClient,
+    company_id: i64,
+) -> DbResult<Vec<CompanyMember>> {
+    // person-scope: platform — company members belong to any site
+    let rows = client
+        .query(
+            "SELECT m.id, m.user_ref, COALESCE(p.full_name, ''), COALESCE(u.email, '')
+             FROM management_company_members m
+             LEFT JOIN users u ON u.id::text = m.user_ref
+             LEFT JOIN persons p ON p.id = u.person_id
+             WHERE m.company_id = $1 ORDER BY 3, m.user_ref",
+            &[&company_id],
+        )
+        .await?;
+    rows.iter()
+        .map(|row| {
+            Ok(CompanyMember {
+                membership_id: row.try_get(0)?,
+                user_ref: row.try_get(1)?,
+                full_name: row.try_get(2)?,
+                email: row.try_get(3)?,
             })
         })
         .collect()

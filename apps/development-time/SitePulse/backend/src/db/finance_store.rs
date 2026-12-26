@@ -1,6 +1,6 @@
 //! Boot loader for the SPEC-009 aggregate book.
 
-use deadpool_postgres::Pool;
+use deadpool_postgres::{Pool, Transaction};
 
 use super::finance_records as rec;
 use super::DbResult;
@@ -11,7 +11,15 @@ pub async fn load_finance_book(pool: &Pool) -> DbResult<FinanceBook> {
     // tenant-guard: platform — startup load of all SPEC-009 tables.
     let mut client = pool.get().await?;
     let tx = super::tenant_guard::begin_platform_read(&mut client).await?;
-    let c = &*tx;
+    let book = load_finance_book_in_transaction(&tx).await?;
+    tx.commit().await?;
+    Ok(book)
+}
+
+/// Load the finance read model using the caller's transaction and tenant scope.
+/// The caller controls snapshot isolation and commits or rolls back the transaction.
+pub async fn load_finance_book_in_transaction(tx: &Transaction<'_>) -> DbResult<FinanceBook> {
+    let c = &**tx;
     let mut book = FinanceBook {
         privacy_notices: rec::load_all(c).await?,
         privacy_acknowledgements: rec::load_all(c).await?,
@@ -43,6 +51,7 @@ pub async fn load_finance_book(pool: &Pool) -> DbResult<FinanceBook> {
         plan_installments: rec::load_all(c).await?,
         adjustments: rec::load_all(c).await?,
         corrections: rec::load_all(c).await?,
+        payment_reassignments: super::payment_reassignment_repository::load_all(c).await?,
         late_fee_accruals: rec::load_all(c).await?,
         heat_periods: rec::load_all(c).await?,
         heat_readings: rec::load_all(c).await?,
@@ -77,6 +86,5 @@ pub async fn load_finance_book(pool: &Pool) -> DbResult<FinanceBook> {
         .iter()
         .map(|r| (r.get::<_, i64>(0).to_string(), r.get::<_, i64>(1)))
         .collect();
-    tx.commit().await?;
     Ok(book)
 }

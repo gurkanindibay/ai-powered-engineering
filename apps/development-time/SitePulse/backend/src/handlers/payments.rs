@@ -827,6 +827,11 @@ pub async fn list_payment_reassignments(
     State(state): State<AppState>,
     ctx: crate::authorization::AuthzContext,
 ) -> Result<Json<Vec<crate::models::PaymentReassignment>>, (StatusCode, String)> {
+    ctx.require(
+        crate::models::Permission::LedgerManageAll,
+        &ctx.claims.site_id,
+    )
+    .map_err(|e| (StatusCode::FORBIDDEN, e.to_string()))?;
     let service = crate::services::PaymentTrackingService::new(state);
     let items = service
         .list_payment_reassignments(&ctx.claims.site_id)
@@ -894,16 +899,49 @@ pub async fn get_payment_receipt(
     ctx: crate::authorization::AuthzContext,
     Path(id): Path<String>,
     Query(q): Query<SiteIdParam>,
-) -> Result<Json<crate::models::PaymentReceipt>, crate::authorization::SecurityError> {
+) -> Result<Json<ReceiptView>, crate::authorization::SecurityError> {
     let site = q.site_id.unwrap_or_else(|| ctx.claims.site_id.clone());
-    ctx.require(crate::models::Permission::UnitRead, &site)?;
-    crate::authorization::resource(&state, &ctx.claims, "receipt", &id).await?;
+    let own_units_only = ctx.receipt_access(&site)?;
+    if own_units_only {
+        crate::authorization::resource(&state, &ctx.claims, "receipt", &id).await?;
+    }
     let receipt = crate::services::PaymentTrackingService::new(state.clone())
         .get_receipt(&site, &id)
         .await
         .map_err(|_| crate::authorization::SecurityError::NotFound)?;
-    crate::authorization::unit(&state, &ctx.claims, &receipt.unit_id).await?;
-    Ok(Json(receipt))
+    if own_units_only {
+        crate::authorization::unit(&state, &ctx.claims, &receipt.unit_id).await?;
+    }
+    Ok(Json(receipt_view(&state, receipt).await))
+}
+
+/// A receipt as read back: whether a reversal has cancelled it since (#1804).
+#[derive(serde::Serialize)]
+pub struct ReceiptView {
+    #[serde(flatten)]
+    pub receipt: crate::models::PaymentReceipt,
+    pub cancelled: bool,
+    /// The imported statement line behind the receipt, on the finance read only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bank_line: Option<crate::handlers::receipt_bank_line::ReceiptBankLine>,
+}
+
+async fn receipt_view(state: &AppState, receipt: crate::models::PaymentReceipt) -> ReceiptView {
+    let cancelled = state
+        .inner
+        .read()
+        .await
+        .payment_receipts
+        .iter()
+        .any(|other| {
+            crate::auth::same_id(&other.site_id, &receipt.site_id)
+                && other.reverses_receipt_id == Some(receipt.id)
+        });
+    ReceiptView {
+        receipt,
+        cancelled,
+        bank_line: None,
+    }
 }
 
 /// Any receipt of the session's site, for roles that read the books.
@@ -911,14 +949,20 @@ pub async fn get_finance_receipt(
     State(state): State<AppState>,
     ctx: crate::authorization::AuthzContext,
     Path(id): Path<String>,
-) -> Result<Json<crate::models::PaymentReceipt>, crate::authorization::SecurityError> {
+) -> Result<Json<ReceiptView>, crate::authorization::SecurityError> {
     // An empty site would search every tenant's receipts, so it is refused.
     crate::authorization::SiteId::parse(&ctx.claims.site_id)?;
-    crate::services::PaymentTrackingService::new(state)
+    let receipt = crate::services::PaymentTrackingService::new(state.clone())
         .get_receipt(&ctx.claims.site_id, &id)
         .await
-        .map(Json)
-        .map_err(|_| crate::authorization::SecurityError::NotFound)
+        .map_err(|_| crate::authorization::SecurityError::NotFound)?;
+    let bank_line = crate::handlers::receipt_bank_line::find(
+        &state.inner.read().await.reconciliation_queue,
+        &receipt,
+    );
+    let mut view = receipt_view(&state, receipt).await;
+    view.bank_line = bank_line;
+    Ok(Json(view))
 }
 
 pub async fn transfer_unit_ownership(

@@ -7,6 +7,7 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/validation/turkish_fold.dart';
 
 import '../../l10n/app_strings.dart';
 import '../../testing/test_id.dart';
@@ -32,10 +33,22 @@ class UnitMatchingCriteriaCard extends StatefulWidget {
 }
 
 class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
+  bool get _isTenant => widget.controller.userRole == UserRole.homeResident;
+
   /// The unit's payer IBANs and names steer bank matching; only the owner and the
   /// manager may change them (person module S6, `UNIT_PAYMENT_PROFILE_MANAGE`).
-  bool get _canEditPaymentProfile =>
-      widget.controller.userRole != UserRole.homeResident;
+  bool get _canEditPaymentProfile => !_isTenant;
+
+  /// Tenants should only see their own name as a payer name, never the owner's.
+  List<String> _visiblePayerNames(List<String> registeredPayerNames) {
+    if (!_isTenant) return registeredPayerNames;
+    final ownName = widget.controller.userSession.fullName.trim();
+    if (ownName.isEmpty) return const <String>[];
+    final ownKey = foldTurkish(ownName);
+    return registeredPayerNames
+        .where((name) => foldTurkish(name.trim()) == ownKey)
+        .toList();
+  }
 
   void _showAddIbanDialog(BuildContext context) {
     final ibanController = TextEditingController(text: 'TR');
@@ -911,7 +924,9 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      'Kayıtlı Gönderen Adı / Malik',
+                      _isTenant
+                          ? AppStrings.registeredPayerNameLabel
+                          : AppStrings.registeredPayerNameOwnerLabel,
                       style: TextStyle(
                         color: AppColors.textPrimary(context),
                         fontSize: 12.5,
@@ -950,7 +965,9 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
           Wrap(
             spacing: AppSpacing.sm,
             runSpacing: AppSpacing.sm,
-            children: criteria.registeredPayerNames.map((name) {
+            children: _visiblePayerNames(criteria.registeredPayerNames).map((
+              name,
+            ) {
               return Chip(
                 backgroundColor: AppColors.accentGreen.withValues(alpha: 0.08),
                 side: BorderSide(

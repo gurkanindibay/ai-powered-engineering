@@ -13,9 +13,13 @@ import 'package:sitepulse_domain/domain/models/finance_hub_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
+import '../../components/sp_dialog_pages.dart';
+import '../../components/tr_formats.dart';
 import '../../design_system/sp_filter_chip.dart';
+import '../../design_system/sp_feedback.dart';
 import '../../../testing/test_id.dart';
 import '../receipt_actions.dart';
+import '../payment_reassignment_page.dart';
 import 'finance_workflow.dart';
 
 class LedgerWorkflowActions extends StatelessWidget {
@@ -275,6 +279,7 @@ class _JournalPageState extends State<_JournalPage> {
   bool _changed = false;
   bool _invalidRange = false;
   String? _source;
+  String? _unitFilter;
 
   @override
   void dispose() {
@@ -318,12 +323,10 @@ class _JournalPageState extends State<_JournalPage> {
             FinanceDateField(
               controller: _from,
               label: 'Başlangıç tarihi',
-              showFormat: true,
             ),
             FinanceDateField(
               controller: _to,
               label: 'Bitiş tarihi',
-              showFormat: true,
             ),
           ],
         ),
@@ -367,13 +370,63 @@ class _JournalPageState extends State<_JournalPage> {
                   )
                   .toList()
                 ..sort((a, b) => b.date.compareTo(a.date));
+          final unitOptions = <String, String>{
+            for (final entry in rows)
+              if (entry.unitId case final id?)
+                if (entry.unitLabel case final label?) id: label,
+          };
           final sources = {for (final entry in rows) entry.source}.toList();
           final visible = rows.where(
-            (entry) => _source == null || entry.source == _source,
+            (entry) =>
+                (_source == null || entry.source == _source) &&
+                (_unitFilter == null || entry.unitId == _unitFilter),
           );
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (widget.unitId == null &&
+                  (unitOptions.isNotEmpty || _unitFilter != null)) ...[
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    testId(
+                      'finance_journal_unit_filter',
+                      OutlinedButton.icon(
+                        key: const Key('finance_journal_unit_filter'),
+                        icon: const Icon(Icons.apartment_outlined, size: 16),
+                        label: Text(
+                          _unitFilter == null
+                              ? 'Daire filtrele'
+                              : unitOptions[_unitFilter] ?? 'Seçili daire',
+                        ),
+                        onPressed: () async {
+                          final choice = await showSpSelection<String>(
+                            context: context,
+                            title: 'Daire seçin',
+                            options: ['', ...unitOptions.keys],
+                            selected: _unitFilter ?? '',
+                            labelOf: (id) => id.isEmpty
+                                ? 'Tüm daireler'
+                                : unitOptions[id] ?? id,
+                          );
+                          if (choice == null || !mounted) return;
+                          setState(
+                            () => _unitFilter = choice.isEmpty ? null : choice,
+                          );
+                        },
+                      ),
+                    ),
+                    if (_unitFilter != null)
+                      TextButton(
+                        onPressed: () => setState(() => _unitFilter = null),
+                        child: const Text('Temizle'),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
+              ],
               if (sources.length > 1)
                 Wrap(
                   spacing: AppSpacing.sm,
@@ -391,18 +444,17 @@ class _JournalPageState extends State<_JournalPage> {
               if (visible.isEmpty) const Text('Yevmiye kaydı yok.'),
               for (final entry in visible)
                 ExpansionTile(
-                  key: ValueKey((
-                    entry.source,
-                    entry.reference,
-                    entry.date,
-                  )), // testid-lint: ignore
-                  title: Text(entry.description),
+                  key: entry.id.isEmpty
+                      ? null
+                      : ValueKey(entry.id), // testid-lint: ignore
+                  title: Text(_cleanJournalDescription(entry.description)),
                   subtitle: Text(
                     [
-                      entry.date,
+                      _journalDate(entry.date),
                       if (entry.unitLabel case final unit?) unit,
                       _sourceLabel(entry.source),
-                      entry.reference,
+                      if (!_internalReferences.contains(entry.source))
+                        entry.reference,
                     ].join(' · '),
                   ),
                   trailing: Text(
@@ -421,7 +473,7 @@ class _JournalPageState extends State<_JournalPage> {
                         onPressed: () => openFinancePage<void>(
                           context,
                           entry.reference,
-                          ReceiptDrillDown(receiptNumber: entry.reference),
+                          ReceiptDrillDown(receiptNumber: entry.reference, canManage: widget.canManage),
                         ),
                       ),
                     for (final line in entry.lines)
@@ -440,6 +492,27 @@ class _JournalPageState extends State<_JournalPage> {
     ],
   );
 }
+
+/// Sources whose reference is an internal row number, not a document number.
+const _internalReferences = {
+  'ACCRUAL',
+  'PENALTY',
+  'PENALTY_REVERSAL',
+  'ADVANCE_USE',
+  'WAIVER',
+  'WRITE_OFF',
+  'CANCELLATION',
+  'CREDIT_NOTE',
+  'EXPENSE_PAYMENT',
+};
+
+/// `2026-11-19` as `19.11.2026`.
+String _journalDate(String isoDate) => trDay(isoDate);
+
+/// Strips internal trailing ids from generated journal descriptions
+/// (e.g. `Gecikme tazminatı · 21`) while preserving invoice numbers like `#123`.
+String _cleanJournalDescription(String description) =>
+    description.replaceFirst(RegExp(r'\s*·\s*\d+\s*$'), '').trim();
 
 String _sourceLabel(String source) => switch (source) {
   'ACCRUAL' => 'Tahakkuk',
@@ -541,7 +614,8 @@ class _JournalFormState extends State<_JournalForm> {
       ),
       FinanceSelectionField(
         label: 'Kayıt türü',
-        options: _journalKinds.keys.toList(),
+        // Opening balances are entered on their own screen (SPEC-010 OB-13).
+        options: _journalKinds.keys.where((k) => k != 'OPENING').toList(),
         labelOf: (kind) => _journalKinds[kind]!,
         value: _kind,
         onChanged: (kind) => setState(() => _kind = kind),
@@ -599,10 +673,12 @@ class ReceiptDrillDown extends StatelessWidget {
     super.key,
     required this.receiptNumber,
     this.repository,
+    this.canManage = false,
   });
 
   final String receiptNumber;
   final PaymentsRepository? repository;
+  final bool canManage;
 
   @override
   Widget build(BuildContext context) => FinanceDataPanel<PaymentReceiptDto?>(
@@ -642,6 +718,17 @@ class ReceiptDrillDown extends StatelessWidget {
               'gecikme ${formatTry(item.penaltyPaid)}',
             ),
           SelectableText('Doğrulama kodu: ${receipt.verificationHash}'),
+          if (canManage && receipt.receiptNumber.startsWith('TAH-') && !receipt.cancelled)
+            FinanceActionButton(
+              id: 'finance_receipt_reassignment',
+              label: 'Ödeme aktarımı iste',
+              onPressed: () async {
+                final sent = await PaymentReassignmentRequestPage.open(context, receipt);
+                if (sent == true && context.mounted) {
+                  SpToast.success(context, 'Aktarım talebi onaya gönderildi.');
+                }
+              },
+            ),
           FinanceActionButton(
             id: 'finance_receipt_pdf',
             label: 'PDF indir',

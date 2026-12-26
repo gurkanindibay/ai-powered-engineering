@@ -6,6 +6,12 @@ import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 abstract interface class PaymentsPhase2Repository {
   Future<ResidentStatement> statement(String unitId);
 
+  /// Open debts of a unit for finance roles (waiver and write-off picker).
+  Future<ResidentStatement> openDues(String unitId);
+
+  /// The account statement of one unit as a PDF (#1772).
+  Future<List<int>> statementPdf(String unitId);
+
   Future<List<int>> receiptPdf(String receiptNumber, {String? siteId});
 
   Future<CardPaymentIntent> createCardPayment(

@@ -1,0 +1,442 @@
+import 'package:flutter/material.dart';
+
+import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
+import 'package:sitepulse_data/logging/app_logger.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/payment_reassignment_models.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
+
+import '../../l10n/app_strings.dart';
+import '../../repository_registry.dart';
+import '../../testing/test_id.dart';
+import '../components/app_fullscreen_page.dart';
+import '../components/sp_dialog_pages.dart';
+import '../components/step_up_prompt.dart';
+import '../design_system/sp_feedback.dart';
+
+/// Request a full receipt reassignment. The ledger changes only on approval.
+class PaymentReassignmentRequestPage extends StatefulWidget {
+  final PaymentReceiptDto receipt;
+  final PaymentsPhase3Repository? repository;
+  final ResidentsRepository? residents;
+
+  const PaymentReassignmentRequestPage({
+    super.key,
+    required this.receipt,
+    this.repository,
+    this.residents,
+  });
+
+  static Future<bool?> open(BuildContext context, PaymentReceiptDto receipt) =>
+      AppFullscreenPage.push<bool>(
+        context: context,
+        builder: (_) => PaymentReassignmentRequestPage(receipt: receipt),
+      );
+
+  @override
+  State<PaymentReassignmentRequestPage> createState() =>
+      _PaymentReassignmentRequestPageState();
+}
+
+class _PaymentReassignmentRequestPageState
+    extends State<PaymentReassignmentRequestPage> {
+  final _name = TextEditingController();
+  final _reason = TextEditingController();
+  late Future<List<HomeOwnerItem>> _units;
+  HomeOwnerItem? _target;
+  String _role = 'OWNER';
+  bool _busy = false;
+  String? _error;
+
+  PaymentsPhase3Repository get _repo =>
+      widget.repository ?? RepositoryRegistry.paymentsPhase3();
+
+  Future<List<HomeOwnerItem>> _loadUnits() =>
+      (widget.residents ?? RepositoryRegistry.residents()).homeOwners(
+        widget.receipt.siteId,
+      );
+
+  @override
+  void initState() {
+    super.initState();
+    _units = _loadUnits();
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _reason.dispose();
+    super.dispose();
+  }
+
+  void _setName() {
+    _name.text = _role == 'OWNER'
+        ? _target?.ownerFullName ?? ''
+        : _target?.tenantFullName ?? '';
+  }
+
+  Future<void> _choose(List<HomeOwnerItem> units) async {
+    final selected = await showSpSelection<HomeOwnerItem>(
+      context: context,
+      title: 'Hedef daire',
+      options: units.where((u) => u.unitId != widget.receipt.unitId).toList(),
+      labelOf: (u) => '${u.block} D:${u.unitNo}',
+      idOf: (u) => 'reassignment_unit_${u.unitId}',
+      selected: _target,
+      searchable: true,
+    );
+    if (!mounted || selected == null) return;
+    setState(() {
+      _target = selected;
+      _setName();
+      _error = null;
+    });
+  }
+
+  Future<void> _submit() async {
+    if (_target == null ||
+        _name.text.trim().isEmpty ||
+        _reason.text.trim().length < 3) {
+      setState(
+        () => _error = 'Hedef daireyi, ödeyen kişiyi ve en az 3 karakterlik gerekçeyi girin.',
+      );
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await _repo.requestPaymentReassignment(
+        siteId: widget.receipt.siteId,
+        receipt: widget.receipt.receiptNumber,
+        targetUnitId: _target!.unitId,
+        targetPayerRole: _role,
+        targetPayerName: _name.text.trim(),
+        reason: _reason.text.trim(),
+      );
+      if (mounted) Navigator.pop(context, true);
+    } catch (error) {
+      if (mounted) setState(() => _error = AppStrings.userErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AppFullscreenPage(
+    title: 'Ödeme aktarımı talebi',
+    subtitle: widget.receipt.receiptNumber,
+    bottomBar: AppFullscreenPage.buildBottomBar(
+      context: context,
+      children: [
+        OutlinedButton(
+          onPressed: _busy ? null : () => Navigator.pop(context),
+          child: const Text('Vazgeç'),
+        ),
+        testId(
+          'reassignment_request_submit',
+          ElevatedButton(
+            key: const Key('reassignment_request_submit'),
+            onPressed: _busy ? null : _submit,
+            child: const Text('Onaya gönder'),
+          ),
+        ),
+      ],
+    ),
+    child: FutureBuilder<List<HomeOwnerItem>>(
+      future: _units,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          return SpGuidanceCard(
+            icon: Icons.error_outline,
+            title: 'Daireler yüklenemedi',
+            message: AppStrings.userErrorMessage(snapshot.error),
+            tone: SpTone.danger,
+            action: OutlinedButton(
+              onPressed: () => setState(() => _units = _loadUnits()),
+              child: const Text('Yeniden dene'),
+            ),
+          );
+        }
+        final units = snapshot.data ?? const <HomeOwnerItem>[];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Kaynak daire: ${widget.receipt.unitLabel ?? widget.receipt.unitId}',
+            ),
+            Text('Tutar: ${formatTry(widget.receipt.totalAmount)}'),
+            const Text(
+              'Onay sonrası kaynak makbuz ters kaydedilir ve hedef daireye yeni ödeme işlenir.',
+            ),
+            const SizedBox(height: 16),
+            testId(
+              'reassignment_target_unit',
+              OutlinedButton(
+                key: const Key('reassignment_target_unit'),
+                onPressed: _busy ? null : () => _choose(units),
+                child: Text(
+                  _target == null
+                      ? 'Hedef daireyi seç'
+                      : '${_target!.block} D:${_target!.unitNo}',
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            testId(
+              'reassignment_target_role',
+              OutlinedButton(
+                key: const Key('reassignment_target_role'),
+                onPressed: _busy
+                    ? null
+                    : () async {
+                        final role = await showSpSelection<String>(
+                          context: context,
+                          title: 'Hedef borçlu',
+                          options: const ['OWNER', 'TENANT'],
+                          labelOf: (r) =>
+                              r == 'OWNER' ? 'Kat Maliki' : 'Kiracı',
+                          selected: _role,
+                        );
+                        if (!mounted || role == null) return;
+                        setState(() {
+                          _role = role;
+                          _setName();
+                        });
+                      },
+                child: Text(_role == 'OWNER' ? 'Kat Maliki' : 'Kiracı'),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _name,
+              decoration: const InputDecoration(labelText: 'Hedef ödeyen adı'),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _reason,
+              maxLines: 3,
+              decoration: const InputDecoration(labelText: 'Aktarım gerekçesi'),
+            ),
+            if (_error != null)
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+/// Site managers review pending reassignment requests here.
+class PaymentReassignmentQueuePage extends StatefulWidget {
+  final PaymentsPhase3Repository? repository;
+  final ResidentsRepository? residents;
+  final Future<bool> Function(BuildContext)? verifyStepUp;
+  const PaymentReassignmentQueuePage({
+    super.key,
+    this.repository,
+    this.residents,
+    this.verifyStepUp,
+  });
+
+  static Future<void> open(BuildContext context) =>
+      AppFullscreenPage.push<void>(
+        context: context,
+        builder: (_) => const PaymentReassignmentQueuePage(),
+      );
+
+  @override
+  State<PaymentReassignmentQueuePage> createState() =>
+      _PaymentReassignmentQueuePageState();
+}
+
+class _PaymentReassignmentQueuePageState
+    extends State<PaymentReassignmentQueuePage> {
+  PaymentsPhase3Repository get _repo =>
+      widget.repository ?? RepositoryRegistry.paymentsPhase3();
+  late Future<List<PaymentReassignment>> _items;
+  bool _busy = false;
+
+  /// `siteId/unitId` to the flat label the approver recognises.
+  final _unitLabels = <String, String>{};
+
+  @override
+  void initState() {
+    super.initState();
+    _items = _load();
+  }
+
+  void _reload() => setState(() => _items = _load());
+
+  Future<List<PaymentReassignment>> _load() async {
+    final items = await _repo.paymentReassignments();
+    for (final siteId in {for (final item in items) item.siteId}) {
+      try {
+        final residents = widget.residents ?? RepositoryRegistry.residents();
+        for (final unit in await residents.homeOwners(siteId)) {
+          _unitLabels['$siteId/${unit.unitId}'] =
+              '${unit.block} D:${unit.unitNo}';
+        }
+      } catch (error, stackTrace) {
+        // The queue stays usable; flats fall back to their ids.
+        AppLogger.warn(
+          'Could not load flat labels for reassignment queue',
+          error: error,
+          stackTrace: stackTrace,
+        );
+      }
+    }
+    return items;
+  }
+
+  String _unitLabel(String siteId, String unitId) =>
+      _unitLabels['$siteId/$unitId'] ?? 'Daire $unitId';
+
+  Future<void> _decide(PaymentReassignment item, bool approve) async {
+    final confirmed = await AppFullscreenPage.pushConfirmation(
+      context: context,
+      title: approve ? 'Ödeme aktarımını onayla' : 'Ödeme aktarımını reddet',
+      message: approve
+          ? '${item.originalReceiptNumber} ters kaydedilecek ve ${formatTry(item.amount)} hedef daireye (${_unitLabel(item.siteId, item.targetUnitId)}) işlenecek.'
+          : '${item.originalReceiptNumber} için aktarım talebi reddedilecek.',
+      confirmLabel: approve ? 'Onayla' : 'Reddet',
+    );
+    if (!mounted || confirmed != true) return;
+    setState(() => _busy = true);
+    Future<void> decide() => _repo.decidePaymentReassignment(
+      item.id,
+      siteId: item.siteId,
+      approve: approve,
+    );
+    try {
+      try {
+        await decide();
+      } on ApiException catch (error) {
+        if (error.code != 'STEP_UP_REQUIRED' || !mounted) rethrow;
+        final verified = widget.verifyStepUp != null
+            ? await widget.verifyStepUp!(context)
+            : await showStepUpPrompt(
+                context,
+                reason: 'Bu ödeme aktarımı için şifrenizi doğrulayın.',
+              );
+        if (!verified || !mounted) return;
+        await decide();
+      }
+      if (!mounted) return;
+      SpToast.success(
+        context,
+        approve ? 'Aktarım onaylandı.' : 'Talep reddedildi.',
+      );
+      _reload();
+    } catch (error) {
+      if (mounted) SpToast.error(context, AppStrings.userErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AppFullscreenPage(
+    title: 'Ödeme aktarım talepleri',
+    subtitle: 'Dört göz onayı',
+    isScrollable: false,
+    actions: [
+      IconButton(
+        onPressed: _busy ? null : _reload,
+        tooltip: 'Yenile',
+        icon: const Icon(Icons.refresh),
+      ),
+    ],
+    child: FutureBuilder<List<PaymentReassignment>>(
+      future: _items,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          return SpGuidanceCard(
+            icon: Icons.error_outline,
+            title: 'Talepler yüklenemedi',
+            message: AppStrings.userErrorMessage(snapshot.error),
+            tone: SpTone.danger,
+            action: OutlinedButton(
+              onPressed: _reload,
+              child: const Text('Yeniden dene'),
+            ),
+          );
+        }
+        final pending = (snapshot.data ?? const <PaymentReassignment>[])
+            .where((item) => item.status == 'PENDING')
+            .toList();
+        if (pending.isEmpty) {
+          return const SpGuidanceCard(
+            icon: Icons.check_circle_outline,
+            title: 'Bekleyen ödeme aktarımı yok',
+            message: 'Yeni aktarım talepleri burada görünür.',
+          );
+        }
+        return ListView(
+          children: [
+            for (final item in pending)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${item.originalReceiptNumber} · ${formatTry(item.amount)}',
+                      ),
+                      Text(
+                        '${_unitLabel(item.siteId, item.originalUnitId)} → ${_unitLabel(item.siteId, item.targetUnitId)}',
+                      ),
+                      Text(
+                        '${item.targetPayerRole == 'TENANT' ? 'Kiracı' : 'Kat Maliki'} · ${item.targetPayerName ?? ''}',
+                      ),
+                      Text('Gerekçe: ${item.reason}'),
+                      Text('Talep eden: ${item.requestedBy}'),
+                      Wrap(
+                        children: [
+                          testId(
+                            'reassignment_approve_${item.id}',
+                            TextButton(
+                              key: Key('reassignment_approve_${item.id}'),
+                              onPressed: _busy
+                                  ? null
+                                  : () => _decide(item, true),
+                              child: const Text('Onayla'),
+                            ),
+                          ),
+                          testId(
+                            'reassignment_reject_${item.id}',
+                            TextButton(
+                              key: Key('reassignment_reject_${item.id}'),
+                              onPressed: _busy
+                                  ? null
+                                  : () => _decide(item, false),
+                              child: const Text('Reddet'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    ),
+  );
+}

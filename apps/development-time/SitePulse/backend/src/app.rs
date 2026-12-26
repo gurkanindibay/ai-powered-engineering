@@ -164,6 +164,7 @@ routes! {
     post "/api/v1/registration/submit/{slug}" => handlers::submit_self_registration, Public;
     post "/api/v1/public/invitations/check" => handlers::check_invitation, Public;
     get "/api/v1/registration/pending" => handlers::get_pending_registrations, Require(ResidentApprove);
+    get "/api/v1/registration/history" => handlers::get_registration_history, Require(ResidentApprove);
     post "/api/v1/registration/approve/{id}" => handlers::approve_registration, Require(ResidentApprove);
     post "/api/v1/registration/reject/{id}" => handlers::reject_registration, Require(ResidentApprove);
     get "/api/v1/home-residents/invite-link/{unit_id}" => handlers::generate_unit_invite_link, Require(UnitInviteCoResident);
@@ -175,6 +176,7 @@ routes! {
     post "/api/v1/bank/statements/parse" => handlers::parse_bank_statement, Require(ReconciliationConfirm);
     get "/api/v1/bank/statements/reconciliation-queue" => handlers::get_reconciliation_queue, Require(ReconciliationConfirm);
     post "/api/v1/bank/statements/reconciliation-queue" => handlers::stage_reconciliation_queue, Require(ReconciliationConfirm);
+    post "/api/v1/bank/statements/payer-preview" => handlers::preview_statement_payers, Require(ReconciliationConfirm);
     get "/api/v1/bank/statements/debt-quote" => handlers::get_reconciliation_debt_quote, Require(ReconciliationConfirm);
     post "/api/v1/bank/statements/confirm-reconciliation" => handlers::confirm_reconciliation, Require(ReconciliationConfirm);
     post "/api/v1/bank/statements/reconciliation-queue/{match_id}/assign" => handlers::assign_reconciliation_match, Require(ReconciliationConfirm);
@@ -205,7 +207,7 @@ routes! {
     post "/api/v1/dues/periods/{period_id}/close-through" => handlers::close_billing_periods_through, Require(PeriodClose);
     post "/api/v1/dues/periods/{period_id}/reopen" => handlers::request_billing_period_reopen, RequireAny(&[LedgerManageAll, PeriodClose]);
     post "/api/v1/dues/periods/{period_id}/reopen-with-later-months" => handlers::request_billing_period_reopen_with_later, RequireAny(&[LedgerManageAll, PeriodClose]);
-    get "/api/v1/dues/periods/{period_id}/reopen-impact" => handlers::billing_period_reopen_impact, RequireAny(&[LedgerManageAll, PeriodClose]);
+    get "/api/v1/dues/periods/{period_id}/reopen-impact" => handlers::billing_period_reopen_impact, RequireAny(&[LedgerManageAll, PeriodClose, PeriodReopenApprove]);
     get "/api/v1/dues/period-reopen-requests" => handlers::list_billing_period_reopen_requests, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose, PeriodReopenApprove]);
     post "/api/v1/dues/period-reopen-requests/{request_id}/decide" => handlers::decide_billing_period_reopen, RequireAny(&[LedgerManageAll, PeriodReopenApprove]);
     post "/api/v1/dues/period-reopen-requests/{request_id}/withdraw" => handlers::withdraw_billing_period_reopen, RequireAny(&[LedgerManageAll, PeriodClose]);
@@ -225,13 +227,15 @@ routes! {
     get "/api/v1/payments/reassignments" => handlers::list_payment_reassignments, Require(LedgerManageAll);
     post "/api/v1/payments/receipts/{id}/validate-edit" => handlers::validate_payment_edit, Require(PaymentReverse);
     post "/api/v1/payments/debt-aging/snapshot" => handlers::snapshot_debt_aging, Require(LedgerManageAll);
-    get "/api/v1/payments/receipts/{id}" => handlers::get_payment_receipt, Require(UnitRead);
+    get "/api/v1/payments/receipts/{id}" => handlers::get_payment_receipt, RequireAny(&[UnitRead, FinanceRead]);
     // Read-only site-wide trace for the auditor and accountant, who hold no unit.
     get "/api/v1/finance/receipts/{id}" => handlers::get_finance_receipt, Require(FinanceRead);
     post "/api/v1/site-admin/units/{id}/transfer-ownership" => handlers::transfer_unit_ownership, Require(OccupancyManage);
     get "/api/v1/capital-projects" => handlers::list_capital_projects, Require(UnitRead);
     post "/api/v1/capital-projects" => handlers::create_capital_project, Require(SiteManage);
     get "/api/v1/capital-projects/{id}" => handlers::get_capital_project, Require(UnitRead);
+    put "/api/v1/capital-projects/{id}" => handlers::update_capital_project, Require(SiteManage);
+    post "/api/v1/capital-projects/{id}/cancel" => handlers::cancel_capital_project, Require(SiteManage);
     get "/api/v1/capital-projects/{id}/installments" => handlers::list_capital_installments, Require(UnitRead);
     post "/api/v1/capital-projects/{id}/accrue-installment" => handlers::accrue_capital_installment, Require(LedgerManageAll);
     get "/api/v1/capital-projects/{id}/disbursements" => handlers::list_capital_disbursements, Require(SiteManage);
@@ -266,12 +270,16 @@ routes! {
     post "/api/v1/support/grants" => authorization::request_grant, Require(SupportAccess);
     post "/api/v1/support/grants/approve" => authorization::approve_grant, Require(SupportAccess);
     post "/api/v1/support/grants/revoke" => authorization::revoke_grant, Require(SupportAccess);
-    get "/api/v1/payments/receipts/{id}/pdf" => handlers::get_payment_receipt_pdf_logged, Require(UnitRead);
+    get "/api/v1/payments/receipts/{id}/pdf" => handlers::get_payment_receipt_pdf_logged, RequireAny(&[UnitRead, FinanceRead]);
     get "/api/v1/public/receipts/verify" => handlers::verify_receipt_public, Public;
     post "/api/v1/payments/provider/webhook" => handlers::provider_webhook_v2, Public;
     get "/api/v1/payment-provider/sandbox/checkout/{reference}" => handlers::sandbox_checkout_page, Public;
     post "/api/v1/payment-provider/sandbox/checkout/{reference}/complete" => handlers::sandbox_checkout_complete, Public;
-    get "/api/v1/residents/{unit_id}/statement" => handlers::get_resident_statement_logged, Require(UnitRead);
+    get "/api/v1/residents/{unit_id}/statement" => handlers::get_resident_statement_logged, RequireAny(&[UnitRead, FinanceRead]);
+    get "/api/v1/residents/{unit_id}/statement/pdf" => handlers::get_resident_statement_pdf, Require(UnitRead);
+    get "/api/v1/residents/{unit_id}/year-statements" => handlers::get_resident_year_statements, Require(UnitRead);
+    get "/api/v1/residents/{unit_id}/year-statements/{fiscal_year}/pdf" => handlers::get_resident_year_statement_pdf, Require(UnitRead);
+    get "/api/v1/residents/{unit_id}/tenant" => handlers::get_unit_tenant, Require(UnitManageHousehold);
     get "/api/v1/residents/{unit_id}/operating-budget" => handlers::get_resident_operating_budget, Require(UnitRead);
     post "/api/v1/residents/{unit_id}/payment-intents" => handlers::create_payment_intent_v2, Require(UnitPay);
     get "/api/v1/residents/{unit_id}/payment-intents/{intent_id}" => handlers::get_payment_intent, Require(UnitPay);
@@ -334,6 +342,7 @@ routes! {
     get "/api/v1/resident-requests/issue-reports" => handlers::site_issue_reports, Require(FinanceManage);
     post "/api/v1/resident-requests/issue-reports/{id}/status" => handlers::update_issue_report, Require(FinanceManage);
     get "/api/v1/residents/{unit_id}/payment-plans" => handlers::unit_plans, Require(UnitRead);
+    get "/api/v1/approvals/waiting" => handlers::waiting_approvals, Require(FinanceRead);
     get "/api/v1/resident-requests/virman" => handlers::site_virman_requests, Require(FinanceManage);
     post "/api/v1/resident-requests/virman/{id}/decide" => handlers::decide_virman_request, Require(FinanceManage);
     get "/api/v1/resident-requests/disputes" => handlers::site_disputes, Require(FinanceManage);
@@ -358,12 +367,17 @@ routes! {
     post "/api/v1/accounting/journal" => handlers::create_journal_entry, Require(FinanceManage);
     get "/api/v1/accounting/trial-balance" => handlers::trial_balance, Require(FinanceRead);
     get "/api/v1/accounting/budget-vs-actual" => handlers::budget_vs_actual, Require(FinanceRead);
+    get "/api/v1/accounting/opening-balances" => handlers::get_opening_balances, Require(FinanceRead);
+    put "/api/v1/accounting/opening-balances" => handlers::save_opening_balances, Require(FinanceManage);
+    post "/api/v1/accounting/opening-balances/confirm" => handlers::confirm_opening_balances, Require(FinanceManage);
     get "/api/v1/accounting/reserve-fund" => handlers::reserve_fund, Require(FinanceRead);
     get "/api/v1/accounting/account-report" => handlers::account_report, Require(FinanceRead);
     // SPEC-009 R8: collections and legal handover
     get "/api/v1/collections/workspace" => handlers::collections_workspace, Require(FinanceRead);
     post "/api/v1/collections/promises" => handlers::record_payment_promise, Require(FinanceManage);
     post "/api/v1/collections/reminders" => handlers::send_collection_reminder, Require(FinanceManage);
+    // The waiver/write-off debt picker (CL-3): the accountant has no UnitRead.
+    get "/api/v1/collections/open-dues/{id}" => handlers::get_unit_open_dues, Require(FinanceRead);
     get "/api/v1/collections/cases" => handlers::list_cases, Require(FinanceRead);
     post "/api/v1/collections/cases" => handlers::open_case, Require(FinanceManage);
     get "/api/v1/collections/cases/{id}" => handlers::get_case, Require(FinanceRead);
@@ -383,8 +397,10 @@ routes! {
     get "/api/v1/bank-matching/year-end-statements" => handlers::year_end_statements, Require(ReconciliationConfirm);
     // SPEC-009 R10: payment plans, waivers and write-offs
     get "/api/v1/payment-plans" => handlers::list_plans, Require(FinanceRead);
+    get "/api/v1/payment-plans/approvers" => handlers::list_plan_approvers, Require(FinanceManage);
     post "/api/v1/payment-plans" => handlers::create_plan, Require(FinanceManage);
     post "/api/v1/payment-plans/run" => handlers::run_plans, Require(FinanceManage);
+    post "/api/v1/payment-plans/{id}/decide" => handlers::decide_plan, RequireAny(&[FinanceManage, FinanceRead]);
     post "/api/v1/payment-plans/{id}/cancel" => handlers::cancel_plan, Require(FinanceManage);
     get "/api/v1/adjustments" => handlers::list_adjustments, Require(FinanceRead);
     post "/api/v1/adjustments" => handlers::request_adjustment, RequireAny(&[FinanceManage, AdjustmentPost]);
@@ -405,8 +421,8 @@ routes! {
     put "/api/v1/fiscal-year-settings" => handlers::update_fiscal_year_settings, Require(FinanceManage);
     get "/api/v1/fiscal-years/{fiscal_year}/year-end-pack" => handlers::fiscal_year_end_pack, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose]);
     get "/api/v1/fiscal-years/{fiscal_year}/unit-statements" => handlers::fiscal_year_unit_statements, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose]);
-    get "/api/v1/fiscal-years/{fiscal_year}/units/{unit_id}/statement" => handlers::fiscal_year_unit_statement, Require(UnitRead);
-    get "/api/v1/fiscal-years/{fiscal_year}/units/{unit_id}/statement/pdf" => handlers::fiscal_year_unit_statement_pdf, Require(UnitRead);
+    get "/api/v1/fiscal-years/{fiscal_year}/units/{unit_id}/statement" => handlers::fiscal_year_unit_statement, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose]);
+    get "/api/v1/fiscal-years/{fiscal_year}/units/{unit_id}/statement/pdf" => handlers::fiscal_year_unit_statement_pdf, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose]);
     get "/api/v1/fiscal-years/{fiscal_year}/audit-report" => handlers::get_fiscal_year_audit_report, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose, PeriodReview]);
     post "/api/v1/fiscal-years/{fiscal_year}/audit-report/sign" => handlers::sign_fiscal_year_audit_report, RequireAny(&[PeriodReview, PeriodClose, FinanceManage]);
     get "/api/v1/fiscal-years/{fiscal_year}/audit-report/pdf" => handlers::fiscal_year_audit_report_pdf, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose, PeriodReview]);
@@ -424,6 +440,7 @@ routes! {
     post "/api/v1/fiscal-years/{fiscal_year}/assembly-decision" => handlers::record_fiscal_year_assembly_decision, Require(GovernanceManage);
     // STORY-07-11: accrual corrections (cancel, re-issue, credit note)
     get "/api/v1/accrual-corrections" => handlers::list_corrections, Require(FinanceRead);
+    get "/api/v1/accrual-corrections/debts" => handlers::list_correction_debts, RequireAny(&[FinanceManage, AdjustmentPost]);
     post "/api/v1/accrual-corrections" => handlers::request_correction, RequireAny(&[FinanceManage, AdjustmentPost]);
     post "/api/v1/accrual-corrections/{id}/decide" => handlers::decide_correction, Require(AdjustmentApprove);
     post "/api/v1/billing-periods/{id}/bulk-tariff-correction" => handlers::request_bulk_tariff_correction, Require(FinanceManage);
@@ -455,6 +472,8 @@ routes! {
     put "/api/v1/saas/companies/{id}/sites/{site_id}" => handlers::update_company_site, Require(TenantManage);
     delete "/api/v1/saas/companies/{id}/sites/{site_id}" => handlers::detach_company_site, Require(TenantManage);
     post "/api/v1/saas/companies/{id}/members" => handlers::add_company_member, Require(TenantManage);
+    get "/api/v1/saas/companies/{id}/members" => handlers::list_company_members, Require(TenantManage);
+    delete "/api/v1/saas/companies/{id}/members/{membership_id}" => handlers::remove_company_member, Require(TenantManage);
     get "/api/v1/saas/companies/{id}/summary" => handlers::portfolio_summary, Require(TenantManage);
     get "/api/v1/saas/companies/{id}/fee-invoices" => handlers::list_fee_invoices, Require(TenantManage);
     post "/api/v1/saas/companies/{id}/fee-invoices" => handlers::issue_fee_invoices, Require(TenantManage);

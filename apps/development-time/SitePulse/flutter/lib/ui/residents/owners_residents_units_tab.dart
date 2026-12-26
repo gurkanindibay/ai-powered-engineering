@@ -39,6 +39,8 @@ List<_WorkspaceAction> _workspaceActions(
   required void Function(HomeOwnerItem ho) iban,
   required void Function(HomeOwnerItem ho) statement,
   required void Function(HomeOwnerItem ho) delete,
+  VoidCallback? collect,
+  VoidCallback? remind,
 }) {
   const people = 'Kişiler';
   const residence = 'İkamet';
@@ -67,6 +69,26 @@ List<_WorkspaceAction> _workspaceActions(
   );
 
   return [
+    if (collect != null)
+      row(
+        'collect',
+        'Tahsilat',
+        'Tahsilat Gir',
+        'Bu dairenin açık borcuna ödeme kaydet',
+        Icons.payments_outlined,
+        AppColors.accentGreen,
+        collect,
+      ),
+    if (remind != null)
+      row(
+        'remind',
+        'Tahsilat',
+        'Hatırlat',
+        'Gecikmiş borç için e-posta hatırlatması gönder',
+        Icons.send_outlined,
+        AppColors.accentOrange,
+        remind,
+      ),
     if (!hasOwner && !hasOccupant)
       row(
         'register_owner',
@@ -408,31 +430,28 @@ extension _UnitsTab on _OwnersResidentsModulePageState {
             ),
           ),
           const SizedBox(height: AppSpacing.md),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _buildOccupancyFilterChip(
-                  'Tümü (${stats.totalUnits})',
-                  OccupancyFilter.all,
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                _buildOccupancyFilterChip(
-                  '${AppStrings.tenantOccupied} (${stats.tenantCount})',
-                  OccupancyFilter.tenant,
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                _buildOccupancyFilterChip(
-                  '${AppStrings.ownerOccupied} (${stats.ownerCount})',
-                  OccupancyFilter.owner,
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                _buildOccupancyFilterChip(
-                  '${AppStrings.vacantUnit} (${stats.vacantCount})',
-                  OccupancyFilter.vacant,
-                ),
-              ],
-            ),
+          // Wraps so that no filter sits off the screen without a scroll cue.
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              _buildOccupancyFilterChip(
+                'Tümü (${stats.totalUnits})',
+                OccupancyFilter.all,
+              ),
+              _buildOccupancyFilterChip(
+                '${AppStrings.tenantOccupied} (${stats.tenantCount})',
+                OccupancyFilter.tenant,
+              ),
+              _buildOccupancyFilterChip(
+                '${AppStrings.ownerOccupied} (${stats.ownerCount})',
+                OccupancyFilter.owner,
+              ),
+              _buildOccupancyFilterChip(
+                '${AppStrings.vacantUnit} (${stats.vacantCount})',
+                OccupancyFilter.vacant,
+              ),
+            ],
           ),
           const SizedBox(height: AppSpacing.sm),
           SingleChildScrollView(

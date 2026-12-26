@@ -467,9 +467,13 @@ class _DebtAgingWidgetState extends State<DebtAgingWidget> {
     BuildContext context,
     DebtAgingReportDto report,
   ) async {
+    final balances = await loadUnitBalances(_repo);
+    if (!context.mounted) return;
     final confirmed = await showBatchReminderConfirmDialog(
       context,
       brackets: report.brackets,
+      remindedToday: (b) =>
+          balances?.remindedToday(b.unitId, b.debtorType) ?? false,
     );
     if (!confirmed || !context.mounted || _batchSending) return;
     final messenger = ScaffoldMessenger.of(context);

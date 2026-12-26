@@ -62,3 +62,15 @@ Feature: Material 3 resident dashboard screens
     Given a resident filed a fault report
     When the manager sets its status and writes a note
     Then the resident reads the new status and the note on the report
+
+  @SC-01-04-11 @layer:flutter @linked @edge @role_manager
+  Scenario: The fault report screen shows the whole description
+    Given a long fault report
+    When the manager opens its status screen
+    Then the description is in the body and is not cut
+
+  @SC-01-04-12 @layer:flutter @linked @edge @role_manager
+  Scenario: The manager home counts open fault reports
+    Given one open and one resolved fault report
+    When the manager home is shown
+    Then a card names one open report

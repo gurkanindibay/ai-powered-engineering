@@ -73,3 +73,45 @@ Feature: Period reopen approvals and auditor precedence
     Given a closed billing period on the period management page
     When the manager sends a reason shorter than twenty characters
     Then the form shows the length message and no request is stored
+
+  @SC-07-19-11 @layer:backend @linked @core @role_accountant
+  Scenario: A reopened month is offered for closing again
+    Given a reopened month that is the oldest open month
+    When the accountant opens the site board
+    Then the month can be closed again
+
+  @SC-07-19-12 @layer:backend @linked @core @role_accountant
+  Scenario: The accountant withdraws their own reopen request
+    Given the accountant has asked to reopen a closed month
+    When the accountant withdraws the request
+    Then the request is stored as withdrawn
+
+  @SC-07-19-13 @layer:flutter @linked @edge @role_accountant
+  Scenario: A waiting reopen request is shown instead of the request button
+    Given a closed month with a pending reopen request by the accountant
+    When the accountant opens the month
+    Then the reason and a withdraw action are shown and no second request is offered
+
+  @SC-07-19-14 @layer:backend @linked @edge @role_manager
+  Scenario: Rejecting a reopen request needs a reason
+    Given a pending reopen request by one manager
+    When another manager rejects it without and then with a reason
+    Then the empty rejection is refused and the list keeps the decision, the reason and the requester name and role
+
+  @SC-07-19-15 @layer:flutter @linked @edge @role_manager
+  Scenario: The approver sees who asked, what reopens and past decisions
+    Given a pending request and a rejected one on the requests tab
+    When the approver rejects the pending request
+    Then the card shows the requester and the impact, a reason is asked and the decided request stays listed
+
+  @SC-07-19-16 @layer:flutter @linked @edge @role_accountant
+  Scenario: The requester sees a rejection on the closed month
+    Given a reopen request for a closed month was rejected with a reason
+    When the accountant opens the month
+    Then the rejection and its reason are shown above the request button
+
+  @SC-07-19-17 @layer:flutter @linked @edge @role_accountant
+  Scenario: The closed month shows the latest reopen decision
+    Given two rejected reopen requests decided out of request order
+    When the accountant opens the month
+    Then the reason of the decision made last is shown

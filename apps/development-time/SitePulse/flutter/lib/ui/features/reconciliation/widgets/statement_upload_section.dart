@@ -5,6 +5,7 @@ import 'package:sitepulse/bank_file_picker.dart';
 import '../../../dashboard/dashboard_controller.dart';
 import '../../../design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import '../../../components/dues/skipped_statement_lines.dart';
 
 /// Loads a bank statement from a file or from pasted text.
 class StatementUploadSection extends StatefulWidget {
@@ -99,6 +100,9 @@ class _StatementUploadSectionState extends State<StatementUploadSection> {
                       activeAccount?.supportedBank?.fileExtension;
                   final picked = await pickBankFile(accept: acceptFilter);
                   if (picked != null) {
+                    if (!widget.controller.isTestMode) {
+                      await widget.controller.fetchReconciliationQueue();
+                    }
                     final success = widget.controller.parseBankStatementFile(
                       fileName: picked.name,
                       bytes: picked.bytes,
@@ -198,6 +202,14 @@ class _StatementUploadSectionState extends State<StatementUploadSection> {
 
         const SizedBox(height: 12),
 
+        SkippedStatementLines(
+          skipped: widget.controller.reconciliationController.skippedLines,
+          lineCount:
+              widget.controller.reconciliationController.statementLineCount,
+          alreadyWaiting:
+              widget.controller.reconciliationController.alreadyWaitingCount,
+        ),
+
         // Action Button: Parse
         SizedBox(
           width: double.infinity,
@@ -205,6 +217,9 @@ class _StatementUploadSectionState extends State<StatementUploadSection> {
             onPressed: () async {
               final text = widget.textController.text.trim();
               if (text.isEmpty) return;
+              if (!widget.controller.isTestMode) {
+                await widget.controller.fetchReconciliationQueue();
+              }
               final success = widget.controller.parseBankStatement(text);
               if (!success) {
                 widget.update(() {

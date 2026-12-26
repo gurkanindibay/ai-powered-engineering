@@ -1,3 +1,5 @@
+import 'package:decimal/decimal.dart';
+import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
@@ -20,6 +22,8 @@ import '../../design_system/sp_feedback.dart';
 import '../app_fullscreen_page.dart';
 import '../sp_dialog_pages.dart';
 import '../audit_labels.dart';
+
+part 'fiscal_year_unit_statements.dart';
 
 typedef FiscalYearPdfSaver = Future<void> Function(
   String filename,
@@ -50,6 +54,12 @@ void _showError(BuildContext context, Object error, StackTrace stackTrace) {
     stackTrace: stackTrace,
   );
   SpToast.error(context, AppStrings.userErrorMessage(error));
+}
+
+/// The server's ISO date as `31.12.2026`.
+String _dueDateLabel(String iso) {
+  final date = DateTime.tryParse(iso);
+  return date == null ? iso : DateFormat('dd.MM.yyyy').format(date);
 }
 
 class _PdfButton extends StatefulWidget {
@@ -207,134 +217,6 @@ class _FiscalYearDataState<T> extends State<_FiscalYearData<T>> {
   );
 }
 
-class _AnnualStatementsPage extends StatelessWidget {
-  const _AnnualStatementsPage({
-    required this.year,
-    required this.repository,
-    required this.canDownload,
-    required this.savePdf,
-  });
-
-  final int year;
-  final FiscalYearDocumentRepository repository;
-  final bool canDownload;
-  final FiscalYearPdfSaver savePdf;
-
-  @override
-  Widget build(BuildContext context) => AppFullscreenPage(
-    title: 'Yıllık daire ekstreleri',
-    subtitle: '$year',
-    child: _FiscalYearData(
-      load: () => repository.annualUnitStatements(year),
-      buildData: (statements) => Column(
-        children: [
-          if (statements.isEmpty) const Text('Bu yıl için daire ekstresi yok.'),
-          for (final statement in statements)
-            ListTile(
-              key: ValueKey(statement.unitId),
-              title: Text(statement.unitLabel),
-              subtitle: Text(
-                'Kapanış bakiyesi: ${formatTry(statement.closingBalance)}',
-              ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => AppFullscreenPage.push<void>(
-                context: context,
-                builder: (_) => AppFullscreenPage(
-                  title: statement.unitLabel,
-                  subtitle: '$year · Yıllık ekstre',
-                  child: _FiscalYearData(
-                    load: () => canDownload
-                        ? repository.annualUnitStatement(year, statement.unitId)
-                        : Future.value(statement),
-                    buildData: (detail) => _StatementDetail(
-                      statement: detail,
-                      download: canDownload
-                          ? _PdfButton(
-                              label: 'Daire ekstresini indir',
-                              id: 'fiscal_year_unit_statement_download',
-                              filename: 'daire-${statement.unitId}-$year.pdf',
-                              load: () => repository.annualUnitStatementPdf(
-                                year,
-                                statement.unitId,
-                              ),
-                              save: savePdf,
-                            )
-                          : null,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    ),
-  );
-}
-
-class _StatementDetail extends StatelessWidget {
-  const _StatementDetail({required this.statement, this.download});
-
-  final FiscalYearUnitStatement statement;
-  final Widget? download;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      SpStatusBadge(
-        label: switch (statement.snapshotStatus) {
-          'FINAL' => 'Kesinleşti',
-          'VOIDED' => 'Geçersiz',
-          _ => 'Taslak',
-        },
-        tone: switch (statement.snapshotStatus) {
-          'FINAL' => SpTone.success,
-          'VOIDED' => SpTone.danger,
-          _ => SpTone.warning,
-        },
-      ),
-      Text(
-        '${statement.periodStart} – ${statement.periodEnd} · v${statement.snapshotVersion}',
-      ),
-      ListTile(
-        title: const Text('Açılış bakiyesi'),
-        subtitle: Text(formatTry(statement.openingBalance)),
-      ),
-      ListTile(
-        title: const Text('Tahakkuk'),
-        subtitle: Text(formatTry(statement.accrued)),
-      ),
-      ListTile(
-        title: const Text('Gecikme bedeli'),
-        subtitle: Text(formatTry(statement.lateFees)),
-      ),
-      ListTile(
-        title: const Text('Düzeltmeler'),
-        subtitle: Text(formatTry(statement.adjustments)),
-      ),
-      ListTile(
-        title: const Text('Ödenen'),
-        subtitle: Text(formatTry(statement.paid)),
-      ),
-      ListTile(
-        title: const Text('Kapanış bakiyesi'),
-        subtitle: Text(formatTry(statement.closingBalance)),
-      ),
-      if (statement.carriedForwardDebts.isNotEmpty)
-        Text(
-          'Devreden borçlar',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-      for (final debt in statement.carriedForwardDebts)
-        ListTile(
-          title: Text('${debt.period} · ${formatTry(debt.remaining)}'),
-          subtitle: Text('Son ödeme: ${debt.dueDate}'),
-        ),
-      ?download,
-    ],
-  );
-}
-
 class _AuditReportPage extends StatefulWidget {
   const _AuditReportPage({
     required this.year,
@@ -363,6 +245,7 @@ class _AuditReportPageState extends State<_AuditReportPage> {
     final result = await AppFullscreenPage.push<FiscalYearAuditReport>(
       context: context,
       builder: (_) => _AuditSignaturePage(
+        report: current,
         initialSummary: current.summary,
         noIndependentReview: widget.canDeclareNoReview,
         submit: ({vote, summary, dissentNote, noIndependentReview = false}) =>
@@ -399,6 +282,7 @@ class _AuditReportPageState extends State<_AuditReportPage> {
             Text('Sürüm ${report.snapshotVersion}'),
             if (report.noIndependentReview)
               const Text('Bağımsız denetim yapılmadı.'),
+            _AuditFigures(report: report),
             if (report.summary case final summary?)
               ListTile(
                 title: const Text('Denetim özeti'),
@@ -417,7 +301,7 @@ class _AuditReportPageState extends State<_AuditReportPage> {
               ),
             for (final signature in report.signatures)
               ListTile(
-                title: Text(signature.email),
+                title: Text(signature.signerName),
                 subtitle: Text(
                   [
                     'Denetçi',
@@ -459,13 +343,45 @@ class _AuditReportPageState extends State<_AuditReportPage> {
   );
 }
 
+/// The figures and open findings the auditor signs against.
+class _AuditFigures extends StatelessWidget {
+  const _AuditFigures({required this.report});
+
+  final FiscalYearAuditReport report;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      if (report.figures case final figures?)
+        for (final (label, value) in [
+          ('Toplam gelir', formatTry(figures.totalIncome)),
+          ('Toplam gider', formatTry(figures.totalExpense)),
+          ('Net fark', formatTry(figures.netResult)),
+          ('Yedek akçe bakiyesi', formatTry(figures.reserveBalance)),
+          ('Daire alacakları', formatTry(figures.receivables)),
+          ('Borçlu daire sayısı', '${figures.debtorCount}'),
+        ])
+          ListTile(dense: true, title: Text(label), trailing: Text(value)),
+      for (final finding in report.openFindings)
+        ListTile(
+          dense: true,
+          leading: const Icon(Icons.flag_outlined),
+          title: Text(finding),
+        ),
+    ],
+  );
+}
+
 class _AuditSignaturePage extends StatefulWidget {
   const _AuditSignaturePage({
+    required this.report,
     required this.initialSummary,
     required this.noIndependentReview,
     required this.submit,
   });
 
+  final FiscalYearAuditReport report;
   final String? initialSummary;
   final bool noIndependentReview;
   final Future<FiscalYearAuditReport> Function({
@@ -496,6 +412,15 @@ class _AuditSignaturePageState extends State<_AuditSignaturePage> {
 
   Future<void> _submit() async {
     if (!_form.currentState!.validate()) return;
+    final confirmed = await showSpConfirmDialog(
+      context,
+      title: widget.noIndependentReview ? 'Kayıt onayı' : 'İmza onayı',
+      message: widget.noIndependentReview
+          ? 'Bağımsız denetim yapılmadığı kalıcı olarak kaydedilecek.'
+          : 'İmzanız ve oyunuz denetim raporuna kaydedilecek.',
+      confirmLabel: widget.noIndependentReview ? 'Kaydet' : 'İmzala',
+    );
+    if (!confirmed || !mounted) return;
     setState(() => _submitting = true);
     try {
       final summary = _summary.text.trim();
@@ -541,6 +466,8 @@ class _AuditSignaturePageState extends State<_AuditSignaturePage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            _AuditFigures(report: widget.report),
+            const SizedBox(height: AppSpacing.md),
             if (widget.noIndependentReview)
               const Text(
                 'Bu kayıt yalnızca yıl için atanmış denetçi yoksa yapılabilir.',
@@ -578,7 +505,7 @@ class _AuditSignaturePageState extends State<_AuditSignaturePage> {
                 controller: _dissent,
                 enabled: !_submitting,
                 decoration: const InputDecoration(
-                  labelText: 'Karşı oy gerekçesi',
+                  labelText: 'Karşı oy gerekçesi (zorunlu)',
                 ),
                 maxLines: 3,
                 validator: (value) => (value ?? '').trim().isEmpty

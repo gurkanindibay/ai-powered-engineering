@@ -4,6 +4,7 @@ import 'package:sitepulse_domain/domain/models/finance_hub_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
+import 'package:sitepulse_domain/domain/models/payment_reassignment_models.dart';
 import 'package:sitepulse_domain/domain/models/period_snapshot.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
@@ -241,6 +242,40 @@ class ApiPaymentsPhase3Repository implements PaymentsPhase3Repository {
       _datasource.decideVirman(id, approve, note: note);
 
   @override
+  Future<PaymentReassignment> requestPaymentReassignment({
+    required String siteId,
+    required String receipt,
+    required String targetUnitId,
+    required String targetPayerRole,
+    required String targetPayerName,
+    required String reason,
+  }) => _datasource.requestPaymentReassignment(
+    siteId: siteId,
+    receipt: receipt,
+    targetUnitId: targetUnitId,
+    targetPayerRole: targetPayerRole,
+    targetPayerName: targetPayerName,
+    reason: reason,
+  );
+
+  @override
+  Future<List<PaymentReassignment>> paymentReassignments() =>
+      _datasource.paymentReassignments();
+
+  @override
+  Future<void> decidePaymentReassignment(
+    String id, {
+    required String siteId,
+    required bool approve,
+    String? note,
+  }) => _datasource.decidePaymentReassignment(
+    id,
+    siteId: siteId,
+    approve: approve,
+    note: note,
+  );
+
+  @override
   Future<AdvanceExitSettlement> createAdvanceExitSettlement(
     String unitId, {
     required String kind,
@@ -313,6 +348,10 @@ class ApiPaymentsPhase3Repository implements PaymentsPhase3Repository {
 
   @override
   Future<List<DisputeItem>> siteDisputes() => _datasource.siteDisputes();
+
+  @override
+  Future<List<WaitingApproval>> waitingApprovals() =>
+      _datasource.waitingApprovals();
 
   @override
   Future<void> resolveDispute(int id, bool accept, String note) =>
@@ -404,18 +443,24 @@ class ApiPaymentsPhase3Repository implements PaymentsPhase3Repository {
   );
 
   @override
+  Future<List<PaymentPlanApprover>> paymentPlanApprovers() =>
+      _datasource.paymentPlanApprovers();
+
+  @override
+  Future<void> decidePaymentPlan(int id, bool approve, {String? note}) =>
+      _datasource.decidePaymentPlan(id, approve, note: note);
+
+  @override
   Future<void> createPaymentPlan(
     String unitId, {
     required String debtorType,
     required int installmentCount,
     required DateTime firstDueDate,
-    required String approvedBy,
   }) => _datasource.createPaymentPlan(
     unitId,
     debtorType: debtorType,
     installmentCount: installmentCount,
     firstDueDate: firstDueDate,
-    approvedBy: approvedBy,
   );
 
   @override
@@ -450,8 +495,8 @@ class ApiPaymentsPhase3Repository implements PaymentsPhase3Repository {
   Future<List<AdjustmentItem>> adjustments() => _datasource.adjustments();
 
   @override
-  Future<void> decideAdjustment(int id, bool approve) =>
-      _datasource.decideAdjustment(id, approve);
+  Future<void> decideAdjustment(int id, bool approve, {String? note}) =>
+      _datasource.decideAdjustment(id, approve, note: note);
 
   @override
   Future<Map<String, dynamic>> runDunning({bool preview = false}) =>

@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:sitepulse/platform_env.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
@@ -16,9 +18,10 @@ Future<void> downloadClosingPack(
   int? version,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
+  // One file name per pack: the list and the month screen both name the version.
+  version ??= await _latestVersion(repository, periodId);
   final suffix = version == null ? '' : '-v$version';
-  final filename =
-      'kapanis-paketi-${sortablePeriodKey(periodName)}$suffix.pdf';
+  final filename = 'kapanis-paketi-${sortablePeriodKey(periodName)}$suffix.pdf';
   try {
     final bytes = await repository.closingPackPdf(periodId, version);
     final saved = downloadBytes(filename, bytes, 'application/pdf');
@@ -41,5 +44,25 @@ Future<void> downloadClosingPack(
       'Kapanış paketi indirilemedi. Tekrar deneyin.',
       ToastKind.error,
     );
+  }
+}
+
+Future<int?> _latestVersion(
+  PaymentsPhase3Repository repository,
+  String periodId,
+) async {
+  try {
+    final snapshots = await repository.billingPeriodSnapshots(periodId);
+    return snapshots.isEmpty
+        ? null
+        : snapshots.map((s) => s.version).reduce(max);
+  } catch (error, stackTrace) {
+    AppLogger.warn(
+      'Closing record lookup failed',
+      tag: 'DuesPeriods',
+      error: error,
+      stackTrace: stackTrace,
+    );
+    return null;
   }
 }

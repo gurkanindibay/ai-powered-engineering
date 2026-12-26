@@ -242,6 +242,15 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
     ),
   );
 
+  /// Two sites may share a name; only then is the id needed, on each of them.
+  Map<String, String> _siteChoices() {
+    final names = _sites.values.toList();
+    return {
+      for (final MapEntry(key: id, value: name) in _sites.entries)
+        id: names.where((n) => n == name).length > 1 ? '$name (#$id)' : name,
+    };
+  }
+
   Widget _buildFilters() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
@@ -304,35 +313,37 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
           ),
         ],
       ),
-      for (final picker in [
-        if (_sites.isNotEmpty)
-          _seenPicker(
-            id: 'security_filter_site',
-            title: 'Site',
-            seen: _sites,
-            selected: _siteId,
-            assign: (v) => _siteId = v,
-          ),
-        if (_actors.isNotEmpty)
-          _seenPicker(
-            id: 'security_filter_actor',
-            title: 'Kullanıcı',
-            seen: _actors,
-            selected: _actorId,
-            assign: (v) => _actorId = v,
-          ),
-        if (_resourceTypes.isNotEmpty)
-          _seenPicker(
-            id: 'security_filter_resource_type',
-            title: 'Kayıt türü',
-            seen: _resourceTypes,
-            selected: _resourceType,
-            assign: (v) => _resourceType = v,
-          ),
-      ]) ...[
-        const SizedBox(height: AppSpacing.sm),
-        picker,
-      ],
+      const SizedBox(height: AppSpacing.sm),
+      Wrap(
+        spacing: AppSpacing.sm,
+        runSpacing: AppSpacing.sm,
+        children: [
+          if (_sites.isNotEmpty)
+            _seenPicker(
+              id: 'security_filter_site',
+              title: 'Site',
+              seen: _siteChoices(),
+              selected: _siteId,
+              assign: (v) => _siteId = v,
+            ),
+          if (_actors.isNotEmpty)
+            _seenPicker(
+              id: 'security_filter_actor',
+              title: 'Kullanıcı',
+              seen: _actors,
+              selected: _actorId,
+              assign: (v) => _actorId = v,
+            ),
+          if (_resourceTypes.isNotEmpty)
+            _seenPicker(
+              id: 'security_filter_resource_type',
+              title: 'Kayıt türü',
+              seen: _resourceTypes,
+              selected: _resourceType,
+              assign: (v) => _resourceType = v,
+            ),
+        ],
+      ),
       const SizedBox(height: AppSpacing.sm),
       Row(
         children: [
@@ -376,7 +387,9 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
       setState(() {
         _events = [..._events, ...rows];
         for (final row in rows) {
-          if (row.siteId case final id?) _sites[id] = auditSiteLabel(row)!;
+          if (row.siteId case final id?) {
+            _sites[id] = auditSiteLabel(row)!;
+          }
           if (row.actorId case final id?) _actors[id] = auditActorLabel(row);
           if (auditTableLabels[row.resourceType.toLowerCase()]
               case final label?) {

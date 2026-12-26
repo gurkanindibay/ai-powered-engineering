@@ -64,3 +64,28 @@ Feature: Reconciliation queue manual assign and reject
     Given a transfer equal to the principal of a flat that also owes a late fee
     When the manager opens the full-screen queue
     Then the row warns how much stays unpaid and does not say the amount matches exactly
+
+  @SC-09-10-20 @layer:flutter @linked @edge @role_manager
+  Scenario: A refused manual assignment is not reported as matched
+    Given the server refuses the approval of a manually assigned line
+    When the manager assigns the line to a flat and approves it
+    Then the screen says why it was refused
+    And the line stays unmatched
+
+  @SC-09-10-21 @layer:flutter @linked @core @role_manager
+  Scenario: Approval claims only the notifications the server reports
+    Given the manager approves a line with a message to the payer
+    When the server reports that nobody could be reached
+    Then the result banner says so and does not claim a message was delivered
+
+  @SC-09-10-22 @layer:flutter @linked @edge @role_manager
+  Scenario: A partly settled batch says who was notified
+    Given the server settles some lines of a batch and refuses a later one
+    When the refusal reaches the manager
+    Then the reason is shown together with the notification summary
+
+  @SC-09-10-23 @layer:flutter @core @role_manager @linked
+  Scenario: Approving a bank match refreshes the period summary
+    Given a matched bank transfer waiting for approval
+    When the site manager approves it
+    Then the dues period summary shows the collected amount without signing in again

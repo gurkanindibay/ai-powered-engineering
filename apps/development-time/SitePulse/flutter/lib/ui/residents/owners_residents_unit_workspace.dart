@@ -32,6 +32,27 @@ extension _UnitWorkspace on _OwnersResidentsModulePageState {
     );
   }
 
+  Future<UnitBalances?> Function()? get _balanceLoader =>
+      widget.controller.userSession.hasPermission('FINANCE_READ')
+      ? loadUnitBalances
+      : null;
+
+  List<PersonFlat> _flatsOfPerson(int personId) => [
+    for (final unit in widget.controller.homeOwners)
+      if (unit.ownerPersonId == personId)
+        (
+          unitId: unit.unitId,
+          label: unitLabel(unit.block, unit.unitNo),
+          relation: unit.isResident ? 'OCCUPANT_OWNER' : 'OWNER',
+        )
+      else if (unit.tenantPersonId == personId)
+        (
+          unitId: unit.unitId,
+          label: unitLabel(unit.block, unit.unitNo),
+          relation: 'TENANT',
+        ),
+  ];
+
   /// Unit -> person card. The card edits reload the unit list, so every open unit
   /// workspace shows the new name at once.
   Future<void> _openPerson(int personId) async {
@@ -42,6 +63,7 @@ extension _UnitWorkspace on _OwnersResidentsModulePageState {
         onOpenUnit: _openUnitById,
         onGiveRole: _giveRole,
         onChanged: _refreshPeople,
+        loadBalances: _balanceLoader,
         canManageLogin: widget.controller.userSession.hasPermission(
           'PERSON_MANAGE',
         ),
@@ -68,8 +90,8 @@ extension _UnitWorkspace on _OwnersResidentsModulePageState {
       title: '${person.fullName} için daire seçin',
       options: units,
       labelOf: (h) => h.unitNo > 0
-          ? '${h.block} • Daire ${h.unitNo}'
-          : '${h.block} • Daire Atanmadı',
+          ? unitLabel(h.block, h.unitNo)
+          : '${blockLabel(h.block)} · Daire Atanmadı',
       idOf: (h) => 'person_role_unit_${h.unitId}',
     );
     if (picked == null || !mounted) return;
@@ -93,35 +115,57 @@ extension _UnitWorkspace on _OwnersResidentsModulePageState {
     _ => '"Hane üyesi ekle"yi',
   };
 
-  List<_WorkspaceAction> _workspaceActionsFor(HomeOwnerItem ho) =>
-      _workspaceActions(
-        ho,
-        registerOwner: (unit) => _openAddResident(context, initialUnit: unit),
-        selectContact: _showSelectPrimaryResponsibleDialog,
-        addMember: _openAddHouseholdMember,
-        editResidents: (unit) => _openEditHomeOwner(unit, initialTab: 0),
-        editOwner: (unit) => _openEditHomeOwner(unit, initialTab: 1),
-        moveIn: (unit, command) => _openMoveIn(unit, command: command),
-        ownerMoveIn: (unit, command) =>
-            _openOwnerMoveIn(unit, command: command),
-        moveOut: _openMoveOut,
-        transfer: _openTransferOwnership,
-        history: _openUnitHistory,
-        iban: _openIbanDetails,
-        statement: (unit) => AppFullscreenPage.push<void>(
-          context: context,
-          builder: (_) => ResidentStatementPage(
-            unitId: unit.unitId,
-            subtitle: unitLabel(unit.block, unit.unitNo),
-            staffView: const {
-              UserRole.siteManager,
-              UserRole.accountant,
-              UserRole.auditor,
-            }.contains(widget.controller.userSession.role),
-          ),
+  List<_WorkspaceAction> _workspaceActionsFor(HomeOwnerItem ho) {
+    final session = widget.controller.userSession;
+    final flat = widget.controller.flatsList
+        .where((f) => f.id == ho.unitId)
+        .firstOrNull;
+    final owes = flat != null && (!flat.isPaid || flat.hasOlderDebt);
+    final overdue =
+        flat != null &&
+        ((!flat.isPaid && flat.daysOverdue > 0) || flat.hasOlderDebt);
+    return _workspaceActions(
+      ho,
+      collect: owes && session.hasPermission('PAYMENT_RECORD_MANUAL')
+          ? () => openFlatCollection(
+              context,
+              widget.controller,
+              flat,
+              widget.controller.fetchSiteManagerOverview,
+            )
+          : null,
+      remind: overdue && session.hasPermission('FINANCE_MANAGE')
+          ? () async {
+              final sent = await confirmAndSendFlatReminder(context, flat);
+              if (sent) await widget.controller.fetchSiteManagerOverview();
+            }
+          : null,
+      registerOwner: (unit) => _openAddResident(context, initialUnit: unit),
+      selectContact: _showSelectPrimaryResponsibleDialog,
+      addMember: _openAddHouseholdMember,
+      editResidents: (unit) => _openEditHomeOwner(unit, initialTab: 0),
+      editOwner: (unit) => _openEditHomeOwner(unit, initialTab: 1),
+      moveIn: (unit, command) => _openMoveIn(unit, command: command),
+      ownerMoveIn: (unit, command) => _openOwnerMoveIn(unit, command: command),
+      moveOut: _openMoveOut,
+      transfer: _openTransferOwnership,
+      history: _openUnitHistory,
+      iban: _openIbanDetails,
+      statement: (unit) => AppFullscreenPage.push<void>(
+        context: context,
+        builder: (_) => ResidentStatementPage(
+          unitId: unit.unitId,
+          subtitle: unitLabel(unit.block, unit.unitNo),
+          staffView: const {
+            UserRole.siteManager,
+            UserRole.accountant,
+            UserRole.auditor,
+          }.contains(widget.controller.userSession.role),
         ),
-        delete: _openDeleteUnit,
-      );
+      ),
+      delete: _openDeleteUnit,
+    );
+  }
 }
 
 /// Actions and information for one unit. Reads the unit from the controller so it follows
@@ -195,7 +239,7 @@ class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
         }
         final ho = matches.first;
         final title = ho.unitNo > 0
-            ? '${ho.block} • Daire ${ho.unitNo}'
+            ? unitLabel(ho.block, ho.unitNo)
             : '${ho.block} • Daire Atanmadı';
         final subtitle = 'Kat ${ho.floor} • Arsa Payı: ${ho.landShare}';
         final body = Column(

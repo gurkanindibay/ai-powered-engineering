@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:decimal/decimal.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/household_relationship.dart';
 import 'package:sitepulse_domain/domain/models/person_directory_models.dart';
 import 'package:sitepulse_domain/domain/models/person_ref.dart';
 import 'package:sitepulse_domain/domain/models/unit_state.dart';
@@ -40,6 +41,9 @@ class ResidentsController extends ChangeNotifier {
   }) : _repository = repository;
 
   final ResidentsRepository _repository;
+
+  Future<UnitTenant?> unitTenant(String unitId) =>
+      _repository.unitTenant(unitId);
   final bool Function() isTestModeProvider;
   final bool Function() canReadDirectoryProvider;
   final bool Function() isManagerMyFlatOwnerProvider;
@@ -273,6 +277,7 @@ class ResidentsController extends ChangeNotifier {
     bool newOwnerMovesIn = false,
     PersonRef? newOwner,
     String? sellerPaysOverrideReason,
+    DateTime? transferDate,
   }) async {
     if (isTestModeProvider()) {
       return {
@@ -295,6 +300,7 @@ class ResidentsController extends ChangeNotifier {
         newOwnerMovesIn: newOwnerMovesIn,
         newOwnerPersonId: newOwner?.personId,
         sellerPaysOverrideReason: sellerPaysOverrideReason,
+        transferDate: transferDate,
       );
       if (result['success'] == true) {
         await fetchHomeOwners(siteId: effectiveSiteId);
@@ -369,6 +375,9 @@ class ResidentsController extends ChangeNotifier {
     );
   }
 
+  Future<List<RegistrationDecisionItem>> registrationHistory(String? siteId) =>
+      _repository.registrationHistory(siteId);
+
   Future<void> _loadPendingRegistrations(
     String? siteId,
     bool Function() isCurrent,
@@ -419,8 +428,9 @@ class ResidentsController extends ChangeNotifier {
   }
 
   Future<ApprovedRegistrationRequest?> approveRegistration(
-    String requestId,
-  ) async {
+    String requestId, {
+    DateTime? moveInDate,
+  }) async {
     final index = pendingRegistrations.indexWhere(
       (request) => request.id == requestId,
     );
@@ -431,7 +441,10 @@ class ResidentsController extends ChangeNotifier {
         : '';
     if (!isTestModeProvider()) {
       try {
-        final result = await _repository.approveRegistration(requestId);
+        final result = await _repository.approveRegistration(
+          requestId,
+          effectiveDate: moveInDate?.toIso8601String().split('T').first,
+        );
         if (!result.approved) return null;
         if (result.temporaryPassword?.isNotEmpty ?? false) {
           temporaryPassword = result.temporaryPassword!;
@@ -665,7 +678,7 @@ class ResidentsController extends ChangeNotifier {
               ? '${flat.residentName.toLowerCase().replaceAll(' ', '.')}@example.com'
               : '',
           phone: '0555 123 4567',
-          landShare: '1/24',
+          landShare: '1',
           monthlyDues: flat.amountDue,
           houseType: flat.houseType,
           isResident: true,

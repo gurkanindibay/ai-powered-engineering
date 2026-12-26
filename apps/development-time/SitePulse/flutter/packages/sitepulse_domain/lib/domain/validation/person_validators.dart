@@ -48,6 +48,21 @@ String? validateTrIban(String? value, {bool required = true}) {
   return remainder == 1 ? null : 'IBAN kontrol basamağı geçerli değil.';
 }
 
+/// [validateTrIban], plus the check that the IBAN belongs to the chosen bank
+/// (its five-digit EFT code follows the check digits).
+String? validateBankIban(
+  String? value, {
+  required String eftCode,
+  required String bankName,
+}) {
+  final error = validateTrIban(value);
+  if (error != null) return error;
+  final iban = value!.replaceAll(RegExp(r'\s+'), '');
+  return iban.substring(4, 9) == eftCode
+      ? null
+      : 'Bu IBAN $bankName hesabına ait değil.';
+}
+
 /// A land share is a positive whole number of shares; empty means "use the site default".
 String? validateLandShare(String? value) {
   final v = (value ?? '').trim();

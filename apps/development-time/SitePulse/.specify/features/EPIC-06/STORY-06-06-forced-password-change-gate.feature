@@ -59,8 +59,21 @@ Feature: Forced password change gate before any operation
     Then the server answers 403 with code "PASSWORD_CHANGE_REQUIRED"
     And the client shows the password change screen
 
+  @SC-06-06-07 @layer:backend @linked @edge
+  Scenario: Predictable passwords are refused
+    Given a new password that repeats or runs through a sequence
+    When it is submitted
+    Then it is refused
+
   @SC-06-06-90 @layer:flutter @linked @core @role_saas
   Scenario: The password fields survive the error banner closing
     Given a password change was refused with an error banner
     When the user types in the new password field
     Then every typed character stays in the focused field
+
+  # Pending: not automated in Gherkin yet; covered by unit or integration tests.
+  @SC-06-06-91 @pending @role_resident
+  Scenario: A wrong current password keeps the user signed in
+    Given a signed-in user on the change password screen
+    When the current password is wrong
+    Then the current password field is marked and the session stays

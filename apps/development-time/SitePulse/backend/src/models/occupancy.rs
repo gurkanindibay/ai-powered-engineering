@@ -151,6 +151,19 @@ pub struct UnitOccupantDto {
     pub start_date: NaiveDate,
 }
 
+/// What a flat owner may know about the current tenant: name and move-in date
+/// only, never contact details, payments or advance (KVKK).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UnitTenantSummary {
+    pub full_name: String,
+    pub move_in_date: NaiveDate,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UnitTenantResponse {
+    pub tenant: Option<UnitTenantSummary>,
+}
+
 /// A unit's ownership and occupancy and the commands legal from there.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UnitOccupancyStateResponse {
@@ -160,6 +173,8 @@ pub struct UnitOccupancyStateResponse {
     pub owners: Vec<UnitOwnerDto>,
     pub occupant: Option<UnitOccupantDto>,
     pub allowed_commands: Vec<crate::domain::unit_state::CommandKind>,
+    /// The site's current date; an effective date may not be later.
+    pub today: NaiveDate,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -321,6 +336,21 @@ pub struct PendingRegistrationResponse {
     pub is_resident: bool,
     pub status: RegistrationStatus,
     pub submitted_at: DateTime<Utc>,
+}
+
+/// One decided self-registration request (approved or rejected).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RegistrationDecisionResponse {
+    pub request_id: String,
+    pub block: String,
+    pub unit_no: i32,
+    pub full_name: String,
+    pub is_resident: bool,
+    pub status: RegistrationStatus,
+    pub submitted_at: DateTime<Utc>,
+    pub decided_at: Option<DateTime<Utc>>,
+    pub decided_by_name: Option<String>,
+    pub rejection_reason: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

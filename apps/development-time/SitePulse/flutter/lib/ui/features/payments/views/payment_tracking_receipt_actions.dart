@@ -53,7 +53,8 @@ class PaymentTrackingReceiptActions {
             ),
             // Site staff may reverse a collection or virman receipt (SPEC-006 O-2, SPEC-007 R1).
             if (controller.userRole == UserRole.siteManager &&
-                receipt.receiptNumber.startsWith('TAH-'))
+                receipt.receiptNumber.startsWith('TAH-') &&
+                !receipt.cancelled)
               testId(
                 'btn_reverse_receipt',
                 OutlinedButton.icon(
@@ -96,6 +97,36 @@ class PaymentTrackingReceiptActions {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (controller.userRole == UserRole.siteManager &&
+                  receipt.receiptNumber.startsWith('TAH-') &&
+                  !receipt.cancelled)
+                testId('btn_request_payment_reassignment', OutlinedButton.icon(
+                  key: const Key('btn_request_payment_reassignment'),
+                  icon: const Icon(Icons.swap_horiz),
+                  label: const Text('Ödeme aktarımı iste'),
+                  onPressed: () async {
+                    final sent = await PaymentReassignmentRequestPage.open(ctx, receipt);
+                    if (sent == true && ctx.mounted) {
+                      SpToast.success(ctx, 'Aktarım talebi onaya gönderildi.');
+                    }
+                  },
+                )),
+              if (receipt.cancelled)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                  child: testId(
+                    'receipt_cancelled_banner',
+                    const SpGuidanceCard(
+                      key: Key('receipt_cancelled_banner'),
+                      icon: Icons.block,
+                      title: 'İptal edildi',
+                      message:
+                          'Bu makbuz iptal edildi; tahsilat geçerli değildir.',
+                      tone: SpTone.danger,
+                      tonedBorder: true,
+                    ),
+                  ),
+                ),
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
@@ -169,9 +200,14 @@ class PaymentTrackingReceiptActions {
                       ),
                       child: Column(
                         children: [
-                          const Text(
-                            'TOPLAM TAHSİLAT TUTARI',
-                            style: TextStyle(fontSize: 12, letterSpacing: 1.1),
+                          Text(
+                            receipt.paymentChannel == 'INTER_LEDGER'
+                                ? 'AVANSTAN MAHSUP EDİLEN TUTAR'
+                                : 'TOPLAM TAHSİLAT TUTARI',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              letterSpacing: 1.1,
+                            ),
                           ),
                           const SizedBox(height: 4),
                           testId(

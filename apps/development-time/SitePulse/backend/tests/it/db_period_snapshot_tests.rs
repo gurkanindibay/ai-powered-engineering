@@ -63,6 +63,7 @@ async fn accepted_warning_reasons_survive_a_reload_after_close() {
             collected: Decimal::ZERO,
             outstanding: Decimal::ZERO,
             corrections: Decimal::ZERO,
+            uncharged_units: None,
             per_unit: Vec::new(),
         },
         journal_entries: Vec::new(),

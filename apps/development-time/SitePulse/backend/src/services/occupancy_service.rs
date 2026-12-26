@@ -677,6 +677,16 @@ impl OccupancyService {
         tx.commit().await?;
         {
             let mut inner = self.state.inner.write().await;
+            if let Some(leaver) = closed
+                .as_ref()
+                .filter(|item| item.role == DebtorType::Tenant)
+            {
+                inner.hold_role_advance(
+                    &unit.to_string(),
+                    &leaver.person_id.to_string(),
+                    DebtorType::Tenant.as_str(),
+                );
+            }
             let history = inner.unit_occupancies.entry(unit.to_string()).or_default();
             if let Some(closed_item) = closed.as_ref() {
                 if let Some(existing) = history.iter_mut().find(|item| item.id == closed_item.id) {
@@ -753,7 +763,7 @@ impl OccupancyService {
             .map_err(|e| OccupancyError::Storage(e.to_string()))?;
         let snapshot = repo::read_unit_snapshot(&tx, site, unit, today).await?;
         tx.commit().await?;
-        Ok(state_response(&snapshot))
+        Ok(state_response(&snapshot, today))
     }
 
     /// Active household members are those of an active session; the cache
@@ -772,8 +782,9 @@ impl OccupancyService {
 }
 
 /// Builds the state response from a snapshot (shared with the UI contract).
-pub fn state_response(snapshot: &UnitSnapshot) -> UnitOccupancyStateResponse {
+pub fn state_response(snapshot: &UnitSnapshot, today: NaiveDate) -> UnitOccupancyStateResponse {
     UnitOccupancyStateResponse {
+        today,
         unit_id: snapshot.unit_id,
         ownership: snapshot.state.ownership,
         occupancy: snapshot.state.occupancy,

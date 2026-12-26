@@ -258,53 +258,117 @@ fn security_for_policy(policy: RoutePolicy) -> (serde_json::Value, String) {
     }
 }
 
+/// Success response of a route that differs from the default shape.
+enum SuccessOverride {
+    /// `204` without a body.
+    NoContent,
+    /// `200` with a JSON array of the given item schema.
+    ArrayOf(serde_json::Value),
+}
+
+/// Lookup table of per-route success responses, keyed by method and path.
+/// Add a row here instead of branching in `standard_responses`.
+fn success_override(method: &str, path: &str) -> Option<SuccessOverride> {
+    match (method, path) {
+        ("get", "/api/v1/payment-plans/approvers") => {
+            Some(SuccessOverride::ArrayOf(serde_json::json!({
+                "type": "object",
+                "required": ["id", "full_name", "role"],
+                "properties": {
+                    "id": {"type": "string"},
+                    "full_name": {"type": "string"},
+                    "role": {"type": "string", "enum": ["SITE_MANAGER", "AUDITOR"]}
+                }
+            })))
+        }
+        ("get", "/api/v1/approvals/waiting") => Some(SuccessOverride::ArrayOf(serde_json::json!({
+            "type": "object",
+            "required": ["queue", "count"],
+            "properties": {
+                "queue": {"type": "string", "enum": [
+                    "EXPENSE_INVOICES", "ADJUSTMENTS", "CORRECTIONS", "PERIOD_REOPENS",
+                    "VIRMAN_REQUESTS", "DISPUTES", "SELLER_PAYS_OVERRIDES",
+                    "ADVANCE_EXIT_SETTLEMENTS", "PAYMENT_PLANS"
+                ]},
+                "count": {"type": "integer", "minimum": 0}
+            }
+        }))),
+        ("get", "/api/v1/dues/periods/{period_id}/snapshots") => {
+            Some(SuccessOverride::ArrayOf(serde_json::json!({
+                "type": "object",
+                "required": ["snapshot_version", "closed_by", "closed_at", "accrued", "collected", "outstanding", "corrections"],
+                "properties": {
+                    "snapshot_version": {"type": "integer"}, "closed_by": {"type": "string"},
+                    "closed_at": {"type": "string", "format": "date-time"},
+                    "accrued": {"type": "string"}, "collected": {"type": "string"},
+                    "outstanding": {"type": "string"}, "corrections": {"type": "string"},
+                    "change_note": {"type": "string", "nullable": true}
+                }
+            })))
+        }
+        ("get", "/api/v1/saas/companies/{id}/members") => {
+            Some(SuccessOverride::ArrayOf(serde_json::json!({
+                "type": "object",
+                "required": ["membership_id", "user_ref", "full_name", "email"],
+                "properties": {
+                    "membership_id": {"type": "integer"}, "user_ref": {"type": "string"},
+                    "full_name": {"type": "string"}, "email": {"type": "string"}
+                }
+            })))
+        }
+        ("get", "/api/v1/registration/history") => {
+            Some(SuccessOverride::ArrayOf(serde_json::json!({
+                "type": "object",
+                "required": ["request_id", "block", "unit_no", "full_name", "is_resident", "status", "submitted_at"],
+                "properties": {
+                    "request_id": {"type": "string"}, "block": {"type": "string"},
+                    "unit_no": {"type": "integer"}, "full_name": {"type": "string"},
+                    "is_resident": {"type": "boolean"}, "status": {"type": "string"},
+                    "submitted_at": {"type": "string", "format": "date-time"},
+                    "decided_at": {"type": "string", "format": "date-time", "nullable": true},
+                    "decided_by_name": {"type": "string", "nullable": true},
+                    "rejection_reason": {"type": "string", "nullable": true}
+                }
+            })))
+        }
+        ("delete", "/api/v1/saas/companies/{id}/members/{membership_id}") => {
+            Some(SuccessOverride::NoContent)
+        }
+        _ => None,
+    }
+}
+
 fn standard_responses(method: &str, path: &str, policy: RoutePolicy) -> serde_json::Value {
-    let success_code = if method == "post" { "201" } else { "200" };
+    let override_response = success_override(method, path);
+    let success_code = match (&override_response, method) {
+        (Some(SuccessOverride::NoContent), _) => "204",
+        (_, "post") => "201",
+        _ => "200",
+    };
     let success_desc = match method {
         "post" => "Resource created or action processed successfully.",
         "delete" => "Resource deleted or removed successfully.",
         _ => "Successful request.",
     };
 
-    let schema_ref = success_schema_for_route(path);
-    let success_body = match schema_ref {
-        _ if method == "get" && path == "/api/v1/dues/periods/{period_id}/snapshots" => {
+    let success_body = match override_response {
+        Some(SuccessOverride::NoContent) => serde_json::json!({"description": success_desc}),
+        Some(SuccessOverride::ArrayOf(items)) => serde_json::json!({
+            "description": success_desc,
+            "content": {"application/json": {"schema": {"type": "array", "items": items}}}
+        }),
+        None => {
+            let schema = match success_schema_for_route(path) {
+                Some(name) => {
+                    serde_json::json!({"$ref": format!("#/components/schemas/{}", name)})
+                }
+                None => serde_json::json!({"type": "object"}),
+            };
             serde_json::json!({
                 "description": success_desc,
-                "content": {"application/json": {"schema": {
-                    "type": "array", "items": {"type": "object",
-                        "required": ["snapshot_version", "closed_by", "closed_at", "accrued", "collected", "outstanding", "corrections"],
-                        "properties": {
-                            "snapshot_version": {"type": "integer"}, "closed_by": {"type": "string"},
-                            "closed_at": {"type": "string", "format": "date-time"},
-                            "accrued": {"type": "string"}, "collected": {"type": "string"},
-                            "outstanding": {"type": "string"}, "corrections": {"type": "string"},
-                            "change_note": {"type": "string", "nullable": true}
-                        }
-                    }
-                }}}
+                "content": {"application/json": {"schema": schema}}
             })
         }
-        Some(name) => serde_json::json!({
-            "description": success_desc,
-            "content": {
-                "application/json": {
-                    "schema": {
-                        "$ref": format!("#/components/schemas/{}", name)
-                    }
-                }
-            }
-        }),
-        None => serde_json::json!({
-            "description": success_desc,
-            "content": {
-                "application/json": {
-                    "schema": {
-                        "type": "object"
-                    }
-                }
-            }
-        }),
     };
 
     let mut responses = serde_json::json!({
@@ -401,6 +465,10 @@ fn request_body_for_route(path: &str) -> Option<serde_json::Value> {
         "ReviewDuesPeriodRequest"
     } else if path == "/api/v1/capital-projects" {
         "CreateCapitalProjectRequest"
+    } else if path == "/api/v1/capital-projects/{id}" {
+        "UpdateCapitalProjectRequest"
+    } else if path == "/api/v1/capital-projects/{id}/cancel" {
+        "CancelCapitalProjectRequest"
     } else if path == "/api/v1/operating-budgets" || path == "/api/v1/operating-budgets/preview" {
         "CreateOperatingBudgetRequest"
     } else {
@@ -963,6 +1031,29 @@ fn component_schemas() -> serde_json::Value {
                 "total_budget": { "type": "string", "example": "120000.00" },
                 "apportionment_method": { "type": "string", "enum": ["LAND_SHARE", "EQUAL", "CUSTOM"] }
             }
+        },
+        "UpdateCapitalProjectRequest": {
+            "type": "object",
+            "description": "An omitted field keeps its value.",
+            "properties": {
+                "title": { "type": "string" },
+                "category": { "type": "string", "enum": ["ELEVATOR", "FACADE_INSULATION", "ROOF_WATERPROOFING", "GENERATOR", "SECURITY_SYSTEM", "FIRE_SAFETY", "OTHER"] },
+                "description": { "type": "string" },
+                "total_budget": { "type": "string", "example": "120000.00" },
+                "allocation_basis": { "type": "string", "enum": ["BY_LAND_SHARE", "EQUAL_PER_UNIT"] },
+                "target_start_date": { "type": "string", "format": "date" },
+                "target_completion_date": { "type": "string", "format": "date", "description": "Can be moved but not cleared." },
+                "contractor_name": { "type": "string" },
+                "contractor_tax_no": { "type": "string" },
+                "contractor_iban": { "type": "string" },
+                "installments": { "type": "array", "items": { "type": "object" } },
+                "decision_reference": { "type": "string", "example": "2026/04", "maxLength": 100 }
+            }
+        },
+        "CancelCapitalProjectRequest": {
+            "type": "object",
+            "required": ["reason"],
+            "properties": { "reason": { "type": "string", "maxLength": 500 } }
         },
         "CreateOperatingBudgetRequest": {
             "type": "object",

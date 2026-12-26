@@ -63,9 +63,8 @@ Future<String?> showAddResidentRegistrationPage(
       ? initialUnit.unitNo.toString()
       : '';
   final initialLandShareText =
-      initialUnit != null && initialUnit.landShare.trim().isNotEmpty
-      ? initialUnit.landShare
-      : '';
+      // The field takes the flat's own share, not the displayed share/total.
+      landShareValue(initialUnit?.landShare ?? '')?.toString() ?? '';
   final unitCtrl = TextEditingController(text: initialUnitText);
   final landShareCtrl = TextEditingController(text: initialLandShareText);
 
@@ -177,7 +176,7 @@ Future<String?> showAddResidentRegistrationPage(
                 ),
                 testId(
                   'module_save_new_resident_btn',
-                  ElevatedButton(
+                  FilledButton(
                     key: const Key('module_save_new_resident_btn'),
                     onPressed: () async {
                       setDlgState(() => formError = null);
@@ -190,6 +189,15 @@ Future<String?> showAddResidentRegistrationPage(
                           unitNo <= 0) {
                         setDlgState(() {
                           formError = 'Lütfen geçerli bir Daire No giriniz ve Kat Maliki kişisini seçiniz.';
+                        });
+                        return;
+                      }
+
+                      // The flat owner gets a login, so the server needs an e-mail.
+                      if (ownerPerson != null &&
+                          (ownerPerson!.email ?? '').trim().isEmpty) {
+                        setDlgState(() {
+                          formError = 'Kat Maliki için e-posta gerekli. "Değiştir" ile kişiyi yeniden seçip e-posta ekleyin.';
                         });
                         return;
                       }
@@ -451,6 +459,7 @@ Future<String?> showAddResidentRegistrationPage(
                               child: testId(
                                 'module_new_resident_block',
                                 DropdownButtonFormField<String>(
+                                  isExpanded: true,
                                   key: const Key('module_new_resident_block'),
                                   value: selectedBlock,
                                   dropdownColor: AppColors.card(context),
@@ -515,6 +524,7 @@ Future<String?> showAddResidentRegistrationPage(
                           testId(
                             'module_new_resident_house_type',
                             DropdownButtonFormField<String>(
+                              isExpanded: true,
                               key: const Key('module_new_resident_house_type'),
                               value: shownHouseType,
                               isDense: true,
@@ -661,6 +671,7 @@ Future<String?> showAddResidentRegistrationPage(
                           onChanged: (value) =>
                               setDlgState(() => ownerRef = value),
                           id: 'module_new_resident_name',
+                          requireEmail: true,
                         ),
                         const SizedBox(height: 10),
                         testId(
@@ -670,13 +681,16 @@ Future<String?> showAddResidentRegistrationPage(
                             key: const Key('module_new_resident_land_share'),
                             controller: landShareCtrl,
                             keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
+                            decoration: InputDecoration(
                               labelText: 'Arsa Payı (pay sayısı)',
                               hintText: 'Örn: 24',
-                              helperText: 'Ortak giderler bu paya göre bölünür. Boş bırakılırsa sitenin olağan payı kullanılır.',
-                              helperMaxLines: 2,
+                              helperText: landShareHelp(
+                                existingUnit,
+                                controller.homeOwners,
+                              ),
+                              helperMaxLines: 4,
                               filled: true,
-                              border: OutlineInputBorder(),
+                              border: const OutlineInputBorder(),
                             ),
                           ),
                         ),
@@ -733,6 +747,10 @@ Future<String?> showAddResidentRegistrationPage(
                           child: testId(
                             'module_occupancy_status_selector',
                             SegmentedButton<String>(
+                              // Stacked on phones so no label breaks mid-word.
+                              direction: MediaQuery.sizeOf(ctx).width < AppBreakpoints.phone
+                                  ? Axis.vertical
+                                  : Axis.horizontal,
                               key: const Key(
                                 'module_occupancy_status_selector',
                               ),
@@ -932,10 +950,13 @@ Future<String?> showAddResidentRegistrationPage(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 13,
                                 ),
-                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                            testId(
+                          ],
+                        ),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: testId(
                               'module_add_co_resident_btn',
                               OutlinedButton.icon(
                                 key: const Key('module_add_co_resident_btn'),
@@ -974,7 +995,6 @@ Future<String?> showAddResidentRegistrationPage(
                                 ),
                               ),
                             ),
-                          ],
                         ),
                         const SizedBox(height: 4),
                         Text(
@@ -1095,6 +1115,7 @@ Future<String?> showAddResidentRegistrationPage(
                                   ),
                                   const SizedBox(height: 8),
                                   DropdownButtonFormField<String>(
+                                    isExpanded: true,
                                     value: HouseholdRelationship.fromValue(
                                       res.relationship,
                                     ).code,

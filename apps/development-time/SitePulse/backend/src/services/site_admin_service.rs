@@ -57,7 +57,7 @@ pub enum SiteAdminError {
     Internal(String),
 }
 
-pub use crate::domain::text::block_code;
+pub use crate::domain::text::{block_code, land_share_label};
 
 pub type SiteAdminResult<T> = Result<T, SiteAdminError>;
 
@@ -83,6 +83,21 @@ pub fn parse_land_share(value: Option<&str>) -> Result<Option<i32>, InvalidLandS
         .filter(|n| *n > 0)
         .map(Some)
         .ok_or(InvalidLandShare)
+}
+
+/// The sum of the land shares of a site's cached units.
+pub(crate) fn site_land_share_total(
+    units: &[crate::models::IndependentUnit],
+    site_id: &str,
+) -> i64 {
+    let mut seen = std::collections::HashSet::new();
+    units
+        .iter()
+        .filter(|u| crate::auth::same_id(&u.site_id, site_id))
+        // The in-memory store keeps a legacy alias beside a flat; count each once.
+        .filter(|u| seen.insert((u.block_id.as_str(), u.unit_number)))
+        .map(|u| i64::from(u.land_share.max(0)))
+        .sum()
 }
 
 /// The chosen person is not one of this site's people.
@@ -287,6 +302,15 @@ pub fn move_in_request(
         owner_person_id: None,
         notes: req.notes,
     })
+}
+
+/// The account already held under `email`, for a later flat of the same imported owner.
+fn login_id_of(inner: &crate::state::AppStateInner, email: &str) -> Option<String> {
+    inner
+        .users
+        .iter()
+        .find(|u| crate::domain::email::same_email(&u.email, email))
+        .map(|u| u.id.clone())
 }
 
 /// Copies the contact data of `owner` and `tenant` references into the legacy

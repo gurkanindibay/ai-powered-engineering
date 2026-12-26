@@ -7,12 +7,21 @@ import 'package:sitepulse_design_system/ui/design_system/sp_tonal_button.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/validation/person_validators.dart';
 import '../../../../l10n/app_strings.dart';
 import '../../../dashboard/dashboard_controller.dart';
 import '../../../design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../../../components/sp_dialog_pages.dart';
 import '../../../components/step_up_prompt.dart';
+
+/// Opens the full-screen dialog to define or change the active site bank account.
+void showChangeBankAccountDialog(
+  BuildContext context,
+  DashboardController controller,
+) {
+  _showChangeBankAccountDialog(context, controller);
+}
 
 /// How statement matching works, and which bank account statements come from.
 class ReconciliationAccountSection extends StatelessWidget {
@@ -90,7 +99,7 @@ class ReconciliationAccountSection extends StatelessWidget {
                   label: AppStrings.addBankAccount,
                   icon: Icons.add,
                   tone: SpTone.info,
-                  onPressed: () => _showChangeBankAccountDialog(context),
+                  onPressed: () => showChangeBankAccountDialog(context, controller),
                 ),
               );
             }
@@ -196,7 +205,7 @@ class ReconciliationAccountSection extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                       OutlinedButton.icon(
-                        onPressed: () => _showChangeBankAccountDialog(context),
+                        onPressed: () => showChangeBankAccountDialog(context, controller),
                         icon: const Icon(SpIcons.edit, size: 13),
                         label: Text(
                           'Değiştir',
@@ -288,8 +297,12 @@ class ReconciliationAccountSection extends StatelessWidget {
       ],
     );
   }
+}
 
-  void _showChangeBankAccountDialog(BuildContext context) {
+void _showChangeBankAccountDialog(
+  BuildContext context,
+  DashboardController controller,
+) {
     final isDark = AppColors.isDark(context);
     final currentAccount = controller.siteBankAccount;
     SupportedBank selectedBank =
@@ -308,6 +321,16 @@ class ReconciliationAccountSection extends StatelessWidget {
         return StatefulBuilder(
           builder: (dialogCtx, setDialogState) {
             Future<void> saveBankAccount() async {
+              // Checked here so the password is never asked for a bad IBAN.
+              final ibanError = validateBankIban(
+                ibanController.text,
+                eftCode: selectedBank.eftCode,
+                bankName: selectedBank.displayName,
+              );
+              if (ibanError != null) {
+                setDialogState(() => dialogError = ibanError);
+                return;
+              }
               final success = controller.configureBankAccount(
                 bankCode: selectedBank.code,
                 iban: ibanController.text,
@@ -537,14 +560,11 @@ class ReconciliationAccountSection extends StatelessWidget {
                         textInputAction: TextInputAction.next,
                         controller: ibanController,
                         autovalidateMode: AutovalidateMode.onUserInteraction,
-                        validator: (value) {
-                          final iban = (value ?? '')
-                              .replaceAll(' ', '')
-                              .toUpperCase();
-                          return iban.startsWith('TR') && iban.length == 26
-                              ? null
-                              : 'IBAN TR ile başlamalı ve 26 karakter olmalı.';
-                        },
+                        validator: (value) => validateBankIban(
+                          value,
+                          eftCode: selectedBank.eftCode,
+                          bankName: selectedBank.displayName,
+                        ),
                         style: TextStyle(
                           color: AppColors.textPrimary(context),
                           fontFamily: 'monospace',
@@ -689,5 +709,4 @@ class ReconciliationAccountSection extends StatelessWidget {
         );
       },
     );
-  }
 }

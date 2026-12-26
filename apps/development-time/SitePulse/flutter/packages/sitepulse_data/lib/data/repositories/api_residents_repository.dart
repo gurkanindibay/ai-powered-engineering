@@ -1,7 +1,9 @@
 import 'dart:convert';
 
 import 'package:decimal/decimal.dart';
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/household_relationship.dart';
 import 'package:sitepulse_domain/domain/models/person_ref.dart';
 import 'package:sitepulse_domain/domain/models/unit_state.dart';
 import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
@@ -83,6 +85,42 @@ class ApiResidentsRepository implements ResidentsRepository {
   }
 
   @override
+  Future<List<RegistrationDecisionItem>> registrationHistory(
+    String? siteId,
+  ) async {
+    final response = await _client
+        .get(
+          _client.uri('/api/v1/registration/history', {
+            if (siteId != null && siteId.isNotEmpty) 'site_id': siteId,
+          }),
+        )
+        .timeout(const Duration(seconds: 4));
+    if (response.statusCode != 200) {
+      throw StateError(
+        'Registration history request returned ${response.statusCode}',
+      );
+    }
+    final data = jsonDecode(response.body) as List<dynamic>;
+    return data
+        .whereType<Map<String, dynamic>>()
+        .map(
+          (item) => RegistrationDecisionItem(
+            id: item['request_id'] as String? ?? '',
+            block: item['block'] as String? ?? '',
+            unitNo: (item['unit_no'] as num?)?.toInt() ?? 0,
+            fullName: item['full_name'] as String? ?? '',
+            isResident: item['is_resident'] as bool? ?? false,
+            approved:
+                (item['status'] as String? ?? '').toUpperCase() == 'APPROVED',
+            decidedAt: DateTime.tryParse(item['decided_at'] as String? ?? ''),
+            decidedByName: item['decided_by_name'] as String?,
+            rejectionReason: item['rejection_reason'] as String?,
+          ),
+        )
+        .toList();
+  }
+
+  @override
   Future<bool> rejectRegistration(String requestId, {String? reason}) async {
     final trimmed = reason?.trim();
     final response = await _client
@@ -101,10 +139,19 @@ class ApiResidentsRepository implements ResidentsRepository {
 
   @override
   Future<RegistrationApprovalResult> approveRegistration(
-    String requestId,
-  ) async {
+    String requestId, {
+    String? effectiveDate,
+  }) async {
     final response = await _client
-        .post(_client.uri('/api/v1/registration/approve/$requestId'))
+        .post(
+          _client.uri('/api/v1/registration/approve/$requestId'),
+          headers: effectiveDate == null
+              ? null
+              : const {'Content-Type': 'application/json'},
+          body: effectiveDate == null
+              ? null
+              : jsonEncode({'effective_date': effectiveDate}),
+        )
         .timeout(const Duration(seconds: 4));
     final data = _client.decodeMap(response);
     final temporaryPassword = data['temporary_password']?.toString();
@@ -126,7 +173,7 @@ class ApiResidentsRepository implements ResidentsRepository {
     return ResidentInviteLink(
       url: data['invite_url'] as String,
       token: data['token'] as String,
-      scopeName: '${data['building']} D:${data['unit_number']}',
+      scopeName: unitLabel('${data['building']}', '${data['unit_number']}'),
       siteName: data['site_name']?.toString() ?? '',
       expiresAt: DateTime.parse(data['expires_at'] as String).toLocal(),
       securityNotice: data['security_notice'] as String,
@@ -174,6 +221,7 @@ class ApiResidentsRepository implements ResidentsRepository {
     required bool newOwnerMovesIn,
     int? newOwnerPersonId,
     String? sellerPaysOverrideReason,
+    DateTime? transferDate,
   }) async {
     final response = await _client
         .post(
@@ -184,6 +232,8 @@ class ApiResidentsRepository implements ResidentsRepository {
                 sellerPaysOverrideReason.isNotEmpty)
               'seller_pays_override_reason': sellerPaysOverrideReason,
             'new_owner_moves_in': newOwnerMovesIn,
+            if (transferDate != null)
+              'transfer_date': transferDate.toIso8601String().substring(0, 10),
             if (newOwnerPersonId != null)
               'new_owner_person_id': newOwnerPersonId,
             'site_id': siteId,
@@ -323,6 +373,15 @@ class ApiResidentsRepository implements ResidentsRepository {
   }
 
   @override
+  Future<UnitTenant?> unitTenant(String unitId) async {
+    final response = await _client
+        .get(_client.uri('/api/v1/residents/$unitId/tenant'))
+        .timeout(const Duration(seconds: 3));
+    final tenant = _client.decodeMap(response)['tenant'];
+    return tenant is Map<String, dynamic> ? UnitTenant.fromJson(tenant) : null;
+  }
+
+  @override
   Future<bool> addHouseholdMember({
     required String unitId,
     required String siteId,
@@ -410,6 +469,7 @@ class ApiResidentsRepository implements ResidentsRepository {
     int? ownerPersonId,
     PersonRef? person,
     String? notes,
+    String? effectiveDate,
   }) async {
     final response = await _client
         .post(
@@ -427,6 +487,7 @@ class ApiResidentsRepository implements ResidentsRepository {
             if (phone != null) 'phone': phone,
             if (ownerPersonId != null) 'owner_person_id': ownerPersonId,
             if (notes != null) 'notes': notes,
+            if (effectiveDate != null) 'effective_date': effectiveDate,
           }),
         )
         .timeout(const Duration(seconds: 8));
@@ -473,7 +534,7 @@ class ApiResidentsRepository implements ResidentsRepository {
   }
 
   @override
-  Future<bool> moveOutResident({
+  Future<OccupancyTransitionResult> moveOutResident({
     required String unitId,
     required String siteId,
     String? notes,
@@ -488,7 +549,10 @@ class ApiResidentsRepository implements ResidentsRepository {
           body: jsonEncode({'notes': notes, 'end_date': endDate}),
         )
         .timeout(const Duration(seconds: 4));
-    return response.statusCode == 200;
+    if (response.statusCode == 200) {
+      return const OccupancyTransitionResult.success();
+    }
+    return OccupancyTransitionResult.failure(_errorMessage(response.body));
   }
 
   @override

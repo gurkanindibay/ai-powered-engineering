@@ -20,6 +20,7 @@ use crate::models::*;
 use crate::services::dues_calculation_service::DuesCalculationService;
 use crate::services::finance_common::*;
 use crate::services::finance_store::FinanceStore;
+use crate::services::opening_balance_service::confirmed_opening;
 use crate::services::receipt_document::{try_amount, DocSection, DocTable, TextDocument};
 use crate::state::{AppState, AppStateInner};
 
@@ -133,7 +134,7 @@ impl<'a> EntryUnits<'a> {
     fn of(&self, entry: &Entry) -> Option<&'a str> {
         let reference = entry.reference.as_str();
         match entry.source {
-            "ACCRUAL" | "PENALTY" => self.dues.get(reference),
+            "ACCRUAL" | "PENALTY" | "OPENING" => self.dues.get(reference),
             "RECEIPT" | "REVERSAL" => self.receipts.get(reference),
             "WAIVER" | "WRITE_OFF" | "PENALTY_REVERSAL" => self.adjustments.get(reference),
             "CANCELLATION" | "CREDIT_NOTE" => self.corrections.get(reference),
@@ -190,6 +191,13 @@ fn derive_entries(inner: &AppStateInner, site_id: &str) -> Vec<Entry> {
     let today = site_today(inner, site_id);
     let dues: Vec<&DuesLiability> = site_dues(inner, site_id).collect();
     let mut paid_on_dues = Decimal::ZERO;
+    // SPEC-010: an opening debt is posted from its opening line, not as an accrual.
+    let opening = confirmed_opening(inner, site_id);
+    let opening_fees: HashMap<&str, Decimal> = opening
+        .iter()
+        .flat_map(|o| o.lines.iter())
+        .filter_map(|line| Some((line.due_id.as_deref()?, line.late_fee)))
+        .collect();
     for d in &dues {
         // A cancelled liability is posted from its correction record below: the
         // original accrual and the reversing entry, so the ledger shows both.
@@ -205,7 +213,8 @@ fn derive_entries(inner: &AppStateInner, site_id: &str) -> Vec<Entry> {
         } else {
             de::OPERATING_DUES_REVENUE
         };
-        if principal > Decimal::ZERO {
+        let opening_fee = opening_fees.get(d.id.as_str()).copied();
+        if principal > Decimal::ZERO && opening_fee.is_none() {
             out.push(Entry {
                 date: d.due_date,
                 source: "ACCRUAL",
@@ -237,7 +246,9 @@ fn derive_entries(inner: &AppStateInner, site_id: &str) -> Vec<Entry> {
                 a.daily_amount,
             ));
         }
-        let stored_rest = d.delay_penalty + waived + fee_reversed + reevaluated - booked;
+        let stored_rest = d.delay_penalty + waived + fee_reversed + reevaluated
+            - booked
+            - opening_fee.unwrap_or_default();
         if stored_rest > Decimal::ZERO {
             let date = d.penalty_accrued_through.unwrap_or(today).max(d.due_date);
             out.push(penalty_entry(d, date, stored_rest));
@@ -441,6 +452,9 @@ fn derive_entries(inner: &AppStateInner, site_id: &str) -> Vec<Entry> {
                 .collect(),
         });
     }
+    if let Some(opening) = opening {
+        push_opening_entries(inner, opening, &mut out);
+    }
     // A closed month is reported from the journal captured at close. Payments
     // received later and approved corrections therefore cannot rewrite its books.
     for period in inner.dues_periods.iter().filter(|period| {
@@ -485,6 +499,77 @@ fn derive_entries(inner: &AppStateInner, site_id: &str) -> Vec<Entry> {
     }
     out.sort_by(|a, b| a.date.cmp(&b.date).then(a.reference.cmp(&b.reference)));
     out
+}
+
+/// OB-5: every opening amount is posted against account 500 on the opening date,
+/// so none of it is income or expense.
+fn push_opening_entries(inner: &AppStateInner, opening: &SiteOpening, out: &mut Vec<Entry>) {
+    let mut push = |reference: String, description: String, debit: &str, credit: &str, amount| {
+        if amount > Decimal::ZERO {
+            out.push(Entry {
+                date: opening.opening_date,
+                source: "OPENING",
+                reference,
+                description,
+                lines: vec![
+                    Posting::debit(debit, amount),
+                    Posting::credit(credit, amount),
+                ],
+            });
+        }
+    };
+    for (reference, description, debit, credit, amount) in [
+        (
+            "DEVIR-KASA",
+            "Devir kasa",
+            de::CASH,
+            de::OPENING_BALANCE,
+            opening.cash,
+        ),
+        (
+            "DEVIR-BANKA",
+            "Devir banka",
+            de::BANK,
+            de::OPENING_BALANCE,
+            opening.bank,
+        ),
+        (
+            "DEVIR-YEDEK",
+            "Devir yedek akçe",
+            de::OPENING_BALANCE,
+            de::RESERVE_FUND,
+            opening.reserve,
+        ),
+        (
+            "DEVIR-SATICI",
+            "Devir ödenmemiş faturalar",
+            de::OPENING_BALANCE,
+            de::VENDORS_PAYABLE,
+            opening.vendor_payables,
+        ),
+    ] {
+        push(reference.into(), description.into(), debit, credit, amount);
+    }
+    for (index, line) in opening.lines.iter().enumerate() {
+        let label = label_of(inner, &line.unit_id);
+        let amount = line.principal + line.late_fee;
+        match line.kind {
+            OpeningLineKind::Debt => push(
+                line.due_id.clone().unwrap_or_default(),
+                format!("Devir borcu · {label}"),
+                de::DUES_RECEIVABLE,
+                de::OPENING_BALANCE,
+                amount,
+            ),
+            OpeningLineKind::Credit => push(
+                format!("DEVIR-ALACAK-{}", index + 1),
+                format!("Devir alacağı · {label}"),
+                de::OPENING_BALANCE,
+                de::ADVANCES_RECEIVED,
+                amount,
+            ),
+        }
+    }
 }
 
 fn source_kind(source: &str) -> &'static str {
@@ -700,7 +785,48 @@ pub fn budget_vs_actual(inner: &AppStateInner, site_id: &str, year: i32) -> Budg
     }
 }
 
-fn expense_view(inner: &AppStateInner, e: &ExpenseInvoice) -> ExpenseView {
+/// Whether `caller` is eligible for SM-5 sole-manager self-approval (ignoring
+/// whether they have already stepped up, so the UI can show the button and
+/// trigger the password prompt on submit).
+fn sole_manager_can_self_approve(inner: &AppStateInner, caller: &Caller) -> bool {
+    crate::services::finance_common::authorize_four_eyes_decision(
+        inner,
+        &caller.site_id,
+        &caller.user_id,
+        caller.role,
+        /* is_requester */ true,
+        /* approve */ true,
+        /* stepped_up */ true,
+    )
+    .is_ok_and(|self_approved| self_approved)
+}
+
+/// Whether `caller` may sign the invoice now; the same rules `approve_expense` enforces.
+fn may_sign(inner: &AppStateInner, e: &ExpenseInvoice, caller: &Caller, limit: Decimal) -> bool {
+    let is_creator = same_actor(&e.created_by, &caller.actor());
+    e.status == EXPENSE_PENDING
+        && (!is_creator || sole_manager_can_self_approve(inner, caller))
+        && !e
+            .approvals
+            .iter()
+            .any(|a| same_actor(&a.approver, &caller.actor()))
+        && if caller.is_auditor() {
+            auditor_may_approve(inner, e, limit)
+        } else {
+            caller.is_staff() && !redundant_manager_signature(e, limit)
+        }
+}
+
+/// Above the manager limit a manager signature is already on the invoice, so another
+/// manager signature cannot complete it: only the auditor's signature is still missing.
+fn redundant_manager_signature(e: &ExpenseInvoice, limit: Decimal) -> bool {
+    e.total_amount > limit
+        && e.approvals
+            .iter()
+            .any(|a| a.role == Role::SiteManager.as_str())
+}
+
+fn expense_view(inner: &AppStateInner, e: &ExpenseInvoice, caller: &Caller) -> ExpenseView {
     let paid: Decimal = inner
         .finance
         .expense_payments
@@ -719,11 +845,75 @@ fn expense_view(inner: &AppStateInner, e: &ExpenseInvoice) -> ExpenseView {
             .unwrap_or_default(),
         paid_amount: paid,
         open_amount: (e.total_amount - paid).max(Decimal::ZERO),
-        needs_auditor: e.status == EXPENSE_PENDING
-            && e.total_amount > limit
-            && !e.approvals.iter().any(|a| a.role == Role::Auditor.as_str()),
+        needs_auditor: e.status == EXPENSE_PENDING && e.total_amount > limit && !auditor_signed(e),
+        auditor_may_approve: e.status == EXPENSE_PENDING
+            && !auditor_signed(e)
+            && auditor_may_approve(inner, e, limit),
+        may_approve: may_sign(inner, e, caller, limit),
+        signatures: e
+            .approvals
+            .iter()
+            .map(|a| ExpenseSignature {
+                name: actor_display_name(inner, &a.approver),
+                role: a.role.clone(),
+                signed_at: a.approved_at,
+                self_approved: a.self_approved,
+            })
+            .collect(),
+        needs_manager: e.status == EXPENSE_PENDING
+            && !e
+                .approvals
+                .iter()
+                .any(|a| a.role == Role::SiteManager.as_str())
+            && (e.total_amount > limit || e.approvals.is_empty()),
+        rejected_by_name: e
+            .rejected_by
+            .as_deref()
+            .map(|actor| actor_display_name(inner, actor)),
         invoice: e.clone(),
     }
+}
+
+/// Whether `approve_expense` by this caller would move a pending invoice on:
+/// not their own, not already approved by them, and by a role still needed.
+pub(crate) fn expense_awaits(inner: &AppStateInner, caller: &Caller, e: &ExpenseInvoice) -> bool {
+    if e.status != EXPENSE_PENDING
+        || !crate::auth::same_id(&e.site_id, &caller.site_id)
+        || e.approvals
+            .iter()
+            .any(|a| same_actor(&a.approver, &caller.actor()))
+    {
+        return false;
+    }
+    if same_actor(&e.created_by, &caller.actor()) && !sole_manager_can_self_approve(inner, caller) {
+        return false;
+    }
+    let limit = manager_limit(inner, &caller.site_id);
+    if caller.is_auditor() {
+        return auditor_may_approve(inner, e, limit);
+    }
+    // Above the limit one manager approval is enough from the managers.
+    !e.approvals
+        .iter()
+        .any(|a| a.role == Role::SiteManager.as_str())
+}
+
+/// Separation of duties (#1830): the auditor audits this spending later, so below
+/// the manager limit the management side approves it. Only when the recorder is the
+/// site's sole manager may the auditor sign instead, so the invoice is not stuck.
+/// With no active manager at all `all` is vacuously true, for the same reason.
+fn auditor_may_approve(inner: &AppStateInner, e: &ExpenseInvoice, limit: Decimal) -> bool {
+    if e.total_amount > limit {
+        return true;
+    }
+    let today = site_today(inner, &e.site_id);
+    active_site_managers(inner, &e.site_id, today)
+        .iter()
+        .all(|id| same_actor(&format!("user:{id}"), &e.created_by))
+}
+
+fn auditor_signed(e: &ExpenseInvoice) -> bool {
+    e.approvals.iter().any(|a| a.role == Role::Auditor.as_str())
 }
 
 fn manager_limit(inner: &AppStateInner, site_id: &str) -> Decimal {
@@ -934,15 +1124,21 @@ impl AccountingService {
             budget_id,
             approvals: Vec::new(),
             rejection_reason: None,
+            rejected_by: None,
+            rejected_at: None,
             created_by: caller.actor(),
             created_at: Utc::now(),
             booked_on,
         };
         let saved = self.store.insert(invoice, col::expenses).await?;
-        Ok(self.store.read(|inner| expense_view(inner, &saved)).await)
+        Ok(self
+            .store
+            .read(|inner| expense_view(inner, &saved, caller))
+            .await)
     }
 
-    pub async fn expenses(&self, site_id: &str) -> Vec<ExpenseView> {
+    pub async fn expenses(&self, caller: &Caller) -> Vec<ExpenseView> {
+        let site_id = &caller.site_id;
         self.store
             .read(|inner| {
                 let mut rows: Vec<ExpenseView> = inner
@@ -950,7 +1146,7 @@ impl AccountingService {
                     .expenses
                     .iter()
                     .filter(|e| crate::auth::same_id(&e.site_id, site_id))
-                    .map(|e| expense_view(inner, e))
+                    .map(|e| expense_view(inner, e, caller))
                     .collect();
                 rows.sort_by_key(|a| std::cmp::Reverse(a.invoice.invoice_date));
 
@@ -973,9 +1169,24 @@ impl AccountingService {
             .ok_or_else(|| not_found(format!("Expense invoice {} not found", id)))
     }
 
-    /// Four-eyes approval: never the creator; above the manager limit both a
+    /// Four-eyes approval: never the creator unless SM-5 sole-manager
+    /// self-approval applies with step-up; above the manager limit both a
     /// manager and the auditor approve.
+    ///
+    /// Always treats the caller as not stepped up (`stepped_up = false`); use
+    /// [`Self::approve_expense_with_step_up`] when a request carries step-up.
     pub async fn approve_expense(&self, caller: &Caller, id: i64) -> FinanceResult<ExpenseView> {
+        self.approve_expense_with_step_up(caller, id, false).await
+    }
+
+    /// Four-eyes approval allowing SM-5 sole-manager self-approval when
+    /// `stepped_up` is true (#1886).
+    pub async fn approve_expense_with_step_up(
+        &self,
+        caller: &Caller,
+        id: i64,
+        stepped_up: bool,
+    ) -> FinanceResult<ExpenseView> {
         let mut e = self.find_expense(&caller.site_id, id).await?;
         if e.status != EXPENSE_PENDING {
             return Err(conflict(format!(
@@ -983,16 +1194,57 @@ impl AccountingService {
                 e.invoice_number, e.status
             )));
         }
-        if same_actor(&e.created_by, &caller.actor()) {
-            return Err(FinanceError::Forbidden(
-                "The person who recorded the invoice cannot approve it (four-eyes)".into(),
-            ));
-        }
         if e.approvals
             .iter()
             .any(|a| same_actor(&a.approver, &caller.actor()))
         {
             return Err(conflict("You have already approved this invoice"));
+        }
+        let is_creator = same_actor(&e.created_by, &caller.actor());
+        let self_approved = if is_creator {
+            self.store
+                .read(|inner| {
+                    crate::services::finance_common::authorize_four_eyes_decision(
+                        inner,
+                        &caller.site_id,
+                        &caller.user_id,
+                        caller.role,
+                        true,
+                        true,
+                        stepped_up,
+                    )
+                })
+                .await
+                .map_err(|err| match err {
+                    sitepulse_domain::domain::self_approval::FourEyesApprovalError::StepUpRequired => {
+                        FinanceError::StepUp(err.to_string())
+                    }
+                    sitepulse_domain::domain::self_approval::FourEyesApprovalError::FourEyesRequired => {
+                        FinanceError::Forbidden(
+                            "The person who recorded the invoice cannot approve it (four-eyes)"
+                                .into(),
+                        )
+                    }
+                })?
+        } else {
+            false
+        };
+        if caller.is_auditor() {
+            let allowed = self
+                .store
+                .read(|inner| auditor_may_approve(inner, &e, manager_limit(inner, &caller.site_id)))
+                .await;
+            if !allowed {
+                return Err(FinanceError::Forbidden(
+                    "An invoice within the manager limit is approved by a site manager".into(),
+                ));
+            }
+        }
+        let limit = self.policy(&caller.site_id).await;
+        if !caller.is_auditor() && redundant_manager_signature(&e, limit) {
+            return Err(conflict(
+                "Above the manager limit the auditor's signature is still missing",
+            ));
         }
         let role = if caller.is_auditor() {
             Role::Auditor
@@ -1003,8 +1255,8 @@ impl AccountingService {
             approver: caller.actor(),
             role: role.as_str().to_string(),
             approved_at: Utc::now(),
+            self_approved,
         });
-        let limit = self.policy(&caller.site_id).await;
         let has_manager = e
             .approvals
             .iter()
@@ -1026,7 +1278,10 @@ impl AccountingService {
             );
         }
         let saved = self.store.update(e, col::expenses).await?;
-        Ok(self.store.read(|inner| expense_view(inner, &saved)).await)
+        Ok(self
+            .store
+            .read(|inner| expense_view(inner, &saved, caller))
+            .await)
     }
 
     pub async fn reject_expense(
@@ -1045,8 +1300,13 @@ impl AccountingService {
         }
         e.status = EXPENSE_REJECTED.to_string();
         e.rejection_reason = Some(reason);
+        e.rejected_by = Some(caller.actor());
+        e.rejected_at = Some(Utc::now());
         let saved = self.store.update(e, col::expenses).await?;
-        Ok(self.store.read(|inner| expense_view(inner, &saved)).await)
+        Ok(self
+            .store
+            .read(|inner| expense_view(inner, &saved, caller))
+            .await)
     }
 
     pub async fn pay_expense(
@@ -1074,7 +1334,7 @@ impl AccountingService {
         }
         let open = self
             .store
-            .read(|inner| expense_view(inner, &e).open_amount)
+            .read(|inner| expense_view(inner, &e, caller).open_amount)
             .await;
         if req.amount > open {
             return Err(conflict(format!(
@@ -1111,7 +1371,10 @@ impl AccountingService {
         }
         .to_string();
         let saved = self.store.update(e, col::expenses).await?;
-        Ok(self.store.read(|inner| expense_view(inner, &saved)).await)
+        Ok(self
+            .store
+            .read(|inner| expense_view(inner, &saved, caller))
+            .await)
     }
 
     // ----- journal ---------------------------------------------------------
@@ -1144,10 +1407,21 @@ impl AccountingService {
             })
             .collect();
         de::validate_entry(&postings).map_err(|e| invalid(e.to_string()))?;
-        let today = self
+        let (today, opened) = self
             .store
-            .read(|inner| site_today(inner, &caller.site_id))
+            .read(|inner| {
+                (
+                    site_today(inner, &caller.site_id),
+                    confirmed_opening(inner, &caller.site_id).is_some(),
+                )
+            })
             .await;
+        // OB-13: a confirmed site corrects its opening balances, not the books by hand.
+        if kind == "OPENING" && opened {
+            return Err(conflict(
+                "The opening balances of this site are already confirmed",
+            ));
+        }
         let entry = ManualJournalEntry {
             id: 0,
             site_id: caller.site_id.clone(),
@@ -1178,6 +1452,7 @@ impl AccountingService {
             )
             .await?;
         Ok(JournalEntryView {
+            id: format!("MANUAL:YEV-{}", entry.id),
             date: entry.entry_date,
             source: "MANUAL".to_string(),
             reference: format!("YEV-{}", entry.id),
@@ -1200,10 +1475,19 @@ impl AccountingService {
         self.store
             .read(|inner| {
                 let units = EntryUnits::new(inner, site_id);
+                // Late-fee rows of one liability share source, reference and
+                // date, so the id also counts the repeats.
+                let mut seen = std::collections::HashMap::<String, u32>::new();
                 derive_entries(inner, site_id)
                     .into_iter()
                     .filter(|e| in_range(e.date, from, to))
                     .map(|e| JournalEntryView {
+                        id: {
+                            let key = format!("{}:{}:{}", e.source, e.reference, e.date);
+                            let repeat = seen.entry(key.clone()).or_default();
+                            *repeat += 1;
+                            format!("{key}:{repeat}")
+                        },
                         unit_id: units.of(&e).map(str::to_string),
                         unit_label: units.of(&e).map(|unit| label_of(inner, unit)),
                         date: e.date,
@@ -1353,6 +1637,21 @@ impl AccountingService {
             .store
             .read(|inner| {
                 let entries = derive_entries(inner, site_id);
+                // OB-16: a site with opening balances reports its fiscal year.
+                let opening = confirmed_opening(inner, site_id);
+                let (start, end) = opening
+                    .and_then(|_| fiscal_dates(inner, site_id, year))
+                    .unwrap_or((start, end));
+                let brought_in: Decimal = opening.map_or(Decimal::ZERO, |_| {
+                    entries
+                        .iter()
+                        .filter(|e| e.source == "OPENING")
+                        .filter(|e| in_range(e.date, Some(start), Some(end)))
+                        .flat_map(|e| e.lines.iter())
+                        .filter(|l| l.account == de::CASH || l.account == de::BANK)
+                        .map(|l| l.debit - l.credit)
+                        .sum()
+                });
                 let before = start.pred_opt();
                 let cash = |to: Option<NaiveDate>| {
                     balance(&entries, de::CASH, to) + balance(&entries, de::BANK, to)
@@ -1374,7 +1673,8 @@ impl AccountingService {
                     fiscal_year: year,
                     period_start: start,
                     period_end: end,
-                    opening_cash: before.map(|b| cash(Some(b))).unwrap_or(Decimal::ZERO),
+                    opening_cash: before.map(|b| cash(Some(b))).unwrap_or(Decimal::ZERO)
+                        + brought_in,
                     closing_cash: cash(Some(end)),
                     dues_accrued: movement(&entries, de::OPERATING_DUES_REVENUE, start, end, true)
                         + movement(&entries, de::CAPITAL_DUES_REVENUE, start, end, true),
@@ -1468,6 +1768,23 @@ impl AccountingService {
             footer: "Bu rapor yöneticinin kat malikleri kuruluna hesap verme yükümlülüğü (KMK 35) için SitePulse defterlerinden üretilmiştir; denetçi incelemesine sunulur.".into(),
         }
     }
+}
+
+/// The stored fiscal year of `year`, or the one the site's start month gives.
+fn fiscal_dates(inner: &AppStateInner, site_id: &str, year: i32) -> Option<(NaiveDate, NaiveDate)> {
+    if let Some(record) = inner
+        .fiscal_years
+        .iter()
+        .find(|r| crate::auth::same_id(&r.site_id, site_id) && r.year == year)
+    {
+        return Some((record.start_date, record.end_date));
+    }
+    let site = inner
+        .sites
+        .iter()
+        .find(|site| crate::auth::same_id(&site.id, site_id))?;
+    let year = sitepulse_domain::domain::FiscalYear::new(year, site.fiscal_year_start_month)?;
+    Some((year.start, year.end))
 }
 
 fn line_view(account: &str, debit: Decimal, credit: Decimal) -> JournalLineView {

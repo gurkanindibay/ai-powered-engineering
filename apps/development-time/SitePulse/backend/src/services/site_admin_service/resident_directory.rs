@@ -138,7 +138,10 @@ impl SiteAdminService {
                 owner_full_name: user.full_name.clone(),
                 email: user.email.clone(),
                 phone: user.phone.clone(),
-                land_share: "1/24".to_string(),
+                land_share: super::land_share_label(
+                    matching_unit.map_or(1, |u| u.land_share.max(1)),
+                    super::site_land_share_total(&inner.units, site_id),
+                ),
                 monthly_dues,
                 house_type: matching_unit.and_then(|u| u.house_type.clone()),
                 is_resident: user.role == Role::HomeResident
@@ -468,18 +471,11 @@ impl SiteAdminService {
             .filter(|u| {
                 (u.site_id == site_id
                     || crate::db::parse_id_to_i64(&u.site_id) == Some(site_numeric))
+                    // Unit id only: the route authorizes `:id` as a unit, and unit
+                    // ids share their numbers with user ids (#1837).
                     && (u.id == unit_or_user_id
-                        || crate::db::parse_id_to_i64(&u.id) == id_numeric
-                        || u.owner_user_id.as_deref() == Some(unit_or_user_id)
-                        || u.owner_user_id
-                            .as_ref()
-                            .and_then(|uid| crate::db::parse_id_to_i64(uid))
-                            == id_numeric
-                        || u.tenant_user_id.as_deref() == Some(unit_or_user_id)
-                        || u.tenant_user_id
-                            .as_ref()
-                            .and_then(|uid| crate::db::parse_id_to_i64(uid))
-                            == id_numeric)
+                        || (id_numeric.is_some()
+                            && crate::db::parse_id_to_i64(&u.id) == id_numeric))
             })
             .cloned()
             .collect();
@@ -628,22 +624,10 @@ impl SiteAdminService {
             });
             Ok(())
         } else {
-            // Also check if id is a user
-            if let Some(usridx) = inner.users.iter().position(|u| {
-                (u.site_id == site_id
-                    || crate::db::parse_id_to_i64(&u.site_id) == Some(site_numeric))
-                    && (u.id == unit_or_user_id
-                        || crate::db::parse_id_to_i64(&u.id) == id_numeric
-                        || u.email.eq_ignore_ascii_case(unit_or_user_id))
-            }) {
-                inner.users.remove(usridx);
-                Ok(())
-            } else {
-                Err(SiteAdminError::NotFound(format!(
-                    "Kat maliki / daire '{}' bulunamadı.",
-                    unit_or_user_id
-                )))
-            }
+            Err(SiteAdminError::NotFound(format!(
+                "Kat maliki / daire '{}' bulunamadı.",
+                unit_or_user_id
+            )))
         }
     }
 }

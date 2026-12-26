@@ -260,4 +260,51 @@ void main() {
     expect(find.text('Bu e-posta başka bir kişide kayıtlı. Mevcut kişiyi seçin.'), findsOneWidget);
     expect(repository.createCount, 0);
   });
+
+  // covers: SC-12-03-06
+  testWidgets('a duplicate without e-mail cannot be used when e-mail is required', (
+    tester,
+  ) async {
+    const existing = PersonSummary(
+      personId: 7,
+      fullName: 'Ayşe Kaya',
+      email: '',
+      phone: '05550000007',
+      role: 'HOME_OWNER',
+      ownedUnits: 0,
+      occupiedUnits: 0,
+      login: PersonLogin.none,
+    );
+    final repository = _FakePersonRepository()
+      ..duplicates = [
+        const DuplicateCandidate(person: existing, reasons: ['SAME_PHONE']),
+      ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SpPersonForm(repository: repository, requireEmail: true),
+      ),
+    );
+    await tester.enterText(find.byKey(const Key('person_form_name')), 'Ayşe Kaya');
+    await tester.pumpAndSettle(const Duration(milliseconds: 400));
+
+    final button = tester.widget<TextButton>(
+      find.widgetWithText(TextButton, 'Kullan'),
+    );
+    expect(button.onPressed, isNull);
+  });
+
+  testWidgets('a person who will get a login cannot be saved without e-mail', (tester) async {
+    final repository = _FakePersonRepository();
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light(),
+      home: SpPersonForm(repository: repository, requireEmail: true),
+    ));
+    expect(find.text('E-posta *'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('person_form_name')), 'Ali Koç');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Kaydet'));
+    await tester.pumpAndSettle();
+    expect(find.text('Daire ataması için e-posta gerekli.'), findsOneWidget);
+    expect(repository.createCount, 0);
+  });
 }

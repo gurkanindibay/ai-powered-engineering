@@ -115,9 +115,11 @@ class AccrualCorrectionRemoteDatasource {
   }
 
   Future<ResidentStatement> unitStatement(String unitId) async {
-    final encodedUnit = Uri.encodeComponent(unitId);
+    // Not the resident statement: the accountant may not read that (#1780).
     final response = await _client
-        .get(_client.uri('/api/v1/residents/$encodedUnit/statement'))
+        .get(
+          _client.uri('/api/v1/accrual-corrections/debts', {'unit_id': unitId}),
+        )
         .timeout(_timeout);
     return ResidentStatement.fromJson(_client.decodeMap(response));
   }

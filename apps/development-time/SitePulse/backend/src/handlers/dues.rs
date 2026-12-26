@@ -129,6 +129,12 @@ pub async fn create_dues_period(
     }
     payload.period_name = billing_period.label();
     let inner = state.inner.read().await;
+    crate::services::opening_balance_service::refuse_month_before_opening(
+        &inner,
+        &payload.site_id,
+        billing_period,
+    )
+    .map_err(|error| (StatusCode::CONFLICT, error.to_string()))?;
 
     // Check if period already exists
     if let Some(existing) = inner.dues_periods.iter().find(|p| {
@@ -239,6 +245,12 @@ pub async fn accrue_monthly_dues(
     let (units_in_site, planned, mut skipped, budget_id, proration_enabled, accrued_on) = {
         let inner = state.inner.read().await;
         crate::services::billing_period_service::ensure_open_for_accrual(
+            &inner,
+            &payload.site_id,
+            billing_period,
+        )
+        .map_err(|error| (StatusCode::CONFLICT, error.to_string()))?;
+        crate::services::opening_balance_service::refuse_month_before_opening(
             &inner,
             &payload.site_id,
             billing_period,
@@ -443,22 +455,11 @@ pub async fn accrue_monthly_dues(
         let debtor = crate::services::dues_accrual_service::primary_debtor(is_owned, is_tenant)
             .filter(|_| is_owned || !proration_enabled);
         let Some(debtor) = debtor else {
-            let unit_code = {
-                let inner = state.inner.read().await;
-                let block_name = inner
-                    .blocks
-                    .iter()
-                    .find(|b| crate::auth::same_id(&b.id, &unit.block_id))
-                    .map(|b| b.block_name.as_str())
-                    .unwrap_or(&unit.block_id);
-                let block_code = block_name
-                    .trim()
-                    .strip_suffix("Blok")
-                    .or_else(|| block_name.trim().strip_suffix("blok"))
-                    .unwrap_or(block_name)
-                    .trim();
-                format!("{}-{}", block_code, unit.unit_number)
-            };
+            let unit_code = state
+                .inner
+                .read()
+                .await
+                .unit_label(&unit.block_id, unit.unit_number);
             units_without_owner.push(unit_code);
             continue;
         };

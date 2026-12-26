@@ -1,4 +1,8 @@
+use super::confirm_support::{mark_approved, show_assigned_flat};
 use super::*;
+use crate::services::payment_confirmation_notice::{
+    notification_summary, send_payment_confirmation,
+};
 
 pub async fn get_reconciliation_queue(
     State(state): State<AppState>,
@@ -22,7 +26,7 @@ pub async fn confirm_reconciliation(
     State(state): State<AppState>,
     scope: crate::tenancy::TenantScope,
     Json(mut payload): Json<ConfirmReconciliationRequest>,
-) -> Result<(StatusCode, Json<ConfirmReconciliationResponse>), (StatusCode, String)> {
+) -> Result<(StatusCode, Json<ConfirmReconciliationResponse>), ConfirmError> {
     scope.pin(&mut payload.site_id)?;
     // Phase 1 (state lock): tenant boundary and the lines to settle.
     struct Line {
@@ -55,7 +59,8 @@ pub async fn confirm_reconciliation(
                             "Match {} belongs to site {}, not {}",
                             match_id, m.site_id, payload.site_id
                         ),
-                    ));
+                    )
+                        .into());
                 }
             }
         }
@@ -70,7 +75,8 @@ pub async fn confirm_reconciliation(
                 return Err((
                     StatusCode::NOT_FOUND,
                     format!("Match {} was not found", match_id),
-                ));
+                )
+                    .into());
             };
             let queued = inner
                 .reconciliation_queue
@@ -80,7 +86,8 @@ pub async fn confirm_reconciliation(
                 return Err((
                     StatusCode::CONFLICT,
                     format!("Match {} is rejected and cannot be approved", match_id),
-                ));
+                )
+                    .into());
             }
             if match_id.starts_with(DEBTOR_REVIEW_PREFIX)
                 && queued.is_some_and(|q| q.status == ReconciliationStatus::Approved)
@@ -88,7 +95,8 @@ pub async fn confirm_reconciliation(
                 return Err((
                     StatusCode::CONFLICT,
                     format!("Match {} is already approved", match_id),
-                ));
+                )
+                    .into());
             }
             // A manager assignment only stands in for a missing automatic unit
             // match; an item that already matched a unit keeps that unit.
@@ -128,7 +136,8 @@ pub async fn confirm_reconciliation(
                 return Err((
                     StatusCode::UNPROCESSABLE_ENTITY,
                     format!("Match {} has no valid unit assignment", match_id),
-                ));
+                )
+                    .into());
             };
             if !crate::auth::same_id(&unit.site_id, &payload.site_id) {
                 return Err((
@@ -137,7 +146,8 @@ pub async fn confirm_reconciliation(
                         "Unit {} does not belong to site {}",
                         unit.id, payload.site_id
                     ),
-                ));
+                )
+                    .into());
             }
             let assigned = payload
                 .debtor_assignments
@@ -164,7 +174,8 @@ pub async fn confirm_reconciliation(
                         "Match {} needs a debtor assignment (several open debtors)",
                         match_id
                     ),
-                ));
+                )
+                    .into());
             }
             let (payer_role, payer_name, payer_person_id) = resolve_payer_with_assignment(
                 &inner,
@@ -270,41 +281,17 @@ pub async fn confirm_reconciliation(
             .iter_mut()
             .find(|m| m.match_id == line.match_id)
         {
-            m.matched_due_id = receipt
-                .allocation_breakdown
-                .first()
-                .and_then(|line| line.due_id.clone());
             if m.matched_unit_id.is_none() && m.assigned_unit_id.is_none() {
                 m.assigned_unit_id = line.item.assigned_unit_id.clone();
                 m.assigned_debtor_role = line.item.assigned_debtor_role;
             }
-            m.status = ReconciliationStatus::Approved;
-            m.status_code = ReconciliationStatus::Approved.as_str().to_string();
-            m.notes = Some(format!(
-                "Makbuz {}: {} borca, {} avansa işlendi",
-                receipt.receipt_number,
-                crate::services::receipt_document::try_amount(
-                    receipt.allocated_principal + receipt.allocated_penalty
-                ),
-                crate::services::receipt_document::try_amount(receipt.allocated_advance)
-            ));
+            show_assigned_flat(m, &line.unit, &line.payer_name);
+            mark_approved(m, receipt);
             confirmed_matches.push(m.clone());
         } else {
             let mut m = line.item.clone();
-            m.matched_due_id = receipt
-                .allocation_breakdown
-                .first()
-                .and_then(|line| line.due_id.clone());
-            m.status = ReconciliationStatus::Approved;
-            m.status_code = ReconciliationStatus::Approved.as_str().to_string();
-            m.notes = Some(format!(
-                "Makbuz {}: {} borca, {} avansa işlendi",
-                receipt.receipt_number,
-                crate::services::receipt_document::try_amount(
-                    receipt.allocated_principal + receipt.allocated_penalty
-                ),
-                crate::services::receipt_document::try_amount(receipt.allocated_advance)
-            ));
+            show_assigned_flat(&mut m, &line.unit, &line.payer_name);
+            mark_approved(&mut m, receipt);
             inner.reconciliation_queue.push(m.clone());
             confirmed_matches.push(m);
         }
@@ -375,31 +362,46 @@ pub async fn confirm_reconciliation(
             })?;
         }
     }
+    // Tell the payer of every settled line, when the manager asked for it (#1826).
+    let message = payload
+        .optional_message
+        .as_deref()
+        .map(str::trim)
+        .filter(|m| !m.is_empty());
+    let (mut notified, mut not_notified) = (0, 0);
+    if let Some(body) = message {
+        for (line, receipt) in &confirmed {
+            // Keyed by receipt, so re-confirming never sends the same message twice.
+            let sent = send_payment_confirmation(
+                &state,
+                &line.unit,
+                line.payer_role,
+                line.payer_person_id,
+                body,
+                &receipt.receipt_number,
+            )
+            .await;
+            if sent {
+                notified += 1;
+            } else {
+                not_notified += 1;
+            }
+        }
+    }
+    let message_sent = notified > 0;
+    let summary = message.map(|_| notification_summary(notified, not_notified));
     if let Some((code, msg)) = failure {
         // Lines before the failing one are settled and recorded; retrying the
         // whole batch is safe (each line is idempotent).
-        return Err((
+        return Err(ConfirmError(
             code,
-            format!(
-                "{} ({} line(s) settled before the failure)",
-                msg, confirmed_count
-            ),
+            format!("{msg} ({confirmed_count} line(s) settled before the failure)"),
+            (confirmed_count > 0).then_some(PartialSettlement {
+                settled_count: confirmed_count,
+                notification_summary: summary,
+            }),
         ));
     }
-
-    let message_sent = payload
-        .optional_message
-        .as_ref()
-        .map(|msg| !msg.trim().is_empty())
-        .unwrap_or(false);
-    let notification_summary = if message_sent {
-        Some(format!(
-            "{} ev sahibine/kat sakinine bilgilendirme mesajı iletildi.",
-            confirmed_count
-        ))
-    } else {
-        None
-    };
 
     Ok((
         StatusCode::OK,
@@ -409,7 +411,7 @@ pub async fn confirm_reconciliation(
             updated_unit_ids,
             confirmed_matches,
             message_sent,
-            notification_summary,
+            notification_summary: summary,
             remembered_ibans_count: remembered.len(),
         }),
     ))
@@ -670,6 +672,12 @@ pub async fn reject_reconciliation_match(
 pub struct StageReconciliationQueueRequest {
     pub site_id: String,
     pub matches: Vec<ReconciliationMatch>,
+    /// When `true`, allows re-staging a bank line whose earlier row with the
+    /// same `(reference, date, amount)` (or legacy positional `TXN-MT940-nnn`
+    /// content) was `Rejected` or `AlreadyProcessed`. Never overrides
+    /// `Approved` rows, active waiting rows, or `match_id` collisions.
+    #[serde(default)]
+    pub override_duplicate: bool,
 }
 
 /// Persists unapproved statement rows parsed by the client (including binary
@@ -700,49 +708,12 @@ pub async fn stage_reconciliation_queue(
 
     let candidates: Vec<ReconciliationMatch> = {
         let inner = state.inner.read().await;
-        // match_id is globally unique in reconciliation_queue (PK), so deduplicate
-        // against all sites to prevent cross-site conflicts or silent memory drops.
-        let mut existing_match_ids: std::collections::HashSet<String> = inner
-            .reconciliation_queue
-            .iter()
-            .map(|m| m.match_id.clone())
-            .collect();
-
-        // Deduplicate only on match_id (not transaction_id), because client-parsed
-        // statements without bank references use repeating FILE-ROW-*/TXN-ROW-* IDs.
-        let mut added = Vec::new();
-        for mut m in payload.matches {
-            let match_id = m.match_id.trim().to_string();
-            if match_id.is_empty() {
-                tracing::debug!(
-                    site_id = %payload.site_id,
-                    "Skipping staged reconciliation row with empty match_id"
-                );
-                continue;
-            }
-            if existing_match_ids.contains(&match_id) {
-                tracing::debug!(
-                    site_id = %payload.site_id,
-                    match_id = %match_id,
-                    "Skipping already-staged reconciliation row"
-                );
-                continue;
-            }
-            m.match_id = match_id.clone();
-            m.site_id = payload.site_id.clone();
-            // Staging never allows spoofing an already-approved or rejected payment.
-            let staged_status = match m.status {
-                ReconciliationStatus::Unmatched => ReconciliationStatus::Unmatched,
-                ReconciliationStatus::AlreadyProcessed => ReconciliationStatus::AlreadyProcessed,
-                _ => ReconciliationStatus::PendingApproval,
-            };
-            m.status = staged_status;
-            m.status_code = staged_status.as_str().to_string();
-
-            existing_match_ids.insert(match_id);
-            added.push(m);
-        }
-        added
+        super::duplicate_check::select_staged_candidates(
+            &inner.reconciliation_queue,
+            &payload.site_id,
+            payload.matches,
+            payload.override_duplicate,
+        )
     };
 
     // Persist each row before appending it to in-memory state so a partial batch

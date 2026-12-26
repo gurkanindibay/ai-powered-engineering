@@ -8,6 +8,7 @@ import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/accountant_models.dart';
 
 import '../../../testing/test_id.dart';
+import '../dues/month_check_labels.dart';
 
 /// Width from which the sites are compared column by column.
 const double _tableWidth = 900;
@@ -37,6 +38,13 @@ String _overdueLabel(AccountantBoardRow row) {
       '${deadline == null ? '' : ' (son gün ${_day(deadline)})'}';
 }
 
+/// The automatic close did not happen: say which checks are unmet.
+String _missedAutoCloseLabel(AccountantBoardRow row) => [
+  'Otomatik kapanış tamamlanmadı',
+  if (row.blockedChecks.isNotEmpty)
+    row.blockedChecks.map((id) => monthCheckWording(id).$2).join(' '),
+].join(': ');
+
 /// Totals over all assigned sites, whatever filter is selected.
 class AccountantBoardSummary extends StatelessWidget {
   const AccountantBoardSummary({super.key, required this.rows});
@@ -65,30 +73,36 @@ class AccountantBoardSummary extends StatelessWidget {
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.all(AppSpacing.md),
-        child: Wrap(
-          spacing: AppSpacing.xl,
-          runSpacing: AppSpacing.md,
-          crossAxisAlignment: WrapCrossAlignment.end,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            figure(
-              'outstanding',
-              'Toplam açık borç',
-              formatTry(outstanding),
-              SpTone.neutral,
+            Text('Tüm siteler', style: Theme.of(context).textTheme.titleSmall),
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(
+              spacing: AppSpacing.xl,
+              runSpacing: AppSpacing.md,
+              crossAxisAlignment: WrapCrossAlignment.end,
+              children: [
+                figure(
+                  'outstanding',
+                  'Toplam açık borç',
+                  formatTry(outstanding),
+                  SpTone.neutral,
+                ),
+                figure(
+                  'months',
+                  'Kapatılmayı bekleyen ay',
+                  '$months',
+                  months > 0 ? SpTone.warning : SpTone.neutral,
+                ),
+                figure(
+                  'blocked',
+                  'Engelli site',
+                  '$blocked',
+                  blocked > 0 ? SpTone.danger : SpTone.neutral,
+                ),
+              ],
             ),
-            figure(
-              'months',
-              'Kapatılmayı bekleyen ay',
-              '$months',
-              months > 0 ? SpTone.warning : SpTone.neutral,
-            ),
-            figure(
-              'blocked',
-              'Engelli site',
-              '$blocked',
-              blocked > 0 ? SpTone.danger : SpTone.neutral,
-            ),
-            Text('Tüm siteler', style: Theme.of(context).textTheme.bodySmall),
           ],
         ),
       ),
@@ -278,6 +292,14 @@ class AccountantBoardSites extends StatelessWidget {
           ),
           label: accountantChecklistLabel(row),
         ),
+        if (row.waitingPeriods.length > 1)
+          testId(
+            'accountant_waiting_${row.siteId}',
+            Text(
+              'Bekleyen aylar: ${row.waitingPeriods.join(', ')}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
         const SizedBox(height: AppSpacing.xs),
         Wrap(
           spacing: AppSpacing.sm,
@@ -295,7 +317,10 @@ class AccountantBoardSites extends StatelessWidget {
               SpStatusBadge(label: _overdueLabel(row), tone: SpTone.warning),
             if (row.autoCloseDate != null)
               SpStatusBadge(
-                label: 'Otomatik kapanış ${_day(row.autoCloseDate!)}',
+                // Past its day, the plan did not happen (#1718).
+                label: row.daysOverdue > 0
+                    ? _missedAutoCloseLabel(row)
+                    : 'Otomatik kapanış ${_day(row.autoCloseDate!)}',
                 tone: SpTone.neutral,
               ),
             if (row.waitingForAuditor)

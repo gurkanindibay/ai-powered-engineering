@@ -43,3 +43,39 @@ async fn every_correction_kind_the_check_allows_fits_the_column() {
     }
     drop(client);
 }
+
+// covers: SC-07-11-19
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn a_correction_keeps_the_long_period_of_a_capital_installment() {
+    let db = crate::test_db::create("correction_period").await;
+    let client = db.owner.get().await.expect("test connection");
+    let period = "Exterior Facade Insulation: Taksit 1/3";
+    let seeded = client
+        .execute(
+            "INSERT INTO dues_liabilities
+                 (unit_id, period, debtor_type, principal_amount, due_date, effective_due_date, status)
+             SELECT id, $1, 'OWNER', 5000, '2000-01-15', '2000-01-15', 'PENDING'
+             FROM units WHERE deleted_at IS NULL ORDER BY id LIMIT 1",
+            &[&period],
+        )
+        .await
+        .expect("seed liability");
+    assert_eq!(seeded, 1, "the seed needs one unit");
+
+    let inserted = client
+        .execute(
+            "INSERT INTO accrual_corrections
+                 (site_id, unit_id, due_id, period, debtor_type, kind, amount, reason,
+                  requested_by, requested_at, status)
+             SELECT u.site_id, u.id, d.id, d.period, 'OWNER', 'RESPONSIBILITY_TRANSFER', 5000,
+                    'title transfer', 'user:1', now(), 'PENDING'
+             FROM dues_liabilities d JOIN units u ON u.id = d.unit_id
+             WHERE d.period = $1",
+            &[&period],
+        )
+        .await
+        .expect("a long period label must be stored");
+    assert_eq!(inserted, 1);
+    drop(client);
+}

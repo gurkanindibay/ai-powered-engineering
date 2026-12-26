@@ -196,7 +196,9 @@ def test_empty_site_can_be_deleted(api, saas_ready, login_page, page, actors, st
         "Duplicate Site", "İstanbul", "Kadıköy", "A Blok", "Yeni Yönetici",
         "silinecek@e2e.test", "+90 532 000 0000")
     by_id(page, "btn_save_new_site").click()
-    page.get_by_text("Bu e-posta adresi başka bir hesapta kullanılıyor.", exact=True).wait_for(timeout=15_000)
+    # The field error is also spoken by the screen-reader announcer, so the text occurs twice.
+    page.get_by_text("Bu e-posta adresi başka bir hesapta kullanılıyor.", exact=True).first.wait_for(
+        state="attached", timeout=15_000)
     page.get_by_text("Vazgeç", exact=True).last.click()
 
     portfolio.delete_site(site_id)

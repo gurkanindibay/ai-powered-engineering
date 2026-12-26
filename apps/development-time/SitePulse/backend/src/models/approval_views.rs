@@ -1,0 +1,95 @@
+//! What an approver needs to see on a waiver, correction or seller-pays card
+//! (#1851, #1858, #1859): the flat, the person, the month and the money.
+
+use chrono::NaiveDate;
+use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
+
+use super::{AccrualCorrection, LedgerAdjustment, LedgerDispute, SellerPaysOverride};
+
+/// A waiver or write-off with the liability it concerns.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct AdjustmentView {
+    #[serde(flatten)]
+    pub adjustment: LedgerAdjustment,
+    pub unit_label: String,
+    pub debtor_name: String,
+    pub period: String,
+    pub expense_type: String,
+    /// Outstanding debt of the liability today and after approval; only while pending.
+    pub debt_before: Option<Decimal>,
+    pub debt_after: Option<Decimal>,
+    /// False on the caller's own request unless the sole-manager exception applies.
+    pub caller_can_approve: bool,
+}
+
+/// An accrual correction with its flat and debtor.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct AccrualCorrectionView {
+    #[serde(flatten)]
+    pub correction: AccrualCorrection,
+    pub unit_label: String,
+    pub debtor_name: String,
+    /// False on the caller's own request unless the sole-manager exception applies.
+    pub caller_can_approve: bool,
+}
+
+/// A capital installment an approved seller-pays override would bill to the seller.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SellerPaysInstallment {
+    pub project_title: String,
+    pub installment_number: i32,
+    pub due_date: NaiveDate,
+    pub amount: Decimal,
+}
+
+/// A seller-pays request with its flat, parties and the money it moves.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SellerPaysOverrideView {
+    #[serde(flatten)]
+    pub request: SellerPaysOverride,
+    pub unit_label: String,
+    pub seller_name: String,
+    pub buyer_name: String,
+    /// Installments not yet accrued; empty once the request is decided.
+    pub installments: Vec<SellerPaysInstallment>,
+    pub installments_total: Decimal,
+    /// False on the caller's own request: another manager has to decide it.
+    pub caller_can_approve: bool,
+}
+
+/// A ledger dispute with the flat, person, month and money of the disputed
+/// liability (#1862).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DisputeView {
+    #[serde(flatten)]
+    pub dispute: LedgerDispute,
+    pub unit_label: String,
+    pub debtor_name: String,
+    pub period: String,
+    pub expense_type: String,
+    /// What the liability still owes today, including late penalty.
+    pub open_amount: Option<Decimal>,
+}
+
+/// An approval queue that holds requests the caller can decide (#1863).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ApprovalQueue {
+    ExpenseInvoices,
+    Adjustments,
+    Corrections,
+    PeriodReopens,
+    VirmanRequests,
+    Disputes,
+    SellerPaysOverrides,
+    AdvanceExitSettlements,
+    PaymentPlans,
+}
+
+/// How many requests of one queue wait for the caller.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct WaitingApproval {
+    pub queue: ApprovalQueue,
+    pub count: usize,
+}

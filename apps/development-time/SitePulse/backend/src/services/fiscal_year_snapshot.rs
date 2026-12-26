@@ -9,15 +9,87 @@ use crate::{
     domain::fiscal_year::FiscalYear,
     models::{
         DebtStatus, FiscalYearAccountLine, FiscalYearDebtor, FiscalYearMonth,
-        FiscalYearProjectBalance, FiscalYearUnitBalance,
+        FiscalYearPersonBalance, FiscalYearProjectBalance, FiscalYearUnitBalance,
     },
     services::{
         accounting_service::{book_lines, BookLine},
         finance_common::label_of,
+        resident_statement::due_debtors,
     },
     state::AppStateInner,
 };
 use sitepulse_domain::domain::double_entry as de;
+
+/// Builds an isolated fiscal read model. With PostgreSQL, its ledger and
+/// governance book are loaded under one tenant-bound repeatable-read snapshot;
+/// the shared process cache is never overwritten by this read.
+///
+/// Cost: it clones the whole state and reloads the core, ledger and finance
+/// tables. Build it once per request and pass the view on.
+pub(crate) async fn fiscal_read_view(
+    state: &crate::state::AppState,
+    site_id: &str,
+) -> crate::services::finance_common::FinanceResult<AppStateInner> {
+    use crate::services::finance_common::FinanceError;
+    let mut view = state.inner.read().await.clone();
+    let pool = match state.db_pool() {
+        Some(pool) => pool,
+        None => return Ok(view),
+    };
+    let site = crate::db::require_id("site", site_id).map_err(FinanceError::Invalid)?;
+    let mut client = pool
+        .get()
+        .await
+        .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+    let tx = client
+        .build_transaction()
+        .isolation_level(tokio_postgres::IsolationLevel::RepeatableRead)
+        .read_only(true)
+        .start()
+        .await
+        .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+    crate::db::tx_bind_tenant(&tx, site)
+        .await
+        .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+    let mut snapshot = crate::db::sync_snapshot::DbLoadedSnapshot::default();
+    crate::db::sync_loaders_core::load_core_tables(&tx, &mut snapshot)
+        .await
+        .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+    crate::db::sync_loaders_ledger::load_ledger_tables(&tx, &mut snapshot)
+        .await
+        .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+    let finance = crate::db::finance_store::load_finance_book_in_transaction(&tx)
+        .await
+        .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+    tx.commit()
+        .await
+        .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+    view.sites = snapshot.sites;
+    view.users = snapshot.users;
+    view.units = snapshot.units;
+    view.blocks = snapshot.blocks;
+    view.dues = snapshot.dues;
+    view.dues_source_period = snapshot.dues_source_period;
+    view.joint_liability_owners = snapshot.joint_liability_owners;
+    view.dues_periods = snapshot.dues_periods;
+    view.dues_period_snapshots = snapshot.dues_period_snapshots;
+    view.dues_period_reopen_requests = snapshot.dues_period_reopen_requests;
+    view.fiscal_years = snapshot.fiscal_years;
+    view.fiscal_year_snapshots = snapshot.fiscal_year_snapshots;
+    view.fiscal_year_audit_reports = snapshot.fiscal_year_audit_reports;
+    view.fiscal_year_assembly_decisions = snapshot.fiscal_year_assembly_decisions;
+    view.management_terms = snapshot.management_terms;
+    view.payment_entries = snapshot.payment_entries;
+    view.payment_receipts = snapshot.payment_receipts;
+    view.capital_projects = snapshot.capital_projects;
+    view.capital_disbursements = snapshot.capital_disbursements;
+    view.advance_balances.clear();
+    for (unit, debtor, balance) in snapshot.advance_balances {
+        view.adjust_advance(&unit, &debtor, balance);
+    }
+    view.finance = finance;
+    Ok(view)
+}
 
 /// The money part of a year snapshot.
 pub(crate) struct YearFigures {
@@ -167,6 +239,63 @@ pub(crate) fn advance_offsets(
     offsets
 }
 
+/// The part of a debt's stored late fee the books date after `end`.
+fn late_fees_after(
+    inner: &AppStateInner,
+    site_id: &str,
+    due: &crate::models::DuesLiability,
+    end: NaiveDate,
+) -> Decimal {
+    let mut booked = Decimal::ZERO;
+    let mut after = Decimal::ZERO;
+    for accrual in inner
+        .finance
+        .late_fee_accruals
+        .iter()
+        .filter(|a| a.due_id == due.id && a.daily_amount > Decimal::ZERO)
+    {
+        booked += accrual.daily_amount;
+        if accrual.booked_on.unwrap_or(accrual.accrual_date) > end {
+            after += accrual.daily_amount;
+        }
+    }
+    // What the daily rows do not explain is booked on the accrued-through date.
+    let rest = (due.delay_penalty - booked).max(Decimal::ZERO);
+    let rest_date = due
+        .penalty_accrued_through
+        .unwrap_or_else(|| crate::services::finance_common::site_today(inner, site_id))
+        .max(due.due_date);
+    if rest_date > end {
+        after += rest;
+    }
+    after.min(due.delay_penalty)
+}
+
+/// What receipts issued after `end` put on each debt.
+fn paid_after<'a>(
+    inner: &'a AppStateInner,
+    site_id: &str,
+    end: NaiveDate,
+) -> HashMap<&'a str, Decimal> {
+    let mut paid = HashMap::<&str, Decimal>::new();
+    for receipt in inner.payment_receipts.iter().filter(|r| {
+        crate::auth::same_id(&r.site_id, site_id)
+            && crate::services::finance_common::local_date(inner, site_id, r.issued_at) > end
+    }) {
+        let sign = if receipt.receipt_type == crate::models::LEDGER_KIND_REVERSAL {
+            -Decimal::ONE
+        } else {
+            Decimal::ONE
+        };
+        for item in &receipt.allocation_breakdown {
+            if let Some(id) = item.due_id.as_deref() {
+                *paid.entry(id).or_default() += sign * (item.principal_paid + item.penalty_paid);
+            }
+        }
+    }
+    paid
+}
+
 fn unit_balances(
     inner: &AppStateInner,
     site_id: &str,
@@ -200,7 +329,8 @@ fn unit_balances(
             continue;
         };
         let net = line.debit - line.credit;
-        if line.date < start {
+        // OB-15: opening debt is dated on the first day but is part of the opening balance.
+        if line.date < start || line.source == "OPENING" {
             row.opening_balance += net;
             continue;
         }
@@ -216,15 +346,20 @@ fn unit_balances(
             row.paid += offset;
         }
     }
+    let paid_later = paid_after(inner, site_id, end);
     for due in inner
         .dues
         .iter()
         .filter(|d| d.status != DebtStatus::Cancelled)
     {
         if due.due_date < start {
-            let remaining =
-                (due.principal_amount + due.delay_penalty - due.paid_principal - due.paid_penalty)
-                    .max(Decimal::ZERO);
+            // As of year end, like the closing balance: late fees and payments
+            // booked afterwards are left out (#1814).
+            let owed = due.principal_amount + due.delay_penalty
+                - late_fees_after(inner, site_id, due, end);
+            let paid = due.paid_principal + due.paid_penalty
+                - paid_later.get(due.id.as_str()).copied().unwrap_or_default();
+            let remaining = (owed - paid).max(Decimal::ZERO);
             if remaining > Decimal::ZERO {
                 if let Some(row) = rows.get_mut(&due.unit_id) {
                     row.carried_forward_debts
@@ -232,7 +367,7 @@ fn unit_balances(
                             due_id: due.id.clone(),
                             period_key: due.period.clone(),
                             due_date: due.due_date,
-                            original_amount: due.principal_amount + due.delay_penalty,
+                            original_amount: owed,
                             remaining_amount: remaining,
                         });
                 }
@@ -246,6 +381,82 @@ fn unit_balances(
     }
     rows.sort_by(|a, b| a.unit_label.cmp(&b.unit_label));
     rows
+}
+
+/// Each liable person's own share of the year, from the debts that are theirs.
+/// A debt naming no person is left out rather than handed to a successor.
+pub(crate) fn person_balances(
+    inner: &AppStateInner,
+    site_id: &str,
+    start: NaiveDate,
+    end: NaiveDate,
+) -> Vec<FiscalYearPersonBalance> {
+    let before = start.pred_opt().unwrap_or(start);
+    let paid_after_start = paid_after(inner, site_id, before);
+    let paid_after_end = paid_after(inner, site_id, end);
+    let units: HashMap<&str, String> = inner
+        .units
+        .iter()
+        .filter(|unit| crate::auth::same_id(&unit.site_id, site_id))
+        .map(|unit| (unit.id.as_str(), label_of(inner, &unit.id)))
+        .collect();
+    let mut rows = BTreeMap::<(&str, i64, &str), FiscalYearPersonBalance>::new();
+    for due in inner
+        .dues
+        .iter()
+        .filter(|due| due.status != DebtStatus::Cancelled && due.due_date <= end)
+    {
+        let Some(label) = units.get(due.unit_id.as_str()) else {
+            continue;
+        };
+        let paid_total = due.paid_principal + due.paid_penalty;
+        let paid_by = |later: &HashMap<&str, Decimal>| {
+            paid_total - later.get(due.id.as_str()).copied().unwrap_or_default()
+        };
+        let fee_by = |date| due.delay_penalty - late_fees_after(inner, site_id, due, date);
+        let carried = due.due_date < start;
+        let (fee_before, paid_before) = if carried {
+            (fee_by(before), paid_by(&paid_after_start))
+        } else {
+            (Decimal::ZERO, Decimal::ZERO)
+        };
+        let fee_end = fee_by(end);
+        let paid_end = paid_by(&paid_after_end);
+        for person_id in due_debtors(inner, &due.id) {
+            let role = due.debtor_type.as_str();
+            let row = rows
+                .entry((due.unit_id.as_str(), person_id, role))
+                .or_insert_with(|| FiscalYearPersonBalance {
+                    unit_id: due.unit_id.clone(),
+                    unit_label: label.clone(),
+                    person_id,
+                    debtor_type: role.to_string(),
+                    opening_balance: Decimal::ZERO,
+                    charges: Decimal::ZERO,
+                    late_fees: Decimal::ZERO,
+                    paid: Decimal::ZERO,
+                    closing_balance: Decimal::ZERO,
+                });
+            if carried {
+                row.opening_balance += due.principal_amount + fee_before - paid_before;
+            } else {
+                row.charges += due.principal_amount;
+            }
+            row.late_fees += fee_end - fee_before;
+            row.paid += paid_end - paid_before;
+        }
+    }
+    rows.into_values()
+        .map(|mut row| {
+            row.closing_balance = row.opening_balance + row.charges + row.late_fees - row.paid;
+            row
+        })
+        .filter(|row| {
+            [row.opening_balance, row.charges, row.late_fees, row.paid]
+                .iter()
+                .any(|amount| !amount.is_zero())
+        })
+        .collect()
 }
 
 fn debtors(
@@ -284,6 +495,25 @@ fn debtors(
     debtors
 }
 
+/// The first month the site was billed here; earlier months of a year are not
+/// part of its books. A draft period was never activated, so it does not count.
+pub(crate) fn first_billing_month(
+    inner: &AppStateInner,
+    site_id: &str,
+) -> Option<crate::domain::billing_period::BillingPeriod> {
+    inner
+        .dues_periods
+        .iter()
+        .filter(|period| {
+            crate::auth::same_id(&period.site_id, site_id)
+                && period.status != crate::models::DuesPeriodStatus::Draft
+        })
+        .filter_map(|period| {
+            crate::domain::billing_period::BillingPeriod::parse(&period.period_name).ok()
+        })
+        .min()
+}
+
 /// The year's months with the closing record of each (FY-6).
 pub(crate) fn year_months(
     inner: &AppStateInner,
@@ -291,6 +521,7 @@ pub(crate) fn year_months(
     start: NaiveDate,
     end: NaiveDate,
 ) -> Vec<FiscalYearMonth> {
+    let go_live = first_billing_month(inner, site_id);
     FiscalYear::months_between(start, end)
         .into_iter()
         .map(|month| {
@@ -317,6 +548,7 @@ pub(crate) fn year_months(
                 snapshot_version: snapshot.map(|snapshot| snapshot.snapshot_version),
                 closed_by: snapshot.map(|snapshot| snapshot.closed_by.clone()),
                 closed_at: snapshot.map(|snapshot| snapshot.closed_at),
+                before_start: go_live.is_some_and(|first| month < first),
             }
         })
         .collect()

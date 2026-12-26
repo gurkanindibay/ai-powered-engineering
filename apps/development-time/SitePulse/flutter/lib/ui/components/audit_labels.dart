@@ -281,7 +281,33 @@ String auditEventActionLabel(AuditEvent event) {
     );
     if (deleted) return 'Site silindi';
   }
-  return auditActionLabel(event.action);
+  return _periodReviewActionLabel(event) ?? auditActionLabel(event.action);
+}
+
+/// Names a month review by what it set, so a raised finding never reads like an
+/// approval (#1740). Null for other events and unknown statuses.
+String? _periodReviewActionLabel(AuditEvent event) {
+  final (field, titles) = switch (event.action.trim().toUpperCase()) {
+    'DUES_PERIOD_REVIEWED' => (
+      'review_status',
+      const {
+        'REVIEWED': 'Dönem incelendi',
+        'FINDING_RAISED': 'Bulgu bildirildi',
+        'FINDING_RESOLVED': 'Bulgu çözüldü',
+      },
+    ),
+    'DUES_PERIOD_REVIEW_VOTED' => (
+      'target_status',
+      const {
+        'REVIEWED': 'Dönem incelemesine oy verildi',
+        'FINDING_RAISED': 'Bulgu bildirimine oy verildi',
+        'FINDING_RESOLVED': 'Bulgu çözümüne oy verildi',
+      },
+    ),
+    _ => ('', const <String, String>{}),
+  };
+  final status = event.changes[field];
+  return status is String ? titles[status.trim().toUpperCase()] : null;
 }
 
 /// Readable relative time for recent events, absolute date and time otherwise.
@@ -293,6 +319,15 @@ String auditTimeLabel(DateTime? at, {DateTime? now}) {
   if (diff < const Duration(hours: 1)) return '${diff.inMinutes} dk önce';
   if (diff < const Duration(hours: 24)) return '${diff.inHours} sa önce';
   return DateFormat('dd.MM.yyyy HH:mm').format(at.toLocal());
+}
+
+/// The date and clock time of an audit record, with the relative time beside a
+/// recent one, so the event can be placed and quoted (#1750).
+String auditTimestampLabel(DateTime? at, {DateTime? now}) {
+  if (at == null) return auditTimeUnknown;
+  final absolute = DateFormat('dd.MM.yyyy HH:mm').format(at.toLocal());
+  final relative = auditTimeLabel(at, now: now);
+  return relative == absolute ? absolute : '$absolute · $relative';
 }
 
 /// Server-resolved actor name; never a raw id or email.
@@ -315,11 +350,12 @@ String? auditResourceLabel(AuditEvent event) {
   return type;
 }
 
-/// `Site adı (#ID)` for a site-scoped event, null otherwise.
+/// The site name of a site-scoped event, marked when the site was deleted;
+/// null otherwise. Internal ids are not shown.
 String? auditSiteLabel(AuditEvent event) {
-  final id = event.siteId;
-  if (id == null) return null;
-  return '${event.siteName ?? 'Site'} (#$id)';
+  if (event.siteId == null) return null;
+  final name = event.siteName ?? 'Site';
+  return event.siteDeleted ? '$name (silinmiş)' : name;
 }
 
 /// Outcome wording; unknown server values keep their raw text.
@@ -349,6 +385,7 @@ const String auditDetailCopyFailed =
 const String auditDetailTimeLabel = 'Zaman';
 const String auditDetailActorLabel = 'Kullanıcı';
 const String auditDetailResourceLabel = 'Kaynak';
+const String auditDetailSiteLabel = 'Site';
 const String auditDetailOutcomeLabel = 'Sonuç';
 
 /// One field-level change. [hasBefore] is false when the server only sent a

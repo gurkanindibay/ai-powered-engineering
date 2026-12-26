@@ -12,11 +12,13 @@ import 'package:sitepulse_domain/domain/models/fiscal_year_document_models.dart'
 import 'package:sitepulse_domain/domain/models/fiscal_year_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
+import 'package:sitepulse_domain/domain/models/payment_reassignment_models.dart';
 import 'package:sitepulse_domain/domain/models/period_snapshot.dart';
 
 import 'sitepulse_api_client.dart';
 
 part 'finance_hub_remote_operations.dart';
+part 'payment_reassignment_remote_operations.dart';
 
 /// Remote datasource for SPEC-009 finance desk, resident self-service,
 /// sale clearance, advance exit settlements, collections, and KVKK endpoints.
@@ -487,6 +489,11 @@ class PaymentsPhase3RemoteDatasource {
           .map(DisputeItem.fromJson)
           .toList();
 
+  Future<List<WaitingApproval>> waitingApprovals() async =>
+      _rows(await _get('/api/v1/approvals/waiting'))
+          .map(WaitingApproval.fromJson)
+          .toList();
+
   Future<void> resolveDispute(int id, bool accept, String note) => _post(
     '/api/v1/resident-requests/disputes/$id/resolve',
     {'accept': accept, 'note': note},
@@ -598,19 +605,27 @@ class PaymentsPhase3RemoteDatasource {
     })) as Map<String, dynamic>,
   );
 
+  Future<List<PaymentPlanApprover>> paymentPlanApprovers() async =>
+      _rows(await _get('/api/v1/payment-plans/approvers'))
+          .map(PaymentPlanApprover.fromJson)
+          .toList();
+
   Future<void> createPaymentPlan(
     String unitId, {
     required String debtorType,
     required int installmentCount,
     required DateTime firstDueDate,
-    required String approvedBy,
   }) => _post('/api/v1/payment-plans', {
     'unit_id': unitId,
     'debtor_type': debtorType,
     'installment_count': installmentCount,
     'first_due_date': _date(firstDueDate),
-    'approved_by': approvedBy,
   });
+
+  Future<void> decidePaymentPlan(int id, bool approve, {String? note}) => _post(
+    '/api/v1/payment-plans/$id/decide',
+    {'approve': approve, 'note': ?note},
+  );
 
   Future<void> openCollectionCase(
     String unitId, {
@@ -650,8 +665,11 @@ class PaymentsPhase3RemoteDatasource {
           .map(AdjustmentItem.fromJson)
           .toList();
 
-  Future<void> decideAdjustment(int id, bool approve) =>
-      _post('/api/v1/adjustments/$id/decide', {'approve': approve});
+  Future<void> decideAdjustment(int id, bool approve, {String? note}) =>
+      _post('/api/v1/adjustments/$id/decide', {
+        'approve': approve,
+        if (note != null) 'note': note,
+      });
 
   Future<Map<String, dynamic>> runDunning({bool preview = false}) async =>
       (await _post('/api/v1/dunning/run', {'preview': preview}))

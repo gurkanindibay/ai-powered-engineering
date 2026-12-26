@@ -1,3 +1,4 @@
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import '../components/sp_effective_date_field.dart';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -38,6 +39,7 @@ import 'package:sitepulse_data/logging/app_logger.dart';
 import '../../testing/test_id.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import '../../l10n/app_strings.dart';
+import '../../l10n/email_refusal.dart';
 import 'package:http/http.dart' as http;
 import 'role_permission_scopes.dart';
 import 'dashboard_session_helpers.dart';
@@ -139,6 +141,36 @@ class DashboardController extends ChangeNotifier {
             ),
       )..addListener(PaymentsPhase3Api.forgetCollectionRequests)
         ..addListener(notifyListeners);
+  /// EPIC-08 §3.3: one guarded occupancy command.
+  Future<OccupancyTransitionResult> applyOccupancyTransition(
+    String unitId, {
+    required OccupancyCommand command,
+    int? personId,
+    String? fullName,
+    String? email,
+    String? phone,
+    int? ownerPersonId,
+    PersonRef? person,
+    String? notes,
+    DateTime? effectiveDate,
+  }) => residentsController.applyOccupancyTransition(
+    unitId: unitId,
+    command: command,
+    personId: personId,
+    fullName: fullName,
+    email: email,
+    phone: phone,
+    ownerPersonId: ownerPersonId,
+    person: person,
+    notes: notes,
+    effectiveDate: effectiveDate == null
+        ? null
+        : formatEffectiveDate(effectiveDate),
+  );
+
+  Future<UnitOccupancyState?> fetchOccupancyState(String unitId) =>
+      residentsController.fetchOccupancyState(unitId);
+
   ResidentsController get residentsController => _residentsController ??=
       ResidentsController(
         repository: _resolveResidentsRepository(),
@@ -182,7 +214,7 @@ class DashboardController extends ChangeNotifier {
       _restoredFromOfflineCache = false;
       _clearSessionAndSiteData();
       _isAuthenticated = false;
-      _authMessage = 'Session expired. Please sign in again.';
+      authSessionStore.sessionNotice = AppStrings.sessionEndedNotice;
       notifyListeners();
     });
     _passwordChangeSubscription = ApiClient.passwordChangeRequired.listen((_) {
@@ -382,8 +414,6 @@ class DashboardController extends ChangeNotifier {
 
   set _authMessage(String? value) => authSessionStore.authMessage = value;
   String? get authMessage => authSessionStore.authMessage;
-  String? get _lastSiteRegistrationError =>
-      authSessionStore.lastSiteRegistrationError;
   String? get lastSiteRegistrationError => authSessionStore.lastSiteRegistrationError;
   set _lastSiteRegistrationError(String? value) =>
       authSessionStore.lastSiteRegistrationError = value;
@@ -429,6 +459,19 @@ class DashboardController extends ChangeNotifier {
   List<DuesLiability> _managerDuesList = [];
   List<CapitalDuesSummary> _capitalDues = [];
   List<CapitalDuesSummary> get capitalDues => List.unmodifiable(_capitalDues);
+  List<MyUnit> get myUnits => residentDashboardLoad.myUnits;
+
+  /// Shows another of the resident's flats on every resident screen (#1711).
+  Future<void> switchUnit(MyUnit unit) async {
+    if (unit.unitId == _activeUnit.id) return;
+    _activeUnit = _activeUnit.viewing(unit);
+    // Never show the previous flat's figures under the new one.
+    _duesList = [];
+    _capitalDues = [];
+    _accountTransactions = [];
+    notifyListeners();
+    await fetchResidentDashboard(unit.unitId);
+  }
   List<CapitalProjectItem> get residentCapitalProjects =>
       capitalProjectsController.residentCapitalProjects;
   List<DuesLiability> get duesList {
@@ -483,11 +526,11 @@ class DashboardController extends ChangeNotifier {
   List<String> get availableDuesMonths => _availableDuesMonths;
   List<String> _availableDuesMonths = [];
 
-  List<DuesPeriodItem> get duesPeriods => _duesPeriods;
-  List<DuesPeriodItem> _duesPeriods = [];
-
+  List<DuesPeriodItem> get duesPeriods => _duesPeriods ?? const [];
+  List<DuesPeriodItem>? _duesPeriods; // Null until loaded; test mode has no backend.
+  bool get duesPeriodsKnown => _duesPeriods != null || isTestMode;
   bool get canAccrueSelectedDuesPeriod =>
-      findDuesPeriod(_duesPeriods, _selectedDuesMonth)?.canAccrue ?? true;
+      findDuesPeriod(duesPeriods, _selectedDuesMonth)?.canAccrue ?? true;
 
   Future<void> fetchDuesPeriods() async {
     final siteId = _currentManagedSite?.id;
@@ -1043,6 +1086,11 @@ class DashboardController extends ChangeNotifier {
       await fetchHouseTypes(siteId: siteId);
     }
     await fetchHomeOwners(siteId: siteId);
+    await fetchSiteManagerOverview(
+      siteId: siteId,
+      period: _selectedDuesMonth,
+      includeAncillaryData: false,
+    );
   }
 
   /// Offline simulation of the structure commands for widget tests.
@@ -1362,20 +1410,7 @@ class DashboardController extends ChangeNotifier {
     _reconciliationSuccessMessage = null;
     _pendingRegistrations.clear();
 
-    // Reset site manager & flats list to pristine zero-debt state!
-    _flatsList = _flatsList.map((f) => f.copyWith(
-      amountDue: Decimal.zero,
-      billedAmount: Decimal.zero,
-      collectedAmount: Decimal.zero,
-      isPaid: true,
-      daysOverdue: 0,
-      paidDateStr: null,
-    )).toList();
-    _monthlyFlats.clear();
-
-    _collectionSummary = ComplexCollectionSummary.zero(
-      totalUnitsCount: _flatsList.length,
-    );
+    _zeroFlatLedger();
 
     if (_activeUnit.id.isNotEmpty && !isTestMode) {
       await fetchResidentDashboard(_activeUnit.id);
@@ -1429,17 +1464,7 @@ class DashboardController extends ChangeNotifier {
           updateUnit: _activeUnit.id == effectiveUnitId,
         );
         if (_activeUnit.id == effectiveUnitId) {
-          ResidentDashboardCache.save(
-            email: _userSession.email,
-            residentId: _userSession.id,
-            role: _userSession.role.name,
-            siteId: _activeUnit.siteId,
-            unitId: effectiveUnitId,
-            data: data,
-            fullName: _userSession.fullName,
-            siteName: _activeUnit.siteName,
-            unitName: _activeUnit.displayLabel,
-          );
+          ResidentDashboardCache.remember(_userSession, _activeUnit, data);
         }
       } else if (response.statusCode >= 500 &&
           _activeUnit.id == effectiveUnitId) {
@@ -1467,6 +1492,7 @@ class DashboardController extends ChangeNotifier {
 
   void _applySnapshot(ResidentDashboardSnapshot s, {bool updateUnit = true}) {
     _capitalDues = s.capitalDues;
+    residentDashboardLoad.myUnits = s.myUnits;
     if (isHomeResident && !_isOffline) {
       unawaited(fetchResidentCapitalProjects(_activeUnit.siteId));
     }
@@ -1483,23 +1509,28 @@ class DashboardController extends ChangeNotifier {
     _duesList = s.dues;
     if (_duesList.isEmpty) {
       _managerDuesList = [];
-      _flatsList = _flatsList.map((f) => f.copyWith(
-        amountDue: Decimal.zero,
-        billedAmount: Decimal.zero,
-        collectedAmount: Decimal.zero,
-        isPaid: true,
-        daysOverdue: 0,
-        paidDateStr: null,
-      )).toList();
-      _monthlyFlats.clear();
-      _collectionSummary = ComplexCollectionSummary.zero(
-        totalUnitsCount: _flatsList.length,
-      );
+      _zeroFlatLedger();
     }
     if (s.transactions != null) {
       _accountTransactions = s.transactions!;
     }
     notifyListeners();
+  }
+
+  /// Pristine zero-debt manager figures.
+  void _zeroFlatLedger() {
+    _flatsList = _flatsList.map((f) => f.copyWith(
+      amountDue: Decimal.zero,
+      billedAmount: Decimal.zero,
+      collectedAmount: Decimal.zero,
+      isPaid: true,
+      daysOverdue: 0,
+      paidDateStr: null,
+    )).toList();
+    _monthlyFlats.clear();
+    _collectionSummary = ComplexCollectionSummary.zero(
+      totalUnitsCount: _flatsList.length,
+    );
   }
 
   Future<void> fetchReconciliationQueue([String? siteId, int? requestGeneration]) async {
@@ -1651,11 +1682,11 @@ class DashboardController extends ChangeNotifier {
         final List<dynamic> data = json.decode(utf8.decode(response.bodyBytes));
         _saasSites = data.map<TenantSiteItem>((item) {
           final addr = item['address']?.toString() ?? '';
-          final city = addr.contains(',') ? addr.split(',').last.trim() : 'İstanbul';
+          final city = addr.contains(',') ? addr.split(',').last.trim() : '';
           final blocksJson = item['blocks'] as List<dynamic>?;
           final blocks = blocksJson != null && blocksJson.isNotEmpty
               ? blocksJson.map((e) => e.toString()).toList()
-              : const ['A Blok', 'B Blok'];
+              : const <String>[];
           return TenantSiteItem(
             id: item['site_id'] as String? ?? '',
             name: item['site_name'] as String? ?? '',

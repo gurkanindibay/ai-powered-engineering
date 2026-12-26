@@ -5,7 +5,6 @@ import '../../../../testing/test_id.dart';
 
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
-import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse/platform_env.dart';
 
 import '../../../dashboard/dashboard_controller.dart';
@@ -13,13 +12,11 @@ import '../../../dashboard/dashboard_controller.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
-import '../../../components/sp_dialog_pages.dart';
-
-
-import 'capital_project_wizard_page.dart';
-import 'record_disbursement_page.dart';
+import '../../payments/views/payment_tracking_page.dart';
 import '../widgets/capital_projects_subtab_content.dart';
+import '../widgets/capital_project_actions.dart';
 import '../widgets/capital_projects_widgets.dart';
 
 class CapitalProjectsView extends StatefulWidget {
@@ -57,39 +54,34 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
     }
   }
 
-  void _selectSubTab(int index) => setState(() => _activeSubTab = index);
-
-  void _openProjectWizard() {
-    Navigator.of(context).push(
-      MaterialPageRoute<Object?>(
-        builder: (_) => CapitalProjectWizardPage(
-          createCapitalProject: widget.controller.createCapitalProject,
-        ),
-      ),
-    );
+  void _selectSubTab(int index) {
+    ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
+    setState(() => _activeSubTab = index);
   }
 
-  Future<void> _exportAudit(String projectId) async {
-    final bytes = await widget.controller.exportCapitalProjectAudit(projectId);
-    if (!mounted) return;
-    final saved = bytes != null &&
-        widget.saveExport('capital-project-$projectId-audit.csv', bytes);
-    if (saved) {
-      SpToast.success(context, 'Denetim raporu indirildi.');
-    } else {
-      SpToast.error(context, 'Denetim raporu dışa aktarılamadı.');
-    }
-  }
+  void _openProjectWizard() => openCapitalProjectWizard(
+    context,
+    createProject: widget.controller.createCapitalProject,
+    siteUnitIds: widget.controller.homeOwners.map((h) => h.unitId),
+    activeProject: widget.controller.activeCapitalProject,
+  );
 
-  void _openDisbursementModal(String projectId) {
-    showSpSheetPage<Object?>(
-      context: context,
-      backgroundColor: AppColors.card(context),
-      builder: (_) => RecordDisbursementModal(
-        activeProject: widget.controller.activeCapitalProject,
-        recordCapitalDisbursement: widget.controller.recordCapitalDisbursement,
-        projectId: projectId,
-      ),
+  void _collectShare(String projectId, UnitCapitalShareItem share) {
+    ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
+    PaymentTrackingActions.openRecordManualPayment(
+      context,
+      controller: widget.controller,
+      initialUnitId: share.unitId,
+      initialRole: 'OWNER',
+      initialAmount: share.currentOwnerRemainingDebt > Decimal.zero
+          ? share.currentOwnerRemainingDebt
+          : null,
+      onSaved: () {
+        if (mounted) {
+          widget.controller.fetchUnitCapitalShares(projectId);
+          widget.controller.fetchCapitalProjects();
+        }
+      },
     );
   }
 
@@ -146,10 +138,9 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                       '634 Sayılı Kat Mülkiyeti Kanunu (KMK 20/b) Standardı: Demirbaş ve yenileme giderleri yasal olarak doğrudan kat maliklerine borçlandırılır; bağımsız hesap havuzunda toplanır.',
                       style: TextStyle(
                         color: AppColors.textPrimary(context),
-                        fontSize: Theme.of(context)
-                            .textTheme
-                            .bodySmall!
-                            .fontSize,
+                        fontSize:
+                            Theme.of(context).textTheme.bodySmall?.fontSize ??
+                            12,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -170,11 +161,17 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Row(
+                  // Buttons move to their own line when they do not fit.
+                  SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.sm,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
                             Container(
                               padding: const EdgeInsets.all(AppSpacing.sm),
@@ -201,58 +198,68 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                                   fontSize: 15,
                                   fontWeight: FontWeight.bold,
                                 ),
-                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
                           ],
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      if (widget.controller.activeCapitalProject != null) ...[
+                        if (activeProj != null) ...[
+                          testId(
+                            'btn_export_capital_audit',
+                            OutlinedButton.icon(
+                              key: const Key('btn_export_capital_audit'),
+                              onPressed: () => exportCapitalProjectAudit(
+                                context,
+                                (id) => widget.controller
+                                    .exportCapitalProjectAudit(id),
+                                widget.saveExport,
+                                activeProj.id,
+                              ),
+                              icon: const Icon(Icons.download, size: 16),
+                              label: const Text(
+                                'Denetim Raporu (CSV)',
+                                style: TextStyle(fontSize: 13),
+                              ),
+                            ),
+                          ),
+                        ],
+                        if (widget.controller.activeCapitalProject
+                            case final active?
+                            when active.projectStatus !=
+                                CapitalProjectStatus.cancelled)
+                          CapitalProjectActions(
+                            controller:
+                                widget.controller.capitalProjectsController,
+                            project: active,
+                          ),
                         testId(
-                          'btn_export_capital_audit',
-                          OutlinedButton.icon(
-                            key: const Key('btn_export_capital_audit'),
-                            onPressed: () => _exportAudit(
-                              widget.controller.activeCapitalProject!.id,
+                          'btn_open_capital_project_wizard',
+                          ElevatedButton.icon(
+                            key: const Key('btn_open_capital_project_wizard'),
+                            onPressed: _openProjectWizard,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.primaryFill,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: AppSpacing.sm,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              elevation: 0,
                             ),
-                            icon: const Icon(Icons.download, size: 16),
+                            icon: const Icon(Icons.add, size: 16),
                             label: const Text(
-                              'Denetim Raporu (CSV)',
-                              style: TextStyle(fontSize: 13),
+                              'Yeni Proje Başlat',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                              ),
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
                       ],
-                      testId(
-                        'btn_open_capital_project_wizard',
-                        ElevatedButton.icon(
-                          key: const Key('btn_open_capital_project_wizard'),
-                          onPressed: _openProjectWizard,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primaryFill,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: AppSpacing.sm,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            elevation: 0,
-                          ),
-                          icon: const Icon(Icons.add, size: 16),
-                          label: const Text(
-                            'Yeni Proje Başlat',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                   const SizedBox(height: 16),
                   LayoutBuilder(
@@ -484,182 +491,183 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                     // Project Title & Meta Header
                     Padding(
                       padding: const EdgeInsets.all(AppSpacing.lg),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
+                      child: LayoutBuilder(
+                        builder: (context, card) {
+                          final narrow =
+                              card.maxWidth < AppBreakpoints.compactCard;
+                          return Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Container(
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(
-                                  color: AppColors.accentCyan.withValues(
-                                    alpha: 0.12,
-                                  ),
-                                  borderRadius: BorderRadius.circular(
-                                    AppRadius.control,
-                                  ),
-                                ),
-                                child: Icon(
-                                  capitalProjectCategoryIcon(
-                                    activeProj.category,
-                                  ),
-                                  color: AppColors.accentCyan,
-                                  size: 24,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      activeProj.title,
-                                      style: TextStyle(
-                                        color: AppColors.textPrimary(context),
-                                        fontSize: 17,
-                                        fontWeight: FontWeight.bold,
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(10),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.accentCyan.withValues(
+                                        alpha: 0.12,
+                                      ),
+                                      borderRadius: BorderRadius.circular(
+                                        AppRadius.control,
                                       ),
                                     ),
-                                    const SizedBox(height: 4),
-                                    Wrap(
+                                    child: Icon(
+                                      capitalProjectCategoryIcon(
+                                        activeProj.category,
+                                      ),
+                                      color: AppColors.accentCyan,
+                                      size: 24,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
                                       crossAxisAlignment:
-                                          WrapCrossAlignment.center,
-                                      spacing: 8,
-                                      runSpacing: 4,
+                                          CrossAxisAlignment.start,
                                       children: [
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: AppSpacing.sm,
-                                            vertical: 3,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: AppColors.accentCyan
-                                                .withValues(alpha: 0.15),
-                                            borderRadius: BorderRadius.circular(
-                                              6,
-                                            ),
-                                          ),
-                                          child: Text(
-                                            activeProj.categoryLabel,
-                                            style: TextStyle(
-                                              color: AppColors.primaryText(
-                                                context,
-                                              ),
-                                              fontSize: Theme.of(context)
-                                                  .textTheme
-                                                  .bodySmall!
-                                                  .fontSize,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
-                                        ),
                                         Text(
-                                          'Dağıtım: ${activeProj.allocationBasisLabel}',
+                                          activeProj.title,
                                           style: TextStyle(
-                                            color: AppColors.textSecondary(
+                                            color: AppColors.textPrimary(
                                               context,
                                             ),
-                                            fontSize: Theme.of(context)
-                                                .textTheme
-                                                .bodySmall!
-                                                .fontSize,
+                                            fontSize: 17,
+                                            fontWeight: FontWeight.bold,
                                           ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Wrap(
+                                          crossAxisAlignment:
+                                              WrapCrossAlignment.center,
+                                          spacing: 8,
+                                          runSpacing: 4,
+                                          children: [
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: AppSpacing.sm,
+                                                    vertical: 3,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color: AppColors.accentCyan
+                                                    .withValues(alpha: 0.15),
+                                                borderRadius:
+                                                    BorderRadius.circular(6),
+                                              ),
+                                              child: Text(
+                                                activeProj.categoryLabel,
+                                                style: TextStyle(
+                                                  color: AppColors.primaryText(
+                                                    context,
+                                                  ),
+                                                  fontSize: Theme.of(context)
+                                                      .textTheme
+                                                      .bodySmall!
+                                                      .fontSize,
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                              ),
+                                            ),
+                                            Text(
+                                              'Dağıtım: ${activeProj.allocationBasisLabel}',
+                                              style: TextStyle(
+                                                color: AppColors.textSecondary(
+                                                  context,
+                                                ),
+                                                fontSize: Theme.of(context)
+                                                    .textTheme
+                                                    .bodySmall!
+                                                    .fontSize,
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ],
                                     ),
-                                  ],
-                                ),
+                                  ),
+                                  if (!narrow)
+                                    CapitalProjectBudget.column(
+                                      context,
+                                      activeProj,
+                                      CrossAxisAlignment.end,
+                                    ),
+                                ],
                               ),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
+                              if (narrow) ...[
+                                const SizedBox(height: AppSpacing.sm),
+                                CapitalProjectBudget.column(
+                                  context,
+                                  activeProj,
+                                  CrossAxisAlignment.start,
+                                ),
+                              ],
+                              if (activeProj.description != null &&
+                                  activeProj.description!.isNotEmpty) ...[
+                                const SizedBox(height: 10),
+                                Text(
+                                  activeProj.description!,
+                                  style: TextStyle(
+                                    color: AppColors.textSecondary(context),
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 14),
+
+                              // Progress Bar
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Text(
-                                    'Bütçe: ${formatTry(activeProj.totalBudget)}',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 15,
-                                      color: AppColors.textPrimary(context),
+                                  Flexible(
+                                    child: Text(
+                                      'Tahsilat İlerlemesi',
+                                      style: TextStyle(
+                                        color: AppColors.textSecondary(context),
+                                        fontSize: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall!
+                                            .fontSize,
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                     ),
                                   ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    '${activeProj.installmentsCount} Taksit',
-                                    style: TextStyle(
-                                      color: AppColors.textSecondary(context),
-                                      fontSize: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall!
-                                          .fontSize,
+                                  Flexible(
+                                    child: Text(
+                                      '${formatTry(activeProj.collectedAmount)} / ${formatTry(activeProj.totalBudget)} (%${activeProj.collectionProgressPercentage.toStringAsFixed(1).replaceAll('.', ',')})',
+                                      style: TextStyle(
+                                        color: AppColors.primaryText(context),
+                                        fontSize: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall!
+                                            .fontSize,
+                                        fontWeight: FontWeight.bold,
+                                      ),
                                     ),
                                   ),
                                 ],
                               ),
-                            ],
-                          ),
-                          if (activeProj.description != null &&
-                              activeProj.description!.isNotEmpty) ...[
-                            const SizedBox(height: 10),
-                            Text(
-                              activeProj.description!,
-                              style: TextStyle(
-                                color: AppColors.textSecondary(context),
-                                fontSize: 13,
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: 14),
-
-                          // Progress Bar
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  'Tahsilat İlerlemesi',
-                                  style: TextStyle(
-                                    color: AppColors.textSecondary(context),
-                                    fontSize: Theme.of(context)
-                                        .textTheme
-                                        .bodySmall!
-                                        .fontSize,
-                                    fontWeight: FontWeight.w600,
+                              const SizedBox(height: 6),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(6),
+                                child: LinearProgressIndicator(
+                                  value:
+                                      (activeProj.collectionProgressPercentage /
+                                              100.0)
+                                          .clamp(0.0, 1.0),
+                                  backgroundColor: Colors.grey.withValues(
+                                    alpha: 0.15,
                                   ),
-                                ),
-                              ),
-                              Flexible(
-                                child: Text(
-                                  '${formatTry(activeProj.collectedAmount)} / ${formatTry(activeProj.totalBudget)} (%${activeProj.collectionProgressPercentage.toStringAsFixed(1)})',
-                                  style: TextStyle(
-                                    color: AppColors.primaryText(context),
-                                    fontSize: Theme.of(context)
-                                        .textTheme
-                                        .bodySmall!
-                                        .fontSize,
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                                  valueColor:
+                                      const AlwaysStoppedAnimation<Color>(
+                                        AppColors.accentCyan,
+                                      ),
+                                  minHeight: 8,
                                 ),
                               ),
                             ],
-                          ),
-                          const SizedBox(height: 6),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(6),
-                            child: LinearProgressIndicator(
-                              value:
-                                  (activeProj.collectionProgressPercentage /
-                                          100.0)
-                                      .clamp(0.0, 1.0),
-                              backgroundColor: Colors.grey.withValues(
-                                alpha: 0.15,
-                              ),
-                              valueColor: const AlwaysStoppedAnimation<Color>(
-                                AppColors.accentCyan,
-                              ),
-                              minHeight: 8,
-                            ),
-                          ),
-                        ],
+                          );
+                        },
                       ),
                     ),
 
@@ -729,7 +737,14 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                                   installmentNumber: installmentNumber,
                                   budget: budget,
                                 ),
-                        onRecordDisbursement: _openDisbursementModal,
+                        onRecordDisbursement: (id) => openCapitalDisbursement(
+                          context,
+                          widget.controller.activeCapitalProject,
+                          widget.controller.recordCapitalDisbursement,
+                          id,
+                        ),
+                        onCollectShare: (share) =>
+                            _collectShare(activeProj.id, share),
                       ),
                     ),
                   ],

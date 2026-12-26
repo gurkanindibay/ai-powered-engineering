@@ -36,3 +36,9 @@ Feature: Contractor milestone disbursements and capital reserve
     And the project disbursed amount becomes 170000.00
     And the remaining capital fund cash balance displays 50000.00
     And a disbursement exceeding collected funds shows an overdrawn cash warning
+
+  @SC-10-05-05 @layer:backend @linked @core @role_manager
+  Scenario: The expense card shows signatures and the rejection
+    Given an invoice above the manager limit
+    When it is signed and later rejected
+    Then the card lists the signatures given and missing, offers approval only to who may sign, and shows the rejection actor and reason

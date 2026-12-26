@@ -6,7 +6,7 @@
 //! Persisted records carry an `i64` id assigned by the store; site, unit and
 //! liability references are the string ids used everywhere else.
 
-use super::DebtorType;
+use super::{DebtorType, Role};
 use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -73,6 +73,9 @@ pub const CASE_STATUSES: [&str; 7] = [
 ];
 
 pub const PLAN_ACTIVE: &str = "ACTIVE";
+/// Requested, waiting for the second person (four-eyes).
+pub const PLAN_PENDING: &str = "PENDING";
+pub const PLAN_REJECTED: &str = "REJECTED";
 pub const PLAN_COMPLETED: &str = "COMPLETED";
 pub const PLAN_BROKEN: &str = "BROKEN";
 pub const PLAN_CANCELLED: &str = "CANCELLED";
@@ -299,6 +302,9 @@ pub struct Notification {
     pub withdrawn_at: Option<DateTime<Utc>>,
     #[serde(default)]
     pub withdrawn_by: Option<String>,
+    /// Set when a manager last changed a published announcement (#1875).
+    #[serde(default)]
+    pub edited_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -492,6 +498,16 @@ pub struct VirmanRequest {
     pub created_at: DateTime<Utc>,
 }
 
+/// A virman request with the labels a person reads.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VirmanRequestView {
+    #[serde(flatten)]
+    pub request: VirmanRequest,
+    pub unit_label: String,
+    #[serde(default)]
+    pub requester_name: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CreateVirmanRequest {
     pub amount: Decimal,
@@ -559,6 +575,9 @@ pub struct ResidentIssueReport {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpdateIssueReportRequest {
+    /// The report's site; the platform and multi-site staff name it.
+    #[serde(default)]
+    pub site_id: Option<String>,
     pub status: String,
     pub note: Option<String>,
 }
@@ -584,6 +603,8 @@ pub struct SiteAnnouncementDto {
     pub title: String,
     pub body: String,
     pub created_at: DateTime<Utc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edited_at: Option<DateTime<Utc>>,
 }
 
 /// Announcements of the caller's site, newest first, with the total count that
@@ -726,6 +747,10 @@ pub struct ExpenseApproval {
     pub approver: String,
     pub role: String,
     pub approved_at: DateTime<Utc>,
+    /// True when the site's sole active manager self-approved their own invoice
+    /// with step-up authentication (SM-5, #1886).
+    #[serde(default)]
+    pub self_approved: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -746,6 +771,11 @@ pub struct ExpenseInvoice {
     pub budget_id: Option<String>,
     pub approvals: Vec<ExpenseApproval>,
     pub rejection_reason: Option<String>,
+    /// Who rejected the invoice and when; empty for older rows (#1831).
+    #[serde(default)]
+    pub rejected_by: Option<String>,
+    #[serde(default)]
+    pub rejected_at: Option<DateTime<Utc>>,
     pub created_by: String,
     pub created_at: DateTime<Utc>,
     /// Date the journal books the invoice on. `None` until approval, and for rows
@@ -814,6 +844,27 @@ pub struct ExpenseView {
     pub open_amount: Decimal,
     /// Whether the auditor's approval is still needed (total above the manager limit).
     pub needs_auditor: bool,
+    /// Whether an auditor may sign this pending invoice: above the manager limit,
+    /// or when the site has no manager other than the person who recorded it.
+    pub auditor_may_approve: bool,
+    /// Whether the caller may sign it now: pending, not signed by them yet,
+    /// allowed for their role, and either not their own record or eligible for
+    /// SM-5 sole-manager self-approval (which requires step-up on submit).
+    pub may_approve: bool,
+    /// Signatures already given, with display names.
+    pub signatures: Vec<ExpenseSignature>,
+    /// Whether a manager's signature is still missing.
+    pub needs_manager: bool,
+    pub rejected_by_name: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ExpenseSignature {
+    pub name: String,
+    pub role: String,
+    pub signed_at: DateTime<Utc>,
+    #[serde(default)]
+    pub self_approved: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -871,6 +922,9 @@ pub struct JournalLineView {
 /// A generated or manual journal entry.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct JournalEntryView {
+    /// Unique within one journal response; list views key their rows by it.
+    #[serde(default)]
+    pub id: String,
     pub date: NaiveDate,
     /// `ACCRUAL`, `PENALTY`, `RECEIPT`, `REVERSAL`, `ADVANCE_USE`, `WAIVER`,
     /// `WRITE_OFF`, `EXPENSE`, `EXPENSE_PAYMENT`, `CAPITAL_DISBURSEMENT` or a manual kind.
@@ -1233,9 +1287,12 @@ pub struct PaymentPlan {
     pub status: String,
     pub opened_on: NaiveDate,
     pub created_by: String,
-    pub approved_by: String,
+    /// The second person who approved (or rejected) the request.
+    pub approved_by: Option<String>,
     pub closed_on: Option<NaiveDate>,
     pub note: Option<String>,
+    #[serde(default)]
+    pub decision_note: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -1245,6 +1302,13 @@ pub struct PaymentPlanInstallment {
     pub seq: i32,
     pub due_date: NaiveDate,
     pub amount: Decimal,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PaymentPlanApprover {
+    pub id: String,
+    pub full_name: String,
+    pub role: Role,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1261,8 +1325,6 @@ pub struct CreatePaymentPlanRequest {
     pub grace_days: Option<i32>,
     #[serde(default)]
     pub waive_penalty_on_completion: bool,
-    /// The second person who approves the plan (four-eyes).
-    pub approved_by: String,
     #[serde(default)]
     pub note: Option<String>,
 }
@@ -1284,6 +1346,8 @@ pub struct PaymentPlanView {
     pub paid: Decimal,
     pub required_to_date: Decimal,
     pub installments: Vec<PlanInstallmentView>,
+    /// The caller may approve or reject this pending plan.
+    pub can_decide: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -1646,6 +1710,16 @@ pub struct AssemblyDecision {
     pub created_at: DateTime<Utc>,
 }
 
+/// A decision book entry as the screen reads it.
+#[derive(Debug, Clone, Serialize)]
+pub struct DecisionView {
+    #[serde(flatten)]
+    pub decision: AssemblyDecision,
+    /// The fiscal year whose statements this decision approved or rejected.
+    pub fiscal_year: Option<i32>,
+    pub meeting: Option<MeetingView>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgendaItemInput {
     pub title: String,
@@ -1725,6 +1799,8 @@ pub struct QuorumStatus {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MeetingView {
+    /// Whether the meeting time has passed on the server's clock (#1818).
+    pub started: bool,
     #[serde(flatten)]
     pub meeting: AssemblyMeeting,
     pub agenda: Vec<AssemblyAgendaItem>,
@@ -1816,6 +1892,16 @@ pub struct CompanyMemberCandidate {
     pub email: String,
 }
 
+/// A management company member. `membership_id` identifies the membership;
+/// `user_ref` is free text and therefore never travels in a URL.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CompanyMember {
+    pub membership_id: i64,
+    pub user_ref: String,
+    pub full_name: String,
+    pub email: String,
+}
+
 /// What the company forms need to offer: managers, and sites already bound.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CompanyOptions {
@@ -1827,6 +1913,9 @@ pub struct CompanyOptions {
 pub struct IssueFeeInvoicesRequest {
     /// `YYYY-MM`.
     pub period: String,
+    /// Only list what would be invoiced; nothing is issued or stored (#1763).
+    #[serde(default)]
+    pub preview: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

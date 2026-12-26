@@ -129,3 +129,27 @@ Feature: Accrual corrections with cancel, re-issue and credit note
     Then the accountant can request a reopen from the month screen
     And the correction paths show no rule codes
     And each path without its own form says where it is carried out
+
+  @SC-07-11-19 @layer:backend @linked @core @role_manager
+  Scenario: A correction on a capital installment keeps its long period label
+    Given a capital installment charge whose period label is longer than 20 characters
+    When a responsibility transfer is requested for it
+    Then the request is stored with the full period label
+
+  @SC-07-11-91 @layer:backend @linked
+  Scenario: A listed correction carries the flat and debtor and whether the caller may approve
+    Given a pending correction filed by one manager
+    When each manager lists the corrections
+    Then the requester may not approve it and the second manager may
+
+  @SC-07-11-92 @layer:flutter @linked
+  Scenario: A correction card names the flat and offers no approval on the own request
+    Given the caller's own pending correction
+    When the card is shown
+    Then it names the flat and debtor without internal ids and has no approve button
+
+  @SC-07-11-93 @layer:flutter @linked @edge
+  Scenario: Approval tags on correction paths are information, not controls
+    Given the correction paths of a closed month
+    When the manager reads the guidance
+    Then each approval tag is static text and not a checkbox or chip

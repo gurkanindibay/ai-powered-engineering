@@ -17,12 +17,14 @@ Future<bool> showBatchReminderConfirmDialog(
   BuildContext context, {
   required List<DebtAgingBracketDto> brackets,
   String channel = AppStrings.reminderChannelEmail,
+  bool Function(DebtAgingBracketDto bracket)? remindedToday,
 }) async {
   final result = await showSpPage<bool>(
     context: context,
     builder: (_) => BatchReminderConfirmDialog(
       brackets: brackets,
       channel: channel,
+      remindedToday: remindedToday,
     ),
   );
   return result ?? false;
@@ -32,10 +34,14 @@ class BatchReminderConfirmDialog extends StatelessWidget {
   final List<DebtAgingBracketDto> brackets;
   final String channel;
 
+  /// Flats whose reminder already went out today; sending again is a no-op.
+  final bool Function(DebtAgingBracketDto bracket)? remindedToday;
+
   const BatchReminderConfirmDialog({
     super.key,
     required this.brackets,
     this.channel = AppStrings.reminderChannelEmail,
+    this.remindedToday,
   });
 
   @override
@@ -51,23 +57,20 @@ class BatchReminderConfirmDialog extends StatelessWidget {
         brackets.length,
         formatTry(total),
       ),
-      bottomBar: Row(
+      bottomBar: AppFullscreenPage.buildBottomBar(
+        context: context,
+        maxWidth: 640,
         children: [
-          Expanded(
-            child: OutlinedButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text(AppStrings.cancelLabel),
-            ),
+          OutlinedButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text(AppStrings.cancelLabel),
           ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: testId(
-              'btn_confirm_remind_batch',
-              ElevatedButton(
-                key: const Key('btn_confirm_remind_batch'),
-                onPressed: () => Navigator.of(context).pop(true),
-                child: const Text(AppStrings.batchReminderConfirmLabel),
-              ),
+          testId(
+            'btn_confirm_remind_batch',
+            FilledButton(
+              key: const Key('btn_confirm_remind_batch'),
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text(AppStrings.batchReminderConfirmLabel),
             ),
           ),
         ],
@@ -93,9 +96,8 @@ class BatchReminderConfirmDialog extends StatelessWidget {
           const SizedBox(height: AppSpacing.sm),
           Text(
             AppStrings.batchReminderListIntro,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: AppColors.textSecondary(context),
-            ),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: AppColors.textSecondary(context)),
           ),
           const SizedBox(height: AppSpacing.sm),
           ListView.separated(
@@ -109,9 +111,7 @@ class BatchReminderConfirmDialog extends StatelessWidget {
               return testId(
                 'batch_reminder_row_${b.unitId}',
                 Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: AppSpacing.sm,
-                  ),
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
                   child: Row(
                     children: [
                       Expanded(
@@ -135,6 +135,15 @@ class BatchReminderConfirmDialog extends StatelessWidget {
                                     color: AppColors.textSecondary(context),
                                   ),
                             ),
+                            if (remindedToday?.call(b) ?? false)
+                              testId(
+                                'batch_reminded_today_${b.unitId}',
+                                const SpStatusBadge(
+                                  label: 'Bugün hatırlatıldı',
+                                  tone: SpTone.info,
+                                  icon: Icons.mark_email_read_outlined,
+                                ),
+                              ),
                           ],
                         ),
                       ),

@@ -13,3 +13,10 @@ Feature: Bulk block and unit creation UI
     Given a site with a block named "C Blok"
     When flats are added with the block name "c"
     Then they go into "C Blok" and no second block is created
+
+  @SC-12-11-03 @layer:flutter @linked
+  Scenario: A refused house type is explained on screen and can be picked from a list
+    Given a house type already exists with its monthly amount
+    When the manager enters a different amount for it and creates the block
+    Then the reason is scrolled into view
+    And the existing house type can be picked, filling its amount

@@ -158,6 +158,7 @@ class _AccrualCorrectionsViewState extends State<AccrualCorrectionsView> {
       context,
       title: 'Düzeltmeyi Onayla',
       message:
+          '${correction.unitLabel.isEmpty ? '' : '${correction.unitLabel} · ${correction.debtorName} · ${correction.period}\n'}'
           '#${correction.id} (${correction.kindLabelTr}) düzeltmesi onaylandığında '
           'ilgili borç ve defter kayıtları güncellenecektir.',
       confirmLabel: 'Onayla',

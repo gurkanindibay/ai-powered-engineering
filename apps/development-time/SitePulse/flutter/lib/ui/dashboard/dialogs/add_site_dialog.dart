@@ -1,3 +1,4 @@
+import 'package:sitepulse/l10n/handoff_strings.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -7,24 +8,28 @@ import '../../../testing/test_id.dart';
 import '../../components/app_fullscreen_page.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/validation/person_validators.dart';
+import 'package:sitepulse_domain/domain/validation/turkish_fold.dart';
 import '../dashboard_controller.dart';
 
 Future<void> showAddSiteDialog(BuildContext context, DashboardController controller) {
   final nameCtrl = TextEditingController();
-  final cityCtrl = TextEditingController(text: 'İstanbul');
+  final cityCtrl = TextEditingController();
   final addressCtrl = TextEditingController();
   final adminNameCtrl = TextEditingController();
   final adminEmailCtrl = TextEditingController();
   final adminPhoneCtrl = TextEditingController();
-  final blocksCtrl = TextEditingController(text: 'A Blok, B Blok');
+  final blocksCtrl = TextEditingController();
   final formKey = GlobalKey<FormState>();
   bool isSaving = false;
   String? localError;
+  final emailFieldKey = GlobalKey<FormFieldState<String>>();
+  // The address the server refused as already registered.
+  String? takenEmail;
 
   // The login used when the e-mail field stays blank; announced on the form.
   String generatedLogin(String siteName) {
     if (controller.isTestMode) return 'yonetici@sitepulse.internal';
-    final tag = siteName.trim().toLowerCase().replaceAll(
+    final tag = foldTurkish(siteName.trim()).replaceAll(
       RegExp(r'[^a-z0-9]'),
       '',
     );
@@ -48,23 +53,37 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
         ? adminEmail
         : generatedLogin(siteName);
 
+    final nameKey = foldTurkish(siteName);
+    if (controller.saasSites.any((s) => foldTurkish(s.name.trim()) == nameKey)) {
+      final confirmed = await AppFullscreenPage.pushConfirmation(
+        context: ctx,
+        title: 'Aynı adda site var',
+        message: '"$siteName" adında bir site zaten kayıtlı. Yine de yeni bir site oluşturulsun mu?',
+        confirmLabel: 'Yine de oluştur',
+        cancelLabel: AppStrings.cancel,
+        confirmId: 'duplicate_site_confirm_btn',
+        cancelId: 'duplicate_site_cancel_btn',
+      );
+      if (confirmed != true || !ctx.mounted) return;
+    }
+
     setDialogState(() {
       isSaving = true;
       localError = null;
+      takenEmail = null;
     });
 
-    final rawBlocks = blocksCtrl.text
+    final blocks = blocksCtrl.text
         .split(',')
         .map((s) => s.trim())
         .where((s) => s.isNotEmpty)
         .toList();
-    final blocks = rawBlocks.isNotEmpty ? rawBlocks : ['A Blok', 'B Blok'];
 
     bool isClosed = false;
     try {
       final success = await controller.registerNewSite(
         name: siteName,
-        city: cityCtrl.text.trim().isEmpty ? 'İstanbul' : cityCtrl.text.trim(),
+        city: cityCtrl.text.trim(),
         address: addressCtrl.text.trim(),
         adminName: adminName,
         adminEmail: effectiveAdminEmail,
@@ -79,12 +98,19 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
         }
         controller.fetchSaasSites();
       } else {
+        final refusal = controller.lastSiteRegistrationError;
+        // Any code here means the address is taken.
+        final emailTaken = controller.authSessionStore.lastSiteRegistrationErrorCode != null;
         setDialogState(() {
           isSaving = false;
-          localError =
-              controller.lastSiteRegistrationError ??
-              'Site kaydedilemedi. Lütfen bilgileri kontrol ediniz.';
+          if (emailTaken) {
+            takenEmail = effectiveAdminEmail;
+          } else {
+            localError =
+                refusal ?? 'Site kaydedilemedi. Lütfen bilgileri kontrol ediniz.';
+          }
         });
+        if (emailTaken) formKey.currentState?.validate();
       }
     } catch (e) {
       setDialogState(() {
@@ -120,6 +146,8 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
         ),
         bottomBar: AppFullscreenPage.buildBottomBar(
           context: ctx,
+          // The save label is long; give it the wider share on a phone.
+          flexes: const [1, 2],
           children: [
             OutlinedButton(
               onPressed: isSaving ? null : () => Navigator.pop(ctx),
@@ -164,6 +192,7 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
                       )
                     : const Text(
                         'Siteyi Kaydet & Yetkilendir',
+                        textAlign: TextAlign.center,
                         style: TextStyle(fontWeight: FontWeight.bold),
                       ),
               ),
@@ -213,7 +242,12 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
                 textInputAction: TextInputAction.next,
                 controller: nameCtrl,
                 // The e-mail helper below names the login made from this.
-                onChanged: (_) => setDialogState(() {}),
+                onChanged: (_) {
+                  setDialogState(() {});
+                  // A blank e-mail takes its login from the name, so a
+                  // taken-address error must be checked again here.
+                  if (takenEmail != null) emailFieldKey.currentState?.validate();
+                },
                 validator: (v) => (v ?? '').trim().isEmpty ? 'Site adı zorunludur.' : null,
                 autovalidateMode: AutovalidateMode.onUserInteraction,
                 style: TextStyle(
@@ -245,6 +279,8 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
                 ),
                 decoration: InputDecoration(
                   labelText: 'Şehir',
+                  hintText: 'İstanbul',
+                  floatingLabelBehavior: FloatingLabelBehavior.always,
                   labelStyle: TextStyle(
                     color: AppColors.textSecondary(context),
                   ),
@@ -291,9 +327,11 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
                   fontSize: 13,
                 ),
                 decoration: InputDecoration(
-                  labelText:
-                      'Bloklar (Virgülle ayırarak giriniz: A Blok, B Blok)',
-                  helperText: 'Sitede yer alan blokları belirleyin. Sakin eklerken bu bloklar seçilecektir.',
+                  labelText: 'Bloklar (virgülle ayırın)',
+                  hintText: 'A Blok, B Blok',
+                  floatingLabelBehavior: FloatingLabelBehavior.always,
+                  helperText: 'Sakin eklerken bu bloklar seçilir. Boş bırakılırsa blok oluşturulmaz.',
+                  helperMaxLines: 3,
                   helperStyle: TextStyle(
                     color: AppColors.textSecondary(context),
                     fontSize: 12,
@@ -343,10 +381,17 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
             testId(
               'add_site_admin_email_field',
               TextFormField(
+                key: emailFieldKey,
                 textInputAction: TextInputAction.next,
                 controller: adminEmailCtrl,
                 validator: (v) {
                   final email = (v ?? '').trim();
+                  final effective = email.isNotEmpty
+                      ? email
+                      : generatedLogin(nameCtrl.text.trim());
+                  if (effective == takenEmail) {
+                    return HandoffStrings.emailTaken;
+                  }
                   return email.isEmpty || email.contains('@')
                       ? null
                       : 'Geçerli bir e-posta adresi giriniz.';

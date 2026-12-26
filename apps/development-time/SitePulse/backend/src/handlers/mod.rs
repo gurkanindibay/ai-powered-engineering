@@ -25,6 +25,8 @@ use crate::services::{
 };
 use crate::state::AppState;
 
+mod opening_balances;
+pub use opening_balances::*;
 mod accrual_schedule;
 pub use accrual_schedule::*;
 mod management_handovers;
@@ -54,6 +56,7 @@ pub use dues::*;
 
 mod payments;
 pub use payments::*;
+mod receipt_bank_line;
 
 mod system;
 pub use system::*;

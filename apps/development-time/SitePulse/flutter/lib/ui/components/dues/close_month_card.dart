@@ -70,7 +70,11 @@ class _CloseMonthCardState extends State<CloseMonthCard> {
 
   DuesPeriodItem? get _oldestOpen {
     for (final period in DuesPeriodLifecycle(widget.periods).chronological) {
-      if (period.periodStatus == DuesPeriodStatus.active) return period;
+      // A reopened month is awaiting its close again (#1758).
+      if (period.periodStatus == DuesPeriodStatus.active ||
+          period.periodStatus == DuesPeriodStatus.reopened) {
+        return period;
+      }
     }
     return null;
   }

@@ -1050,3 +1050,24 @@ async fn recovery_throttles_do_not_block_login_or_other_tokens() {
         StatusCode::TOO_MANY_REQUESTS
     );
 }
+
+#[test]
+// covers: SC-06-06-07
+fn predictable_passwords_are_refused() {
+    use sitepulse_backend::auth::validate_password_for_account;
+    for weak in [
+        "aaaaaaaaaaaa",
+        "ababababababab",
+        "abc1abc1abc1",
+        "abcdefghijkl",
+        "zyxwvutsrqpo",
+        "567890123456",
+    ] {
+        let refusal = validate_password_for_account(weak, "a@x.com", "A");
+        assert!(
+            matches!(&refusal, Err(message) if message.starts_with("Şifre çok kolay")),
+            "{weak}: {refusal:?}"
+        );
+    }
+    assert!(validate_password_for_account("mavi-kapi-27-ev", "a@x.com", "A").is_ok());
+}

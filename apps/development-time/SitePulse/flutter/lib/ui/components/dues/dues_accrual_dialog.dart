@@ -1,5 +1,7 @@
+import 'package:sitepulse/l10n/handoff_strings.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
@@ -45,18 +47,28 @@ String accrualTariffSummary(
   DuesPeriodItem? period,
 ) {
   final counts = <(String, Decimal), int>{};
+  var overrideCount = 0;
   for (final unit in units) {
     final type = houseTypes
         .where(
           (t) => t.typeName.toLowerCase() == unit.houseType?.toLowerCase(),
         )
         .firstOrNull;
-    final key = (
-      type?.typeName ?? 'Tipsiz daire',
-      type?.duesAmount ?? unit.monthlyDues,
-    );
+    if (type != null &&
+        unit.monthlyDues > Decimal.zero &&
+        unit.monthlyDues != type.duesAmount) {
+      overrideCount++;
+    }
+    final effectiveAmount = unit.monthlyDues > Decimal.zero
+        ? unit.monthlyDues
+        : (type?.duesAmount ?? Decimal.zero);
+    final key = (type?.typeName ?? 'Tipsiz daire', effectiveAmount);
     counts[key] = (counts[key] ?? 0) + 1;
   }
+  final total = counts.entries.fold(
+    Decimal.zero,
+    (sum, e) => sum + e.key.$2 * Decimal.fromInt(e.value),
+  );
   final remaining = period == null
       ? 0
       : period.totalUnitsCount - period.accruedUnitsCount;
@@ -64,24 +76,46 @@ String accrualTariffSummary(
     if (counts.isEmpty) 'Tarifeler daire tipine göre uygulanır.',
     for (final entry in counts.entries)
       '${entry.key.$1}: ${formatTry(entry.key.$2)} × ${entry.value} daire',
+    if (counts.isNotEmpty) 'Tahmini toplam: ${formatTry(total)}',
+    if (overrideCount > 0)
+      '$overrideCount dairede tipe göre özel aidat tutarı tanımlı.',
     if (remaining > 0 && period!.accruedUnitsCount > 0)
       'Tahakkuk edilmemiş: $remaining / ${period.totalUnitsCount} daire',
     'Yürürlükte işletme projesi varsa tutarlar projedeki paylardan hesaplanır.',
   ].join('\n');
 }
 
-/// Names the flats with no registered owner or resident, which the server does
-/// not charge; null when every flat has someone to bill.
-String? accrualOwnerlessWarning(List<FlatPaymentStatus> flats) {
+/// Names the flats the server does not charge: those with no registered owner or
+/// resident, or with [prorationEnabled] those with no titled owner. Null when
+/// every flat has someone to bill.
+String? accrualOwnerlessWarning(
+  List<FlatPaymentStatus> flats, {
+  bool prorationEnabled = false,
+}) {
   final names = [
     for (final flat in flats)
-      if (!flat.hasOwner && flat.residentName.trim().isEmpty)
+      if (!flat.hasOwner &&
+          (prorationEnabled || flat.residentName.trim().isEmpty))
         unitLabel(flat.block, flat.unitNo),
   ];
   if (names.isEmpty) return null;
-  return '${names.length} dairede kayıtlı malik veya sakin yok, bu dairelere '
+  final missing = prorationEnabled ? 'malik' : 'malik veya sakin';
+  return '${names.length} dairede kayıtlı $missing yok, bu dairelere '
       'tahakkuk yapılmaz: ${names.join(', ')}';
 }
+
+/// The 15th of the month, or the next 15th when that day has passed and the
+/// period still accepts it. A long past month keeps its own 15th.
+DateTime defaultAccrualDueDate(DateTime period, DateTime now) {
+  final own = DateTime(period.year, period.month, 15);
+  final today = DateTime(now.year, now.month, now.day);
+  if (!own.isBefore(today)) return own;
+  final next = DateTime(period.year, period.month + 1, 15);
+  return next.isBefore(today) ? own : next;
+}
+
+bool isPastDueDate(DateTime dueDate, DateTime now) =>
+    dueDate.isBefore(DateTime(now.year, now.month, now.day));
 
 Future<void> showAccrueDuesDialog(
   BuildContext context,
@@ -91,12 +125,17 @@ Future<void> showAccrueDuesDialog(
   if (selectedMonth.isEmpty)
     selectedMonth = _formatTurkishMonth(DateTime.now());
   final initialPeriod = _parseTurkishMonth(selectedMonth);
-  DateTime selectedDueDate = DateTime(
-    initialPeriod.year,
-    initialPeriod.month,
-    15,
+  DateTime selectedDueDate = defaultAccrualDueDate(
+    initialPeriod,
+    DateTime.now(),
   );
   final isDark = AppColors.isDark(context);
+  // An unreadable policy falls back to the rule without proration.
+  final proration = Future.sync(
+    () => RepositoryRegistry.accrualSettings().prorationPolicy(
+      siteId: controller.currentManagedSite?.id,
+    ),
+  ).catchError((Object _) => false);
 
   await showSpPage<Object?>(
     context: context,
@@ -199,11 +238,11 @@ Future<void> showAccrueDuesDialog(
                                           selectedMonth = _formatTurkishMonth(
                                             choice,
                                           );
-                                          selectedDueDate = DateTime(
-                                            choice.year,
-                                            choice.month,
-                                            15,
-                                          );
+                                          selectedDueDate =
+                                              defaultAccrualDueDate(
+                                                choice,
+                                                DateTime.now(),
+                                              );
                                         });
                                       }
                                     },
@@ -287,8 +326,31 @@ Future<void> showAccrueDuesDialog(
                     ],
                   ),
                 ),
-                if (accrualOwnerlessWarning(controller.monthFlats)
-                    case final warning?) ...[
+                if (isPastDueDate(selectedDueDate, DateTime.now())) ...[
+                  const SizedBox(height: 12),
+                  testId(
+                    'accrual_dialog_past_due',
+                    Text(
+                      HandoffStrings.accrualPastDueDate,
+                      style: TextStyle(
+                        color: AppColors.warningText(context),
+                        fontSize: 13,
+                      ),
+                    ),
+                    label: HandoffStrings.accrualPastDueDate,
+                  ),
+                ],
+                FutureBuilder<bool>(
+                  future: proration,
+                  builder: (context, snapshot) {
+                    final warning = accrualOwnerlessWarning(
+                      controller.monthFlats,
+                      prorationEnabled: snapshot.data ?? false,
+                    );
+                    if (warning == null) return const SizedBox.shrink();
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                   const SizedBox(height: 12),
                   testId(
                     'accrual_dialog_ownerless',
@@ -302,6 +364,9 @@ Future<void> showAccrueDuesDialog(
                     ),
                   ),
                 ],
+                    );
+                  },
+                ),
                 const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.all(10),

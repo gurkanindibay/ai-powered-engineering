@@ -43,3 +43,17 @@ Feature: Monthly dues periodic accrual and duplicate prevention
     When the manager views the period status row
     Then the row shows "Tahakkuk edildi" and "1 daire atlandı"
     And the accrual action is disabled
+
+  # Pending: not automated in Gherkin yet; covered by unit or integration tests.
+  @SC-07-07-07 @pending @role_manager
+  Scenario: Scheduled accrual and collections run in production
+    Given a production backend without an override
+    When the service starts
+    Then the monthly accrual and daily collections jobs are enabled
+
+  @SC-07-07-08 @layer:flutter @linked @edge @role_manager
+  Scenario: The accrual dialog proposes the next due date and warns on a past one
+    Given today is after the 15th of the selected month
+    When the site manager opens the accrual dialog
+    Then the due date is the 15th of the following month
+    And a past due date is shown with a warning

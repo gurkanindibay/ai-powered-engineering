@@ -75,14 +75,23 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
 
   @override
   void dispose() {
+    // Clear any stale format rejection banner when leaving the statement page
+    // without calling notifyListeners() during widget tree disposal.
+    widget.controller.reconciliationController.bankStatementError = null;
     _textController.dispose();
     super.dispose();
   }
 
 
 
+  // The page is its own route, so it has to follow the controller itself.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.controller,
+    builder: (context, _) => _buildPage(context),
+  );
+
+  Widget _buildPage(BuildContext context) {
     final queue = widget.controller.reconciliationQueue;
 
     final selectedTotal = queue

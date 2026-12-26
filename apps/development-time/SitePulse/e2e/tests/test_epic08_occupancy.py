@@ -24,6 +24,21 @@ def _seed_advance(stack, unit_id: str, debtor: str, amount: str) -> None:
     stack.restart_backend()
 
 
+def _scroll_form_to(page, field_id: str, bottom_bar_id: str) -> None:
+    """Scroll a full-screen form until `field_id` sits fully above its fixed bottom bar."""
+    field = by_id(page, field_id).first
+    field.wait_for(state="attached")
+    page.mouse.move(640, 450)
+    for _ in range(20):
+        box = field.bounding_box()
+        bar = by_id(page, bottom_bar_id).first.bounding_box()
+        if box and bar and box["y"] >= 0 and box["y"] + box["height"] <= bar["y"]:
+            return
+        page.mouse.wheel(0, 200)
+        wait_for_frames(page)
+    raise AssertionError(f"{field_id} did not scroll into view (last box={box}, bar={bar})")
+
+
 def _move_out_with_advance_choice(page, unit_id: str, choice_id: str, amount: str | None = None) -> None:
     UnitWorkspace(page).open(unit_id).action(unit_id, "move_out")
     by_id(page, choice_id).click()
@@ -32,8 +47,14 @@ def _move_out_with_advance_choice(page, unit_id: str, choice_id: str, amount: st
 
         fill(page, "exit_advance_amount", amount)
     by_id(page, "module_confirm_move_out_btn").click()
-    by_id(page, "module_confirm_move_out_btn").wait_for(state="detached", timeout=15_000)
+    Occupancy(page).close_completion()
     UnitWorkspace(page).close()
+
+
+def _held_tenant_advance(stack, unit_id):
+    return stack.sql(
+        f"SELECT balance FROM person_advance_holds WHERE unit_id = {int(unit_id)} AND debtor_type = 'TENANT';"
+    )
 
 
 def _second_manager(api, stack, actors):
@@ -101,9 +122,7 @@ def test_move_out_keeps_tenant_advance_when_selected(login_as, page, api, actors
 
     _move_out_with_advance_choice(page, b3, "exit_advance_keep")
 
-    assert stack.sql(
-        f"SELECT balance FROM advance_balances WHERE unit_id = {int(b3)} AND debtor_type = 'TENANT';"
-    ) == "800.00"
+    assert _held_tenant_advance(stack, b3) == "800.00"
     assert stack.sql(f"SELECT count(*) FROM advance_exit_settlements WHERE unit_id = {int(b3)};") == "0"
 
 
@@ -128,9 +147,7 @@ def test_move_out_payout_waits_for_second_approver(login_as, page, api, actors, 
     assert stack.sql(
         f"SELECT kind || '|' || status || '|' || amount::text FROM advance_exit_settlements WHERE id = {int(settlement_id)};"
     ) == "PAYOUT|PENDING|500.00"
-    assert stack.sql(
-        f"SELECT balance FROM advance_balances WHERE unit_id = {int(b3)} AND debtor_type = 'TENANT';"
-    ) == "800.00"
+    assert _held_tenant_advance(stack, b3) == "800.00"
 
     api.call(
         "POST",
@@ -138,9 +155,7 @@ def test_move_out_payout_waits_for_second_approver(login_as, page, api, actors, 
         reviewer.token,
         body={"approve": True, "payment_reference": "E2E-PAYOUT-01", "note": None},
     )
-    assert stack.sql(
-        f"SELECT balance FROM advance_balances WHERE unit_id = {int(b3)} AND debtor_type = 'TENANT';"
-    ) == "300.00"
+    assert _held_tenant_advance(stack, b3) == "300.00"
     assert stack.sql(
         f"SELECT count(*) FROM advance_exit_disbursements WHERE settlement_id = {int(settlement_id)};"
     ) == "1"
@@ -168,9 +183,7 @@ def test_move_out_transfer_waits_for_second_approver(login_as, page, api, actors
         f"SELECT kind || '|' || status || '|' || source_debtor || '|' || target_debtor "
         f"FROM advance_exit_settlements WHERE id = {int(settlement_id)};"
     ) == "TRANSFER|PENDING|TENANT|OWNER"
-    assert stack.sql(
-        f"SELECT balance FROM advance_balances WHERE unit_id = {int(b3)} AND debtor_type = 'TENANT';"
-    ) == "800.00"
+    assert _held_tenant_advance(stack, b3) == "800.00"
     assert stack.sql(
         f"SELECT coalesce((SELECT balance FROM advance_balances WHERE unit_id = {int(b3)} AND debtor_type = 'OWNER'), 0)::text;"
     ) == "0"
@@ -181,9 +194,7 @@ def test_move_out_transfer_waits_for_second_approver(login_as, page, api, actors
         reviewer.token,
         body={"approve": True, "payment_reference": None, "note": None},
     )
-    assert stack.sql(
-        f"SELECT balance FROM advance_balances WHERE unit_id = {int(b3)} AND debtor_type = 'TENANT';"
-    ) == "300.00"
+    assert _held_tenant_advance(stack, b3) == "300.00"
     assert stack.sql(
         f"SELECT balance FROM advance_balances WHERE unit_id = {int(b3)} AND debtor_type = 'OWNER';"
     ) == "500.00"
@@ -195,7 +206,7 @@ def test_move_out_transfer_waits_for_second_approver(login_as, page, api, actors
 # ---------------------------------------------------------------- P1 (core)
 
 from pages import CapitalProjects, DuesManagement, Shell  # noqa: E402
-from support.flutter import by_id, by_id_prefix, text_of  # noqa: E402
+from support.flutter import by_id, by_id_prefix, text_of, wait_for_frames  # noqa: E402
 
 
 @pytest.mark.core
@@ -290,8 +301,9 @@ def test_ownership_transfer_keeps_the_previous_owner_in_history(login_as, page, 
     Shell(page).confirm_step_up(actors["manager"]["password"])  # the transfer asks for the password
     by_id(page, "module_confirm_transfer_ownership_btn").wait_for(state="detached", timeout=15_000)
 
-    assert stack.sql(f"SELECT p.full_name FROM units u JOIN persons p ON p.id = u.owner_person_id "
-                     f"WHERE u.id = {int(a14)};") == "Selim Evsahibi"
+    # The transfer is retried after the password check answers, so wait for its write.
+    assert stack.wait_sql(f"SELECT p.full_name FROM units u JOIN persons p ON p.id = u.owner_person_id "
+                          f"WHERE u.id = {int(a14)};", "Selim Evsahibi") == "Selim Evsahibi"
     assert stack.sql(f"SELECT count(*) FROM persons WHERE id = {int(old_owner)};") == "1"  # nobody is deleted
 
 
@@ -334,6 +346,9 @@ def test_previous_owner_advance_transfer_waits_for_second_approver(login_as, pag
     by_id(page, "exit_advance_transfer").click()
     from support.flutter import fill
 
+    # The amount field opens below the fold. Scroll the form as a user does: letting the click
+    # scroll the semantics overlay alone would land it on the field painted above (#1283).
+    _scroll_form_to(page, "exit_advance_amount", "module_confirm_transfer_ownership_btn")
     fill(page, "exit_advance_amount", "500")
     by_id(page, "module_confirm_transfer_ownership_btn").click()
     Shell(page).confirm_step_up(actors["manager"]["password"])  # the transfer asks for the password

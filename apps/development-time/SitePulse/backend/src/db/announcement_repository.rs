@@ -2,13 +2,21 @@
 
 use deadpool_postgres::Pool;
 
+use super::audit_in_tx::{self, SuccessAudit};
 use super::{require_id, tenant_guard, DbResult};
 use chrono::{DateTime, Utc};
 
 /// The only fields a manager can change on a published announcement.
 pub enum AnnouncementChange {
-    Edit { title: String, body: String },
-    Withdraw { at: DateTime<Utc>, by: String },
+    Edit {
+        title: String,
+        body: String,
+        at: DateTime<Utc>,
+    },
+    Withdraw {
+        at: DateTime<Utc>,
+        by: String,
+    },
 }
 
 /// Applies `change` only while the announcement is still published. Returns
@@ -27,11 +35,11 @@ pub async fn update_with_audit(
     let mut client = pool.get().await?;
     let tx = tenant_guard::begin_platform_tx(&mut client).await?;
     let updated = match change {
-        AnnouncementChange::Edit { title, body } => {
+        AnnouncementChange::Edit { title, body, at } => {
             tx.execute(
-                "UPDATE notifications SET subject = $3, body = $4 \
+                "UPDATE notifications SET subject = $3, body = $4, edited_at = $5 \
                  WHERE id = $1 AND site_id = $2 AND withdrawn_at IS NULL",
-                &[&id, &site, title, body],
+                &[&id, &site, title, body, at],
             )
             .await?
         }
@@ -47,26 +55,15 @@ pub async fn update_with_audit(
     if updated == 0 {
         return Ok(false);
     }
-    let context = crate::audit::current_context();
-    let request_id = context.as_ref().map_or_else(
-        || uuid::Uuid::new_v4().to_string(),
-        |c| c.request_id.clone(),
-    );
-    let role = context.and_then(|c| c.actor_role);
-    tx.execute(
-        "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) \
-         VALUES ($1,'USER',$2,$3,$4,$5,'announcement',$6,'SUCCESS',$7)",
-        &[
-            &request_id,
-            &actor_id,
-            &role,
-            &site,
-            &action,
-            &id.to_string(),
-            changes,
-        ],
-    )
-    .await?;
+    let event = SuccessAudit {
+        site_id: site,
+        actor_id,
+        action,
+        resource_type: "announcement",
+        resource_id: id,
+        changes,
+    };
+    audit_in_tx::insert(&tx, event).await?;
     tx.commit().await?;
     Ok(true)
 }

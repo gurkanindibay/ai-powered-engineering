@@ -31,3 +31,48 @@ Feature: Capital project creation and budget allocation
     When the manager views the unit capital shares
     Then each share displays the owner name and formatted block and unit label
     And a missing owner is shown as Kat Maliki without a phone number
+
+  @SC-10-01-05 @linked @layer:backend @role_manager
+  Scenario: Projects with the same title keep their collections apart
+    Given two capital projects of one site have the same title
+    When an owner pays an installment of the first project
+    Then only the first project shows the collected amount
+
+  @SC-10-01-06 @linked @layer:api @role_manager
+  Scenario: A project is edited or cancelled freely before its first accrual
+    Given a capital project has no accrued installment
+    When the manager changes its budget and then cancels it
+    Then the installments follow the new budget
+    And no installment of the cancelled project can be accrued
+
+  @SC-10-01-07 @linked @layer:backend @role_manager
+  Scenario: After an accrual the budget needs a decision and cancelling needs reversal
+    Given a capital project has an accrued and an open installment
+    When the manager changes the budget
+    Then the change is refused without a decision reference
+    And with it only the open installment is rebudgeted
+    And the project cannot be cancelled until its liabilities are cancelled
+
+  @SC-10-01-08 @linked @layer:backend @role_manager
+  Scenario: A budget edit keeps the contract amount
+    Given a capital project has a contract amount below its budget
+    When the manager raises only the budget
+    Then the contract amount is unchanged
+
+  @SC-10-01-09 @linked @layer:backend @role_manager
+  Scenario: A stale edit cannot undo a budget revision
+    Given a title edit was prepared before a budget revision was saved
+    When the title edit is saved
+    Then it is refused and the revised budget, decision and installments remain
+
+  @SC-10-01-10 @linked @layer:backend @role_manager
+  Scenario: An edit is saved to the database and a stale one is refused
+    Given a partly accrued capital project is stored in PostgreSQL
+    When the manager saves an edit and then an edit prepared before a later one
+    Then the first edits are stored and the stale one is refused
+
+  @SC-10-01-11 @linked @layer:backend @role_manager
+  Scenario: Over-long decision references and cancel reasons are refused
+    Given a capital project exists
+    When the manager sends a decision reference or cancel reason over the limit
+    Then it is refused and the project is unchanged
