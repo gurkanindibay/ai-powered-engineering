@@ -535,12 +535,12 @@ class _DuesManagementViewState extends State<DuesManagementView> {
 
         const SizedBox(height: AppSpacing.lg),
 
-        if (!compact || _activeSegment == 0) ...[
+        if (_activeSegment == 0) ...[
           monthSelector,
           if (compact) const SizedBox(height: AppSpacing.md),
         ],
-        if (!compact) ...summaries,
-        const SizedBox(height: 18),
+        if (!compact && _activeSegment == 0) ...summaries,
+        SizedBox(height: (!compact && _activeSegment != 0) ? AppSpacing.sm : 18),
 
         // Alert banner while unmatched transfers wait outside their segment
         if (_activeSegment != 3 && unmatchedItems.isNotEmpty) ...[
