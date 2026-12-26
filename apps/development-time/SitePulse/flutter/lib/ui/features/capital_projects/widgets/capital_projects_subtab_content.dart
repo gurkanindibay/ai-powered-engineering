@@ -18,6 +18,7 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
     required this.disbursements,
     required this.onAccrueInstallment,
     required this.onRecordDisbursement,
+    this.onCollectShare,
   });
 
   final int activeSubTab;
@@ -32,6 +33,7 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
   )
   onAccrueInstallment;
   final void Function(String projectId) onRecordDisbursement;
+  final void Function(UnitCapitalShareItem share)? onCollectShare;
 
   @override
   Widget build(BuildContext context) {
@@ -127,8 +129,8 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                               color: AppColors.textSecondary(context),
                               fontSize: Theme.of(context)
                                   .textTheme
-                                  .bodySmall!
-                                  .fontSize,
+                                  .bodySmall
+                                  ?.fontSize ?? 12,
                             ),
                           ),
                         ],
@@ -169,8 +171,8 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                                   color: AppColors.successText(context),
                                   fontSize: Theme.of(context)
                                       .textTheme
-                                      .bodySmall!
-                                      .fontSize,
+                                      .bodySmall
+                                      ?.fontSize ?? 12,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
@@ -205,8 +207,8 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                                 style: TextStyle(
                                   fontSize: Theme.of(context)
                                       .textTheme
-                                      .bodySmall!
-                                      .fontSize,
+                                      .bodySmall
+                                      ?.fontSize ?? 12,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
@@ -253,7 +255,7 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                 child: Text(
                   'Yalnızca Ev Sahipleri Borçlandırılır (KMK 20)',
                   style: TextStyle(
-                    fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
+                    fontSize: Theme.of(context).textTheme.bodySmall?.fontSize ?? 12,
                     fontWeight: FontWeight.bold,
                     color: AppColors.primaryText(context),
                   ),
@@ -293,8 +295,8 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                           color: AppColors.primaryText(context),
                           fontSize: Theme.of(context)
                               .textTheme
-                              .bodySmall!
-                              .fontSize,
+                              .bodySmall
+                              ?.fontSize ?? 12,
                         ),
                       ),
                     ),
@@ -312,18 +314,53 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(height: 2),
-                          testId(
-                            'unit_share_${share.block}_${share.unitNumber}',
-                            Text(
-                              'Arsa Payı: ${share.landShare}/1000 • Toplam Pay: ${formatTry(share.totalProjectShare)}',
-                              style: TextStyle(
-                                color: AppColors.textSecondary(context),
-                                fontSize: Theme.of(context)
-                                    .textTheme
-                                    .bodySmall!
-                                    .fontSize,
-                              ),
-                            ),
+                          Builder(
+                            builder: (context) {
+                              final prevShare = share.previousOwnerShare;
+                              final hasPrevShare =
+                                  prevShare != null && prevShare > Decimal.zero;
+                              final currentShare = hasPrevShare
+                                  ? ((share.totalProjectShare - prevShare) >
+                                            Decimal.zero
+                                        ? share.totalProjectShare - prevShare
+                                        : Decimal.zero)
+                                  : share.totalProjectShare;
+                              final prevLabel =
+                                  (share.previousOwnerName ?? '').trim();
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  testId(
+                                    'unit_share_${share.block}_${share.unitNumber}',
+                                    Text(
+                                      hasPrevShare
+                                          ? 'Arsa Payı: ${share.landShare}/1000 • Mevcut malik: ${formatTry(currentShare)}'
+                                          : 'Arsa Payı: ${share.landShare}/1000 • Toplam Pay: ${formatTry(share.totalProjectShare)}',
+                                      style: TextStyle(
+                                        color: AppColors.textSecondary(context),
+                                        fontSize: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall
+                                            ?.fontSize ?? 12,
+                                      ),
+                                    ),
+                                  ),
+                                  if (hasPrevShare)
+                                    Text(
+                                      prevLabel.isEmpty
+                                          ? 'Önceki Malikler: ${formatTry(prevShare)}'
+                                          : 'Eski malik ($prevLabel): ${formatTry(prevShare)}',
+                                      style: TextStyle(
+                                        color: AppColors.textSecondary(context),
+                                        fontSize: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall
+                                            ?.fontSize ?? 12,
+                                      ),
+                                    ),
+                                ],
+                              );
+                            },
                           ),
                         ],
                       ),
@@ -337,8 +374,8 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                             fontWeight: FontWeight.bold,
                             fontSize: Theme.of(context)
                                 .textTheme
-                                .bodySmall!
-                                .fontSize,
+                                .bodySmall
+                                ?.fontSize ?? 12,
                             color: AppColors.successText(context),
                           ),
                         ),
@@ -350,14 +387,35 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                           style: TextStyle(
                             fontSize: Theme.of(context)
                                 .textTheme
-                                .bodySmall!
-                                .fontSize,
+                                .bodySmall
+                                ?.fontSize ?? 12,
                             fontWeight: FontWeight.bold,
                             color: share.isSettled
                                 ? AppColors.successText(context)
                                 : AppColors.warningText(context),
                           ),
                         ),
+                        if (share.currentOwnerRemainingDebt > Decimal.zero &&
+                            onCollectShare != null) ...[
+                          const SizedBox(height: 4),
+                          testId(
+                            'btn_collect_unit_share_${share.unitId}',
+                            TextButton.icon(
+                              key: Key('btn_collect_unit_share_${share.unitId}'),
+                              onPressed: () => onCollectShare!(share),
+                              icon: const Icon(Icons.payments_outlined, size: 14),
+                              label: const Text('Tahsil Et'),
+                              style: TextButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ],
@@ -408,7 +466,7 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                   label: Text(
                     'Hakediş Kaydet',
                     style: TextStyle(
-                      fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
+                      fontSize: Theme.of(context).textTheme.bodySmall?.fontSize ?? 12,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -481,8 +539,8 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                                 color: AppColors.textSecondary(context),
                                 fontSize: Theme.of(context)
                                     .textTheme
-                                    .bodySmall!
-                                    .fontSize,
+                                    .bodySmall
+                                    ?.fontSize ?? 12,
                               ),
                             ),
                           ],
@@ -509,8 +567,8 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                               color: AppColors.textSecondary(context),
                               fontSize: Theme.of(context)
                                   .textTheme
-                                  .bodySmall!
-                                  .fontSize,
+                                  .bodySmall
+                                  ?.fontSize ?? 12,
                             ),
                           ),
                         ],

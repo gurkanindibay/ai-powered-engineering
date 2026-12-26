@@ -12,7 +12,9 @@ import '../../../components/app_fullscreen_page.dart';
 
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 
+import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
+import '../../../components/tr_formats.dart';
 
 typedef CreateCapitalProjectCallback = Future<CapitalProjectItem?> Function({
   String? siteId,
@@ -32,10 +34,12 @@ typedef CreateCapitalProjectCallback = Future<CapitalProjectItem?> Function({
 
 class CapitalProjectWizardPage extends StatefulWidget {
   final CreateCapitalProjectCallback createCapitalProject;
+  final int? unitCount;
 
   const CapitalProjectWizardPage({
     super.key,
     required this.createCapitalProject,
+    this.unitCount,
   });
 
   @override
@@ -55,10 +59,45 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
   String _selectedCategory = 'ELEVATOR';
   String _allocationBasis = 'BY_LAND_SHARE';
   int _installmentsCount = 4;
+  late DateTime _firstDueDate;
   bool _isSubmitting = false;
 
   @override
+  void initState() {
+    super.initState();
+    final now = DateTime.now();
+    _firstDueDate = _addMonths(DateTime(now.year, now.month, now.day), 1);
+    _budgetController.addListener(_onBudgetChanged);
+  }
+
+  void _onBudgetChanged() {
+    if (mounted) setState(() {});
+  }
+
+  DateTime _addMonths(DateTime base, int months) {
+    final targetMonthIndex = (base.year * 12) + (base.month - 1) + months;
+    final year = targetMonthIndex ~/ 12;
+    final month = (targetMonthIndex % 12) + 1;
+    final lastDay = DateTime(year, month + 1, 0).day;
+    return DateTime(year, month, base.day > lastDay ? lastDay : base.day);
+  }
+
+  Future<void> _pickFirstDueDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _firstDueDate,
+      firstDate: DateTime(now.year - 1, 1, 1),
+      lastDate: DateTime(now.year + 5, 12, 31),
+    );
+    if (picked != null && mounted) {
+      setState(() => _firstDueDate = picked);
+    }
+  }
+
+  @override
   void dispose() {
+    _budgetController.removeListener(_onBudgetChanged);
     _titleController.dispose();
     _descController.dispose();
     _budgetController.dispose();
@@ -90,7 +129,7 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
     Decimal accumulatedPct = Decimal.zero;
 
     for (int i = 1; i <= _installmentsCount; i++) {
-      final dueDate = DateTime.now().add(Duration(days: 30 * (i - 1)));
+      final dueDate = _addMonths(_firstDueDate, i - 1);
       final isLast = (i == _installmentsCount);
       final currentBudget = isLast
           ? (budgetVal - accumulatedBudget)
@@ -117,6 +156,7 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
           : null,
       totalBudget: budgetVal,
       allocationBasis: _allocationBasis,
+      targetStartDate: _firstDueDate,
       contractorName: _contractorNameController.text.trim().isNotEmpty
           ? _contractorNameController.text.trim()
           : null,
@@ -369,6 +409,30 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
             ),
             const SizedBox(height: 16),
 
+            // First due date
+            Text(
+              'İlk Taksit Son Ödeme Tarihi',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: AppColors.textPrimary(context),
+              ),
+            ),
+            const SizedBox(height: 6),
+            testId(
+              'btn_pick_first_due_date',
+              OutlinedButton.icon(
+                key: const Key('btn_pick_first_due_date'),
+                onPressed: _pickFirstDueDate,
+                icon: const Icon(Icons.calendar_today, size: 16),
+                label: Text(trDay(_firstDueDate.toIso8601String())),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // Live per-flat split preview
+            _buildSplitPreviewCard(context),
+            const SizedBox(height: 16),
+
             // Müteahhit Bilgileri
             Text(
               'Yüklenici / Müteahhit Bilgileri (Opsiyonel)',
@@ -462,6 +526,73 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
                 ),
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSplitPreviewCard(BuildContext context) {
+    final budget = MoneyInput.parse(_budgetController.text).amount;
+    if (budget == null || budget <= Decimal.zero) {
+      return const SizedBox.shrink();
+    }
+    final perInstallment = (budget / Decimal.fromInt(_installmentsCount))
+        .toDecimal(scaleOnInfinitePrecision: 2);
+    final units = widget.unitCount;
+    final hasUnits = units != null && units > 0;
+    final perUnitTotal = hasUnits
+        ? (budget / Decimal.fromInt(units)).toDecimal(scaleOnInfinitePrecision: 2)
+        : null;
+    final perUnitInstallment = hasUnits
+        ? (perInstallment / Decimal.fromInt(units))
+            .toDecimal(scaleOnInfinitePrecision: 2)
+        : null;
+    final lastDueDate = _addMonths(_firstDueDate, _installmentsCount - 1);
+
+    return testId(
+      'capital_project_split_preview',
+      Container(
+        key: const Key('capital_project_split_preview'),
+        width: double.infinity,
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          color: AppColors.accentCyan.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(AppRadius.control),
+          border: Border.all(
+            color: AppColors.accentCyan.withValues(alpha: 0.25),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Önizleme ($_installmentsCount Taksit)',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: AppColors.primaryText(context),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Taksit tutarı: ${formatTry(perInstallment)} • Tarihler: ${trDay(_firstDueDate.toIso8601String())} – ${trDay(lastDueDate.toIso8601String())}',
+              style: TextStyle(
+                fontSize: Theme.of(context).textTheme.bodySmall?.fontSize ?? 12,
+                color: AppColors.textPrimary(context),
+              ),
+            ),
+            if (hasUnits && perUnitTotal != null && perUnitInstallment != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                _allocationBasis == 'BY_LAND_SHARE'
+                    ? 'Daire başı ortalama ($units daire): ${formatTry(perUnitTotal)} toplam (${formatTry(perUnitInstallment)} / taksit) — kesin tutar arsa payına göre hesaplanır.'
+                    : 'Daire başı eşit pay ($units daire): ${formatTry(perUnitTotal)} toplam (${formatTry(perUnitInstallment)} / taksit).',
+                style: TextStyle(
+                  fontSize: Theme.of(context).textTheme.bodySmall?.fontSize ?? 12,
+                  color: AppColors.textSecondary(context),
+                ),
+              ),
+            ],
           ],
         ),
       ),

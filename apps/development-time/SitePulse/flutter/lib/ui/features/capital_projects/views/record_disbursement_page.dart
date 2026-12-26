@@ -59,9 +59,10 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
   void initState() {
     super.initState();
     final p = widget.activeProject;
-    if (p?.contractorName != null)
-      _recipientController.text = p!.contractorName!;
-    if (p?.contractorIban != null) _ibanController.text = p!.contractorIban!;
+    final contractorName = p?.contractorName;
+    if (contractorName != null) _recipientController.text = contractorName;
+    final contractorIban = p?.contractorIban;
+    if (contractorIban != null) _ibanController.text = contractorIban;
   }
 
   @override
@@ -75,13 +76,15 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
   }
 
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
+    final formState = _formKey.currentState;
+    if (formState == null || !formState.validate()) return;
     final amt = MoneyInput.parse(_amountController.text).amount;
     if (amt == null || amt <= Decimal.zero) {
       SpToast.error(context, 'Geçerli bir tutar girin.');
       return;
     }
 
+    ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
     setState(() => _isSubmitting = true);
 
     try {
@@ -145,10 +148,9 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
                     child: Text(
                       'Müteahhit Hakediş / İlerleme Ödemesi',
                       style: TextStyle(
-                        fontSize: Theme.of(context)
-                            .textTheme
-                            .bodyLarge!
-                            .fontSize,
+                        fontSize:
+                            Theme.of(context).textTheme.bodyLarge?.fontSize ??
+                            16,
                         fontWeight: FontWeight.bold,
                         color: AppColors.textPrimary(context),
                       ),
