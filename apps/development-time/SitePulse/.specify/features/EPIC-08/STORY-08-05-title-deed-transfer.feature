@@ -79,3 +79,20 @@ Feature: Title deed transfer and ownership sale handover
     Given a pending and a decided seller-pays request
     When the manager approves the pending one
     Then the approval is confirmed first and the decided request stays listed without buttons
+
+  @SC-08-05-12 @layer:flutter @linked @role_manager
+  Scenario: The title transfer form records the title deed registration day
+    Given a sale registered some days ago
+    When the manager picks that day as "Tapu Tescil Tarihi"
+    Then the clearance statement is read for that day and the transfer is booked on it
+
+  @SC-08-05-13 @layer:flutter @linked @edge @role_manager
+  Scenario: The requester of a seller-pays override is not offered a decision
+    Given a pending seller-pays request raised by the signed-in manager
+    When the manager opens the seller-pays queue
+    Then the card says another manager has to decide and offers no "Onayla" or "Reddet"
+
+  @SC-08-05-14 @layer:backend @linked @role_manager
+  Scenario: The downloaded clearance statement is in Turkish
+    When the manager downloads the statement as CSV
+    Then it names the flat, the seller and the transfer day, with Turkish headings, month names and dd.MM.yyyy dates

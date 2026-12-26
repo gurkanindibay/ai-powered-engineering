@@ -1,5 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
 
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
@@ -65,6 +66,16 @@ class _SaleClearancePanelState extends State<SaleClearancePanel> {
   void initState() {
     super.initState();
     _statement = _load();
+  }
+
+  @override
+  void didUpdateWidget(SaleClearancePanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // The debt and the upcoming installments are those of the chosen transfer day.
+    if (oldWidget.unitId != widget.unitId ||
+        oldWidget.effectiveDate != widget.effectiveDate) {
+      _statement = _load();
+    }
   }
 
   Future<SaleClearance> _load() => (widget.loader ??
@@ -174,7 +185,7 @@ class _Statement extends StatelessWidget {
               _line(
                 context,
                 '${item.projectTitle} ${item.installmentNumber}/${item.totalInstallments}'
-                '${item.dueDate == null ? '' : ' · ${item.dueDate!.toIso8601String().substring(0, 10)}'}',
+                '${item.dueDate == null ? '' : ' · ${DateFormat('dd.MM.yyyy').format(item.dueDate!)}'}',
                 item.amount,
                 indent: true,
               ),
