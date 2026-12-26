@@ -124,7 +124,7 @@ pub async fn parse_bank_statement(
         .flat_map(|m| {
             let mut refs = Vec::new();
             let tid = m.transaction.transaction_id.trim();
-            if !tid.is_empty() {
+            if !tid.is_empty() && !super::is_legacy_mt940_id(tid) {
                 refs.push(tid.to_string());
             }
             if let Some(r) = &m.transaction.reference_no {
@@ -136,13 +136,28 @@ pub async fn parse_bank_statement(
             refs
         })
         .collect();
+    let already_approved_legacy_mt940: std::collections::HashSet<_> = inner
+        .reconciliation_queue
+        .iter()
+        .filter(|m| {
+            crate::auth::same_id(&m.site_id, &payload.site_id)
+                && m.status == ReconciliationStatus::Approved
+                && super::is_legacy_mt940_id(m.transaction.transaction_id.trim())
+        })
+        .map(|m| super::legacy_mt940_line_key(&m.transaction))
+        .collect();
 
     for m in &mut matches {
         let tid = m.transaction.transaction_id.trim();
         let ref_no = m.transaction.reference_no.as_deref().unwrap_or("").trim();
-        if (!tid.is_empty() && already_approved_refs.contains(tid))
-            || (!ref_no.is_empty() && already_approved_refs.contains(ref_no))
-        {
+        let matches_ref = (!tid.is_empty()
+            && !super::is_legacy_mt940_id(tid)
+            && already_approved_refs.contains(tid))
+            || (!ref_no.is_empty() && already_approved_refs.contains(ref_no));
+        let matches_legacy = (tid.starts_with("AUTO-") || super::is_legacy_mt940_id(tid))
+            && already_approved_legacy_mt940
+                .contains(&super::legacy_mt940_line_key(&m.transaction));
+        if matches_ref || matches_legacy {
             m.status = ReconciliationStatus::AlreadyProcessed;
             m.status_code = ReconciliationStatus::AlreadyProcessed.as_str().to_string();
             m.notes = Some(

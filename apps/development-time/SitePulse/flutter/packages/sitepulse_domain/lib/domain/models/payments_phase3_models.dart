@@ -9,6 +9,8 @@ import 'payments_detail_models.dart';
 
 export 'payments_detail_models.dart';
 
+export 'payment_plan_approver.dart';
+
 part 'payments_phase3_analytics_models.dart';
 part 'payments_phase3_seller_pays_models.dart';
 

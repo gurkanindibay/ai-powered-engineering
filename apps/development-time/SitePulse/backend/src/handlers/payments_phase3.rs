@@ -1424,6 +1424,17 @@ pub async fn unit_plans(
     )
 }
 
+pub async fn list_plan_approvers(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+) -> Json<Vec<PaymentPlanApprover>> {
+    Json(
+        PlanService::new(&state)
+            .eligible_approvers(&caller(&ctx))
+            .await,
+    )
+}
+
 pub async fn decide_plan(
     State(state): State<AppState>,
     ctx: AuthzContext,

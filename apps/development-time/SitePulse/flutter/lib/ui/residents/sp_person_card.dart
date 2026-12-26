@@ -105,7 +105,7 @@ class SpPersonCard extends StatelessWidget {
           ),
         ),
       ),
-      label: onTap == null ? null : 'Open ${person.fullName}',
+      label: onTap == null ? null : '${person.fullName} kişisini aç',
     );
   }
 }
