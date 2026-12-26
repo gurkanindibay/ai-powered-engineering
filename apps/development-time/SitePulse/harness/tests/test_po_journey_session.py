@@ -45,7 +45,9 @@ class PoJourneySessionTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(session, "STATE", Path(directory)):
             folder = session.session_dir(1)
             folder.mkdir()
-            child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "marker-one"])
+            child = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()", "marker-one"],
+                                     stdin=subprocess.PIPE)
+            self.addCleanup(child.stdin.close)
             self.addCleanup(child.wait)
             self.addCleanup(child.kill)
             session.remember(folder, "web", child.pid, "some-other-program")
