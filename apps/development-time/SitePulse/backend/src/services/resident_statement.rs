@@ -22,6 +22,15 @@ use crate::state::AppStateInner;
 
 /// TBK 147/1: periodic payments are time-barred after five years.
 const LIMITATION_DAYS: i64 = 5 * 365;
+/// The statement lists this many receipts at most.
+pub const RECEIPT_LIMIT: usize = 50;
+
+/// Keeps the first [`RECEIPT_LIMIT`] entries; true when any were left out.
+pub fn cap_receipts<T>(receipts: &mut Vec<T>) -> bool {
+    let truncated = receipts.len() > RECEIPT_LIMIT;
+    receipts.truncate(RECEIPT_LIMIT);
+    truncated
+}
 
 /// The persons liable for the liability `due_id`, including its joint owners.
 fn due_liable_persons(inner: &AppStateInner, due_id: &str) -> Vec<i64> {
@@ -730,7 +739,7 @@ pub fn build_statement_for_access(
             })
             .collect();
     receipts.sort_by_key(|r| std::cmp::Reverse(r.issued_at));
-    receipts.truncate(50);
+    let receipts_truncated = cap_receipts(&mut receipts);
 
     // A resident reads only the corrections that concern them, resolved through
     // the liability each correction touched (or replaced) rather than through
@@ -770,5 +779,6 @@ pub fn build_statement_for_access(
         as_of: today,
         debtors,
         receipts,
+        receipts_truncated,
     }
 }

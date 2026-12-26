@@ -143,10 +143,10 @@ class ReconciliationQueueItemCard extends StatelessWidget {
                       child: Text(
                         isAlreadyUploaded
                             ? 'Daha Önce İşlendi'
-                            : (isUnmatched
-                                  ? 'Daire Bulunamadı'
-                                  : (item.assignedUnitId != null
-                                        ? 'Elle eşleştirildi'
+                            : (item.assignedUnitId != null
+                                  ? 'Elle eşleştirildi'
+                                  : (isUnmatched
+                                        ? 'Daire Bulunamadı'
                                         : '%${item.confidenceScore} Güven')),
                         style: TextStyle(
                           color: isAlreadyUploaded

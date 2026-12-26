@@ -7,9 +7,20 @@ use rust_decimal::Decimal;
 use crate::domain::billing_period::BillingPeriod;
 use crate::models::{ResidentStatement, StatementDebtor, StatementReceipt};
 use crate::services::receipt_document::{try_amount, DocSection, DocTable, TextDocument};
+use crate::services::resident_statement::RECEIPT_LIMIT;
 
-/// The statement lists this many receipts at most.
-const RECEIPT_LIMIT: usize = 50;
+/// Printed as the issuer when the site's name cannot be resolved.
+const UNKNOWN_SITE_LABEL: &str = "Site Yönetimi";
+
+/// The issuer line of the statement; never blank.
+pub fn issuer_name(site_name: Option<String>, site_id: &str) -> String {
+    site_name
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or_else(|| {
+            tracing::warn!(site_id, "statement PDF: site name not found");
+            UNKNOWN_SITE_LABEL.to_string()
+        })
+}
 
 fn month_label(period: &str) -> String {
     BillingPeriod::parse(period)
@@ -124,7 +135,7 @@ pub fn document(statement: &ResidentStatement, site_name: String) -> TextDocumen
     if statement.receipts.is_empty() {
         receipts.paragraphs.push("Henüz makbuz yok.".to_string());
     } else {
-        if statement.receipts.len() >= RECEIPT_LIMIT {
+        if statement.receipts_truncated {
             receipts
                 .paragraphs
                 .push(format!("Son {RECEIPT_LIMIT} makbuz listelenir."));

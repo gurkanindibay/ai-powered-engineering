@@ -4,7 +4,8 @@ use chrono::{NaiveDate, TimeZone, Utc};
 use rust_decimal::Decimal;
 use sitepulse_backend::models::{ResidentStatement, StatementReceipt};
 use sitepulse_backend::services::receipt_document::render_text_document;
-use sitepulse_backend::services::resident_statement_pdf::document;
+use sitepulse_backend::services::resident_statement::{cap_receipts, RECEIPT_LIMIT};
+use sitepulse_backend::services::resident_statement_pdf::{document, issuer_name};
 
 fn statement(owed: Decimal) -> ResidentStatement {
     let debtor = serde_json::from_value(serde_json::json!({
@@ -31,6 +32,7 @@ fn statement(owed: Decimal) -> ResidentStatement {
             advance_change: Decimal::ZERO,
             periods: vec!["2026-10".into()],
         }],
+        receipts_truncated: false,
         corrections: Vec::new(),
     }
 }
@@ -54,4 +56,34 @@ fn a_flat_with_debt_is_never_stated_as_clear() {
     let doc = document(&statement(Decimal::from(1500)), "Güneş Sitesi".into());
 
     assert!(doc.sections[0].paragraphs.is_empty());
+}
+
+// covers: SC-11-05-98
+#[test]
+fn the_cut_off_note_appears_only_when_receipts_were_left_out() {
+    let mut exact: Vec<usize> = (0..RECEIPT_LIMIT).collect();
+    assert!(!cap_receipts(&mut exact));
+    let mut over: Vec<usize> = (0..=RECEIPT_LIMIT).collect();
+    assert!(cap_receipts(&mut over));
+    assert_eq!(over.len(), RECEIPT_LIMIT);
+
+    let mut full = statement(Decimal::ZERO);
+    full.receipts = vec![full.receipts[0].clone(); RECEIPT_LIMIT];
+    let doc = document(&full, "Güneş Sitesi".into());
+    assert!(doc.sections[1].paragraphs.is_empty());
+
+    full.receipts_truncated = true;
+    let doc = document(&full, "Güneş Sitesi".into());
+    assert_eq!(doc.sections[1].paragraphs, ["Son 50 makbuz listelenir."]);
+}
+
+// covers: SC-11-05-98
+#[test]
+fn an_unknown_site_is_still_named_on_the_statement() {
+    assert_eq!(issuer_name(None, "s-1"), "Site Yönetimi");
+    assert_eq!(issuer_name(Some(" ".into()), "s-1"), "Site Yönetimi");
+    assert_eq!(
+        issuer_name(Some("Güneş Sitesi".into()), "s-1"),
+        "Güneş Sitesi"
+    );
 }
