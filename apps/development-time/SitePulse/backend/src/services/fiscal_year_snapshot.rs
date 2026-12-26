@@ -346,9 +346,8 @@ fn debtors(
     debtors
 }
 
-/// The year's months with the closing record of each (FY-6).
 /// The first month the site was billed here; earlier months of a year are not
-/// part of its books.
+/// part of its books. A draft period was never activated, so it does not count.
 pub(crate) fn first_billing_month(
     inner: &AppStateInner,
     site_id: &str,
@@ -356,13 +355,17 @@ pub(crate) fn first_billing_month(
     inner
         .dues_periods
         .iter()
-        .filter(|period| crate::auth::same_id(&period.site_id, site_id))
+        .filter(|period| {
+            crate::auth::same_id(&period.site_id, site_id)
+                && period.status != crate::models::DuesPeriodStatus::Draft
+        })
         .filter_map(|period| {
             crate::domain::billing_period::BillingPeriod::parse(&period.period_name).ok()
         })
         .min()
 }
 
+/// The year's months with the closing record of each (FY-6).
 pub(crate) fn year_months(
     inner: &AppStateInner,
     site_id: &str,

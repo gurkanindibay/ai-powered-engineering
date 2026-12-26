@@ -1260,6 +1260,7 @@ fn empty_closing_record(period_id: &str, key: &str) -> DuesPeriodSnapshot {
             collected: Decimal::ZERO,
             outstanding: Decimal::ZERO,
             corrections: Decimal::ZERO,
+            uncharged_units: None,
             per_unit: Vec::new(),
         },
         journal_entries: Vec::new(),

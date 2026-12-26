@@ -138,11 +138,19 @@ pub(super) fn collection_for(
         })
         .collect();
     per_unit.sort_by(|a, b| a.unit_label.cmp(&b.unit_label));
-    let uncharged_units = uncharged_unit_labels(
-        inner,
-        site_id,
-        live.per_unit.iter().map(|unit| unit.unit_id.as_str()),
-    );
+    // A closed month answers from its closing record, so later flats do not change it.
+    let uncharged_units = match snapshot {
+        Some(snapshot) => snapshot
+            .account_report
+            .uncharged_units
+            .clone()
+            .unwrap_or_default(),
+        None => uncharged_unit_labels(
+            inner,
+            site_id,
+            live.per_unit.iter().map(|unit| unit.unit_id.as_str()),
+        ),
+    };
     let accrued_late_fees = if let Some(snapshot) = snapshot {
         snapshot.per_unit.iter().map(|unit| unit.late_fees).sum()
     } else {
@@ -181,7 +189,7 @@ pub(super) fn collection_for(
 }
 
 /// Labels of the site's flats that are not among the charged unit ids.
-pub(super) fn uncharged_unit_labels<'a>(
+pub(crate) fn uncharged_unit_labels<'a>(
     inner: &AppStateInner,
     site_id: &str,
     charged: impl Iterator<Item = &'a str>,
