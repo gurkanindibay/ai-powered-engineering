@@ -22,6 +22,9 @@ use sitepulse_domain::domain::double_entry as de;
 /// Builds an isolated fiscal read model. With PostgreSQL, its ledger and
 /// governance book are loaded under one tenant-bound repeatable-read snapshot;
 /// the shared process cache is never overwritten by this read.
+///
+/// Cost: it clones the whole state and reloads the core, ledger and finance
+/// tables. Build it once per request and pass the view on.
 pub(crate) async fn fiscal_read_view(
     state: &crate::state::AppState,
     site_id: &str,
