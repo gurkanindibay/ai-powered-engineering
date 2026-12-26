@@ -35,6 +35,10 @@ impl AnnouncementService {
     ) -> FinanceResult<()> {
         validate_announcement(title, body)?;
         let record = self.published(&caller.site_id, id).await?;
+        // Saving unchanged content is not an edit: no edit time, no audit.
+        if record.subject == title.trim() && record.body == body.trim() {
+            return Ok(());
+        }
         let changes = serde_json::json!({
             "previous_title": record.subject,
             "previous_body": record.body,

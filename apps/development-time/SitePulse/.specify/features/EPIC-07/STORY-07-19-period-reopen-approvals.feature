@@ -109,3 +109,9 @@ Feature: Period reopen approvals and auditor precedence
     Given a reopen request for a closed month was rejected with a reason
     When the accountant opens the month
     Then the rejection and its reason are shown above the request button
+
+  @SC-07-19-17 @layer:flutter @linked @edge @role_accountant
+  Scenario: The closed month shows the latest reopen decision
+    Given two rejected reopen requests decided out of request order
+    When the accountant opens the month
+    Then the reason of the decision made last is shown

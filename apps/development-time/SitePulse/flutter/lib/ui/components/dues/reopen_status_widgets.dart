@@ -64,11 +64,18 @@ class ReopenRequestStatus extends StatelessWidget {
           ),
         );
       }
-      final last = decided.where((r) => _covers(r, periodId)).fold(
-        null,
-        (PeriodReopenRequest? a, r) =>
-            a == null || (r.requestedAt ?? DateTime(0)).isAfter(a.requestedAt ?? DateTime(0)) ? r : a,
-      );
+      final last = decided
+          .where((r) => _covers(r, periodId))
+          .fold(
+            null,
+            (PeriodReopenRequest? a, r) =>
+                a == null ||
+                    (r.decidedAt ?? DateTime(0)).isAfter(
+                      a.decidedAt ?? DateTime(0),
+                    )
+                ? r
+                : a,
+          );
       final button = testId(
         'closed_period_request_reopen',
         OutlinedButton.icon(

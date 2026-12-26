@@ -38,3 +38,9 @@ Feature: Site-wide announcement broadcasting
     Given a published announcement
     When the manager edits it
     Then readers receive the edit time
+
+  @SC-02-05-07 @layer:backend @linked @edge @role_manager
+  Scenario: Saving an announcement without changes is not an edit
+    Given a published announcement
+    When the manager saves it with the same title and text
+    Then readers receive no edit time

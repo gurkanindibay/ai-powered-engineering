@@ -849,6 +849,31 @@ async fn when_a_site_announcement_is_published_then_residents_can_read_it() {
     assert_eq!(resident_notices[0].body, "Salı 10:00-14:00");
 }
 
+// covers: SC-02-05-07
+#[tokio::test]
+async fn when_an_announcement_is_saved_unchanged_then_it_carries_no_edit_time() {
+    let state = fixture().await;
+    let made = NotificationService::new(&state)
+        .broadcast(&manager(), "NOTICE_BOARD", "ANNOUNCEMENT", "Su", "Salı")
+        .await
+        .unwrap();
+    let service = AnnouncementService::new(&state);
+
+    service
+        .edit(&manager(), made.id, " Su ", "Salı\n")
+        .await
+        .unwrap();
+    let list = service.site_announcements(SITE).await;
+    assert!(list.items[0].edited_at.is_none());
+
+    service
+        .edit(&manager(), made.id, "Su", "Çarşamba")
+        .await
+        .unwrap();
+    let list = service.site_announcements(SITE).await;
+    assert!(list.items[0].edited_at.is_some());
+}
+
 #[tokio::test]
 async fn when_no_announcement_exists_then_the_site_list_is_empty_and_not_fabricated() {
     let state = fixture().await;
