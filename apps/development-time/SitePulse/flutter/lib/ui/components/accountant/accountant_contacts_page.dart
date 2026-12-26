@@ -8,12 +8,14 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_phase2_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 import 'package:sitepulse_domain/domain/validation/turkish_fold.dart';
 
 import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 import '../../design_system/sp_filter_chip.dart';
+import '../../payments/resident_statement_page.dart';
 import '../app_fullscreen_page.dart';
 
 /// Read-only owner and resident list of one assigned site (`PERSON_READ`).
@@ -24,11 +26,13 @@ class AccountantContactsPage extends StatefulWidget {
     required this.siteId,
     required this.siteName,
     required this.repository,
+    this.statementRepository,
   });
 
   final String siteId;
   final String siteName;
   final ResidentsRepository repository;
+  final PaymentsPhase2Repository? statementRepository;
 
   @override
   State<AccountantContactsPage> createState() => _AccountantContactsPageState();
@@ -210,6 +214,7 @@ class _AccountantContactsPageState extends State<AccountantContactsPage> {
     String? email, {
     Decimal? openDebt,
   }) {
+    final label = unitLabel(unit.block, unit.unitNo);
     final hasOpenDebt = openDebt != null && openDebt > Decimal.zero;
     final contactLine = name.isEmpty
         ? null
@@ -238,11 +243,19 @@ class _AccountantContactsPageState extends State<AccountantContactsPage> {
 
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      title: Text(
-        '${unitLabel(unit.block, unit.unitNo)} · ${name.isEmpty ? 'Kayıtlı kişi yok' : name}',
-      ),
+      title: Text('$label · ${name.isEmpty ? 'Kayıtlı kişi yok' : name}'),
       // An empty flat has nobody to give a role to.
       subtitle: subtitle,
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => AppFullscreenPage.push<void>(
+        context: context,
+        builder: (_) => ResidentStatementPage(
+          unitId: unit.unitId,
+          subtitle: label,
+          repository: widget.statementRepository,
+          staffView: true,
+        ),
+      ),
     );
   }
 }

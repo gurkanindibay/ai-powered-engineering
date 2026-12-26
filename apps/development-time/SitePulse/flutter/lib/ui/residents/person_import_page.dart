@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
 
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/bank_file_picker.dart';
@@ -180,6 +181,20 @@ class _PersonImportPageState extends State<PersonImportPage> {
                 '3. "Kontrol et" hiçbir şeyi kaydetmez, her satırın hatasını gösterir.\n'
                 '4. "İçe aktar" geçerli satırları kaydeder; hatalı satırlar nedenleriyle görünür kalır.',
           ),
+          const SizedBox(height: AppSpacing.sm),
+          testId(
+            'person_import_account_notice',
+            const SpGuidanceCard(
+              key: Key('person_import_account_notice'),
+              icon: Icons.mark_email_read_outlined,
+              title: 'Hesap ve davet bilgilendirmesi',
+              message:
+                  'İçe aktarma işlemi, listedeki kişiler için otomatik kullanıcı hesabı '
+                  'oluşturur ve e-posta ile etkinleştirme bağlantısı gönderir. '
+                  'Henüz tanımlı olmayan dairelere ait satırlar kontrol adımında işaretlenir.',
+              tone: SpTone.info,
+            ),
+          ),
           const SizedBox(height: AppSpacing.md),
           Wrap(
             spacing: AppSpacing.sm,
@@ -217,10 +232,14 @@ class _PersonImportPageState extends State<PersonImportPage> {
             decoration: InputDecoration(
               labelText: 'CSV içeriği',
               helperText:
-                  'Sütunlar: ${personImportColumns.join(', ')}\n'
-                  'Zorunlu: block, unit_no, owner_full_name, owner_email '
+                  'Sütunlar: block (Blok), unit_no (Daire No), floor (Kat), '
+                  'owner_full_name (Malik Ad Soyad), owner_email (Malik E-posta), '
+                  'owner_phone (Malik Telefon), land_share (Arsa Payı), '
+                  'monthly_dues (Aylık Aidat), is_resident (Sakin mi? evet/hayır).\n'
+                  'Zorunlu: block (Blok), unit_no (Daire No), '
+                  'owner_full_name (Malik Ad Soyad), owner_email (Malik E-posta) '
                   '(etkinleştirme daveti e-postayla gönderilir). Telefon isteğe bağlıdır.',
-              helperMaxLines: 6,
+              helperMaxLines: 8,
               alignLabelWithHint: true,
             ),
           )),

@@ -6,9 +6,29 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/ui/components/accountant/accountant_contacts_page.dart';
+import 'package:sitepulse/ui/payments/resident_statement_page.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_phase2_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
+
+class _Statements implements PaymentsPhase2Repository {
+  String? lastUnitId;
+
+  @override
+  Future<ResidentStatement> statement(String unitId) async {
+    lastUnitId = unitId;
+    return ResidentStatement.fromJson({
+      'unit_id': unitId,
+      'debtors': const <Map<String, dynamic>>[],
+      'receipts': const <Map<String, dynamic>>[],
+    });
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 class _Residents implements ResidentsRepository {
   @override
@@ -69,7 +89,17 @@ void main() {
   testWidgets('lists owners and tenants with the contacts the server sends', (
     tester,
   ) async {
-    await tester.pumpWidget(_buildPage());
+    final statements = _Statements();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AccountantContactsPage(
+          siteId: '13',
+          siteName: 'Akasya',
+          repository: _Residents(),
+          statementRepository: statements,
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('A Blok D:5 · Deniz Yılmaz'), findsOneWidget);
@@ -78,6 +108,11 @@ void main() {
     expect(find.text('B Blok D:12 · Çağrı Öztürk'), findsOneWidget);
     expect(find.text('Malik'), findsNWidgets(2));
     expect(find.text('Kiracı · +905551112233'), findsOneWidget);
+
+    await tester.tap(find.text('A Blok D:5 · Deniz Yılmaz'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ResidentStatementPage), findsOneWidget);
+    expect(statements.lastUnitId, '5');
   });
 
   testWidgets('explains that the site manager grants contact permission', (
