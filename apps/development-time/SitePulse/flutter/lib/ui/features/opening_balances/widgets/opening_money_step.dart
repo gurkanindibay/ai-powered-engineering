@@ -9,6 +9,7 @@ import 'package:sitepulse_domain/domain/models/opening_balance_models.dart';
 import '../../../../testing/test_id.dart';
 import '../view_models/opening_balances_controller.dart';
 import 'opening_labels.dart';
+import 'opening_late_debt_hint.dart';
 
 /// Step 1: the opening date and the first fiscal year it gives (OB-1, OB-2).
 class OpeningDateStep extends StatelessWidget {
@@ -59,6 +60,7 @@ class OpeningDateStep extends StatelessWidget {
             ),
           ),
         ],
+        OpeningLateDebtHint(controller: controller),
       ],
     );
   }

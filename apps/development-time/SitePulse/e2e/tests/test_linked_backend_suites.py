@@ -117,6 +117,7 @@ def test_epic07_accrual_corrections_linked_scenarios() -> None:
 @pytest.mark.suite_covers("SC-07-28-14")
 @pytest.mark.suite_covers("SC-07-28-15")
 @pytest.mark.suite_covers("SC-07-28-16")
+@pytest.mark.suite_covers("SC-07-28-17")
 @pytest.mark.layer("cargo")
 def test_epic07_opening_balance_screen_scenarios() -> None:
     run_suite(["flutter", "test", "test/opening_balances_test.dart"], FLUTTER)

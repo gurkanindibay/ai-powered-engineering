@@ -10,6 +10,7 @@ import '../../../../testing/test_id.dart';
 import '../view_models/opening_balances_controller.dart';
 import '../views/opening_csv_page.dart';
 import '../views/opening_flat_page.dart';
+import 'opening_late_debt_hint.dart';
 import 'opening_labels.dart';
 
 /// Step 3: every flat with its debts or credit, and the CSV upload (OB-6, OB-8).
@@ -72,6 +73,7 @@ class OpeningUnitsStep extends StatelessWidget {
           onPressed: () => _upload(context),
         ),
       ),
+      OpeningLateDebtHint(controller: controller),
       const SizedBox(height: AppSpacing.sm),
       if (controller.units.isEmpty)
         const Text('Önce blok ve daireleri ekleyin.'),

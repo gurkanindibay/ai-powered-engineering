@@ -104,3 +104,9 @@ Feature: Opening balances and first fiscal year of a site that joins mid-year
   Scenario: the setup list offers opening balances until they are confirmed
     Given a site that has billed no month
     Then the opening balances step is offered while unconfirmed only
+
+  @SC-07-28-17 @layer:flutter @linked
+  Scenario: an opening date moved before a debt is flagged before saving
+    Given a draft with a flat debt
+    When the manager moves the opening date to the debt's month
+    Then the flat is named in a hint and the flat step does not save

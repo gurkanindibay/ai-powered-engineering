@@ -6,6 +6,8 @@ import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_domain/domain/models/opening_balance_models.dart';
 import 'package:sitepulse_domain/domain/repositories/opening_balance_repository.dart';
 
+import '../widgets/opening_labels.dart';
+
 /// The draft being edited, and the calls that save and confirm it.
 class OpeningBalancesController extends ChangeNotifier {
   OpeningBalancesController(this.repository, {required this.today});
@@ -28,6 +30,34 @@ class OpeningBalancesController extends ChangeNotifier {
 
   List<OpeningLine> linesOf(String unitId) =>
       lines.where((line) => line.unitId == unitId).toList();
+
+  /// Debts the chosen opening date no longer allows: the server takes a debt
+  /// only when its due date and its month are both before that date.
+  List<OpeningLine> get lateDebts {
+    final date = openingDate;
+    if (date == null) return const [];
+    bool late(DateTime? day) => day != null && !day.isBefore(date);
+    return [
+      for (final line in lines)
+        if (line.isDebt &&
+            (late(line.dueDate) ||
+                late(DateTime.tryParse('${line.periodKey}-01'))))
+          line,
+    ];
+  }
+
+  /// Names the flats of [lateDebts]; null when there are none.
+  String? get lateDebtHint {
+    final ids = {for (final line in lateDebts) line.unitId};
+    if (ids.isEmpty) return null;
+    final flats = [
+      for (final unit in units)
+        if (ids.contains(unit.unitId)) openingUnitLabel(unit),
+    ];
+    return 'Vadesi veya ayı açılış tarihinden önce olmayan borç satırları var: '
+        '${flats.join(', ')}. Daire adımında silip yeniden girin veya açılış '
+        'tarihini değiştirin.';
+  }
 
   OpeningDraft get draft => OpeningDraft(
     openingDate: openingDate ?? DateTime(today.year, today.month, 1),
