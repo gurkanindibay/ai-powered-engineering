@@ -334,6 +334,8 @@ pub async fn correct(
     caller: &Caller,
     mut request: CorrectOpeningRequest,
 ) -> FinanceResult<OpeningBalanceView> {
+    // No payment may change the debt between reading it and mirroring the result.
+    let _ledger_write = state.ledger_write_lock.lock().await;
     let (effective_date, current_due, opening) = {
         let inner = state.inner.read().await;
         let opening = confirmed_opening(&inner, &caller.site_id)
