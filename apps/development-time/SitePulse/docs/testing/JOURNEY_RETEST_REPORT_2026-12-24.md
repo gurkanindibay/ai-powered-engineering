@@ -4,7 +4,7 @@ Build `80f612a447`, local instance, tested in the browser. Testing only: no prod
 
 ## Result
 
-All 45 role journeys and the cross-role chain (#1445) were walked. Some steps could not run (see "Not tested").
+All 44 role journeys and the cross-role chain (#1445) were walked. Some steps could not run (see "Not tested").
 **49 defects filed** between #1642 and #1692 (#1660 and #1682 are not part of this run). Journey summaries are comments on the role issues (#1440 to #1445).
 
 ### Fix first (critical)
@@ -18,6 +18,8 @@ All 45 role journeys and the cross-role chain (#1445) were walked. Some steps co
 | #1663 | A capital installment responsibility transfer can never be saved |
 
 ### By area
+
+Seven issues that are only about raw codes or English text are not in this table; they are under "Raw codes and English text".
 
 | Area | Issues |
 |---|---|
@@ -92,7 +94,7 @@ The 28 open points were checked against master `5010196d` by reading the code (n
 ## Test conditions that affect the results
 
 - The local database user is a superuser, so row-level security was not in force. Tenant isolation was checked through the app and API only.
-- To sign in as invited test users I set their passwords directly in the test database.
+- Passwords of invited test users were set directly in the test database so they could sign in.
 - #1690 was reproduced once; after it, the backend was restarted to continue.
 
 ## Managing journeys better
