@@ -39,6 +39,7 @@ import 'package:sitepulse_data/logging/app_logger.dart';
 import '../../testing/test_id.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import '../../l10n/app_strings.dart';
+import '../../l10n/email_refusal.dart';
 import 'package:http/http.dart' as http;
 import 'role_permission_scopes.dart';
 import 'dashboard_session_helpers.dart';

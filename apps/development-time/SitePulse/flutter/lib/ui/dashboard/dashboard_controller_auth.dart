@@ -747,10 +747,8 @@ extension DashboardControllerAuth on DashboardController {
           notify();
           return true;
         } else {
-          _lastSiteRegistrationError = extractErrorMessage(
-            response,
-            fallback: 'Site kaydı başarısız oldu (HTTP ${response.statusCode})',
-          );
+          _lastSiteRegistrationError = extractErrorMessage(response, fallback: 'Site kaydı başarısız oldu (HTTP ${response.statusCode})');
+          authSessionStore.lastSiteRegistrationErrorCode = emailTakenCode(utf8.decode(response.bodyBytes));
           AppLogger.warn('Site registration was refused', tag: 'Sites', context: {'status_code': response.statusCode});
           notify();
           return false;
