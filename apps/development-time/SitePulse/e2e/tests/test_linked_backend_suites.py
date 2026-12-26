@@ -66,6 +66,20 @@ def test_epic07_rust_linked_scenarios() -> None:
 
 
 @pytest.mark.epic_07
+@pytest.mark.suite_covers("SC-07-28-01")
+@pytest.mark.suite_covers("SC-07-28-02")
+@pytest.mark.suite_covers("SC-07-28-03")
+@pytest.mark.suite_covers("SC-07-28-04")
+@pytest.mark.suite_covers("SC-07-28-05")
+@pytest.mark.suite_covers("SC-07-28-06")
+@pytest.mark.suite_covers("SC-07-28-09")
+@pytest.mark.suite_covers("SC-07-28-10")
+@pytest.mark.layer("cargo")
+def test_epic07_opening_balance_linked_scenarios() -> None:
+    run_suite(["cargo", "test", "--locked", "--test", "opening_balance_tests"], BACKEND)
+
+
+@pytest.mark.epic_07
 @pytest.mark.suite_covers("SC-07-08-01")
 @pytest.mark.suite_covers("SC-07-08-02")
 @pytest.mark.suite_covers("SC-07-08-04")
