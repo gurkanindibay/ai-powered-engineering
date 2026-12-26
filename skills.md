@@ -743,6 +743,8 @@ Start the PM Workbench with `pm_workbench.py up --e2e-semantics`, use `run --jou
 `report <run-id>` to regenerate the HTML. See the
 [SitePulse test strategy](apps/development-time/SitePulse/docs/testing/TEST_STRATEGY.md#agentic-screen-based-journey-tests).
 
+The journey catalogue and run results are managed with `scripts/po_journey_catalog.py` (`lint`, `render`, `new-run`, `record`, `due`, `compare`; `--help`, `--json`): [layout](apps/development-time/SitePulse/docs/testing/po-journeys/README.md).
+
 Agent-driven runs (no model API key) use `scripts/po_journey_session.py` (`--help`, `--json`): one isolated
 database, backend, web app and persistent headless browser per tester (`up N`, `browser N`, `do N <command>`,
 `down N`), following [.agents/rules/agentic-journey-testing.md](.agents/rules/agentic-journey-testing.md).

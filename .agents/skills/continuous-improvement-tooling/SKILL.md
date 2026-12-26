@@ -198,3 +198,5 @@ Use these before writing ad-hoc commands (details and examples in [skills.md](fi
 ## Registered agentic journey session tool
 
 `python3 apps/development-time/SitePulse/scripts/po_journey_session.py --help` runs an isolated stack and a persistent browser per tester for agent-driven journey testing. Reuse it instead of scratch browser or server scripts. Protocol: [agentic-journey-testing](../../rules/agentic-journey-testing.md).
+
+`python3 apps/development-time/SitePulse/scripts/po_journey_catalog.py --help` keeps the journey catalogue and run results (`new-run`, `record`, `due`, `compare`, `lint`). Do not edit `JOURNEY_PLAN.md` or `HISTORY.md` by hand.

@@ -2,7 +2,7 @@
 
 **Overall user experience: 64 / 100.** Mean execution 85 / 100. 45 journeys walked: 19 ship-ready, 9 work but are painful, 1 looks fine but is broken, 16 need rework.
 
-Build `5010196d` (the fixes of #1704), headless Chromium, Turkish UI, one isolated database per tester, testers on Claude Sonnet. Testing only: no product code was changed. Plan: [JOURNEY_PLAN.md](../JOURNEY_PLAN.md). Unclear requirements: [AMBIGUITIES.md](AMBIGUITIES.md).
+Build `5010196d` (the fixes of #1704), headless Chromium, Turkish UI, one isolated database per tester, testers on Claude Sonnet. Testing only: no product code was changed. Plan: [JOURNEY_PLAN.md](../../JOURNEY_PLAN.md). Unclear requirements: [AMBIGUITIES.md](AMBIGUITIES.md).
 
 ## How to read the grade
 

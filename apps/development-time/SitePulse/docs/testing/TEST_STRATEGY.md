@@ -312,16 +312,18 @@ A test level of this strategy: an agent plays a product owner, operator or resid
 
 | Concern | Rule |
 | --- | --- |
-| What runs | The journeys in [po-journeys/JOURNEY_PLAN.md](po-journeys/JOURNEY_PLAN.md): site manager, resident, accountant, auditor, SaaS admin and the cross-role chain |
+| What runs | The active journeys of the [catalogue](po-journeys/README.md) (readable form: [JOURNEY_PLAN.md](po-journeys/JOURNEY_PLAN.md)): site manager, resident, accountant, auditor, SaaS admin and the cross-role chain |
+| Where results go | One folder per run under [po-journeys/runs/](po-journeys/README.md#results), never edited after the run closes; [HISTORY.md](po-journeys/HISTORY.md) is generated from them |
+| When journeys change | A change to goal, persona, preset or stages raises the journey's revision; removed features retire the journey. Scores compare only at the same revision |
 | How it runs | The loop in [.agents/rules/agentic-journey-testing.md](../../../../../.agents/rules/agentic-journey-testing.md): walk, check the facts, file issues, post a summary, continue until the plan is done |
 | Who fixes | Never the tester. A run only tests and files; unclear requirements are decided, and reported apart from defects |
 | Starting state | Each journey names a persona, a `pm_scenarios` preset, viewports and the `@SC` IDs it touches; expected money comes from the preset, never typed by hand |
 | Scores | Execution 0-100 (mostly facts) and experience 0-100 (rubric in `e2e/agentic/rubric.yaml`); the run's UX grade is the mean experience score |
-| When | On demand, after the findings of a run are reported fixed (full retest), and before PM walkthroughs or usability sessions. Automated triggers are planned (#1439) |
+| When | From time to time on demand: a full run after a round of fixes, a release or before PM walkthroughs and usability sessions; a targeted run for a changed area. Automated triggers are planned (#1439) |
 | Merge gate | None. LLM judgement is not deterministic |
 | What it cannot prove | That a rule holds: an agent pass never marks a scenario verified (principle 1) |
 | Closing the loop | A confirmed defect becomes an issue and, when fixed, a deterministic test in the cheapest layer; a UX finding names its `UX-xx` rule |
-| Latest run | [2026-12-24 retest](po-journeys/retest-2026-12-24/SUMMARY.md): 45 journeys, UX grade 64/100, execution 85/100, with [ambiguities](po-journeys/retest-2026-12-24/AMBIGUITIES.md) reported apart; a [gap run](po-journeys/retest-2026-12-24/gaps/SUMMARY.md) covered bank imports, second-person approvals and phone screens |
+| Latest run | [2026-12-24 retest](po-journeys/runs/2026-12-24-5010196d/SUMMARY.md): 45 journeys, UX grade 64/100, execution 85/100, with [ambiguities](po-journeys/runs/2026-12-24-5010196d/AMBIGUITIES.md) reported apart; a [gap run](po-journeys/runs/2026-12-24-5010196d/gaps/SUMMARY.md) covered bank imports, second-person approvals and phone screens |
 
 The headless runner (`scripts/po_journey_run.py`, charters in `e2e/agentic/journeys/`) is the unattended form of the same lane and needs a model API key; the design and rollout are in [AGENTIC_PO_JOURNEY_TESTING_PLAN.md](AGENTIC_PO_JOURNEY_TESTING_PLAN.md). Run `python3 scripts/po_journey_run.py lint` after editing a charter. Its browser reaches only the local Workbench and read-only font downloads from `fonts.gstatic.com`.
 

@@ -1,0 +1,126 @@
+{
+ "title": "Site manager journeys",
+ "issue": "#1440",
+ "journeys": [
+  {
+   "id": "J-MGR-01",
+   "rev": 1,
+   "status": "active",
+   "persona": "site manager",
+   "preset": "F0",
+   "goal": "Set up a new site on day one: blocks and units in bulk, house types, import residents from Excel",
+   "stories": "12-11, 12-12, 12-09",
+   "ux_focus": "UX-05, UX-07, UX-09"
+  },
+  {
+   "id": "J-MGR-02",
+   "rev": 1,
+   "status": "active",
+   "persona": "site manager",
+   "preset": "F4",
+   "goal": "Invite residents with a link, share it, and approve applications from the queue",
+   "stories": "04-01 – 04-06",
+   "ux_focus": "UX-06, UX-07, UX-10"
+  },
+  {
+   "id": "J-MGR-03",
+   "rev": 1,
+   "status": "active",
+   "persona": "site manager",
+   "preset": "F5",
+   "goal": "Review this month's collections, filter who is late, and send payment reminders",
+   "stories": "02-01, 02-02, 02-04",
+   "ux_focus": "UX-07, UX-08"
+  },
+  {
+   "id": "J-MGR-04",
+   "rev": 1,
+   "status": "active",
+   "persona": "site manager",
+   "preset": "F7",
+   "goal": "A resident paid last month in cash today: record it without silently changing the closed month",
+   "stories": "09-01, 07-12",
+   "ux_focus": "UX-05, UX-08, UX-11"
+  },
+  {
+   "id": "J-MGR-05",
+   "rev": 1,
+   "status": "active",
+   "persona": "site manager",
+   "preset": "F9_RECON",
+   "goal": "Clear the bank reconciliation queue: match, assign or reject unmatched transfers using payer hints",
+   "stories": "09-10, 11-09, 11-17",
+   "ux_focus": "UX-07, UX-08, UX-09"
+  },
+  {
+   "id": "J-MGR-06",
+   "rev": 1,
+   "status": "active",
+   "persona": "site manager",
+   "preset": "F8_CAPITAL",
+   "goal": "A tenant moves out and a new one moves in: settle the exit balance and record the new occupancy",
+   "stories": "08-03, 08-04, 09-05",
+   "ux_focus": "UX-05, UX-08, UX-11"
+  },
+  {
+   "id": "J-MGR-07",
+   "rev": 1,
+   "status": "active",
+   "persona": "site manager",
+   "preset": "F8_CAPITAL",
+   "goal": "A flat is sold: record the title-deed transfer and the change of ownership",
+   "stories": "08-05, 08-09, 09-07",
+   "ux_focus": "UX-08, UX-11"
+  },
+  {
+   "id": "J-MGR-08",
+   "rev": 1,
+   "status": "active",
+   "persona": "site manager",
+   "preset": "F8_CAPITAL",
+   "goal": "Start a capital project, schedule installments, and pay a contractor",
+   "stories": "10-01, 10-02, 10-05, 10-07",
+   "ux_focus": "UX-05, UX-08"
+  },
+  {
+   "id": "J-MGR-09",
+   "rev": 1,
+   "status": "active",
+   "persona": "site manager",
+   "preset": "F7",
+   "goal": "Chase a long-overdue unit: dunning, collection case, payment plan or waiver",
+   "stories": "11-04, 11-08, 11-10, 11-15",
+   "ux_focus": "UX-07, UX-10, UX-11"
+  },
+  {
+   "id": "J-MGR-10",
+   "rev": 1,
+   "status": "active",
+   "persona": "site manager",
+   "preset": "F5",
+   "goal": "Post an announcement to residents",
+   "stories": "02-05",
+   "ux_focus": "UX-07, UX-10"
+  },
+  {
+   "id": "J-MGR-11",
+   "rev": 1,
+   "status": "active",
+   "persona": "site manager",
+   "preset": "F5",
+   "goal": "Undo a payment recorded on the wrong unit and reassign it",
+   "stories": "09-09",
+   "ux_focus": "UX-08, UX-11"
+  },
+  {
+   "id": "J-MGR-12",
+   "rev": 1,
+   "status": "active",
+   "persona": "site manager",
+   "preset": "F5",
+   "goal": "Find a person and act on their unit from the people and unit directories",
+   "stories": "12-02, 12-04, 12-07, 08-11",
+   "ux_focus": "UX-06, UX-07"
+  }
+ ]
+}

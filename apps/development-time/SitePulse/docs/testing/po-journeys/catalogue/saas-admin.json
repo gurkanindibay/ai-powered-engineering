@@ -1,0 +1,66 @@
+{
+ "title": "SaaS admin journeys",
+ "issue": "#1444",
+ "journeys": [
+  {
+   "id": "J-SAAS-01",
+   "rev": 1,
+   "status": "active",
+   "persona": "SaaS admin",
+   "preset": "F1, F2, F5",
+   "goal": "Onboard a new site end to end, ready for its manager",
+   "stories": "03-03",
+   "ux_focus": "UX-05, UX-07, UX-09"
+  },
+  {
+   "id": "J-SAAS-02",
+   "rev": 1,
+   "status": "active",
+   "persona": "SaaS admin",
+   "preset": "none (made on screen)",
+   "goal": "Give the new manager credentials, and renew an expired temporary password",
+   "stories": "03-04, 03-07",
+   "ux_focus": "UX-05, UX-10, UX-11"
+  },
+  {
+   "id": "J-SAAS-03",
+   "rev": 1,
+   "status": "active",
+   "persona": "SaaS admin",
+   "preset": "F1, F2, F5",
+   "goal": "See platform health across sites on the SaaS dashboard and spot a problem site",
+   "stories": "03-02",
+   "ux_focus": "UX-06, UX-08"
+  },
+  {
+   "id": "J-SAAS-04",
+   "rev": 1,
+   "status": "active",
+   "persona": "SaaS admin",
+   "preset": "none (made on screen)",
+   "goal": "Delete an inactive site, with the guardrails a destructive action needs",
+   "stories": "03-06",
+   "ux_focus": "UX-11"
+  },
+  {
+   "id": "J-SAAS-05",
+   "rev": 1,
+   "status": "active",
+   "persona": "SaaS admin",
+   "preset": "F5",
+   "goal": "Spot-check tenant isolation: admin views never mix one site's data into another",
+   "stories": "03-01, 03-08",
+   "ux_focus": "UX-11"
+  },
+  {
+   "id": "J-SAAS-06",
+   "rev": 1,
+   "status": "active",
+   "persona": "SaaS admin",
+   "preset": "F2, F5",
+   "goal": "Use the management company console to oversee several sites",
+   "stories": "11-13",
+   "ux_focus": "UX-06, UX-07"
+  }
+ ]
+}

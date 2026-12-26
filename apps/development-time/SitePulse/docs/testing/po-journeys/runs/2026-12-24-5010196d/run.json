@@ -1,0 +1,367 @@
+{
+ "date": "2026-12-24",
+ "build": "5010196d",
+ "kind": "full",
+ "results": [
+  {
+   "journey": "J-MGR-01",
+   "rev": 1,
+   "fingerprint": "5a3d374a845a",
+   "status": "scored",
+   "execution": 75,
+   "experience": 50
+  },
+  {
+   "journey": "J-MGR-02",
+   "rev": 1,
+   "fingerprint": "e291be376993",
+   "status": "scored",
+   "execution": 100,
+   "experience": 68
+  },
+  {
+   "journey": "J-MGR-03",
+   "rev": 1,
+   "fingerprint": "c81c220bb6dc",
+   "status": "scored",
+   "execution": 100,
+   "experience": 71
+  },
+  {
+   "journey": "J-MGR-04",
+   "rev": 1,
+   "fingerprint": "ae8d0184586b",
+   "status": "scored",
+   "execution": 95,
+   "experience": 61
+  },
+  {
+   "journey": "J-MGR-05",
+   "rev": 1,
+   "fingerprint": "eb877b478903",
+   "status": "scored",
+   "execution": 80,
+   "experience": 43
+  },
+  {
+   "journey": "J-MGR-06",
+   "rev": 1,
+   "fingerprint": "c401688ccdd9",
+   "status": "scored",
+   "execution": 60,
+   "experience": 54
+  },
+  {
+   "journey": "J-MGR-07",
+   "rev": 1,
+   "fingerprint": "130b32bebb1f",
+   "status": "scored",
+   "execution": 95,
+   "experience": 75
+  },
+  {
+   "journey": "J-MGR-08",
+   "rev": 1,
+   "fingerprint": "11c12ffa4f1c",
+   "status": "scored",
+   "execution": 70,
+   "experience": 46
+  },
+  {
+   "journey": "J-MGR-09",
+   "rev": 1,
+   "fingerprint": "15c44c8c7b2b",
+   "status": "scored",
+   "execution": 75,
+   "experience": 61
+  },
+  {
+   "journey": "J-MGR-10",
+   "rev": 1,
+   "fingerprint": "662ac8c119af",
+   "status": "scored",
+   "execution": 100,
+   "experience": 71
+  },
+  {
+   "journey": "J-MGR-11",
+   "rev": 1,
+   "fingerprint": "f8632796f628",
+   "status": "scored",
+   "execution": 100,
+   "experience": 61
+  },
+  {
+   "journey": "J-MGR-12",
+   "rev": 1,
+   "fingerprint": "71bc4aa0bfb0",
+   "status": "scored",
+   "execution": 100,
+   "experience": 64
+  },
+  {
+   "journey": "J-RES-01",
+   "rev": 1,
+   "fingerprint": "ab910e540972",
+   "status": "scored",
+   "execution": 100,
+   "experience": 79
+  },
+  {
+   "journey": "J-RES-02",
+   "rev": 1,
+   "fingerprint": "f4f409c90637",
+   "status": "scored",
+   "execution": 30,
+   "experience": 29
+  },
+  {
+   "journey": "J-RES-03",
+   "rev": 1,
+   "fingerprint": "a1c6b063c72c",
+   "status": "scored",
+   "execution": 100,
+   "experience": 71
+  },
+  {
+   "journey": "J-RES-04",
+   "rev": 1,
+   "fingerprint": "86ea4d71e4b9",
+   "status": "scored",
+   "execution": 100,
+   "experience": 79
+  },
+  {
+   "journey": "J-RES-05",
+   "rev": 1,
+   "fingerprint": "b068d0ee0850",
+   "status": "scored",
+   "execution": 55,
+   "experience": 61
+  },
+  {
+   "journey": "J-RES-06",
+   "rev": 1,
+   "fingerprint": "3bd5f771fe10",
+   "status": "scored",
+   "execution": 100,
+   "experience": 68
+  },
+  {
+   "journey": "J-RES-07",
+   "rev": 1,
+   "fingerprint": "2ce3bd965d8c",
+   "status": "scored",
+   "execution": 100,
+   "experience": 68
+  },
+  {
+   "journey": "J-RES-08",
+   "rev": 1,
+   "fingerprint": "5f458ebc02f9",
+   "status": "scored",
+   "execution": 100,
+   "experience": 57
+  },
+  {
+   "journey": "J-RES-09",
+   "rev": 1,
+   "fingerprint": "9cbbd0f234ab",
+   "status": "scored",
+   "execution": 80,
+   "experience": 71
+  },
+  {
+   "journey": "J-RES-10",
+   "rev": 1,
+   "fingerprint": "14a3d8b871d7",
+   "status": "scored",
+   "execution": 100,
+   "experience": 71
+  },
+  {
+   "journey": "J-ACC-01",
+   "rev": 1,
+   "fingerprint": "db5ec7a1daf5",
+   "status": "scored",
+   "execution": 100,
+   "experience": 79
+  },
+  {
+   "journey": "J-ACC-02",
+   "rev": 1,
+   "fingerprint": "1af3bdb0ca2d",
+   "status": "scored",
+   "execution": 100,
+   "experience": 75
+  },
+  {
+   "journey": "J-ACC-03",
+   "rev": 1,
+   "fingerprint": "8a4bdafeaf90",
+   "status": "scored",
+   "execution": 100,
+   "experience": 71
+  },
+  {
+   "journey": "J-ACC-04",
+   "rev": 1,
+   "fingerprint": "59ca9e58c35a",
+   "status": "scored",
+   "execution": 65,
+   "experience": 46
+  },
+  {
+   "journey": "J-ACC-05",
+   "rev": 1,
+   "fingerprint": "601fe261f8cc",
+   "status": "scored",
+   "execution": 60,
+   "experience": 64
+  },
+  {
+   "journey": "J-ACC-06",
+   "rev": 1,
+   "fingerprint": "6303214119a5",
+   "status": "scored",
+   "execution": 100,
+   "experience": 71
+  },
+  {
+   "journey": "J-ACC-07",
+   "rev": 1,
+   "fingerprint": "2a35df831a39",
+   "status": "scored",
+   "execution": 45,
+   "experience": 32
+  },
+  {
+   "journey": "J-ACC-08",
+   "rev": 1,
+   "fingerprint": "3ed8ada23267",
+   "status": "scored",
+   "execution": 80,
+   "experience": 43
+  },
+  {
+   "journey": "J-ACC-09",
+   "rev": 1,
+   "fingerprint": "b40fa420d969",
+   "status": "scored",
+   "execution": 50,
+   "experience": 61
+  },
+  {
+   "journey": "J-ACC-10",
+   "rev": 1,
+   "fingerprint": "62ccf2f802eb",
+   "status": "scored",
+   "execution": 100,
+   "experience": 71
+  },
+  {
+   "journey": "J-AUD-01",
+   "rev": 1,
+   "fingerprint": "74d33bf41e69",
+   "status": "scored",
+   "execution": 100,
+   "experience": 64
+  },
+  {
+   "journey": "J-AUD-02",
+   "rev": 1,
+   "fingerprint": "700734a0e5bc",
+   "status": "scored",
+   "execution": 80,
+   "experience": 43
+  },
+  {
+   "journey": "J-AUD-03",
+   "rev": 1,
+   "fingerprint": "413751ceab1f",
+   "status": "scored",
+   "execution": 100,
+   "experience": 82
+  },
+  {
+   "journey": "J-AUD-04",
+   "rev": 1,
+   "fingerprint": "61b2d1b5af0b",
+   "status": "scored",
+   "execution": 100,
+   "experience": 79
+  },
+  {
+   "journey": "J-AUD-05",
+   "rev": 1,
+   "fingerprint": "1009d507c744",
+   "status": "scored",
+   "execution": 60,
+   "experience": 46
+  },
+  {
+   "journey": "J-AUD-06",
+   "rev": 1,
+   "fingerprint": "73f014ef6ba4",
+   "status": "scored",
+   "execution": 50,
+   "experience": 54
+  },
+  {
+   "journey": "J-SAAS-01",
+   "rev": 1,
+   "fingerprint": "117abc5ba9dd",
+   "status": "scored",
+   "execution": 100,
+   "experience": 75
+  },
+  {
+   "journey": "J-SAAS-02",
+   "rev": 1,
+   "fingerprint": "a74c7fec720b",
+   "status": "scored",
+   "execution": 100,
+   "experience": 89
+  },
+  {
+   "journey": "J-SAAS-03",
+   "rev": 1,
+   "fingerprint": "349e4250750d",
+   "status": "scored",
+   "execution": 100,
+   "experience": 82
+  },
+  {
+   "journey": "J-SAAS-04",
+   "rev": 1,
+   "fingerprint": "c86fa5d4accd",
+   "status": "scored",
+   "execution": 100,
+   "experience": 89
+  },
+  {
+   "journey": "J-SAAS-05",
+   "rev": 1,
+   "fingerprint": "966043e8b9b7",
+   "status": "scored",
+   "execution": 100,
+   "experience": 79
+  },
+  {
+   "journey": "J-SAAS-06",
+   "rev": 1,
+   "fingerprint": "fba9b787a2a8",
+   "status": "scored",
+   "execution": 100,
+   "experience": 64
+  },
+  {
+   "journey": "J-CHAIN-01",
+   "rev": 1,
+   "fingerprint": "89dbcb2a3e07",
+   "status": "scored",
+   "execution": 15,
+   "experience": 50
+  }
+ ]
+}

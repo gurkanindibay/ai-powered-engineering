@@ -2,7 +2,9 @@
 
 Applies when an agent is asked to test SitePulse through user journeys. Strategy:
 [TEST_STRATEGY.md](../../apps/development-time/SitePulse/docs/testing/TEST_STRATEGY.md#agentic-screen-based-journey-tests).
-The journey list is [JOURNEY_PLAN.md](../../apps/development-time/SitePulse/docs/testing/po-journeys/JOURNEY_PLAN.md).
+The journey catalogue, the folder layout and how journeys change are in
+[po-journeys/README.md](../../apps/development-time/SitePulse/docs/testing/po-journeys/README.md).
+Read it before a run.
 
 ## Role
 
@@ -13,8 +15,9 @@ from the defects.
 
 ## The loop
 
-1. **Plan.** Take the journeys to run from the plan: all of them for a full run or a retest, or the
-   ones touching the changed area. Name the build (commit) under test.
+1. **Plan.** First update the catalogue for what changed in the app since the last run (new flows,
+   changed goals, removed features). Then start the run: `scripts/po_journey_catalog.py new-run
+   --build <sha>` for all active journeys, or with `--journey <ID>` for the changed area.
 2. **Prepare.** One isolated stack per tester (own database, API port and web port), the preset from
    the plan and its simulated clock. Parallel testers split by role and never share a database.
    `scripts/po_journey_session.py` (`up N`, `browser N`, `do N <command>`, `down N`) provides the
@@ -30,13 +33,17 @@ from the defects.
    that returns after its issue closed is filed as `regression:`. Each issue names the journey,
    build, preset, viewport, steps, expected, actual, severity and `UX-xx` rule.
 6. **Summarise.** Before the next journey, write its report under
-   `docs/testing/po-journeys/<run-id>/<JOURNEY-ID>.md` (at most three screenshots, no passwords) and
+   `docs/testing/po-journeys/runs/<run-id>/<JOURNEY-ID>.md` (at most three screenshots, no
+   passwords), store the scores with `po_journey_catalog.py record <run-id> <JOURNEY-ID>
+   --execution N --experience N --issue N` (only the coordinator records; parallel testers report
+   their scores to it), and
    post a short comment on the role's journey issue: verdict, scores, fixed and still broken
    findings, new issues, ambiguities.
 7. **Continue** until every planned journey is done. A blocked journey is scored as blocked and
    does not stop the run.
-8. **Close the run.** Write `<run-id>/SUMMARY.md`: the scorecard, the overall UX grade out of 100,
-   the change since the previous run, ranked UX suggestions, ambiguities, and what was not tested.
+8. **Close the run.** Run `po_journey_catalog.py render` and `lint`, then write
+   `runs/<run-id>/SUMMARY.md`: the scorecard, the overall UX grade out of 100,
+   the change since the previous run (`compare <old> <new>`), ranked UX suggestions, ambiguities, and what was not tested.
 9. **Retest.** When the findings of a run are reported fixed, run the whole plan again on the new
    build, not only the fixed steps: fixes regress neighbouring screens.
 
