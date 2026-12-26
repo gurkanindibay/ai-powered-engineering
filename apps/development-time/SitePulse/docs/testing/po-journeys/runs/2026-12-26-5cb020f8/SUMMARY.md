@@ -64,7 +64,7 @@ All 45 journeys walked in headless Chromium, desktop 1280x800 and key screens at
 ## What to fix first
 
 Grouped findings, severity counts and why earlier fixes did not hold:
-[FINDINGS_GROUPS.md](FINDINGS_GROUPS.md). No issue has been filed yet.
+[FINDINGS_GROUPS.md](FINDINGS_GROUPS.md). Filed as 39 issues; tracker #2007.
 
 ## Suggestions
 
