@@ -1,3 +1,4 @@
+import 'package:sitepulse/l10n/handoff_strings.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -97,7 +98,7 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
         controller.fetchSaasSites();
       } else {
         final refusal = controller.lastSiteRegistrationError;
-        final emailTaken = refusal == AppStrings.emailTaken;
+        final emailTaken = refusal == HandoffStrings.emailTaken;
         setDialogState(() {
           isSaving = false;
           if (emailTaken) {
@@ -381,7 +382,7 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
                       ? email
                       : generatedLogin(nameCtrl.text.trim());
                   if (effective == takenEmail) {
-                    return AppStrings.emailTaken;
+                    return HandoffStrings.emailTaken;
                   }
                   return email.isEmpty || email.contains('@')
                       ? null

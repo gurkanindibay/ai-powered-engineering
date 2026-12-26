@@ -1,6 +1,7 @@
 @Tags(['core'])
 library;
 
+import 'package:sitepulse/l10n/handoff_strings.dart';
 import 'dart:convert';
 
 import 'package:archive/archive.dart';
@@ -46,7 +47,7 @@ void main() {
   test('a flat known only by its owner is reported as owned, not occupied', () {
     expect(
       _warningFor(_ownedFlat(residentName: 'Ayşe Kaya')),
-      AppStrings.registrationWarningRegisteredOwner('Ayşe Kaya'),
+      HandoffStrings.registrationWarningRegisteredOwner('Ayşe Kaya'),
     );
     expect(
       _warningFor(_ownedFlat(residentName: 'Can Demir')),
@@ -95,7 +96,7 @@ void main() {
   // covers: SC-03-03-07
   test('the expiry of a temporary password is printed with date and time', () {
     expect(
-      AppStrings.temporaryPasswordValidUntil(DateTime(2027, 1, 3, 9, 5)),
+      HandoffStrings.temporaryPasswordValidUntil(DateTime(2027, 1, 3, 9, 5)),
       'Geçici şifre son geçerlilik: 03.01.2027 09:05',
     );
   });

@@ -741,9 +741,7 @@ extension DashboardControllerAuth on DashboardController {
             adminEmail: adminEmail,
             temporaryPassword: createdPassword,
             planType: planType,
-            temporaryPasswordExpiresAt: DateTime.tryParse(
-              data['temporary_password_expires_at']?.toString() ?? '',
-            ),
+            temporaryPasswordExpiresAt: DateTime.tryParse('${data['temporary_password_expires_at']}'),
           );
           _authMessage = '$name başarıyla kaydedildi.';
           notify();
@@ -970,9 +968,7 @@ extension DashboardControllerAuth on DashboardController {
             return false;
           }
           tempPassword = issued;
-          expiresAt = DateTime.tryParse(
-            data['temporary_password_expires_at']?.toString() ?? '',
-          );
+          expiresAt = DateTime.tryParse('${data['temporary_password_expires_at']}');
           await fetchSaasSites(); // Refreshes the card's status and expiry.
         } else {
           _siteAdminResetNeedsStepUp = isStepUpRequired(() => ApiClient.decode(response));

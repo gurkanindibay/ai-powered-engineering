@@ -1,3 +1,4 @@
+import 'package:sitepulse/l10n/handoff_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
@@ -95,7 +96,7 @@ List<RegistrationQueueWarning> registrationQueueWarnings({
       warnings.add(
         RegistrationQueueWarning(
           code: 'occupied_unit',
-          message: AppStrings.registrationWarningRegisteredOwner(
+          message: HandoffStrings.registrationWarningRegisteredOwner(
             matchedFlat.ownerName,
           ),
           tone: SpTone.warning,

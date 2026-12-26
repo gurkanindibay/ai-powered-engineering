@@ -1,3 +1,4 @@
+import 'package:sitepulse/l10n/handoff_strings.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse/repository_registry.dart';
@@ -330,13 +331,13 @@ Future<void> showAccrueDuesDialog(
                   testId(
                     'accrual_dialog_past_due',
                     Text(
-                      AppStrings.accrualPastDueDate,
+                      HandoffStrings.accrualPastDueDate,
                       style: TextStyle(
                         color: AppColors.warningText(context),
                         fontSize: 13,
                       ),
                     ),
-                    label: AppStrings.accrualPastDueDate,
+                    label: HandoffStrings.accrualPastDueDate,
                   ),
                 ],
                 FutureBuilder<bool>(

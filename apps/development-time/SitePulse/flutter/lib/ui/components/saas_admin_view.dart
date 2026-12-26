@@ -1,3 +1,4 @@
+import 'package:sitepulse/l10n/handoff_strings.dart';
 import 'package:sitepulse/repository_registry.dart';
 import '../features/finance_operations/bank_workflows.dart';
 import '../features/finance_operations/company_workflow.dart';
@@ -436,7 +437,7 @@ class SaasAdminView extends StatelessWidget {
                             )),
                             if (credential.temporaryPasswordExpiresAt case final expiresAt?)
                               Text(
-                                AppStrings.temporaryPasswordValidUntil(expiresAt),
+                                HandoffStrings.temporaryPasswordValidUntil(expiresAt),
                                 style: TextStyle(
                                   color: AppColors.textSecondary(context),
                                   fontSize: 12,

@@ -1,3 +1,4 @@
+import 'package:sitepulse/l10n/handoff_strings.dart';
 import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
@@ -244,13 +245,13 @@ void showSiteProvisionedDialog(
             testId(
               'site_credentials_expiry',
               Text(
-                AppStrings.temporaryPasswordValidUntil(expiresAt),
+                HandoffStrings.temporaryPasswordValidUntil(expiresAt),
                 style: TextStyle(
                   color: AppColors.textSecondary(context),
                   fontSize: 13,
                 ),
               ),
-              label: AppStrings.temporaryPasswordValidUntil(expiresAt),
+              label: HandoffStrings.temporaryPasswordValidUntil(expiresAt),
             ),
           ],
           const SizedBox(height: AppSpacing.sm),

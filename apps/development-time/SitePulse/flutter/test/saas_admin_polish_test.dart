@@ -1,3 +1,4 @@
+import 'package:sitepulse/l10n/handoff_strings.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -208,7 +209,7 @@ void main() {
     await tester.tap(find.byKey(const Key('btn_save_new_site')));
     await tester.pumpAndSettle();
 
-    expect(find.text(AppStrings.emailTaken), findsOneWidget);
+    expect(find.text(HandoffStrings.emailTaken), findsOneWidget);
     expect(controller.authMessage, isNull);
   });
 
