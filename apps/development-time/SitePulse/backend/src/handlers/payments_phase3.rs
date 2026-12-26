@@ -33,13 +33,13 @@ use crate::services::finance_common::{Caller, FinanceError};
 use crate::services::heat_share_service::HeatShareService;
 use crate::services::kvkk_service::KvkkService;
 use crate::services::late_fee_service::LateFeeService;
-use crate::services::resident_statement_pdf;
 use crate::services::lease_service::LeaseService;
 use crate::services::notification_service::NotificationService;
 use crate::services::plan_service::PlanService;
 use crate::services::portfolio_service::PortfolioService;
 use crate::services::receipt_document::{render_text_document, TextDocument};
 use crate::services::resident_request_service::ResidentRequestService;
+use crate::services::resident_statement_pdf;
 use crate::services::sale_clearance_service::SaleClearanceService;
 use crate::state::AppState;
 use crate::tenancy::TenantScope;
@@ -303,7 +303,14 @@ pub async fn get_resident_statement_pdf(
                 "Ekstre PDF oluşturulamadı".to_string(),
             )
         })?;
-    log(&state, &caller(&ctx), ACCESS_EXPORT, "STATEMENT", Some(&unit)).await?;
+    log(
+        &state,
+        &caller(&ctx),
+        ACCESS_EXPORT,
+        "STATEMENT",
+        Some(&unit),
+    )
+    .await?;
     let disposition = format!(
         "attachment; filename=\"hesap-ekstresi-{}.pdf\"",
         statement.as_of.format("%Y-%m-%d")

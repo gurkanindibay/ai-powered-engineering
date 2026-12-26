@@ -101,14 +101,14 @@ Feature: Selecting debts, disputes and virman requests
     Then the advance movements show each with its signed amount
     And the offset is named "Avanstan mahsup"
 
-  @SC-11-05-95 @layer:flutter @linked
+  @SC-11-05-97 @layer:flutter @linked
   Scenario: A resident exports the account statement and finds a month's receipt
     Given an account statement with a receipt for October
     Then the receipt row names "Ekim 2026" and the day without the time
     And the statement can be downloaded as a PDF
     And tapping the receipt row shows the receipt with its download action
 
-  @SC-11-05-96 @layer:backend @linked
+  @SC-11-05-98 @layer:backend @linked
   Scenario: The statement PDF states no debt only for a settled flat
     Given the statement of a flat
     When it is rendered as a PDF

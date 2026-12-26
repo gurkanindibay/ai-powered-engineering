@@ -222,19 +222,16 @@ extension DashboardControllerReconciliation on DashboardController {
     final balance = candidateFlat?.amountDue;
     final amtMatch = (balance != null && target.transaction.amount == balance);
 
+    final unitId = candidateFlat?.id.isNotEmpty == true ? candidateFlat!.id : 'd-$unitNo';
     final updated = target.copyWith(
-      matchedUnitId: candidateFlat?.id.isNotEmpty == true
-          ? candidateFlat!.id
-          : 'd-$unitNo',
+      matchedUnitId: unitId,
       matchedBlock: block,
       matchedUnitNumber: unitNo,
       matchedResidentName: candidateFlat == null
           ? 'Daire $unitNo'
           : (candidateFlat.hasResident ? candidateFlat.residentName : 'Kat Sakini'),
       confidenceScore: 100,
-      assignedUnitId: candidateFlat?.id.isNotEmpty == true
-          ? candidateFlat!.id
-          : 'd-$unitNo',
+      assignedUnitId: unitId,
       matchedDueId: candidateFlat != null ? 'due-$unitNo' : '',
       outstandingBalance: balance,
       amountMatchesBalance: amtMatch,

@@ -42,7 +42,7 @@ class _Repo implements PaymentsPhase2Repository {
 }
 
 void main() {
-  // covers: SC-11-05-95
+  // covers: SC-11-05-97
   testWidgets('the statement exports and names the month of each receipt', (
     tester,
   ) async {
