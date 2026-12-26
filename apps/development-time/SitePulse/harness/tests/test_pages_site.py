@@ -304,7 +304,8 @@ class PagesSiteTests(unittest.TestCase):
             original = pages.SERENITY_MAX_BYTES
             pages.SERENITY_MAX_BYTES = 10
             try:
-                with self.assertRaises(ValueError):
+                # The refusal names the real size, so the next person can set the cap from it.
+                with self.assertRaisesRegex(ValueError, r"is \d+\.\d MB, over the"):
                     pages._copy_serenity(serenity, root / "out")
             finally:
                 pages.SERENITY_MAX_BYTES = original
