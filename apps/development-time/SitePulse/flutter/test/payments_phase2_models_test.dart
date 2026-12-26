@@ -148,4 +148,23 @@ void main() {
     expect(budget.statusLabel, contains('Geçici'));
     expect(budget.capRate, Decimal.parse('25.49'));
   });
+
+  test('StatementJointPaidItem defaults missing or null paid_by_role to UNKNOWN', () {
+    final missingRole = StatementJointPaidItem.fromJson({
+      'due_id': 'due-1',
+      'period': 'Eylül 2026',
+      'expense_type': 'OPERATIONAL_DUES',
+      'amount_paid': '1500.00',
+    });
+    expect(missingRole.paidByRole, 'UNKNOWN');
+
+    final nullRole = StatementJointPaidItem.fromJson({
+      'due_id': 'due-2',
+      'period': 'Ekim 2026',
+      'expense_type': 'OPERATIONAL_DUES',
+      'amount_paid': '750.00',
+      'paid_by_role': null,
+    });
+    expect(nullRole.paidByRole, 'UNKNOWN');
+  });
 }
