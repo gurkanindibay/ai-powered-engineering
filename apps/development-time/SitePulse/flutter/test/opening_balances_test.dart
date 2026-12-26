@@ -192,8 +192,8 @@ void main() {
     );
   });
 
-  // covers: SC-07-28-11
   for (final width in [320.0, 375.0]) {
+    // covers: SC-07-28-11
     testWidgets('OB-10 a manager enters, reviews and confirms at $width', (
       tester,
     ) async {
@@ -266,8 +266,8 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  // covers: SC-07-28-15
   for (final confirmed in [true, false]) {
+    // covers: SC-07-28-15
     testWidgets('the auditor and accountant only read (confirmed=$confirmed)', (
       tester,
     ) async {
