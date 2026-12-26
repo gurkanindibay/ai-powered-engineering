@@ -711,8 +711,17 @@ fn may_sign(inner: &AppStateInner, e: &ExpenseInvoice, caller: &Caller, limit: D
         && if caller.is_auditor() {
             auditor_may_approve(inner, e, limit)
         } else {
-            caller.is_staff()
+            caller.is_staff() && !redundant_manager_signature(e, limit)
         }
+}
+
+/// Above the manager limit a manager signature is already on the invoice, so another
+/// manager signature cannot complete it: only the auditor's signature is still missing.
+fn redundant_manager_signature(e: &ExpenseInvoice, limit: Decimal) -> bool {
+    e.total_amount > limit
+        && e.approvals
+            .iter()
+            .any(|a| a.role == Role::SiteManager.as_str())
 }
 
 fn expense_view(inner: &AppStateInner, e: &ExpenseInvoice, caller: &Caller) -> ExpenseView {
@@ -1087,6 +1096,12 @@ impl AccountingService {
                 ));
             }
         }
+        let limit = self.policy(&caller.site_id).await;
+        if !caller.is_auditor() && redundant_manager_signature(&e, limit) {
+            return Err(conflict(
+                "Above the manager limit the auditor's signature is still missing",
+            ));
+        }
         let role = if caller.is_auditor() {
             Role::Auditor
         } else {
@@ -1097,7 +1112,6 @@ impl AccountingService {
             role: role.as_str().to_string(),
             approved_at: Utc::now(),
         });
-        let limit = self.policy(&caller.site_id).await;
         let has_manager = e
             .approvals
             .iter()
