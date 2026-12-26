@@ -198,6 +198,83 @@ void main() {
       expect(collected?.unitId, 'u1');
     });
 
+    testWidgets('Kat Malikleri clamps current owner share to zero and hides collect when fully previous owner', (tester) async {
+      final project = CapitalProjectItem(
+        id: 'p1',
+        siteId: 's1',
+        title: 'Çatı Tamiri',
+        category: 'ROOF_FACADE',
+        totalBudget: Decimal.parse('900'),
+        allocationBasis: 'EQUAL_PER_UNIT',
+        targetStartDate: DateTime(2026, 9, 1),
+        status: 'ACTIVE',
+        collectedAmount: Decimal.zero,
+        disbursedAmount: Decimal.zero,
+        remainingFundBalance: Decimal.zero,
+        totalUnitsCount: 3,
+        installmentsCount: 1,
+        createdAt: DateTime(2026, 8, 1),
+      );
+      final share = UnitCapitalShareItem(
+        unitId: 'u2',
+        block: 'A',
+        unitNumber: 2,
+        ownerName: 'Yeni Malik',
+        previousOwnerName: null,
+        previousOwnerShare: Decimal.parse('300.00'),
+        previousOwnerPaid: Decimal.zero,
+        landShare: 100,
+        totalProjectShare: Decimal.parse('300.00'),
+        totalAccrued: Decimal.parse('300.00'),
+        totalPaid: Decimal.zero,
+        remainingDebt: Decimal.parse('300.00'),
+        currentOwnerRemainingDebt: Decimal.zero,
+        isSettled: false,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: CapitalProjectsSubTabContent(
+                activeSubTab: 1,
+                project: project,
+                installments: const [],
+                shares: [share],
+                disbursements: const [],
+                onAccrueInstallment: (_, __, ___) async {},
+                onRecordDisbursement: (_) {},
+                onCollectShare: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.textContaining('Mevcut malik: ₺0,00'), findsOneWidget);
+      expect(find.textContaining('Önceki Malikler: ₺300,00'), findsOneWidget);
+      expect(find.byKey(const Key('btn_collect_unit_share_u2')), findsNothing);
+    });
+
+    test('UnitCapitalShareItem.fromJson computes currentOwnerRemainingDebt for partial transfer', () {
+      final partial = UnitCapitalShareItem.fromJson({
+        'unit_id': 'u3',
+        'block': 'A',
+        'unit_number': 3,
+        'owner_name': 'Yeni Malik',
+        'previous_owner_name': 'Eski Malik',
+        'previous_owner_share': '5000.00',
+        'previous_owner_paid': '1000.00',
+        'land_share': 100,
+        'total_project_share': '15000.00',
+        'total_accrued': '15000.00',
+        'total_paid': '1000.00',
+        'remaining_debt': '14000.00',
+        'is_settled': false,
+      });
+      expect(partial.currentOwnerRemainingDebt, Decimal.parse('10000.00'));
+    });
+
     testWidgets('CapitalProjectWizardPage shows first due date and live Decimal split preview', (tester) async {
       List<Map<String, dynamic>>? submittedInstallments;
       await tester.binding.setSurfaceSize(const Size(1000, 1400));

@@ -630,11 +630,15 @@ pub struct UnitCapitalShareSummary {
     pub previous_owner_name: Option<String>,
     #[serde(default)]
     pub previous_owner_share: Decimal,
+    #[serde(default)]
+    pub previous_owner_paid: Decimal,
     pub land_share: i32,
     pub total_project_share: Decimal,
     pub total_accrued: Decimal,
     pub total_paid: Decimal,
     pub remaining_debt: Decimal,
+    #[serde(default)]
+    pub current_owner_remaining_debt: Decimal,
     pub is_settled: bool,
 }
 

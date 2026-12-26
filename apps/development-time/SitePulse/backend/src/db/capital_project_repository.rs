@@ -573,10 +573,12 @@ pub struct UnitCapitalTotals {
     pub total_paid: Decimal,
     pub previous_owner_name: Option<String>,
     pub previous_owner_share: Decimal,
+    pub previous_owner_paid: Decimal,
 }
 
 /// Folds in-memory capital dues for one unit into [`UnitCapitalTotals`],
 /// attributing charges with a different `liable_person_id` to the previous owner.
+/// When multiple distinct former owners exist, `previous_owner_name` is `None`.
 pub fn fold_unit_capital_totals(
     dues: &[crate::models::DuesLiability],
     users: &[crate::models::User],
@@ -584,29 +586,31 @@ pub fn fold_unit_capital_totals(
     period_prefix: &str,
     current_owner_person_id: Option<i64>,
 ) -> UnitCapitalTotals {
-    dues.iter()
-        .filter(|d| {
-            d.unit_id == unit_id
-                && d.expense_type == crate::models::ExpenseType::CapitalDues
-                && d.period.starts_with(period_prefix)
-        })
-        .fold(UnitCapitalTotals::default(), |mut acc, d| {
-            acc.total_accrued += d.principal_amount;
-            acc.total_paid += d.paid_principal;
-            if let Some(pid) = d.liable_person_id {
-                if current_owner_person_id != Some(pid) {
-                    acc.previous_owner_share += d.principal_amount;
-                    if acc.previous_owner_name.is_none() {
-                        let pid_str = pid.to_string();
-                        acc.previous_owner_name = users
-                            .iter()
-                            .find(|u| u.id == pid_str)
-                            .map(|u| u.full_name.clone());
-                    }
-                }
+    let mut prev_ids = std::collections::HashSet::new();
+    let mut acc = UnitCapitalTotals::default();
+    for d in dues.iter().filter(|d| {
+        d.unit_id == unit_id
+            && d.expense_type == crate::models::ExpenseType::CapitalDues
+            && d.period.starts_with(period_prefix)
+    }) {
+        acc.total_accrued += d.principal_amount;
+        acc.total_paid += d.paid_principal;
+        if let Some(pid) = d.liable_person_id {
+            if current_owner_person_id != Some(pid) {
+                acc.previous_owner_share += d.principal_amount;
+                acc.previous_owner_paid += d.paid_principal;
+                prev_ids.insert(pid);
             }
-            acc
-        })
+        }
+    }
+    if prev_ids.len() == 1 {
+        let pid_str = prev_ids.into_iter().next().unwrap().to_string();
+        acc.previous_owner_name = users
+            .iter()
+            .find(|u| u.id == pid_str)
+            .map(|u| u.full_name.clone());
+    }
+    acc
 }
 
 /// Billed and paid amounts of every unit for one project, matched by the
@@ -643,12 +647,27 @@ pub async fn linked_unit_totals(
                         THEN d.principal_amount
                         ELSE 0
                     END), 0),
-                    MAX(CASE
+                    COALESCE(SUM(CASE
                         WHEN d.liable_person_id IS NOT NULL
                              AND (u.owner_person_id IS NULL OR d.liable_person_id <> u.owner_person_id)
-                        THEN p.full_name
+                        THEN d.paid_principal
+                        ELSE 0
+                    END), 0),
+                    CASE
+                        WHEN COUNT(DISTINCT CASE
+                            WHEN d.liable_person_id IS NOT NULL
+                                 AND (u.owner_person_id IS NULL OR d.liable_person_id <> u.owner_person_id)
+                            THEN d.liable_person_id
+                            ELSE NULL
+                        END) = 1
+                        THEN MAX(CASE
+                            WHEN d.liable_person_id IS NOT NULL
+                                 AND (u.owner_person_id IS NULL OR d.liable_person_id <> u.owner_person_id)
+                            THEN p.full_name
+                            ELSE NULL
+                        END)
                         ELSE NULL
-                    END)
+                    END
              FROM dues_liabilities d
              JOIN units u ON u.id = d.unit_id
              LEFT JOIN persons p ON p.id = d.liable_person_id
@@ -667,7 +686,8 @@ pub async fn linked_unit_totals(
                         total_accrued: r.get(1),
                         total_paid: r.get(2),
                         previous_owner_share: r.get(3),
-                        previous_owner_name: r.get(4),
+                        previous_owner_paid: r.get(4),
+                        previous_owner_name: r.get(5),
                     },
                 )
             })

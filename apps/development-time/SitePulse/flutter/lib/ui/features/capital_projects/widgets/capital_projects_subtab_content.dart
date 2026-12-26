@@ -319,9 +319,11 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                               final prevShare = share.previousOwnerShare;
                               final hasPrevShare =
                                   prevShare != null && prevShare > Decimal.zero;
-                              final currentShare = hasPrevShare &&
-                                      share.totalProjectShare > prevShare
-                                  ? share.totalProjectShare - prevShare
+                              final currentShare = hasPrevShare
+                                  ? ((share.totalProjectShare - prevShare) >
+                                            Decimal.zero
+                                        ? share.totalProjectShare - prevShare
+                                        : Decimal.zero)
                                   : share.totalProjectShare;
                               final prevLabel =
                                   (share.previousOwnerName ?? '').trim();
@@ -346,7 +348,7 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                                   if (hasPrevShare)
                                     Text(
                                       prevLabel.isEmpty
-                                          ? 'Eski malik payı: ${formatTry(prevShare)}'
+                                          ? 'Önceki Malikler: ${formatTry(prevShare)}'
                                           : 'Eski malik ($prevLabel): ${formatTry(prevShare)}',
                                       style: TextStyle(
                                         color: AppColors.textSecondary(context),
@@ -393,7 +395,8 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                                 : AppColors.warningText(context),
                           ),
                         ),
-                        if (!share.isSettled && onCollectShare != null) ...[
+                        if (share.currentOwnerRemainingDebt > Decimal.zero &&
+                            onCollectShare != null) ...[
                           const SizedBox(height: 4),
                           testId(
                             'btn_collect_unit_share_${share.unitId}',

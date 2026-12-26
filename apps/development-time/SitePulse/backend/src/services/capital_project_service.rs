@@ -760,34 +760,26 @@ impl CapitalProjectService {
                 ),
             };
 
-            let remaining_debt = if total_share > totals.total_paid {
-                total_share - totals.total_paid
-            } else {
-                Decimal::ZERO
-            };
-
-            let owner = unit
-                .owner_user_id
-                .as_ref()
-                .and_then(|id| users.iter().find(|u| &u.id == id));
+            let remaining_debt = (total_share - totals.total_paid).max(Decimal::ZERO);
+            let current_share = (total_share - totals.previous_owner_share).max(Decimal::ZERO);
+            let current_paid = (totals.total_paid - totals.previous_owner_paid).max(Decimal::ZERO);
+            let current_owner_remaining_debt = (current_share - current_paid).max(Decimal::ZERO);
+            let owner = unit.owner_user_id.as_ref().and_then(|id| users.iter().find(|u| &u.id == id));
             summaries.push(UnitCapitalShareSummary {
                 unit_id: unit.id.clone(),
-                block: labels
-                    .get(&unit.id)
-                    .cloned()
-                    .unwrap_or_else(|| unit.block_id.clone()),
+                block: labels.get(&unit.id).cloned().unwrap_or_else(|| unit.block_id.clone()),
                 unit_number: unit.unit_number,
-                owner_name: owner
-                    .map(|u| u.full_name.clone())
-                    .unwrap_or_else(|| "Kat Maliki".to_string()),
+                owner_name: owner.map(|u| u.full_name.clone()).unwrap_or_else(|| "Kat Maliki".to_string()),
                 owner_phone: owner.and_then(|u| (!u.phone.is_empty()).then(|| u.phone.clone())),
                 previous_owner_name: totals.previous_owner_name,
                 previous_owner_share: totals.previous_owner_share,
+                previous_owner_paid: totals.previous_owner_paid,
                 land_share: unit.land_share,
                 total_project_share: total_share,
                 total_accrued: totals.total_accrued,
                 total_paid: totals.total_paid,
                 remaining_debt,
+                current_owner_remaining_debt,
                 is_settled: remaining_debt == Decimal::ZERO,
             });
         }

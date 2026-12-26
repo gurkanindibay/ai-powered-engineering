@@ -81,7 +81,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
     ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
     PaymentTrackingActions.openRecordManualPayment(
       context, controller: widget.controller, initialUnitId: share.unitId, initialRole: 'OWNER',
-      initialAmount: share.remainingDebt > Decimal.zero ? share.remainingDebt : null,
+      initialAmount: share.currentOwnerRemainingDebt > Decimal.zero ? share.currentOwnerRemainingDebt : null,
       onSaved: () { if (mounted) { widget.controller.fetchUnitCapitalShares(projectId); widget.controller.fetchCapitalProjects(); } },
     );
   }
