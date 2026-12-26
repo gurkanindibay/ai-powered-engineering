@@ -268,8 +268,7 @@ pub struct ReconciliationMatch {
     pub status: ReconciliationStatus,
     pub status_code: String,
     pub notes: Option<String>,
-    /// Unit a manager assigned an otherwise unmatched item to. It is only
-    /// consulted by confirm-reconciliation while `matched_unit_id` is `None`.
+    /// Unit a manager selected, overriding the automatic match when present.
     #[serde(default)]
     pub assigned_unit_id: Option<String>,
     /// Debtor role chosen together with `assigned_unit_id`.
