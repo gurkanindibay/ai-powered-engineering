@@ -631,6 +631,7 @@ pub async fn linked_unit_totals(
     let tx = crate::db::begin_tenant_read(&mut client, site_id)
         .await
         .map_err(|e| capital_db_error(OP, &e))?;
+    // person-scope: site
     let rows = tx
         .query(
             "SELECT d.unit_id::text,
