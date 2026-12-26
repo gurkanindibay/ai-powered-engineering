@@ -280,7 +280,7 @@ class AppStrings {
       return 'Sunucudan beklenmeyen bir yanıt alındı. Lütfen tekrar deneyin.';
     }
     if (code == 'EMAIL_ALREADY_EXISTS' || code == 'EMAIL_NOT_AVAILABLE') {
-      return 'Bu e-posta adresi başka bir hesapta kullanılıyor.';
+      return emailTaken;
     }
     if (code == 'INTERNAL_SERVER_ERROR' || code == 'DATABASE_ERROR') {
       return 'Sunucuda bir hata meydana geldi. Sistem yöneticisine bildirildi.';
@@ -370,12 +370,29 @@ class AppStrings {
   static String reminderSendFailedMessage(String unitLabel, String status) =>
       '$unitLabel için hatırlatma gönderilemedi ($status).';
 
+  static String temporaryPasswordValidUntil(DateTime expiresAt) {
+    final local = expiresAt.toLocal();
+    String two(int value) => value.toString().padLeft(2, '0');
+    return 'Geçici şifre son geçerlilik: ${two(local.day)}.${two(local.month)}.'
+        '${local.year} ${two(local.hour)}:${two(local.minute)}';
+  }
+
+  static const String accrualPastDueDate =
+      'Son ödeme tarihi geçmiş: bu borçlar hemen gecikmiş sayılır. İleri bir tarih seçin.';
+
+  static const String emailTaken =
+      'Bu e-posta adresi başka bir hesapta kullanılıyor.';
+
   static const String registrationWarningDuplicate =
       'Bu e-posta ve daire için birden fazla bekleyen başvuru var.';
   static const String registrationWarningMissingUnit =
       'Bu blok ve daire numarası sitede bulunamadı; onay öncesinde daire bilgisini kontrol edin.';
   static String registrationWarningOccupiedUnit(String residentName) =>
       'Bu dairede zaten kayıtlı sakin var ($residentName). Onaylamak kaydı güncelleyebilir.';
+
+  static String registrationWarningRegisteredOwner(String ownerName) =>
+      'Bu dairenin kayıtlı maliki var${ownerName.isEmpty ? '' : ' ($ownerName)'}. '
+      'Onaylamak dairenin sakin kaydını güncelleyebilir.';
 
   static String registrationWarningOwnerExists(String ownerName) =>
       'Bu dairenin kayıtlı maliki var${ownerName.isEmpty ? '' : ' ($ownerName)'}. '
@@ -546,7 +563,7 @@ class AppStrings {
         normalized.contains('uq_users_email_lower') ||
         normalized.contains('users_email_key') ||
         normalized.contains('uq_persons_site_email')) {
-      return 'Bu e-posta adresi başka bir hesapta kullanılıyor.';
+      return emailTaken;
     }
     if (normalized.contains('this site is no longer active')) {
       return 'Bu site artık aktif değil. Lütfen yöneticinizle iletişime geçin.';

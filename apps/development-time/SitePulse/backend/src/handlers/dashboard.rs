@@ -220,6 +220,17 @@ fn paid_transactions(
                     receipt.issued_at,
                 )
             });
+            // A resident also sees what another party paid on their debt:
+            // name them, or the row reads as the resident's own payment.
+            let paid_by_another = viewer.is_some_and(|role| match receipt.payer_person_id {
+                Some(payer) => viewer_person_id != Some(payer),
+                None => receipt.payer_role.as_str() != role,
+            });
+            let subtitle = if paid_by_another && !receipt.payer_name.is_empty() {
+                format!("{subtitle} • Ödeyen: {}", receipt.payer_name)
+            } else {
+                subtitle
+            };
             let row = AccountTransactionDto {
                 id: matched
                     .map(|m| m.transaction.transaction_id.clone())

@@ -639,6 +639,49 @@ async fn when_the_owner_pays_the_tenants_debt_then_the_tenant_can_read_the_recei
     .expect("the debtor reads the proof that her debt was paid");
 }
 
+// covers: SC-01-05-02
+#[tokio::test]
+async fn when_the_owner_pays_the_tenants_debt_then_the_tenants_row_names_the_payer() {
+    let state = let_unit().await;
+    state.inner.write().await.joint_liability_owners.insert(
+        "ten-1448".to_string(),
+        vec![JointLiabilityOwner {
+            person_id: OWNER_PERSON,
+            tenant_person_id: Some(TENANT_PERSON),
+            start_date: crate::support::site_today(),
+            end_date: Some(crate::support::site_today()),
+        }],
+    );
+    PaymentTrackingService::new(state.clone())
+        .record_and_allocate_payment(RecordManualPaymentRequest {
+            site_id: Some("site-1".to_string()),
+            unit_id: UNIT.to_string(),
+            amount: d("100.00"),
+            payer_name: "Owner".to_string(),
+            payer_role: DebtorType::Owner,
+            payment_channel: PaymentChannel::BankTransfer,
+            settles_tenant_joint_liability: true,
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    let view = dashboard(&state, TENANT, Role::HomeResident).await;
+
+    let row = view["transactions"]
+        .as_array()
+        .expect("transactions")
+        .iter()
+        .find(|row| row["is_credit"] == true)
+        .expect("the paid row");
+    assert!(
+        row["subtitle"]
+            .as_str()
+            .is_some_and(|text| text.ends_with("Ödeyen: Owner")),
+        "row {row}"
+    );
+}
+
 // covers: SC-07-16-06
 #[tokio::test]
 async fn when_the_accountant_picks_a_debt_then_the_flats_debts_are_listed() {

@@ -201,6 +201,12 @@ void main() {
         expect(find.text('Başvurunuz Alındı'), findsOneWidget);
         expect(find.text('Onay Bekliyor'), findsOneWidget);
         expect(find.textContaining('req-77'), findsOneWidget);
+        // covers: SC-04-03-13
+        expect(
+          find.textContaining('Sonucu size site yöneticiniz iletir'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('başvuru numaranızla'), findsOneWidget);
 
         await tester.tap(
           find.byKey(const Key('public_registration_done_button')),

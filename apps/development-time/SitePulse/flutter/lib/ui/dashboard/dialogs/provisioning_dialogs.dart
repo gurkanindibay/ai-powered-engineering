@@ -239,6 +239,20 @@ void showSiteProvisionedDialog(
               },
             ),
           ),
+          if (creds.temporaryPasswordExpiresAt case final expiresAt?) ...[
+            const SizedBox(height: AppSpacing.sm),
+            testId(
+              'site_credentials_expiry',
+              Text(
+                AppStrings.temporaryPasswordValidUntil(expiresAt),
+                style: TextStyle(
+                  color: AppColors.textSecondary(context),
+                  fontSize: 13,
+                ),
+              ),
+              label: AppStrings.temporaryPasswordValidUntil(expiresAt),
+            ),
+          ],
           const SizedBox(height: AppSpacing.sm),
           SpTonalButton(
             id: 'btn_copy_site_password',

@@ -87,6 +87,21 @@ List<RegistrationQueueWarning> registrationQueueWarnings({
           icon: Icons.error_outline,
         ),
       );
+    } else if (matchedFlat.hasOwner &&
+        (!matchedFlat.hasResident ||
+            matchedFlat.residentName == matchedFlat.ownerName)) {
+      // The flat list names the owner even when they do not live there, so
+      // only the ownership can be stated.
+      warnings.add(
+        RegistrationQueueWarning(
+          code: 'occupied_unit',
+          message: AppStrings.registrationWarningRegisteredOwner(
+            matchedFlat.ownerName,
+          ),
+          tone: SpTone.warning,
+          icon: Icons.person_outline,
+        ),
+      );
     } else if (matchedFlat.hasResident) {
       warnings.add(
         RegistrationQueueWarning(
