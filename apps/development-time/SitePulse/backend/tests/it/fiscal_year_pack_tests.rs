@@ -601,7 +601,7 @@ async fn y5_reopen_voids_snapshot_across_state_reload() {
     assert!(!statements[0].is_final);
 }
 
-// covers: SC-07-20-12
+// covers: SC-07-20-13
 #[tokio::test]
 async fn resident_roles_cannot_read_aggregate_unit_year_statements() {
     let state = year_fixture().await;
@@ -642,7 +642,7 @@ async fn resident_roles_cannot_read_aggregate_unit_year_statements() {
     }
 }
 
-// covers: SC-07-20-12
+// covers: SC-07-20-13
 #[tokio::test]
 async fn finance_roles_read_only_their_sites_annual_unit_snapshots() {
     let state = year_fixture().await;
