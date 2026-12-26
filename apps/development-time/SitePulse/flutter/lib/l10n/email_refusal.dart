@@ -3,7 +3,9 @@ import 'dart:convert';
 /// Whether a lower-cased server message refuses an e-mail address as taken.
 bool namesTakenEmail(String normalized) =>
     normalized.contains('an account with this email address already exists') ||
-    normalized.contains('this email address cannot be used for a new account') ||
+    normalized.contains(
+      'this email address cannot be used for a new account',
+    ) ||
     normalized.contains('email_already_exists') ||
     normalized.contains('email_not_available') ||
     normalized.contains('uq_users_active_email_lower') ||

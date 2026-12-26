@@ -5,6 +5,7 @@
 /// (`flutter gen-l10n`) without touching every screen. Screen-specific copy
 /// still lives with its screen.
 import 'package:sitepulse/l10n/handoff_strings.dart';
+import 'package:sitepulse/l10n/opening_refusals.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 
@@ -504,6 +505,8 @@ class AppStrings {
       _ => null,
     };
     if (fixedSecurityMessage != null) return fixedSecurityMessage;
+    final openingRefusal = openingRefusals[normalized];
+    if (openingRefusal != null) return openingRefusal;
     if (normalized.contains('server rejected login input')) {
       return 'Girilen bilgiler geçersiz veya eksik.';
     }
