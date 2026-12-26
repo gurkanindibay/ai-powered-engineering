@@ -154,6 +154,7 @@ void main() {
       },
     );
 
+    // covers: SC-02-02-15
     testWidgets(
       'on desktop the month summaries appear only on the flats tab',
       (tester) async {

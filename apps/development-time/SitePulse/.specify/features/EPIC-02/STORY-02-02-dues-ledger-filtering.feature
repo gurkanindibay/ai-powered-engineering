@@ -97,3 +97,9 @@ Feature: Flat-by-flat dues ledger and filtering
     Given a flat that was reminded today
     When the Site Manager views the dues list or the bulk reminder preview
     Then that flat is marked "Bugün hatırlatıldı"
+
+  @SC-02-02-15 @layer:flutter @linked @core @role_manager
+  Scenario: On desktop the month summaries appear only on the flats tab
+    Given a desktop-sized dues screen
+    When the Site Manager switches from the flats tab to the aging tab and back
+    Then the collection performance summary is shown on the flats tab and hidden on the aging tab
