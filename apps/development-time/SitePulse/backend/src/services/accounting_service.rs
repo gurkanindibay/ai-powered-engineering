@@ -727,10 +727,6 @@ fn expense_view(inner: &AppStateInner, e: &ExpenseInvoice) -> ExpenseView {
     }
 }
 
-/// Separation of duties (#1830): the auditor audits this spending later, so below
-/// the manager limit the management side approves it. Only when the recorder is the
-/// site's sole manager may the auditor sign instead, so the invoice is not stuck.
-/// With no active manager at all `all` is vacuously true, for the same reason.
 /// Whether `approve_expense` by this caller would move a pending invoice on:
 /// not their own, not already approved by them, and by a role still needed.
 pub(crate) fn expense_awaits(inner: &AppStateInner, caller: &Caller, e: &ExpenseInvoice) -> bool {
@@ -753,6 +749,10 @@ pub(crate) fn expense_awaits(inner: &AppStateInner, caller: &Caller, e: &Expense
         .any(|a| a.role == Role::SiteManager.as_str())
 }
 
+/// Separation of duties (#1830): the auditor audits this spending later, so below
+/// the manager limit the management side approves it. Only when the recorder is the
+/// site's sole manager may the auditor sign instead, so the invoice is not stuck.
+/// With no active manager at all `all` is vacuously true, for the same reason.
 fn auditor_may_approve(inner: &AppStateInner, e: &ExpenseInvoice, limit: Decimal) -> bool {
     if e.total_amount > limit {
         return true;
