@@ -24,7 +24,7 @@ impl PaymentTrackingService {
         &self,
         req: RecordManualPaymentRequest,
     ) -> PaymentResult<PaymentReceipt> {
-        let mut receipt = self.record_or_preview(req, None).await?;
+        let mut receipt = self.record_or_preview(req, None, None).await?;
         self.fill_unit_label(&mut receipt).await;
         Ok(receipt)
     }
@@ -89,7 +89,8 @@ impl PaymentTrackingService {
         req.idempotency_key = None;
         let exact = req.designation.as_ref().is_some_and(|target| target.exact);
         let mut preview = None;
-        self.record_or_preview(req, Some(&mut preview)).await?;
+        self.record_or_preview(req, Some(&mut preview), None)
+            .await?;
         let mut preview = preview
             .ok_or_else(|| PaymentError::Invalid("No preview for this payment".to_string()))?;
         // Selected debts take no advance: the surplus is what recording refuses.

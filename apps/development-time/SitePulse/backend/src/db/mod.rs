@@ -25,6 +25,7 @@ pub mod management_term_repository;
 pub mod occupancy_repository;
 pub mod payment_intent_repository;
 pub mod payment_ops_repository;
+pub mod payment_reassignment_repository;
 pub mod payment_repository;
 pub mod person_directory_repository;
 pub mod person_import_repository;

@@ -4,6 +4,7 @@ import 'package:sitepulse_domain/domain/models/finance_hub_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
+import 'package:sitepulse_domain/domain/models/payment_reassignment_models.dart';
 import 'package:sitepulse_domain/domain/models/period_snapshot.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
@@ -239,6 +240,40 @@ class ApiPaymentsPhase3Repository implements PaymentsPhase3Repository {
   @override
   Future<void> decideVirman(int id, bool approve, {String? note}) =>
       _datasource.decideVirman(id, approve, note: note);
+
+  @override
+  Future<PaymentReassignment> requestPaymentReassignment({
+    required String siteId,
+    required String receipt,
+    required String targetUnitId,
+    required String targetPayerRole,
+    required String targetPayerName,
+    required String reason,
+  }) => _datasource.requestPaymentReassignment(
+    siteId: siteId,
+    receipt: receipt,
+    targetUnitId: targetUnitId,
+    targetPayerRole: targetPayerRole,
+    targetPayerName: targetPayerName,
+    reason: reason,
+  );
+
+  @override
+  Future<List<PaymentReassignment>> paymentReassignments() =>
+      _datasource.paymentReassignments();
+
+  @override
+  Future<void> decidePaymentReassignment(
+    String id, {
+    required String siteId,
+    required bool approve,
+    String? note,
+  }) => _datasource.decidePaymentReassignment(
+    id,
+    siteId: siteId,
+    approve: approve,
+    note: note,
+  );
 
   @override
   Future<AdvanceExitSettlement> createAdvanceExitSettlement(
