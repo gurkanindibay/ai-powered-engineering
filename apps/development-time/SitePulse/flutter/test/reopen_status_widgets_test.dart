@@ -41,6 +41,36 @@ void main() {
     expect(withdrawn, isTrue);
   });
 
+  // covers: SC-07-19-17
+  testWidgets('the latest reopen decision is shown', (tester) async {
+    PeriodReopenRequest rejected(String id, int asked, int decided) =>
+        PeriodReopenRequest(
+          id: id,
+          periodId: '1',
+          periodName: 'Eylül 2026',
+          reason: 'Fatura',
+          requestedBy: 'Muhasebeci',
+          status: 'REJECTED',
+          requestedByCaller: true,
+          requestedAt: DateTime(2026, 10, asked),
+          decidedAt: DateTime(2026, 10, decided),
+          decisionNote: 'not $id',
+        );
+    await pump(
+      tester,
+      ReopenRequestStatus(
+        periodId: '1',
+        pending: const [],
+        decided: [rejected('first', 1, 9), rejected('second', 2, 3)],
+        onRequest: () {},
+        onWithdraw: (_) {},
+      ),
+    );
+
+    expect(find.textContaining('not first'), findsOneWidget);
+    expect(find.textContaining('not second'), findsNothing);
+  });
+
   // covers: SC-07-15-10
   testWidgets('the accountant reads why the automatic close did not run', (
     tester,

@@ -98,6 +98,7 @@ class PeriodReopenRequest {
   final String status;
   final String? decidedBy;
   final String? decisionNote;
+  final DateTime? decidedAt;
 
   /// The signed-in user filed this request.
   final bool requestedByCaller;
@@ -118,6 +119,7 @@ class PeriodReopenRequest {
     this.requestedAt,
     this.decidedBy,
     this.decisionNote,
+    this.decidedAt,
     this.requestedByCaller = false,
     this.callerCanDecide = true,
   });
@@ -142,6 +144,7 @@ class PeriodReopenRequest {
         status: (json['status'] ?? '').toString(),
         decidedBy: json['decided_by']?.toString(),
         decisionNote: json['decision_note']?.toString(),
+        decidedAt: DateTime.tryParse((json['decided_at'] ?? '').toString()),
         requestedByCaller: json['requested_by_caller'] == true,
         callerCanDecide: json['caller_can_decide'] != false,
       );
