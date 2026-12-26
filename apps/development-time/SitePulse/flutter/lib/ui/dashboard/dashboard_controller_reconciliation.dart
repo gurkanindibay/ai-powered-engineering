@@ -260,16 +260,14 @@ extension DashboardControllerReconciliation on DashboardController {
     required int unitNo,
     String? optionalHostMessage,
     bool rememberSenderIban = true,
+    Map<String, String> debtorAssignments = const {},
   }) async {
-    manuallyAssignFlatToTransaction(
-      matchId: item.matchId,
-      block: block,
-      unitNo: unitNo,
-    );
+    manuallyAssignFlatToTransaction(matchId: item.matchId, block: block, unitNo: unitNo);
     final ok = await confirmReconciliation(
       [item.matchId],
       optionalHostMessage: optionalHostMessage,
       rememberSenderIban: rememberSenderIban,
+      debtorAssignments: debtorAssignments,
     );
     if (!ok) {
       ReconciliationController.replaceInQueue(_reconciliationQueue, item);

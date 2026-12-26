@@ -15,11 +15,16 @@ class ManualUnitAssignmentPage extends StatefulWidget {
   /// Debt on the transfer's value date, late fee included.
   final Future<ReconciliationDebtQuote?> Function(DateTime)? loadDebtQuote;
 
+  /// Whose debt posting each line settles, by match id.
+  final Future<Map<String, String>> Function(List<ReconciliationQueueItem>)?
+  loadPayerRoles;
+
   const ManualUnitAssignmentPage({
     super.key,
     required this.flats,
     required this.item,
     this.loadDebtQuote,
+    this.loadPayerRoles,
   });
 
   @override
@@ -289,6 +294,14 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
     final txn = widget.item.transaction;
     bool sendMessage = false;
     bool rememberIban = txn.senderIban != null && txn.senderIban!.isNotEmpty;
+    String? movedTo;
+    final payerRolesFuture =
+        (widget.loadPayerRoles?.call([
+                  widget.item.copyWith(matchedUnitId: flat.id),
+                ]) ??
+                Future.value(const <String, String>{}))
+            .catchError((_, _) => const <String, String>{})
+          ..ignore();
     final messageController = TextEditingController(
       text:
           'Sayın ${flat.hasResident ? flat.residentName : "Kat Sakini"}, ${flat.flatDesc} nolu dairenize ait ${formatTry(txn.amount)} tutarındaki aidat ödemeniz banka hareketleri ile eşleştirilmiş ve onaylanmıştır. Teşekkür ederiz.',
@@ -377,12 +390,25 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
                               'Kat Maliki / Sakin: ${flat.residentLabel}',
                               style: TextStyle(color: AppColors.textPrimary(dialogCtx), fontSize: 12),
                             ),
-                            const SizedBox(height: 4),
-                            FlatDebtBuilder(
+                            MatchedDebtPanel(
                               quote: _quote,
-                              flat: flat,
-                              builder: (_, debt) =>
-                                  FlatDebtLines(debt: debt, paying: txn.amount),
+                              unitId: flat.id,
+                              paying: txn.amount,
+                              listedFallback: flat.amountDue,
+                              topPadding: 4,
+                              matchId: widget.item.matchId,
+                              payerRoles: payerRolesFuture,
+                              movedTo: movedTo,
+                              onMove: (role) =>
+                                  setDialogState(() => movedTo = role),
+                              actionIdPrefix: 'manual_apply_other_',
+                              estimate: (owed) => Text(
+                                'Tahmini: ${describeReconciliationAllocation(widget.item, owed: owed)}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.textSecondary(dialogCtx),
+                                ),
+                              ),
                             ),
                           ],
                         ),
@@ -574,6 +600,7 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
           sendOptionalMessage: sendMessage,
           optionalMessageText: sendMessage ? messageController.text.trim() : null,
           rememberSenderIban: rememberIban,
+          debtorAssignment: movedTo,
         ),
       );
     }
