@@ -7,7 +7,6 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use rust_decimal::Decimal;
 
-use super::collection::uncharged_unit_labels;
 use super::{find_period, not_found, BillingPeriodService, FinanceResult};
 use crate::models::{
     DuesPeriodReopenRequest, DuesPeriodReviewRecord, DuesPeriodSnapshot, DuesPeriodUnitSnapshot,
@@ -136,7 +135,7 @@ fn document(
                 && review.reviewed_at >= snapshot.closed_at
                 && next_close.is_none_or(|next| review.reviewed_at < next)
         })
-        .filter_map(|review| finding_line(inner, review))
+        .filter_map(|review| finding_line(inner, review, next_close))
         .collect();
     sections.push(paragraphs_section(
         "Denetim bulguları".to_string(),
@@ -179,15 +178,32 @@ fn person_label(inner: &AppStateInner, actor: &str) -> String {
     name
 }
 
-/// One audit finding with who raised it, when, and whether it was resolved.
-fn finding_line(inner: &AppStateInner, finding: &DuesPeriodReviewRecord) -> Option<String> {
+/// One audit finding with who raised it, when, and whether it was resolved
+/// before the next finding or the next close.
+fn finding_line(
+    inner: &AppStateInner,
+    finding: &DuesPeriodReviewRecord,
+    next_close: Option<chrono::DateTime<chrono::Utc>>,
+) -> Option<String> {
     let comment = finding.comment.as_ref()?;
-    let resolved = inner.dues_period_reviews.iter().any(|review| {
-        crate::auth::same_id(&review.site_id, &finding.site_id)
-            && crate::auth::same_id(&review.period_id, &finding.period_id)
-            && review.status
-                == sitepulse_domain::domain::PeriodReviewStatus::FindingResolved.as_str()
+    let later = || {
+        inner.dues_period_reviews.iter().filter(|review| {
+            crate::auth::same_id(&review.site_id, &finding.site_id)
+                && crate::auth::same_id(&review.period_id, &finding.period_id)
+        })
+    };
+    let until = later()
+        .filter(|review| {
+            review.status == sitepulse_domain::domain::PeriodReviewStatus::FindingRaised.as_str()
+                && review.reviewed_at > finding.reviewed_at
+        })
+        .map(|review| review.reviewed_at)
+        .chain(next_close)
+        .min();
+    let resolved = later().any(|review| {
+        review.status == sitepulse_domain::domain::PeriodReviewStatus::FindingResolved.as_str()
             && review.reviewed_at >= finding.reviewed_at
+            && until.is_none_or(|until| review.reviewed_at < until)
     });
     Some(format!(
         "{comment} · Bildiren: {} · {} · Durum: {}",
@@ -495,20 +511,19 @@ fn units_section(inner: &AppStateInner, snapshot: &DuesPeriodSnapshot) -> DocSec
             ]
         })
         .chain(
-            uncharged_unit_labels(
-                inner,
-                &snapshot.site_id,
-                snapshot.per_unit.iter().map(|unit| unit.unit_id.as_str()),
-            )
-            .into_iter()
-            .map(|label| {
-                vec![
-                    label,
-                    "Tahakkuk yok".to_string(),
-                    "-".to_string(),
-                    "-".to_string(),
-                ]
-            }),
+            snapshot
+                .account_report
+                .uncharged_units
+                .iter()
+                .flatten()
+                .map(|label| {
+                    vec![
+                        label.clone(),
+                        "Tahakkuk yok".to_string(),
+                        "-".to_string(),
+                        "-".to_string(),
+                    ]
+                }),
         )
         .collect();
     DocSection {
@@ -547,12 +562,12 @@ fn trial_balance_section(snapshot: &DuesPeriodSnapshot) -> DocSection {
         totals.extend([
             ("120 hesabı bakiyesi".into(), try_amount(receivable.balance)),
             (
-                "Mutabakat farkı".into(),
-                try_amount(snapshot.outstanding - receivable.balance),
-            ),
-            (
                 "Ayın açık tutarı (daire bazında)".into(),
                 try_amount(snapshot.outstanding),
+            ),
+            (
+                "Mutabakat farkı".into(),
+                try_amount(snapshot.outstanding - receivable.balance),
             ),
         ]);
         paragraphs.push(
@@ -628,6 +643,7 @@ mod tests {
                 outstanding: Decimal::ZERO,
                 corrections: Decimal::ZERO,
                 per_unit: Vec::new(),
+                uncharged_units: None,
             },
             journal_entries: references.iter().map(|value| entry(value)).collect(),
             snapshot_version: 1,

@@ -387,9 +387,9 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
             children: [
               _figures('Kapanışta (sabit)', [
                 'Tahakkuk: ${formatTry(latest.accrued)}',
-                if ((live.accruedLateFees ?? Decimal.zero) > Decimal.zero) ...[
-                  'Aidat: ${formatTry(latest.accrued - live.accruedLateFees!)}',
-                  'Gecikme bedeli: ${formatTry(live.accruedLateFees!)}',
+                if ((latest.lateFees ?? Decimal.zero) > Decimal.zero) ...[
+                  'Aidat: ${formatTry(latest.accrued - latest.lateFees!)}',
+                  'Gecikme bedeli: ${formatTry(latest.lateFees!)}',
                 ],
                 'Tahsil: ${formatTry(latest.collected)}',
                 'Açık: ${formatTry(latest.outstanding)}',
@@ -403,7 +403,7 @@ class _ClosedPeriodDetailsState extends State<ClosedPeriodDetails> {
               ]),
             ],
           ),
-          if ((live.accruedLateFees ?? Decimal.zero) > Decimal.zero) ...[
+          if ((latest.lateFees ?? Decimal.zero) > Decimal.zero) ...[
             const SizedBox(height: 8),
             testId(
               'closed_period_late_fee_note',

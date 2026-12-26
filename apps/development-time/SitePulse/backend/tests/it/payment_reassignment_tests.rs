@@ -116,6 +116,7 @@ async fn setup_two_period_fixture(clock_at: DateTime<Utc>) -> AppState {
             collected: d("1500.00"),
             outstanding: Decimal::ZERO,
             corrections: Decimal::ZERO,
+            uncharged_units: None,
             per_unit: Vec::new(),
         },
         journal_entries: Vec::new(),

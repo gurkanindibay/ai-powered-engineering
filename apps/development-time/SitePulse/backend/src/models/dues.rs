@@ -259,6 +259,10 @@ pub struct DuesPeriodSummary {
     pub outstanding: Decimal,
     pub corrections: Decimal,
     pub per_unit: Vec<DuesPeriodUnitSnapshot>,
+    /// Flats without a charge when the month was closed; set only in closing
+    /// records, and absent in records written before it was captured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uncharged_units: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
