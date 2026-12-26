@@ -2542,6 +2542,16 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/v1/registration/history",
+      "applicability": "tenant_reference",
+      "reason": "Selects a site in SiteIdParam.",
+      "evidence": "backend/src/app.rs: handlers::get_registration_history (Require(ResidentApprove))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/v1/registration/reject/{id}",
       "applicability": "tenant_reference",

@@ -56,3 +56,18 @@ Feature: Site manager real-time approval queue
     When the site manager views the approval queue
     Then the card says the flat has a registered owner
     And it does not say a resident is already registered
+
+  @SC-04-04-09 @layer:api @linked @core @role_manager
+  Scenario: Decided applications stay readable with who decided and why
+    Given an application the Site Manager rejected with a reason
+    When the Site Manager opens the application history
+    Then it lists the decision, the date, the decider and the stored reason
+    And it carries no contact details
+
+  # Pending: no widget or GUI test drives this screen path yet.
+  @SC-04-04-10 @layer:flutter @pending @role_manager
+  Scenario: A waiting applicant is visible at the top of the manager home
+    Given pending registration requests
+    When the Site Manager opens the dashboard
+    Then a banner near the top states how many applications wait
+    And the queue names each flat as "A Blok D:4" whatever the applicant typed

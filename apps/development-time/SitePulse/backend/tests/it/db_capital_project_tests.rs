@@ -358,3 +358,111 @@ async fn accruing_a_capital_project_with_a_180_char_title_succeeds() {
     drop(state);
     db.drop_db().await;
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+// covers: SC-10-01-10
+async fn an_edit_is_stored_and_a_stale_edit_conflicts() {
+    use sitepulse_backend::models::{CreateCapitalProjectRequest, UpdateCapitalProjectRequest};
+    use sitepulse_backend::services::capital_project_service::{
+        CapitalProjectError, CapitalProjectService,
+    };
+
+    let db = crate::test_db::create("capital_edit").await;
+    let client = db.owner.get().await.expect("test connection");
+    let site: i64 = client
+        .query_one(
+            "SELECT u.site_id FROM users u WHERE u.site_id IS NOT NULL ORDER BY u.id LIMIT 1",
+            &[],
+        )
+        .await
+        .expect("seed user")
+        .get(0);
+    let state = AppState::with_pool(Some(db.pool.clone()));
+    state.reload_from_db().await.expect("reload");
+    let service = CapitalProjectService::new(state.clone());
+    let installment = |number: i32| {
+        serde_json::json!({
+            "installment_number": number, "total_installments": 2,
+            "due_date": "2026-02-01", "installment_budget": "600.00"
+        })
+    };
+    let request: CreateCapitalProjectRequest = serde_json::from_value(serde_json::json!({
+        "site_id": site.to_string(), "title": "  Stored roof ", "total_budget": "1200.00",
+        "target_start_date": "2026-01-01", "contract_amount": "800.00",
+        "installments": [installment(1), installment(2)]
+    }))
+    .expect("request");
+    let project = service.create_project(request).await.expect("project");
+    service
+        .accrue_installment(&project.id, 1)
+        .await
+        .expect("accrual");
+
+    let title_only = |title: &str| UpdateCapitalProjectRequest {
+        title: Some(title.to_string()),
+        ..Default::default()
+    };
+    service
+        .update_project(&project.id, title_only("Renamed roof"))
+        .await
+        .expect("edit of an unchanged project");
+    let stale = service
+        .plan_update(&project.id, title_only("Stale roof"))
+        .await
+        .expect("plan");
+    let revision = UpdateCapitalProjectRequest {
+        total_budget: Some(Decimal::from(1500)),
+        decision_reference: Some("2026/04".to_string()),
+        ..Default::default()
+    };
+    service
+        .update_project(&project.id, revision)
+        .await
+        .expect("budget revision");
+    assert!(matches!(
+        service.commit_update(stale).await,
+        Err(CapitalProjectError::Conflict(_))
+    ));
+
+    let project_num: i64 = project.id.parse().expect("project id");
+    let row = client
+        .query_one(
+            "SELECT title, total_budget, decision_reference FROM capital_projects WHERE id = $1",
+            &[&project_num],
+        )
+        .await
+        .expect("stored project");
+    assert_eq!(row.get::<_, String>(0), "Renamed roof");
+    assert_eq!(row.get::<_, Decimal>(1), Decimal::from(1500));
+    assert_eq!(row.get::<_, Option<String>>(2).as_deref(), Some("2026/04"));
+    let stored: Vec<(String, Decimal)> = client
+        .query(
+            "SELECT id::text, installment_budget FROM capital_project_installments
+             WHERE project_id = $1 ORDER BY installment_number",
+            &[&project_num],
+        )
+        .await
+        .expect("stored schedule")
+        .iter()
+        .map(|r| (r.get(0), r.get(1)))
+        .collect();
+    let budgets: Vec<Decimal> = stored.iter().map(|(_, budget)| *budget).collect();
+    assert_eq!(budgets, vec![Decimal::from(600), Decimal::from(900)]);
+    let inner = state.inner.read().await;
+    let open_id = inner
+        .capital_installments
+        .iter()
+        .find(|i| i.project_id == project.id && !i.is_accrued)
+        .map(|i| i.id.clone());
+    assert_eq!(
+        open_id.as_ref(),
+        Some(&stored[1].0),
+        "memory keeps the database id"
+    );
+
+    drop(inner);
+    drop(client);
+    drop(state);
+    db.drop_db().await;
+}

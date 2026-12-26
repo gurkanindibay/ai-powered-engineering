@@ -9,6 +9,9 @@ use super::{AllocationBasis, CapitalProjectCategory, CreateInstallmentItem};
 /// Edit of a capital project; an omitted field keeps its value. After the first
 /// accrual the allocation basis is fixed, only due dates of the open
 /// installments may be changed and a budget change needs a decision reference.
+/// `target_completion_date` can be moved but not cleared, because an omitted or
+/// null value keeps the stored date. `decision_reference` is limited to 100
+/// characters.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct UpdateCapitalProjectRequest {
     #[serde(default)]
@@ -39,5 +42,6 @@ pub struct UpdateCapitalProjectRequest {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CancelCapitalProjectRequest {
+    /// At most 500 characters.
     pub reason: String,
 }

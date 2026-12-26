@@ -193,7 +193,7 @@ class _OperatingBudgetPageState extends State<OperatingBudgetPage> {
   }
 
   Widget _budgetCard(OperatingBudget b) {
-    final pct = b.increaseRate == null ? '-' : '%${b.increaseRate!.toStringAsFixed(2)}';
+    final pct = b.increaseRate == null ? '-' : '%${b.increaseRate!.toStringAsFixed(2).replaceAll('.', ',')}';
     final openObjections = b.objections.where((o) => o.status == 'OPEN').toList();
     return testId('budget_card_${b.id}', Container(
       padding: const EdgeInsets.all(14),
@@ -215,7 +215,7 @@ class _OperatingBudgetPageState extends State<OperatingBudgetPage> {
           const SizedBox(height: 6),
           Text(
             'Yıllık ${formatTry(b.totalAnnualAmount)} · önceki ${formatTry(b.baselineAnnualAmount)} · artış $pct'
-            '${b.capRate == null ? '' : ' (sınır %${b.capRate!.toStringAsFixed(2)})'}',
+            '${b.capRate == null ? '' : ' (sınır %${b.capRate!.toStringAsFixed(2).replaceAll('.', ',')})'}',
             style: TextStyle(color: AppColors.textSecondary(context), fontSize: SpFontSize.caption),
           ),
           if (b.assemblyDecisionRef != null)

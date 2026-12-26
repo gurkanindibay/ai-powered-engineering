@@ -11,6 +11,11 @@ import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 
 class _FakeResidentsRepository implements ResidentsRepository {
   @override
+  Future<List<RegistrationDecisionItem>> registrationHistory(
+    String? siteId,
+  ) async => const [];
+
+  @override
   Future<UnitTenant?> unitTenant(String unitId) async => null;
 
   List<HomeOwnerItem> directory = [];

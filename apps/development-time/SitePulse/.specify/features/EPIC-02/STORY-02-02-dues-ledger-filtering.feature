@@ -48,12 +48,12 @@ Feature: Flat-by-flat dues ledger and filtering
     Given a flat that paid the selected month but still owes debt from an earlier period
     When the Site Manager views the home or dues summary and switches between the overdue and paid filters
     Then the open receivable banner shows the all-periods total and debtor count
-    And the flat appears under "Geciken" and is excluded from "Ödeyen"
+    And the flat appears under "Geciken" and is excluded from "Borcu Kalmayan"
 
   @SC-02-02-08 @layer:flutter @linked @core @role_manager
   Scenario: Each status filter chip counts exactly the rows it lists
     Given a month with paid, overdue, older-debt and unbilled flats
-    When the Site Manager switches between the "Tümü", "Ödeyen" and "Geciken" chips
+    When the Site Manager switches between the "Tümü", "Borcu Kalmayan" and "Geciken" chips
     Then the "Tümü" count stays the number of flats in the month
     And each chip's count equals the number of rows listed under it
 
@@ -69,12 +69,12 @@ Feature: Flat-by-flat dues ledger and filtering
     Given a flat that paid the selected month but still owes older debt
     When the Site Manager opens the dues screen
     Then the card counts it under "Bu Dönemi Ödeyen"
-    And the "Ödeyen" filter chip does not count it
+    And the "Borcu Kalmayan" filter chip does not count it
 
   @SC-02-02-11 @layer:flutter @linked @edge @role_manager
   Scenario: A filter with no matching flat keeps bulk accrual available
     Given a month in which no flat has paid
-    When the Site Manager selects the "Ödeyen" filter
+    When the Site Manager selects the "Borcu Kalmayan" filter
     Then the bulk dues accrual button still opens the accrual dialog
 
   @SC-02-02-12 @layer:flutter @linked @core @role_manager
@@ -83,3 +83,17 @@ Feature: Flat-by-flat dues ledger and filtering
     When the Site Manager views the dues list and then the unmatched tab
     Then the overdue filter appears above the collection performance summary
     And the unmatched transfers appear directly under the tabs, above the summaries
+
+  @SC-02-02-13 @layer:flutter @linked @core @role_manager
+  Scenario: A flat with older debt shows its total owed
+    Given a flat that owes this period and earlier periods
+    When the Site Manager views the dues list
+    Then the amount column shows the sum of both
+    And the older part is labelled as included
+
+  # Pending: no widget or GUI test drives this screen path yet.
+  @SC-02-02-14 @layer:flutter @pending @role_manager
+  Scenario: A reminder sent today is marked on the row and in the bulk preview
+    Given a flat that was reminded today
+    When the Site Manager views the dues list or the bulk reminder preview
+    Then that flat is marked "Bugün hatırlatıldı"
