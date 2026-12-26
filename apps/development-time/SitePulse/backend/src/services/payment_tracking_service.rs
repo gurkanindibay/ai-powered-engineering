@@ -784,5 +784,7 @@ mod receipt_debtor;
 use receipt_debtor::{third_party_debtor, unit_people, unrelated_payer_debtor};
 mod payment_queries;
 mod payment_reassignment;
+mod payment_reassignment_memory;
 mod payment_recording;
+mod payment_reversal_transaction;
 mod payment_transfers;

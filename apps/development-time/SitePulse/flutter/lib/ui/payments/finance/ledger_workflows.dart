@@ -16,8 +16,10 @@ import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.
 import '../../components/sp_dialog_pages.dart';
 import '../../components/tr_formats.dart';
 import '../../design_system/sp_filter_chip.dart';
+import '../../design_system/sp_feedback.dart';
 import '../../../testing/test_id.dart';
 import '../receipt_actions.dart';
+import '../payment_reassignment_page.dart';
 import 'finance_workflow.dart';
 
 class LedgerWorkflowActions extends StatelessWidget {
@@ -471,7 +473,7 @@ class _JournalPageState extends State<_JournalPage> {
                         onPressed: () => openFinancePage<void>(
                           context,
                           entry.reference,
-                          ReceiptDrillDown(receiptNumber: entry.reference),
+                          ReceiptDrillDown(receiptNumber: entry.reference, canManage: widget.canManage),
                         ),
                       ),
                     for (final line in entry.lines)
@@ -671,10 +673,12 @@ class ReceiptDrillDown extends StatelessWidget {
     super.key,
     required this.receiptNumber,
     this.repository,
+    this.canManage = false,
   });
 
   final String receiptNumber;
   final PaymentsRepository? repository;
+  final bool canManage;
 
   @override
   Widget build(BuildContext context) => FinanceDataPanel<PaymentReceiptDto?>(
@@ -714,6 +718,17 @@ class ReceiptDrillDown extends StatelessWidget {
               'gecikme ${formatTry(item.penaltyPaid)}',
             ),
           SelectableText('Doğrulama kodu: ${receipt.verificationHash}'),
+          if (canManage && receipt.receiptNumber.startsWith('TAH-') && !receipt.cancelled)
+            FinanceActionButton(
+              id: 'finance_receipt_reassignment',
+              label: 'Ödeme aktarımı iste',
+              onPressed: () async {
+                final sent = await PaymentReassignmentRequestPage.open(context, receipt);
+                if (sent == true && context.mounted) {
+                  SpToast.success(context, 'Aktarım talebi onaya gönderildi.');
+                }
+              },
+            ),
           FinanceActionButton(
             id: 'finance_receipt_pdf',
             label: 'PDF indir',

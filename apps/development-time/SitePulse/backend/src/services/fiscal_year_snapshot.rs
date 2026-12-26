@@ -19,6 +19,74 @@ use crate::{
 };
 use sitepulse_domain::domain::double_entry as de;
 
+/// Builds an isolated fiscal read model. With PostgreSQL, its ledger and
+/// governance book are loaded under one tenant-bound repeatable-read snapshot;
+/// the shared process cache is never overwritten by this read.
+pub(crate) async fn fiscal_read_view(
+    state: &crate::state::AppState,
+    site_id: &str,
+) -> crate::services::finance_common::FinanceResult<AppStateInner> {
+    use crate::services::finance_common::FinanceError;
+    let mut view = state.inner.read().await.clone();
+    let pool = match state.db_pool() {
+        Some(pool) => pool,
+        None => return Ok(view),
+    };
+    let site = crate::db::require_id("site", site_id).map_err(FinanceError::Invalid)?;
+    let mut client = pool
+        .get()
+        .await
+        .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+    let tx = client
+        .build_transaction()
+        .isolation_level(tokio_postgres::IsolationLevel::RepeatableRead)
+        .read_only(true)
+        .start()
+        .await
+        .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+    crate::db::tx_bind_tenant(&tx, site)
+        .await
+        .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+    let mut snapshot = crate::db::sync_snapshot::DbLoadedSnapshot::default();
+    crate::db::sync_loaders_core::load_core_tables(&tx, &mut snapshot)
+        .await
+        .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+    crate::db::sync_loaders_ledger::load_ledger_tables(&tx, &mut snapshot)
+        .await
+        .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+    let finance = crate::db::finance_store::load_finance_book_in_transaction(&tx)
+        .await
+        .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+    tx.commit()
+        .await
+        .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+    view.sites = snapshot.sites;
+    view.users = snapshot.users;
+    view.units = snapshot.units;
+    view.blocks = snapshot.blocks;
+    view.dues = snapshot.dues;
+    view.dues_source_period = snapshot.dues_source_period;
+    view.joint_liability_owners = snapshot.joint_liability_owners;
+    view.dues_periods = snapshot.dues_periods;
+    view.dues_period_snapshots = snapshot.dues_period_snapshots;
+    view.dues_period_reopen_requests = snapshot.dues_period_reopen_requests;
+    view.fiscal_years = snapshot.fiscal_years;
+    view.fiscal_year_snapshots = snapshot.fiscal_year_snapshots;
+    view.fiscal_year_audit_reports = snapshot.fiscal_year_audit_reports;
+    view.fiscal_year_assembly_decisions = snapshot.fiscal_year_assembly_decisions;
+    view.management_terms = snapshot.management_terms;
+    view.payment_entries = snapshot.payment_entries;
+    view.payment_receipts = snapshot.payment_receipts;
+    view.capital_projects = snapshot.capital_projects;
+    view.capital_disbursements = snapshot.capital_disbursements;
+    view.advance_balances.clear();
+    for (unit, debtor, balance) in snapshot.advance_balances {
+        view.adjust_advance(&unit, &debtor, balance);
+    }
+    view.finance = finance;
+    Ok(view)
+}
+
 /// The money part of a year snapshot.
 pub(crate) struct YearFigures {
     pub total_income: Decimal,

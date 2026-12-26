@@ -827,6 +827,11 @@ pub async fn list_payment_reassignments(
     State(state): State<AppState>,
     ctx: crate::authorization::AuthzContext,
 ) -> Result<Json<Vec<crate::models::PaymentReassignment>>, (StatusCode, String)> {
+    ctx.require(
+        crate::models::Permission::LedgerManageAll,
+        &ctx.claims.site_id,
+    )
+    .map_err(|e| (StatusCode::FORBIDDEN, e.to_string()))?;
     let service = crate::services::PaymentTrackingService::new(state);
     let items = service
         .list_payment_reassignments(&ctx.claims.site_id)
