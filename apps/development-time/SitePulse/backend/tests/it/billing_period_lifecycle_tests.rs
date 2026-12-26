@@ -983,6 +983,57 @@ async fn finding_requires_a_comment_without_changing_review_status() {
     );
 }
 
+// covers: SC-07-25-27
+#[tokio::test]
+async fn resolving_a_finding_needs_a_note_and_records_who_did_it() {
+    let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
+    let auditor = Caller {
+        site_id: SITE.to_string(),
+        user_id: "auditor-note".to_string(),
+        email: "auditor-note@example.com".to_string(),
+        role: Role::Auditor,
+        unit_id: None,
+    };
+    let review = |status, comment: Option<&str>, request_id: &'static str| {
+        let request = ReviewDuesPeriodRequest {
+            status,
+            comment: comment.map(str::to_string),
+        };
+        let (state, auditor) = (&state, &auditor);
+        async move {
+            sitepulse_backend::services::billing_period_review_service::review(
+                state, auditor, PERIOD_ID, request, request_id,
+            )
+            .await
+        }
+    };
+    review(
+        PeriodReviewStatus::FindingRaised,
+        Some("Missing invoice"),
+        "r1",
+    )
+    .await
+    .unwrap();
+    let refused = review(PeriodReviewStatus::FindingResolved, None, "r2").await;
+    assert!(matches!(refused, Err(FinanceError::Invalid(_))));
+    review(
+        PeriodReviewStatus::FindingResolved,
+        Some("Invoice attached"),
+        "r3",
+    )
+    .await
+    .unwrap();
+    let latest = BillingPeriodService::new(&state)
+        .collection(SITE, PERIOD_ID)
+        .await
+        .unwrap()
+        .latest_review
+        .unwrap();
+    assert_eq!(latest.status, "FINDING_RESOLVED");
+    assert_eq!(latest.comment.as_deref(), Some("Invoice attached"));
+    assert!(!latest.author_name.is_empty());
+}
+
 // covers: SC-07-25-04
 #[tokio::test]
 async fn resolving_a_finding_sets_finding_resolved_and_keeps_month_closed() {
