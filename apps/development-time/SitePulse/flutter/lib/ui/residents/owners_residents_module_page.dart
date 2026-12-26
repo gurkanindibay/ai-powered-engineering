@@ -43,6 +43,9 @@ import 'block_units_create_page.dart';
 import 'household_relationship_items.dart';
 import 'land_share.dart';
 import 'people_directory_page.dart';
+import '../components/dues/dues_flats_section.dart';
+import '../components/dues/flat_reminders.dart';
+import '../payments/unit_balances.dart';
 import 'person_profile_page.dart';
 import 'resident_directory.dart';
 import 'responsible_contact_selection.dart';
@@ -518,6 +521,8 @@ class _OwnersResidentsModulePageState extends State<OwnersResidentsModulePage>
                 onGiveRole: _giveRole,
                 onAssignUnit: _assignUnitToPerson,
                 onChanged: _refreshPeople,
+                flatsOf: _flatsOfPerson,
+                loadBalances: _balanceLoader,
                 onImported: () {
                   widget.controller.fetchHomeOwners();
                   widget.controller.fetchSiteManagerOverview();

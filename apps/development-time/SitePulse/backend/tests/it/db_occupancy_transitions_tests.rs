@@ -1152,6 +1152,30 @@ async fn when_a_registration_is_rejected_with_a_reason_then_the_reason_is_persis
             .await,
         1
     );
+    // covers: SC-04-04-09
+    let (status, body) = send(
+        &app,
+        "GET",
+        &format!("/api/v1/registration/history?site_id={site}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let rows = body.as_array().expect("history rows");
+    let first = rows
+        .iter()
+        .find(|row| row["request_id"] == "rej-reason-1")
+        .expect("rejected request in history");
+    assert_eq!(first["status"], "REJECTED");
+    assert_eq!(first["rejection_reason"], "Not a resident of this site");
+    assert!(first["decided_at"].is_string(), "{first}");
+    assert!(first.get("email").is_none() && first.get("phone").is_none());
+    assert_eq!(
+        t.int("SELECT COUNT(*) FROM pending_registrations WHERE request_id = 'rej-reason-1' AND decided_by IS NOT NULL")
+            .await,
+        1
+    );
     t.drop_db().await;
 }
 

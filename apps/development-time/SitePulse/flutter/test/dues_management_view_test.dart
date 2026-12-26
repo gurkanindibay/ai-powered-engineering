@@ -426,9 +426,11 @@ void main() {
           await tester.pumpAndSettle();
 
           expect(
-            find.text('+ ${formatTry(Decimal.fromInt(1850))} eski borç'),
+            find.text('${formatTry(Decimal.fromInt(1850))} eski borç dahil'),
             findsOneWidget,
           );
+          // covers: SC-02-02-13
+          expect(find.textContaining('eski borç dahil'), findsOneWidget);
           expect(
             find.byKey(const Key('dues_older_debt_u-vacant')),
             findsNothing,
