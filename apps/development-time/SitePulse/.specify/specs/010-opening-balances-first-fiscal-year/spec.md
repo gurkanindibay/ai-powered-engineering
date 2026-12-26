@@ -118,7 +118,7 @@ The postings are derived from these rows, like the rest of the ledger (SPEC-009)
 
 **Built (screens):** the four-step entry of §4 with CSV preview (Q6), the read-only view for the auditor and accountant, the setup step, the "Devir borcu" label on the flat statement (OB-7), and `OPENING` removed from the manual journal form (OB-13). The API also returns the site's flats and fiscal start month (for the screens) and marks opening debts on statement open items.
 
-**Corrections and year end:** `POST /api/v1/accounting/opening-balances/corrections` (migration V113) replaces one figure with a reason (OB-12); the "Düzeltme ekle" action and the history are on the screen. The year-end pack has the opening balances block (OB-14) and the unit statement shows the opening credit on its own line (OB-15). `GET` returns the figures as corrections left them.
+**Corrections and year end:** `POST /api/v1/accounting/opening-balances/corrections` (migration `V20261226152754`) replaces one figure with a reason (OB-12); the "Düzeltme ekle" action and the history are on the screen. The year-end pack has the opening balances block (OB-14) and the unit statement shows the opening credit on its own line (OB-15). `GET` returns the figures as corrections left them.
 
 **Departures:**
 - `penalty_accrued_through` of an opening debt is D, not D-1: the late fee code counts the days after that date, so D-1 would add one day on D itself, against SC-07-28-03.
