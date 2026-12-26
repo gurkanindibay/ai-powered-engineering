@@ -1,4 +1,7 @@
 //! Generates the migration registry from `migrations/`, sorted by version.
+//!
+//! Any `V<int>__*.sql` name builds; the rule that new versions are UTC
+//! timestamps is enforced by the unit tests in `src/migrations.rs`.
 
 use std::error::Error;
 use std::fmt::Write as _;

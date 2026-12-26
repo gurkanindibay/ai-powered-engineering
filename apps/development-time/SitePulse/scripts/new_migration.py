@@ -26,7 +26,7 @@ def create(name: str, directory: pathlib.Path, now: datetime) -> pathlib.Path:
     path = directory / f"V{now.astimezone(timezone.utc):%Y%m%d%H%M%S}__{slug}.sql"
     if list(directory.glob(f"{path.name.split('__')[0]}__*.sql")):
         raise ValueError("a migration with this timestamp exists; run again")
-    path.write_text(f"-- {slug.replace('_', ' ')}\\n", encoding="utf-8")
+    path.write_text(f"-- {slug.replace('_', ' ')}\n", encoding="utf-8")
     return path
 
 

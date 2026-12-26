@@ -18,7 +18,7 @@ class NewMigrationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = new_migration.create("Add unit-floor", Path(tmp), NOW)
             self.assertEqual(path.name, "V20261226090507__add_unit_floor.sql")
-            self.assertTrue(path.is_file())
+            self.assertEqual(path.read_text(encoding="utf-8"), "-- add unit floor\n")
 
     def test_same_second_and_empty_name_are_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
