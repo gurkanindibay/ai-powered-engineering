@@ -161,6 +161,26 @@ No separate local daemon is required:
 3. Once pushed, the **PC can be turned off**—cloud CI, `pr-review.yml`, and `pr-merge.yml` complete the lifecycle.
 4. **Mid-task handoff**: If switching from local PC to cloud mid-issue, push WIP to the PR branch, add `handover:pending`, and dispatch a cloud agent to continue the same branch.
 
+### 5.6 Test Execution (PostgreSQL, Rust, and Flutter Runtimes)
+[`sitepulse-ci.yml`](../../../../../.github/workflows/sitepulse-ci.yml) **already runs all three runtimes in the cloud**:
+- **PostgreSQL:** `services.postgres` (`postgres:16-alpine`) in the `rust` and `rust-coverage` jobs.
+- **Rust:** `dtolnay/rust-toolchain` (stable) with `cargo-nextest` and `cargo-llvm-cov`.
+- **Flutter:** dedicated `flutter` job (with Rust/nextest setup for shared checks).
+
+Two practical execution modes work without a local PC:
+
+1. **Draft-PR-as-Test-Runner (recommended default — fastest, lowest cost)**
+   - Inside `agent-work.yml`, the agent runs lightweight checks/lints (or `run_tests.py --changed --skip-db` when DB isn't attached), commits, and pushes to a **draft PR**.
+   - `sitepulse-ci.yml` runs the real PostgreSQL, Rust, Flutter, and E2E gates authoritatively.
+   - If CI fails, the fix loop feeds `gh run view --log-failed` back into the agent on the same draft PR branch until checks are green.
+   - Avoids duplicating heavy Rust/Flutter toolchains and build times inside every agent job.
+2. **Pre-provisioned Agent Runner (optional tight inner loop)**
+   - Attach `postgres:16-alpine` as a workflow `services:` container and install Rust + Flutter (reusing the same `dtolnay/rust-toolchain` and Flutter setup steps from `sitepulse-ci.yml`, or baking a shared GHCR image/devcontainer).
+   - Enables agents to execute `DB_PASS=... python3 apps/development-time/SitePulse/scripts/run_tests.py --changed --base origin/master --summary` before pushing.
+   - Useful for complex DB/backend issues; higher startup time and runner minutes.
+
+> **Important:** Native cloud agent sandboxes (Claude Cloud, Codex Cloud, etc.) typically do not ship pre-configured PostgreSQL/Rust/Flutter stacks unless configured in their environment setup scripts. Even if an agent uses `--skip-db` locally in its sandbox, **`sitepulse-ci.yml` remains the authoritative gate** before `ready_for_review` and merge.
+
 ---
 
 ## 6. Security, Secrets & Operational Guardrails
