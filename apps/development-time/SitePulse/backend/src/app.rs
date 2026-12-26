@@ -335,6 +335,7 @@ routes! {
     get "/api/v1/resident-requests/issue-reports" => handlers::site_issue_reports, Require(FinanceManage);
     post "/api/v1/resident-requests/issue-reports/{id}/status" => handlers::update_issue_report, Require(FinanceManage);
     get "/api/v1/residents/{unit_id}/payment-plans" => handlers::unit_plans, Require(UnitRead);
+    get "/api/v1/approvals/waiting" => handlers::waiting_approvals, Require(FinanceRead);
     get "/api/v1/resident-requests/virman" => handlers::site_virman_requests, Require(FinanceManage);
     post "/api/v1/resident-requests/virman/{id}/decide" => handlers::decide_virman_request, Require(FinanceManage);
     get "/api/v1/resident-requests/disputes" => handlers::site_disputes, Require(FinanceManage);

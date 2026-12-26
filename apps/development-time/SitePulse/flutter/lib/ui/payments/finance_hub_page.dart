@@ -34,6 +34,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'finance/adjustment_approvals.dart';
 import 'finance/adjustment_workflows.dart';
+import 'finance/dispute_cards.dart';
 import 'finance/dunning_workflows.dart';
 import 'finance/expense_workflows.dart';
 import 'finance/finance_workflow.dart' show managerAddsRecords;
@@ -616,23 +617,19 @@ class _FinanceHubViewState extends State<FinanceHubView> {
         ),
         const SizedBox(height: AppSpacing.lg),
         _heading(context, 'İtirazlar'),
-        if (disputes.isEmpty) _empty(context, 'İtiraz yok.'),
-        for (final d in disputes)
-          FinanceHubRow(
-            id: 'dispute_${d.id}',
-            title: 'Daire ${d.unitId} · borç #${d.dueId}',
-            subtitle: d.resolutionNote ?? d.reason,
-            badge: SpStatusBadge(label: recordStatusLabel(d.status), tone: _tone(d.status)),
-            actions: [
-              if (d.status == 'OPEN') ...[
-                for (final accept in [true, false])
-                  FinanceHubAction('dispute_${accept ? 'accept' : 'reject'}_${d.id}', accept ? 'Kabul et' : 'Reddet', () async {
-                    final note = await showSpTextPrompt(context: context, title: 'İtirazı sonuçlandır', label: 'Açıklama');
-                    if (note != null) await _run(() => _repo.resolveDispute(d.id, accept, note), 'İtiraz sonuçlandı.');
-                  }),
-              ],
-            ],
+        DisputeCards(
+          disputes: disputes,
+          repository: _repo,
+          siteId: widget.siteId,
+          loadDues: widget.loadDues ?? (id) => RepositoryRegistry.paymentsPhase2().openDues(id),
+          onDecide: (d, accept, note) => _run(
+            () => _repo.resolveDispute(d.id, accept, note),
+            accept
+                ? 'İtiraz kabul edildi. Borç, düzeltme veya vazgeçme talebiyle değişir.'
+                : 'İtiraz reddedildi.',
           ),
+          onRequested: _refresh,
+        ),
         ],
       ],
     );

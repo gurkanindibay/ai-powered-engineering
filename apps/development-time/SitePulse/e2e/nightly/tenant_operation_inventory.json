@@ -506,6 +506,16 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/approvals/waiting",
+      "applicability": "implicit_tenant_scope",
+      "reason": "The operation derives its site or account scope from the authenticated caller.",
+      "evidence": "backend/src/app.rs: handlers::waiting_approvals (Require(FinanceRead))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_waiting_approvals_count_only_the_managers_own_site"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/assembly/decisions",
       "applicability": "implicit_tenant_scope",
       "reason": "The operation derives its site or account scope from the authenticated caller.",

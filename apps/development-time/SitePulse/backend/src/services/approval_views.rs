@@ -218,3 +218,27 @@ pub async fn seller_pays_views(
         })
         .collect()
 }
+
+pub async fn dispute_views(state: &AppState, disputes: Vec<LedgerDispute>) -> Vec<DisputeView> {
+    let inner = state.inner.read().await;
+    let calc = DuesCalculationService::new();
+    disputes
+        .into_iter()
+        .map(|dispute| {
+            let due = stored_due(&inner, &dispute.due_id);
+            let today = site_today(&inner, &dispute.site_id);
+            DisputeView {
+                unit_label: flat_of(&inner, &dispute.unit_id),
+                debtor_name: debtor_of(&inner, &dispute.unit_id, due),
+                period: due.map(|d| d.period.clone()).unwrap_or_default(),
+                expense_type: due
+                    .map(|d| d.expense_type.as_str().to_string())
+                    .unwrap_or_default(),
+                open_amount: due.map(|d| {
+                    dues_ledger::outstanding(&calc.calculate_delay_penalty(d.clone(), today))
+                }),
+                dispute,
+            }
+        })
+        .collect()
+}

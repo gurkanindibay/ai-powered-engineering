@@ -487,6 +487,11 @@ class PaymentsPhase3RemoteDatasource {
           .map(DisputeItem.fromJson)
           .toList();
 
+  Future<List<WaitingApproval>> waitingApprovals() async =>
+      _rows(await _get('/api/v1/approvals/waiting'))
+          .map(WaitingApproval.fromJson)
+          .toList();
+
   Future<void> resolveDispute(int id, bool accept, String note) => _post(
     '/api/v1/resident-requests/disputes/$id/resolve',
     {'accept': accept, 'note': note},
