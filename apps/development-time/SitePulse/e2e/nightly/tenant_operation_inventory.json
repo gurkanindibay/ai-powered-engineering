@@ -159,6 +159,16 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/api/v1/accounting/opening-balances/corrections",
+      "applicability": "implicit_tenant_scope",
+      "reason": "Corrects the confirmed opening balances of the authenticated caller's site only.",
+      "evidence": "backend/src/app.rs: handlers::correct_opening_balances (Require(FinanceManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_opening_balances_follow_manager_site"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/v1/accounting/reserve-fund",
       "applicability": "implicit_tenant_scope",

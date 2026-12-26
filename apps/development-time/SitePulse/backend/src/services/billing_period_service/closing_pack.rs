@@ -460,6 +460,7 @@ fn source_label(source: &str) -> &'static str {
         "CANCELLATION" => "İptal",
         "CREDIT_NOTE" => "Alacak dekontu",
         "OPENING" => "Açılış",
+        "OPENING_CORRECTION" => "Devir düzeltmesi",
         "RESERVE_ALLOCATION" => "Yedek akçe ayırma",
         "RESERVE_USE" => "Yedek akçe kullanımı",
         "BANK_FEE" => "Banka masrafı",

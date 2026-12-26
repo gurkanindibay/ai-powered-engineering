@@ -1,8 +1,7 @@
 @EPIC-07 @STORY-07-28
 Feature: Opening balances and first fiscal year of a site that joins mid-year
   Rules OB-1 to OB-16 in .specify/specs/010-opening-balances-first-fiscal-year/spec.md.
-  The backend and the entry screens are built; corrections and the year-end block
-  are pending.
+  The backend and the screens are built, including corrections and the year-end block.
 
   @SC-07-28-01 @layer:backend @linked
   Scenario: OB-2 and OB-3 the first fiscal year starts on the opening date
@@ -42,16 +41,14 @@ Feature: Opening balances and first fiscal year of a site that joins mid-year
     When the manager confirms opening balances
     Then the request is refused and nothing is posted
 
-  # Pending: #1739 corrections (OB-12) are not built yet.
-  @SC-07-28-07 @pending @layer:backend
+  @SC-07-28-07 @layer:backend @linked
   Scenario: OB-12 a correction reverses and replaces with a reason
     Given confirmed opening balances and the first month already closed
     When the manager corrects a flat debt from 900.00 to 700.00 with a reason
     Then a reversal and a new line are posted today
     And the closed month snapshot is unchanged
 
-  # Pending: #1739 year-end opening balances block (OB-14) is not built yet.
-  @SC-07-28-08 @pending @layer:backend
+  @SC-07-28-08 @layer:backend @linked
   Scenario: OB-14 and OB-15 the year-end pack shows opening balances separately
     Given confirmed opening balances in a year ready to close
     When the year snapshot is captured
@@ -110,3 +107,9 @@ Feature: Opening balances and first fiscal year of a site that joins mid-year
     Given a draft with a flat debt
     When the manager moves the opening date to the debt's month
     Then the flat is named in a hint and the flat step does not save
+
+  @SC-07-28-18 @layer:flutter @linked
+  Scenario: OB-12 the manager corrects a confirmed figure with a reason
+    Given confirmed opening balances with a flat debt
+    When the manager corrects the debt and gives a reason
+    Then the correction is sent once and listed in the history

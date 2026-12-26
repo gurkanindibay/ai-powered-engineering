@@ -1,7 +1,7 @@
 # Specification: Opening Balances and the First Fiscal Year (site that joins mid-year)
 
 > **Feature ID:** SPEC-010
-> **Status:** IN PROGRESS. Built with the recommended answers of §6; see §7.
+> **Status:** IMPLEMENTED. Built with the recommended answers of §6; see §7.
 > **Issue:** #1739 (ambiguity 6 of the 2026-12-24 journey retest report, PR #1693)
 > **Story:** STORY-07-28, [scenarios](../../features/EPIC-07/STORY-07-28-opening-balances-first-fiscal-year.feature)
 > **Target roles:** Site Manager (enters and confirms); Auditor and Accountant (read)
@@ -118,10 +118,11 @@ The postings are derived from these rows, like the rest of the ledger (SPEC-009)
 
 **Built (screens):** the four-step entry of §4 with CSV preview (Q6), the read-only view for the auditor and accountant, the setup step, the "Devir borcu" label on the flat statement (OB-7), and `OPENING` removed from the manual journal form (OB-13). The API also returns the site's flats and fiscal start month (for the screens) and marks opening debts on statement open items.
 
-**Not built:** corrections and their "Düzeltme ekle" action (OB-12), the year-end opening balances block (OB-14), and the opening credit line in flat statements (OB-15).
+**Corrections and year end:** `POST /api/v1/accounting/opening-balances/corrections` (migration `V20261226152754`) replaces one figure with a reason (OB-12); the "Düzeltme ekle" action and the history are on the screen. The year-end pack has the opening balances block (OB-14) and the unit statement shows the opening credit on its own line (OB-15). `GET` returns the figures as corrections left them.
 
 **Departures:**
 - `penalty_accrued_through` of an opening debt is D, not D-1: the late fee code counts the days after that date, so D-1 would add one day on D itself, against SC-07-28-03.
-- An opening debt cannot be changed with an accrual correction; waiver and write-off work as for any debt. This stays until OB-12 is built.
+- An opening debt cannot be changed with an accrual correction; it is changed with an opening correction. Waiver and write-off work as for any debt.
+- A correction changes one figure: a money total, one debt, or one flat's credit. A debt corrected to zero is cancelled. Late fee already accrued since D stays as booked.
 - The budget-versus-actual rows of the yearly account report still use the calendar year.
 - The setup step is offered before the first accrual but does not block it, since a site with nothing to carry over need not confirm.

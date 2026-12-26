@@ -92,6 +92,7 @@ pub async fn capture_year_snapshot(
         expense: figures.expense,
         units: figures.units,
         unassigned_receivables: figures.unassigned_receivables,
+        opening_balances: figures.opening_balances,
         debtors: figures.debtors,
         reserve_balance: figures.reserve_balance,
         projects: figures.projects,

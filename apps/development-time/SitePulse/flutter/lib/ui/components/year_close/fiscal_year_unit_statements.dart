@@ -122,6 +122,11 @@ class _StatementDetail extends StatelessWidget {
         title: const Text('Açılış bakiyesi'),
         subtitle: Text(formatTry(statement.openingBalance)),
       ),
+      if (statement.openingCredit > Decimal.zero)
+        ListTile(
+          title: const Text('Devir alacağı (avans)'),
+          subtitle: Text(formatTry(statement.openingCredit)),
+        ),
       ListTile(
         title: const Text('Tahakkuk'),
         subtitle: Text(formatTry(statement.accrued)),

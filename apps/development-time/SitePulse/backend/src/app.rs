@@ -370,6 +370,7 @@ routes! {
     get "/api/v1/accounting/opening-balances" => handlers::get_opening_balances, Require(FinanceRead);
     put "/api/v1/accounting/opening-balances" => handlers::save_opening_balances, Require(FinanceManage);
     post "/api/v1/accounting/opening-balances/confirm" => handlers::confirm_opening_balances, Require(FinanceManage);
+    post "/api/v1/accounting/opening-balances/corrections" => handlers::correct_opening_balances, Require(FinanceManage);
     get "/api/v1/accounting/reserve-fund" => handlers::reserve_fund, Require(FinanceRead);
     get "/api/v1/accounting/account-report" => handlers::account_report, Require(FinanceRead);
     // SPEC-009 R8: collections and legal handover

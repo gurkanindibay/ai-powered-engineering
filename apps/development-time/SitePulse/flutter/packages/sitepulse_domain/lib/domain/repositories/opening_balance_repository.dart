@@ -9,4 +9,7 @@ abstract interface class OpeningBalanceRepository {
 
   /// Posts the saved draft, once.
   Future<OpeningBalances> confirm();
+
+  /// Replaces one confirmed figure, with a reason.
+  Future<OpeningBalances> correct(OpeningCorrectionRequest request);
 }

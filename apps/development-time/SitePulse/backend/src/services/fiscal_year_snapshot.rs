@@ -88,6 +88,7 @@ pub(crate) async fn fiscal_read_view(
         view.adjust_advance(&unit, &debtor, balance);
     }
     view.finance = finance;
+    view.openings = snapshot.openings;
     Ok(view)
 }
 
@@ -99,6 +100,7 @@ pub(crate) struct YearFigures {
     pub expense: Vec<FiscalYearAccountLine>,
     pub units: Vec<FiscalYearUnitBalance>,
     pub unassigned_receivables: Decimal,
+    pub opening_balances: Option<crate::models::OpeningBlock>,
     pub debtors: Vec<FiscalYearDebtor>,
     pub reserve_balance: Decimal,
     pub projects: Vec<FiscalYearProjectBalance>,
@@ -128,6 +130,8 @@ pub(crate) fn year_figures(
         total_expense: expense.iter().map(|line| line.amount).sum(),
         debtors: debtors(inner, &units, end),
         unassigned_receivables: receivables - offsets - carried_by_units,
+        opening_balances: first_year_opening(inner, site_id, start, end)
+            .map(|opening| opening.block(end)),
         reserve_balance: lines
             .iter()
             .filter(|line| line.account == de::RESERVE_FUND && line.date <= end)
@@ -296,6 +300,17 @@ fn paid_after<'a>(
     paid
 }
 
+/// The confirmed opening balances, when they are dated within the year.
+fn first_year_opening<'a>(
+    inner: &'a AppStateInner,
+    site_id: &str,
+    start: NaiveDate,
+    end: NaiveDate,
+) -> Option<&'a crate::models::SiteOpening> {
+    crate::services::opening_balance_service::confirmed_opening(inner, site_id)
+        .filter(|opening| (start..=end).contains(&opening.opening_date))
+}
+
 fn unit_balances(
     inner: &AppStateInner,
     site_id: &str,
@@ -320,6 +335,7 @@ fn unit_balances(
                 adjustments: Decimal::ZERO,
                 paid: Decimal::ZERO,
                 closing_balance: Decimal::ZERO,
+                opening_credit: Decimal::ZERO,
                 carried_forward_debts: Vec::new(),
             },
         );
@@ -339,6 +355,13 @@ fn unit_balances(
             "PENALTY" => row.late_fees += net,
             "RECEIPT" | "REVERSAL" => row.paid -= net,
             _ => row.adjustments += net,
+        }
+    }
+    if let Some(opening) = first_year_opening(inner, site_id, start, end) {
+        for (unit_id, credit) in opening.unit_credits_at_opening() {
+            if let Some(row) = rows.get_mut(unit_id) {
+                row.opening_credit = credit;
+            }
         }
     }
     for (unit_id, offset) in advance_offsets(inner, site_id, end) {

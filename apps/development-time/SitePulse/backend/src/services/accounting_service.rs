@@ -134,7 +134,7 @@ impl<'a> EntryUnits<'a> {
     fn of(&self, entry: &Entry) -> Option<&'a str> {
         let reference = entry.reference.as_str();
         match entry.source {
-            "ACCRUAL" | "PENALTY" | "OPENING" => self.dues.get(reference),
+            "ACCRUAL" | "PENALTY" | "OPENING" | "OPENING_CORRECTION" => self.dues.get(reference),
             "RECEIPT" | "REVERSAL" => self.receipts.get(reference),
             "WAIVER" | "WRITE_OFF" | "PENALTY_REVERSAL" => self.adjustments.get(reference),
             "CANCELLATION" | "CREDIT_NOTE" => self.corrections.get(reference),
@@ -195,8 +195,8 @@ fn derive_entries(inner: &AppStateInner, site_id: &str) -> Vec<Entry> {
     let opening = confirmed_opening(inner, site_id);
     let opening_fees: HashMap<&str, Decimal> = opening
         .iter()
-        .flat_map(|o| o.lines.iter())
-        .filter_map(|line| Some((line.due_id.as_deref()?, line.late_fee)))
+        .flat_map(|o| o.debts())
+        .map(|(due, (_, late_fee))| (due, late_fee))
         .collect();
     for d in &dues {
         // A cancelled liability is posted from its correction record below: the
@@ -454,6 +454,7 @@ fn derive_entries(inner: &AppStateInner, site_id: &str) -> Vec<Entry> {
     }
     if let Some(opening) = opening {
         push_opening_entries(inner, opening, &mut out);
+        push_opening_corrections(opening, &mut out);
     }
     // A closed month is reported from the journal captured at close. Payments
     // received later and approved corrections therefore cannot rewrite its books.
@@ -499,6 +500,45 @@ fn derive_entries(inner: &AppStateInner, site_id: &str) -> Vec<Entry> {
     }
     out.sort_by(|a, b| a.date.cmp(&b.date).then(a.reference.cmp(&b.reference)));
     out
+}
+
+/// OB-12: each correction reverses the old figure and posts the new one. On the
+/// opening date it is part of the opening balances, later a prior-period adjustment.
+fn push_opening_corrections(opening: &SiteOpening, out: &mut Vec<Entry>) {
+    for c in &opening.corrections {
+        let (debit, credit) = match c.target {
+            OpeningTarget::Cash => (de::CASH, de::OPENING_BALANCE),
+            OpeningTarget::Bank => (de::BANK, de::OPENING_BALANCE),
+            OpeningTarget::Reserve => (de::OPENING_BALANCE, de::RESERVE_FUND),
+            OpeningTarget::VendorPayables => (de::OPENING_BALANCE, de::VENDORS_PAYABLE),
+            OpeningTarget::Debt => (de::DUES_RECEIVABLE, de::OPENING_BALANCE),
+            OpeningTarget::Credit => (de::OPENING_BALANCE, de::ADVANCES_RECEIVED),
+        };
+        for (label, debit, credit, amount) in [
+            ("iptal", credit, debit, c.old_amount + c.old_late_fee),
+            ("düzeltme", debit, credit, c.new_amount + c.new_late_fee),
+        ] {
+            if amount > Decimal::ZERO {
+                out.push(Entry {
+                    date: c.effective_date,
+                    source: if c.effective_date == opening.opening_date {
+                        "OPENING"
+                    } else {
+                        "OPENING_CORRECTION"
+                    },
+                    reference: c
+                        .due_id
+                        .clone()
+                        .unwrap_or_else(|| format!("DEVIR-DUZ-{}", c.id)),
+                    description: format!("Devir {label} · {}", c.reason),
+                    lines: vec![
+                        Posting::debit(debit, amount),
+                        Posting::credit(credit, amount),
+                    ],
+                });
+            }
+        }
+    }
 }
 
 /// OB-5: every opening amount is posted against account 500 on the opening date,
@@ -587,6 +627,7 @@ fn source_kind(source: &str) -> &'static str {
         "CANCELLATION" => "CANCELLATION",
         "CREDIT_NOTE" => "CREDIT_NOTE",
         "OPENING" => "OPENING",
+        "OPENING_CORRECTION" => "OPENING_CORRECTION",
         "RESERVE_ALLOCATION" => "RESERVE_ALLOCATION",
         "RESERVE_USE" => "RESERVE_USE",
         "BANK_FEE" => "BANK_FEE",
@@ -1593,7 +1634,7 @@ impl AccountingService {
                     .filter(|entry| {
                         matches!(
                             entry.source,
-                            "RESERVE_ALLOCATION" | "RESERVE_USE" | "OPENING"
+                            "RESERVE_ALLOCATION" | "RESERVE_USE" | "OPENING" | "OPENING_CORRECTION"
                         )
                     })
                     .cloned()
@@ -1645,7 +1686,7 @@ impl AccountingService {
                 let brought_in: Decimal = opening.map_or(Decimal::ZERO, |_| {
                     entries
                         .iter()
-                        .filter(|e| e.source == "OPENING")
+                        .filter(|e| matches!(e.source, "OPENING" | "OPENING_CORRECTION"))
                         .filter(|e| in_range(e.date, Some(start), Some(end)))
                         .flat_map(|e| e.lines.iter())
                         .filter(|l| l.account == de::CASH || l.account == de::BANK)

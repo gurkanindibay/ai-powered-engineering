@@ -36,12 +36,11 @@ pub fn opening_of<'a>(inner: &'a AppStateInner, site_id: &str) -> Option<&'a Sit
         .find(|opening| crate::auth::same_id(&opening.site_id, site_id))
 }
 
-/// Liability ids created by a confirmed opening debt line (OB-7).
+/// Liability ids created by a confirmed opening debt, entered or added later (OB-7).
 pub fn opening_due_ids<'a>(inner: &'a AppStateInner, site_id: &str) -> HashSet<&'a str> {
     confirmed_opening(inner, site_id)
         .into_iter()
-        .flat_map(|opening| opening.lines.iter())
-        .filter_map(|line| line.due_id.as_deref())
+        .flat_map(|opening| opening.debts().into_keys())
         .collect()
 }
 
@@ -49,8 +48,9 @@ pub fn confirmed_opening<'a>(inner: &'a AppStateInner, site_id: &str) -> Option<
     opening_of(inner, site_id).filter(|opening| opening.status == OpeningStatus::Confirmed)
 }
 
-fn view(inner: &AppStateInner, site_id: &str) -> OpeningBalanceView {
-    let opening = opening_of(inner, site_id).cloned();
+pub(crate) fn view(inner: &AppStateInner, site_id: &str) -> OpeningBalanceView {
+    // A confirmed opening is shown as its corrections left it.
+    let opening = opening_of(inner, site_id).map(SiteOpening::current);
     let start_month = inner
         .sites
         .iter()
@@ -216,6 +216,7 @@ impl OpeningBalanceService {
                 lines: checked_lines(&inner, &caller.site_id, &request)?,
                 confirmed_by: None,
                 confirmed_at: None,
+                corrections: Vec::new(),
             }
         };
         repo::save_draft(self.state.db_pool(), &draft).await?;

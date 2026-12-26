@@ -34,6 +34,18 @@ class ApiOpeningBalanceRepository implements OpeningBalanceRepository {
   }
 
   @override
+  Future<OpeningBalances> correct(OpeningCorrectionRequest request) async {
+    final response = await _client
+        .post(
+          _client.uri('$_path/corrections'),
+          headers: _headers,
+          body: json.encode(request.toJson()),
+        )
+        .timeout(_timeout);
+    return OpeningBalances.fromJson(_client.decodeMap(response));
+  }
+
+  @override
   Future<OpeningBalances> confirm() async {
     final response = await _client
         .post(_client.uri('$_path/confirm'), headers: _headers, body: '{}')

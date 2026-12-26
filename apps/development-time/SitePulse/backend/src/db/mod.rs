@@ -24,6 +24,7 @@ pub mod management_handover_repository;
 pub mod management_term_repository;
 pub mod occupancy_repository;
 pub mod opening_balance_repository;
+pub mod opening_correction_repository;
 /// OB-11.
 pub const OPENING_AFTER_BILLING: &str =
     "Opening balances cannot be confirmed once a month has been billed";

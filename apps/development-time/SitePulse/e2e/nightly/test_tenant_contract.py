@@ -248,6 +248,16 @@ def test_opening_balances_follow_manager_site(api, fresh_two_sites):
     status, body = get_response(api, f"{path}/confirm", first.token, method="POST", body={})
     assert status == 404, f"First-site confirm returned {status}: {body[:300]}"
 
+    # A correction acts on the caller's own confirmed opening; neither has one.
+    status, body = get_response(
+        api,
+        f"{path}/corrections",
+        first.token,
+        method="POST",
+        body={"target": "CASH", "amount": "1.00", "reason": "Wrong count"},
+    )
+    assert status == 409, f"First-site correction returned {status}: {body[:300]}"
+
     status, body = get_response(api, path, second.token)
     assert status == 200
     assert json.loads(body)["opening"]["status"] == "DRAFT"

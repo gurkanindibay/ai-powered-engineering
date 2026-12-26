@@ -15,6 +15,7 @@ import '../view_models/opening_balances_controller.dart';
 import '../widgets/opening_money_step.dart';
 import '../widgets/opening_summary.dart';
 import '../widgets/opening_units_step.dart';
+import 'opening_correction_page.dart';
 
 /// The site's opening balances (SPEC-010 §4): a four-step entry for the manager,
 /// read-only once confirmed and for the auditor and accountant.
@@ -104,13 +105,18 @@ class _OpeningBalancesPageState extends State<OpeningBalancesPage> {
     if (mounted) SpToast.success(context, 'Taslak kaydedildi.');
   }
 
+  Future<void> _addCorrection() => AppFullscreenPage.push<void>(
+    context: context,
+    builder: (_) => OpeningCorrectionPage(controller: _controller),
+  );
+
   Future<void> _confirm() async {
     final accepted = await AppFullscreenPage.pushConfirmation(
       context: context,
       title: 'Açılış bakiyeleri onaylansın mı?',
       message:
-          'Onaylanan kayıtlar düzenlenemez veya silinemez. Düzeltme kaydı henüz '
-          'desteklenmiyor; tutarları kontrol ederek onaylayın.',
+          'Onaylanan kayıtlar düzenlenemez veya silinemez; yalnızca gerekçeli '
+          'düzeltme eklenebilir. Tutarları kontrol ederek onaylayın.',
       confirmId: 'opening_confirm_accept',
       cancelId: 'opening_confirm_cancel',
     );
@@ -149,7 +155,26 @@ class _OpeningBalancesPageState extends State<OpeningBalancesPage> {
         ),
       );
     }
-    if (!_editing) return OpeningSummary(data: data);
+    if (!_editing) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          OpeningSummary(data: data),
+          if (widget.canManage && data.confirmed) ...[
+            const SizedBox(height: AppSpacing.lg),
+            testId(
+              'opening_add_correction',
+              FilledButton.icon(
+                key: const Key('opening_add_correction'),
+                icon: const Icon(Icons.edit_note_outlined),
+                label: const Text('Düzeltme ekle'),
+                onPressed: _controller.busy ? null : _addCorrection,
+              ),
+            ),
+          ],
+        ],
+      );
+    }
     return switch (_step) {
       0 => OpeningDateStep(controller: _controller),
       1 => OpeningMoneyStep(formKey: _moneyForm, controller: _controller),

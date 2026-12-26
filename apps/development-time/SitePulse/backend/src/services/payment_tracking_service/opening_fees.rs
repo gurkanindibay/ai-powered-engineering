@@ -13,9 +13,9 @@ pub(super) fn opening_fees(inner: &crate::state::AppStateInner, site_id: &str) -
     crate::services::opening_balance_service::confirmed_opening(inner, site_id)
         .into_iter()
         .flat_map(|o| {
-            o.lines
-                .iter()
-                .filter_map(|line| Some((line.due_id.clone()?, (line.late_fee, o.opening_date))))
+            o.debts()
+                .into_iter()
+                .map(|(due, (_, late_fee))| (due.to_string(), (late_fee, o.opening_date)))
         })
         .collect()
 }

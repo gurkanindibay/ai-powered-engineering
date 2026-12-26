@@ -183,11 +183,8 @@ impl CorrectionService {
             .read(|inner| {
                 let due = find_due(inner, &caller.site_id, &req.due_id).cloned();
                 let is_opening = due.as_ref().is_ok_and(|d| {
-                    opening_of(inner, &caller.site_id).is_some_and(|o| {
-                        o.lines
-                            .iter()
-                            .any(|l| l.due_id.as_deref() == Some(d.id.as_str()))
-                    })
+                    opening_of(inner, &caller.site_id)
+                        .is_some_and(|o| o.debts().contains_key(d.id.as_str()))
                 });
                 let pending = due.as_ref().is_ok_and(|d| {
                     inner.finance.corrections.iter().any(|c| {

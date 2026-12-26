@@ -6,7 +6,9 @@ use sitepulse_backend::models::*;
 use sitepulse_backend::services::accounting_service::AccountingService;
 use sitepulse_backend::services::advance_offset_service::{settle_advances, OffsetScope};
 use sitepulse_backend::services::finance_common::{Caller, FinanceError};
+use sitepulse_backend::services::fiscal_year_close_service::FiscalYearCloseService;
 use sitepulse_backend::services::opening_balance_service::OpeningBalanceService;
+use sitepulse_backend::services::opening_correction::correct;
 use sitepulse_backend::services::resident_statement::build_statement;
 use sitepulse_backend::services::DuesCalculationService;
 use sitepulse_backend::state::AppState;
@@ -344,6 +346,240 @@ async fn invalid_drafts_and_second_confirmations_are_refused() {
     ));
 }
 
+fn correction(target: OpeningTarget, unit: &str, amount: &str) -> CorrectOpeningRequest {
+    CorrectOpeningRequest {
+        target,
+        unit_id: Some(unit.to_string()),
+        debtor_type: Some(DebtorType::Owner),
+        liable_person_id: None,
+        due_id: None,
+        period_key: None,
+        due_date: None,
+        amount: d(amount),
+        late_fee: Decimal::ZERO,
+        reason: "Old books were misread".to_string(),
+    }
+}
+
+async fn close_month(state: &AppState, period: &str) {
+    state.inner.write().await.dues_periods.push(DuesPeriod {
+        id: "opening-month".to_string(),
+        site_id: SITE.to_string(),
+        period_name: period.to_string(),
+        due_date: day(2026, 5, 15),
+        status: DuesPeriodStatus::Closed,
+        review_status: Default::default(),
+        created_at: None,
+    });
+}
+
+// covers: SC-07-28-07
+#[tokio::test]
+async fn a_correction_after_the_first_month_closed_is_reversed_and_replaced_today() {
+    let (state, unit) = new_site().await;
+    let view = confirmed(&state, vec![debt(&unit)]).await;
+    let due_id = view.opening.expect("opening").lines[0]
+        .due_id
+        .clone()
+        .expect("liability");
+    close_month(&state, "Mayıs 2026").await;
+    let caller = manager("usr-site-manager-1");
+
+    let mut request = correction(OpeningTarget::Debt, &unit, "700.00");
+    request.due_id = Some(due_id.clone());
+    request.late_fee = d("90.00");
+    let view = correct(&state, &caller, request).await.expect("corrected");
+
+    assert_eq!(view.total_debts, d("790.00"));
+    let record = view.opening.expect("opening").corrections[0].clone();
+    assert!(record.effective_date > day(2026, 5, 31));
+    assert_eq!(
+        (record.old_amount, record.new_amount),
+        (d("900.00"), d("700.00"))
+    );
+    let journal = AccountingService::new(&state)
+        .journal(SITE, None, None)
+        .await;
+    let receivable = |on: NaiveDate| -> Vec<Decimal> {
+        journal
+            .iter()
+            .filter(|entry| entry.date == on && entry.reference == due_id)
+            .flat_map(|entry| entry.lines.iter())
+            .filter(|line| line.account_code == "120")
+            .map(|line| line.debit - line.credit)
+            .collect()
+    };
+    assert_eq!(receivable(day(2026, 5, 1)), [d("990.00")]);
+    let mut posted = receivable(record.effective_date);
+    posted.retain(|amount| amount.abs() >= d("790.00"));
+    posted.sort();
+    assert_eq!(posted, [d("-990.00"), d("790.00")]);
+    let inner = state.inner.read().await;
+    let due = inner.dues.iter().find(|due| due.id == due_id).expect("due");
+    assert_eq!(
+        (due.principal_amount, due.delay_penalty),
+        (d("700.00"), d("90.00"))
+    );
+}
+
+#[tokio::test]
+async fn corrections_add_change_and_remove_figures_while_the_first_month_is_open() {
+    let (state, unit) = new_site().await;
+    let view = confirmed(&state, vec![debt(&unit)]).await;
+    let due_id = view.opening.expect("opening").lines[0]
+        .due_id
+        .clone()
+        .expect("liability");
+    let caller = manager("usr-site-manager-1");
+
+    let mut removal = correction(OpeningTarget::Debt, &unit, "0.00");
+    removal.due_id = Some(due_id.clone());
+    correct(&state, &caller, removal).await.expect("removed");
+    let view = correct(
+        &state,
+        &caller,
+        correction(OpeningTarget::Credit, &unit, "250.00"),
+    )
+    .await
+    .expect("credit added");
+    let view_cash = correct(
+        &state,
+        &caller,
+        correction(OpeningTarget::Cash, &unit, "1800.00"),
+    )
+    .await
+    .expect("cash corrected");
+
+    assert_eq!(view.total_debts, Decimal::ZERO);
+    assert_eq!(view_cash.total_credits, d("250.00"));
+    assert_eq!(balance_of(&state, "100").await, d("1800.00"));
+    assert_eq!(balance_of(&state, "340").await, d("-250.00"));
+    assert_eq!(balance_of(&state, "120").await, Decimal::ZERO);
+    let inner = state.inner.read().await;
+    assert_eq!(inner.advance_of(&unit, "OWNER"), d("250.00"));
+    let due = inner.dues.iter().find(|due| due.id == due_id).expect("due");
+    assert_eq!(due.status, DebtStatus::Cancelled);
+    drop(inner);
+
+    let mut missed = correction(OpeningTarget::Debt, &unit, "100.00");
+    missed.period_key = Some("2026-03".to_string());
+    missed.due_date = Some(day(2026, 3, 10));
+    assert!(matches!(
+        correct(&state, &caller, missed.clone()).await,
+        Err(FinanceError::Invalid(_))
+    ));
+    correct(
+        &state,
+        &caller,
+        correction(OpeningTarget::Credit, &unit, "0.00"),
+    )
+    .await
+    .expect("credit removed");
+    let view = correct(&state, &caller, missed).await.expect("debt added");
+    assert_eq!(view.total_debts, d("100.00"));
+    // The added debt also earns late fee from the opening date.
+    assert!(balance_of(&state, "120").await >= d("100.00"));
+}
+
+#[tokio::test]
+async fn a_correction_needs_a_reason_and_cannot_go_below_what_is_paid_or_used() {
+    let (state, unit) = new_site().await;
+    let caller = manager("usr-site-manager-1");
+    let early = correct(
+        &state,
+        &caller,
+        correction(OpeningTarget::Cash, &unit, "1.00"),
+    )
+    .await;
+    assert!(matches!(early, Err(FinanceError::Conflict(_))), "{early:?}");
+    let view = confirmed(&state, vec![debt(&unit)]).await;
+    let due_id = view.opening.expect("opening").lines[0]
+        .due_id
+        .clone()
+        .expect("liability");
+    let mut silent = correction(OpeningTarget::Cash, &unit, "1.00");
+    silent.reason = "  ".to_string();
+    let unchanged = correction(OpeningTarget::Cash, &unit, "1500.00");
+    let reserve_above_money = correction(OpeningTarget::Reserve, &unit, "99999.00");
+    for refused in [silent, unchanged, reserve_above_money] {
+        let result = correct(&state, &caller, refused).await;
+        assert!(
+            matches!(result, Err(FinanceError::Invalid(_))),
+            "{result:?}"
+        );
+    }
+    state
+        .inner
+        .write()
+        .await
+        .dues
+        .iter_mut()
+        .find(|due| due.id == due_id)
+        .expect("due")
+        .paid_principal = d("800.00");
+    let mut below = correction(OpeningTarget::Debt, &unit, "700.00");
+    below.due_id = Some(due_id);
+    let result = correct(&state, &caller, below).await;
+    assert!(
+        matches!(result, Err(FinanceError::Conflict(_))),
+        "{result:?}"
+    );
+}
+
+// covers: SC-07-28-08
+#[tokio::test]
+async fn the_year_snapshot_shows_opening_balances_separately() {
+    let (state, unit) = new_site().await;
+    let other = "second-flat".to_string();
+    {
+        let mut inner = state.inner.write().await;
+        let mut second = inner
+            .units
+            .iter()
+            .find(|flat| flat.id == unit)
+            .cloned()
+            .expect("flat");
+        second.id = other.clone();
+        second.unit_number += 1;
+        inner.units.push(second);
+    }
+    let credit = OpeningLine {
+        unit_id: other.clone(),
+        kind: OpeningLineKind::Credit,
+        period_key: None,
+        due_date: None,
+        principal: d("600.00"),
+        late_fee: Decimal::ZERO,
+        ..debt(&unit)
+    };
+    confirmed(&state, vec![debt(&unit), credit]).await;
+
+    let pack = FiscalYearCloseService::new(&state)
+        .preview(&manager("usr-site-manager-1"), 2026)
+        .await
+        .expect("snapshot");
+
+    let block = pack.opening_balances.expect("opening block");
+    assert_eq!(
+        (block.cash, block.bank, block.receivables, block.credits),
+        (d("1500.00"), d("42000.00"), d("990.00"), d("600.00"))
+    );
+    assert_eq!(
+        (block.reserve, block.vendor_payables),
+        (d("2000.00"), d("750.00"))
+    );
+    let row = |id: &str| {
+        pack.units
+            .iter()
+            .find(|row| row.unit_id == id)
+            .expect("unit row")
+    };
+    assert_eq!(row(&unit).opening_balance, d("990.00"));
+    assert_eq!(row(&unit).accrued, Decimal::ZERO);
+    assert_eq!(row(&other).opening_credit, d("600.00"));
+    assert_eq!(row(&other).opening_balance, Decimal::ZERO);
+}
+
 // covers: SC-07-28-02, SC-07-28-06
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
@@ -388,6 +624,7 @@ async fn confirming_in_postgres_posts_everything_and_blocks_earlier_months() {
         ],
         confirmed_by: None,
         confirmed_at: None,
+        corrections: Vec::new(),
     };
     repo::save_draft(Some(&db.pool), &draft)
         .await
@@ -448,6 +685,44 @@ async fn confirming_in_postgres_posts_everything_and_blocks_earlier_months() {
         repo::save_draft(Some(&db.pool), &draft).await,
         Err(FinanceError::Conflict(_))
     ));
+    // OB-12: a correction changes the liability and is read back with the opening.
+    let due_id = stored.get::<_, i64>(4);
+    let request = CorrectOpeningRequest {
+        target: OpeningTarget::Debt,
+        unit_id: Some(unit.to_string()),
+        debtor_type: Some(DebtorType::Owner),
+        liable_person_id: None,
+        due_id: Some(due_id.to_string()),
+        period_key: None,
+        due_date: None,
+        amount: d("700.00"),
+        late_fee: d("90.00"),
+        reason: "Old books were misread".to_string(),
+    };
+    let state = sitepulse_backend::state::AppState::new_with_test_fixtures();
+    {
+        let mut inner = state.inner.write().await;
+        inner.openings = vec![confirmed.opening.clone()];
+        inner.dues = vec![confirmed.dues[0].0.clone()];
+        inner.units[0].id = unit.to_string();
+        inner.units[0].site_id = site_id.clone();
+    }
+    let mut state = state;
+    state.pool = Some(db.pool.clone());
+    let mut caller = manager("usr-site-manager-1");
+    caller.site_id = site_id.clone();
+    let view = correct(&state, &caller, request).await.expect("correction");
+    let written = view.opening.expect("opening").corrections;
+    let principal: Decimal = client
+        .query_one(
+            "SELECT principal_amount FROM dues_liabilities WHERE id=$1",
+            &[&due_id],
+        )
+        .await
+        .expect("corrected liability")
+        .get(0);
+    assert_eq!((written.len(), principal), (1, d("700.00")));
+
     let early = client
         .execute(
             "INSERT INTO dues_periods (site_id, period_name, period_key, due_date, status)

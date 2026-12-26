@@ -14,6 +14,7 @@ class FiscalYearUnitStatement {
     required this.accrued,
     required this.lateFees,
     required this.adjustments,
+    required this.openingCredit,
     required this.paid,
     required this.closingBalance,
     required this.carriedForwardDebts,
@@ -32,6 +33,10 @@ class FiscalYearUnitStatement {
       accrued: readDecimal(statement, 'accrued'),
       lateFees: readDecimal(statement, 'late_fees'),
       adjustments: readDecimal(statement, 'adjustments'),
+      // Absent in snapshots captured before opening balances existed.
+      openingCredit: statement['opening_credit'] == null
+          ? Decimal.zero
+          : readDecimal(statement, 'opening_credit'),
       paid: readDecimal(statement, 'paid'),
       closingBalance: readDecimal(statement, 'closing_balance'),
       carriedForwardDebts: [
@@ -55,6 +60,7 @@ class FiscalYearUnitStatement {
   final Decimal accrued;
   final Decimal lateFees;
   final Decimal adjustments;
+  final Decimal openingCredit;
   final Decimal paid;
   final Decimal closingBalance;
   final List<({String period, String dueDate, Decimal remaining})>
