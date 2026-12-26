@@ -118,6 +118,40 @@ void main() {
   );
 
   testWidgets(
+    'BatchReminderConfirmDialog keeps footer buttons centered within body width on desktop',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () => showBatchReminderConfirmDialog(
+                  context,
+                  brackets: [_bracket('u1', 'A-1', '1200.00')],
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+
+      final cancelRect = tester.getRect(find.text(AppStrings.cancelLabel).first);
+      final confirmRect = tester.getRect(
+        find.byKey(const Key('btn_confirm_remind_batch')),
+      );
+      expect(cancelRect.left, greaterThanOrEqualTo(320));
+      expect(confirmRect.right, lessThanOrEqualTo(960));
+    },
+  );
+
+  testWidgets(
     'DuesFlatsSection offers reminder only on overdue rows and sends after confirm',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(1280, 900));
