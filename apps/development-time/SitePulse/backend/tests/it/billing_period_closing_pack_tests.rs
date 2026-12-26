@@ -83,7 +83,7 @@ async fn closing_a_month_yields_a_pack_with_the_accepted_warning_reason() {
 
     assert_eq!(pack.filename, "kapanis-paketi-2026-10-v1");
     assert_eq!(pack.document.title, "Ekim 2026 AY KAPANIŞ PAKETİ");
-    assert!(pack.document.issuer_lines[1].contains("manager-close@begonya.com"));
+    assert!(!pack.document.issuer_lines[1].contains('@'));
     let warnings = section(&pack.document, "Kabul edilen uyarılar");
     // Plain wording: the pack prints no internal check codes.
     assert_eq!(
@@ -100,9 +100,13 @@ async fn closing_a_month_yields_a_pack_with_the_accepted_warning_reason() {
         .unwrap();
     assert_eq!(units.rows.len(), 1);
     let balance = section(&pack.document, "Mizan");
-    let codes = &balance.table.as_ref().unwrap().rows;
-    assert_eq!(balance.paragraphs.len(), codes.len());
-    assert!(balance.paragraphs[0].starts_with(&format!("{} – ", codes[0][0])));
+    let first = &balance.table.as_ref().unwrap().rows[0][0];
+    let (code, name) = first.split_once(' ').unwrap();
+    assert!(code.chars().all(|c| c.is_ascii_digit()) && !name.is_empty());
+    assert!(balance
+        .rows
+        .iter()
+        .any(|(label, _)| label == "Mutabakat farkı"));
     assert!(render_text_document(&pack.document)
         .unwrap()
         .starts_with(b"%PDF"));
@@ -304,10 +308,9 @@ async fn raising_a_finding_records_review_notifies_closer_and_manager_and_update
     }
 
     let closing_pack = service.closing_pack(SITE, PERIOD_ID, None).await.unwrap();
-    assert_eq!(
-        section(&closing_pack.document, "Denetim bulguları").paragraphs,
-        ["Missing October invoice"]
-    );
+    let findings = &section(&closing_pack.document, "Denetim bulguları").paragraphs;
+    assert_eq!(findings.len(), 1);
+    assert!(findings[0].starts_with("Missing October invoice · Bildiren: "));
 
     {
         let mut inner = state.inner.write().await;
@@ -345,4 +348,74 @@ async fn raising_a_finding_records_review_notifies_closer_and_manager_and_update
                 && finding.severity == "FINDING"
                 && finding.message == "Missing October invoice"
         }));
+}
+
+// covers: SC-07-14-92
+#[tokio::test]
+async fn the_pack_splits_late_fees_lists_uncharged_flats_and_signs_findings_by_name() {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues[0].delay_penalty = Decimal::new(350, 0);
+        let mut vacant = inner
+            .units
+            .iter()
+            .find(|unit| unit.id == UNIT)
+            .unwrap()
+            .clone();
+        vacant.id = "unit-uncharged".to_string();
+        inner.units.push(vacant);
+    }
+    let service = BillingPeriodService::new(&state);
+    service
+        .close(&manager("manager-close"), PERIOD_ID, "close-v1")
+        .await
+        .unwrap();
+    let auditor = sitepulse_backend::services::finance_common::Caller {
+        site_id: SITE.to_string(),
+        user_id: "auditor-1".to_string(),
+        email: "auditor-1@begonya.com".to_string(),
+        role: Role::Auditor,
+        unit_id: None,
+    };
+    for (status, key) in [
+        (
+            sitepulse_domain::domain::PeriodReviewStatus::FindingRaised,
+            "raise",
+        ),
+        (
+            sitepulse_domain::domain::PeriodReviewStatus::FindingResolved,
+            "resolve",
+        ),
+    ] {
+        sitepulse_backend::services::billing_period_review_service::review(
+            &state,
+            &auditor,
+            PERIOD_ID,
+            ReviewDuesPeriodRequest {
+                status,
+                comment: Some("Missing invoice".to_string()),
+            },
+            key,
+        )
+        .await
+        .unwrap();
+    }
+
+    let pack = service.closing_pack(SITE, PERIOD_ID, None).await.unwrap();
+
+    let summary = section(&pack.document, "Kapanış özeti");
+    assert!(summary.rows.contains(&(
+        "Tahakkuk içindeki gecikme bedeli".to_string(),
+        "₺350,00".to_string()
+    )));
+    assert!(!summary.paragraphs.is_empty());
+    let units = section(&pack.document, "Daire bazında")
+        .table
+        .as_ref()
+        .unwrap();
+    assert!(units.rows.iter().any(|row| row[1] == "Tahakkuk yok"));
+    let findings = &section(&pack.document, "Denetim bulguları").paragraphs;
+    assert!(findings[0].contains("Bildiren: ") && findings[0].ends_with("Durum: Çözüldü"));
+    assert!(!findings[0].contains('@'));
 }

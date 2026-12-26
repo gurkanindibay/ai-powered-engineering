@@ -1,3 +1,5 @@
+import 'package:decimal/decimal.dart';
+import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
@@ -20,6 +22,8 @@ import '../../design_system/sp_feedback.dart';
 import '../app_fullscreen_page.dart';
 import '../sp_dialog_pages.dart';
 import '../audit_labels.dart';
+
+part 'fiscal_year_unit_statements.dart';
 
 typedef FiscalYearPdfSaver = Future<void> Function(
   String filename,
@@ -210,134 +214,6 @@ class _FiscalYearDataState<T> extends State<_FiscalYearData<T>> {
       }
       return widget.buildData(snapshot.requireData);
     },
-  );
-}
-
-class _AnnualStatementsPage extends StatelessWidget {
-  const _AnnualStatementsPage({
-    required this.year,
-    required this.repository,
-    required this.canDownload,
-    required this.savePdf,
-  });
-
-  final int year;
-  final FiscalYearDocumentRepository repository;
-  final bool canDownload;
-  final FiscalYearPdfSaver savePdf;
-
-  @override
-  Widget build(BuildContext context) => AppFullscreenPage(
-    title: 'Yıllık daire ekstreleri',
-    subtitle: '$year',
-    child: _FiscalYearData(
-      load: () => repository.annualUnitStatements(year),
-      buildData: (statements) => Column(
-        children: [
-          if (statements.isEmpty) const Text('Bu yıl için daire ekstresi yok.'),
-          for (final statement in statements)
-            ListTile(
-              key: ValueKey(statement.unitId),
-              title: Text(statement.unitLabel),
-              subtitle: Text(
-                'Kapanış bakiyesi: ${formatTry(statement.closingBalance)}',
-              ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => AppFullscreenPage.push<void>(
-                context: context,
-                builder: (_) => AppFullscreenPage(
-                  title: statement.unitLabel,
-                  subtitle: '$year · Yıllık ekstre',
-                  child: _FiscalYearData(
-                    load: () => canDownload
-                        ? repository.annualUnitStatement(year, statement.unitId)
-                        : Future.value(statement),
-                    buildData: (detail) => _StatementDetail(
-                      statement: detail,
-                      download: canDownload
-                          ? _PdfButton(
-                              label: 'Daire ekstresini indir',
-                              id: 'fiscal_year_unit_statement_download',
-                              filename: 'daire-${statement.unitId}-$year.pdf',
-                              load: () => repository.annualUnitStatementPdf(
-                                year,
-                                statement.unitId,
-                              ),
-                              save: savePdf,
-                            )
-                          : null,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    ),
-  );
-}
-
-class _StatementDetail extends StatelessWidget {
-  const _StatementDetail({required this.statement, this.download});
-
-  final FiscalYearUnitStatement statement;
-  final Widget? download;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      SpStatusBadge(
-        label: switch (statement.snapshotStatus) {
-          'FINAL' => 'Kesinleşti',
-          'VOIDED' => 'Geçersiz',
-          _ => 'Taslak',
-        },
-        tone: switch (statement.snapshotStatus) {
-          'FINAL' => SpTone.success,
-          'VOIDED' => SpTone.danger,
-          _ => SpTone.warning,
-        },
-      ),
-      Text(
-        '${statement.periodStart} – ${statement.periodEnd} · v${statement.snapshotVersion}',
-      ),
-      ListTile(
-        title: const Text('Açılış bakiyesi'),
-        subtitle: Text(formatTry(statement.openingBalance)),
-      ),
-      ListTile(
-        title: const Text('Tahakkuk'),
-        subtitle: Text(formatTry(statement.accrued)),
-      ),
-      ListTile(
-        title: const Text('Gecikme bedeli'),
-        subtitle: Text(formatTry(statement.lateFees)),
-      ),
-      ListTile(
-        title: const Text('Düzeltmeler'),
-        subtitle: Text(formatTry(statement.adjustments)),
-      ),
-      ListTile(
-        title: const Text('Ödenen'),
-        subtitle: Text(formatTry(statement.paid)),
-      ),
-      ListTile(
-        title: const Text('Kapanış bakiyesi'),
-        subtitle: Text(formatTry(statement.closingBalance)),
-      ),
-      if (statement.carriedForwardDebts.isNotEmpty)
-        Text(
-          'Devreden borçlar',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-      for (final debt in statement.carriedForwardDebts)
-        ListTile(
-          title: Text('${debt.period} · ${formatTry(debt.remaining)}'),
-          subtitle: Text('Son ödeme: ${_dueDateLabel(debt.dueDate)}'),
-        ),
-      ?download,
-    ],
   );
 }
 

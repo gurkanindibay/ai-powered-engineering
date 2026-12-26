@@ -240,6 +240,9 @@ pub struct CloseEvaluation {
 pub struct DuesPeriodUnitSnapshot {
     pub unit_id: String,
     pub accrued: Decimal,
+    /// Late fees inside `accrued`; zero for records written before the split.
+    #[serde(default)]
+    pub late_fees: Decimal,
     pub collected: Decimal,
     pub outstanding: Decimal,
 }
@@ -303,6 +306,9 @@ pub struct DuesPeriodCollection {
     pub collected_after_close: Decimal,
     /// Late fees included in `collected_after_close`.
     pub late_fees_after_close: Decimal,
+    /// Flats of the site that have no accrual in this month.
+    #[serde(default)]
+    pub uncharged_units: Vec<String>,
     /// Principal of corrections approved after the period closed.
     pub corrections_after_close: Decimal,
     /// What is still owed today, from the liabilities.

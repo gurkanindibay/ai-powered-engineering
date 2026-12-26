@@ -138,8 +138,13 @@ pub(super) fn collection_for(
         })
         .collect();
     per_unit.sort_by(|a, b| a.unit_label.cmp(&b.unit_label));
-    let accrued_late_fees = if snapshot.is_some() {
-        Decimal::ZERO
+    let uncharged_units = uncharged_unit_labels(
+        inner,
+        site_id,
+        live.per_unit.iter().map(|unit| unit.unit_id.as_str()),
+    );
+    let accrued_late_fees = if let Some(snapshot) = snapshot {
+        snapshot.per_unit.iter().map(|unit| unit.late_fees).sum()
     } else {
         inner
             .dues
@@ -157,6 +162,7 @@ pub(super) fn collection_for(
     };
     Ok(DuesPeriodCollection {
         accrued_late_fees,
+        uncharged_units,
         finding,
         latest_review,
         per_unit,
@@ -172,6 +178,26 @@ pub(super) fn collection_for(
         units_owing,
         collected_percent,
     })
+}
+
+/// Labels of the site's flats that are not among the charged unit ids.
+pub(super) fn uncharged_unit_labels<'a>(
+    inner: &AppStateInner,
+    site_id: &str,
+    charged: impl Iterator<Item = &'a str>,
+) -> Vec<String> {
+    let charged: Vec<&str> = charged.collect();
+    let mut labels: Vec<String> = inner
+        .units
+        .iter()
+        .filter(|unit| {
+            crate::auth::same_id(&unit.site_id, site_id)
+                && !charged.iter().any(|id| crate::auth::same_id(id, &unit.id))
+        })
+        .map(|unit| crate::services::finance_common::unit_label(inner, unit))
+        .collect();
+    labels.sort();
+    labels
 }
 
 /// Units nobody occupies in `month` and that have no accrual: the close check

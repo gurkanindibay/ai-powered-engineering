@@ -130,3 +130,10 @@ Feature: Fiscal year close
     When the scheduler runs
     Then the year is closing
     And its snapshot and audit signature stay void
+
+  @SC-07-17-22 @layer:backend @linked @edge @role_accountant
+  Scenario: A site billed from mid-year closes its year with the months since then
+    Given a site whose first billing period is October
+    When the year close checks run
+    Then months before October are not asked for
+    And every month from October on must be closed

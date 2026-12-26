@@ -398,7 +398,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('2026 · Kilitli'), findsOneWidget);
-      expect(find.text('2026-12 · Kilitli · incelendi'), findsOneWidget);
+      expect(find.text('Aralık 2026 · Kilitli · incelendi'), findsOneWidget);
       expect(find.text('Genel kurul onaylamadı'), findsNothing);
       expect(find.byKey(const Key('assembly_decision_submit')), findsNothing);
     },
@@ -521,11 +521,8 @@ class _ForbiddenYears extends _FakeYears {
   final _FakeYears _inner;
 
   @override
-  Future<List<FiscalYearOverview>> fiscalYears() async => throw const ApiFailure(
-    403,
-    'Forbidden',
-    code: 'PERMISSION_DENIED',
-  );
+  Future<List<FiscalYearOverview>> fiscalYears() async =>
+      throw const ApiFailure(403, 'Forbidden', code: 'PERMISSION_DENIED');
 
   @override
   Future<CloseEvaluation> yearCloseChecks(int year) =>

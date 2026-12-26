@@ -4,6 +4,7 @@ use crate::models::{FiscalYearSnapshot, FiscalYearSnapshotStatus};
 use crate::services::finance_common::{actor_display_name, local_date, site_name, FinanceResult};
 use crate::services::receipt_document::{try_amount, DocSection, DocTable, TextDocument};
 use crate::state::{AppState, AppStateInner};
+use rust_decimal::Decimal;
 use sitepulse_domain::domain::PeriodReviewStatus;
 
 use super::{effective_snapshot_status, select_snapshot, unit_year_statement};
@@ -175,7 +176,7 @@ pub async fn unit_year_statement_pdf(
 fn part1_income_expense(snapshot: &FiscalYearSnapshot) -> DocSection {
     let mut rows = vec![
         (
-            "Toplam gelir".to_string(),
+            "Toplam gelir (tahakkuk)".to_string(),
             try_amount(snapshot.total_income),
         ),
         (
@@ -222,6 +223,20 @@ fn part2_unit_statements(snapshot: &FiscalYearSnapshot) -> DocSection {
                 try_amount(u.closing_balance),
             ]
         })
+        .chain((!snapshot.units.is_empty()).then(|| {
+            let total = |figure: fn(&crate::models::FiscalYearUnitBalance) -> Decimal| {
+                try_amount(snapshot.units.iter().map(figure).sum())
+            };
+            vec![
+                "Toplam".to_string(),
+                total(|u| u.opening_balance),
+                total(|u| u.accrued),
+                total(|u| u.paid),
+                total(|u| u.late_fees),
+                total(|u| u.adjustments),
+                total(|u| u.closing_balance),
+            ]
+        }))
         .collect();
     DocSection {
         heading: Some("2. Daire bazında yıl sonu hesap özeti".to_string()),
