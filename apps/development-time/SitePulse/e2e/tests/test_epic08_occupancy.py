@@ -329,8 +329,13 @@ def test_previous_owner_advance_transfer_waits_for_second_approver(login_as, pag
     PersonPicker(page, "module_transfer_new_owner_name_input").create(
         "Selim Evsahibi", phone="+90 532 555 66 77", email="selim.evsahibi@e2e.test")
     by_id(page, "exit_advance_transfer").click()
-    from support.flutter import fill
+    from support.flutter import fill, wait_for_frames
 
+    # The amount field opens below the fold. Scroll the form as a user does: letting the click
+    # scroll the semantics overlay alone would land it on the field painted above (#1283).
+    page.mouse.move(640, 450)
+    page.mouse.wheel(0, 600)
+    wait_for_frames(page)
     fill(page, "exit_advance_amount", "500")
     by_id(page, "module_confirm_transfer_ownership_btn").click()
     Shell(page).confirm_step_up(actors["manager"]["password"])  # the transfer asks for the password
