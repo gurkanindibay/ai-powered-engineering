@@ -1,6 +1,6 @@
 # Agentic Product-Owner Journey Testing: Plan
 
-**Status:** Proposal · **Companion to:** [TEST_STRATEGY.md](TEST_STRATEGY.md) (single source; it gains a lane row when phase 1 lands) · **Builds on:** [PM_TEST_PLAYBOOK.md](PM_TEST_PLAYBOOK.md), [USABILITY_TEST_PROTOCOL.md](USABILITY_TEST_PROTOCOL.md), [journey-plan/](journey-plan/README.md), [UX_USABILITY_STANDARDS.md](../standards/UX_USABILITY_STANDARDS.md)
+**Status:** Agent-driven runs are in use ([journey plan](po-journeys/JOURNEY_PLAN.md), [run rule](../../../../../.agents/rules/agentic-journey-testing.md)); the unattended runner and triggers below are still the proposal · **Companion to:** [TEST_STRATEGY.md](TEST_STRATEGY.md) (single source; it gains a lane row when phase 1 lands) · **Builds on:** [PM_TEST_PLAYBOOK.md](PM_TEST_PLAYBOOK.md), [USABILITY_TEST_PROTOCOL.md](USABILITY_TEST_PROTOCOL.md), [journey-plan/](journey-plan/README.md), [UX_USABILITY_STANDARDS.md](../standards/UX_USABILITY_STANDARDS.md)
 
 ## 1. What this lane is
 

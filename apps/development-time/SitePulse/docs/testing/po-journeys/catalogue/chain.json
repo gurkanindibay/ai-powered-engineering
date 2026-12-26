@@ -1,0 +1,50 @@
+{
+ "title": "Cross-role chain",
+ "issue": "#1445",
+ "journeys": [
+  {
+   "id": "J-CHAIN-01",
+   "rev": 1,
+   "status": "active",
+   "persona": "all roles",
+   "preset": "none",
+   "goal": "One new site, no preset, from onboarding to a locked year, with ledger health after every stage",
+   "stories": "",
+   "ux_focus": "",
+   "stages": [
+    {
+     "persona": "SaaS admin",
+     "goal": "Onboard the site, provision the manager"
+    },
+    {
+     "persona": "Site manager",
+     "goal": "Set up units, import and invite residents, approve them"
+    },
+    {
+     "persona": "Residents (owner, tenant, shared unit)",
+     "goal": "Sign in, see dues, pay (on time, late, in advance)"
+    },
+    {
+     "persona": "Site manager",
+     "goal": "Reconcile bank transfers, record a cash payment, handle a move-out/move-in"
+    },
+    {
+     "persona": "Accountant",
+     "goal": "Close the month, produce the closing pack"
+    },
+    {
+     "persona": "Auditor",
+     "goal": "Review the month, sign the report"
+    },
+    {
+     "persona": "Accountant + manager",
+     "goal": "Year close through assembly approval, year-end statements"
+    },
+    {
+     "persona": "Residents",
+     "goal": "Check their year-end statement matches what they paid"
+    }
+   ]
+  }
+ ]
+}

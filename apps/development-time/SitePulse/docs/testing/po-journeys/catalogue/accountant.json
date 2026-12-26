@@ -1,0 +1,106 @@
+{
+ "title": "Accountant journeys",
+ "issue": "#1442",
+ "journeys": [
+  {
+   "id": "J-ACC-01",
+   "rev": 1,
+   "status": "active",
+   "persona": "accountant",
+   "preset": "F5",
+   "goal": "Start the day on the accountant board: which sites and months need me?",
+   "stories": "07-16, 07-18",
+   "ux_focus": "UX-06, UX-07"
+  },
+  {
+   "id": "J-ACC-02",
+   "rev": 1,
+   "status": "active",
+   "persona": "accountant",
+   "preset": "F5",
+   "goal": "Close last month with the wizard, including clearing a blocked auto-close",
+   "stories": "07-12, 07-15",
+   "ux_focus": "UX-07, UX-09, UX-11"
+  },
+  {
+   "id": "J-ACC-03",
+   "rev": 1,
+   "status": "active",
+   "persona": "accountant",
+   "preset": "F5",
+   "goal": "Produce and check the monthly closing pack",
+   "stories": "07-14",
+   "ux_focus": "UX-08"
+  },
+  {
+   "id": "J-ACC-04",
+   "rev": 1,
+   "status": "active",
+   "persona": "accountant",
+   "preset": "F5",
+   "goal": "Request reopening a closed month and see the approval through",
+   "stories": "07-19",
+   "ux_focus": "UX-10, UX-11"
+  },
+  {
+   "id": "J-ACC-05",
+   "rev": 1,
+   "status": "active",
+   "persona": "accountant",
+   "preset": "F5",
+   "goal": "Close the year through the recorded assembly approval and issue year-end statements",
+   "stories": "07-17, 07-20, 07-26",
+   "ux_focus": "UX-07, UX-08, UX-11"
+  },
+  {
+   "id": "J-ACC-06",
+   "rev": 1,
+   "status": "active",
+   "persona": "accountant",
+   "preset": "F5",
+   "goal": "Work the finance desk: today's payments, exceptions, follow-ups",
+   "stories": "11-07",
+   "ux_focus": "UX-06, UX-07, UX-09"
+  },
+  {
+   "id": "J-ACC-07",
+   "rev": 1,
+   "status": "active",
+   "persona": "accountant",
+   "preset": "F5",
+   "goal": "Fix a wrong tariff for several units and correct the accruals",
+   "stories": "07-11, 09-08",
+   "ux_focus": "UX-05, UX-08, UX-11"
+  },
+  {
+   "id": "J-ACC-08",
+   "rev": 1,
+   "status": "active",
+   "persona": "accountant",
+   "preset": "F5",
+   "goal": "Understand a unit's history using the period timeline",
+   "stories": "07-21",
+   "ux_focus": "UX-08, UX-10"
+  },
+  {
+   "id": "J-ACC-09",
+   "rev": 1,
+   "status": "active",
+   "persona": "accountant",
+   "preset": "F5",
+   "goal": "Split the heating cost across units with the allocation keys",
+   "stories": "11-01, 11-11",
+   "ux_focus": "UX-05, UX-08"
+  },
+  {
+   "id": "J-ACC-10",
+   "rev": 1,
+   "status": "active",
+   "persona": "accountant",
+   "preset": "F5",
+   "goal": "Confirm I can reach the contacts I need and nothing more",
+   "stories": "11-16",
+   "ux_focus": "UX-11"
+  }
+ ]
+}

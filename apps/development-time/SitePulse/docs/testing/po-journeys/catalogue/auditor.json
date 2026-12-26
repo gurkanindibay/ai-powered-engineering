@@ -1,0 +1,66 @@
+{
+ "title": "Auditor journeys",
+ "issue": "#1443",
+ "journeys": [
+  {
+   "id": "J-AUD-01",
+   "rev": 1,
+   "status": "active",
+   "persona": "auditor",
+   "preset": "F10_GOVERNANCE",
+   "goal": "Review a closed month and decide whether it is in order",
+   "stories": "07-25",
+   "ux_focus": "UX-06, UX-08"
+  },
+  {
+   "id": "J-AUD-02",
+   "rev": 1,
+   "status": "active",
+   "persona": "auditor",
+   "preset": "F2",
+   "goal": "Sign the audit report and see that it is recorded",
+   "stories": "07-24",
+   "ux_focus": "UX-11, UX-09"
+  },
+  {
+   "id": "J-AUD-03",
+   "rev": 1,
+   "status": "active",
+   "persona": "auditor",
+   "preset": "F10_GOVERNANCE",
+   "goal": "Try to change data and get a clear, polite refusal (read-only)",
+   "stories": "06-01, 07-22",
+   "ux_focus": "UX-10, UX-11"
+  },
+  {
+   "id": "J-AUD-04",
+   "rev": 1,
+   "status": "active",
+   "persona": "auditor",
+   "preset": "F10_GOVERNANCE",
+   "goal": "Open the closing pack and see only my assigned site",
+   "stories": "07-14 (SC-07-14-09)",
+   "ux_focus": "UX-11"
+  },
+  {
+   "id": "J-AUD-05",
+   "rev": 1,
+   "status": "active",
+   "persona": "auditor",
+   "preset": "F2",
+   "goal": "Check year-end statements against the assembly decisions book",
+   "stories": "07-20, 11-12",
+   "ux_focus": "UX-08"
+  },
+  {
+   "id": "J-AUD-06",
+   "rev": 1,
+   "status": "active",
+   "persona": "auditor",
+   "preset": "F10_GOVERNANCE",
+   "goal": "Trace one payment from bank line to allocation to receipt",
+   "stories": "09-01, 09-02, 09-04",
+   "ux_focus": "UX-08, UX-07"
+  }
+ ]
+}

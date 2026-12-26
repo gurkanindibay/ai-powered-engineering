@@ -1,0 +1,106 @@
+{
+ "title": "Resident journeys",
+ "issue": "#1441",
+ "journeys": [
+  {
+   "id": "J-RES-01",
+   "rev": 1,
+   "status": "active",
+   "persona": "Ayşe",
+   "preset": "F5",
+   "goal": "See what I owe this month and why, and pay it",
+   "stories": "01-04, 07-01, 07-04",
+   "ux_focus": "UX-07, UX-08"
+  },
+  {
+   "id": "J-RES-02",
+   "rev": 1,
+   "status": "active",
+   "persona": "Ahmet",
+   "preset": "F5",
+   "goal": "I'm late: understand the delay fee and clear my balance",
+   "stories": "01-02, 07-04, 07-13",
+   "ux_focus": "UX-08, UX-10"
+  },
+  {
+   "id": "J-RES-03",
+   "rev": 1,
+   "status": "active",
+   "persona": "Ayşe",
+   "preset": "F5",
+   "goal": "Pay three months ahead and see where the money went",
+   "stories": "07-05, 01-05",
+   "ux_focus": "UX-08, UX-09"
+  },
+  {
+   "id": "J-RES-04",
+   "rev": 1,
+   "status": "active",
+   "persona": "Selin",
+   "preset": "F5, F8_CAPITAL",
+   "goal": "As a tenant, see only what I am responsible for, not the owner's share",
+   "stories": "08-01, 09-06",
+   "ux_focus": "UX-08, UX-10"
+  },
+  {
+   "id": "J-RES-05",
+   "rev": 1,
+   "status": "active",
+   "persona": "Can / Deniz",
+   "preset": "F8_CAPITAL",
+   "goal": "Shared unit: each sees the joint balance and who paid what",
+   "stories": "08-14, 09-11",
+   "ux_focus": "UX-08, UX-10"
+  },
+  {
+   "id": "J-RES-06",
+   "rev": 1,
+   "status": "active",
+   "persona": "Elif",
+   "preset": "F8_CAPITAL",
+   "goal": "Join the site from an invitation link and know what happens while waiting for approval",
+   "stories": "04-03 – 04-06",
+   "ux_focus": "UX-05, UX-09, UX-10"
+  },
+  {
+   "id": "J-RES-07",
+   "rev": 1,
+   "status": "active",
+   "persona": "Ayşe",
+   "preset": "F8_CAPITAL",
+   "goal": "Find my account history and download a receipt",
+   "stories": "01-05, 09-04",
+   "ux_focus": "UX-06, UX-07"
+  },
+  {
+   "id": "J-RES-08",
+   "rev": 1,
+   "status": "active",
+   "persona": "Ayşe",
+   "preset": "F8_CAPITAL",
+   "goal": "Understand my capital project installments and pay one",
+   "stories": "10-02, 10-03",
+   "ux_focus": "UX-08"
+  },
+  {
+   "id": "J-RES-09",
+   "rev": 1,
+   "status": "active",
+   "persona": "Any",
+   "preset": "F8_CAPITAL",
+   "goal": "Sign in for the first time, change the temporary password, sign in with Google",
+   "stories": "06-02, 06-03, 06-05, 06-06",
+   "ux_focus": "UX-05, UX-09"
+  },
+  {
+   "id": "J-RES-10",
+   "rev": 1,
+   "status": "active",
+   "persona": "Selin",
+   "preset": "F8_CAPITAL",
+   "goal": "Privacy: confirm I cannot see neighbours' names, balances or contact details",
+   "stories": "11-02, 03-01",
+   "ux_focus": "UX-11"
+  }
+ ]
+}
