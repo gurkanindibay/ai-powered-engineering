@@ -24,6 +24,8 @@ MINOR_NOTES_HEADING = re.compile(
     r"(?i)^\s*(?:#{1,6}\s*)?(?:\*\*)?Minor notes(?:\s*\([^)]*\))?:?(?:\*\*)?:?\s*$"
 )
 MINOR_NOTE_ITEM = re.compile(r"^\s*(?:[-*+]\s+|\d+[.)]\s+)(.+?)\s*$")
+GRAPHQL_REFUSED = "GraphQL is not available"
+REPO_API = "repos/{owner}/{repo}"
 
 
 class MergeCoordinatorError(RuntimeError):
@@ -31,6 +33,16 @@ class MergeCoordinatorError(RuntimeError):
 
 
 def gh(args: list[str]) -> str:
+    """Run gh, answering `gh pr` commands over REST where GraphQL is refused."""
+    try:
+        return _gh_cli(args)
+    except MergeCoordinatorError as exc:
+        if args[:1] != ["pr"] or GRAPHQL_REFUSED not in str(exc):
+            raise
+    return rest_pr(args, _gh_cli)
+
+
+def _gh_cli(args: list[str]) -> str:
     try:
         result = subprocess.run(["gh", *args], capture_output=True, text=True, check=False, timeout=30)
     except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
@@ -38,6 +50,78 @@ def gh(args: list[str]) -> str:
     if result.returncode:
         raise MergeCoordinatorError((result.stderr or result.stdout).strip()[:400])
     return result.stdout
+
+
+def _rest_pages(run: Runner, path: str, key: str | None = None) -> list[dict[str, Any]]:
+    """Read every page by number: `--paginate` can stop early behind a proxy."""
+    items: list[dict[str, Any]] = []
+    separator = "&" if "?" in path else "?"
+    page = 1
+    while True:
+        data = json.loads(run(["api", f"{path}{separator}per_page=100&page={page}"]))
+        batch = data[key] if key else data
+        items.extend(batch)
+        if len(batch) < 100:
+            return items
+        page += 1
+
+
+def _rest_review_decision(reviews: list[dict[str, Any]]) -> str:
+    """CHANGES_REQUESTED while any reviewer's latest verdict asks for changes."""
+    latest: dict[str, str] = {}
+    for review in sorted(reviews, key=lambda item: str(item.get("submitted_at") or "")):
+        if review.get("state") in {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}:
+            latest[str((review.get("user") or {}).get("login") or "")] = review["state"]
+    return "CHANGES_REQUESTED" if "CHANGES_REQUESTED" in latest.values() else ""
+
+
+def _rest_view(number: str, run: Runner) -> dict[str, Any]:
+    pr = json.loads(run(["api", f"{REPO_API}/pulls/{number}"]))
+    head = pr["head"]["sha"]
+    checks = _rest_pages(run, f"{REPO_API}/commits/{head}/check-runs", "check_runs")
+    statuses = _rest_pages(run, f"{REPO_API}/commits/{head}/status", "statuses")
+    reviews = _rest_pages(run, f"{REPO_API}/pulls/{number}/reviews")
+    return {
+        "number": pr["number"],
+        "state": pr["state"].upper(),
+        "isDraft": pr["draft"],
+        "headRefOid": head,
+        "labels": pr.get("labels", []),
+        "statusCheckRollup": [
+            {"status": c.get("status"), "conclusion": c.get("conclusion")} for c in checks
+        ] + [{"state": item.get("state")} for item in statuses],
+        "mergeable": {True: "MERGEABLE", False: "CONFLICTING"}.get(pr.get("mergeable"), "UNKNOWN"),
+        "reviewDecision": _rest_review_decision(reviews),
+        "author": {"login": (pr.get("user") or {}).get("login")},
+    }
+
+
+def _rest_merge(number: str, head: str, run: Runner) -> str:
+    pr = json.loads(run(["api", f"{REPO_API}/pulls/{number}"]))
+    # `sha` makes GitHub refuse the merge if the head moved, as --match-head-commit does.
+    result = run(["api", "-X", "PUT", f"{REPO_API}/pulls/{number}/merge",
+                  "-f", "merge_method=squash", "-f", f"sha={head}"])
+    source = pr["head"].get("repo") or {}
+    if source.get("full_name") == pr["base"]["repo"]["full_name"]:
+        try:
+            run(["api", "-X", "DELETE", f"{REPO_API}/git/refs/heads/{pr['head']['ref']}"])
+        except MergeCoordinatorError as exc:
+            # The merge is done; a leftover branch must not be reported as a failed merge.
+            print(f"pr_merge_coordinator: branch not deleted: {exc}", file=sys.stderr)
+    return result
+
+
+def rest_pr(args: list[str], run: Runner) -> str:
+    """REST answers for the three `gh pr` commands the coordinator sends."""
+    command = args[1]
+    if command == "view":
+        return json.dumps(_rest_view(args[2], run))
+    if command == "list":
+        return json.dumps([{"number": pr["number"]} for pr in
+                           _rest_pages(run, f"{REPO_API}/pulls?state=open")])
+    if command == "merge":
+        return _rest_merge(args[2], args[args.index("--match-head-commit") + 1], run)
+    raise MergeCoordinatorError(f"no REST equivalent for gh pr {command}")
 
 
 def ci_passed(rollup: list[dict[str, Any]] | None) -> bool:

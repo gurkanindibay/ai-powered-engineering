@@ -1,4 +1,5 @@
 import io
+import json
 import sys
 import unittest
 from contextlib import redirect_stdout
@@ -262,6 +263,79 @@ class MergeEligibilityTests(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             code = coordinator.main(["once", "--json"], run=runner)
         self.assertEqual(code, 1)
+
+
+class RestFallbackTests(unittest.TestCase):
+    """`gh pr` needs GraphQL, which some sessions refuse."""
+
+    def setUp(self):
+        self.calls = []
+        self.pr = {
+            "number": 7, "state": "open", "draft": False, "mergeable": True,
+            "labels": [{"name": "claim:claude/s"}], "user": {"login": "author"},
+            "head": {"sha": "abc", "ref": "topic", "repo": {"full_name": "o/r"}},
+            "base": {"repo": {"full_name": "o/r"}},
+        }
+        self.checks = [{"status": "completed", "conclusion": "success"}]
+        self.reviews = []
+
+    def run_gh(self, args):
+        self.calls.append(args)
+        path = next(item for item in args if item.startswith("repos/"))
+        if "/check-runs" in path:
+            page = int(path.rsplit("page=", 1)[1])
+            return json.dumps({"check_runs": self.checks[(page - 1) * 100:page * 100]})
+        if "/status?" in path:
+            return json.dumps({"statuses": []})
+        if "/reviews" in path:
+            return json.dumps(self.reviews)
+        if "PUT" in args:
+            return "{}"
+        if "DELETE" in args:
+            return ""
+        return json.dumps(self.pr)
+
+    def view(self):
+        return json.loads(coordinator.rest_pr(["pr", "view", "7"], self.run_gh))
+
+    def test_view_reads_every_check_page(self):
+        self.checks = self.checks * 100 + [{"status": "completed", "conclusion": "failure"}]
+        view = self.view()
+        self.assertEqual(view["mergeable"], "MERGEABLE")
+        self.assertFalse(coordinator.ci_passed(view["statusCheckRollup"]))
+
+    def test_unknown_mergeability_and_open_change_request_are_kept(self):
+        self.pr["mergeable"] = None
+        self.reviews = [
+            {"user": {"login": "a"}, "state": "CHANGES_REQUESTED", "submitted_at": "1"},
+            {"user": {"login": "a"}, "state": "COMMENTED", "submitted_at": "2"},
+        ]
+        view = self.view()
+        self.assertEqual((view["mergeable"], view["reviewDecision"]), ("UNKNOWN", "CHANGES_REQUESTED"))
+
+    def test_merge_squashes_the_expected_head_and_deletes_the_branch(self):
+        coordinator.rest_pr(["pr", "merge", "7", "--squash", "--delete-branch",
+                             "--match-head-commit", "abc"], self.run_gh)
+        put = next(call for call in self.calls if "PUT" in call)
+        self.assertIn("merge_method=squash", put)
+        self.assertIn("sha=abc", put)
+        self.assertTrue(any("DELETE" in call for call in self.calls))
+
+    def test_fork_branch_is_not_deleted(self):
+        self.pr["head"]["repo"] = {"full_name": "fork/r"}
+        coordinator.rest_pr(["pr", "merge", "7", "--match-head-commit", "abc"], self.run_gh)
+        self.assertFalse(any("DELETE" in call for call in self.calls))
+
+    def test_fallback_is_used_only_when_graphql_is_refused(self):
+        refused = coordinator.MergeCoordinatorError("HTTP 403: GitHub GraphQL is not available")
+        with patch.object(coordinator, "_gh_cli", side_effect=refused), \
+                patch.object(coordinator, "rest_pr", return_value="{}") as rest:
+            self.assertEqual(coordinator.gh(["pr", "view", "7"]), "{}")
+        rest.assert_called_once()
+        other = coordinator.MergeCoordinatorError("HTTP 500")
+        with patch.object(coordinator, "_gh_cli", side_effect=other), \
+                self.assertRaises(coordinator.MergeCoordinatorError):
+            coordinator.gh(["pr", "view", "7"])
 
 
 if __name__ == "__main__":
