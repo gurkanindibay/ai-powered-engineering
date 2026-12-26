@@ -14,7 +14,6 @@
 //! `SITEPULSE_GMAIL_ADDRESS` and `SITEPULSE_GMAIL_APP_PASSWORD`, falling back to
 //! `WEBHOOK` for non-email channels when configured. Credentials are never
 //! logged or echoed in a failure.
-
 use chrono::Utc;
 
 use crate::domain::kvkk::{check_delivery, DeliveryChannel};
@@ -650,6 +649,7 @@ impl NotificationService {
             sent_at: None,
             withdrawn_at: None,
             withdrawn_by: None,
+            edited_at: None,
         };
         match check_delivery(
             message.channel,

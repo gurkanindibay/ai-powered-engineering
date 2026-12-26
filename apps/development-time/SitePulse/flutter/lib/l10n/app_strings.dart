@@ -636,6 +636,9 @@ class AppStrings {
     )) {
       return 'Yeniden açma taleplerini yalnızca site yöneticisi veya denetçi görebilir.';
     }
+    if (normalized.contains('a reason is required to reject a reopen request')) {
+      return 'Yeniden açma talebini reddetmek için gerekçe yazın.';
+    }
     if (normalized.contains('only the site auditor may approve this reopen')) {
       return 'Yeniden açma talebini yalnızca site denetçisi onaylayabilir.';
     }

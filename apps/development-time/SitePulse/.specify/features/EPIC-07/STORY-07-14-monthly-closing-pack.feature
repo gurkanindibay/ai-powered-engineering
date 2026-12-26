@@ -97,3 +97,9 @@ Feature: Monthly closing pack
     When the closing pack is rendered
     Then journal rows say "Tahakkuk" and "Tahsilat" without database ids
     And the month reads as "Eylül 2026" and a negative balance as "-₺1.500,00"
+
+  @SC-07-14-91 @layer:flutter @linked @edge @role_accountant
+  Scenario: Money rows stay readable on a phone
+    Given a flat row at 375 px width
+    When it is shown
+    Then the open amount is aligned right and each other figure has its own line

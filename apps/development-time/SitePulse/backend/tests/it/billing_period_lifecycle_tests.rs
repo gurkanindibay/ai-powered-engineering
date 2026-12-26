@@ -92,6 +92,7 @@ pub(crate) async fn add_successful_close_notice(state: &AppState, period_key: &s
             sent_at: Some(sent_at),
             withdrawn_at: None,
             withdrawn_by: None,
+            edited_at: None,
         });
 }
 

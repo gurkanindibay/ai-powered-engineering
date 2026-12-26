@@ -197,7 +197,7 @@ Future<void> _showMeeting(
                 ),
                 FinanceField(
                   'held_on',
-                  'Toplantı günü (YYYY-AA-GG)',
+                  'Toplantı günü',
                   kind: FinanceFieldKind.date,
                   optional: true,
                   initial: detail.text('held_on'),

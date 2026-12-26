@@ -321,12 +321,10 @@ class _JournalPageState extends State<_JournalPage> {
             FinanceDateField(
               controller: _from,
               label: 'Başlangıç tarihi',
-              showFormat: true,
             ),
             FinanceDateField(
               controller: _to,
               label: 'Bitiş tarihi',
-              showFormat: true,
             ),
           ],
         ),

@@ -302,6 +302,9 @@ pub struct Notification {
     pub withdrawn_at: Option<DateTime<Utc>>,
     #[serde(default)]
     pub withdrawn_by: Option<String>,
+    /// Set when a manager last changed a published announcement (#1875).
+    #[serde(default)]
+    pub edited_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -600,6 +603,8 @@ pub struct SiteAnnouncementDto {
     pub title: String,
     pub body: String,
     pub created_at: DateTime<Utc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edited_at: Option<DateTime<Utc>>,
 }
 
 /// Announcements of the caller's site, newest first, with the total count that

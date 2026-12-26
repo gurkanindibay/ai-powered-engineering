@@ -186,9 +186,10 @@ impl FinanceStore {
             return Ok(self.pool().is_some());
         };
         match change {
-            AnnouncementChange::Edit { title, body } => {
+            AnnouncementChange::Edit { title, body, at } => {
                 slot.subject = title;
                 slot.body = body;
+                slot.edited_at = Some(at);
             }
             AnnouncementChange::Withdraw { at, by } => {
                 slot.withdrawn_at = Some(at);

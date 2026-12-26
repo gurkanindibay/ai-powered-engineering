@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/app_strings.dart';
 import '../../testing/test_id.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import '../design_system/sp_feedback.dart';
 import 'app_fullscreen_page.dart';
 
 class AnnouncementComposerPage extends StatefulWidget {
@@ -28,6 +30,25 @@ class _AnnouncementComposerPageState extends State<AnnouncementComposerPage> {
   late final _titleController = TextEditingController(text: widget.initialTitle);
   late final _bodyController = TextEditingController(text: widget.initialBody);
   bool _isSubmitting = false;
+  bool _discard = false;
+
+  bool get _dirty =>
+      _titleController.text != (widget.initialTitle ?? '') ||
+      _bodyController.text != (widget.initialBody ?? '');
+
+  /// Leaving with typed text asks first (#1875).
+  Future<void> _confirmDiscard() async {
+    final discard = await showSpConfirmDialog(
+      context,
+      title: 'Değişiklikler silinsin mi?',
+      message: 'Yazdıklarınız kaydedilmedi.',
+      confirmLabel: 'Sil ve çık',
+      confirmKey: 'announcement_discard_confirm',
+    );
+    if (!discard || !mounted) return;
+    setState(() => _discard = true);
+    Navigator.pop(context);
+  }
 
   @override
   void dispose() {
@@ -45,6 +66,7 @@ class _AnnouncementComposerPageState extends State<AnnouncementComposerPage> {
     );
     if (!mounted) return;
     if (created) {
+      setState(() => _discard = true);
       Navigator.pop(context);
     } else {
       setState(() => _isSubmitting = false);
@@ -54,9 +76,15 @@ class _AnnouncementComposerPageState extends State<AnnouncementComposerPage> {
   @override
   Widget build(BuildContext context) {
     final editing = widget.initialTitle != null;
-    return AppFullscreenPage(
+    final page = AppFullscreenPage(
       title: editing ? 'Duyuruyu Düzenle' : 'Site Duyurusu Yayınla',
       subtitle: 'Duyuru, bu sitedeki sakinlerin ekranında gösterilir.',
+      // maybePop, so the discard question below is asked.
+      leading: IconButton(
+        icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+        tooltip: AppStrings.back,
+        onPressed: () => Navigator.maybePop(context),
+      ),
       icon: const Icon(Icons.campaign_outlined, color: AppColors.accentCyan),
       bottomBar: AppFullscreenPage.buildBottomBar(
         context: context,
@@ -118,6 +146,17 @@ class _AnnouncementComposerPageState extends State<AnnouncementComposerPage> {
           ],
         ),
       ),
+    );
+    return ListenableBuilder(
+      listenable: Listenable.merge([_titleController, _bodyController]),
+      builder: (context, child) => PopScope(
+        canPop: _discard || !_dirty,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _confirmDiscard();
+        },
+        child: child!,
+      ),
+      child: page,
     );
   }
 }

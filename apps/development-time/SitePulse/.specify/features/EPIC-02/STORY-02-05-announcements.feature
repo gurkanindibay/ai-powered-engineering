@@ -26,3 +26,15 @@ Feature: Site-wide announcement broadcasting
     Given the manager published an announcement
     When the manager withdraws it
     Then residents no longer see it and the record is kept and audited
+
+  @SC-02-05-05 @layer:flutter @linked @edge @role_manager
+  Scenario: Leaving an edited announcement asks before discarding
+    Given a manager changes a published announcement
+    When they press back
+    Then the app asks before discarding the change
+
+  @SC-02-05-06 @layer:backend @linked @edge @role_manager
+  Scenario: An edited announcement carries the time of the change
+    Given a published announcement
+    When the manager edits it
+    Then readers receive the edit time

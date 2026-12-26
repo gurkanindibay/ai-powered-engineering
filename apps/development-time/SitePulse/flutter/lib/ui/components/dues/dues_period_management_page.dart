@@ -307,8 +307,7 @@ class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
                 key: const Key('btn_open_period_management'),
                 onPressed: widget.onManage,
                 style: OutlinedButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  minimumSize: const Size(0, 36),
+                  minimumSize: const Size(0, kMinTouchTarget),
                 ),
                 icon: const Icon(Icons.event_note_outlined, size: 16),
                 label: const Text('Dönemleri yönet'),

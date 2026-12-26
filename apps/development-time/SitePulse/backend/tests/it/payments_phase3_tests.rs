@@ -9,6 +9,8 @@ use sitepulse_backend::models::*;
 use sitepulse_backend::services::accounting_service::AccountingService;
 use sitepulse_backend::services::analytics_service::AnalyticsService;
 use sitepulse_backend::services::announcement_service::AnnouncementService;
+use sitepulse_backend::services::approval_queue_service::waiting_approvals;
+use sitepulse_backend::services::approval_views;
 use sitepulse_backend::services::assembly_service::AssemblyService;
 use sitepulse_backend::services::autopay_service::AutopayService;
 use sitepulse_backend::services::bank_matching_service::BankMatchingService;
@@ -3860,6 +3862,228 @@ async fn when_the_due_date_precedes_the_period_end_then_the_heating_period_is_re
     assert!(matches!(result, Err(FinanceError::Invalid(_))));
 }
 
+#[tokio::test]
+// covers: SC-11-05-20
+async fn when_a_dispute_is_listed_then_it_names_the_flat_person_month_and_amount_to_its_own_side() {
+    let state = fixture().await;
+    push_due(
+        &state,
+        liability(
+            "dv-1",
+            "d-15",
+            "Ekim",
+            "1800.00",
+            today(),
+            DebtorType::Owner,
+            ExpenseType::OperationalDues,
+        ),
+    )
+    .await;
+    let service = ResidentRequestService::new(&state);
+    service
+        .create_dispute(
+            &owner(),
+            "d-15",
+            CreateDisputeRequest {
+                due_id: "dv-1".into(),
+                reason: "Bu dönemi nakit ödedim".into(),
+            },
+        )
+        .await
+        .unwrap();
+    let disputes = service.disputes(&manager(), None).await;
+    let views = approval_views::dispute_views(&state, disputes).await;
+    assert_eq!(views.len(), 1);
+    assert_eq!(views[0].period, "Ekim");
+    assert_eq!(views[0].open_amount, Some(d("1800.00")));
+    assert!(!views[0].unit_label.is_empty());
+    assert!(!views[0].debtor_name.is_empty());
+    assert_eq!(service.disputes(&owner(), Some("d-15")).await.len(), 1);
+    assert!(
+        service.disputes(&tenant(), Some("d-15")).await.is_empty(),
+        "the tenant does not see the owner's dispute"
+    );
+}
+
+#[tokio::test]
+// covers: SC-11-05-21
+async fn when_requests_wait_then_each_approver_counts_only_the_queues_and_requests_they_can_decide()
+{
+    let state = fixture().await;
+    push_due(
+        &state,
+        liability(
+            "wa-1",
+            "d-14",
+            "Ekim",
+            "1800.00",
+            today(),
+            DebtorType::Owner,
+            ExpenseType::OperationalDues,
+        ),
+    )
+    .await;
+    PlanService::new(&state)
+        .create_plan(
+            &manager(),
+            CreatePaymentPlanRequest {
+                unit_id: "d-14".into(),
+                debtor_type: None,
+                due_ids: vec![],
+                installment_count: 3,
+                first_due_date: today(),
+                grace_days: Some(5),
+                waive_penalty_on_completion: false,
+                note: None,
+            },
+        )
+        .await
+        .unwrap();
+    PlanService::new(&state)
+        .request_adjustment(
+            &manager(),
+            RequestAdjustmentRequest {
+                due_id: "wa-1".into(),
+                kind: ADJUSTMENT_WRITE_OFF.into(),
+                amount: Some(d("100.00")),
+                reason: "Yanlış tahakkuk edildi".into(),
+            },
+            "MANUAL",
+        )
+        .await
+        .unwrap();
+    ResidentRequestService::new(&state)
+        .create_dispute(
+            &owner(),
+            "d-14",
+            CreateDisputeRequest {
+                due_id: "wa-1".into(),
+                reason: "Bu dönemi nakit ödedim".into(),
+            },
+        )
+        .await
+        .unwrap();
+    let count = |rows: &[WaitingApproval], queue: ApprovalQueue| {
+        rows.iter().find(|r| r.queue == queue).map(|r| r.count)
+    };
+    let requester = waiting_approvals(&state, &manager()).await.unwrap();
+    assert_eq!(count(&requester, ApprovalQueue::Adjustments), None);
+    assert_eq!(count(&requester, ApprovalQueue::Disputes), Some(1));
+    let second = waiting_approvals(&state, &manager2()).await.unwrap();
+    assert_eq!(count(&second, ApprovalQueue::Adjustments), Some(1));
+    assert_eq!(count(&requester, ApprovalQueue::PaymentPlans), None);
+    assert_eq!(count(&second, ApprovalQueue::PaymentPlans), Some(1));
+    let audit = waiting_approvals(&state, &auditor()).await.unwrap();
+    assert_eq!(count(&audit, ApprovalQueue::Adjustments), None);
+    assert_eq!(count(&audit, ApprovalQueue::Disputes), None);
+    assert_eq!(count(&audit, ApprovalQueue::PaymentPlans), Some(1));
+    assert!(waiting_approvals(&state, &owner())
+        .await
+        .unwrap()
+        .is_empty());
+}
+
+// covers: SC-07-18-20
+#[test]
+fn when_flats_go_past_nine_then_they_sort_by_number() {
+    use sitepulse_backend::services::heat_share_service::flat_key;
+    let mut labels = vec!["A D:10", "B D:1", "A D:3", "A D:1"];
+    labels.sort_by(|a, b| flat_key(a).cmp(&flat_key(b)));
+    assert_eq!(labels, ["A D:1", "A D:3", "A D:10", "B D:1"]);
+}
+
+#[tokio::test]
+async fn when_an_ihtarname_was_sent_then_workspace_shows_its_date_and_new_case_starts_at_notice_sent(
+) {
+    let state = fixture().await;
+    let due_id = "d-14-ihtar".to_string();
+    push_due(
+        &state,
+        liability(
+            &due_id,
+            "d-14",
+            "Eylül 2026",
+            "1675.00",
+            days_ago(90),
+            DebtorType::Owner,
+            ExpenseType::OperationalDues,
+        ),
+    )
+    .await;
+    let sent_on = days_ago(2);
+    let now = sitepulse_backend::e2e_clock::now_utc();
+    let unit = state
+        .inner
+        .read()
+        .await
+        .units
+        .iter()
+        .find(|u| u.id == "d-14")
+        .unwrap()
+        .clone();
+    let recipient = NotificationService::new(&state)
+        .debtor_recipient(&unit, "OWNER")
+        .await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.finance.notifications.push(Notification {
+            id: 9901,
+            site_id: unit.site_id.clone(),
+            unit_id: Some("d-14".into()),
+            recipient_ref: recipient.reference,
+            recipient_name: recipient.name,
+            channel: "LETTER".into(),
+            category: "DEBT_NOTICE".into(),
+            subject: "İhtarname: Eylül 2026 borcu".into(),
+            body: "İhtarname taslağı".into(),
+            status: NOTIFY_SENT.into(),
+            block_reason: None,
+            provider_ref: None,
+            dedupe_key: "dunning:d-14-ihtar:2".into(),
+            created_at: now,
+            sent_at: Some(now),
+            withdrawn_at: None,
+            withdrawn_by: None,
+            edited_at: None,
+        });
+        inner.finance.dunning_actions.push(DunningAction {
+            id: 9902,
+            site_id: unit.site_id.clone(),
+            due_id: due_id.clone(),
+            step_index: 2,
+            kind: "IHTARNAME".into(),
+            channel: "LETTER".into(),
+            notification_id: Some(9901),
+            executed_on: sent_on,
+            outcome: NOTIFY_SENT.into(),
+        });
+    }
+
+    let ws = workspace(&state, WorkspaceFilter::default()).await;
+    let row = ws
+        .rows
+        .iter()
+        .find(|r| r.unit_id == "d-14" && r.debtor_type == "OWNER")
+        .unwrap();
+    assert_eq!(row.last_reminder_on, Some(sent_on));
+
+    let case = CollectionsService::new(&state)
+        .open_case(
+            &manager(),
+            OpenCaseRequest {
+                unit_id: "d-14".into(),
+                debtor_type: Some("OWNER".into()),
+                due_ids: vec![due_id],
+                note: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(case.case.status, "NOTICE_SENT");
+    assert_eq!(case.events.len(), 1);
+    assert_eq!(case.events[0].to_status, "NOTICE_SENT");
+}
+
 // covers: SC-10-05-05
 #[tokio::test]
 async fn expense_view_lists_signatures_and_who_may_sign() {
@@ -3946,104 +4170,4 @@ async fn nothing_is_recorded_before_the_meeting_starts() {
         .await;
     assert!(matches!(closed, Err(FinanceError::Conflict(_))));
     assert!(asm.decisions("site-1").await.is_empty());
-}
-
-// covers: SC-07-18-20
-#[test]
-fn when_flats_go_past_nine_then_they_sort_by_number() {
-    use sitepulse_backend::services::heat_share_service::flat_key;
-    let mut labels = vec!["A D:10", "B D:1", "A D:3", "A D:1"];
-    labels.sort_by(|a, b| flat_key(a).cmp(&flat_key(b)));
-    assert_eq!(labels, ["A D:1", "A D:3", "A D:10", "B D:1"]);
-}
-
-#[tokio::test]
-async fn when_an_ihtarname_was_sent_then_workspace_shows_its_date_and_new_case_starts_at_notice_sent(
-) {
-    let state = fixture().await;
-    let due_id = "d-14-ihtar".to_string();
-    push_due(
-        &state,
-        liability(
-            &due_id,
-            "d-14",
-            "Eylül 2026",
-            "1675.00",
-            days_ago(90),
-            DebtorType::Owner,
-            ExpenseType::OperationalDues,
-        ),
-    )
-    .await;
-    let sent_on = days_ago(2);
-    let now = sitepulse_backend::e2e_clock::now_utc();
-    let unit = state
-        .inner
-        .read()
-        .await
-        .units
-        .iter()
-        .find(|u| u.id == "d-14")
-        .unwrap()
-        .clone();
-    let recipient = NotificationService::new(&state)
-        .debtor_recipient(&unit, "OWNER")
-        .await;
-    {
-        let mut inner = state.inner.write().await;
-        inner.finance.notifications.push(Notification {
-            id: 9901,
-            site_id: unit.site_id.clone(),
-            unit_id: Some("d-14".into()),
-            recipient_ref: recipient.reference,
-            recipient_name: recipient.name,
-            channel: "LETTER".into(),
-            category: "DEBT_NOTICE".into(),
-            subject: "İhtarname: Eylül 2026 borcu".into(),
-            body: "İhtarname taslağı".into(),
-            status: NOTIFY_SENT.into(),
-            block_reason: None,
-            provider_ref: None,
-            dedupe_key: "dunning:d-14-ihtar:2".into(),
-            created_at: now,
-            sent_at: Some(now),
-            withdrawn_at: None,
-            withdrawn_by: None,
-        });
-        inner.finance.dunning_actions.push(DunningAction {
-            id: 9902,
-            site_id: unit.site_id.clone(),
-            due_id: due_id.clone(),
-            step_index: 2,
-            kind: "IHTARNAME".into(),
-            channel: "LETTER".into(),
-            notification_id: Some(9901),
-            executed_on: sent_on,
-            outcome: NOTIFY_SENT.into(),
-        });
-    }
-
-    let ws = workspace(&state, WorkspaceFilter::default()).await;
-    let row = ws
-        .rows
-        .iter()
-        .find(|r| r.unit_id == "d-14" && r.debtor_type == "OWNER")
-        .unwrap();
-    assert_eq!(row.last_reminder_on, Some(sent_on));
-
-    let case = CollectionsService::new(&state)
-        .open_case(
-            &manager(),
-            OpenCaseRequest {
-                unit_id: "d-14".into(),
-                debtor_type: Some("OWNER".into()),
-                due_ids: vec![due_id],
-                note: None,
-            },
-        )
-        .await
-        .unwrap();
-    assert_eq!(case.case.status, "NOTICE_SENT");
-    assert_eq!(case.events.len(), 1);
-    assert_eq!(case.events[0].to_status, "NOTICE_SENT");
 }

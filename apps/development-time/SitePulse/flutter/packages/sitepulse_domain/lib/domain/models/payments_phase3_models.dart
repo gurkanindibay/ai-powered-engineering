@@ -9,6 +9,7 @@ import 'payments_detail_models.dart';
 
 export 'payments_detail_models.dart';
 
+export 'waiting_approval.dart';
 export 'payment_plan_approver.dart';
 
 part 'payments_phase3_analytics_models.dart';
@@ -152,7 +153,14 @@ class DisputeItem {
   final String status;
   final String? resolutionNote;
 
-  const DisputeItem({required this.id, required this.unitId, required this.dueId, required this.reason, required this.status, this.resolutionNote});
+  /// The disputed liability: flat, person, month and what it still owes.
+  final String unitLabel;
+  final String debtorName;
+  final String period;
+  final String expenseType;
+  final Decimal? openAmount;
+
+  const DisputeItem({required this.id, required this.unitId, required this.dueId, required this.reason, required this.status, this.resolutionNote, this.unitLabel = '', this.debtorName = '', this.period = '', this.expenseType = '', this.openAmount});
 
   factory DisputeItem.fromJson(Map<String, dynamic> j) => DisputeItem(
         id: _i(j, 'id'),
@@ -161,6 +169,11 @@ class DisputeItem {
         reason: _s(j, 'reason'),
         status: _s(j, 'status'),
         resolutionNote: _so(j, 'resolution_note'),
+        unitLabel: _s(j, 'unit_label'),
+        debtorName: _s(j, 'debtor_name'),
+        period: _s(j, 'period'),
+        expenseType: _s(j, 'expense_type'),
+        openAmount: readDecimalOrNull(j, 'open_amount'),
       );
 }
 
@@ -733,6 +746,10 @@ class PeriodReopenRequest {
   final List<String> additionalPeriodIds;
   final String reason;
   final String requestedBy;
+
+  /// The requester's name and role code, when the account is known.
+  final String? requestedByName;
+  final String? requestedByRole;
   final DateTime? requestedAt;
   final String status;
   final String? decidedBy;
@@ -751,6 +768,8 @@ class PeriodReopenRequest {
     this.additionalPeriodIds = const [],
     required this.reason,
     required this.requestedBy,
+    this.requestedByName,
+    this.requestedByRole,
     required this.status,
     this.requestedAt,
     this.decidedBy,
@@ -773,6 +792,8 @@ class PeriodReopenRequest {
         ],
         reason: (json['reason'] ?? '').toString(),
         requestedBy: (json['requested_by'] ?? '').toString(),
+        requestedByName: json['requested_by_name']?.toString(),
+        requestedByRole: json['requested_by_role']?.toString(),
         requestedAt: DateTime.tryParse((json['requested_at'] ?? '').toString()),
         status: (json['status'] ?? '').toString(),
         decidedBy: json['decided_by']?.toString(),

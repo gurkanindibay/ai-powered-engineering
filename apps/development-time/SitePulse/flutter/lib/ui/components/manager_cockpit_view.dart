@@ -1,7 +1,9 @@
 import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
 import 'announcement_actions.dart';
+import 'open_issue_reports_card.dart';
 import '../residents/approve_registration_button.dart';
+import 'waiting_approvals_card.dart';
 import '../../testing/test_id.dart';
 import 'package:flutter/material.dart';
 import 'package:decimal/decimal.dart';
@@ -495,6 +497,11 @@ class ManagerCockpitView extends StatelessWidget {
           ),
         )),
 
+        OpenIssueReportsCard(
+          key: ValueKey('open_issue_reports_${controller.currentManagedSite?.id}'), // testid-lint: ignore
+          siteName: controller.currentManagedSite?.name ?? '',
+        ),
+
         // SPEC-009: expenses, ledger, collections, requests, decisions, analytics, KVKK.
         const SizedBox(height: 14),
         testId('cockpit_finance_hub', InkWell(
@@ -531,6 +538,9 @@ class ManagerCockpitView extends StatelessWidget {
           ),
         )),
         const SizedBox(height: 20),
+        WaitingApprovalsCard(
+          siteName: controller.currentManagedSite?.name ?? '',
+        ),
         // 2. Onay Bekleyen Sakin Başvuruları
         Wrap(
           alignment: WrapAlignment.spaceBetween,
