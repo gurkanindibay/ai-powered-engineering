@@ -5,6 +5,9 @@ import 'package:decimal/decimal.dart';
 
 import '../formatting/json_decimal.dart';
 import 'collections_labels.dart';
+import 'payments_detail_models.dart';
+
+export 'payments_detail_models.dart';
 
 export 'waiting_approval.dart';
 export 'payment_plan_approver.dart';
@@ -232,7 +235,14 @@ class ExpenseItem {
   final String status;
   final bool needsAuditor;
   final bool auditorMayApprove;
-  const ExpenseItem({required this.id, required this.vendorName, required this.invoiceNumber, this.invoiceDate, required this.category, required this.total, required this.open, required this.status, required this.needsAuditor, this.auditorMayApprove = false});
+  /// Whether the signed-in user may sign it now (the server enforces it).
+  final bool mayApprove;
+  final bool needsManager;
+  final List<ExpenseSignatureItem> signatures;
+  final String? rejectionReason;
+  final String? rejectedByName;
+  final DateTime? rejectedAt;
+  const ExpenseItem({this.mayApprove = true, this.needsManager = false, this.signatures = const [], this.rejectionReason, this.rejectedByName, this.rejectedAt, required this.id, required this.vendorName, required this.invoiceNumber, this.invoiceDate, required this.category, required this.total, required this.open, required this.status, required this.needsAuditor, this.auditorMayApprove = false});
   factory ExpenseItem.fromJson(Map<String, dynamic> j) => ExpenseItem(
         id: _i(j, 'id'),
         vendorName: _s(j, 'vendor_name'),
@@ -244,6 +254,15 @@ class ExpenseItem {
         status: _s(j, 'status'),
         needsAuditor: j['needs_auditor'] == true,
         auditorMayApprove: j['auditor_may_approve'] == true,
+        mayApprove: j['may_approve'] != false,
+        needsManager: j['needs_manager'] == true,
+        signatures: [
+          for (final s in (j['signatures'] as List<dynamic>? ?? const []))
+            ExpenseSignatureItem.fromJson(s as Map<String, dynamic>),
+        ],
+        rejectionReason: j['rejection_reason']?.toString(),
+        rejectedByName: j['rejected_by_name']?.toString(),
+        rejectedAt: _d(j, 'rejected_at'),
       );
 }
 
@@ -409,24 +428,6 @@ class AdjustmentItem {
         decidedBy: j['decided_by']?.toString(),
         decidedAt: _d(j, 'decided_at'),
         decisionNote: j['decision_note']?.toString(),
-      );
-}
-
-class DecisionItem {
-  final int number;
-  final DateTime? decidedOn;
-  final String title;
-  final String outcome;
-  final int yes;
-  final int no;
-  const DecisionItem({required this.number, this.decidedOn, required this.title, required this.outcome, required this.yes, required this.no});
-  factory DecisionItem.fromJson(Map<String, dynamic> j) => DecisionItem(
-        number: _i(j, 'decision_number'),
-        decidedOn: _d(j, 'decided_on'),
-        title: _s(j, 'title'),
-        outcome: _s(j, 'outcome'),
-        yes: _i(j, 'yes_count'),
-        no: _i(j, 'no_count'),
       );
 }
 

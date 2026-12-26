@@ -38,6 +38,8 @@ import 'finance/dispute_cards.dart';
 import 'finance/dunning_workflows.dart';
 import 'finance/expense_workflows.dart';
 import 'finance/finance_workflow.dart' show managerAddsRecords;
+import 'decision_detail_page.dart';
+import 'expense_audit_lines.dart';
 import 'finance/ledger_workflows.dart';
 import 'finance/retention_workflows.dart';
 import 'finance/virman_request_rows.dart';
@@ -299,7 +301,8 @@ class _FinanceHubViewState extends State<FinanceHubView> {
               financeAction('finance_ops_heat', 'Isınma gideri', () =>
                 showHeatPeriods(context, RepositoryRegistry.financeOperations())),
               financeAction('finance_ops_assembly', 'Kurul toplantıları', () =>
-                showMeetings(context, RepositoryRegistry.financeOperations())),
+                showMeetings(context, RepositoryRegistry.financeOperations(),
+                  loadBudgets: () => RepositoryRegistry.paymentsPhase2().budgets())),
               financeAction('finance_ops_portfolio', 'Şirket portföyü', () =>
                 showPortfolio(context, RepositoryRegistry.financeOperations())),
             ]),
@@ -320,13 +323,13 @@ class _FinanceHubViewState extends State<FinanceHubView> {
         FinanceHubRow(
           id: 'expense_${e.id}',
           title: '${e.vendorName} · ${e.invoiceNumber}',
-          subtitle: '${budgetCategories[e.category] ?? 'Diğer'} · açık ${formatTry(e.open)}${e.needsAuditor ? ' · denetçi onayı bekleniyor' : ''}',
+          subtitle: ['${budgetCategories[e.category] ?? 'Diğer'} · açık ${formatTry(e.open)}', ...expenseAuditLines(e)].join('\n'),
           amount: e.total,
           badge: SpStatusBadge(label: recordStatusLabel(e.status), tone: _tone(e.status)),
           actions: [
             if (!widget.accountant && e.status == 'PENDING_APPROVAL') ...[
               // The read-only auditor desk offers approval only where the server accepts it (#1830).
-              if (!widget.readOnly || e.auditorMayApprove)
+              if (e.mayApprove && (!widget.readOnly || e.auditorMayApprove))
                 FinanceHubAction('expense_approve_${e.id}', 'Onayla', () => _run(() => _repo.approveExpense(e.id), 'Onay kaydedildi.')),
               FinanceHubAction('expense_reject_${e.id}', 'Reddet', () async {
                 final reason = await showSpTextPrompt(context: context, title: 'Faturayı reddet', label: 'Gerekçe');
@@ -644,7 +647,8 @@ class _FinanceHubViewState extends State<FinanceHubView> {
         if (_manage) ...[
           financeActions([
             financeAction('finance_decision_add', 'Toplantı oluştur ve karar ekle', () async {
-              await showMeetings(this.context, RepositoryRegistry.financeOperations());
+              await showMeetings(this.context, RepositoryRegistry.financeOperations(),
+                  loadBudgets: () => RepositoryRegistry.paymentsPhase2().budgets());
               if (mounted) _refresh();
             }),
           ]),
@@ -660,13 +664,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
       return SpGuidanceCard(icon: Icons.gavel_outlined, title: 'Karar defteri boş', message: 'Genel kurul kararları numaralı olarak burada tutulur; bütçeye bağlı karar işletme projesini onaylar; mali yıl sonu tabloları (KMK 35, yedek akçe) da burada karara bağlanır.${_manage ? '' : ' $managerAddsRecords'}');
     }
     return Column(children: [
-      for (final d in rows)
-        FinanceHubRow(
-          id: 'decision_${d.number}',
-          title: 'Karar ${d.number}: ${d.title}',
-          subtitle: '${d.decidedOn == null ? '' : DateFormat('dd.MM.yyyy').format(d.decidedOn!)} · kabul ${d.yes} / ret ${d.no}',
-          badge: SpStatusBadge(label: recordStatusLabel(d.outcome), tone: d.outcome == 'ACCEPTED' ? SpTone.success : SpTone.danger),
-        ),
+      for (final d in rows) decisionBookRow(context, d),
     ]);
   }
 
