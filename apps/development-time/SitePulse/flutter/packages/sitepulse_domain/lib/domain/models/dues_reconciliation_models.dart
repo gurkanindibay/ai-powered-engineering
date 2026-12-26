@@ -223,6 +223,9 @@ class ReconciliationQueueItem {
   final int? matchedUnitNumber;
   final String? matchedResidentName;
   final int confidenceScore;
+
+  /// The flat a manager chose by hand; null for an automatic match.
+  final String? assignedUnitId;
   final String? matchedDueId;
   final Decimal? outstandingBalance;
   final bool amountMatchesBalance;
@@ -237,6 +240,7 @@ class ReconciliationQueueItem {
     this.matchedUnitNumber,
     this.matchedResidentName,
     required this.confidenceScore,
+    this.assignedUnitId,
     this.matchedDueId,
     this.outstandingBalance,
     required this.amountMatchesBalance,
@@ -275,6 +279,7 @@ class ReconciliationQueueItem {
       matchedUnitNumber: json['matched_unit_number'],
       matchedResidentName: json['matched_resident_name'],
       confidenceScore: json['confidence_score'] ?? 0,
+      assignedUnitId: json['assigned_unit_id']?.toString(),
       matchedDueId: json['matched_due_id'],
       outstandingBalance: readDecimalOrNull(json, 'outstanding_balance'),
       amountMatchesBalance: json['amount_matches_balance'] ?? false,
@@ -316,6 +321,7 @@ class ReconciliationQueueItem {
     int? matchedUnitNumber,
     String? matchedResidentName,
     int? confidenceScore,
+    String? assignedUnitId,
     String? matchedDueId,
     Decimal? outstandingBalance,
     bool? amountMatchesBalance,
@@ -330,6 +336,7 @@ class ReconciliationQueueItem {
       matchedUnitNumber: matchedUnitNumber ?? this.matchedUnitNumber,
       matchedResidentName: matchedResidentName ?? this.matchedResidentName,
       confidenceScore: confidenceScore ?? this.confidenceScore,
+      assignedUnitId: assignedUnitId ?? this.assignedUnitId,
       matchedDueId: matchedDueId ?? this.matchedDueId,
       outstandingBalance: outstandingBalance ?? this.outstandingBalance,
       amountMatchesBalance: amountMatchesBalance ?? this.amountMatchesBalance,

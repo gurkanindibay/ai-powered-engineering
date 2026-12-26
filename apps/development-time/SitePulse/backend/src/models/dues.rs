@@ -92,6 +92,8 @@ pub struct AccrueDuesPeriodResponse {
     #[serde(default)]
     pub skipped_units: Vec<String>,
     /// Units that were not accrued because no owner is on record.
+    /// Each entry is a display label such as `A Blok D:7`, not a stable
+    /// identifier; do not parse it. The format may change.
     #[serde(default)]
     pub units_without_owner: Vec<String>,
 }
@@ -836,6 +838,9 @@ pub struct SiteRegistrationResponse {
     pub admin_full_name: String,
     pub admin_email: String,
     pub temporary_password: String,
+    /// When the one-time password stops working.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub temporary_password_expires_at: Option<DateTime<Utc>>,
     pub must_change_password: bool,
     pub created_at: DateTime<Utc>,
     #[serde(default)]
@@ -850,6 +855,9 @@ pub struct SiteAdminPasswordResetResponse {
     pub admin_full_name: String,
     pub admin_email: String,
     pub temporary_password: String,
+    /// When the one-time password stops working.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub temporary_password_expires_at: Option<DateTime<Utc>>,
     pub must_change_password: bool,
     pub renewed_at: DateTime<Utc>,
 }

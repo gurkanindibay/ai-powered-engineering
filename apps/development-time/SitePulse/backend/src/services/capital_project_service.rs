@@ -745,26 +745,25 @@ impl CapitalProjectService {
         let mut summaries = Vec::new();
 
         for (unit, total_share) in site_units.iter().zip(shares) {
-            let (total_accrued, total_paid) = match &linked_totals {
-                Some(totals) => totals.get(&unit.id).copied().unwrap_or_default(),
-                None => dues
-                    .iter()
-                    .filter(|d| {
-                        d.unit_id == unit.id
-                            && d.expense_type == ExpenseType::CapitalDues
-                            && d.period.starts_with(&period_prefix)
-                    })
-                    .fold((Decimal::ZERO, Decimal::ZERO), |(billed, paid), d| {
-                        (billed + d.principal_amount, paid + d.paid_principal)
-                    }),
+            let current_owner_person_id = unit
+                .owner_user_id
+                .as_deref()
+                .and_then(|id| id.parse::<i64>().ok());
+            let totals = match &linked_totals {
+                Some(totals) => totals.get(&unit.id).cloned().unwrap_or_default(),
+                None => repo::fold_unit_capital_totals(
+                    &dues,
+                    &users,
+                    &unit.id,
+                    &period_prefix,
+                    current_owner_person_id,
+                ),
             };
 
-            let remaining_debt = if total_share > total_paid {
-                total_share - total_paid
-            } else {
-                Decimal::ZERO
-            };
-
+            let remaining_debt = (total_share - totals.total_paid).max(Decimal::ZERO);
+            let current_share = (total_share - totals.previous_owner_share).max(Decimal::ZERO);
+            let current_paid = (totals.total_paid - totals.previous_owner_paid).max(Decimal::ZERO);
+            let current_owner_remaining_debt = (current_share - current_paid).max(Decimal::ZERO);
             let owner = unit
                 .owner_user_id
                 .as_ref()
@@ -780,11 +779,15 @@ impl CapitalProjectService {
                     .map(|u| u.full_name.clone())
                     .unwrap_or_else(|| "Kat Maliki".to_string()),
                 owner_phone: owner.and_then(|u| (!u.phone.is_empty()).then(|| u.phone.clone())),
+                previous_owner_name: totals.previous_owner_name,
+                previous_owner_share: totals.previous_owner_share,
+                previous_owner_paid: totals.previous_owner_paid,
                 land_share: unit.land_share,
                 total_project_share: total_share,
-                total_accrued,
-                total_paid,
+                total_accrued: totals.total_accrued,
+                total_paid: totals.total_paid,
                 remaining_debt,
+                current_owner_remaining_debt,
                 is_settled: remaining_debt == Decimal::ZERO,
             });
         }

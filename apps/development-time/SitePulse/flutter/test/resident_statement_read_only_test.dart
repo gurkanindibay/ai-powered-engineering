@@ -53,5 +53,12 @@ void main() {
     expect(find.text('Salt okunur görünüm'), findsOneWidget);
     expect(find.textContaining('R-1'), findsOneWidget);
     expect(find.byIcon(Icons.picture_as_pdf_outlined), findsNothing);
+    expect(find.byKey(const Key('statement_export_button')), findsNothing);
+    expect(find.text('Ekstreyi indir (PDF)'), findsNothing);
+
+    // The receipt's detail page offers no download either.
+    await tester.tap(find.byIcon(Icons.receipt_long_outlined));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.picture_as_pdf_outlined), findsNothing);
   });
 }

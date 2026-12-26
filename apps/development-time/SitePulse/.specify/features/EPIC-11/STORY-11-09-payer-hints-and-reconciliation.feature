@@ -26,3 +26,20 @@ Feature: Payer hints and daily bank reconciliation
     Given a platform administrator has configured the sandbox credentials
     When the administrator verifies their password and tests the connection
     Then the connection result is displayed
+
+  @SC-11-09-05 @layer:backend @linked
+  Scenario: A line assigned by hand names its flat after approval
+    Given an unmatched bank line assigned to a flat
+    When the line is approved
+    Then its queue card carries the flat and the payer instead of "Belirlenemedi"
+
+  @SC-11-09-06 @layer:flutter @linked
+  Scenario: The manual assignment dialog sends no message unless asked
+    Given the manual assignment confirmation
+    Then it speaks of the flat and the resident, not of the home owner
+    And the information message is unchecked
+
+  @SC-11-09-07 @layer:flutter @linked
+  Scenario: A pending line assigned by hand does not read as unmatched
+    Given an unmatched bank line assigned to a flat and not yet approved
+    Then its queue card says "Elle eşleştirildi" instead of "Daire Bulunamadı"

@@ -225,7 +225,9 @@ class _PublicRegistrationScreenState extends State<PublicRegistrationScreen> {
           icon: Icons.mark_email_read_outlined,
           title: 'Başvurunuz Alındı',
           message:
-              '${unitLabel(result.block, result.unitNo)} ($roleLabel) için kayıt başvurunuz site yöneticisi onayına iletildi. Onay sonrasında giriş bilgileriniz paylaşılacaktır.',
+              '${unitLabel(result.block, result.unitNo)} ($roleLabel) için kayıt başvurunuz site yöneticisi onayına iletildi. '
+              'Sonucu size site yöneticiniz iletir: onaylanırsa giriş bilgilerinizi, reddedilirse gerekçesini ondan alırsınız. '
+              'Durumu öğrenmek için başvuru numaranızla site yöneticinize ulaşın.',
           tone: SpTone.success,
           prominent: true,
           tonedBorder: true,

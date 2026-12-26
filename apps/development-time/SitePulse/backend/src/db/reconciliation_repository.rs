@@ -33,7 +33,22 @@ pub async fn save_reconciliation_match_for_site(
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, CURRENT_TIMESTAMP)
             ON CONFLICT (match_id) DO UPDATE SET
                 status = EXCLUDED.status,
-                notes = EXCLUDED.notes
+                notes = EXCLUDED.notes,
+                matched_block = CASE
+                    WHEN EXCLUDED.assigned_unit_id IS NOT NULL AND reconciliation_queue.matched_unit_id IS NULL
+                    THEN EXCLUDED.matched_block ELSE reconciliation_queue.matched_block END,
+                matched_unit_number = CASE
+                    WHEN EXCLUDED.assigned_unit_id IS NOT NULL AND reconciliation_queue.matched_unit_id IS NULL
+                    THEN EXCLUDED.matched_unit_number ELSE reconciliation_queue.matched_unit_number END,
+                matched_resident_name = CASE
+                    WHEN EXCLUDED.assigned_unit_id IS NOT NULL AND reconciliation_queue.matched_unit_id IS NULL
+                    THEN EXCLUDED.matched_resident_name ELSE reconciliation_queue.matched_resident_name END,
+                assigned_unit_id = CASE
+                    WHEN EXCLUDED.assigned_unit_id IS NOT NULL AND reconciliation_queue.matched_unit_id IS NULL
+                    THEN EXCLUDED.assigned_unit_id ELSE reconciliation_queue.assigned_unit_id END,
+                assigned_debtor_role = CASE
+                    WHEN EXCLUDED.assigned_unit_id IS NOT NULL AND reconciliation_queue.matched_unit_id IS NULL
+                    THEN EXCLUDED.assigned_debtor_role ELSE reconciliation_queue.assigned_debtor_role END
             "#,
             &[
                 &m.match_id,

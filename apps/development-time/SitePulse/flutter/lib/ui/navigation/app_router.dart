@@ -148,6 +148,10 @@ class AppRouterDelegate extends RouterDelegate<Uri>
 
   void selectTab(int index) {
     if (_tab == index) return;
+    final context = navigatorKey.currentContext;
+    if (context != null) {
+      ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
+    }
     _tab = index;
     notifyListeners();
   }
@@ -236,6 +240,22 @@ class AppRouterDelegate extends RouterDelegate<Uri>
     notifyListeners();
   }
 
+  /// Returns [uri] when it is a safe relative in-app route suitable as a
+  /// post-login return target, or null otherwise.
+  static Uri? safeReturnTarget(Uri uri) {
+    if (uri.hasScheme || uri.hasAuthority) return null;
+    final path = uri.path;
+    if (path.isEmpty || path == '/' || !path.startsWith('/') || path.startsWith('//')) {
+      return null;
+    }
+    if (path == AppRoutes.login ||
+        path == AppRoutes.quickLogin ||
+        path == AppRoutes.changePassword) {
+      return null;
+    }
+    return uri;
+  }
+
   Uri _resolveInitialBrowserPathIfNeeded(Uri configuration) {
     if (_consumedInitialBrowserRoute) return configuration;
     _consumedInitialBrowserRoute = true;
@@ -245,15 +265,22 @@ class AppRouterDelegate extends RouterDelegate<Uri>
         configuration.fragment.isEmpty;
     if (!isRootFallback) return configuration;
     final browserUri = (initialBrowserUriProvider ?? () => Uri.base)();
-    if (!AppRoutes.isPublicRegistrationUri(browserUri)) {
-      return configuration;
+    if (AppRoutes.isPublicRegistrationUri(browserUri)) {
+      return Uri(
+        path: browserUri.path,
+        queryParameters: browserUri.queryParameters.isEmpty
+            ? null
+            : browserUri.queryParameters,
+      );
     }
-    return Uri(
-      path: browserUri.path,
-      queryParameters: browserUri.queryParameters.isEmpty
-          ? null
-          : browserUri.queryParameters,
-    );
+    if (browserUri.fragment.startsWith('/')) {
+      final parsed = Uri.tryParse(browserUri.fragment);
+      if (parsed != null) {
+        final safe = safeReturnTarget(parsed);
+        if (safe != null) return safe;
+      }
+    }
+    return safeReturnTarget(browserUri) ?? configuration;
   }
 
   @override
@@ -295,7 +322,11 @@ class AppRouterDelegate extends RouterDelegate<Uri>
           effective.path == AppRoutes.changePassword ||
           effective.path == '/' ||
           effective.path.isEmpty;
-      _pendingDeepLink = isLogin ? null : effective;
+      if (!isLogin) {
+        _pendingDeepLink = safeReturnTarget(effective);
+      } else if (controller.authSessionStore.sessionNotice == null) {
+        _pendingDeepLink = null;
+      }
       notifyListeners();
       return;
     }

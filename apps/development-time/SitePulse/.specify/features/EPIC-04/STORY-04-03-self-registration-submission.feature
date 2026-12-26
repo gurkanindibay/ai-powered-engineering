@@ -81,3 +81,10 @@ Feature: Resident public self-registration submission API
   Scenario: The optional floor field is readable on a phone
     Given the public self-registration form
     Then the floor field is labelled "Kat" with "İsteğe bağlı" below it
+
+  @SC-04-03-13 @layer:flutter @linked
+  Scenario: The waiting screen says who sends the outcome
+    Given an applicant has submitted a registration
+    When the waiting screen is shown
+    Then it says the site manager sends the sign-in details or the rejection reason
+    And it says to ask the manager about the status with the application number

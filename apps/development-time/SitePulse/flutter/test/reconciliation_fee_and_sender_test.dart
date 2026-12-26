@@ -219,4 +219,32 @@ void main() {
     expect(find.text(exactAmountMatchNote), findsNothing);
     expect(find.textContaining('₺20,00 eksik kalır'), findsOneWidget);
   });
+
+  // covers: SC-11-09-07
+  testWidgets('a pending line assigned by hand is not labelled unmatched', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ReconciliationQueueItemCard(
+              controller: DashboardController(),
+              item: _row().copyWith(
+                status: 'ESLESTIRILEMEDI',
+                assignedUnitId: '3',
+              ),
+              selectedMatchIds: {},
+              update: (fn) => fn(),
+              quote: Future.value(ReconciliationDebtQuote(items: [])),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Elle eşleştirildi'), findsOneWidget);
+    expect(find.text('Daire Bulunamadı'), findsNothing);
+  });
 }

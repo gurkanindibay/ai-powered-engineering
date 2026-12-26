@@ -1,3 +1,4 @@
+import 'package:sitepulse/l10n/handoff_strings.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse/repository_registry.dart';
@@ -103,6 +104,19 @@ String? accrualOwnerlessWarning(
       'tahakkuk yapılmaz: ${names.join(', ')}';
 }
 
+/// The 15th of the month, or the next 15th when that day has passed and the
+/// period still accepts it. A long past month keeps its own 15th.
+DateTime defaultAccrualDueDate(DateTime period, DateTime now) {
+  final own = DateTime(period.year, period.month, 15);
+  final today = DateTime(now.year, now.month, now.day);
+  if (!own.isBefore(today)) return own;
+  final next = DateTime(period.year, period.month + 1, 15);
+  return next.isBefore(today) ? own : next;
+}
+
+bool isPastDueDate(DateTime dueDate, DateTime now) =>
+    dueDate.isBefore(DateTime(now.year, now.month, now.day));
+
 Future<void> showAccrueDuesDialog(
   BuildContext context,
   DashboardController controller,
@@ -111,10 +125,9 @@ Future<void> showAccrueDuesDialog(
   if (selectedMonth.isEmpty)
     selectedMonth = _formatTurkishMonth(DateTime.now());
   final initialPeriod = _parseTurkishMonth(selectedMonth);
-  DateTime selectedDueDate = DateTime(
-    initialPeriod.year,
-    initialPeriod.month,
-    15,
+  DateTime selectedDueDate = defaultAccrualDueDate(
+    initialPeriod,
+    DateTime.now(),
   );
   final isDark = AppColors.isDark(context);
   // An unreadable policy falls back to the rule without proration.
@@ -225,11 +238,11 @@ Future<void> showAccrueDuesDialog(
                                           selectedMonth = _formatTurkishMonth(
                                             choice,
                                           );
-                                          selectedDueDate = DateTime(
-                                            choice.year,
-                                            choice.month,
-                                            15,
-                                          );
+                                          selectedDueDate =
+                                              defaultAccrualDueDate(
+                                                choice,
+                                                DateTime.now(),
+                                              );
                                         });
                                       }
                                     },
@@ -313,6 +326,20 @@ Future<void> showAccrueDuesDialog(
                     ],
                   ),
                 ),
+                if (isPastDueDate(selectedDueDate, DateTime.now())) ...[
+                  const SizedBox(height: 12),
+                  testId(
+                    'accrual_dialog_past_due',
+                    Text(
+                      HandoffStrings.accrualPastDueDate,
+                      style: TextStyle(
+                        color: AppColors.warningText(context),
+                        fontSize: 13,
+                      ),
+                    ),
+                    label: HandoffStrings.accrualPastDueDate,
+                  ),
+                ],
                 FutureBuilder<bool>(
                   future: proration,
                   builder: (context, snapshot) {

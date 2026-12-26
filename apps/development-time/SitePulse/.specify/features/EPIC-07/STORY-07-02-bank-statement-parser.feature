@@ -108,3 +108,9 @@ Feature: Zero-approval bank statement parser
     Given an owner transfer for a flat whose tenant owes
     When the import summary is shown
     Then it says the tenant debt stays open and offers to apply the money to it
+
+  @SC-07-02-99 @layer:flutter @linked @edge
+  Scenario: A workbook that stores text in the cells is read
+    Given a bank .xlsx whose text cells are inline strings
+    When the statement is parsed
+    Then its transactions are read with their descriptions and amounts

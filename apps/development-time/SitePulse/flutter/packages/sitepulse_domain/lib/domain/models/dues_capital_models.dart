@@ -233,11 +233,15 @@ class UnitCapitalShareItem {
   final int unitNumber;
   final String ownerName;
   final String? ownerPhone;
+  final String? previousOwnerName;
+  final Decimal? previousOwnerShare;
+  final Decimal? previousOwnerPaid;
   final int landShare;
   final Decimal totalProjectShare;
   final Decimal totalAccrued;
   final Decimal totalPaid;
   final Decimal remainingDebt;
+  final Decimal currentOwnerRemainingDebt;
   final bool isSettled;
 
   const UnitCapitalShareItem({
@@ -246,26 +250,61 @@ class UnitCapitalShareItem {
     required this.unitNumber,
     required this.ownerName,
     this.ownerPhone,
+    this.previousOwnerName,
+    this.previousOwnerShare,
+    this.previousOwnerPaid,
     required this.landShare,
     required this.totalProjectShare,
     required this.totalAccrued,
     required this.totalPaid,
     required this.remainingDebt,
+    Decimal? currentOwnerRemainingDebt,
     required this.isSettled,
-  });
+  }) : currentOwnerRemainingDebt = currentOwnerRemainingDebt ?? remainingDebt;
 
   factory UnitCapitalShareItem.fromJson(Map<String, dynamic> json) {
+    final prevShareRaw = json['previous_owner_share'];
+    final prevPaidRaw = json['previous_owner_paid'];
+    final currentRemainingRaw = json['current_owner_remaining_debt'];
+    final prevShare =
+        prevShareRaw == null ? null : readDecimal(json, 'previous_owner_share');
+    final prevPaid =
+        prevPaidRaw == null ? null : readDecimal(json, 'previous_owner_paid');
+    final totalShare = readDecimal(json, 'total_project_share');
+    final totalPaid = readDecimal(json, 'total_paid');
+    final remaining = readDecimal(json, 'remaining_debt');
+    final Decimal currentRemaining;
+    if (currentRemainingRaw != null) {
+      currentRemaining = readDecimal(json, 'current_owner_remaining_debt');
+    } else if (prevShare != null && prevShare > Decimal.zero) {
+      final currentShare = totalShare > prevShare
+          ? totalShare - prevShare
+          : Decimal.zero;
+      final paidPrev = prevPaid ?? Decimal.zero;
+      final currentPaid = totalPaid > paidPrev
+          ? totalPaid - paidPrev
+          : Decimal.zero;
+      currentRemaining = currentShare > currentPaid
+          ? currentShare - currentPaid
+          : Decimal.zero;
+    } else {
+      currentRemaining = remaining;
+    }
     return UnitCapitalShareItem(
       unitId: json['unit_id']?.toString() ?? '',
       block: json['block']?.toString() ?? 'A',
       unitNumber: json['unit_number'] is int ? json['unit_number'] : 1,
       ownerName: json['owner_name']?.toString() ?? '',
       ownerPhone: json['owner_phone']?.toString(),
+      previousOwnerName: json['previous_owner_name']?.toString(),
+      previousOwnerShare: prevShare,
+      previousOwnerPaid: prevPaid,
       landShare: json['land_share'] is int ? json['land_share'] : 24,
-      totalProjectShare: readDecimal(json, 'total_project_share'),
+      totalProjectShare: totalShare,
       totalAccrued: readDecimal(json, 'total_accrued'),
-      totalPaid: readDecimal(json, 'total_paid'),
-      remainingDebt: readDecimal(json, 'remaining_debt'),
+      totalPaid: totalPaid,
+      remainingDebt: remaining,
+      currentOwnerRemainingDebt: currentRemaining,
       isSettled: json['is_settled'] == true,
     );
   }

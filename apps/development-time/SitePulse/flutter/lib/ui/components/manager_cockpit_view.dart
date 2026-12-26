@@ -64,7 +64,11 @@ class ManagerCockpitView extends StatelessWidget {
     final summary = controller.collectionSummary;
     final pendingList = controller.pendingRegistrations;
     final isDark = AppColors.isDark(context);
-    final nothingBilled = hasNothingBilled(summary, controller.duesPeriods);
+    final nothingBilled = hasNothingBilled(
+      summary,
+      controller.duesPeriods,
+      periodsKnown: controller.duesPeriodsKnown,
+    );
     final hasHouseTypes = controller.houseTypes.isNotEmpty;
     final hasUnits =
         controller.homeOwners.isNotEmpty || controller.flatsList.isNotEmpty;
@@ -162,7 +166,11 @@ class ManagerCockpitView extends StatelessWidget {
           ),
         ),
         if (nothingBilled && (controller.currentManagedSite?.id ?? '') != '')
-          SetupStepsCard(onOpenDues: onNavigateToDuesTab),
+          SetupStepsCard(
+            onOpenDues: onNavigateToDuesTab,
+            hasFlats: controller.flatsList.isNotEmpty,
+            hasPeople: hasResidents,
+          ),
         // 1. Tahsilat Özeti Card
         Container(
           decoration: BoxDecoration(

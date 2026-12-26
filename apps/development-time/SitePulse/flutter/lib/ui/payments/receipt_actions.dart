@@ -1,5 +1,6 @@
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../components/sp_dialog_pages.dart';
 import '../components/step_up_prompt.dart';
@@ -43,6 +44,37 @@ Future<void> downloadReceiptPdf(
       'Makbuz PDF alınamadı: ${AppStrings.userErrorMessage(e)}',
       ToastKind.error,
     );
+  }
+}
+
+/// The file name the server gives the statement of [asOf].
+String statementPdfFileName(DateTime? asOf) => asOf == null
+    ? 'hesap-ekstresi.pdf'
+    : 'hesap-ekstresi-${DateFormat('yyyy-MM-dd').format(asOf)}.pdf';
+
+/// Downloads the account statement of [unitId] as a PDF (#1772).
+Future<void> downloadStatementPdf(
+  BuildContext context,
+  String unitId, {
+  DateTime? asOf,
+  PaymentsPhase2Repository? repository,
+}) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final repo = repository ?? RepositoryRegistry.paymentsPhase2();
+  try {
+    final bytes = await repo.statementPdf(unitId);
+    final saved = downloadBytes(
+      statementPdfFileName(asOf),
+      bytes,
+      'application/pdf',
+    );
+    SpToast.showOn(
+      messenger,
+      saved ? 'Hesap ekstresi indirildi.' : 'PDF indirme bu platformda desteklenmiyor.',
+      saved ? ToastKind.success : ToastKind.warning,
+    );
+  } catch (e) {
+    SpToast.showOn(messenger, 'Ekstre PDF alınamadı: ${AppStrings.userErrorMessage(e)}', ToastKind.error);
   }
 }
 
