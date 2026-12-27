@@ -553,6 +553,11 @@ class AppStrings {
       return 'Talebi gönderen kişiden farklı bir yönetici onay vermelidir.';
     }
     if (normalized.contains(
+      'recent password verification is required for sole-manager self-approval',
+    )) {
+      return 'Tek yönetici onayı için şifrenizi doğrulayın.';
+    }
+    if (normalized.contains(
       'the requester may decide only when they are the sole active site manager',
     )) {
       return 'Talebi gönderen yönetici, yalnızca sitedeki tek aktif yönetici olduğunda karar verebilir.';

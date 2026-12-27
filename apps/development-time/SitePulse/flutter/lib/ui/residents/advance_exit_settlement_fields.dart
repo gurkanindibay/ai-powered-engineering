@@ -60,7 +60,7 @@ class AdvanceExitSettlementFields extends StatelessWidget {
             },
             title: const Text('Ödeme iadesi talep et'),
             subtitle: const Text(
-              'İade, başka bir yetkili onayladıktan sonra kaydedilir.',
+              'İade, onaylandıktan sonra kaydedilir.',
             ),
             dense: true,
           ),
@@ -78,7 +78,7 @@ class AdvanceExitSettlementFields extends StatelessWidget {
               'Avansı ${targetDebtor == 'OWNER' ? 'malik' : 'kiracı'} hesabına aktar',
             ),
             subtitle: const Text(
-              'Aktarım, başka bir yetkili onayladıktan sonra yapılır.',
+              'Aktarım, onaylandıktan sonra yapılır.',
             ),
             dense: true,
           ),
