@@ -16,6 +16,7 @@ import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
 import 'test_fixtures.dart';
+import 'support/site_occupancy_response.dart';
 
 void main() {
   // covers: SC-07-27-05
@@ -26,11 +27,7 @@ void main() {
     final requests = <Map<String, dynamic>>[];
     ApiClient.transport = MockClient((request) async {
       if (request.url.path.endsWith('/occupancy-state')) {
-        return http.Response(
-          jsonEncode({'today': DateTime.now().toIso8601String()}),
-          200,
-          headers: {'content-type': 'application/json'},
-        );
+        return siteOccupancyResponse();
       }
       if (request.url.path == '/api/v1/payments/record-manual') {
         requests.add(jsonDecode(request.body) as Map<String, dynamic>);
@@ -132,11 +129,7 @@ void main() {
     var recorded = false;
     ApiClient.transport = MockClient((request) async {
       if (request.url.path.endsWith('/occupancy-state')) {
-        return http.Response(
-          jsonEncode({'today': DateTime.now().toIso8601String()}),
-          200,
-          headers: {'content-type': 'application/json'},
-        );
+        return siteOccupancyResponse();
       }
       if (request.url.path == '/api/v1/payments/record-manual') recorded = true;
       if (request.url.path == '/api/v1/payments/record-manual/preview') {
@@ -371,11 +364,7 @@ void main() {
     final today = DateTime.now();
     ApiClient.transport = MockClient((request) async {
       if (request.url.path.endsWith('/occupancy-state')) {
-        return http.Response(
-          jsonEncode({'today': DateTime.now().toIso8601String()}),
-          200,
-          headers: {'content-type': 'application/json'},
-        );
+        return siteOccupancyResponse();
       }
       if (request.url.path == '/api/v1/payments/record-manual/preview') {
         final body = jsonDecode(request.body) as Map<String, dynamic>;
