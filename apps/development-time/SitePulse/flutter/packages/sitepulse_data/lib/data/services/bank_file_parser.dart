@@ -46,6 +46,7 @@ class BankParseReport {
 }
 
 class BankFileParser {
+  static final _ibanColumn = RegExp(r'^TR(?:[\s-]*[0-9]){24}$', caseSensitive: false);
   static const _badAmount = 'Tutar okunamadı';
   static const _badDate = 'Tarih okunamadı veya takvimde yok';
   /// Parses raw bytes of .xlsx, .xls, or text/csv bank statements.
@@ -465,10 +466,7 @@ class BankFileParser {
   static String _includeIbanColumns(String description, List<String> columns) {
     final ibans = <String>{
       for (final column in columns)
-        if (RegExp(
-          r'^TR(?:[\s-]*[0-9]){24}$',
-          caseSensitive: false,
-        ).hasMatch(column.trim()))
+        if (_ibanColumn.hasMatch(column.trim()))
           column.trim(),
     };
     return [

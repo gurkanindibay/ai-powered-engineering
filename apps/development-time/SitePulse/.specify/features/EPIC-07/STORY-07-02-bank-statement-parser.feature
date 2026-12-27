@@ -145,6 +145,7 @@ Feature: Zero-approval bank statement parser
     Given an owner has two flats with different virtual IBANs
     When the manager pastes a dated transfer with the second flat's IBAN and the owner's name
     Then the second flat is proposed for approval
+    And a name-only transfer shared by multiple flats remains unmatched
 
   @SC-07-02-14 @layer:flutter @linked @core @role_manager
   Scenario: Moving an imported payment to tenant debt is independently accessible

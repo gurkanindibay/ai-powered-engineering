@@ -8,6 +8,7 @@ import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/text/block_code.dart';
+import 'package:sitepulse_domain/domain/validation/turkish_fold.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/reconciliation_repository.dart';
 
@@ -559,6 +560,15 @@ class ReconciliationController extends ChangeNotifier {
   }
 
   static final RegExp _ibanSepReg = RegExp(r'[\s\-_]');
+  static final _blockReg = RegExp(r'\b([A-Z0-9]+)\s*blok\b', caseSensitive: false);
+  static final _compactBlockFlatReg = RegExp(
+    r'(?:^|\s)([A-Z])\s*[-/]\s*(\d{1,4})(?=\s|$|[.,;:])',
+    caseSensitive: false,
+  );
+  static final _flatReg = RegExp(
+    r'\b(?:d[:\.\s-]*|daire[:\.\s-]*|no[:\.\s-]*)(\d+)\b',
+    caseSensitive: false,
+  );
 
   static String _normalizeIban(String value) =>
       value.replaceAll(_ibanSepReg, '').toUpperCase();
@@ -587,16 +597,14 @@ class ReconciliationController extends ChangeNotifier {
     bool amountMatchesBalance = false;
     int confidence = 0;
 
-    final blockReg = RegExp(r'\b([A-Z0-9]+)\s*blok\b', caseSensitive: false);
-    final compactBlockFlatReg = RegExp(
-      r'(?:^|\s)([A-Z])\s*[-/]\s*(\d{1,4})(?=\s|$|[.,;:])',
-      caseSensitive: false,
-    );
-    final flatReg = RegExp(
-      r'\b(?:d[:\.\s-]*|daire[:\.\s-]*|no[:\.\s-]*)(\d+)\b',
-      caseSensitive: false,
-    );
-
+    final nameMatches = [
+      for (final f in flatsList)
+        if ([f.residentName, f.ownerName, ...f.registeredPayerNames].any(
+          (name) => containsFoldedName(description, name) ||
+              containsFoldedName(explicitSender ?? '', name),
+        ))
+          f,
+    ];
     FlatPaymentStatus? candidateFlat;
 
     // Virtual IBAN uniquely identifies a unit even when name and flat number are absent.
@@ -623,14 +631,14 @@ class ReconciliationController extends ChangeNotifier {
     }
 
     if (candidateFlat == null) {
-      final bMatch = blockReg.firstMatch(description);
+      final bMatch = _blockReg.firstMatch(foldSearchText(description));
       if (bMatch != null) matchedBlock = bMatch.group(1)!.toUpperCase();
 
-      final fMatch = flatReg.firstMatch(description);
+      final fMatch = _flatReg.firstMatch(foldSearchText(description));
       if (fMatch != null) matchedUnitNo = int.tryParse(fMatch.group(1)!);
 
       if (matchedBlock == null && matchedUnitNo == null) {
-        final compactMatch = compactBlockFlatReg.firstMatch(description);
+        final compactMatch = _compactBlockFlatReg.firstMatch(description);
         if (compactMatch != null) {
           matchedBlock = compactMatch.group(1)!.toUpperCase();
           matchedUnitNo = int.tryParse(compactMatch.group(2)!);
@@ -638,53 +646,43 @@ class ReconciliationController extends ChangeNotifier {
       }
 
       if (matchedUnitNo != null) {
-        for (final f in flatsList) {
-          if (f.unitNo == matchedUnitNo &&
-              (matchedBlock == null || isSameBlock(f.block, matchedBlock))) {
-            candidateFlat = f;
-            matchedBlock ??= f.block;
-            matchedResidentName = f.hasResident ? f.residentName : 'Kat Sakini';
-            matchedUnitId = f.id.isNotEmpty ? f.id : 'd-${f.unitNo}';
-            break;
-          }
+        final candidates = [
+          for (final f in flatsList)
+            if (f.unitNo == matchedUnitNo &&
+                (matchedBlock == null || isSameBlock(f.block, matchedBlock)))
+              f,
+        ];
+        if (candidates.length == 1 &&
+            (nameMatches.isEmpty || nameMatches.contains(candidates.single))) {
+          candidateFlat = candidates.single;
+          matchedBlock ??= candidateFlat.block;
+          matchedResidentName = candidateFlat.hasResident
+              ? candidateFlat.residentName
+              : 'Kat Sakini';
+          matchedUnitId = candidateFlat.id.isNotEmpty
+              ? candidateFlat.id
+              : 'd-${candidateFlat.unitNo}';
         }
       }
     }
 
-    if (matchedResidentName == null) {
-      String normalizeTr(String text) => text
-          .toUpperCase()
-          .replaceAll('İ', 'I')
-          .replaceAll('ı', 'I')
-          .replaceAll('Ğ', 'G')
-          .replaceAll('Ü', 'U')
-          .replaceAll('Ş', 'S')
-          .replaceAll('Ö', 'O')
-          .replaceAll('Ç', 'C');
-
-      final normDesc = normalizeTr(description);
-      final normSender = explicitSender != null
-          ? normalizeTr(explicitSender)
-          : '';
-
-      for (final f in flatsList) {
-        final payerNames = [
-          f.residentName,
-          f.ownerName,
-          ...f.registeredPayerNames,
-        ].map(normalizeTr).where((name) => name.isNotEmpty);
-        if (payerNames.any(
-          (name) =>
-              (normSender.isNotEmpty && normSender.contains(name)) ||
-              normDesc.contains(name),
-        )) {
-          candidateFlat = f;
-          matchedBlock = f.block;
-          matchedUnitNo = f.unitNo;
-          matchedResidentName = f.hasResident ? f.residentName : 'Kat Sakini';
-          matchedUnitId = f.id.isNotEmpty ? f.id : 'd-${f.unitNo}';
-          break;
-        }
+    if (candidateFlat == null) {
+      final candidates = [
+        for (final f in nameMatches)
+          if ((matchedUnitNo == null || f.unitNo == matchedUnitNo) &&
+              (matchedBlock == null || isSameBlock(f.block, matchedBlock)))
+            f,
+      ];
+      if (candidates.length == 1) {
+        candidateFlat = candidates.single;
+        matchedBlock = candidateFlat.block;
+        matchedUnitNo = candidateFlat.unitNo;
+        matchedResidentName = candidateFlat.hasResident
+            ? candidateFlat.residentName
+            : 'Kat Sakini';
+        matchedUnitId = candidateFlat.id.isNotEmpty
+            ? candidateFlat.id
+            : 'd-${candidateFlat.unitNo}';
       }
     }
 

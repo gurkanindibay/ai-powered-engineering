@@ -4,6 +4,7 @@ import '../../l10n/app_strings.dart';
 import '../features/reconciliation/widgets/reconciliation_debt_view.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/validation/turkish_fold.dart';
+import 'package:sitepulse_domain/domain/text/block_code.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'app_fullscreen_page.dart';
 
@@ -33,6 +34,10 @@ class ManualUnitAssignmentPage extends StatefulWidget {
 }
 
 class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
+  static final _ibanSeparators = RegExp(r'[\s\-_]');
+  static final _unitNumberHint = RegExp(r'\b(?:daire|d|no)\s+(\d+)\b');
+  static final _blockHint = RegExp(r'\b([a-z0-9]+)\s+blok\b');
+
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
   late final Future<ReconciliationDebtQuote?> _quote =
@@ -51,15 +56,14 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
     final isDark = AppColors.isDark(context);
     final txn = widget.item.transaction;
 
-    String searchable(String text) =>
-        foldTurkish(text).replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
+    String searchable(String text) => foldSearchText(text);
     final query = searchable(_searchQuery);
-    final hint =
-        ' ${searchable('${txn.senderName ?? ''} ${txn.description}')} ';
+    final hint = '${txn.senderName ?? ''} ${txn.description}';
     final matchingNames = <String>{};
     final suggested = <String>{};
+    var suggestedByNumber = false;
     String compactIban(String value) =>
-        value.replaceAll(RegExp(r'[\s\-_]'), '').toUpperCase();
+        value.replaceAll(_ibanSeparators, '').toUpperCase();
     final ibanMatches = [
       for (final flat in widget.flats)
         if (flat.virtualIban != null &&
@@ -74,8 +78,7 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
         flat.residentName,
         ...flat.registeredPayerNames,
       ]) {
-        final key = searchable(name);
-        if (key.contains(' ') && hint.contains(' $key ')) {
+        if (containsFoldedName(hint, name)) {
           matchingNames.add(flat.id);
         }
       }
@@ -85,15 +88,21 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
     if (ibanMatches.isNotEmpty) {
       if (ibanMatches.length == 1) suggested.add(ibanMatches.single);
     } else {
-      final number = RegExp(r'\b(?:daire|d|no)\s+(\d+)\b')
-          .firstMatch(hint)?.group(1);
-      final candidates = [
+      final number = _unitNumberHint.firstMatch(searchable(hint))?.group(1);
+      final block = _blockHint.firstMatch(searchable(hint))?.group(1);
+      final eligible = [
         for (final flat in widget.flats)
-          if (matchingNames.contains(flat.id) &&
-              (number == null || flat.unitNo.toString() == number))
-            flat.id,
+          if ((number == null || flat.unitNo.toString() == number) &&
+              (block == null || isSameBlockLabel(flat.block, block)))
+            flat,
       ];
-      if (candidates.length == 1) suggested.add(candidates.single);
+      final names = eligible.where((flat) => matchingNames.contains(flat.id)).toList();
+      if (names.length == 1) {
+        suggested.add(names.single.id);
+      } else if (names.isEmpty && number != null && eligible.length == 1) {
+        suggested.add(eligible.single.id);
+        suggestedByNumber = true;
+      }
     }
     final filteredFlats = widget.flats.where((flat) {
       if (query.isEmpty) return true;
@@ -293,7 +302,9 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
                           Text(
                             ibanMatches.isNotEmpty
                                 ? 'Sanal IBAN ile eşleşiyor'
-                                : 'Gönderen adıyla eşleşiyor',
+                                : suggestedByNumber
+                                      ? 'Daire numarasıyla eşleşiyor'
+                                      : 'Gönderen adıyla eşleşiyor',
                             style: TextStyle(
                               color: AppColors.successText(context),
                               fontSize: 12,

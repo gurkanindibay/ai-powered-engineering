@@ -24,28 +24,30 @@ FlatPaymentStatus _flat(int number, String iban) => FlatPaymentStatus(
   isPaid: false,
 );
 
-ReconciliationQueueItem _item({String description = 'FAST Elif Aydin'}) =>
-    ReconciliationQueueItem(
-      matchId: 'match-5',
-      transaction: BankStatementParsedItem(
-        transactionId: 'tx-5',
-        date: DateTime(2026, 12, 5),
-        amount: Decimal.parse('2586.45'),
-        currency: 'TRY',
-        description: description,
-        senderName: 'Elif Aydin',
-      ),
-      matchedUnitId: 'unit-5',
-      matchedBlock: 'A Blok',
-      matchedUnitNumber: 5,
-      matchedResidentName: 'Oya Çelik',
-      confidenceScore: 100,
-      amountMatchesBalance: true,
-      status: 'ONAY_BEKLIYOR',
-    );
+ReconciliationQueueItem _item({
+  String description = 'FAST Elif Aydin',
+  String? senderName = 'Elif Aydin',
+}) => ReconciliationQueueItem(
+  matchId: 'match-5',
+  transaction: BankStatementParsedItem(
+    transactionId: 'tx-5',
+    date: DateTime(2026, 12, 5),
+    amount: Decimal.parse('2586.45'),
+    currency: 'TRY',
+    description: description,
+    senderName: senderName,
+  ),
+  matchedUnitId: 'unit-5',
+  matchedBlock: 'A Blok',
+  matchedUnitNumber: 5,
+  matchedResidentName: 'Oya Çelik',
+  confidenceScore: 100,
+  amountMatchesBalance: true,
+  status: 'ONAY_BEKLIYOR',
+);
 
 void main() {
-  // covers: SC-07-02-10
+  // covers: SC-07-02-13
   test('pasted IBAN columns survive parsing and identify the right flat', () {
     const iban = 'TR110020500305777635000005';
     final flats = [_flat(4, 'TR110020500305777635000004'), _flat(5, iban)];
@@ -68,7 +70,44 @@ void main() {
     }
   });
 
-  // covers: SC-07-02-11
+  // covers: SC-07-02-13
+  test('name-only transfers require a unique whole-name match', () {
+    final flats = [
+      _flat(4, 'TR110020500305777635000004'),
+      _flat(5, 'TR110020500305777635000005'),
+    ];
+    ReconciliationQueueItem match(
+      String description,
+      List<FlatPaymentStatus> roster,
+    ) => ReconciliationController.matchTransactionToRoster(
+      description: description,
+      amount: Decimal.parse('2586.45'),
+      date: DateTime(2026, 12, 5),
+      rawId: 'tx-name',
+      flatsList: roster,
+      processedTransactionIds: {},
+    );
+
+    final ambiguous = match('FAST Elif Aydin', flats);
+    expect(ambiguous.status, 'ESLESTIRILEMEDI');
+    expect(ambiguous.matchedUnitId, isNull);
+
+    final unique = match('FAST Elif Aydin', [flats.first]);
+    expect(unique.matchedUnitId, 'unit-4');
+
+    final partial = match('FAST Elif Aydins', [flats.first]);
+    expect(partial.status, 'ESLESTIRILEMEDI');
+    expect(partial.matchedUnitId, isNull);
+
+    final conflicting = match('FAST Elif Aydin D:6', [flats.first]);
+    expect(conflicting.status, 'ESLESTIRILEMEDI');
+    expect(conflicting.matchedUnitId, isNull);
+
+    final numbered = match('FAST Elif Aydin D:5', flats);
+    expect(numbered.matchedUnitId, 'unit-5');
+  });
+
+  // covers: SC-07-02-14
   testWidgets('debtor action does not toggle the selected import row', (
     tester,
   ) async {
@@ -126,7 +165,7 @@ void main() {
     semantics.dispose();
   });
 
-  // covers: SC-07-02-12
+  // covers: SC-07-02-15
   testWidgets('manual picker shows owner and tenant and suggests the payer', (
     tester,
   ) async {
@@ -158,7 +197,7 @@ void main() {
     expect(find.text('A Blok D:4'), findsNothing);
     expect(find.text('A Blok D:5'), findsOneWidget);
   });
-  // covers: SC-07-02-10
+  // covers: SC-07-02-13
   testWidgets(
     'manual picker prefers the virtual IBAN over a conflicting name',
     (tester) async {
@@ -194,4 +233,31 @@ void main() {
       expect(find.text('Gönderen adıyla eşleşiyor'), findsNothing);
     },
   );
+  // covers: SC-07-02-15
+  testWidgets('manual picker suggests a unique explicit flat number', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ManualUnitAssignmentPage(
+          flats: [
+            _flat(4, 'TR110020500305777635000004'),
+            _flat(5, 'TR110020500305777635000005'),
+          ],
+          item: _item(
+            description: 'FAST Sevgi Sahin DAİRE 5',
+            senderName: null,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final badge = find.text('Daire numarasıyla eşleşiyor');
+    expect(badge, findsOneWidget);
+    final tile = find.ancestor(of: badge, matching: find.byType(ListTile));
+    expect(
+      find.descendant(of: tile, matching: find.text('A Blok D:5')),
+      findsOneWidget,
+    );
+  });
 }
