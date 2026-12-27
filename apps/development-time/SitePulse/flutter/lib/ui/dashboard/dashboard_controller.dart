@@ -1351,6 +1351,12 @@ class DashboardController extends ChangeNotifier {
   }
 
   @visibleForTesting
+  void setDuesPeriodsForTesting(List<DuesPeriodItem> periods) {
+    _duesPeriods = List.from(periods);
+    notifyListeners();
+  }
+
+  @visibleForTesting
   void setAvailableDuesMonthsForTesting(List<String> months) {
     _availableDuesMonths = List.from(months);
     notifyListeners();

@@ -169,7 +169,11 @@ class _AccountantQueuesSectionState extends State<AccountantQueuesSection> {
             for (final row
                 in (await widget.collections.collectionsWorkspace()).rows)
               if (row.overdueOutstanding.sign > 0) row,
-          ];
+          ]..sort(
+            // The server orders by total open debt; the rows show the
+            // overdue part, so order by what is shown.
+            (a, b) => b.overdueOutstanding.compareTo(a.overdueOutstanding),
+          );
           _report(
             () => _overdue = _figure(rows.map((row) => row.overdueOutstanding)),
           );
