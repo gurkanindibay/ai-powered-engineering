@@ -217,28 +217,25 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
     required Map<String, String> seen,
     required String? selected,
     required void Function(String?) assign,
-  }) => Align(
-    alignment: Alignment.centerLeft,
-    child: testId(
-      id,
-      OutlinedButton(
-        key: Key(id),
-        onPressed: _listLoading
-            ? null
-            : () async {
-                final choice = await showSpSelection<String>(
-                  context: context,
-                  title: title,
-                  options: [_anyOption, ...seen.keys],
-                  labelOf: (o) => seen[o] ?? _optionTitle(o),
-                  selected: selected ?? _anyOption,
-                  idOf: (o) => '${id}_option_$o',
-                );
-                if (choice == null || !mounted) return;
-                setState(() => assign(choice == _anyOption ? null : choice));
-              },
-        child: Text('$title: ${seen[selected] ?? _optionTitle(_anyOption)}'),
-      ),
+  }) => testId(
+    id,
+    OutlinedButton(
+      key: Key(id),
+      onPressed: _listLoading
+          ? null
+          : () async {
+              final choice = await showSpSelection<String>(
+                context: context,
+                title: title,
+                options: [_anyOption, ...seen.keys],
+                labelOf: (o) => seen[o] ?? _optionTitle(o),
+                selected: selected ?? _anyOption,
+                idOf: (o) => '${id}_option_$o',
+              );
+              if (choice == null || !mounted) return;
+              setState(() => assign(choice == _anyOption ? null : choice));
+            },
+      child: Text('$title: ${seen[selected] ?? _optionTitle(_anyOption)}'),
     ),
   );
 
@@ -311,13 +308,6 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
               child: Text('Sonuç: ${_optionTitle(_outcome ?? _anyOption)}'),
             ),
           ),
-        ],
-      ),
-      const SizedBox(height: AppSpacing.sm),
-      Wrap(
-        spacing: AppSpacing.sm,
-        runSpacing: AppSpacing.sm,
-        children: [
           if (_sites.isNotEmpty)
             _seenPicker(
               id: 'security_filter_site',

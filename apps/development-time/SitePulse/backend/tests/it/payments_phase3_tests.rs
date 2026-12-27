@@ -3807,6 +3807,12 @@ async fn when_a_flat_has_nobody_registered_then_heating_approval_charges_no_one(
     .await
     .unwrap();
 
+    let shown = heat.period(&manager().site_id, id).await.unwrap();
+    assert!(
+        shown.warning.as_deref().is_some_and(|w| w.contains("15")),
+        "the flat is flagged before approval is tried"
+    );
+
     let refused = heat.approve(&manager(), id).await;
 
     assert!(

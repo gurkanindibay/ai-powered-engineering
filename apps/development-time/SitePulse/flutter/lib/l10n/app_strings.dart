@@ -427,6 +427,9 @@ class AppStrings {
     final refusal = PeriodRefusalCatalogue.resolve(text);
     if (refusal != null) return refusal.messageTr;
     final normalized = text.toLowerCase();
+    if (normalized.startsWith('client id and client secret are required')) {
+      return 'Bağlantı henüz yapılandırılmadı. Önce “Bağlantıyı yapılandır” ile istemci bilgilerini girin.';
+    }
     final fixedSecurityMessage = switch (normalized) {
       'security context missing' =>
         'Güvenlik yapılandırması eksik. Sistem yöneticisine bildirildi.',

@@ -78,6 +78,8 @@ class _LoginScreenState extends State<LoginScreen> {
     });
   }
 
+  int _formGeneration = 0;
+
   void _clearError() {
     if (_localError != null || widget.controller.authMessage != null) {
       setState(() => _localError = null);
@@ -91,6 +93,9 @@ class _LoginScreenState extends State<LoginScreen> {
     widget.controller.clearAllLoginCache();
     _emailController.clear();
     _passwordController.clear();
+    // New field states: a cleared field that was already typed in would
+    // otherwise report itself as missing at once.
+    setState(() => _formGeneration++);
     SpToast.info(context, 'Giriş önbelleği ve form alanları temizlendi.');
   }
 
@@ -320,6 +325,7 @@ class _LoginScreenState extends State<LoginScreen> {
           testId(
             'login_email',
             TextFormField(
+              key: ValueKey('login_email_field_$_formGeneration'),
               controller: _emailController,
               autovalidateMode: AutovalidateMode.onUserInteraction,
               validator: validatePersonEmail,
@@ -345,6 +351,7 @@ class _LoginScreenState extends State<LoginScreen> {
           testId(
             'login_password',
             TextFormField(
+              key: ValueKey('login_password_field_$_formGeneration'),
               controller: _passwordController,
               autovalidateMode: AutovalidateMode.onUserInteraction,
               validator: _validateLoginPassword,

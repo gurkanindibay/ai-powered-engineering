@@ -3,10 +3,13 @@ import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/ui/components/app_fullscreen_page.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse/ui/navigation/sub_view.dart';
+import 'package:decimal/decimal.dart';
+import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
+import 'package:sitepulse_domain/domain/formatting/json_decimal.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/finance_operations_repository.dart';
 
@@ -476,10 +479,12 @@ Future<void> _issueFees(
     context,
     title: '${preview.length} hizmet faturası kesilsin mi?',
     message: [
+      'Dönem: ${months[period]}',
       for (final invoice in preview)
         '${siteNames[invoice.text('site_id')] ?? 'Site'}: matrah '
             '${invoice.money('net_amount')} + KDV ${invoice.money('vat_amount')} '
             '= ${invoice.money('total_amount')}',
+      'Genel toplam: ${formatTry(preview.fold(Decimal.zero, (sum, invoice) => sum + readDecimal(invoice, 'total_amount')))}',
     ].join('\n'),
     confirmLabel: 'Faturaları kes',
   );

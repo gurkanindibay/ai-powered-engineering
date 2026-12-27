@@ -4,10 +4,12 @@ import 'package:intl/intl.dart';
 import 'package:sitepulse/ui/components/app_fullscreen_page.dart';
 import 'package:sitepulse/ui/components/step_up_prompt.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/repositories/finance_operations_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
 
+import '../../../testing/test_id.dart';
 import 'finance_workflow.dart';
 
 const _feedProviders = {
@@ -269,16 +271,30 @@ Future<T> _withBankStepUp<T>(
 Future<void> showBankConfiguration(
   BuildContext context,
   FinanceOperationsRepository repo,
-) => AppFullscreenPage.push<void>(
-  context: context,
-  builder: (context) => AppFullscreenPage(
-    title: 'Kuveyt Türk test ortamı',
-    child: financeActions([
+) => showFinanceWorkflow(
+  context,
+  title: 'Kuveyt Türk test ortamı',
+  load: repo.bankStatus,
+  build: (context, status, reload) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      testId(
+        'finance_ops_bank_status',
+        Text(
+          status['client_id_configured'] == true
+              ? 'Bağlantı durumu: yapılandırıldı'
+              : 'Bağlantı durumu: yapılandırılmadı. Test etmeden önce bağlantıyı yapılandırın.',
+          key: const ValueKey('finance_ops_bank_status'),
+        ),
+      ),
+      const SizedBox(height: AppSpacing.md),
+      financeActions([
       financeAction(
         'finance_ops_configure_bank',
         'Bağlantıyı yapılandır',
-        () => showFinanceForm(
+        () => openFinanceForm(
           context,
+          reload,
           title: 'Bağlantıyı yapılandır',
           fields: const [
             FinanceField('client_id', 'İstemci kimliği'),
@@ -311,6 +327,7 @@ Future<void> showBankConfiguration(
           ),
         ),
       ),
-    ]),
+      ]),
+    ],
   ),
 );
