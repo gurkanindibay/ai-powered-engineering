@@ -11,6 +11,7 @@ import 'package:sitepulse/ui/components/dues/import_summary_review_dialog.dart';
 import 'package:sitepulse/ui/components/manual_unit_assignment_page.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/features/reconciliation/view_models/reconciliation_controller.dart';
+import 'package:sitepulse/ui/features/reconciliation/widgets/reconciliation_confirmation_dialog.dart';
 import 'package:sitepulse/ui/features/reconciliation/widgets/reconciliation_debt_view.dart';
 import 'package:sitepulse/ui/features/reconciliation/widgets/reconciliation_queue_item_card.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
@@ -601,6 +602,136 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(result?.debtorAssignment, 'TENANT');
+    },
+  );
+
+  // covers: SC-09-10-24
+  testWidgets(
+    'confirmation drops stale debtorAssignments when mismatch notice is absent and matches greeting to recipient',
+    (tester) async {
+      ReconciliationConfirmationResult? result;
+      final ownerItem = ReconciliationQueueItem(
+        matchId: 'm5-msg',
+        transaction: BankStatementParsedItem(
+          transactionId: 'TX-5-MSG',
+          date: DateTime(2026, 11, 18),
+          amount: Decimal.parse('1800.00'),
+          currency: 'TRY',
+          description: 'CAN ÖZTÜRK D:5',
+          senderName: 'CAN ÖZTÜRK',
+        ),
+        matchedUnitId: '5',
+        matchedBlock: 'A',
+        matchedUnitNumber: 5,
+        matchedResidentName: 'Deniz Arslan',
+        confidenceScore: 95,
+        outstandingBalance: Decimal.parse('1520.00'),
+        amountMatchesBalance: false,
+        status: 'ONAY_BEKLIYOR',
+      );
+
+      // 1. Stale assignment is dropped when payerRoles no longer shows a mismatch.
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: ElevatedButton(
+                onPressed: () async {
+                  result = await showReconciliationConfirmationPage(
+                    context: context,
+                    items: [ownerItem],
+                    quoteFor: (_) async => ReconciliationDebtQuote(
+                      items: [
+                        UnitDebtQuote(
+                          unitId: '5',
+                          debtorType: 'TENANT',
+                          principal: Decimal.parse('1520.00'),
+                          delayFee: Decimal.zero,
+                          total: Decimal.parse('1520.00'),
+                        ),
+                      ],
+                    ),
+                    payerRoles: Future.value(const {'m5-msg': 'TENANT'}),
+                    initialDebtorAssignments: const {'m5-msg': 'TENANT'},
+                  );
+                },
+                child: const Text('Open Stale'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open Stale'));
+      await tester.pumpAndSettle();
+
+      // Notice is absent, and third-party/tenant debtor greets occupant.
+      expect(find.textContaining('tutar avansa yazılır'), findsNothing);
+      await tester.tap(
+        find.text('Sakine Bilgilendirme Mesajı Gönder (Opsiyonel)'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Sayın Deniz Arslan,'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Eşleştirmeyi Onayla'));
+      await tester.tap(find.text('Eşleştirmeyi Onayla'));
+      await tester.pumpAndSettle();
+      expect(result?.debtorAssignments, isEmpty);
+      expect(result?.optionalMessage, contains('Sayın Deniz Arslan,'));
+
+      // 2. Owner transfer greets owner while going to advance, switches to
+      // tenant when moved to tenant debt, and disposes controller cleanly.
+      result = null;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: ElevatedButton(
+                onPressed: () async {
+                  result = await showReconciliationConfirmationPage(
+                    context: context,
+                    items: [ownerItem],
+                    quoteFor: (_) async => ReconciliationDebtQuote(
+                      items: [
+                        UnitDebtQuote(
+                          unitId: '5',
+                          debtorType: 'TENANT',
+                          principal: Decimal.parse('1520.00'),
+                          delayFee: Decimal.zero,
+                          total: Decimal.parse('1520.00'),
+                        ),
+                      ],
+                    ),
+                    payerRoles: Future.value(const {'m5-msg': 'OWNER'}),
+                  );
+                },
+                child: const Text('Open Owner'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open Owner'));
+      await tester.pumpAndSettle();
+
+      final msgCheckbox = find.text(
+        'Sakine Bilgilendirme Mesajı Gönder (Opsiyonel)',
+      );
+      await tester.ensureVisible(msgCheckbox);
+      await tester.tap(msgCheckbox);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Sayın CAN ÖZTÜRK,'), findsOneWidget);
+
+      final applyBtn = find.byKey(const Key('confirm_apply_other_m5-msg'));
+      await tester.ensureVisible(applyBtn);
+      await tester.tap(applyBtn);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Sayın Deniz Arslan,'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Eşleştirmeyi Onayla'));
+      await tester.tap(find.text('Eşleştirmeyi Onayla'));
+      await tester.pumpAndSettle();
+      expect(result?.debtorAssignments, {'m5-msg': 'TENANT'});
+      expect(result?.optionalMessage, contains('Sayın Deniz Arslan,'));
     },
   );
 }

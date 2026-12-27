@@ -47,6 +47,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
 
   /// One quote per value date in the queue.
   final Map<DateTime, Future<ReconciliationDebtQuote?>> _quotes = {};
+  final Map<String, String> _pendingRowKeys = {};
   String _payerRolesKey = '';
   Future<Map<String, String>> _payerRolesFuture = Future.value(const {});
 
@@ -64,6 +65,17 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
     final pending = queue
         .where((q) => q.isPendingApproval && q.matchedUnitId != null)
         .toList(growable: false);
+    final nextRowKeys = <String, String>{
+      for (final q in pending)
+        q.matchId: '${q.matchedUnitId}:${q.transaction.senderName ?? ''}',
+    };
+    _movedTo.removeWhere(
+      (matchId, _) => nextRowKeys[matchId] != _pendingRowKeys[matchId],
+    );
+    _pendingRowKeys
+      ..clear()
+      ..addAll(nextRowKeys);
+
     if (pending.isEmpty) {
       _payerRolesKey = '';
       return _payerRolesFuture = Future.value(const {});
@@ -82,6 +94,16 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
       _payerRolesFuture = loader(pending)
           .catchError((_, _) => const <String, String>{})
         ..ignore();
+      _payerRolesFuture.then((roles) {
+        if (!mounted) return;
+        for (final item in pending) {
+          final role = roles[item.matchId];
+          final moved = _movedTo[item.matchId];
+          if (moved != null && (role == null || moved == role)) {
+            setState(() => _movedTo.remove(item.matchId));
+          }
+        }
+      });
     }
     return _payerRolesFuture;
   }

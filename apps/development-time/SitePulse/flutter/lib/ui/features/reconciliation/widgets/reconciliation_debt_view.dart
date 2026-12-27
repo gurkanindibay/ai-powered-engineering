@@ -48,6 +48,26 @@ String describeReconciliationAllocation(
   return 'Kısmi ödeme (${formatTry(balance)} borçtan)';
 }
 
+/// True when the bank sender's resolved debtor role has zero open debt on
+/// [unitId] while another debtor role on the unit owes money, so the payment
+/// would go to advance unless reassigned.
+bool hasSenderDebtorMismatch({
+  required ReconciliationDebtQuote? quote,
+  required Map<String, String> payerRoles,
+  required String? unitId,
+  required String? matchId,
+}) {
+  if (quote == null || unitId == null || matchId == null) return false;
+  final sender = payerRoles[matchId];
+  if (sender == null) return false;
+  final debtors = quote.forUnit(unitId);
+  final senderOwed = debtors
+      .where((d) => d.debtorType == sender)
+      .fold(Decimal.zero, (sum, d) => sum + d.total);
+  if (senderOwed != Decimal.zero) return false;
+  return debtors.any((d) => d.debtorType != sender);
+}
+
 /// The debt a transfer would meet on one unit, as far as it is known.
 class FlatDebt {
   const FlatDebt._({
@@ -331,11 +351,12 @@ class _MatchedDebtPanelState extends State<MatchedDebtPanel> {
           for (final d in debtors)
             if (sender != null && d.debtorType != sender) d,
         ];
-        final showWarning =
-            matchId != null &&
-            sender != null &&
-            owedBy(sender) == Decimal.zero &&
-            others.isNotEmpty;
+        final showWarning = hasSenderDebtorMismatch(
+          quote: data,
+          payerRoles: roles,
+          unitId: widget.unitId,
+          matchId: matchId,
+        );
         return Padding(
           padding: EdgeInsets.only(top: widget.topPadding),
           child: Column(
@@ -348,7 +369,7 @@ class _MatchedDebtPanelState extends State<MatchedDebtPanel> {
                 debt: FlatDebt._(debtors: debtors),
                 paying: widget.paying,
               ),
-              if (showWarning) ...[
+              if (showWarning && sender != null && matchId != null) ...[
                 const SizedBox(height: AppSpacing.xs),
                 _SenderDebtorNotice(
                   senderRole: sender,
