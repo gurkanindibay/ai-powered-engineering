@@ -14,3 +14,9 @@ Feature: Google ID token authentication and account linking
     Given the login screen is shown
     When the user taps the Google sign-in button
     Then the browser is sent to the Google sign-in host
+
+  @SC-06-03-03 @layer:flutter @linked @edge
+  Scenario: An unknown Google account is told it needs an invitation link
+    Given a Google account whose e-mail belongs to no SitePulse user
+    When it is used to sign in without an invitation
+    Then the message says there is no account and an invitation link is needed

@@ -757,6 +757,26 @@ async fn when_an_owner_has_two_flats_then_the_dashboard_lists_both_with_their_de
         .collect();
     assert!(listed.contains(&(UNIT, d("1000.00"))), "{listed:?}");
     assert!(listed.contains(&("d-99", d("1000.00"))), "{listed:?}");
+    let flat = |id: &str| {
+        view["my_units"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|u| u["unit_id"] == id)
+            .unwrap()
+            .clone()
+    };
+    // The tenant's open charge is named beside the owner's own debt, not in it.
+    assert_eq!(
+        d(flat(UNIT)["jointly_liable"].as_str().unwrap()),
+        d(view["jointly_liable_total"].as_str().unwrap())
+    );
+    assert!(d(flat(UNIT)["jointly_liable"].as_str().unwrap()) > Decimal::ZERO);
+    assert_eq!(
+        d(flat("d-99")["jointly_liable"].as_str().unwrap()),
+        Decimal::ZERO
+    );
+    assert!(flat("d-99")["oldest_due_date"].is_string());
 
     let tenant = dashboard(&state, TENANT, Role::HomeResident).await;
     assert!(tenant["my_units"].as_array().unwrap().is_empty());

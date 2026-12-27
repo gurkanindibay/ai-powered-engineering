@@ -1453,15 +1453,12 @@ class DashboardController extends ChangeNotifier {
           .timeout(ResidentDashboardLoad.requestTimeout);
       if (response.statusCode == 200) {
         if (_activeUnit.id != requestedActiveUnitId) return;
-        final data = json.decode(
-          utf8.decode(response.bodyBytes),
-        ) as Map<String, dynamic>;
+        final data = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+        final snapshot = ResidentDashboardSnapshot.fromJson(data, effectiveUnitId);
+        if (_activeUnit.id == effectiveUnitId && await _openIndebtedFlat(snapshot.myUnits)) return;
         // Set before applying: the snapshot notifies listeners.
         residentDashboardLoad.markAnswered(effectiveUnitId);
-        _applySnapshot(
-          ResidentDashboardSnapshot.fromJson(data, effectiveUnitId),
-          updateUnit: _activeUnit.id == effectiveUnitId,
-        );
+        _applySnapshot(snapshot, updateUnit: _activeUnit.id == effectiveUnitId);
         if (_activeUnit.id == effectiveUnitId) {
           ResidentDashboardCache.remember(_userSession, _activeUnit, data);
         }
@@ -1481,6 +1478,19 @@ class DashboardController extends ChangeNotifier {
         _restoreResidentDashboardCache(effectiveUnitId);
       }
     }
+  }
+
+  /// Signs an owner of several flats in on the one with the oldest open debt.
+  /// False when nothing changed, also when that flat could not be loaded.
+  Future<bool> _openIndebtedFlat(List<MyUnit> flats) async {
+    final signedInOn = _activeUnit;
+    final flat = residentDashboardLoad.takeOpeningFlat(signedInOn.id, flats);
+    if (flat == null) return false;
+    _activeUnit = signedInOn.viewing(flat);
+    await fetchResidentDashboard(flat.unitId);
+    if (_activeUnit.id != flat.unitId || residentDashboardLoad.isAnswered(flat.unitId)) return true;
+    _activeUnit = signedInOn;
+    return false;
   }
 
   void _restoreResidentDashboardCache(String unitId) {

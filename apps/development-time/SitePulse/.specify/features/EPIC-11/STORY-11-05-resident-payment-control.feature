@@ -67,6 +67,14 @@ Feature: Selecting debts, disputes and virman requests
     Then one card lists each queue with its count and a link
     And the card is hidden when nothing waits
 
+  @SC-11-05-25 @layer:flutter @linked
+  Scenario: A card payment from the statement shows its progress and outcome
+    Given a resident who opened the card checkout for a selected debt
+    When the provider has not answered yet
+    Then the statement says the payment page is open in a new tab
+    And a captured payment shows its receipt and reloads the debts
+    And a refused payment shows the reason and keeps the debt
+
   @SC-11-05-95 @layer:backend @linked
   Scenario: One transfer request per account and a reason for a rejection
     Given a resident with a waiting transfer request

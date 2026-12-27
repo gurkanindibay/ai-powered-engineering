@@ -99,51 +99,21 @@ class _CardPaymentPanelState extends State<CardPaymentPanel> {
   Widget build(BuildContext context) {
     final intent = _intent;
     if (intent != null && intent.isCaptured) {
-      return testId('card_payment_captured', _notice(
-        context,
-        icon: Icons.check_circle,
-        color: AppColors.successText(context),
-        text: '${formatTry(intent.amount)} kart ödemeniz alındı. Makbuz: ${intent.receiptNumber ?? '-'}',
-        action: intent.receiptNumber == null
-            ? null
-            : TextButton.icon(
-                onPressed: () => downloadReceiptPdf(context, intent.receiptNumber!),
-                icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
-                label: const Text('Makbuz PDF'),
-              ),
-      ));
+      return CardPaymentStatusNotice(intent: intent);
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _notice(
-          context,
+        _CardNotice(
           icon: Icons.verified_user_outlined,
           color: AppColors.successText(context),
           text: 'Kart bilgileriniz lisanslı ödeme kuruluşunun 3-D Secure sayfasında girilir; SitePulse kart verisi görmez ve saklamaz. '
               'Tutar doğrudan sitenin banka hesabına geçer.',
         ),
         const SizedBox(height: 12),
-        if (intent != null && !intent.isFinished)
-          testId('card_payment_waiting', _notice(
-            context,
-            icon: Icons.hourglass_top,
-            color: AppColors.primaryText(context),
-            text: 'Ödeme sayfası yeni sekmede açıldı. Ödemeyi orada tamamlayın; sonuç burada otomatik görünecek.',
-            action: TextButton(
-              onPressed: intent.checkoutUrl == null ? null : () => openUrlInNewTab(intent.checkoutUrl!),
-              child: const Text('Sayfayı tekrar aç'),
-            ),
-          )),
-        if (intent != null && intent.isFailed)
-          testId('card_payment_failed', _notice(
-            context,
-            icon: Icons.error_outline,
-            color: AppColors.dangerText(context),
-            text: 'Ödeme tamamlanmadı: ${intent.failureReason ?? 'sağlayıcı reddetti'}',
-          )),
+        if (intent != null) CardPaymentStatusNotice(intent: intent),
         if (_error != null)
-          testId('card_payment_error', _notice(context, icon: Icons.error_outline, color: AppColors.dangerText(context), text: _error!)),
+          testId('card_payment_error', _CardNotice(icon: Icons.error_outline, color: AppColors.dangerText(context), text: _error!)),
         const SizedBox(height: 12),
         SizedBox(
           width: double.infinity,
@@ -167,8 +137,64 @@ class _CardPaymentPanelState extends State<CardPaymentPanel> {
       ],
     );
   }
+}
 
-  Widget _notice(BuildContext context, {required IconData icon, required Color color, required String text, Widget? action}) {
+/// What became of a checkout opened in the provider's tab: waiting for the
+/// payer, captured with its receipt, or refused with the reason. Shared by the
+/// payment screen and the account statement.
+class CardPaymentStatusNotice extends StatelessWidget {
+  final CardPaymentIntent intent;
+
+  const CardPaymentStatusNotice({super.key, required this.intent});
+
+  @override
+  Widget build(BuildContext context) {
+    final receipt = intent.receiptNumber;
+    final checkoutUrl = intent.checkoutUrl;
+    if (intent.isCaptured) {
+      return testId('card_payment_captured', _CardNotice(
+        icon: Icons.check_circle,
+        color: AppColors.successText(context),
+        text: '${formatTry(intent.amount)} kart ödemeniz alındı. Makbuz: ${receipt ?? '-'}',
+        action: receipt == null
+            ? null
+            : TextButton.icon(
+                onPressed: () => downloadReceiptPdf(context, receipt),
+                icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
+                label: const Text('Makbuz PDF'),
+              ),
+      ));
+    }
+    if (intent.isFailed) {
+      return testId('card_payment_failed', _CardNotice(
+        icon: Icons.error_outline,
+        color: AppColors.dangerText(context),
+        text: 'Ödeme tamamlanmadı: ${intent.failureReason ?? 'sağlayıcı reddetti'}',
+      ));
+    }
+    if (intent.isFinished) return const SizedBox.shrink();
+    return testId('card_payment_waiting', _CardNotice(
+      icon: Icons.hourglass_top,
+      color: AppColors.primaryText(context),
+      text: 'Ödeme sayfası yeni sekmede açıldı. Ödemeyi orada tamamlayın; sonuç burada otomatik görünecek.',
+      action: TextButton(
+        onPressed: checkoutUrl == null ? null : () => openUrlInNewTab(checkoutUrl),
+        child: const Text('Sayfayı tekrar aç'),
+      ),
+    ));
+  }
+}
+
+class _CardNotice extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String text;
+  final Widget? action;
+
+  const _CardNotice({required this.icon, required this.color, required this.text, this.action});
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
