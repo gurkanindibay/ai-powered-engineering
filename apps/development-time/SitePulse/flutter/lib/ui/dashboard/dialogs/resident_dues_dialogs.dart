@@ -53,7 +53,9 @@ void showPaymentDialog(
       initialMethod: initialMethod,
       unitId: controller.activeUnit.id,
       paysTenantLiability: controller.userSession.role == UserRole.homeOwner &&
-          dues.debtorType == DebtorType.tenant && dues.totalAmount > Decimal.zero,
+          dues.debtorType == DebtorType.tenant &&
+          controller.activeUnit.jointlyLiableTotal > Decimal.zero &&
+          dues.totalAmount > Decimal.zero,
       monthlyDue: monthlyDue,
       nextAccrualMonth: nextAccrualMonth,
       onCardPaymentCaptured: (intent) {
