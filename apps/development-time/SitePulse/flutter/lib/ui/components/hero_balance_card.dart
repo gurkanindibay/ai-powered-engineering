@@ -297,7 +297,7 @@ class HeroBalanceCard extends StatelessWidget {
             testId('hero_debt_month', Text(
               dues.period.contains('–')
                   ? dues.period
-                  : DuesPeriodLifecycle.monthTitle(dues.period, dues.periodStatus),
+                  : DuesPeriodLifecycle.residentMonthTitle(dues.period, dues.periodStatus),
               style: TextStyle(
                 color: AppColors.textSecondary(context),
                 fontSize: 12,

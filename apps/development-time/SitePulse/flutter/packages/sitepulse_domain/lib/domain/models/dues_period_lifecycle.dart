@@ -167,6 +167,14 @@ class DuesPeriodLifecycle {
     DuesPeriodStatus.unknown => 'BİLİNMİYOR',
   };
 
+  /// [monthTitle] for resident screens: an open month is the normal case, so
+  /// its bookkeeping state is not printed (#2003).
+  static String residentMonthTitle(String month, String? statusCode) =>
+      statusCode != null &&
+          DuesPeriodStatus.fromCode(statusCode) == DuesPeriodStatus.active
+      ? month
+      : monthTitle(month, statusCode);
+
   /// A debt's month with its state label, such as `2026-11 · KAPALI`. A draft
   /// month, or one with no record, shows the month alone.
   static String monthTitle(String month, String? statusCode) {

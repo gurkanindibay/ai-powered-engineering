@@ -370,11 +370,15 @@ class _JournalPageState extends State<_JournalPage> {
                   )
                   .toList()
                 ..sort((a, b) => b.date.compareTo(a.date));
-          final unitOptions = <String, String>{
+          final flats = <String, String>{
             for (final entry in rows)
               if (entry.unitId case final id?)
                 if (entry.unitLabel case final label?) id: label,
           };
+          final unitOptions = Map.fromEntries(
+            flats.entries.toList()
+              ..sort((a, b) => _compareFlatLabels(a.value, b.value)),
+          );
           final sources = {for (final entry in rows) entry.source}.toList();
           final visible = rows.where(
             (entry) =>
@@ -457,14 +461,7 @@ class _JournalPageState extends State<_JournalPage> {
                         entry.reference,
                     ].join(' · '),
                   ),
-                  trailing: Text(
-                    formatTry(
-                      entry.lines.fold(
-                        Decimal.zero,
-                        (sum, line) => sum + line.debit,
-                      ),
-                    ),
-                  ),
+                  trailing: Text(_journalAmount(entry)),
                   children: [
                     if (entry.source == 'RECEIPT' || entry.source == 'REVERSAL')
                       FinanceActionButton(
@@ -511,6 +508,33 @@ String _journalDate(String isoDate) => trDay(isoDate);
 
 /// Strips internal trailing ids from generated journal descriptions
 /// (e.g. `Gecikme tazminatı · 21`) while preserving invoice numbers like `#123`.
+/// The entry total, with its direction on the flat's receivable account (120).
+String _journalAmount(FinanceJournalEntry entry) {
+  var total = Decimal.zero;
+  var receivable = Decimal.zero;
+  for (final line in entry.lines) {
+    total += line.debit;
+    if (line.code == '120') receivable += line.debit - line.credit;
+  }
+  final direction = receivable > Decimal.zero
+      ? 'Borç '
+      : receivable < Decimal.zero
+      ? 'Alacak '
+      : '';
+  return '$direction${formatTry(total)}';
+}
+
+/// Flat labels such as `A Blok D:10` by block, then by number.
+int _compareFlatLabels(String a, String b) {
+  final number = RegExp(r'\d+$');
+  final first = number.firstMatch(a), second = number.firstMatch(b);
+  if (first == null || second == null) return a.compareTo(b);
+  final block = a.substring(0, first.start).compareTo(b.substring(0, second.start));
+  return block != 0
+      ? block
+      : int.parse(first[0]!).compareTo(int.parse(second[0]!));
+}
+
 String _cleanJournalDescription(String description) =>
     description.replaceFirst(RegExp(r'\s*·\s*\d+\s*$'), '').trim();
 

@@ -30,7 +30,7 @@ class ClosingHistoryEntry extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text(
-        'v${current.version} · ${accessActorLabel(current.closedBy)} · ${DateFormat('dd.MM.yyyy HH:mm').format(current.closedAt.toLocal())}',
+        'v${current.version} · ${accessActorLabel(current.closedBy)} · ${DateFormat('dd.MM.yyyy HH:mm').format(current.closedAtLocal ?? current.closedAt.toLocal())}',
       ),
       Text(
         'Tahakkuk: ${formatTry(current.accrued)} · Tahsil: ${formatTry(current.collected)} · Açık: ${formatTry(current.outstanding)} · Düzeltme: ${formatTry(current.corrections)}',

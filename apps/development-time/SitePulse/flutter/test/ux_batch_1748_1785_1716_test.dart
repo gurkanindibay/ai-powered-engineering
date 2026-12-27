@@ -5,6 +5,7 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/testing/test_id.dart';
+import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse/ui/components/dues/dues_accrual_dialog.dart';
 import 'package:sitepulse/ui/components/dues/dues_period_figures.dart';
 import 'package:sitepulse/ui/components/manager_cockpit_view.dart';
@@ -193,8 +194,15 @@ void main() {
     expect(find.textContaining('19.11.2026'), findsOneWidget);
     expect(find.textContaining('2026-11-19'), findsNothing);
 
+    // #2003: the amount names its direction and flats list in number order.
+    expect(find.text('Borç ${formatTry(Decimal.fromInt(50))}'), findsOneWidget);
+
     await tester.tap(find.byKey(const Key('finance_journal_unit_filter')));
     await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text('A Blok D:1').last).dy,
+      lessThan(tester.getTopLeft(find.text('A Blok D:2').last).dy),
+    );
     await tester.tap(find.text('A Blok D:1').last);
     await tester.pumpAndSettle();
 

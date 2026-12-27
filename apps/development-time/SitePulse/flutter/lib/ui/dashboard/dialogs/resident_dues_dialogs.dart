@@ -315,7 +315,7 @@ void showDuesDetailDialog(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  DuesPeriodLifecycle.monthTitle(
+                                  DuesPeriodLifecycle.residentMonthTitle(
                                     d.period,
                                     d.periodStatus,
                                   ),
@@ -425,7 +425,7 @@ void showDuesDetailDialog(
       builder: (ctx) => AppFullscreenPage(
         title: 'Aidat Borç Detayı',
         subtitle:
-            '${DuesPeriodLifecycle.monthTitle(dues.period, dues.periodStatus)} • KMK 20 gecikme',
+            '${DuesPeriodLifecycle.residentMonthTitle(dues.period, dues.periodStatus)} • KMK 20 gecikme',
         icon: Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
@@ -533,7 +533,7 @@ Widget _duesBreakdownCard(
         ),
         const SizedBox(height: 12),
         Text(
-          '• Dönem: ${DuesPeriodLifecycle.monthTitle(dues.period, dues.periodStatus)}',
+          '• Dönem: ${DuesPeriodLifecycle.residentMonthTitle(dues.period, dues.periodStatus)}',
           style: TextStyle(color: AppColors.textPrimary(context), fontSize: 13),
         ),
         const SizedBox(height: 8),

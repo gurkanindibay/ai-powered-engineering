@@ -263,7 +263,6 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
               for (final r in st.receipts)
                 StatementReceiptRow(
                   receipt: r,
-                  canDownload: !widget.readOnlyRole,
                 ),
             ],
           );
@@ -446,7 +445,7 @@ class _DebtorCard extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              DuesPeriodLifecycle.monthTitle(
+                              DuesPeriodLifecycle.residentMonthTitle(
                                 i.period,
                                 i.periodStatus,
                               ),
