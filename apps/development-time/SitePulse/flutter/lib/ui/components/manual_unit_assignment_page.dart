@@ -5,6 +5,7 @@ import '../features/reconciliation/widgets/reconciliation_debt_view.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/validation/turkish_fold.dart';
 import 'package:sitepulse_domain/domain/text/block_code.dart';
+import 'package:sitepulse_domain/domain/text/transaction_unit_hint.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'app_fullscreen_page.dart';
 
@@ -35,8 +36,6 @@ class ManualUnitAssignmentPage extends StatefulWidget {
 
 class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
   static final _ibanSeparators = RegExp(r'[\s\-_]');
-  static final _unitNumberHint = RegExp(r'\b(?:daire|d|no)\s+(\d+)\b');
-  static final _blockHint = RegExp(r'\b([a-z0-9]+)\s+blok\b');
 
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
@@ -88,11 +87,12 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
     if (ibanMatches.isNotEmpty) {
       if (ibanMatches.length == 1) suggested.add(ibanMatches.single);
     } else {
-      final number = _unitNumberHint.firstMatch(searchable(hint))?.group(1);
-      final block = _blockHint.firstMatch(searchable(hint))?.group(1);
+      final unitHint = transactionUnitHint(hint);
+      final number = unitHint.unitNo;
+      final block = unitHint.block;
       final eligible = [
         for (final flat in widget.flats)
-          if ((number == null || flat.unitNo.toString() == number) &&
+          if ((number == null || flat.unitNo == number) &&
               (block == null || isSameBlockLabel(flat.block, block)))
             flat,
       ];
