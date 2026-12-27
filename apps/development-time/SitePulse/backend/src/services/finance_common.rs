@@ -602,6 +602,42 @@ pub fn debtor_user<'a>(
     Some(account.unwrap_or(party))
 }
 
+/// Resolve the person recorded on a charge before considering current occupancy.
+pub fn liability_user<'a>(
+    inner: &'a AppStateInner,
+    unit: &IndependentUnit,
+    due: &DuesLiability,
+) -> Option<&'a User> {
+    match due.liable_person_id {
+        Some(person_id) => inner
+            .users
+            .iter()
+            .filter(|user| user.person_id == Some(person_id))
+            .min_by_key(|user| user.is_person_card()),
+        None => debtor_user(inner, unit, due.debtor_type.as_str()),
+    }
+}
+
+/// A historical occupant may have no login in the current user list.
+pub fn liability_name(
+    inner: &AppStateInner,
+    unit: &IndependentUnit,
+    due: &DuesLiability,
+) -> String {
+    liability_user(inner, unit, due)
+        .map(|user| user.full_name.clone())
+        .or_else(|| {
+            let person = due.liable_person_id?;
+            inner
+                .unit_occupancies
+                .get(&unit.id)?
+                .iter()
+                .find(|entry| entry.person_id == person)
+                .map(|entry| entry.person_name.clone())
+        })
+        .unwrap_or_else(|| "Borçlu bilgisi yok".to_string())
+}
+
 pub fn debtor_name(inner: &AppStateInner, unit: &IndependentUnit, debtor: &str) -> String {
     debtor_user(inner, unit, debtor)
         .map(|u| u.full_name.clone())

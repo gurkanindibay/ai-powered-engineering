@@ -4540,3 +4540,154 @@ async fn when_sole_manager_also_has_a_person_card_then_expense_and_waiver_self_a
         Err(FinanceError::Forbidden(_))
     ));
 }
+
+#[tokio::test]
+// covers: SC-11-15-15
+async fn when_ownership_changes_then_reminders_address_each_liable_person() {
+    let state = fixture().await;
+    let mut former = oper("former-owner", "d-14", "Ekim 2026", "1250.25", days_ago(12));
+    former.liable_person_id = Some(9001);
+    let mut current = oper("current-owner", "d-14", "Kasım 2026", "300.50", days_ago(5));
+    current.liable_person_id = Some(9002);
+    let calc = sitepulse_backend::services::DuesCalculationService::new();
+    let seller_total = sitepulse_backend::services::dues_ledger::outstanding(
+        &calc.calculate_delay_penalty(former.clone(), today()),
+    );
+    let buyer_total = sitepulse_backend::services::dues_ledger::outstanding(
+        &calc.calculate_delay_penalty(current.clone(), today()),
+    );
+    {
+        let mut inner = state.inner.write().await;
+        let mut seller = inner.users.first().unwrap().clone();
+        seller.id = "person-9001".into();
+        seller.person_id = Some(9001);
+        seller.full_name = "Former Owner".into();
+        seller.email = "seller@example.test".into();
+        let mut buyer = seller.clone();
+        buyer.id = "person-9002".into();
+        buyer.person_id = Some(9002);
+        buyer.full_name = "Current Owner".into();
+        buyer.email = "buyer@example.test".into();
+        inner.users.extend([seller, buyer]);
+        inner.dues.extend([former, current]);
+    }
+    let rows = workspace(&state, WorkspaceFilter::default()).await;
+    let row = rows
+        .rows
+        .iter()
+        .find(|r| r.unit_id == "d-14" && r.debtor_type == "OWNER")
+        .unwrap();
+    assert!(row.resident_name.contains("Former Owner"));
+    assert!(row.resident_name.contains("Current Owner"));
+    let service = CollectionsWorkspaceService::new(&state);
+    let request = || SendReminderRequest {
+        unit_id: "d-14".into(),
+        debtor_type: "OWNER".into(),
+    };
+    let sent = service.send_reminder(&manager(), request()).await.unwrap();
+    assert!(!sent.already_sent);
+    let repeated = service.send_reminder(&manager(), request()).await.unwrap();
+    assert!(repeated.already_sent);
+    let inner = state.inner.read().await;
+    let notes: Vec<_> = inner
+        .finance
+        .notifications
+        .iter()
+        .filter(|n| n.category == "DEBT_REMINDER" && n.unit_id.as_deref() == Some("d-14"))
+        .collect();
+    assert_eq!(notes.len(), 2);
+    assert!(notes.iter().any(|n| n.recipient_name == "Former Owner"
+        && n.body
+            .contains(&sitepulse_backend::services::receipt_document::format_try(
+                seller_total
+            ))));
+    assert!(notes.iter().any(|n| n.recipient_name == "Current Owner"
+        && n.body
+            .contains(&sitepulse_backend::services::receipt_document::format_try(
+                buyer_total
+            ))));
+}
+
+#[tokio::test]
+// covers: SC-11-15-16
+async fn when_a_flat_has_multiple_periods_then_overview_and_collection_include_them_all() {
+    use axum::body::{to_bytes, Body};
+    use axum::http::{Request, StatusCode};
+    use tower::ServiceExt;
+
+    let state = fixture().await;
+    let mut older = oper(
+        "old-flat",
+        "d-14",
+        "Ekim 2026",
+        "1675.00",
+        today() + Days::new(10),
+    );
+    let mut newer = oper(
+        "new-flat",
+        "d-14",
+        "Kasım 2026",
+        "522.50",
+        today() + Days::new(20),
+    );
+    older.liable_person_id = Some(9001);
+    newer.liable_person_id = Some(9001);
+    {
+        let mut inner = state.inner.write().await;
+        let mut seller = inner.users.first().unwrap().clone();
+        seller.id = "person-9001".into();
+        seller.person_id = Some(9001);
+        seller.full_name = "Former Owner".into();
+        inner.users.push(seller);
+        inner.dues.extend([older, newer]);
+    }
+    let token =
+        crate::support::token(&state, "manager-flat-test", Role::SiteManager, SITE, None).await;
+    let request = Request::builder()
+        .uri("/api/v1/site-admin/overview?period=Eyl%C3%BCl%202026")
+        .header("authorization", format!("Bearer {token}"))
+        .body(Body::empty())
+        .unwrap();
+    let response = sitepulse_backend::app::build_router(state.clone())
+        .oneshot(request)
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
+    let overview: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    let flat = overview["flats"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["id"] == "d-14")
+        .unwrap();
+    assert_eq!(
+        flat["is_paid"], true,
+        "selected period has no unpaid charges"
+    );
+    let debtor = &flat["open_debtors"][0];
+    assert_eq!(debtor["name"], "Former Owner");
+    assert_eq!(debtor["amount"], "2197.50");
+    assert_eq!(debtor["due_ids"].as_array().unwrap().len(), 2);
+
+    let receipt = PaymentTrackingService::new(state.clone())
+        .record_and_allocate_payment(RecordManualPaymentRequest {
+            site_id: Some(SITE.into()),
+            unit_id: "d-14".into(),
+            amount: d("2000.00"),
+            payer_name: "Former Owner".into(),
+            payer_role: DebtorType::Owner,
+            payment_channel: PaymentChannel::ManualCash,
+            designation: Some(PaymentDesignation {
+                due_ids: vec!["old-flat".into(), "new-flat".into()],
+                exact: true,
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(receipt.allocated_principal, d("2000.00"));
+    assert_eq!(due_of(&state, "old-flat").await.status, DebtStatus::Paid);
+    assert_eq!(due_of(&state, "new-flat").await.paid_principal, d("325.00"));
+}

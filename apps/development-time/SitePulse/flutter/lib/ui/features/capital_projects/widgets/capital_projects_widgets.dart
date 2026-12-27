@@ -184,7 +184,7 @@ Future<void> confirmCapitalInstallmentAccrual(
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'KMK Madde 20/b uyarınca demirbaş borçları münhasıran Kat Maliklerine (Ev Sahipleri) yansıtılır. Kiracılar muaftır. Arsa payı dağılımında kuruş farkı oluşmaz.',
+                    'KMK Madde 20/b uyarınca demirbaş borçları kat maliklerine yansıtılır. Mevcut avanslar, eski açık borçlar dahil olmak üzere otomatik mahsup edilebilir. Mahsup edilen tutar sonuçta gösterilir.',
                     style: TextStyle(
                       color: AppColors.warningText(context),
                       fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
@@ -233,7 +233,35 @@ Future<void> confirmCapitalInstallmentAccrual(
         installmentNumber: installmentNumber,
         budget: budget,
       );
-      if (isSuccess) {
+      final offsets = (res['advance_offsets'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>().toList();
+      if (isSuccess && offsets.isNotEmpty) {
+        await showSpPage<void>(
+          context: context,
+          builder: (ctx) => SpAlertPage(
+            title: const Text('Tahakkuk sonucu'),
+            content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(message),
+                  const SizedBox(height: 12),
+                  const Text('Otomatik mahsup edilen avanslar'),
+                  for (final offset in offsets)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        "${offset['unit_label']} · ${offset['debtor_type'] == 'TENANT' ? 'Kiracı' : 'Kat Maliki'} · ${formatTry(Decimal.tryParse(offset['amount'].toString()) ?? Decimal.zero)}",
+                      ),
+                    ),
+                ],
+              ),
+            actions: [
+              TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Tamam')),
+            ],
+          ),
+        );
+      } else if (isSuccess) {
         SpToast.success(context, message);
       } else {
         SpToast.error(

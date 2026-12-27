@@ -48,6 +48,14 @@ pub enum OffsetScope<'a> {
     Platform,
 }
 
+/// One unit and role whose advance was applied.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct AdvanceOffsetLine {
+    pub unit_id: String,
+    pub debtor_type: String,
+    pub amount: Decimal,
+}
+
 /// What an offset run settled.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct OffsetSummary {
@@ -56,6 +64,7 @@ pub struct OffsetSummary {
     /// Units (database) or fully settled liabilities (in-memory) affected.
     pub fully_settled_dues: usize,
     pub total_offset: Decimal,
+    pub lines: Vec<AdvanceOffsetLine>,
 }
 
 /// Offsets advance balances against open liabilities within `scope`.
@@ -75,6 +84,27 @@ pub async fn settle_advances(
 
 async fn settle_in_memory(state: &AppState, scope: OffsetScope<'_>) -> OffsetSummary {
     let mut inner = state.inner.write().await;
+    let before: Vec<_> = inner
+        .units
+        .iter()
+        .filter(|unit| match scope {
+            OffsetScope::Unit { site_id, unit_id } => {
+                crate::auth::same_id(&unit.site_id, site_id)
+                    && crate::auth::same_id(&unit.id, unit_id)
+            }
+            OffsetScope::Site(site_id) => crate::auth::same_id(&unit.site_id, site_id),
+            OffsetScope::Platform => true,
+        })
+        .flat_map(|unit| {
+            ["OWNER", "TENANT"].map(|role| {
+                (
+                    unit.id.clone(),
+                    role.to_string(),
+                    inner.advance_of(&unit.id, role),
+                )
+            })
+        })
+        .collect();
     let (count, total) = match scope {
         OffsetScope::Unit { site_id, unit_id } => {
             let belongs = inner.units.iter().any(|u| {
@@ -94,10 +124,22 @@ async fn settle_in_memory(state: &AppState, scope: OffsetScope<'_>) -> OffsetSum
         OffsetScope::Site(site_id) => apply_advance_payments_offset_for_site(&mut inner, site_id),
         OffsetScope::Platform => apply_advance_payments_offset(&mut inner, None),
     };
+    let lines = before
+        .into_iter()
+        .filter_map(|(unit_id, debtor_type, amount)| {
+            let applied = amount - inner.advance_of(&unit_id, &debtor_type);
+            (applied > Decimal::ZERO).then_some(AdvanceOffsetLine {
+                unit_id,
+                debtor_type,
+                amount: applied,
+            })
+        })
+        .collect();
     OffsetSummary {
         settled_lines: count,
         fully_settled_dues: count,
         total_offset: total,
+        lines,
     }
 }
 
@@ -151,6 +193,11 @@ async fn settle_in_db(
             Ok(done) => {
                 summary.settled_lines += 1;
                 summary.total_offset += done.transferred_amount;
+                summary.lines.push(AdvanceOffsetLine {
+                    unit_id: c.unit_id.to_string(),
+                    debtor_type: c.debtor_type,
+                    amount: done.transferred_amount,
+                });
                 units_offset.insert(c.unit_id);
             }
             Err(e) => errors.push(format!("unit {} ({}): {}", c.unit_id, c.debtor_type, e)),
@@ -163,5 +210,60 @@ async fn settle_in_db(
         let err = OffsetError::Incomplete(errors);
         tracing::error!("{}", err);
         Err(err)
+    }
+}
+
+/// Settle site advances and label the applied amounts for the accrual result.
+pub async fn settle_capital_advances(
+    state: &AppState,
+    site_id: &str,
+) -> (
+    Decimal,
+    Vec<crate::models::CapitalAdvanceOffset>,
+    Option<&'static str>,
+) {
+    let summary = match settle_advances(state, OffsetScope::Site(site_id)).await {
+        Ok(summary) => summary,
+        Err(error) => {
+            tracing::error!("Advance offset after installment accrual: {}", error);
+            return (
+                Decimal::ZERO,
+                Vec::new(),
+                Some("Avans mahsubu tamamlanamadı; mahsup kayıtlarını kontrol edin."),
+            );
+        }
+    };
+    let inner = state.inner.read().await;
+    let lines = summary
+        .lines
+        .into_iter()
+        .map(|line| {
+            let unit_label = inner
+                .units
+                .iter()
+                .find(|unit| crate::auth::same_id(&unit.id, &line.unit_id))
+                .map(|unit| crate::services::finance_common::unit_label(&inner, unit))
+                .unwrap_or(line.unit_id);
+            crate::models::CapitalAdvanceOffset {
+                unit_label,
+                debtor_type: line.debtor_type,
+                amount: line.amount,
+            }
+        })
+        .collect();
+    (summary.total_offset, lines, None)
+}
+
+/// Explain the applied advances or a failed offset in the accrual message.
+pub fn append_capital_offset_message(message: &mut String, amount: Decimal, warning: Option<&str>) {
+    if amount > Decimal::ZERO {
+        message.push_str(&format!(
+            " {} tutarındaki avans açık borçlara otomatik mahsup edildi.",
+            crate::services::receipt_document::format_try(amount)
+        ));
+    }
+    if let Some(warning) = warning {
+        message.push(' ');
+        message.push_str(warning);
     }
 }
