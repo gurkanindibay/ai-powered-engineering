@@ -23,9 +23,9 @@ void main() {
   testWidgets('joint tenant debt is identified in the card checkout request', (
     tester,
   ) async {
-    Map<String, dynamic>? body;
+    final requests = <http.Request>[];
     ApiClient.transport = MockClient((request) async {
-      body = jsonDecode(request.body) as Map<String, dynamic>;
+      requests.add(request);
       return http.Response(
         jsonEncode({
           'id': 'intent-joint',
@@ -51,7 +51,15 @@ void main() {
     );
     await tester.tap(find.textContaining('3D Secure ile'));
     await tester.pumpAndSettle();
-    expect(body?['pays_tenant_liability'], isTrue);
+    expect(requests, hasLength(1));
+    expect(requests.single.method, 'POST');
+    expect(
+      requests.single.url.path,
+      '/api/v1/residents/unit-14/payment-intents',
+    );
+    final body = jsonDecode(requests.single.body) as Map<String, dynamic>;
+    expect(body['amount'], '100.00');
+    expect(body['pays_tenant_liability'], isTrue);
   });
 
   testWidgets('hosted card payment opens, polls, and reports capture', (
