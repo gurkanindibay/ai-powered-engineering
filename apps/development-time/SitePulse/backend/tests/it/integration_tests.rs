@@ -1940,7 +1940,7 @@ async fn when_statement_contains_virtual_iban_then_matches_flat_with_100_percent
     let m = &matches[0];
     assert_eq!(m.matched_unit_id.as_deref(), Some("d-14"));
     assert_eq!(m.confidence_score, 100);
-    assert!(m.notes.as_ref().unwrap().contains("Virtual IBAN"));
+    assert!(m.notes.as_ref().unwrap().contains("Sanal IBAN"));
 }
 
 // covers: SC-07-03-01
@@ -2754,6 +2754,7 @@ async fn when_homeowner_manages_matching_criteria_then_criteria_can_be_viewed_ad
 
     // 1. Get initial matching criteria for d-14
     let axum::Json(criteria) = sitepulse_backend::handlers::get_unit_matching_criteria(
+        resident_dashboard_authz(Role::HomeOwner),
         axum::extract::Path("d-14".to_string()),
         axum::extract::State(state.clone()),
     )
@@ -6093,4 +6094,143 @@ async fn when_deleting_unit_whose_id_collides_with_a_user_id_then_other_unit_sur
     let inner = state.inner.read().await;
     assert!(!inner.units.iter().any(|u| u.id == deleted_id));
     assert!(inner.units.iter().any(|u| u.id == survivor_id));
+}
+
+// covers: SC-07-02-12
+#[tokio::test]
+async fn when_two_sites_share_block_and_flat_then_webhook_narrative_never_resolves_across_sites() {
+    let state = AppState::new();
+    {
+        let mut inner = state.inner.write().await;
+        for (site_id, block_id, unit_id) in [
+            ("site-1970-x", "701", "unit-1970-x"),
+            ("site-1970-y", "702", "unit-1970-y"),
+        ] {
+            inner.blocks.push(BlockDto {
+                id: block_id.to_string(),
+                site_id: site_id.to_string(),
+                block_name: "A Blok".to_string(),
+                total_floors: 5,
+            });
+            inner.units.push(IndependentUnit {
+                id: unit_id.to_string(),
+                site_id: site_id.to_string(),
+                block_id: block_id.to_string(),
+                unit_number: 1,
+                floor: 1,
+                land_share: 100,
+                owner_user_id: None,
+                tenant_user_id: None,
+                virtual_iban: None,
+                house_type: None,
+                monthly_tariff_override: None,
+                created_on: None,
+            });
+        }
+    }
+
+    let request = BankIncomingWebhookRequest {
+        transaction_id: "TXN-1970-CROSS".to_string(),
+        virtual_iban: "TR990006200000000099999999".to_string(),
+        amount: Decimal::from_str_exact("1500.00").unwrap(),
+        currency: Some("TRY".to_string()),
+        sender_name: None,
+        sender_iban: None,
+        description: Some("A-1 Ayşe Kaya aidat".to_string()),
+        value_date: None,
+        signature: None,
+    };
+    let result = call_signed_webhook(state.clone(), request).await;
+    let Err((status, _)) = result else {
+        panic!("a transfer to an unknown destination must not resolve into any site's unit");
+    };
+    assert_eq!(status, axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+    let inner = state.inner.read().await;
+    assert!(
+        inner
+            .reconciliation_queue
+            .iter()
+            .all(|m| m.transaction.transaction_id != "TXN-1970-CROSS"),
+        "the transfer must not be filed against any site"
+    );
+}
+
+// covers: SC-07-02-12
+#[tokio::test]
+async fn when_two_sites_share_block_and_flat_then_webhook_narrative_resolves_within_destination_site(
+) {
+    let state = AppState::new();
+    {
+        let mut inner = state.inner.write().await;
+        // Site X's A Blok / 1 intentionally comes first in inner.units.
+        for (site_id, block_id, unit_id) in [
+            ("site-1970-x", "701", "unit-1970-x"),
+            ("site-1970-y", "702", "unit-1970-y"),
+        ] {
+            inner.blocks.push(BlockDto {
+                id: block_id.to_string(),
+                site_id: site_id.to_string(),
+                block_name: "A Blok".to_string(),
+                total_floors: 5,
+            });
+            inner.units.push(IndependentUnit {
+                id: unit_id.to_string(),
+                site_id: site_id.to_string(),
+                block_id: block_id.to_string(),
+                unit_number: 1,
+                floor: 1,
+                land_share: 100,
+                owner_user_id: None,
+                tenant_user_id: None,
+                virtual_iban: None,
+                house_type: None,
+                monthly_tariff_override: None,
+                created_on: None,
+            });
+        }
+    }
+
+    let destination_iban = "TR290006400000112345678901";
+    SiteBankAccountService::new(state.clone())
+        .configure_account(
+            "site-1970-y",
+            ConfigureBankAccountRequest {
+                bank_code: "IS_BANKASI".to_string(),
+                iban: destination_iban.to_string(),
+                account_holder: "Site Y Yönetimi".to_string(),
+                configured_by: None,
+            },
+        )
+        .await
+        .expect("site Y bank account configuration should succeed");
+
+    let request = BankIncomingWebhookRequest {
+        transaction_id: "TXN-1970-CROSS-SITE-Y".to_string(),
+        virtual_iban: destination_iban.to_string(),
+        amount: Decimal::from_str_exact("1500.00").unwrap(),
+        currency: Some("TRY".to_string()),
+        sender_name: None,
+        sender_iban: None,
+        description: Some("A-1 Ayşe Kaya aidat".to_string()),
+        value_date: None,
+        signature: None,
+    };
+
+    let (status, axum::Json(res)) = call_signed_webhook(state.clone(), request)
+        .await
+        .expect("transfer to site Y's configured account should succeed");
+    assert_eq!(status, axum::http::StatusCode::OK);
+    assert_eq!(res.status, "CLEARED");
+    assert_eq!(res.matched_unit_id, "unit-1970-y");
+    assert_eq!(res.matched_block, "702");
+    assert_eq!(res.matched_unit_number, 1);
+
+    let inner = state.inner.read().await;
+    let queued = inner
+        .reconciliation_queue
+        .iter()
+        .find(|m| m.transaction.transaction_id == "TXN-1970-CROSS-SITE-Y")
+        .expect("matched transfer should be queued");
+    assert_eq!(queued.site_id, "site-1970-y");
+    assert_eq!(queued.matched_unit_id.as_deref(), Some("unit-1970-y"));
 }

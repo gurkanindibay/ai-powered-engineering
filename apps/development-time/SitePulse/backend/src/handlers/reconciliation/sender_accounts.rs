@@ -68,15 +68,49 @@ pub async fn remember_sender_iban(
 
 // 8b. Homeowner Payment Matching Criteria Handlers
 pub async fn get_unit_matching_criteria(
+    ctx: crate::authorization::AuthzContext,
     Path(unit_id): Path<String>,
     State(state): State<AppState>,
+) -> Result<Json<UnitMatchingCriteriaDto>, (StatusCode, String)> {
+    let mut criteria = load_unit_matching_criteria(&unit_id, &state).await?;
+    if ctx.claims.role == crate::models::Role::HomeResident {
+        // A resident may see their own identity, never the owner's payer data.
+        let inner = state.inner.read().await;
+        let name = inner
+            .users
+            .iter()
+            .find(|user| {
+                crate::auth::same_id(&user.id, &ctx.claims.sub)
+                    && crate::auth::same_id(&user.site_id, &ctx.claims.site_id)
+            })
+            .map(|user| user.full_name.clone())
+            .unwrap_or_default();
+        criteria.0.resident_name = name.clone();
+        let name_key = payer_name_key(&name);
+        criteria
+            .0
+            .registered_payer_names
+            .retain(|payer| !name_key.is_empty() && payer_name_key(payer) == name_key);
+        criteria.0.remembered_ibans.clear();
+    }
+    Ok(criteria)
+}
+
+// Preserve accents while matching the case variants of Turkish names.
+fn payer_name_key(name: &str) -> String {
+    name.to_lowercase().replace("i\u{307}", "i")
+}
+
+async fn load_unit_matching_criteria(
+    unit_id: &str,
+    state: &AppState,
 ) -> Result<Json<UnitMatchingCriteriaDto>, (StatusCode, String)> {
     let (unit, site_id, owner_name, registered_payer_names, recommended_desc, block_name) = {
         let inner = state.inner.read().await;
         let unit = inner
             .units
             .iter()
-            .find(|unit| unit.id == unit_id)
+            .find(|unit| crate::auth::same_id(&unit.id, unit_id))
             .cloned()
             .ok_or_else(|| {
                 (
@@ -92,7 +126,7 @@ pub async fn get_unit_matching_criteria(
             .unwrap_or_default();
         let payer_names = inner
             .unit_payer_names
-            .get(&unit_id)
+            .get(unit_id)
             .cloned()
             .unwrap_or_else(|| vec![owner_name.clone()]);
         let recommended_desc = inner.unit_label(&unit.block_id, unit.unit_number);
@@ -106,8 +140,8 @@ pub async fn get_unit_matching_criteria(
             block_name,
         )
     };
-    let remembered = reconciliation_store(&state)
-        .list_sender_ibans(&site_id, &unit_id)
+    let remembered = reconciliation_store(state)
+        .list_sender_ibans(&site_id, unit_id)
         .await
         .map_err(|error| {
             (
@@ -184,7 +218,7 @@ pub async fn add_unit_sender_iban(
         );
     }
 
-    get_unit_matching_criteria(Path(unit_id), State(state)).await
+    load_unit_matching_criteria(&unit_id, &state).await
 }
 
 pub async fn delete_unit_sender_iban(
@@ -213,7 +247,7 @@ pub async fn delete_unit_sender_iban(
         }
     }
 
-    get_unit_matching_criteria(Path(unit_id), State(state)).await
+    load_unit_matching_criteria(&unit_id, &state).await
 }
 
 pub async fn update_unit_payer_names(
@@ -257,7 +291,7 @@ pub async fn update_unit_payer_names(
         })?;
     }
 
-    get_unit_matching_criteria(Path(unit_id), State(state)).await
+    load_unit_matching_criteria(&unit_id, &state).await
 }
 
 // 9. Site Bank Account Configuration Handlers (STORY-08-01)

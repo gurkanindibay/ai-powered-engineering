@@ -26,6 +26,13 @@ class _Residents implements ResidentsRepository {
   _Residents(this.tenant);
 
   final UnitTenant? tenant;
+  int householdRequests = 0;
+
+  @override
+  Future<List<UnitResidentMember>> householdMembers(String unitId) async {
+    householdRequests++;
+    return const [];
+  }
 
   @override
   Future<UnitTenant?> unitTenant(String unitId) async => tenant;
@@ -75,6 +82,31 @@ final _remove = find.byKey(const Key('btn_delete_resident_m-1'));
 final _note = find.byKey(const Key('household_owner_only_note'));
 
 void main() {
+  // covers: SC-04-07-04
+  test(
+    'Google and password residents never request the household list',
+    () async {
+      final repository = _Residents(null);
+      final controller = DashboardController(residentsRepository: repository);
+      addTearDown(controller.dispose);
+      for (final provider in [AuthProvider.google, AuthProvider.local]) {
+        controller.authSessionStore.userSession = controller.userSession
+            .copyWith(
+              role: UserRole.homeResident,
+              authProvider: provider,
+              permissions: PermissionScope.granted(['UNIT_MANAGE_HOUSEHOLD']),
+            );
+        await controller.fetchHouseholdMembers('unit-1');
+      }
+      expect(repository.householdRequests, 0);
+      controller.authSessionStore.userSession = controller.userSession.copyWith(
+        role: UserRole.homeOwner,
+        permissions: PermissionScope.granted(['UNIT_MANAGE_HOUSEHOLD']),
+      );
+      await controller.fetchHouseholdMembers('unit-1');
+      expect(repository.householdRequests, 1);
+    },
+  );
   // covers: SC-08-04-06
   testWidgets('the owner sees the tenant name and move-in date', (
     tester,

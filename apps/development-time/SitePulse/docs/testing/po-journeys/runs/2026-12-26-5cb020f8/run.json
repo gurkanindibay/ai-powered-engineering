@@ -1,0 +1,545 @@
+{
+  "date": "2026-12-26",
+  "build": "5cb020f8",
+  "kind": "full",
+  "results": [
+    {
+      "journey": "J-MGR-01",
+      "rev": 1,
+      "fingerprint": "5a3d374a845a",
+      "status": "scored",
+      "issues": [
+        1995,
+        1996,
+        1997
+      ],
+      "execution": 100,
+      "experience": 61
+    },
+    {
+      "journey": "J-MGR-02",
+      "rev": 1,
+      "fingerprint": "e291be376993",
+      "status": "scored",
+      "issues": [
+        1984,
+        1986
+      ],
+      "execution": 65,
+      "experience": 68
+    },
+    {
+      "journey": "J-MGR-03",
+      "rev": 1,
+      "fingerprint": "c81c220bb6dc",
+      "status": "scored",
+      "issues": [
+        1988
+      ],
+      "execution": 100,
+      "experience": 68
+    },
+    {
+      "journey": "J-MGR-04",
+      "rev": 1,
+      "fingerprint": "ae8d0184586b",
+      "status": "scored",
+      "issues": [
+        1989
+      ],
+      "execution": 90,
+      "experience": 79
+    },
+    {
+      "journey": "J-MGR-05",
+      "rev": 1,
+      "fingerprint": "eb877b478903",
+      "status": "scored",
+      "issues": [
+        1969,
+        1972,
+        1973
+      ],
+      "execution": 80,
+      "experience": 50
+    },
+    {
+      "journey": "J-MGR-06",
+      "rev": 1,
+      "fingerprint": "c401688ccdd9",
+      "status": "scored",
+      "issues": [
+        1974,
+        1975,
+        1989,
+        2002
+      ],
+      "execution": 75,
+      "experience": 61
+    },
+    {
+      "journey": "J-MGR-07",
+      "rev": 1,
+      "fingerprint": "130b32bebb1f",
+      "status": "scored",
+      "issues": [
+        1983,
+        1986,
+        1989,
+        2001,
+        2004
+      ],
+      "execution": 95,
+      "experience": 64
+    },
+    {
+      "journey": "J-MGR-08",
+      "rev": 1,
+      "fingerprint": "11c12ffa4f1c",
+      "status": "scored",
+      "issues": [
+        1986,
+        1987,
+        1989,
+        2004
+      ],
+      "execution": 100,
+      "experience": 61
+    },
+    {
+      "journey": "J-MGR-09",
+      "rev": 1,
+      "fingerprint": "15c44c8c7b2b",
+      "status": "scored",
+      "issues": [
+        2001,
+        2004
+      ],
+      "execution": 100,
+      "experience": 71
+    },
+    {
+      "journey": "J-MGR-10",
+      "rev": 1,
+      "fingerprint": "662ac8c119af",
+      "status": "scored",
+      "issues": [
+        2004
+      ],
+      "execution": 100,
+      "experience": 75
+    },
+    {
+      "journey": "J-MGR-11",
+      "rev": 1,
+      "fingerprint": "f8632796f628",
+      "status": "scored",
+      "issues": [
+        1976,
+        1977,
+        1985,
+        2001,
+        2002
+      ],
+      "execution": 75,
+      "experience": 61
+    },
+    {
+      "journey": "J-MGR-12",
+      "rev": 1,
+      "fingerprint": "71bc4aa0bfb0",
+      "status": "scored",
+      "issues": [
+        1986,
+        1989,
+        2003
+      ],
+      "execution": 100,
+      "experience": 79
+    },
+    {
+      "journey": "J-RES-01",
+      "rev": 1,
+      "fingerprint": "ab910e540972",
+      "status": "scored",
+      "issues": [
+        1999,
+        2003
+      ],
+      "execution": 100,
+      "experience": 82
+    },
+    {
+      "journey": "J-RES-02",
+      "rev": 1,
+      "fingerprint": "f4f409c90637",
+      "status": "scored",
+      "issues": [
+        1998,
+        1999,
+        2003
+      ],
+      "execution": 100,
+      "experience": 75
+    },
+    {
+      "journey": "J-RES-03",
+      "rev": 1,
+      "fingerprint": "a1c6b063c72c",
+      "status": "scored",
+      "issues": [],
+      "execution": 100,
+      "experience": 93
+    },
+    {
+      "journey": "J-RES-04",
+      "rev": 1,
+      "fingerprint": "86ea4d71e4b9",
+      "status": "scored",
+      "issues": [
+        1982,
+        1999,
+        2003
+      ],
+      "execution": 100,
+      "experience": 79
+    },
+    {
+      "journey": "J-RES-05",
+      "rev": 1,
+      "fingerprint": "b068d0ee0850",
+      "status": "scored",
+      "issues": [
+        1979,
+        1998,
+        2003
+      ],
+      "execution": 65,
+      "experience": 68
+    },
+    {
+      "journey": "J-RES-06",
+      "rev": 1,
+      "fingerprint": "3bd5f771fe10",
+      "status": "scored",
+      "issues": [
+        2002
+      ],
+      "execution": 100,
+      "experience": 82
+    },
+    {
+      "journey": "J-RES-07",
+      "rev": 1,
+      "fingerprint": "2ce3bd965d8c",
+      "status": "scored",
+      "issues": [],
+      "execution": 100,
+      "experience": 79
+    },
+    {
+      "journey": "J-RES-08",
+      "rev": 1,
+      "fingerprint": "5f458ebc02f9",
+      "status": "scored",
+      "issues": [
+        1998,
+        1999
+      ],
+      "execution": 100,
+      "experience": 75
+    },
+    {
+      "journey": "J-RES-09",
+      "rev": 1,
+      "fingerprint": "9cbbd0f234ab",
+      "status": "scored",
+      "issues": [
+        1982,
+        1998,
+        2000
+      ],
+      "execution": 100,
+      "experience": 79
+    },
+    {
+      "journey": "J-RES-10",
+      "rev": 1,
+      "fingerprint": "14a3d8b871d7",
+      "status": "scored",
+      "issues": [
+        1982
+      ],
+      "execution": 100,
+      "experience": 75
+    },
+    {
+      "journey": "J-ACC-01",
+      "rev": 1,
+      "fingerprint": "db5ec7a1daf5",
+      "status": "scored",
+      "issues": [],
+      "execution": 100,
+      "experience": 83
+    },
+    {
+      "journey": "J-ACC-02",
+      "rev": 1,
+      "fingerprint": "1af3bdb0ca2d",
+      "status": "scored",
+      "issues": [
+        1993
+      ],
+      "execution": 100,
+      "experience": 79
+    },
+    {
+      "journey": "J-ACC-03",
+      "rev": 1,
+      "fingerprint": "8a4bdafeaf90",
+      "status": "scored",
+      "issues": [
+        2003
+      ],
+      "execution": 100,
+      "experience": 79
+    },
+    {
+      "journey": "J-ACC-04",
+      "rev": 1,
+      "fingerprint": "59ca9e58c35a",
+      "status": "scored",
+      "issues": [
+        2001
+      ],
+      "execution": 100,
+      "experience": 79
+    },
+    {
+      "journey": "J-ACC-05",
+      "rev": 1,
+      "fingerprint": "601fe261f8cc",
+      "status": "scored",
+      "issues": [
+        1992,
+        2006
+      ],
+      "execution": 80,
+      "experience": 79
+    },
+    {
+      "journey": "J-ACC-06",
+      "rev": 1,
+      "fingerprint": "6303214119a5",
+      "status": "scored",
+      "issues": [
+        1990
+      ],
+      "execution": 100,
+      "experience": 82
+    },
+    {
+      "journey": "J-ACC-07",
+      "rev": 1,
+      "fingerprint": "2a35df831a39",
+      "status": "scored",
+      "issues": [
+        1978,
+        1982
+      ],
+      "execution": 45,
+      "experience": 36
+    },
+    {
+      "journey": "J-ACC-08",
+      "rev": 1,
+      "fingerprint": "3ed8ada23267",
+      "status": "scored",
+      "issues": [
+        1999,
+        2003
+      ],
+      "execution": 100,
+      "experience": 75
+    },
+    {
+      "journey": "J-ACC-09",
+      "rev": 1,
+      "fingerprint": "b40fa420d969",
+      "status": "scored",
+      "issues": [
+        2005
+      ],
+      "execution": 65,
+      "experience": 75
+    },
+    {
+      "journey": "J-ACC-10",
+      "rev": 1,
+      "fingerprint": "62ccf2f802eb",
+      "status": "scored",
+      "issues": [
+        1999
+      ],
+      "execution": 100,
+      "experience": 79
+    },
+    {
+      "journey": "J-AUD-01",
+      "rev": 1,
+      "fingerprint": "74d33bf41e69",
+      "status": "scored",
+      "issues": [
+        1994,
+        2003
+      ],
+      "execution": 100,
+      "experience": 79
+    },
+    {
+      "journey": "J-AUD-02",
+      "rev": 1,
+      "fingerprint": "700734a0e5bc",
+      "status": "scored",
+      "issues": [
+        1992,
+        1993
+      ],
+      "execution": 100,
+      "experience": 79
+    },
+    {
+      "journey": "J-AUD-03",
+      "rev": 1,
+      "fingerprint": "413751ceab1f",
+      "status": "scored",
+      "issues": [
+        2002
+      ],
+      "execution": 100,
+      "experience": 86
+    },
+    {
+      "journey": "J-AUD-04",
+      "rev": 1,
+      "fingerprint": "61b2d1b5af0b",
+      "status": "scored",
+      "issues": [],
+      "execution": 100,
+      "experience": 79
+    },
+    {
+      "journey": "J-AUD-05",
+      "rev": 1,
+      "fingerprint": "1009d507c744",
+      "status": "scored",
+      "issues": [
+        1992,
+        1993
+      ],
+      "execution": 100,
+      "experience": 75
+    },
+    {
+      "journey": "J-AUD-06",
+      "rev": 1,
+      "fingerprint": "73f014ef6ba4",
+      "status": "scored",
+      "issues": [
+        1970,
+        1980,
+        1981
+      ],
+      "execution": 85,
+      "experience": 71
+    },
+    {
+      "journey": "J-SAAS-01",
+      "rev": 1,
+      "fingerprint": "117abc5ba9dd",
+      "status": "scored",
+      "issues": [
+        1996
+      ],
+      "execution": 100,
+      "experience": 82
+    },
+    {
+      "journey": "J-SAAS-02",
+      "rev": 1,
+      "fingerprint": "a74c7fec720b",
+      "status": "scored",
+      "issues": [
+        1997,
+        2005
+      ],
+      "execution": 100,
+      "experience": 89
+    },
+    {
+      "journey": "J-SAAS-03",
+      "rev": 1,
+      "fingerprint": "349e4250750d",
+      "status": "scored",
+      "issues": [],
+      "execution": 100,
+      "experience": 86
+    },
+    {
+      "journey": "J-SAAS-04",
+      "rev": 1,
+      "fingerprint": "c86fa5d4accd",
+      "status": "scored",
+      "issues": [],
+      "execution": 100,
+      "experience": 93
+    },
+    {
+      "journey": "J-SAAS-05",
+      "rev": 1,
+      "fingerprint": "966043e8b9b7",
+      "status": "scored",
+      "issues": [
+        2001,
+        2005
+      ],
+      "execution": 100,
+      "experience": 79
+    },
+    {
+      "journey": "J-SAAS-06",
+      "rev": 1,
+      "fingerprint": "fba9b787a2a8",
+      "status": "scored",
+      "issues": [
+        2004,
+        2005
+      ],
+      "execution": 85,
+      "experience": 86
+    },
+    {
+      "journey": "J-CHAIN-01",
+      "rev": 1,
+      "fingerprint": "89dbcb2a3e07",
+      "status": "scored",
+      "issues": [
+        1968,
+        1969,
+        1971,
+        1973,
+        1979,
+        1980,
+        1982,
+        1986,
+        1990,
+        1992,
+        1993,
+        1998,
+        2002
+      ],
+      "execution": 35,
+      "experience": 50
+    }
+  ]
+}
