@@ -363,45 +363,41 @@ extension DashboardControllerReconciliation on DashboardController {
             touchedFlatIndices.add(flatIndex);
             final flat = _flatsList[flatIndex];
             final paymentAmount = item.transaction.amount;
-            if (!flat.isPaid && flat.amountDue > Decimal.zero) {
-              final cleared = paymentAmount >= flat.amountDue ? flat.amountDue : paymentAmount;
-              final surplus = paymentAmount > flat.amountDue ? paymentAmount - flat.amountDue : Decimal.zero;
-              final remaining = flat.amountDue - cleared;
-              unitSettled = remaining == Decimal.zero;
-              _flatsList[flatIndex] = flat.copyWith(
-                isPaid: unitSettled,
-                amountDue: remaining,
-                daysOverdue: unitSettled ? 0 : flat.daysOverdue,
-                paidDateStr: unitSettled ? 'Banka Ekstresi' : flat.paidDateStr,
-                advanceBalance: flat.advanceBalance + surplus,
-              );
-              totalCleared += paymentAmount;
-              totalDebtApplied += cleared;
-              totalAdvanceCredited += surplus;
-              if (surplus > Decimal.zero) {
-                _creditUnitAdvance(item.matchedBlock ?? flat.block, flat.unitNo, surplus);
-              }
-              final counts = summarizeFlats(_flatsList);
-              _collectionSummary = _collectionSummary.copyWith(
-                paidUnitsCount: _collectionSummary.paidUnitsCount + (unitSettled ? 1 : 0),
-                overdueUnitsCount: counts.overdueUnitsCount,
-                unpaidUnitsCount: counts.unpaidUnitsCount,
-                totalCollected: _collectionSummary.totalCollected + cleared,
-                totalAdvanceBalance: _collectionSummary.totalAdvanceBalance + surplus,
-                totalOverdueWithInterest: _collectionSummary.totalOverdueAmount > cleared
-                    ? _collectionSummary.totalOverdueAmount - cleared
-                    : Decimal.zero,
-              );
-            } else {
-              // Flat has NO debt (already paid or zero debt): match entire payment as advance payment!
-              totalCleared += paymentAmount;
-              totalAdvanceCredited += paymentAmount;
-              _flatsList[flatIndex] = flat.copyWith(advanceBalance: flat.advanceBalance + paymentAmount);
-              _creditUnitAdvance(item.matchedBlock ?? flat.block, flat.unitNo, paymentAmount);
-              _collectionSummary = _collectionSummary.copyWith(
-                totalAdvanceBalance: _collectionSummary.totalAdvanceBalance + paymentAmount,
+            final delta = applyLocalFlatSettlement(flat, paymentAmount);
+            unitSettled = delta.unitSettled;
+            _flatsList[flatIndex] = delta.updatedFlat;
+            totalCleared += paymentAmount;
+            totalDebtApplied += delta.debtApplied;
+            totalAdvanceCredited += delta.advanceCredited;
+            if (delta.advanceCredited > Decimal.zero) {
+              _creditUnitAdvance(
+                item.matchedBlock ?? flat.block,
+                flat.unitNo,
+                delta.advanceCredited,
               );
             }
+            final counts = summarizeFlats(_flatsList);
+            final overdueRemaining =
+                _collectionSummary.totalOverdueAmount > delta.debtApplied
+                ? _collectionSummary.totalOverdueAmount - delta.debtApplied
+                : Decimal.zero;
+            _collectionSummary = _collectionSummary.copyWith(
+              paidUnitsCount:
+                  _collectionSummary.paidUnitsCount +
+                  (delta.debtApplied > Decimal.zero && delta.unitSettled
+                      ? 1
+                      : 0),
+              overdueUnitsCount: counts.overdueUnitsCount,
+              unpaidUnitsCount: counts.unpaidUnitsCount,
+              totalCollected:
+                  _collectionSummary.totalCollected + delta.debtApplied,
+              totalAdvanceBalance:
+                  _collectionSummary.totalAdvanceBalance +
+                  delta.advanceCredited,
+              totalOverdueWithInterest: delta.debtApplied > Decimal.zero
+                  ? overdueRemaining
+                  : _collectionSummary.totalOverdueAmount,
+            );
           }
 
           // Also update _monthlyFlats across ALL cached monthly maps
@@ -411,7 +407,8 @@ extension DashboardControllerReconciliation on DashboardController {
               final mIdx = monthList.indexWhere(
                 (f) =>
                     f.unitNo == item.matchedUnitNumber &&
-                    (item.matchedBlock == null || isSameBlock(f.block, item.matchedBlock)),
+                    (item.matchedBlock == null ||
+                        isSameBlock(f.block, item.matchedBlock)),
               );
               if (mIdx != -1 && unitSettled && !monthList[mIdx].isPaid) {
                 monthList[mIdx] = monthList[mIdx].copyWith(

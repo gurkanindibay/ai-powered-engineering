@@ -428,20 +428,25 @@ pub async fn confirm_reconciliation(
         ));
     }
 
-    let total_remaining_debt = service
+    let (total_debt_applied, total_remaining_debt, total_advance_credited) = match service
         .open_debt_for_targets(&payload.site_id, &debt_targets)
         .await
-        .map_err(|e| {
-            let (code, msg) = payment_error_status(e);
-            ConfirmError(
-                code,
-                format!("{msg} ({confirmed_count} line(s) settled)"),
-                (confirmed_count > 0).then_some(PartialSettlement {
-                    settled_count: confirmed_count,
-                    notification_summary: summary.clone(),
-                }),
-            )
-        })?;
+    {
+        Ok(remaining) => (
+            Some(total_debt_applied),
+            Some(remaining),
+            Some(total_advance_credited),
+        ),
+        Err(error) => {
+            tracing::warn!(
+                site_id = %payload.site_id,
+                confirmed_count,
+                error = %error,
+                "Failed to compute remaining open debt after reconciliation confirmation; omitting breakdown"
+            );
+            (None, None, None)
+        }
+    };
 
     Ok((
         StatusCode::OK,
