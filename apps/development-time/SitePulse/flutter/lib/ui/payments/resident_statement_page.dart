@@ -209,6 +209,12 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                 card,
                 const SizedBox(height: 14),
               ],
+              if (repo case final ResidentYearStatementRepository years
+                  when !widget.staffView && !widget.readOnlyRole)
+                ResidentYearStatements(
+                  unitId: widget.unitId,
+                  repository: years,
+                ),
               if (widget.readOnlyRole)
                 const ReadOnlyStatementNote()
               else if (widget.staffView)
@@ -230,12 +236,6 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                   onChanged: _reload,
                   onCheckoutOpened: (intentId) => _awaitedIntent = intentId,
                   initialSelectedDueIds: widget.initialSelectedDueIds,
-                ),
-              if (repo case final ResidentYearStatementRepository years
-                  when !widget.staffView && !widget.readOnlyRole)
-                ResidentYearStatements(
-                  unitId: widget.unitId,
-                  repository: years,
                 ),
               if (st.receipts.any(movesAdvance)) ...[
                 const SizedBox(height: 14),
