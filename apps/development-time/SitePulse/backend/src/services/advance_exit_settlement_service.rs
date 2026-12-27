@@ -60,11 +60,7 @@ impl AdvanceExitSettlementService {
             .map(|id| parse_id("person", id))
             .transpose()?
             .ok_or_else(|| invalid("beneficiary_person_id is required for an exit settlement"))?;
-        let pool = self
-            .state
-            .pool
-            .as_ref()
-            .ok_or_else(|| FinanceError::Unavailable("Database unavailable".into()))?;
+        let pool = self.db_pool()?;
         let (settlement, created) = repo::create_settlement_in_db(
             pool,
             site,
@@ -91,16 +87,52 @@ impl AdvanceExitSettlementService {
         Ok(settlement)
     }
 
-    pub async fn list(&self, caller: &Caller) -> FinanceResult<Vec<AdvanceExitSettlement>> {
-        let site = parse_id("site", &caller.site_id)?;
-        let pool = self
-            .state
+    fn db_pool(&self) -> FinanceResult<&deadpool_postgres::Pool> {
+        self.state
             .pool
             .as_ref()
-            .ok_or_else(|| FinanceError::Unavailable("Database unavailable".into()))?;
+            .ok_or_else(|| FinanceError::Unavailable("Database unavailable".into()))
+    }
+
+    pub async fn list(&self, caller: &Caller) -> FinanceResult<Vec<AdvanceExitSettlement>> {
+        let site = parse_id("site", &caller.site_id)?;
+        let pool = self.db_pool()?;
         repo::list_settlements_in_db(pool, site)
             .await
             .map_err(map_repo_err)
+    }
+
+    /// Lists settlements for `caller`'s site and reports whether `caller` is
+    /// currently eligible to self-approve a pending request they submitted (SM-5).
+    pub async fn list_with_self_approval(
+        &self,
+        caller: &Caller,
+    ) -> FinanceResult<(Vec<AdvanceExitSettlement>, bool)> {
+        let site = parse_id("site", &caller.site_id)?;
+        let pool = self.db_pool()?;
+        let settlements = repo::list_settlements_in_db(pool, site)
+            .await
+            .map_err(map_repo_err)?;
+        let actor = caller.actor();
+        let has_own_pending = settlements.iter().any(|row| {
+            row.status == "PENDING"
+                && sitepulse_domain::domain::self_approval::same_actor(&row.requested_by, &actor)
+        });
+        let can_self_approve =
+            if has_own_pending && crate::db::parse_id_to_i64(&caller.user_id).is_some() {
+                crate::db::payment_reassignment_repository::self_approval_allowed(
+                    pool,
+                    site,
+                    &caller.user_id,
+                    caller.role,
+                    self.state.clock.now(),
+                )
+                .await
+                .map_err(|e| FinanceError::Unavailable(e.to_string()))?
+            } else {
+                false
+            };
+        Ok((settlements, can_self_approve))
     }
 
     /// Decides a pending exit settlement without step-up authentication.
@@ -134,11 +166,7 @@ impl AdvanceExitSettlementService {
             .map(str::to_string);
         let decision_note = opt_text(&decision.note);
         let site = parse_id("site", &caller.site_id)?;
-        let pool = self
-            .state
-            .pool
-            .as_ref()
-            .ok_or_else(|| FinanceError::Unavailable("Database unavailable".into()))?;
+        let pool = self.db_pool()?;
         let approve = decision.approve;
         let ref_for_check = reference.as_deref();
         let actor_str = caller.actor();

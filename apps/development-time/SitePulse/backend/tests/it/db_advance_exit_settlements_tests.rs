@@ -1140,13 +1140,7 @@ async fn sole_manager_self_approves_exit_settlement_with_step_up_while_two_manag
         .await
         .expect("accountant user")
         .get(0);
-    owner
-        .execute(
-            "INSERT INTO user_site_roles (user_id, site_id, role) VALUES ($1, $2, 'ACCOUNTANT')",
-            &[&acc_user, &site_num],
-        )
-        .await
-        .expect("accountant site role");
+    // trg_users_professional_role_row (V76) inserts the user_site_roles row for ACCOUNTANT.
     owner
         .execute(
             "INSERT INTO accountant_data_agreements (site_id, accountant_user_id, signed_on, reference, recorded_by)

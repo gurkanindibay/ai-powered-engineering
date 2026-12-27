@@ -101,27 +101,11 @@ pub async fn waiting_approvals(
                     .count(),
             ));
         }
-        if let Some(settlements) =
-            stored(AdvanceExitSettlementService::new(state).list(caller).await)?
-        {
-            let can_self_approve = if settlements
-                .iter()
-                .any(|r| r.status == REQUEST_PENDING && !others(&r.requested_by))
-            {
-                let inner = state.inner.read().await;
-                authorize_four_eyes_decision(
-                    &inner,
-                    &caller.site_id,
-                    &caller.user_id,
-                    caller.role,
-                    true,
-                    true,
-                    true,
-                )
-                .is_ok()
-            } else {
-                false
-            };
+        if let Some((settlements, can_self_approve)) = stored(
+            AdvanceExitSettlementService::new(state)
+                .list_with_self_approval(caller)
+                .await,
+        )? {
             counts.push((
                 ApprovalQueue::AdvanceExitSettlements,
                 settlements
@@ -148,7 +132,7 @@ pub async fn waiting_approvals(
 }
 
 /// A queue that exists only in PostgreSQL is empty without a database.
-fn stored<T>(rows: FinanceResult<Vec<T>>) -> FinanceResult<Option<Vec<T>>> {
+fn stored<T>(rows: FinanceResult<T>) -> FinanceResult<Option<T>> {
     match rows {
         Ok(rows) => Ok(Some(rows)),
         Err(FinanceError::Unavailable(_)) => Ok(None),
