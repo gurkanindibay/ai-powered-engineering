@@ -151,6 +151,26 @@ class PoJourneyTests(unittest.TestCase):
         self.assertEqual(browser.clicks, 1)
         self.assertEqual(po_journey_run.interactive_checkpoint(browser, lambda _: "f"), "finish")
 
+    def test_takeover_drains_queued_agent_clicks_before_counting(self):
+        browser = Browser(MagicMock(), "http://localhost:9090", "http://localhost:8080", None, 2, interactive=True)
+        browser.page.wait_for_timeout.side_effect = lambda _: browser.manual_click(None)
+        browser.begin_takeover()
+        self.assertEqual(browser.clicks, 0)
+        browser.end_takeover()
+        self.assertEqual(browser.clicks, 1)
+
+    def test_takeovers_do_not_consume_agent_action_attempts(self):
+        from time import monotonic
+
+        browser = MagicMock()
+        browser.capture.return_value = {"tabs": [], "tree": ""}
+        claude = MagicMock(deadline=monotonic() + 60)
+        claude.call.return_value = {"action": "finish"}
+        charter = MagicMock(clicks=1)
+        with patch.object(po_journey_run, "interactive_checkpoint", side_effect=["observe"] * 12 + ["continue"]):
+            po_journey_run.walk(claude, browser, charter, interactive=True)
+        self.assertEqual(claude.call.call_count, 1)
+
     def test_interactive_takeover_enforces_click_budget_on_return(self):
         browser = Browser(MagicMock(), "http://localhost:9090", "http://localhost:8080", None, 1, interactive=True)
         browser.begin_takeover()

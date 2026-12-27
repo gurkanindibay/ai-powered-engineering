@@ -8,6 +8,7 @@ import json
 import re
 import subprocess
 import sys
+from time import monotonic
 from pathlib import Path
 from uuid import uuid4
 
@@ -68,8 +69,8 @@ def parser() -> argparse.ArgumentParser:
                 "--driver", choices=["headless", "interactive"], default="headless",
                 help="Run in headless Chromium or open a visible browser with operator takeover",
             )
-            sub.add_argument("--token-budget", type=positive_integer, default=120000,
-                             help="Maximum model tokens across all selected journeys and viewports")
+            sub.add_argument("--token-budget", type=positive_integer, default=None,
+                             help="Maximum model tokens across the run (default: sum of selected journey and viewport budgets)")
             sub.add_argument("--api-url", default="http://localhost:8080")
             sub.add_argument("--web-url", default="http://localhost:9090")
             sub.add_argument("--db-name", default="sitepulse")
@@ -125,7 +126,10 @@ def interactive_checkpoint(browser: Browser, read=input) -> str:
 
 def walk(claude: Claude, browser: Browser, charter, *, interactive: bool = False) -> None:
     step = browser.capture("Signed in as the selected test persona")
-    for _ in range(2 * charter.clicks + 8):
+    actions = 0
+    while actions < 2 * charter.clicks + 8:
+        if monotonic() >= claude.deadline:
+            raise BudgetExceeded("The journey reached its time budget")
         if interactive:
             decision = interactive_checkpoint(browser)
             if decision == "finish":
@@ -143,6 +147,7 @@ def walk(claude: Claude, browser: Browser, charter, *, interactive: bool = False
             f"Previous actions: {[entry['narration'] for entry in browser.steps]}\n"
             f"Current screen semantics:\n{step['tree'][:15000]}"
         )
+        actions += 1
         action = claude.call("sonnet", prompt, NEXT_ACTION)
         if action["action"] == "finish":
             return
@@ -300,7 +305,8 @@ def main() -> int:
         run_id = uuid4().hex
         directory = RUNS / run_id
         directory.mkdir(parents=True, mode=0o700)
-        budget = RunBudget(args.token_budget)
+        default_budget = sum(charter.tokens * len(charter.viewports) for charter in selected)
+        budget = RunBudget(args.token_budget if args.token_budget is not None else default_budget)
         with sync_playwright() as playwright:
             results = [
                 run_journey(playwright, args, charter, viewport, directory, rubric, budget)
