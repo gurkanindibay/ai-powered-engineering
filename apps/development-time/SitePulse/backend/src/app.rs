@@ -224,6 +224,8 @@ routes! {
     post "/api/v1/payments/reverse" => handlers::reverse_payment, Require(PaymentReverse);
     post "/api/v1/payments/reassignments" => handlers::request_payment_reassignment, Require(PaymentReverse);
     post "/api/v1/payments/reassignments/{id}/decide" => handlers::decide_payment_reassignment, Require(PaymentReassignmentApprove);
+    // The queue uses the non-sensitive permission to avoid step-up on a read.
+    // The handler checks PaymentReassignmentApprove and decisions require step-up.
     get "/api/v1/payments/reassignments" => handlers::list_payment_reassignments, Require(AdjustmentApprove);
     post "/api/v1/payments/receipts/{id}/validate-edit" => handlers::validate_payment_edit, Require(PaymentReverse);
     post "/api/v1/payments/debt-aging/snapshot" => handlers::snapshot_debt_aging, Require(LedgerManageAll);
