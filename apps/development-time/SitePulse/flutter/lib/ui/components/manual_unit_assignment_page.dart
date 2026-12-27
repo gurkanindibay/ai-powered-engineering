@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_strings.dart';
 import '../features/reconciliation/widgets/reconciliation_debt_view.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/validation/turkish_fold.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'app_fullscreen_page.dart';
 
@@ -50,14 +51,63 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
     final isDark = AppColors.isDark(context);
     final txn = widget.item.transaction;
 
-    final filteredFlats = widget.flats.where((f) {
-      if (_searchQuery.isEmpty) return true;
-      final query = _searchQuery.toLowerCase();
-      final desc = f.flatDesc.toLowerCase();
-      final name = f.residentName.toLowerCase();
-      return desc.contains(query) || name.contains(query);
+    String searchable(String text) =>
+        foldTurkish(text).replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
+    final query = searchable(_searchQuery);
+    final hint =
+        ' ${searchable('${txn.senderName ?? ''} ${txn.description}')} ';
+    final matchingNames = <String>{};
+    final suggested = <String>{};
+    String compactIban(String value) =>
+        value.replaceAll(RegExp(r'[\s\-_]'), '').toUpperCase();
+    final ibanMatches = [
+      for (final flat in widget.flats)
+        if (flat.virtualIban != null &&
+            compactIban(flat.virtualIban!).length >= 16 &&
+            compactIban('${txn.description} ${txn.senderName ?? ''}')
+                .contains(compactIban(flat.virtualIban!)))
+          flat.id,
+    ];
+    for (final flat in widget.flats) {
+      for (final name in [
+        flat.ownerName,
+        flat.residentName,
+        ...flat.registeredPayerNames,
+      ]) {
+        final key = searchable(name);
+        if (key.contains(' ') && hint.contains(' $key ')) {
+          matchingNames.add(flat.id);
+        }
+      }
+    }
+    // Prefer the unit's virtual IBAN. A shared payer name needs a unique
+    // matching flat number, and conflicting numbers remain unsuggested.
+    if (ibanMatches.isNotEmpty) {
+      if (ibanMatches.length == 1) suggested.add(ibanMatches.single);
+    } else {
+      final number = RegExp(r'\b(?:daire|d|no)\s+(\d+)\b')
+          .firstMatch(hint)?.group(1);
+      final candidates = [
+        for (final flat in widget.flats)
+          if (matchingNames.contains(flat.id) &&
+              (number == null || flat.unitNo.toString() == number))
+            flat.id,
+      ];
+      if (candidates.length == 1) suggested.add(candidates.single);
+    }
+    final filteredFlats = widget.flats.where((flat) {
+      if (query.isEmpty) return true;
+      return [
+        flat.flatDesc,
+        flat.ownerName,
+        flat.residentName,
+        ...flat.registeredPayerNames,
+      ].any((value) => searchable(value).contains(query));
     }).toList();
-
+    final orderedFlats = [
+      ...filteredFlats.where((flat) => suggested.contains(flat.id)),
+      ...filteredFlats.where((flat) => !suggested.contains(flat.id)),
+    ];
     return AppFullscreenPage(
       title: 'Manuel Daire Eşleştirme',
       subtitle: 'Banka işlemini atanacak daire ile eşleştirin',
@@ -180,7 +230,7 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
           const SizedBox(height: 10),
 
           // 4. Flats List
-          if (filteredFlats.isEmpty)
+          if (orderedFlats.isEmpty)
             Container(
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
@@ -196,7 +246,7 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
               ),
             )
           else
-            ...filteredFlats.map((flat) => FlatDebtBuilder(
+            ...orderedFlats.map((flat) => FlatDebtBuilder(
               quote: _quote,
               flat: flat,
               builder: (context, debt) {
@@ -239,43 +289,68 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
                           flat.flatDesc,
                           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                         ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '• ${flat.residentLabel}',
-                          style: TextStyle(
-                            color: AppColors.textSecondary(context),
-                            fontSize: 13,
+                        if (suggested.contains(flat.id))
+                          Text(
+                            ibanMatches.isNotEmpty
+                                ? 'Sanal IBAN ile eşleşiyor'
+                                : 'Gönderen adıyla eşleşiyor',
+                            style: TextStyle(
+                              color: AppColors.successText(context),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                      ],
+                    ),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (flat.ownerName.trim().isNotEmpty)
+                          Text('Kat maliki: ${flat.ownerName}'),
+                        if (flat.residentName.trim().isNotEmpty &&
+                            searchable(flat.residentName) !=
+                                searchable(flat.ownerName))
+                          Text('Sakin: ${flat.residentName}'),
+                        if (!flat.hasResident &&
+                            flat.ownerName.trim().isEmpty)
+                          Text(flat.residentLabel),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              FlatDebtLines(debt: debt),
+                              if (isExactAmount) ...[
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.accentGreen
+                                        .withValues(alpha: 0.15),
+                                    borderRadius: BorderRadius.circular(
+                                      6,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    '%100 Tutar Eşleşmesi',
+                                    style: TextStyle(
+                                      color: AppColors.successText(
+                                        context,
+                                      ),
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                         ),
                       ],
-                    ),
-                    subtitle: Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Wrap(
-                        spacing: 8,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          FlatDebtLines(debt: debt),
-                          if (isExactAmount) ...[
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: AppColors.accentGreen.withValues(alpha: 0.15),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                '%100 Tutar Eşleşmesi',
-                                style: TextStyle(
-                                  color: AppColors.successText(context),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
                     ),
                     trailing: const Icon(Icons.arrow_forward_ios, size: 14, color: AppColors.accentCyan),
                     onTap: () => _confirmAssignment(flat),

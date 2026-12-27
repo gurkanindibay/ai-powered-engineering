@@ -1,5 +1,7 @@
 # SitePulse Test Strategy and Report (single source)
 
+Bank import tests cover pasted virtual IBAN precedence, independently accessible debtor reassignment, and manual assignment with both parties and a unique payer-name suggestion.
+
 Receipt access is exercised through authenticated PostgreSQL routes for a tenant whose joint debt was paid by the owner and for a site auditor opening the receipt and PDF. Cross-site access is denied. The card checkout widget verifies the joint-liability flag reaches the request. Dashboard tests preserve the actual debtor type and prevent owner, missing, or unknown debtor types from selecting a tenant payment when joint balances also exist. The PostgreSQL route checks the owner and joint balance separation. It also verifies that an auditor whose role has changed cannot use an old token to read receipts or PDFs.
 
 Reconciliation assignment tests cover a manager overriding an automatic flat match, the block name on a manually assigned unmatched line, and resolving a new unit's debtor role without reusing the previous unit's role. The PostgreSQL route test verifies the selected flat's payment and saved assignment while the original debt stays open. Flutter tests cover serialization of the selected flat.

@@ -670,6 +670,7 @@ class ReconciliationController extends ChangeNotifier {
       for (final f in flatsList) {
         final payerNames = [
           f.residentName,
+          f.ownerName,
           ...f.registeredPayerNames,
         ].map(normalizeTr).where((name) => name.isNotEmpty);
         if (payerNames.any(
