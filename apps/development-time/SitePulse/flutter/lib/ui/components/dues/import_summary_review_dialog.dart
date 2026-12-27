@@ -94,9 +94,8 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
   void initState() {
     super.initState();
     final queue = widget.queue;
-    _matchedItems = queue.where((q) => q.isPendingApproval).toList();
-    _unmatchedItems =
-        queue.where((q) => q.status == 'ESLESTIRILEMEDI').toList();
+    _matchedItems = queue.where((q) => q.isApprovable).toList();
+    _unmatchedItems = queue.where((q) => q.isUnmatched).toList();
     _alreadyUploadedItems = queue.where((q) => q.isAlreadyUploaded).toList();
     _expenseItems = queue.where((q) => q.status == 'GIDER').toList();
     _selectedIds = _matchedItems.map((m) => m.matchId).toSet();

@@ -743,7 +743,7 @@ void main() {
       // Stable across re-import of the same file
       expect(rows1a[1].rawId, rows1b[1].rawId);
       expect(rows1a[2].rawId, rows1b[2].rawId);
-      // Cannot collide with a different statement's row
+      // Cannot collide with a row from another statement
       expect(rows1a[1].rawId, isNot(rows2[0].rawId));
     });
 
@@ -987,8 +987,107 @@ void main() {
       final after = c.reconciliationQueue.single;
       expect(after.status, item.status);
       expect(after.matchedUnitNumber, item.matchedUnitNumber);
-      expect(c.reconciliationController.confirmationError, contains('duplicate'));
+      expect(c.reconciliationController.confirmationError, contains('mükerrer'));
+      expect(c.reconciliationController.confirmationError, isNot(contains('duplicate')));
+      expect(c.reconciliationController.confirmationError, isNot(contains('Statement line')));
       expect(c.reconciliationSuccessMessage, isNull);
+    });
+
+    // covers: SC-07-02-11
+    test('a 422 missing-unit refusal is localized to Turkish without raw server text (#1970)', () async {
+      final c = onlineController(
+        () => http.Response('Match MATCH-REF-AUD5-001 has no valid unit assignment', 422),
+      );
+      final r = c.reconciliationController;
+
+      final ok = await r.submitConfirmation(
+        siteId: 'site-1',
+        matchIds: const ['MATCH-REF-AUD5-001'],
+        matches: const [],
+        rememberSenderIban: false,
+        settlesOwnerCapitalDues: false,
+      );
+
+      expect(ok, false);
+      expect(r.confirmationError, contains('daireyle eşleşmiyor'));
+      expect(r.confirmationError, isNot(contains('Sunucu yanıtı')));
+      expect(r.confirmationError, isNot(contains('has no valid')));
+    });
+
+    test('an unknown English confirmation refusal never leaks raw English text (#1970)', () async {
+      final c = onlineController(
+        () => http.Response('Unexpected internal validation failure occurred', 422),
+      );
+      final r = c.reconciliationController;
+
+      final ok = await r.submitConfirmation(
+        siteId: 'site-1',
+        matchIds: const ['m-1'],
+        matches: const [],
+        rememberSenderIban: false,
+        settlesOwnerCapitalDues: false,
+      );
+
+      expect(ok, false);
+      expect(r.confirmationError, contains('Onaylanamadı.'));
+      expect(r.confirmationError, isNot(contains('Unexpected')));
+      expect(r.confirmationError, isNot(contains('Sunucu yanıtı')));
+    });
+
+    // covers: SC-07-02-11
+    testWidgets('BankStatementReconciliationPage treats a unit-less pending row as unmatched (#1970)', (tester) async {
+      final previous = ApiClient.transport;
+      addTearDown(() => ApiClient.transport = previous);
+      ApiClient.transport = MockClient((request) async {
+        if (request.url.path == '/api/v1/bank/statements/reconciliation-queue') {
+          return http.Response.bytes(
+            utf8.encode(json.encode([
+              {
+                'match_id': 'MATCH-REF-AUD5-001',
+                'site_id': 'site-1',
+                'transaction': {
+                  'transaction_id': 'REF-AUD5-001',
+                  'date': '2026-11-18',
+                  'amount': '1500.00',
+                  'currency': 'TRY',
+                  'description': 'Ayşe Kaya aidat',
+                },
+                'matched_unit_id': null,
+                'matched_block': null,
+                'matched_unit_number': null,
+                'matched_resident_name': 'Ayşe Kaya',
+                'confidence_score': 70,
+                'amount_matches_balance': false,
+                'status': 'PENDING_APPROVAL',
+                'status_code': 'ONAY_BEKLIYOR',
+              },
+            ])),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return http.Response('', 404);
+      });
+      final c = DashboardController(startAuthenticated: true, isTestMode: false);
+      c.loadTestFixtures();
+      c.isTestMode = false;
+      c.switchSessionRole(UserRole.siteManager);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: BankStatementReconciliationPage(controller: c),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ayşe Kaya aidat'), findsOneWidget);
+      expect(find.text('Daire Bulunamadı'), findsNWidgets(3));
+      expect(find.text('Eşleştirilemedi'), findsNWidgets(3));
+      expect(find.text('Daire Seç & Eşle'), findsNWidgets(3));
+      expect(find.text('Eşleşmeyenler (3)'), findsOneWidget);
+      expect(find.text('Eşleşenler (1)'), findsOneWidget);
+      expect(find.byType(Checkbox), findsOneWidget);
+      expect(find.textContaining('2.215'), findsNothing);
     });
 
     // covers: SC-09-10-22

@@ -63,7 +63,7 @@ class ReconciliationQueueItemCard extends StatelessWidget {
     final names = reconciliationPayerNames(item);
     final isSelected = selectedMatchIds.contains(item.matchId);
     final isApproved = item.isApproved;
-    final isUnmatched = item.status == 'ESLESTIRILEMEDI';
+    final isUnmatched = item.isUnmatched;
     final isExpense = item.status == 'GIDER';
     final isAlreadyUploaded = item.isAlreadyUploaded;
     final isRejected = item.isRejected;
@@ -186,7 +186,9 @@ class ReconciliationQueueItemCard extends StatelessWidget {
                           ? 'ZATEN YÜKLENDİ'
                           : (isExpense
                                 ? 'GİDEN / MASRAF'
-                                : reconciliationStatusLabel(item.status)),
+                                : (isUnmatched
+                                      ? 'Eşleştirilemedi'
+                                      : reconciliationStatusLabel(item.status))),
                       tone: isRejected
                           ? SpTone.danger
                           : isApproved
