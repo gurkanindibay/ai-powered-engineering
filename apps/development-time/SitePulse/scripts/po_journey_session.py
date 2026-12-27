@@ -267,8 +267,11 @@ def serve_browser(tester: int, width: int, height: int) -> None:
         page.on("dialog", lambda d: (note(f"dialog {d.type}: {d.message}"), d.accept()))
         page.on("filechooser", on_chooser)
 
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "e2e"))
+    from support.browser import chromium_fallback
+
     with sync_playwright() as playwright:
-        options = {}
+        options = chromium_fallback(playwright)
         if executable := os.environ.get("PO_JOURNEY_CHROMIUM"):
             options["executable_path"] = executable
         if proxy := os.environ.get("HTTPS_PROXY"):

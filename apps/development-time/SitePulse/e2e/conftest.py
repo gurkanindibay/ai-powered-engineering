@@ -25,6 +25,7 @@ sys.path.insert(0, str(E2E))
 
 from support import stack as st  # noqa: E402
 from support.api import Api, Builders  # noqa: E402
+from support.browser import chromium_fallback  # noqa: E402
 from support.journey_attempts import reclaim_stale_attempts  # noqa: E402
 from support.flutter import by_id, track_text_connections, wait_for_app  # noqa: E402
 from support.client_errors import body_excerpt, is_allowed, is_step_up_body, parse_allowances  # noqa: E402
@@ -120,7 +121,9 @@ WEBKIT_LAUNCH_ENV = {
 
 
 @pytest.fixture(scope="session")
-def browser_type_launch_args(browser_type_launch_args, browser_name):
+def browser_type_launch_args(browser_type_launch_args, browser_name, playwright):
+    if browser_name == "chromium" and "channel" not in browser_type_launch_args:
+        return {**chromium_fallback(playwright), **browser_type_launch_args}
     if browser_name != "webkit":
         return browser_type_launch_args
     env = {**os.environ, **browser_type_launch_args.get("env", {}), **WEBKIT_LAUNCH_ENV}
