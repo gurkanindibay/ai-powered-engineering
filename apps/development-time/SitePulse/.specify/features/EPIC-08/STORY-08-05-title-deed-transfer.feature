@@ -96,3 +96,18 @@ Feature: Title deed transfer and ownership sale handover
   Scenario: The downloaded clearance statement is in Turkish
     When the manager downloads the statement as CSV
     Then it names the flat, the seller and the transfer day, with Turkish headings, month names and dd.MM.yyyy dates
+
+  # Pending: Browser journey needs a title transfer requiring approval.
+  @SC-08-05-15 @layer:gui @pending @role_manager
+  Scenario: Transfer confirmation identifies requests awaiting approval
+    Given the site has no closed billing month
+    When the manager transfers title and a responsibility request is created
+    Then the confirmation says the request awaits a second approver
+    And it does not claim that the move date falls in a closed month
+
+  # Pending: Browser journey needs independent device and server clocks.
+  @SC-08-05-16 @layer:gui @pending @role_manager
+  Scenario: Transfer date defaults to the site calendar
+    Given the device date differs from the site's current date
+    When the manager opens the title transfer form
+    Then the date field displays the site's current date

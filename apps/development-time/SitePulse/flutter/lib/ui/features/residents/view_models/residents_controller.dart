@@ -70,14 +70,20 @@ class ResidentsController extends ChangeNotifier {
 
   void publishChanges() => notifyListeners();
 
-  Future<bool> generateUnitInviteLink({
+  /// Creates a unit-scoped invitation for the caller to display directly.
+  Future<UnitInviteInfo?> createUnitInviteInfo({
     required String unitId,
     required String unitLabel,
   }) async {
     inviteErrorMessage = null;
+    if (unitId.isEmpty) {
+      inviteErrorMessage =
+          'Davet bağlantısı oluşturulamadı. Lütfen tekrar deneyin.';
+      return null;
+    }
     if (isTestModeProvider()) {
       const token = 'SP-HANE-test-token';
-      unitInviteInfo = UnitInviteInfo(
+      return UnitInviteInfo(
         inviteUrl:
             'https://sitepulse.app/join/begonya-sitesi/units/$unitId?token=$token',
         token: token,
@@ -86,18 +92,10 @@ class ResidentsController extends ChangeNotifier {
         securityNotice:
             'Bu link sadece $unitLabel bağımsız bölümüne erişim yetkisi verir. Diğer daire veya yönetim yetkileri kapalıdır.',
       );
-      notifyListeners();
-      return true;
-    }
-    if (unitId.isEmpty) {
-      inviteErrorMessage =
-          'Davet bağlantısı oluşturulamadı. Lütfen tekrar deneyin.';
-      notifyListeners();
-      return false;
     }
     try {
       final invite = await _repository.unitInviteLink(unitId);
-      unitInviteInfo = UnitInviteInfo(
+      return UnitInviteInfo(
         inviteUrl: invite.url,
         token: invite.token,
         unitLabel: invite.scopeName,
@@ -105,8 +103,6 @@ class ResidentsController extends ChangeNotifier {
         expiresAtStr: _expiryLabel(invite.expiresAt) ?? '',
         securityNotice: invite.securityNotice,
       );
-      notifyListeners();
-      return true;
     } catch (error) {
       AppLogger.warn(
         'Could not generate unit invitation',
@@ -115,9 +111,21 @@ class ResidentsController extends ChangeNotifier {
       );
       inviteErrorMessage =
           'Davet bağlantısı oluşturulamadı. Lütfen tekrar deneyin.';
-      notifyListeners();
-      return false;
+      return null;
     }
+  }
+
+  Future<bool> generateUnitInviteLink({
+    required String unitId,
+    required String unitLabel,
+  }) async {
+    final invite = await createUnitInviteInfo(
+      unitId: unitId,
+      unitLabel: unitLabel,
+    );
+    unitInviteInfo = invite;
+    notifyListeners();
+    return invite != null;
   }
 
   static String? _expiryLabel(DateTime? expiresAt) => expiresAt == null

@@ -52,6 +52,8 @@ class AppStrings {
       'Bu daire davet bağlantısı geçersiz, kullanılmış veya süresi dolmuş. Ev sahibinizden yeni bir davet bağlantısı isteyin.';
   static const registrationInvalidSiteLink =
       'Bu davet bağlantısı geçersiz, kullanılmış veya süresi dolmuş. Site yöneticinizden yeni bir davet bağlantısı isteyin.';
+  static const registrationPending =
+      'Bu daire için başvurunuz zaten onay bekliyor.';
   static const registrationConflict =
       'Bu e-posta adresi ile zaten kayıtlı bir hesap bulunuyor. Giriş ekranından oturum açabilirsiniz.';
   static const registrationFailure =

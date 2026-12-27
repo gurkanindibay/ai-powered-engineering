@@ -654,6 +654,16 @@ void main() {
       );
       addTearDown(controller.dispose);
 
+      var notifications = 0;
+      controller.addListener(() => notifications++);
+      final directInvite = await controller.createUnitInviteInfo(
+        unitId: 'unit-1',
+        unitLabel: 'A D:1',
+      );
+      expect(directInvite?.token, 'unit-token');
+      expect(controller.unitInviteInfo, isNull);
+      expect(notifications, 0);
+
       expect(
         await controller.generateUnitInviteLink(
           unitId: 'unit-1',

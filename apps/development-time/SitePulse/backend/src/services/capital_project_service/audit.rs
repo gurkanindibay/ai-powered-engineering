@@ -146,16 +146,36 @@ impl CapitalProjectService {
             ]);
         }
         for u in &report.unit_shares {
-            row([
-                "Kat maliki".into(),
-                csv_cell(&format!("{} D:{}", u.block, u.unit_number)),
-                csv_cell(&u.owner_name),
-                money(u.total_accrued),
-                money(u.total_paid),
-                String::new(),
-                String::new(),
-                String::new(),
-            ]);
+            let previous_share = u.previous_owner_share.min(u.total_accrued);
+            let previous_paid = u.previous_owner_paid.min(u.total_paid);
+            if previous_share > rust_decimal::Decimal::ZERO {
+                row([
+                    "Eski malik".into(),
+                    csv_cell(&format!("{} D:{}", u.block, u.unit_number)),
+                    csv_cell(
+                        u.previous_owner_name
+                            .as_deref()
+                            .unwrap_or("Önceki malikler"),
+                    ),
+                    money(previous_share),
+                    money(previous_paid),
+                    String::new(),
+                    String::new(),
+                    String::new(),
+                ]);
+            }
+            if u.total_accrued > previous_share || previous_share == rust_decimal::Decimal::ZERO {
+                row([
+                    "Kat maliki".into(),
+                    csv_cell(&format!("{} D:{}", u.block, u.unit_number)),
+                    csv_cell(&u.owner_name),
+                    money(u.total_accrued - previous_share),
+                    money(u.total_paid - previous_paid),
+                    String::new(),
+                    String::new(),
+                    String::new(),
+                ]);
+            }
         }
         for d in &report.disbursements {
             row([
