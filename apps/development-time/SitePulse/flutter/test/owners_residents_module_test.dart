@@ -995,6 +995,12 @@ void main() {
     });
 
     testWidgets('title transfer discloses mid-month split request when buyer moves into owner-occupied unit', (tester) async {
+      final datedController = _ServerDateController();
+      datedController.loadTestFixtures();
+      datedController.switchSessionRole(UserRole.siteManager);
+      await datedController.fetchHomeOwners(siteId: 'site-1');
+      addTearDown(datedController.dispose);
+
       final ownerOccupied = HomeOwnerItem(
         unitId: 'unit-owner-occ-transfer',
         siteId: 'site-1',
@@ -1010,14 +1016,14 @@ void main() {
         houseType: '3+1',
         isResident: true,
         mustChangePassword: false,
-        createdAt: DateTime.now(),
+        createdAt: DateTime(2020, 1, 2),
       );
-      controller.homeOwners.insert(0, ownerOccupied);
+      datedController.homeOwners.insert(0, ownerOccupied);
 
       await tester.pumpWidget(MaterialApp(
         home: Scaffold(
           body: SingleChildScrollView(
-            child: OwnersResidentsModulePage(controller: controller, personRepository: people),
+            child: OwnersResidentsModulePage(controller: datedController, personRepository: people),
           ),
         ),
       ));
@@ -1036,24 +1042,12 @@ void main() {
       expect(find.textContaining('ikinci yetkili onayına gönderilir'), findsOneWidget);
       expect(find.byKey(const Key('module_transfer_split_notice')), findsNothing);
 
-      if (DateTime.now().day == 1) {
-        final dateField = find.byKey(const Key('module_transfer_date'));
-        await tester.ensureVisible(dateField);
-        await tester.tap(dateField);
-        await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip('Previous month'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('15'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('OK'));
-        await tester.pumpAndSettle();
-      }
-
       await tester.ensureVisible(checkbox);
       await tester.tap(checkbox);
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('module_transfer_split_notice')), findsOneWidget);
+      expect(find.textContaining('02.01.2020 tarihi için'), findsOneWidget);
       expect(find.textContaining('Tahakkuk etmiş demirbaş taksitleri satıcıda kalır.'), findsOneWidget);
     });
   });

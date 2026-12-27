@@ -410,17 +410,8 @@ impl CapitalProjectService {
                         .capital_due_links
                         .insert(due_id.clone(), project_id.to_string());
                     inner.dues_created_at.insert(due_id.clone(), now);
-                    let liable_person_id = unit.owner_user_id.as_deref().and_then(|id| {
-                        inner
-                            .users
-                            .iter()
-                            .find(|u| u.id == id)
-                            .and_then(|u| u.person_id)
-                            .or_else(|| {
-                                id.strip_prefix("person-")
-                                    .and_then(|s| s.parse::<i64>().ok())
-                            })
-                    });
+                    let liable_person_id =
+                        owner_person_id(&inner.users, unit.owner_user_id.as_deref());
                     inner.dues.push(DuesLiability {
                         id: due_id,
                         unit_id: unit.id.clone(),
@@ -747,16 +738,7 @@ impl CapitalProjectService {
         let mut summaries = Vec::new();
 
         for (unit, total_share) in site_units.iter().zip(shares) {
-            let current_owner_person_id = unit.owner_user_id.as_deref().and_then(|id| {
-                users
-                    .iter()
-                    .find(|user| user.id == id)
-                    .and_then(|user| user.person_id)
-                    .or_else(|| {
-                        id.strip_prefix("person-")
-                            .and_then(|value| value.parse::<i64>().ok())
-                    })
-            });
+            let current_owner_person_id = owner_person_id(&users, unit.owner_user_id.as_deref());
             let totals = match &linked_totals {
                 Some(totals) => totals.get(&unit.id).cloned().unwrap_or_default(),
                 None => {
@@ -798,4 +780,13 @@ impl CapitalProjectService {
 
         Ok(summaries)
     }
+}
+
+fn owner_person_id(users: &[crate::models::User], owner_user_id: Option<&str>) -> Option<i64> {
+    let id = owner_user_id?;
+    users
+        .iter()
+        .find(|u| u.id == id)
+        .and_then(|u| u.person_id)
+        .or_else(|| id.strip_prefix("person-").and_then(|s| s.parse().ok()))
 }
