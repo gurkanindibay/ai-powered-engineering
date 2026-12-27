@@ -68,6 +68,8 @@ class Browser:
             self.clicks += 1
 
     def begin_takeover(self):
+        # Dispatch any queued agent click bindings before counting operator clicks.
+        self.page.wait_for_timeout(100)
         self.taking_over = True
 
     def end_takeover(self):
