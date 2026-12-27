@@ -743,7 +743,7 @@ void main() {
       // Stable across re-import of the same file
       expect(rows1a[1].rawId, rows1b[1].rawId);
       expect(rows1a[2].rawId, rows1b[2].rawId);
-      // Cannot collide with a different statement's row
+      // Cannot collide with a row from another statement
       expect(rows1a[1].rawId, isNot(rows2[0].rawId));
     });
 

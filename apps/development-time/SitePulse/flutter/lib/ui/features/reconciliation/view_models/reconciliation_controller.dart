@@ -78,22 +78,16 @@ class ReconciliationController extends ChangeNotifier {
   }
 
   /// The first skipped lines, for the message of a refused statement.
-  static String firstSkipped(List<SkippedBankLine> skipped) => skipped
-      .take(3)
-      .map((s) => ' Satır ${s.lineNumber}: ${s.reason}.')
-      .join();
+  static String firstSkipped(List<SkippedBankLine> skipped) =>
+      skipped.take(3).map((s) => ' Satır ${s.lineNumber}: ${s.reason}.').join();
 
   /// Actionable internet-branch export hint for a refused statement format.
   static String formatRejectionHint(String? expectedFormat) {
     return switch (expectedFormat?.toUpperCase()) {
-      'EXCEL' =>
-        ' İpucu: Banka internet şubesinden hesap hareketlerini "Excel (.xlsx)" olarak dışa aktarın veya içe aktarma penceresinden örnek Excel şablonunu indirin.',
-      'CSV' =>
-        ' İpucu: Banka internet şubesinden hesap hareketlerini "CSV (.csv)" olarak dışa aktarın veya farklı bir format kullanmak için banka hesabını değiştirin.',
-      'MT940' =>
-        ' İpucu: Banka internet şubesinden hesap hareketlerini "SWIFT MT940 (.sta / .txt)" olarak dışa aktarın veya farklı bir format kullanmak için banka hesabını değiştirin.',
-      _ =>
-        ' İpucu: Banka internet şubesinden Excel (.xlsx / .xls), CSV (.csv) veya SWIFT MT940 (.sta) formatında dışa aktarım yapın.',
+      'EXCEL' => ' İpucu: Banka internet şubesinden hesap hareketlerini "Excel (.xlsx)" olarak dışa aktarın veya içe aktarma penceresinden örnek Excel şablonunu indirin.',
+      'CSV' => ' İpucu: Banka internet şubesinden hesap hareketlerini "CSV (.csv)" olarak dışa aktarın veya farklı bir format kullanmak için banka hesabını değiştirin.',
+      'MT940' => ' İpucu: Banka internet şubesinden hesap hareketlerini "SWIFT MT940 (.sta / .txt)" olarak dışa aktarın veya farklı bir format kullanmak için banka hesabını değiştirin.',
+      _ => ' İpucu: Banka internet şubesinden Excel (.xlsx / .xls), CSV (.csv) veya SWIFT MT940 (.sta) formatında dışa aktarım yapın.',
     };
   }
 
@@ -196,9 +190,7 @@ class ReconciliationController extends ChangeNotifier {
       // A waiting line that the latest upload could match (same row, no
       // duplicate) keeps that match over the stored unmatched one.
       final index = merged.indexWhere((live) => live.matchId == item.matchId);
-      if (index != -1 &&
-          item.isApprovable &&
-          merged[index].isUnmatched) {
+      if (index != -1 && item.isApprovable && merged[index].isUnmatched) {
         merged[index] = item;
         continue;
       }
@@ -253,7 +245,8 @@ class ReconciliationController extends ChangeNotifier {
   }
 
   SiteBankAccount? _accountBeforeEdit;
-  ({String siteId, String bankCode, String iban, String accountHolder})? _pendingBankAccount;
+  ({String siteId, String bankCode, String iban, String accountHolder})?
+  _pendingBankAccount;
   Future<void> _bankAccountSync = Future.value();
   bool _bankAccountNeedsStepUp = false;
 
@@ -348,7 +341,8 @@ class ReconciliationController extends ChangeNotifier {
     try {
       final account = await _repository.bankAccount(effectiveSiteId);
       if (!requestIsCurrent(requestGeneration)) return;
-      final changed = account?.bankCode != _siteBankAccount?.bankCode ||
+      final changed =
+          account?.bankCode != _siteBankAccount?.bankCode ||
           account?.statementFormat != _siteBankAccount?.statementFormat ||
           account?.iban != _siteBankAccount?.iban;
       _siteBankAccount = account;
@@ -471,8 +465,7 @@ class ReconciliationController extends ChangeNotifier {
         tag: 'ReconciliationController',
         error: e,
       );
-      confirmationError =
-          'Sunucudan yanıt alınamadı; onay doğrulanamadı. Listeyi yenileyip kontrol edin.';
+      confirmationError = 'Sunucudan yanıt alınamadı; onay doğrulanamadı. Listeyi yenileyip kontrol edin.';
     }
     notifyListeners();
     return false;
@@ -536,20 +529,19 @@ class ReconciliationController extends ChangeNotifier {
             DateUtils.isSameDay(e.transaction.date, r.date),
       );
       final stored = found == -1 ? null : earlier.removeAt(found);
-      final matched =
-        matchTransactionToRoster(
-          description: r.description,
-          amount: r.amount,
-          date: r.date,
-          rawId: rawId,
-          flatsList: flatsList,
-          processedTransactionIds: processedTransactionIds,
-          explicitSender: r.senderName,
-          isIncoming: r.isIncoming,
-          isDuplicateInBatch: isDuplicateInBatch,
-          rowIndex: i,
-          existingMatchId: stored?.matchId,
-        );
+      final matched = matchTransactionToRoster(
+        description: r.description,
+        amount: r.amount,
+        date: r.date,
+        rawId: rawId,
+        flatsList: flatsList,
+        processedTransactionIds: processedTransactionIds,
+        explicitSender: r.senderName,
+        isIncoming: r.isIncoming,
+        isDuplicateInBatch: isDuplicateInBatch,
+        rowIndex: i,
+        existingMatchId: stored?.matchId,
+      );
       if (stored != null && stored.isRejected) {
         parsedMatches.add(
           matched.copyWith(
@@ -557,9 +549,7 @@ class ReconciliationController extends ChangeNotifier {
             notes: 'Bu satır daha önce reddedildi.',
           ),
         );
-      } else if (stored != null &&
-          stored.isApprovable &&
-          matched.isUnmatched) {
+      } else if (stored != null && stored.isApprovable && matched.isUnmatched) {
         parsedMatches.add(stored);
       } else {
         parsedMatches.add(matched);
@@ -599,7 +589,7 @@ class ReconciliationController extends ChangeNotifier {
 
     final blockReg = RegExp(r'\b([A-Z0-9]+)\s*blok\b', caseSensitive: false);
     final compactBlockFlatReg = RegExp(
-      r'\b([A-Z])\s*[-/]\s*(\d+)\b',
+      r'(?:^|\s)([A-Z])\s*[-/]\s*(\d{1,4})(?=\s|$|[.,;:])',
       caseSensitive: false,
     );
     final flatReg = RegExp(
@@ -611,8 +601,9 @@ class ReconciliationController extends ChangeNotifier {
 
     // Virtual IBAN uniquely identifies a unit even when name and flat number are absent.
     final compactDesc = _normalizeIban(description);
-    final compactSender =
-        explicitSender != null ? _normalizeIban(explicitSender) : '';
+    final compactSender = explicitSender != null
+        ? _normalizeIban(explicitSender)
+        : '';
     if (compactDesc.isNotEmpty || compactSender.isNotEmpty) {
       for (final f in flatsList) {
         final iban = f.virtualIban;
@@ -698,7 +689,8 @@ class ReconciliationController extends ChangeNotifier {
 
     if (!isIncoming) {
       return ReconciliationQueueItem(
-        matchId: existingMatchId ??
+        matchId:
+            existingMatchId ??
             'MATCH-${DateTime.now().millisecondsSinceEpoch}-$rowIndex-${rawId.hashCode.abs() % 1000}',
         transaction: BankStatementParsedItem(
           transactionId: rawId,
@@ -766,7 +758,8 @@ class ReconciliationController extends ChangeNotifier {
     }
 
     return ReconciliationQueueItem(
-      matchId: existingMatchId ??
+      matchId:
+          existingMatchId ??
           'MATCH-${DateTime.now().millisecondsSinceEpoch}-$rowIndex-${rawId.hashCode.abs() % 1000}',
       transaction: BankStatementParsedItem(
         transactionId: rawId,

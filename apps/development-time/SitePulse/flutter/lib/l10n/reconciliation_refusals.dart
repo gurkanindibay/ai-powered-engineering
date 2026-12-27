@@ -47,6 +47,12 @@ String localizeReconciliationDetail(String message, {String? code}) {
   if (lower.contains('not found in this site')) {
     return 'Seçili kayıt bu sitede bulunamadı.';
   }
+  if (lower.contains('unit') && lower.contains('not found')) {
+    return 'Seçilen daire bulunamadı. Daireyi yeniden seçin.';
+  }
+  if (lower.contains('debtor') && lower.contains('not found')) {
+    return 'Seçilen borçlu bulunamadı. Borçluyu yeniden seçin.';
+  }
   if (lower.contains('was not found') || lower.contains('not found')) {
     return 'Banka hareketi bulunamadı. Listeyi yenileyip tekrar deneyin.';
   }
@@ -55,8 +61,7 @@ String localizeReconciliationDetail(String message, {String? code}) {
   }
 
   final localized = AppStrings.localizedErrorMessage(code, fallback: trimmed);
-  if (localized != AppStrings.unknownErrorMessage &&
-      localized != trimmed) {
+  if (localized != AppStrings.unknownErrorMessage && localized != trimmed) {
     return localized;
   }
   return _looksTurkish(trimmed) ? trimmed : '';

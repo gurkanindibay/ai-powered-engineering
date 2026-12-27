@@ -6094,3 +6094,62 @@ async fn when_deleting_unit_whose_id_collides_with_a_user_id_then_other_unit_sur
     assert!(!inner.units.iter().any(|u| u.id == deleted_id));
     assert!(inner.units.iter().any(|u| u.id == survivor_id));
 }
+
+// covers: SC-07-02-12
+#[tokio::test]
+async fn when_two_sites_share_block_and_flat_then_webhook_narrative_never_resolves_across_sites() {
+    let state = AppState::new();
+    {
+        let mut inner = state.inner.write().await;
+        for (site_id, block_id, unit_id) in [
+            ("site-1970-x", "701", "unit-1970-x"),
+            ("site-1970-y", "702", "unit-1970-y"),
+        ] {
+            inner.blocks.push(BlockDto {
+                id: block_id.to_string(),
+                site_id: site_id.to_string(),
+                block_name: "A Blok".to_string(),
+                total_floors: 5,
+            });
+            inner.units.push(IndependentUnit {
+                id: unit_id.to_string(),
+                site_id: site_id.to_string(),
+                block_id: block_id.to_string(),
+                unit_number: 1,
+                floor: 1,
+                land_share: 100,
+                owner_user_id: None,
+                tenant_user_id: None,
+                virtual_iban: None,
+                house_type: None,
+                monthly_tariff_override: None,
+                created_on: None,
+            });
+        }
+    }
+
+    let request = BankIncomingWebhookRequest {
+        transaction_id: "TXN-1970-CROSS".to_string(),
+        virtual_iban: "TR990006200000000099999999".to_string(),
+        amount: Decimal::from_str_exact("1500.00").unwrap(),
+        currency: Some("TRY".to_string()),
+        sender_name: None,
+        sender_iban: None,
+        description: Some("A-1 Ayşe Kaya aidat".to_string()),
+        value_date: None,
+        signature: None,
+    };
+    let result = call_signed_webhook(state.clone(), request).await;
+    let Err((status, _)) = result else {
+        panic!("a transfer to an unknown destination must not resolve into any site's unit");
+    };
+    assert_eq!(status, axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+    let inner = state.inner.read().await;
+    assert!(
+        inner
+            .reconciliation_queue
+            .iter()
+            .all(|m| m.transaction.transaction_id != "TXN-1970-CROSS"),
+        "the transfer must not be filed against any site"
+    );
+}

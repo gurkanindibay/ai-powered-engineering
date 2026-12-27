@@ -85,6 +85,12 @@ pub(crate) async fn process_bank_incoming_webhook_scoped(
     }
 
     // 1. Match unit by Virtual IBAN or Remembered Sender IBAN or Regular IBAN + Description / Sender Roster
+    let in_dest = |u: &crate::models::IndependentUnit| {
+        destination_site
+            .as_deref()
+            .map(|s| crate::auth::same_id(s, &u.site_id))
+            .unwrap_or(false)
+    };
     let mut is_virtual_iban = false;
     let mut match_mechanism = "Virtual IBAN";
     let mut unit_index = inner.units.iter().position(|u| {
@@ -116,15 +122,33 @@ pub(crate) async fn process_bank_incoming_webhook_scoped(
         // or check narrative / description for block and flat
         if unit_index.is_none() {
             let desc = payload.description.as_deref().unwrap_or("");
-            if let Some((ref blk, unit_no)) = ReconciliationService::extract_block_and_flat(desc) {
+            if let (Some((ref blk, unit_no)), Some(dest)) = (
+                ReconciliationService::extract_block_and_flat(desc),
+                destination_site.as_deref(),
+            ) {
+                // Scope candidates to the receiving site; block names repeat across sites.
+                let site_units: Vec<_> = inner
+                    .units
+                    .iter()
+                    .filter(|u| crate::auth::same_id(&u.site_id, dest))
+                    .cloned()
+                    .collect();
+                let site_blocks: Vec<_> = inner
+                    .blocks
+                    .iter()
+                    .filter(|b| crate::auth::same_id(&b.site_id, dest))
+                    .cloned()
+                    .collect();
                 let matched_id = ReconciliationService::find_unit_by_block_and_flat(
-                    &inner.units,
-                    &inner.blocks,
+                    &site_units,
+                    &site_blocks,
                     blk,
                     unit_no,
                 )
-                .map(|u| u.id.as_str());
-                unit_index = matched_id.and_then(|id| inner.units.iter().position(|u| u.id == id));
+                .map(|u| u.id.clone());
+                unit_index = matched_id
+                    .as_deref()
+                    .and_then(|id| inner.units.iter().position(|u| u.id == id));
                 if unit_index.is_some() {
                     match_mechanism = "Regular IBAN & Narrative Matching (Açıklama Ayrıştırması)";
                 }
@@ -140,7 +164,7 @@ pub(crate) async fn process_bank_incoming_webhook_scoped(
                         let nl = n.to_lowercase();
                         sender_lower.contains(&nl) || nl.contains(&sender_lower)
                     }) {
-                        unit_index = inner.units.iter().position(|u| u.id == *u_id);
+                        unit_index = inner.units.iter().position(|u| u.id == *u_id && in_dest(u));
                         if unit_index.is_some() {
                             match_mechanism = "Regular IBAN & Registered Payer Name Matching (Kayıtlı Gönderen İsim Eşleşmesi)";
                             break;
@@ -153,10 +177,9 @@ pub(crate) async fn process_bank_incoming_webhook_scoped(
                         if user.full_name.to_lowercase().contains(&sender_lower)
                             || sender_lower.contains(&user.full_name.to_lowercase())
                         {
-                            unit_index = inner
-                                .units
-                                .iter()
-                                .position(|u| u.owner_user_id.as_deref() == Some(&user.id));
+                            unit_index = inner.units.iter().position(|u| {
+                                u.owner_user_id.as_deref() == Some(&user.id) && in_dest(u)
+                            });
                             if unit_index.is_some() {
                                 match_mechanism =
                                     "Regular IBAN & Sender Name Matching (Gönderen İsim Eşleşmesi)";

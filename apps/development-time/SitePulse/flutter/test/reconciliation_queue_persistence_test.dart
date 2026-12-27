@@ -86,10 +86,11 @@ ReconciliationQueueItem _item(String id, String status, String amount) =>
 
 void main() {
   test('confirmation sends the manager selected flat alongside the automatic match', () {
-    final item = _item('p1', 'ONAY_BEKLIYOR', '100.00').copyWith(
-      matchedUnitId: '14',
-      assignedUnitId: '15',
-    );
+    final item = _item(
+      'p1',
+      'ONAY_BEKLIYOR',
+      '100.00',
+    ).copyWith(matchedUnitId: '14', assignedUnitId: '15');
     final json = item.toJson('site-1');
     expect(json['matched_unit_id'], '14');
     expect(json['assigned_unit_id'], '15');
@@ -105,28 +106,31 @@ void main() {
     expect(pending['status_code'], 'ONAY_BEKLIYOR');
   });
 
-  test('persistQueue stages only unapproved rows (pending and unmatched)', () async {
-    final repo = _RecordingRepo();
-    final controller = ReconciliationController(
-      repository: repo,
-      isTestModeProvider: () => false,
-      siteIdProvider: () => 'site-42',
-      activeUnitSiteIdProvider: () => null,
-      userIdProvider: () => 'usr-1',
-      requestIsCurrent: (_) => true,
-    );
+  test(
+    'persistQueue stages only unapproved rows (pending and unmatched)',
+    () async {
+      final repo = _RecordingRepo();
+      final controller = ReconciliationController(
+        repository: repo,
+        isTestModeProvider: () => false,
+        siteIdProvider: () => 'site-42',
+        activeUnitSiteIdProvider: () => null,
+        userIdProvider: () => 'usr-1',
+        requestIsCurrent: (_) => true,
+      );
 
-    final ok = await controller.persistQueue([
-      _item('1', 'ONAY_BEKLIYOR', '1500.00'),
-      _item('2', 'ESLESTIRILEMEDI', '250.00'),
-      _item('3', 'ONAYLANDI', '1200.00'),
-      _item('4', 'MUKERRER_ISLEM', '900.00'),
-    ]);
+      final ok = await controller.persistQueue([
+        _item('1', 'ONAY_BEKLIYOR', '1500.00'),
+        _item('2', 'ESLESTIRILEMEDI', '250.00'),
+        _item('3', 'ONAYLANDI', '1200.00'),
+        _item('4', 'MUKERRER_ISLEM', '900.00'),
+      ]);
 
-    expect(ok, isTrue);
-    expect(repo.lastSiteId, 'site-42');
-    expect(repo.stagedItems.map((e) => e.matchId).toList(), ['1', '2']);
-  });
+      expect(ok, isTrue);
+      expect(repo.lastSiteId, 'site-42');
+      expect(repo.stagedItems.map((e) => e.matchId).toList(), ['1', '2']);
+    },
+  );
 
   // covers: SC-07-02-97
   test('persistQueue sends a large statement in batches', () async {
@@ -148,28 +152,33 @@ void main() {
     expect(repo.batchSizes, [500, 500, 200]);
   });
 
-  test('mergeQueue preserves matched and unmatched local rows across refresh', () {
-    final live = [
-      _item('server-1', 'ONAYLANDI', '1000.00'),
-      _item('shared-id', 'ONAY_BEKLIYOR', '1500.00'),
-    ];
-    final local = [
-      _item('shared-id', 'ONAY_BEKLIYOR', '1500.00'),
-      _item('local-matched', 'ONAY_BEKLIYOR', '1200.00'),
-      _item('local-unmatched', 'ESLESTIRILEMEDI', '250.00'),
-      _item('local-approved', 'ONAYLANDI', '900.00'),
-    ];
+  test(
+    'mergeQueue preserves matched and unmatched local rows across refresh',
+    () {
+      final live = [
+        _item('server-1', 'ONAYLANDI', '1000.00'),
+        _item('shared-id', 'ONAY_BEKLIYOR', '1500.00'),
+      ];
+      final local = [
+        _item('shared-id', 'ONAY_BEKLIYOR', '1500.00'),
+        _item('local-matched', 'ONAY_BEKLIYOR', '1200.00'),
+        _item('local-unmatched', 'ESLESTIRILEMEDI', '250.00'),
+        _item('local-approved', 'ONAYLANDI', '900.00'),
+      ];
 
-    final merged = ReconciliationController.mergeQueue(
-      liveItems: live,
-      localItems: local,
-    );
+      final merged = ReconciliationController.mergeQueue(
+        liveItems: live,
+        localItems: local,
+      );
 
-    expect(
-      merged.map((e) => e.matchId).toList(),
-      ['server-1', 'shared-id', 'local-matched', 'local-unmatched'],
-    );
-  });
+      expect(merged.map((e) => e.matchId).toList(), [
+        'server-1',
+        'shared-id',
+        'local-matched',
+        'local-unmatched',
+      ]);
+    },
+  );
 
   test('mergeQueue keeps local rows whose generated transactionId matches a live row', () {
     final live = [
@@ -280,74 +289,80 @@ void main() {
     expect(matched.matchedUnitNumber, 1);
   });
 
-  test('virtual IBAN shorter than 16 chars is ignored so regex/name matching runs', () {
-    final shortIbanFlat = FlatPaymentStatus(
-      id: 'u-2',
-      block: 'A Blok',
-      unitNo: 2,
-      residentName: 'Veli Ozturk',
-      amountDue: Decimal.parse('1500.00'),
-      billedAmount: Decimal.parse('1500.00'),
-      collectedAmount: Decimal.zero,
-      daysOverdue: 5,
-      isPaid: false,
-      virtualIban: 'TR12 3456 7890',
-    );
-    final namedFlat = FlatPaymentStatus(
-      id: 'u-9',
-      block: 'C Blok',
-      unitNo: 9,
-      residentName: 'Zeynep Arslan',
-      amountDue: Decimal.parse('1500.00'),
-      billedAmount: Decimal.parse('1500.00'),
-      collectedAmount: Decimal.zero,
-      daysOverdue: 5,
-      isPaid: false,
-    );
+  test(
+    'virtual IBAN shorter than 16 chars is ignored so regex/name matching runs',
+    () {
+      final shortIbanFlat = FlatPaymentStatus(
+        id: 'u-2',
+        block: 'A Blok',
+        unitNo: 2,
+        residentName: 'Veli Ozturk',
+        amountDue: Decimal.parse('1500.00'),
+        billedAmount: Decimal.parse('1500.00'),
+        collectedAmount: Decimal.zero,
+        daysOverdue: 5,
+        isPaid: false,
+        virtualIban: 'TR12 3456 7890',
+      );
+      final namedFlat = FlatPaymentStatus(
+        id: 'u-9',
+        block: 'C Blok',
+        unitNo: 9,
+        residentName: 'Zeynep Arslan',
+        amountDue: Decimal.parse('1500.00'),
+        billedAmount: Decimal.parse('1500.00'),
+        collectedAmount: Decimal.zero,
+        daysOverdue: 5,
+        isPaid: false,
+      );
 
-    final matched = ReconciliationController.matchTransactionToRoster(
-      description: 'TR1234567890 C Blok Daire 9 aidat',
-      amount: Decimal.parse('1500.00'),
-      date: DateTime(2026, 11, 19),
-      rawId: 'TXN-VIBAN-SHORT',
-      flatsList: [shortIbanFlat, namedFlat],
-      processedTransactionIds: {},
-    );
+      final matched = ReconciliationController.matchTransactionToRoster(
+        description: 'TR1234567890 C Blok Daire 9 aidat',
+        amount: Decimal.parse('1500.00'),
+        date: DateTime(2026, 11, 19),
+        rawId: 'TXN-VIBAN-SHORT',
+        flatsList: [shortIbanFlat, namedFlat],
+        processedTransactionIds: {},
+      );
 
-    expect(matched.matchedUnitId, 'u-9');
-    expect(matched.matchedBlock, 'C');
-    expect(matched.matchedUnitNumber, 9);
-  });
+      expect(matched.matchedUnitId, 'u-9');
+      expect(matched.matchedBlock, 'C');
+      expect(matched.matchedUnitNumber, 9);
+    },
+  );
 
-  test('virtual IBAN in explicitSender matches when absent from description', () {
-    final flat = FlatPaymentStatus(
-      id: 'u-5',
-      block: 'A Blok',
-      unitNo: 5,
-      residentName: 'Deniz Aydin',
-      amountDue: Decimal.parse('1500.00'),
-      billedAmount: Decimal.parse('1500.00'),
-      collectedAmount: Decimal.zero,
-      daysOverdue: 5,
-      isPaid: false,
-      virtualIban: 'TR62 0020 5000 0986 3791 6000 05',
-    );
+  test(
+    'virtual IBAN in explicitSender matches when absent from description',
+    () {
+      final flat = FlatPaymentStatus(
+        id: 'u-5',
+        block: 'A Blok',
+        unitNo: 5,
+        residentName: 'Deniz Aydin',
+        amountDue: Decimal.parse('1500.00'),
+        billedAmount: Decimal.parse('1500.00'),
+        collectedAmount: Decimal.zero,
+        daysOverdue: 5,
+        isPaid: false,
+        virtualIban: 'TR62 0020 5000 0986 3791 6000 05',
+      );
 
-    final matched = ReconciliationController.matchTransactionToRoster(
-      description: 'FAST gelen odeme',
-      explicitSender: 'tr62-0020-5000-0986-3791-6000-05',
-      amount: Decimal.parse('1500.00'),
-      date: DateTime(2026, 11, 19),
-      rawId: 'TXN-VIBAN-SENDER',
-      flatsList: [flat],
-      processedTransactionIds: {},
-    );
+      final matched = ReconciliationController.matchTransactionToRoster(
+        description: 'FAST gelen odeme',
+        explicitSender: 'tr62-0020-5000-0986-3791-6000-05',
+        amount: Decimal.parse('1500.00'),
+        date: DateTime(2026, 11, 19),
+        rawId: 'TXN-VIBAN-SENDER',
+        flatsList: [flat],
+        processedTransactionIds: {},
+      );
 
-    expect(matched.matchedUnitId, 'u-5');
-    expect(matched.matchedBlock, 'A Blok');
-    expect(matched.matchedUnitNumber, 5);
-    expect(matched.status, 'ONAY_BEKLIYOR');
-  });
+      expect(matched.matchedUnitId, 'u-5');
+      expect(matched.matchedBlock, 'A Blok');
+      expect(matched.matchedUnitNumber, 5);
+      expect(matched.status, 'ONAY_BEKLIYOR');
+    },
+  );
 
   // covers: SC-07-02-10
   test('matchTransactionToRoster resolves compact A-1 references to the matching flat', () {
@@ -389,23 +404,52 @@ void main() {
     expect(matched.status, 'ONAY_BEKLIYOR');
   });
 
-  // covers: SC-07-02-11
-  test('unit-less pending rows are classified as unmatched and not approvable', () {
-    final unitless = _item('no-unit', 'ONAY_BEKLIYOR', '1500.00');
-    expect(unitless.hasUnit, isFalse);
-    expect(unitless.isApprovable, isFalse);
-    expect(unitless.isUnmatched, isTrue);
-
-    final matched = unitless.copyWith(matchedUnitId: 'u-1');
-    expect(matched.hasUnit, isTrue);
-    expect(matched.isApprovable, isTrue);
-    expect(matched.isUnmatched, isFalse);
-
-    final live = [_item('no-unit', 'ESLESTIRILEMEDI', '1500.00')];
-    final merged = ReconciliationController.mergeQueue(
-      liveItems: live,
-      localItems: [unitless],
+  // covers: SC-07-02-10
+  test('matchTransactionToRoster ignores year-like B/2026 tokens as block and flat', () {
+    final flatB1 = FlatPaymentStatus(
+      id: 'u-2',
+      block: 'B Blok',
+      unitNo: 1,
+      residentName: 'Mehmet Yılmaz',
+      amountDue: Decimal.parse('1520.00'),
+      billedAmount: Decimal.parse('1520.00'),
+      collectedAmount: Decimal.zero,
+      daysOverdue: 8,
+      isPaid: false,
     );
-    expect(merged.single.isUnmatched, isTrue);
+
+    final matched = ReconciliationController.matchTransactionToRoster(
+      description: 'Ref B/2026 genel odeme',
+      amount: Decimal.parse('1500.00'),
+      date: DateTime(2026, 11, 18),
+      rawId: 'REF-B-2026',
+      flatsList: [flatB1],
+      processedTransactionIds: {},
+    );
+
+    expect(matched.matchedUnitId, isNull);
   });
+
+  // covers: SC-07-02-11
+  test(
+    'unit-less pending rows are classified as unmatched and not approvable',
+    () {
+      final unitless = _item('no-unit', 'ONAY_BEKLIYOR', '1500.00');
+      expect(unitless.hasUnit, isFalse);
+      expect(unitless.isApprovable, isFalse);
+      expect(unitless.isUnmatched, isTrue);
+
+      final matched = unitless.copyWith(matchedUnitId: 'u-1');
+      expect(matched.hasUnit, isTrue);
+      expect(matched.isApprovable, isTrue);
+      expect(matched.isUnmatched, isFalse);
+
+      final live = [_item('no-unit', 'ESLESTIRILEMEDI', '1500.00')];
+      final merged = ReconciliationController.mergeQueue(
+        liveItems: live,
+        localItems: [unitless],
+      );
+      expect(merged.single.isUnmatched, isTrue);
+    },
+  );
 }
