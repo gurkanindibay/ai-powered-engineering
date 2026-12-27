@@ -367,7 +367,7 @@ class _AuditFigures extends StatelessWidget {
         ListTile(
           dense: true,
           leading: const Icon(Icons.flag_outlined),
-          title: Text(finding),
+          title: Text(finding.replaceAll(' [Uyarı]', '')),
         ),
     ],
   );
@@ -400,7 +400,7 @@ class _AuditSignaturePageState extends State<_AuditSignaturePage> {
   final _form = GlobalKey<FormState>();
   late final _summary = TextEditingController(text: widget.initialSummary);
   final _dissent = TextEditingController();
-  FiscalYearAuditVote _vote = FiscalYearAuditVote.approve;
+  FiscalYearAuditVote? _vote;
   bool _submitting = false;
 
   @override
@@ -475,7 +475,9 @@ class _AuditSignaturePageState extends State<_AuditSignaturePage> {
             else
               DropdownButtonFormField<FiscalYearAuditVote>(
                 initialValue: _vote,
-                decoration: const InputDecoration(labelText: 'Oy'),
+                decoration: const InputDecoration(labelText: 'Görüşünüz'),
+                validator: (vote) =>
+                    vote == null ? 'Görüşünüzü seçin.' : null,
                 items: const [
                   DropdownMenuItem(
                     value: FiscalYearAuditVote.approve,
@@ -488,7 +490,7 @@ class _AuditSignaturePageState extends State<_AuditSignaturePage> {
                 ],
                 onChanged: _submitting
                     ? null
-                    : (vote) => setState(() => _vote = vote!),
+                    : (vote) => setState(() => _vote = vote),
               ),
             const SizedBox(height: AppSpacing.md),
             TextFormField(

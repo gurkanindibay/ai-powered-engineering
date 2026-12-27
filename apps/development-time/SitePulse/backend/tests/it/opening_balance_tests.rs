@@ -393,6 +393,17 @@ async fn a_correction_after_the_first_month_closed_is_reversed_and_replaced_toda
     assert_eq!(view.total_debts, d("790.00"));
     let record = view.opening.expect("opening").corrections[0].clone();
     assert!(record.effective_date > day(2026, 5, 31));
+    // The history names the person who made the correction (#1993).
+    let name = state
+        .inner
+        .read()
+        .await
+        .users
+        .iter()
+        .find(|user| user.id == "usr-site-manager-1")
+        .map(|user| user.full_name.clone())
+        .expect("manager account");
+    assert_eq!(record.created_by, name);
     assert_eq!(
         (record.old_amount, record.new_amount),
         (d("900.00"), d("700.00"))
