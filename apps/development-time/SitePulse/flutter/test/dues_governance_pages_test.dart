@@ -455,7 +455,6 @@ void main() {
       home: AccrualCorrectionsPage(
         siteName: 'Test site',
         repository: _FakeCorrectionRepo(),
-        canBulkTariff: false,
       ),
     ));
     await tester.pumpAndSettle();
@@ -693,6 +692,7 @@ void main() {
           home: AccrualCorrectionsPage(
             siteId: 's1',
             siteName: 'Güneş Sitesi',
+            canBulkTariff: true,
             repository: repo,
             personRepository: _FakePersonRepo(),
           ),

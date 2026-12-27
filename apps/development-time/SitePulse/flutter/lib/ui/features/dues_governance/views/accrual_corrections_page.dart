@@ -39,7 +39,7 @@ class AccrualCorrectionsPage extends StatelessWidget {
     required this.siteName,
     this.siteId,
     this.readOnly = false,
-    this.canBulkTariff = true,
+    this.canBulkTariff = false,
     this.repository,
     this.personRepository,
     this.viewModel,

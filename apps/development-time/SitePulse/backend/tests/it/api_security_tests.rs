@@ -151,7 +151,7 @@ async fn resident_matching_criteria_excludes_the_owners_identity_and_household()
             if user.id == "test-owner" {
                 user.full_name = "Owner Name".to_string();
             } else if user.id == "test-resident" {
-                user.full_name = "Resident Name".to_string();
+                user.full_name = "Şule İpek".to_string();
             }
         }
         let unit = inner
@@ -162,7 +162,7 @@ async fn resident_matching_criteria_excludes_the_owners_identity_and_household()
         unit.tenant_user_id = Some("test-resident".to_string());
         inner.unit_payer_names.insert(
             "d-14".to_string(),
-            vec!["Owner Name".to_string(), "Resident Name".to_string()],
+            vec!["Owner Name".to_string(), "şule ipek".to_string()],
         );
     }
     let path = "/api/v1/residents/d-14/matching-criteria";
@@ -176,10 +176,10 @@ async fn resident_matching_criteria_excludes_the_owners_identity_and_household()
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let criteria: serde_json::Value = serde_json::from_str(&body).unwrap();
-    assert_eq!(criteria["resident_name"], "Resident Name");
+    assert_eq!(criteria["resident_name"], "Şule İpek");
     assert_eq!(
         criteria["registered_payer_names"],
-        serde_json::json!(["Resident Name"])
+        serde_json::json!(["şule ipek"])
     );
     assert_eq!(criteria["remembered_ibans"], serde_json::json!([]));
     assert!(!body.contains("Owner Name"));

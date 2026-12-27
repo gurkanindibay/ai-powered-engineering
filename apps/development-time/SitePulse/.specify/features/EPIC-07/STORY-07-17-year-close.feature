@@ -143,3 +143,9 @@ Feature: Fiscal year close
     Given an accountant is assigned to the site
     When the manager views the closing year
     Then the year close action is hidden and the accountant handoff is explained
+
+  @SC-07-17-24 @layer:flutter @linked @core @role_manager
+  Scenario: A manager can retry when year-close authority is unavailable
+    Given the site mode cannot be loaded
+    When the manager views the closing year and retries
+    Then the close action is offered only after authority is confirmed
