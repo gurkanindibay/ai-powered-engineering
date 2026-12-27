@@ -11,6 +11,8 @@ import 'package:sitepulse_domain/domain/text/block_code.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/reconciliation_repository.dart';
 
+export 'reconciliation_confirmation_message.dart';
+
 /// Owns bank setup state and its repository-backed operations.
 class ReconciliationController extends ChangeNotifier {
   ReconciliationController({
@@ -411,11 +413,13 @@ class ReconciliationController extends ChangeNotifier {
   /// Why the last approval was refused, and what the server says it sent.
   String? confirmationError;
   String? notificationSummary;
+  ReconciliationConfirmOutcome? lastConfirmOutcome;
   bool confirmationPartlySettled = false;
 
   void clearConfirmationOutcome() {
     confirmationError = null;
     notificationSummary = null;
+    lastConfirmOutcome = null;
     confirmationPartlySettled = false;
   }
 
@@ -432,7 +436,7 @@ class ReconciliationController extends ChangeNotifier {
   }) async {
     clearConfirmationOutcome();
     try {
-      notificationSummary = await _repository.confirmMatches(
+      final outcome = await _repository.confirmMatches(
         siteId: siteId,
         matchIds: matchIds,
         matches: matches,
@@ -441,6 +445,8 @@ class ReconciliationController extends ChangeNotifier {
         settlesOwnerCapitalDues: settlesOwnerCapitalDues,
         debtorAssignments: debtorAssignments,
       );
+      lastConfirmOutcome = outcome;
+      notificationSummary = outcome?.notificationSummary;
       return true;
     } on ApiException catch (e) {
       AppLogger.warn(

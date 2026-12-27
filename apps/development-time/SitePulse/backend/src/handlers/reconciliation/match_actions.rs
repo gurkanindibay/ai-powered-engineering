@@ -264,6 +264,9 @@ pub async fn confirm_reconciliation(
     let mut confirmed_matches = Vec::new();
     let mut updated_unit_ids = Vec::new();
     let mut total_amount_cleared = Decimal::ZERO;
+    let mut total_debt_applied = Decimal::ZERO;
+    let mut total_advance_credited = Decimal::ZERO;
+    let mut debt_targets = Vec::with_capacity(confirmed.len());
     let mut remembered: Vec<(String, String)> = Vec::new();
     for (line, receipt) in &confirmed {
         let block_name = inner
@@ -292,6 +295,33 @@ pub async fn confirm_reconciliation(
         }
         updated_unit_ids.push(line.unit.id.clone());
         total_amount_cleared += line.item.transaction.amount;
+        total_debt_applied += receipt.allocated_principal + receipt.allocated_penalty;
+        total_advance_credited += receipt.allocated_advance;
+        let capital_only = line.payer_role == DebtorType::Tenant && line.settles_owner_capital_dues;
+        let settling_role = if capital_only {
+            DebtorType::Owner
+        } else {
+            line.payer_role
+        };
+        let touched_due_ids = receipt
+            .allocation_breakdown
+            .iter()
+            .filter_map(|b| b.due_id.clone())
+            .collect();
+        debt_targets.push(
+            crate::services::payment_tracking_service::debt_quote::SettledDebtTarget {
+                unit_id: line.unit.id.clone(),
+                debtor_role: settling_role,
+                payer_person_id: if capital_only {
+                    None
+                } else {
+                    line.payer_person_id
+                },
+                capital_only,
+                value_date: line.item.transaction.date,
+                touched_due_ids,
+            },
+        );
         if payload.remember_sender_iban == Some(true) {
             if let Some(sender_iban) = &line.item.transaction.sender_iban {
                 let clean = sender_iban.replace(' ', "").to_uppercase();
@@ -398,11 +428,29 @@ pub async fn confirm_reconciliation(
         ));
     }
 
+    let total_remaining_debt = service
+        .open_debt_for_targets(&payload.site_id, &debt_targets)
+        .await
+        .map_err(|e| {
+            let (code, msg) = payment_error_status(e);
+            ConfirmError(
+                code,
+                format!("{msg} ({confirmed_count} line(s) settled)"),
+                (confirmed_count > 0).then_some(PartialSettlement {
+                    settled_count: confirmed_count,
+                    notification_summary: summary.clone(),
+                }),
+            )
+        })?;
+
     Ok((
         StatusCode::OK,
         Json(ConfirmReconciliationResponse {
             confirmed_count,
             total_amount_cleared,
+            total_debt_applied,
+            total_remaining_debt,
+            total_advance_credited,
             updated_unit_ids,
             confirmed_matches,
             message_sent,

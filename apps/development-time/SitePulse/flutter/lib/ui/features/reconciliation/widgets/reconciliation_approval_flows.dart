@@ -66,10 +66,12 @@ Future<void> openManualAssignment(
     }
 
     final flatDesc = unitLabel(selectedFlat.block, selectedFlat.unitNo);
-    final summary = controller.reconciliationController.notificationSummary;
+    final detail = controller.reconciliationSuccessMessage;
     SpToast.success(
       context,
-      '${item.transaction.senderName ?? "İşlem"} -> $flatDesc (${selectedFlat.residentLabel}) ile eşleştirildi ve onaylandı!${summary == null ? '' : ' $summary'}',
+      detail != null
+          ? '${item.transaction.senderName ?? "İşlem"} -> $flatDesc (${selectedFlat.residentLabel}) ile eşleştirildi. $detail'
+          : '${item.transaction.senderName ?? "İşlem"} -> $flatDesc (${selectedFlat.residentLabel}) ile eşleştirildi ve onaylandı!',
     );
   }
 }

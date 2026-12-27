@@ -42,6 +42,9 @@ class ImportSummaryReviewDialog extends StatefulWidget {
   /// Why [onConfirm] last returned false.
   final String? Function()? failureReason;
 
+  /// Authoritative confirmation message from [onConfirm], when available.
+  final String? Function()? successMessage;
+
   /// Debt on a transfer's value date, late fee included.
   final Future<ReconciliationDebtQuote?> Function(DateTime)? loadDebtQuote;
 
@@ -56,6 +59,7 @@ class ImportSummaryReviewDialog extends StatefulWidget {
     required this.onShowUnmatched,
     this.onOpenDetail,
     this.failureReason,
+    this.successMessage,
     this.loadDebtQuote,
     this.loadPayerRoles,
   });
@@ -370,7 +374,8 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
                                 if (ok) {
                                   SpToast.showOn(
                                     messenger,
-                                    '${ids.length} dairenin aidat tahsilatı onaylandı!',
+                                    widget.successMessage?.call() ??
+                                        '${ids.length} dairenin aidat tahsilatı onaylandı!',
                                     ToastKind.success,
                                   );
                                 } else {

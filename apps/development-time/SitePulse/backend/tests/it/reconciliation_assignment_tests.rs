@@ -1057,3 +1057,99 @@ async fn when_a_batch_partly_fails_then_error_carries_settled_count_and_notifica
         .as_str()
         .is_some_and(|s| s.contains("bildirim")));
 }
+
+#[tokio::test]
+async fn when_partial_payment_is_confirmed_then_response_reports_applied_and_remaining_debt() {
+    use tower::ServiceExt;
+
+    let mut tenant_due = due("tenant-due", DebtorType::Tenant, "1250.50");
+    tenant_due.delay_penalty = d("18.76");
+    tenant_due.total_amount = d("1269.26");
+    tenant_due.due_date = crate::support::site_today() - chrono::Days::new(10);
+    tenant_due.penalty_accrued_through = Some(crate::support::site_today());
+    tenant_due.status = DebtStatus::Overdue;
+    let mut owner_capital_due = due("owner-due", DebtorType::Owner, "500.00");
+    owner_capital_due.expense_type = ExpenseType::CapitalDues;
+
+    let state = state_with(vec![tenant_due, owner_capital_due]).await;
+    let match_id = import_unmatched(&state, "TXN-PARTIAL-1971", "1250.50").await;
+    assign(&state, &match_id, SITE, UNIT, DebtorType::Tenant)
+        .await
+        .expect("assignment accepted");
+
+    let app = sitepulse_backend::app::build_router(state.clone());
+    let token = crate::support::token(&state, "mgr-site-1", Role::SiteManager, SITE, None).await;
+    let payload = ConfirmReconciliationRequest {
+        site_id: SITE.to_string(),
+        match_ids: vec![match_id],
+        matches: Vec::new(),
+        optional_message: None,
+        remember_sender_iban: None,
+        owner_capital_match_ids: Vec::new(),
+        debtor_assignments: Default::default(),
+    };
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/bank/statements/confirm-reconciliation")
+        .header("authorization", format!("Bearer {}", token))
+        .header("content-type", "application/json")
+        .body(Body::from(serde_json::to_vec(&payload).unwrap()))
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let res: ConfirmReconciliationResponse = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(res.total_amount_cleared, d("1250.50"));
+    assert_eq!(res.total_debt_applied, d("1250.50"));
+    assert_eq!(res.total_remaining_debt, d("18.76"));
+    assert_eq!(res.total_advance_credited, Decimal::ZERO);
+}
+
+#[tokio::test]
+async fn when_overpayment_or_advance_is_confirmed_then_response_reports_advance_and_zero_remaining()
+{
+    let mut tenant_due = due("tenant-due", DebtorType::Tenant, "1250.50");
+    tenant_due.delay_penalty = d("18.76");
+    tenant_due.total_amount = d("1269.26");
+    tenant_due.due_date = crate::support::site_today() - chrono::Days::new(10);
+    tenant_due.penalty_accrued_through = Some(crate::support::site_today());
+    tenant_due.status = DebtStatus::Overdue;
+
+    let state = state_with(vec![tenant_due]).await;
+    let overpay_id = import_unmatched(&state, "TXN-OVER-1971", "1500.00").await;
+    assign(&state, &overpay_id, SITE, UNIT, DebtorType::Tenant)
+        .await
+        .expect("assignment accepted");
+    let overpay_res = confirm(&state, &overpay_id)
+        .await
+        .expect("overpay succeeds");
+    assert_eq!(overpay_res.total_amount_cleared, d("1500.00"));
+    assert_eq!(overpay_res.total_debt_applied, d("1269.26"));
+    assert_eq!(overpay_res.total_remaining_debt, Decimal::ZERO);
+    assert_eq!(overpay_res.total_advance_credited, d("230.74"));
+
+    // An auto-matched transfer with no open debt credits the full amount to advance.
+    let advance_id = import_unmatched(&state, "TXN-ADV-1971", "400.00").await;
+    {
+        let mut inner = state.inner.write().await;
+        let item = inner
+            .reconciliation_queue
+            .iter_mut()
+            .find(|m| m.match_id == advance_id)
+            .expect("queued transfer");
+        item.matched_unit_id = Some(UNIT.to_string());
+        item.matched_block = Some("A".to_string());
+        item.matched_unit_number = Some(14);
+        item.status = ReconciliationStatus::PendingApproval;
+        item.status_code = "ONAY_BEKLIYOR".to_string();
+    }
+    let adv_res = confirm(&state, &advance_id)
+        .await
+        .expect("advance succeeds");
+    assert_eq!(adv_res.total_amount_cleared, d("400.00"));
+    assert_eq!(adv_res.total_debt_applied, Decimal::ZERO);
+    assert_eq!(adv_res.total_remaining_debt, Decimal::ZERO);
+    assert_eq!(adv_res.total_advance_credited, d("400.00"));
+}

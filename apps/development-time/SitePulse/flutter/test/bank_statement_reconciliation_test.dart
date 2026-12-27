@@ -281,7 +281,9 @@ void main() {
       expect(confirmed.isApproved, true);
 
       final flatB3 = controller.flatsList.firstWhere((f) => f.block == 'B' && f.unitNo == 3);
-      expect(flatB3.isPaid, true);
+      expect(flatB3.isPaid, false);
+      expect(flatB3.amountDue, Decimal.parse('84.67'));
+      expect(controller.reconciliationSuccessMessage, contains('₺84,67 açık borç kaldı'));
     });
 
     testWidgets('BankStatementReconciliationPage displays intermediate breakdown report and filter tabs', (tester) async {
@@ -568,7 +570,7 @@ void main() {
       // Stable across re-import of the same file
       expect(rows1a[1].rawId, rows1b[1].rawId);
       expect(rows1a[2].rawId, rows1b[2].rawId);
-      // Cannot collide with a different statement's row
+      // Cannot collide with a row from another statement
       expect(rows1a[1].rawId, isNot(rows2[0].rawId));
     });
 
@@ -813,6 +815,128 @@ void main() {
       expect(ok, true);
       expect(c.reconciliationSuccessMessage, contains('1 kişiye bildirim ulaştırılamadı.'));
       expect(c.reconciliationSuccessMessage, isNot(contains('iletildi')));
+    });
+
+    // covers: SC-09-10-25
+    testWidgets('partial payment approval toast states applied debt and open balance, never borç kapatıldı (#1971)', (tester) async {
+      final previous = ApiClient.transport;
+      addTearDown(() => ApiClient.transport = previous);
+      ApiClient.transport = MockClient((request) async {
+        if (request.url.path == '/api/v1/bank/statements/confirm-reconciliation') {
+          return http.Response.bytes(
+            utf8.encode(json.encode({
+              'confirmed_count': 1,
+              'total_amount_cleared': '1250.50',
+              'total_debt_applied': '1250.50',
+              'total_remaining_debt': '18.76',
+              'total_advance_credited': '0.00',
+              'updated_unit_ids': ['d-14'],
+              'confirmed_matches': [],
+            })),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return http.Response(request.url.path.endsWith('/overview') ? '{}' : '[]', 200);
+      });
+
+      final netController = DashboardController(startAuthenticated: true, isTestMode: false);
+      netController.loadTestFixtures();
+      netController.isTestMode = false;
+      netController.switchSessionRole(UserRole.siteManager);
+      netController.parseBankStatement('HAVALE - AHMET YILMAZ A BLOK D:14 - ₺1.250,50');
+      addTearDown(netController.dispose);
+
+      await tester.pumpWidget(
+        ListenableBuilder(
+          listenable: netController,
+          builder: (context, _) => MaterialApp(
+            home: Scaffold(
+              body: BankStatementReconciliationPage(controller: netController),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final confirmButton = find.textContaining('Seçilenleri Onayla');
+      await tester.ensureVisible(confirmButton);
+      await tester.tap(confirmButton);
+      await tester.pumpAndSettle();
+
+      final dialogConfirmBtn = find.text('Onayla ve Kaydet');
+      await tester.ensureVisible(dialogConfirmBtn);
+      await tester.tap(dialogConfirmBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('₺1.250,50 borca işlendi'), findsOneWidget);
+      expect(find.textContaining('₺18,76 açık borç kaldı'), findsOneWidget);
+      expect(find.textContaining('borç kapatıldı'), findsNothing);
+    });
+
+    test('confirmation toast reports applied, open, and advance amounts from confirm response (#1971)', () async {
+      Future<String?> runWithResponse(Map<String, Object?> payload) async {
+        final c = onlineController(
+          () => http.Response.bytes(
+            utf8.encode(json.encode(payload)),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          ),
+        );
+        final flat = c.flatsList.first;
+        final ok = await c.assignAndConfirmTransaction(
+          item: c.reconciliationQueue.single,
+          block: flat.block,
+          unitNo: flat.unitNo,
+        );
+        expect(ok, isTrue);
+        return c.reconciliationSuccessMessage;
+      }
+
+      final overpay = await runWithResponse({
+        'total_amount_cleared': '1500.00',
+        'total_debt_applied': '1269.26',
+        'total_remaining_debt': '0.00',
+        'total_advance_credited': '230.74',
+      });
+      expect(overpay, contains('₺1.269,26 borca işlendi ve borç kapatıldı'));
+      expect(overpay, contains('₺230,74 avans bakiyesine aktarıldı'));
+
+      final advanceOnly = await runWithResponse({
+        'total_amount_cleared': '400.00',
+        'total_debt_applied': '0.00',
+        'total_remaining_debt': '0.00',
+        'total_advance_credited': '400.00',
+      });
+      expect(advanceOnly, contains('₺400,00 avans bakiyesine aktarıldı'));
+      expect(advanceOnly, isNot(contains('borç kapatıldı')));
+
+      final mixedBatch = await runWithResponse({
+        'total_amount_cleared': '1650.50',
+        'total_debt_applied': '1250.50',
+        'total_remaining_debt': '18.76',
+        'total_advance_credited': '400.00',
+      });
+      expect(mixedBatch, contains('₺1.250,50 borca işlendi'));
+      expect(mixedBatch, contains('₺18,76 açık borç kaldı'));
+      expect(mixedBatch, contains('₺400,00 avans bakiyesine aktarıldı'));
+      expect(mixedBatch, isNot(contains('borç kapatıldı')));
+    });
+
+    test('in test mode, partial payment leaves flat open and reports remaining debt in toast (#1971)', () async {
+      // A Blok D:14 owes 1423.33 in test fixtures; paying 1000.00 leaves 423.33 open.
+      controller.parseBankStatement('HAVALE - AHMET YILMAZ A BLOK D:14 - ₺1.000,00');
+      final matchId = controller.reconciliationQueue.single.matchId;
+
+      final ok = await controller.confirmReconciliation([matchId]);
+      expect(ok, isTrue);
+
+      final flat14 = controller.flatsList.firstWhere((f) => f.block == 'A' && f.unitNo == 14);
+      expect(flat14.isPaid, isFalse);
+      expect(flat14.amountDue, Decimal.parse('423.33'));
+      expect(controller.reconciliationSuccessMessage, contains('₺1.000,00 borca işlendi'));
+      expect(controller.reconciliationSuccessMessage, contains('₺423,33 açık borç kaldı'));
+      expect(controller.reconciliationSuccessMessage, isNot(contains('borç kapatıldı')));
     });
   });
 }
