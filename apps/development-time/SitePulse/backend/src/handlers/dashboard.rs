@@ -410,6 +410,7 @@ pub async fn get_resident_dashboard(
             if d.status == DebtStatus::Paid {
                 DuesSummaryDto {
                     id: d.id.clone(),
+                    debtor_type: d.debtor_type.as_str().to_owned(),
                     period: d.period.clone(),
                     period_status: month_state(&d.period),
                     principal_amount: d.principal_amount,
@@ -424,6 +425,7 @@ pub async fn get_resident_dashboard(
                 let evaluated = calc_service.calculate_delay_penalty((*d).clone(), today);
                 DuesSummaryDto {
                     id: evaluated.id.clone(),
+                    debtor_type: evaluated.debtor_type.as_str().to_owned(),
                     period: evaluated.period.clone(),
                     period_status: month_state(&evaluated.period),
                     principal_amount: evaluated.principal_amount,

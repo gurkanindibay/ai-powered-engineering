@@ -24,7 +24,13 @@ class PaymentsPhase2Api {
     String unitId,
     Decimal amount, {
     String? debtorType,
-  }) => _ds.createCardPayment(unitId, amount, debtorType: debtorType);
+    bool paysTenantLiability = false,
+  }) => _ds.createCardPayment(
+    unitId,
+    amount,
+    debtorType: debtorType,
+    paysTenantLiability: paysTenantLiability,
+  );
 
   static Future<CardPaymentIntent> cardPayment(
     String unitId,

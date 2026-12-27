@@ -62,3 +62,14 @@ DuesLiability noDues(String unitId) => DuesLiability(
   daysOverdue: 0,
   status: DebtStatus.paid,
 );
+
+/// Whether this checkout targets a tenant liability for which the owner is liable.
+bool paysJointTenantLiability({
+  required bool isOwner,
+  required DuesLiability dues,
+  required Decimal jointlyLiableTotal,
+}) =>
+    isOwner &&
+    dues.debtorType == DebtorType.tenant &&
+    jointlyLiableTotal > Decimal.zero &&
+    dues.totalAmount > Decimal.zero;

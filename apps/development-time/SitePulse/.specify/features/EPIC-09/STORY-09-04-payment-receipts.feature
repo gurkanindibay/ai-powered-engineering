@@ -145,3 +145,11 @@ Feature: Official digital payment receipt and voucher export
     Given an open month selected for collection
     When the previewed amount is more than that month owes
     Then the preview states the excess and recording it is refused
+
+
+  @SC-09-04-20 @layer:flutter @linked @role_homeowner
+  Scenario: Card checkout preserves the selected debtor when joint debt also exists
+    Given an owner has an own balance and a separate jointly liable tenant balance
+    When the owner opens checkout for the own balance
+    Then the request does not designate a tenant payment
+    And a missing or unknown debtor type does not designate a tenant payment

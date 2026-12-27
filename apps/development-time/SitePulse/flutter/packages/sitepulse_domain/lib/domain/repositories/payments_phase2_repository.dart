@@ -18,6 +18,7 @@ abstract interface class PaymentsPhase2Repository {
     String unitId,
     Decimal amount, {
     String? debtorType,
+    bool paysTenantLiability = false,
   });
 
   Future<CardPaymentIntent> cardPayment(String unitId, String intentId);

@@ -117,7 +117,8 @@ Feature: Auditor monthly review
   Scenario: The auditor reads the receipt behind a journal entry
     Given an auditor of the site
     When the auditor asks for a receipt or its PDF
-    Then the request is not refused for missing permission
+    Then the receipt and PDF are available for that site
+    And receipts belonging to another site remain unavailable
 
   @SC-07-25-18 @layer:backend @linked @core @role_auditor
   Scenario: The only auditor's finding applies at once
