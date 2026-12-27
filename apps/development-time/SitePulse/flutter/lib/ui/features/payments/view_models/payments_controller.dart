@@ -455,6 +455,7 @@ class PaymentsController extends ChangeNotifier {
     DateTime? valueDate,
     String? targetPeriod,
     List<String> targetDueIds = const [],
+    String? targetExpenseType,
     bool settlesOwnerCapitalDues = false,
     String? siteId,
   }) async {
@@ -470,6 +471,7 @@ class PaymentsController extends ChangeNotifier {
       valueDate: valueDate,
       targetPeriod: targetPeriod,
       targetDueIds: targetDueIds,
+      targetExpenseType: targetExpenseType,
       settlesOwnerCapitalDues: settlesOwnerCapitalDues,
     );
   }
@@ -496,6 +498,7 @@ class PaymentsController extends ChangeNotifier {
     DateTime? valueDate,
     String? targetPeriod,
     List<String> targetDueIds = const [],
+    String? targetExpenseType,
     bool settlesOwnerCapitalDues = false,
     String? siteId,
   }) async {
@@ -516,6 +519,7 @@ class PaymentsController extends ChangeNotifier {
           valueDate: valueDate,
           targetPeriod: targetPeriod,
           targetDueIds: targetDueIds,
+          targetExpenseType: targetExpenseType,
           settlesOwnerCapitalDues: settlesOwnerCapitalDues,
         );
         if (receipt != null) {

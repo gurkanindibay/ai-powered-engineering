@@ -66,16 +66,21 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
     activeProject: widget.controller.activeCapitalProject,
   );
 
-  void _collectShare(String projectId, UnitCapitalShareItem share) {
+  void _collectShare(
+    String projectId,
+    String projectTitle,
+    UnitCapitalShareItem share,
+  ) {
     ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
+    final accruedDebt = share.currentOwnerAccruedDebt;
     PaymentTrackingActions.openRecordManualPayment(
       context,
       controller: widget.controller,
       initialUnitId: share.unitId,
       initialRole: 'OWNER',
-      initialAmount: share.currentOwnerRemainingDebt > Decimal.zero
-          ? share.currentOwnerRemainingDebt
-          : null,
+      initialAmount: accruedDebt > Decimal.zero ? accruedDebt : null,
+      targetExpenseType: 'CAPITAL_DUES',
+      targetProjectTitle: projectTitle,
       onSaved: () {
         if (mounted) {
           widget.controller.fetchUnitCapitalShares(projectId);
@@ -725,26 +730,22 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                         installments: installments,
                         shares: shares,
                         disbursements: disbursements,
-                        onAccrueInstallment:
-                            (projectId, installmentNumber, budget) =>
-                                confirmCapitalInstallmentAccrual(
-                                  context,
-                                  isMounted: () => mounted,
-                                  accrueCapitalInstallment: widget
-                                      .controller
-                                      .accrueCapitalInstallment,
-                                  projectId: projectId,
-                                  installmentNumber: installmentNumber,
-                                  budget: budget,
-                                ),
+                        onAccrueInstallment: (projectId, installmentNumber, budget) =>
+                            confirmCapitalInstallmentAccrual(
+                              context,
+                              isMounted: () => mounted,
+                              accrueCapitalInstallment: widget.controller.accrueCapitalInstallment,
+                              projectId: projectId,
+                              installmentNumber: installmentNumber,
+                              budget: budget,
+                            ),
                         onRecordDisbursement: (id) => openCapitalDisbursement(
                           context,
                           widget.controller.activeCapitalProject,
                           widget.controller.recordCapitalDisbursement,
                           id,
                         ),
-                        onCollectShare: (share) =>
-                            _collectShare(activeProj.id, share),
+                        onCollectShare: (share) => _collectShare(activeProj.id, activeProj.title, share),
                       ),
                     ),
                   ],
@@ -756,20 +757,13 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                   padding: const EdgeInsets.all(AppSpacing.xxl),
                   child: Column(
                     children: [
-                      const Icon(
-                        Icons.apartment_outlined,
-                        size: 48,
-                        color: Colors.grey,
-                      ),
+                      const Icon(Icons.apartment_outlined, size: 48, color: Colors.grey),
                       const SizedBox(height: 12),
                       Text(
                         'Henüz tanımlanmış bir demirbaş projesi bulunmuyor.',
                         style: TextStyle(
                           color: AppColors.textSecondary(context),
-                          fontSize: Theme.of(context)
-                              .textTheme
-                              .bodyMedium!
-                              .fontSize,
+                          fontSize: Theme.of(context).textTheme.bodyMedium!.fontSize,
                         ),
                       ),
                       const SizedBox(height: 16),
@@ -780,9 +774,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                           onPressed: _openProjectWizard,
                           icon: const Icon(Icons.add),
                           label: const Text('İlk Demirbaş Projesini Başlat'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primaryFill,
-                          ),
+                          style: ElevatedButton.styleFrom(backgroundColor: AppColors.primaryFill),
                         ),
                       ),
                     ],

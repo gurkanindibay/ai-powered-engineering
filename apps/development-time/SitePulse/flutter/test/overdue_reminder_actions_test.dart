@@ -5,6 +5,7 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
+import 'package:sitepulse/ui/components/app_fullscreen_page.dart';
 import 'package:sitepulse/ui/components/dues/batch_reminder_dialog.dart';
 import 'package:sitepulse/ui/components/dues/dues_flats_section.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
@@ -370,5 +371,117 @@ void main() {
       expect(repo.sentUnits, ['u-late']);
       expect(find.textContaining(scenario.expectedText), findsOneWidget);
     });
+  }
+
+  testWidgets(
+    'AppFullscreenPage.buildBottomBar with maxWidth leaves body visible and hit-testable',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      var bodyTapped = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => AppFullscreenPage(
+              title: 'Test Sayfası',
+              bottomBar: AppFullscreenPage.buildBottomBar(
+                context: context,
+                maxWidth: 640,
+                children: [
+                  OutlinedButton(
+                    key: const Key('btn_test_cancel'),
+                    onPressed: () {},
+                    child: const Text('Vazgeç'),
+                  ),
+                  FilledButton(
+                    key: const Key('btn_test_confirm'),
+                    onPressed: () {},
+                    child: const Text('Onayla'),
+                  ),
+                ],
+              ),
+              child: ElevatedButton(
+                key: const Key('btn_body_action'),
+                onPressed: () => bodyTapped = true,
+                child: const Text('Gövde İçeriği'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final bodyRect = tester.getRect(find.byKey(const Key('btn_body_action')));
+      final barRect = tester.getRect(find.byKey(const Key('btn_test_confirm')));
+      expect(bodyRect.bottom, lessThan(barRect.top));
+      expect(barRect.top, greaterThan(600));
+      expect(find.byKey(const Key('btn_body_action')).hitTestable(), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('btn_body_action')));
+      expect(bodyTapped, isTrue);
+    },
+  );
+
+  for (final size in const [Size(1280, 800), Size(375, 812)]) {
+    testWidgets(
+      'BatchReminderConfirmDialog shows title, 4 flats, channel, and buttons at ${size.width.toInt()}x${size.height.toInt()}',
+      (tester) async {
+        await tester.binding.setSurfaceSize(size);
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => ElevatedButton(
+                  onPressed: () => showBatchReminderConfirmDialog(
+                    context,
+                    brackets: [
+                      _bracket('u1', 'A Blok D:1', '1200.00'),
+                      _bracket('u2', 'A Blok D:2', '800.00'),
+                      _bracket('u3', 'A Blok D:3', '1500.00'),
+                      _bracket('u4', 'A Blok D:4', '1067.50'),
+                    ],
+                  ),
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
+
+        expect(find.text(AppStrings.batchReminderTitle).hitTestable(), findsOneWidget);
+        expect(find.textContaining('4 daire').hitTestable(), findsOneWidget);
+        expect(find.textContaining('4.567,50').hitTestable(), findsOneWidget);
+        expect(
+          find.text(AppStrings.reminderChannelSummary(AppStrings.reminderChannelEmail))
+              .hitTestable(),
+          findsOneWidget,
+        );
+        for (final entry in const [
+          ('u1', 'A Blok D:1'),
+          ('u2', 'A Blok D:2'),
+          ('u3', 'A Blok D:3'),
+          ('u4', 'A Blok D:4'),
+        ]) {
+          expect(find.byKey(Key('batch_reminder_row_${entry.$1}')), findsOneWidget);
+          expect(find.text(entry.$2).hitTestable(), findsOneWidget);
+          expect(find.text('Resident ${entry.$2}').hitTestable(), findsOneWidget);
+        }
+        expect(find.text(AppStrings.cancelLabel).hitTestable(), findsOneWidget);
+        expect(
+          find.byKey(const Key('btn_confirm_remind_batch')).hitTestable(),
+          findsOneWidget,
+        );
+
+        final lastRowRect = tester.getRect(find.byKey(const Key('batch_reminder_row_u4')));
+        final confirmRect = tester.getRect(find.byKey(const Key('btn_confirm_remind_batch')));
+        expect(lastRowRect.bottom, lessThanOrEqualTo(confirmRect.top));
+      },
+    );
   }
 }

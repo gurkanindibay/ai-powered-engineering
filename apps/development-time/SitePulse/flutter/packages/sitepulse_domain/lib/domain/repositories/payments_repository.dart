@@ -42,6 +42,7 @@ abstract interface class PaymentsRepository {
     DateTime? valueDate,
     String? targetPeriod,
     List<String> targetDueIds = const [],
+    String? targetExpenseType,
     required bool settlesOwnerCapitalDues,
   });
 
@@ -58,6 +59,7 @@ abstract interface class PaymentsRepository {
     DateTime? valueDate,
     String? targetPeriod,
     List<String> targetDueIds = const [],
+    String? targetExpenseType,
     required bool settlesOwnerCapitalDues,
   });
 
