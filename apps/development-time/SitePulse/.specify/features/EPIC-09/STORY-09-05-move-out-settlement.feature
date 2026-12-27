@@ -51,3 +51,14 @@ Feature: Occupancy lifecycle financial settlement on move-out
     When the client retries with the same request key and identical details
     Then the existing request is returned
     And only one pending reservation exists for that request key
+
+  @SC-09-05-07 @layer:backend @linked @role_manager
+  Scenario: Sole manager can approve their own exit settlement after step-up (SM-5)
+    Given a site has only one active site manager and no active accountant
+    And that manager created a pending advance payout request
+    When the manager attempts to approve the request without step-up
+    Then the approval is rejected with STEP_UP_REQUIRED
+    When the manager completes password step-up and retries approval
+    Then the payout is approved with self_approved recorded as true
+    And when a second active manager or accountant exists the same self-approval is rejected under four-eyes
+

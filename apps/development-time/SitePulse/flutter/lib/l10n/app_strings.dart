@@ -23,6 +23,8 @@ class AppStrings {
   static const managerNameHint = 'Yönetici adı soyadı girin';
   static const emailHint = 'ornek@alanadi.com';
   static const phoneHint = '05XX XXX XX XX';
+  static const String soleManagerStepUpReason =
+      'Tek yönetici onayı için şifrenizi doğrulayın.';
 
   // Two collection rates can show for one month, so each label names its basis.
   static String principalCollectedRate(int percent) =>
@@ -553,6 +555,11 @@ class AppStrings {
       return 'Talebi gönderen kişiden farklı bir yönetici onay vermelidir.';
     }
     if (normalized.contains(
+      'recent password verification is required for sole-manager self-approval',
+    )) {
+      return soleManagerStepUpReason;
+    }
+    if (normalized.contains(
       'the requester may decide only when they are the sole active site manager',
     )) {
       return 'Talebi gönderen yönetici, yalnızca sitedeki tek aktif yönetici olduğunda karar verebilir.';
@@ -605,18 +612,10 @@ class AppStrings {
     )) {
       return 'Bu kart dairenin diğer borçlusuna ait.';
     }
-    if (normalized == 'not your mandate') {
-      return 'Bu ödeme talimatı size ait değil.';
-    }
-    if (normalized.contains('you can only dispute your own liabilities')) {
-      return 'Yalnızca kendi borçlarınıza itiraz edebilirsiniz.';
-    }
-    if (normalized.contains('you are not a member of this company')) {
-      return 'Bu şirketin üyesi değilsiniz.';
-    }
-    if (normalized.contains('you can only change your own password')) {
-      return 'Yalnızca kendi parolanızı değiştirebilirsiniz.';
-    }
+    if (normalized == 'not your mandate') return 'Bu ödeme talimatı size ait değil.';
+    if (normalized.contains('you can only dispute your own liabilities')) return 'Yalnızca kendi borçlarınıza itiraz edebilirsiniz.';
+    if (normalized.contains('you are not a member of this company')) return 'Bu şirketin üyesi değilsiniz.';
+    if (normalized.contains('you can only change your own password')) return 'Yalnızca kendi parolanızı değiştirebilirsiniz.';
     if (normalized.contains(
       'the requester cannot approve their own reopen request',
     )) {

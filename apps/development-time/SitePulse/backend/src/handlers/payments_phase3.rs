@@ -646,7 +646,7 @@ pub async fn decide_advance_exit_settlement(
     Json(req): Json<DecideAdvanceExitSettlementRequest>,
 ) -> ApiResult<AdvanceExitSettlement> {
     ok(AdvanceExitSettlementService::new(&state)
-        .decide(&caller(&ctx), id, req)
+        .decide_with_step_up(&caller(&ctx), id, req, ctx.stepped_up)
         .await)
 }
 

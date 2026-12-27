@@ -324,16 +324,7 @@ pub fn user_display_name(inner: &AppStateInner, user_id: &str, fallback: &str) -
 }
 
 /// Two actor strings name the same person (`user:<id> <email>`).
-pub fn same_actor(a: &str, b: &str) -> bool {
-    let key = |s: &str| {
-        s.split_whitespace()
-            .next()
-            .map(|t| t.trim_start_matches("user:").to_string())
-            .unwrap_or_default()
-    };
-    let (ka, kb) = (key(a), key(b));
-    !ka.is_empty() && (crate::auth::same_id(&ka, &kb) || a.trim() == b.trim())
-}
+pub use sitepulse_domain::domain::self_approval::same_actor;
 
 /// Active manager user IDs for `site_id` on `today` (from management terms once
 /// recorded, otherwise from the site's manager accounts).
