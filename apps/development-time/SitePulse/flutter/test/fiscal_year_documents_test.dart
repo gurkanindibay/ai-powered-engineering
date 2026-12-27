@@ -377,7 +377,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Başlangıç ayını kaydet'));
     await tester.pumpAndSettle();
-    expect(find.text('Yürürlük tarihi: 2026-02-01'), findsOneWidget);
+    expect(find.text('Yürürlük tarihi: 01.02.2026'), findsOneWidget);
 
     await tester.tap(find.byType(DropdownButtonFormField<bool>));
     await tester.pumpAndSettle();

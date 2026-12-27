@@ -74,7 +74,7 @@ void main() {
     await tester.tap(row);
     await tester.pumpAndSettle();
     expect(find.text('Ödenen ay'), findsOneWidget);
-    expect(find.text('PDF indir'), findsOneWidget);
+    expect(find.text('Makbuz PDF indir'), findsOneWidget);
   });
 
   // covers: SC-11-05-97

@@ -338,10 +338,36 @@ String auditActorLabel(AuditEvent event) {
   return auditActorUnknown;
 }
 
+/// The page behind a refused request's route, so a denial says what was
+/// refused; the path itself is never shown.
+String? _deniedPageLabel(String route) {
+  for (final (segment, label) in const [
+    ('/audit', 'Denetim kayıtları'),
+    ('/fiscal-years', 'Mali yıl'),
+    ('/dues', 'Aidat'),
+    ('/capital', 'Demirbaş projeleri'),
+    ('/bank', 'Banka işlemleri'),
+    ('/finance', 'Finans'),
+    ('/accounting', 'Finans'),
+    ('/payments', 'Ödemeler'),
+    ('/residents', 'Sakinler ve daireler'),
+    ('/persons', 'Kişiler'),
+    ('/users', 'Kullanıcılar'),
+    ('/site-admin', 'Site yönetimi'),
+    ('/sites', 'Siteler'),
+  ]) {
+    if (route.contains(segment)) return label;
+  }
+  return null;
+}
+
 /// The record as the user knows it: type and server-resolved name. Internal
 /// ids and request paths are never shown; null when nothing readable is left.
 String? auditResourceLabel(AuditEvent event) {
   if (event.resourceType.isEmpty) return null;
+  if (event.resourceType == 'http_request') {
+    return _deniedPageLabel(event.resourceId ?? '');
+  }
   final type = auditTableLabels[event.resourceType.trim().toLowerCase()];
   final name = event.resourceName;
   if (name != null) {

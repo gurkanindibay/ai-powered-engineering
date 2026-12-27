@@ -22,6 +22,7 @@ import '../../design_system/sp_feedback.dart';
 import '../app_fullscreen_page.dart';
 import '../sp_dialog_pages.dart';
 import '../audit_labels.dart';
+import '../tr_formats.dart';
 
 part 'fiscal_year_unit_statements.dart';
 
@@ -624,7 +625,7 @@ class _FiscalYearSettingsFormState extends State<_FiscalYearSettingsForm> {
         },
       ),
       if (_settings.effectiveOn case final effectiveOn?)
-        Text('Yürürlük tarihi: $effectiveOn'),
+        Text('Yürürlük tarihi: ${trDay('$effectiveOn')}'),
       FilledButton(
         onPressed: _busy || _month == _settings.startMonth
             ? null

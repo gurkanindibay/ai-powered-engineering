@@ -15,6 +15,7 @@ import '../../components/payment_checkout_dialog.dart';
 import '../../design_system/sp_feedback.dart';
 import '../dashboard_controller.dart';
 import '../outstanding_dues.dart';
+import '../../components/sp_effective_date_field.dart';
 
 void showPaymentDialog(
   BuildContext context,
@@ -329,7 +330,7 @@ void showDuesDetailDialog(
                                 Text(
                                   isPaid
                                       ? 'Ödendi • Borç Bulunmuyor'
-                                      : 'Vadesi: ${d.dueDate.day}.${d.dueDate.month}.${d.dueDate.year}',
+                                      : 'Vadesi: ${formatDisplayDate(d.dueDate)}',
                                   style: TextStyle(
                                     color: AppColors.textSecondary(context),
                                     fontSize: 12,

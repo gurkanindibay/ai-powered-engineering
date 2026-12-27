@@ -1084,6 +1084,25 @@ async fn sole_manager_self_approves_exit_settlement_with_step_up_while_two_manag
     assert_eq!(status, axum::http::StatusCode::CREATED, "{second_req}");
     let second_id = second_req["id"].as_i64().expect("second settlement id");
 
+    // #2002: the queue names the requester, not the `user:<id> <email>` actor.
+    let (status, listed) = http_send(
+        &app,
+        "GET",
+        "/api/v1/site-admin/advance-exit-settlements",
+        Some(&solo_token),
+        None,
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::OK, "{listed}");
+    let requester = listed
+        .as_array()
+        .and_then(|rows| {
+            rows.iter()
+                .find(|row| row["id"].as_i64() == Some(second_id))
+        })
+        .and_then(|row| row["requested_by"].as_str());
+    assert_eq!(requester, Some("Solo Manager"));
+
     let (status, blocked_two_mgr) = http_send(
         &app,
         "POST",

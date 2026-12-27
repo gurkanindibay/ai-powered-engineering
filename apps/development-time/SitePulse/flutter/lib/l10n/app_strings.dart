@@ -4,6 +4,7 @@
 /// locale can be added by moving this class to ARB files
 /// (`flutter gen-l10n`) without touching every screen. Screen-specific copy
 /// still lives with its screen.
+import '../ui/components/tr_formats.dart';
 import 'package:sitepulse/l10n/handoff_strings.dart';
 import 'package:sitepulse/l10n/opening_refusals.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
@@ -523,7 +524,7 @@ class AppStrings {
       r'^the effective date (\d{4}-\d{2}-\d{2}) is in the future$',
     ).firstMatch(normalized);
     if (futureDate != null) {
-      return 'Geçerlilik tarihi (${futureDate.group(1)}) sunucunun bugününden '
+      return 'Geçerlilik tarihi (${trDay(futureDate.group(1)!)}) sunucunun bugününden '
           'sonra olamaz. Daha erken bir tarih seçin.';
     }
     final beforeVacancy = RegExp(
@@ -531,8 +532,8 @@ class AppStrings {
       r'vacant on (\d{4}-\d{2}-\d{2})$',
     ).firstMatch(normalized);
     if (beforeVacancy != null) {
-      return 'Geçerlilik tarihi (${beforeVacancy.group(1)}) dairenin boşaldığı '
-          'tarihten (${beforeVacancy.group(2)}) önce olamaz.';
+      return 'Geçerlilik tarihi (${trDay(beforeVacancy.group(1)!)}) dairenin boşaldığı '
+          'tarihten (${trDay(beforeVacancy.group(2)!)}) önce olamaz.';
     }
     final ownAdvance = _ownAdvanceMessagePattern.firstMatch(text);
     if (ownAdvance != null) {

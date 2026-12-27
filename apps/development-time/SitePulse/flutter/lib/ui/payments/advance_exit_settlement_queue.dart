@@ -264,7 +264,7 @@ class _AdvanceExitSettlementCardState
           Text('Kaynak borçlu: ${debtorLabel(item.sourceDebtor)}'),
           if (!_isPayout) Text('Hedef borçlu: ${item.targetDebtor ?? '—'}'),
           Text('Tutar: ${formatTry(item.amount)}'),
-          Text('Talep eden: ${item.requestedBy}'),
+          Text('Talep eden: ${accessActorLabel(item.requestedBy)}'),
           if (item.note?.isNotEmpty == true) Text('Not: ${item.note}'),
           const SizedBox(height: AppSpacing.sm),
           if (_isPayout) ...[
