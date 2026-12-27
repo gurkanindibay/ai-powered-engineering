@@ -936,6 +936,44 @@ async fn sole_manager_self_approves_exit_settlement_with_step_up_while_two_manag
     let app = sitepulse_backend::app::build_router(state);
     let solo_token = http_login(&app, "solo-exit@sitepulse.test", &password).await;
 
+    // 0. Requester can reject/withdraw their own pending settlement without step-up,
+    // releasing the full advance reservation for a subsequent request.
+    let (status, withdrawn_req) = http_send(
+        &app,
+        "POST",
+        &format!("/api/v1/site-admin/units/{unit}/advance-exit-settlements"),
+        Some(&solo_token),
+        Some(serde_json::json!({
+            "request_key": "sm5-exit-withdraw-1",
+            "kind": "PAYOUT",
+            "source_debtor": "TENANT",
+            "beneficiary_name": "Exit Settlement Test Tenant",
+            "beneficiary_person_id": tenant_id.to_string(),
+            "amount": "377.50",
+            "note": "Withdrawn before step-up",
+        })),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::CREATED, "{withdrawn_req}");
+    let withdrawn_id = withdrawn_req["id"]
+        .as_i64()
+        .expect("withdrawn settlement id");
+
+    let (status, rejected_own) = http_send(
+        &app,
+        "POST",
+        &format!("/api/v1/site-admin/advance-exit-settlements/{withdrawn_id}/decide"),
+        Some(&solo_token),
+        Some(serde_json::json!({
+            "approve": false,
+            "note": "Requester withdrew pending settlement",
+        })),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::OK, "{rejected_own}");
+    assert_eq!(rejected_own["status"], "REJECTED");
+    assert_eq!(rejected_own["self_approved"], false);
+
     // 1. Sole manager requests a 377.50 exit-advance refund.
     let (status, created) = http_send(
         &app,
@@ -1120,6 +1158,46 @@ async fn sole_manager_self_approves_exit_settlement_with_step_up_while_two_manag
     assert_eq!(status, axum::http::StatusCode::OK, "{approved_by_second}");
     assert_eq!(approved_by_second["status"], "APPROVED");
     assert_eq!(approved_by_second["self_approved"], false);
+
+    // Even with two active managers, the requester can reject/withdraw their own
+    // pending settlement without step-up, releasing the reservation.
+    let (status, two_mgr_withdraw_req) = http_send(
+        &app,
+        "POST",
+        &format!("/api/v1/site-admin/units/{unit}/advance-exit-settlements"),
+        Some(&second_token),
+        Some(serde_json::json!({
+            "request_key": "sm5-exit-withdraw-2",
+            "kind": "PAYOUT",
+            "source_debtor": "TENANT",
+            "beneficiary_name": "Exit Settlement Test Tenant",
+            "beneficiary_person_id": tenant_id.to_string(),
+            "amount": "50.00",
+        })),
+    )
+    .await;
+    assert_eq!(
+        status,
+        axum::http::StatusCode::CREATED,
+        "{two_mgr_withdraw_req}"
+    );
+    let two_mgr_withdraw_id = two_mgr_withdraw_req["id"]
+        .as_i64()
+        .expect("two-manager withdraw settlement id");
+    let (status, two_mgr_rejected_own) = http_send(
+        &app,
+        "POST",
+        &format!("/api/v1/site-admin/advance-exit-settlements/{two_mgr_withdraw_id}/decide"),
+        Some(&second_token),
+        Some(serde_json::json!({
+            "approve": false,
+            "note": "Requester withdrew on two-manager site",
+        })),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::OK, "{two_mgr_rejected_own}");
+    assert_eq!(two_mgr_rejected_own["status"], "REJECTED");
+    assert_eq!(two_mgr_rejected_own["self_approved"], false);
 
     // 6. Removing the second manager but adding an active accountant also enforces four-eyes.
     let owner = db.owner.get().await.expect("owner connection");

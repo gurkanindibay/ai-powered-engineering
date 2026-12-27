@@ -244,8 +244,14 @@ where
             settlement.id, settlement.status
         )));
     }
+    // `chk_advance_exit_four_eyes` (`decided_by <> requested_by`) only compares
+    // full `user:<id> <email>` strings as a DB backstop; the app layer enforces
+    // identity by user ID via `same_actor` so email changes cannot bypass it.
     let is_requester =
         sitepulse_domain::domain::self_approval::same_actor(&settlement.requested_by, actor.actor);
+    // Rejecting (`!approve`) skips four-eyes and step-up so the requester can
+    // withdraw their own pending settlement and release the advance reservation
+    // (matching `self_approval::authorize_four_eyes_approval` and `payment_reassignments`).
     let self_approved = if !is_requester || !approve {
         false
     } else if crate::db::parse_id_to_i64(actor.user_id).is_none() {

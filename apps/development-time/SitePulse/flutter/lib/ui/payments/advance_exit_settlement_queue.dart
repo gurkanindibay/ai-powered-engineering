@@ -80,7 +80,7 @@ class _AdvanceExitSettlementQueuePageState
             ? await widget.verifyStepUp!(context)
             : await showStepUpPrompt(
                 context,
-                reason: 'Tek yönetici onayı için şifrenizi doğrulayın.',
+                reason: AppStrings.soleManagerStepUpReason,
               );
         if (!verified || !mounted) return;
         await decide();
