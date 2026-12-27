@@ -453,6 +453,8 @@ pub struct AdvanceExitSettlement {
     pub decided_at: Option<DateTime<Utc>>,
     pub decision_note: Option<String>,
     pub payment_reference: Option<String>,
+    #[serde(default)]
+    pub self_approved: bool,
     pub created_at: DateTime<Utc>,
 }
 

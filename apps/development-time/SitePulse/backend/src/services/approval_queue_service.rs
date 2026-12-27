@@ -104,11 +104,25 @@ pub async fn waiting_approvals(
         if let Some(settlements) =
             stored(AdvanceExitSettlementService::new(state).list(caller).await)?
         {
+            let inner = state.inner.read().await;
             counts.push((
                 ApprovalQueue::AdvanceExitSettlements,
                 settlements
                     .iter()
-                    .filter(|r| r.status == REQUEST_PENDING && others(&r.requested_by))
+                    .filter(|r| {
+                        r.status == REQUEST_PENDING
+                            && (others(&r.requested_by)
+                                || authorize_four_eyes_decision(
+                                    &inner,
+                                    &caller.site_id,
+                                    &caller.user_id,
+                                    caller.role,
+                                    true,
+                                    true,
+                                    true,
+                                )
+                                .is_ok())
+                    })
                     .count(),
             ));
         }

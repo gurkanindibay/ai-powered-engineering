@@ -9,26 +9,49 @@ import 'package:sitepulse/ui/components/dues/correction_guidance_sheet.dart';
 import 'package:sitepulse/ui/payments/advance_exit_settlement_queue.dart';
 import 'package:sitepulse/ui/residents/land_share.dart';
 import 'package:sitepulse/ui/residents/tenant_approval_page.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/models/correction_guidance.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
 class _Queue implements PaymentsPhase3Repository {
+  int decideCalls = 0;
+  bool approved = false;
+  ApiException? firstError;
+  ApiException? persistentError;
+
   @override
-  Future<List<AdvanceExitSettlement>> advanceExitSettlements() async => [
-    AdvanceExitSettlement(
-      id: 9,
-      siteId: '1',
-      unitId: '4',
-      kind: 'PAYOUT',
-      beneficiaryName: 'Selin Demir',
-      sourceDebtor: 'TENANT',
-      amount: Decimal.parse('377.50'),
-      requestedBy: 'manager',
-      status: 'PENDING',
-    ),
-  ];
+  Future<List<AdvanceExitSettlement>> advanceExitSettlements() async => approved
+      ? const []
+      : [
+          AdvanceExitSettlement(
+            id: 9,
+            siteId: '1',
+            unitId: '4',
+            kind: 'PAYOUT',
+            beneficiaryName: 'Selin Demir',
+            sourceDebtor: 'TENANT',
+            amount: Decimal.parse('377.50'),
+            requestedBy: 'manager',
+            status: 'PENDING',
+          ),
+        ];
+
+  @override
+  Future<void> decideAdvanceExitSettlement(
+    int id, {
+    required bool approve,
+    String? paymentReference,
+    String? note,
+  }) async {
+    decideCalls++;
+    if (persistentError != null) throw persistentError!;
+    if (decideCalls == 1 && firstError != null) {
+      throw firstError!;
+    }
+    approved = true;
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -85,6 +108,81 @@ void main() {
       findsOneWidget,
     );
   });
+
+  // covers: SC-09-05-07
+  testWidgets(
+    '#1975 sole manager exit-advance approval triggers step-up and retries',
+    (tester) async {
+      final queue = _Queue()
+        ..firstError = ApiException(
+          statusCode: 403,
+          code: 'STEP_UP_REQUIRED',
+          message:
+              'Recent password verification is required for sole-manager self-approval',
+        );
+      var prompted = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AdvanceExitSettlementQueuePage(
+            repository: queue,
+            verifyStepUp: (_) async {
+              prompted = true;
+              return true;
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('advance_exit_payment_reference_9')),
+        'REF-37750',
+      );
+      await tester.tap(find.byKey(const Key('advance_exit_approve_9')));
+      await tester.pumpAndSettle();
+      expect(prompted, isTrue);
+      expect(queue.decideCalls, 2);
+      expect(find.text('Bekleyen çıkış avans talebi yok'), findsOneWidget);
+      expect(find.text('Çıkış avans talebi onaylandı.'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    '#1975 four-eyes denial shows distinct-manager message without step-up',
+    (tester) async {
+      final queue = _Queue()
+        ..persistentError = ApiException(
+          statusCode: 403,
+          code: 'PERMISSION_DENIED',
+          message:
+              'The approver must be a different person from the requester (four-eyes)',
+        );
+      var prompted = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AdvanceExitSettlementQueuePage(
+            repository: queue,
+            verifyStepUp: (_) async {
+              prompted = true;
+              return true;
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('advance_exit_payment_reference_9')),
+        'REF-37750',
+      );
+      await tester.tap(find.byKey(const Key('advance_exit_approve_9')));
+      await tester.pumpAndSettle();
+      expect(prompted, isFalse);
+      expect(queue.decideCalls, 1);
+      expect(
+        find.text('Talebi gönderen kişiden farklı bir yönetici onay vermelidir.'),
+        findsOneWidget,
+      );
+    },
+  );
 
   // covers: SC-07-11-93
   testWidgets('#1722 approval tags are text, not chips', (tester) async {

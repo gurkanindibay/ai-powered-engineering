@@ -191,7 +191,7 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                                   }
                                   return;
                                 }
-                                transferMessage += ' Avans talebi ikinci yetkili onayına gönderildi.';
+                                transferMessage += ' Avans talebi onay kuyruğuna gönderildi.';
                               }
                               if (!ctx.mounted) return;
                               Navigator.pop(ctx);
@@ -263,7 +263,7 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                         const SizedBox(height: 8),
                         Text(
                           '• Mevcut Kat Maliki: ${ho.ownerFullName.isNotEmpty ? ho.ownerFullName : "Bilinmiyor"}\n'
-                          '• Eski malik hesabındaki avans, burada seçilen iade veya aktarım talebi için ikinci yetkili onayı bekler.\n'
+                          '• Eski malik hesabındaki avans, burada seçilen iade veya aktarım talebi için onay bekler.\n'
                           '• Yeni kat maliki tapu tescil tarihi itibarıyla tahakkuk edecek aidat ve demirbaşlardan sorumlu olur.\n'
                           '${ho.isTenantOccupied ? "• Dairedeki aktif kiracının (${ho.tenantFullName ?? 'Kiracı'}) sözleşmesi ve sorumluluğu aynen devam eder." : "• Daire mülk sahibi kullanımında görünmektedir."}',
                           style: TextStyle(

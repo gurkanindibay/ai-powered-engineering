@@ -812,3 +812,389 @@ async fn pending_requests_of_one_holder_cannot_count_the_same_hold_twice() {
 
     db.drop_db().await;
 }
+
+async fn http_send(
+    app: &axum::Router,
+    method: &str,
+    uri: &str,
+    token: Option<&str>,
+    body: Option<serde_json::Value>,
+) -> (axum::http::StatusCode, serde_json::Value) {
+    use axum::body::{to_bytes, Body};
+    use axum::http::Request;
+    use tower::ServiceExt;
+
+    let mut req = Request::builder().method(method).uri(uri);
+    if let Some(token) = token {
+        req = req.header("authorization", format!("Bearer {token}"));
+    }
+    let body = match body {
+        Some(payload) => {
+            req = req.header("content-type", "application/json");
+            Body::from(payload.to_string())
+        }
+        None => Body::empty(),
+    };
+    let resp = app
+        .clone()
+        .oneshot(req.body(body).expect("http request"))
+        .await
+        .expect("http response");
+    let status = resp.status();
+    let bytes = to_bytes(resp.into_body(), 4 * 1024 * 1024)
+        .await
+        .expect("http body");
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or_else(|_| {
+            serde_json::Value::String(String::from_utf8_lossy(&bytes).into_owned())
+        }),
+    )
+}
+
+async fn http_login(app: &axum::Router, email: &str, password: &str) -> String {
+    let (status, body) = http_send(
+        app,
+        "POST",
+        "/api/v1/auth/login",
+        None,
+        Some(serde_json::json!({ "email": email, "password": password })),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::OK, "login failed: {body}");
+    body["access_token"]
+        .as_str()
+        .expect("access_token")
+        .to_string()
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+// covers: SC-09-05-07
+async fn sole_manager_self_approves_exit_settlement_with_step_up_while_two_managers_keep_four_eyes()
+{
+    let db = TestDb::create().await;
+    let (unit, site_id) = db.unit().await;
+    let site_num: i64 = site_id.parse().expect("numeric site id");
+    let amount = Decimal::new(37750, 2);
+    db.seed_advance(unit, "TENANT", amount).await;
+    let tenant_id = db.departing_tenant(unit, &site_id, Decimal::ZERO).await;
+
+    let password = format!("Exit-Solo-Mgr-{}", uuid::Uuid::new_v4());
+    let password_hash = sitepulse_backend::auth::hash_password(&password).expect("hash password");
+    let owner = db.owner.get().await.expect("owner connection");
+    owner
+        .execute(
+            "UPDATE users SET is_active = FALSE WHERE site_id = $1",
+            &[&site_num],
+        )
+        .await
+        .expect("clear existing site users for sole-manager check");
+    owner
+        .execute(
+            "DELETE FROM management_terms WHERE site_id = $1",
+            &[&site_num],
+        )
+        .await
+        .expect("clear management terms");
+    owner
+        .execute(
+            "DELETE FROM user_site_roles WHERE site_id = $1",
+            &[&site_num],
+        )
+        .await
+        .expect("clear site roles");
+    owner
+        .execute(
+            "DELETE FROM accountant_data_agreements WHERE site_id = $1",
+            &[&site_num],
+        )
+        .await
+        .expect("clear accountant agreements");
+    let solo_person: i64 = owner
+        .query_one(
+            "INSERT INTO persons (site_id, full_name, email, person_type)
+             VALUES ($1, 'Solo Manager', 'solo-exit@sitepulse.test', 'SITE_MANAGER')
+             RETURNING id",
+            &[&site_num],
+        )
+        .await
+        .expect("solo person")
+        .get(0);
+    owner
+        .execute(
+            "INSERT INTO users (site_id, person_id, email, password_hash, role, must_change_password, is_active)
+             VALUES ($1, $2, 'solo-exit@sitepulse.test', $3, 'SITE_MANAGER', FALSE, TRUE)",
+            &[&site_num, &solo_person, &password_hash],
+        )
+        .await
+        .expect("solo manager user");
+    drop(owner);
+
+    let state = AppState::with_pool(Some(db.pool.clone()));
+    state.reload_from_db().await.expect("reload state");
+    let app = sitepulse_backend::app::build_router(state);
+    let solo_token = http_login(&app, "solo-exit@sitepulse.test", &password).await;
+
+    // 1. Sole manager requests a 377.50 exit-advance refund.
+    let (status, created) = http_send(
+        &app,
+        "POST",
+        &format!("/api/v1/site-admin/units/{unit}/advance-exit-settlements"),
+        Some(&solo_token),
+        Some(serde_json::json!({
+            "request_key": "sm5-exit-1",
+            "kind": "PAYOUT",
+            "source_debtor": "TENANT",
+            "beneficiary_name": "Exit Settlement Test Tenant",
+            "beneficiary_person_id": tenant_id.to_string(),
+            "amount": "377.50",
+            "note": "Sole manager exit refund",
+        })),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::CREATED, "{created}");
+    let settlement_id = created["id"].as_i64().expect("settlement id");
+
+    // 2. Waiting approvals inbox shows the pending exit settlement for the sole manager.
+    let (status, inbox) = http_send(
+        &app,
+        "GET",
+        "/api/v1/site-admin/waiting-approvals",
+        Some(&solo_token),
+        None,
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::OK, "{inbox}");
+    assert!(
+        inbox
+            .as_array()
+            .expect("inbox array")
+            .iter()
+            .any(|row| row["queue"] == "ADVANCE_EXIT_SETTLEMENTS" && row["count"] == 1),
+        "sole manager should see pending exit settlement in waiting approvals: {inbox}"
+    );
+
+    // 3. Approving without step-up returns 403 STEP_UP_REQUIRED and leaves balance intact.
+    let (status, denied) = http_send(
+        &app,
+        "POST",
+        &format!("/api/v1/site-admin/advance-exit-settlements/{settlement_id}/decide"),
+        Some(&solo_token),
+        Some(serde_json::json!({
+            "approve": true,
+            "payment_reference": "REF-SM5-1",
+        })),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::FORBIDDEN, "{denied}");
+    assert_eq!(denied["error"]["code"], "STEP_UP_REQUIRED", "{denied}");
+
+    // 4. After password step-up, the sole manager self-approves and records self_approved = true.
+    let (status, step_up_body) = http_send(
+        &app,
+        "POST",
+        "/api/v1/auth/step-up",
+        Some(&solo_token),
+        Some(serde_json::json!({ "password": password })),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::OK, "{step_up_body}");
+
+    let (status, approved) = http_send(
+        &app,
+        "POST",
+        &format!("/api/v1/site-admin/advance-exit-settlements/{settlement_id}/decide"),
+        Some(&solo_token),
+        Some(serde_json::json!({
+            "approve": true,
+            "payment_reference": "REF-SM5-1",
+            "note": "SM-5 step-up self-approval",
+        })),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::OK, "{approved}");
+    assert_eq!(approved["status"], "APPROVED");
+    assert_eq!(approved["self_approved"], true);
+
+    let owner = db.owner.get().await.expect("owner connection");
+    let remaining: Decimal = owner
+        .query_one(
+            "SELECT balance FROM advance_balances WHERE unit_id = $1 AND debtor_type = 'TENANT'",
+            &[&unit],
+        )
+        .await
+        .expect("tenant balance")
+        .get(0);
+    assert_eq!(remaining, Decimal::ZERO);
+    let disbursements: i64 = owner
+        .query_one(
+            "SELECT COUNT(*) FROM advance_exit_disbursements WHERE settlement_id = $1",
+            &[&settlement_id],
+        )
+        .await
+        .expect("disbursement count")
+        .get(0);
+    assert_eq!(disbursements, 1);
+    let violations: i64 = owner
+        .query_one("SELECT COUNT(*) FROM v_integrity_violations", &[])
+        .await
+        .expect("integrity views")
+        .get(0);
+    assert_eq!(violations, 0);
+
+    // 5. Adding a second active manager restores strict four-eyes even when solo manager is stepped up.
+    db.seed_advance(unit, "TENANT", Decimal::new(10000, 2))
+        .await;
+    let second_person: i64 = owner
+        .query_one(
+            "INSERT INTO persons (site_id, full_name, email, person_type)
+             VALUES ($1, 'Second Manager', 'second-exit@sitepulse.test', 'SITE_MANAGER')
+             RETURNING id",
+            &[&site_num],
+        )
+        .await
+        .expect("second person")
+        .get(0);
+    owner
+        .execute(
+            "INSERT INTO users (site_id, person_id, email, password_hash, role, must_change_password, is_active)
+             VALUES ($1, $2, 'second-exit@sitepulse.test', $3, 'SITE_MANAGER', FALSE, TRUE)",
+            &[&site_num, &second_person, &password_hash],
+        )
+        .await
+        .expect("second manager user");
+    drop(owner);
+
+    let (status, second_req) = http_send(
+        &app,
+        "POST",
+        &format!("/api/v1/site-admin/units/{unit}/advance-exit-settlements"),
+        Some(&solo_token),
+        Some(serde_json::json!({
+            "request_key": "sm5-exit-2",
+            "kind": "PAYOUT",
+            "source_debtor": "TENANT",
+            "beneficiary_name": "Exit Settlement Test Tenant",
+            "beneficiary_person_id": tenant_id.to_string(),
+            "amount": "50.00",
+        })),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::CREATED, "{second_req}");
+    let second_id = second_req["id"].as_i64().expect("second settlement id");
+
+    let (status, blocked_two_mgr) = http_send(
+        &app,
+        "POST",
+        &format!("/api/v1/site-admin/advance-exit-settlements/{second_id}/decide"),
+        Some(&solo_token),
+        Some(serde_json::json!({
+            "approve": true,
+            "payment_reference": "REF-SM5-2",
+        })),
+    )
+    .await;
+    assert_eq!(
+        status,
+        axum::http::StatusCode::FORBIDDEN,
+        "{blocked_two_mgr}"
+    );
+    assert_ne!(
+        blocked_two_mgr["error"]["code"], "STEP_UP_REQUIRED",
+        "two-manager site must refuse self-approval outright: {blocked_two_mgr}"
+    );
+
+    let second_token = http_login(&app, "second-exit@sitepulse.test", &password).await;
+    let (status, approved_by_second) = http_send(
+        &app,
+        "POST",
+        &format!("/api/v1/site-admin/advance-exit-settlements/{second_id}/decide"),
+        Some(&second_token),
+        Some(serde_json::json!({
+            "approve": true,
+            "payment_reference": "REF-SM5-2",
+        })),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::OK, "{approved_by_second}");
+    assert_eq!(approved_by_second["status"], "APPROVED");
+    assert_eq!(approved_by_second["self_approved"], false);
+
+    // 6. Removing the second manager but adding an active accountant also enforces four-eyes.
+    let owner = db.owner.get().await.expect("owner connection");
+    owner
+        .execute(
+            "UPDATE users SET is_active = FALSE WHERE email = 'second-exit@sitepulse.test'",
+            &[],
+        )
+        .await
+        .expect("deactivate second manager");
+    let acc_user: i64 = owner
+        .query_one(
+            "INSERT INTO users (site_id, email, password_hash, role, must_change_password, is_active)
+             VALUES ($1, 'acc-exit@sitepulse.test', $2, 'ACCOUNTANT', FALSE, TRUE)
+             RETURNING id",
+            &[&site_num, &password_hash],
+        )
+        .await
+        .expect("accountant user")
+        .get(0);
+    owner
+        .execute(
+            "INSERT INTO user_site_roles (user_id, site_id, role) VALUES ($1, $2, 'ACCOUNTANT')",
+            &[&acc_user, &site_num],
+        )
+        .await
+        .expect("accountant site role");
+    owner
+        .execute(
+            "INSERT INTO accountant_data_agreements (site_id, accountant_user_id, signed_on, reference)
+             VALUES ($1, $2, CURRENT_DATE, 'DPA-EXIT-TEST')",
+            &[&site_num, &acc_user],
+        )
+        .await
+        .expect("accountant DPA");
+    drop(owner);
+
+    let (status, third_req) = http_send(
+        &app,
+        "POST",
+        &format!("/api/v1/site-admin/units/{unit}/advance-exit-settlements"),
+        Some(&solo_token),
+        Some(serde_json::json!({
+            "request_key": "sm5-exit-3",
+            "kind": "PAYOUT",
+            "source_debtor": "TENANT",
+            "beneficiary_name": "Exit Settlement Test Tenant",
+            "beneficiary_person_id": tenant_id.to_string(),
+            "amount": "25.00",
+        })),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::CREATED, "{third_req}");
+    let third_id = third_req["id"].as_i64().expect("third settlement id");
+
+    let (status, blocked_by_acc) = http_send(
+        &app,
+        "POST",
+        &format!("/api/v1/site-admin/advance-exit-settlements/{third_id}/decide"),
+        Some(&solo_token),
+        Some(serde_json::json!({
+            "approve": true,
+            "payment_reference": "REF-SM5-3",
+        })),
+    )
+    .await;
+    assert_eq!(
+        status,
+        axum::http::StatusCode::FORBIDDEN,
+        "{blocked_by_acc}"
+    );
+    assert_ne!(
+        blocked_by_acc["error"]["code"], "STEP_UP_REQUIRED",
+        "accountant presence must enforce four-eyes: {blocked_by_acc}"
+    );
+
+    db.drop_db().await;
+}
