@@ -24,11 +24,3 @@ Feature: Unit-scoped co-resident invitation link and home permissions
     Then the add, invite and remove household actions are not shown
     And the card states that only the home owner manages household members
     And the household member list and invite link APIs answer 403 for Elif
-
-  # Pending: Browser journey needs a completed tenant move-in fixture.
-  @SC-04-07-04 @layer:gui @pending @role_manager
-  Scenario: A move-in invitation opens once with unit scope
-    Given a manager completes a tenant move-in
-    When the manager creates an application invitation for the unit
-    Then only the unit invitation dialog opens
-    And no error toast appears

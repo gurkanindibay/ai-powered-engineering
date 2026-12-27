@@ -41,10 +41,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
       return;
     }
     final residents = widget.controller.residentsController;
-    final invite = await residents.createUnitInviteInfo(
-      unitId: ho.unitId,
-      unitLabel: unitLabel(ho.block, ho.unitNo),
-    );
+    final invite = await residents.createSiteInviteInfo(siteId: ho.siteId);
     if (!ctx.mounted) return;
     if (invite == null) {
       SpToast.error(

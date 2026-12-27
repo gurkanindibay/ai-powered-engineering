@@ -654,16 +654,6 @@ void main() {
       );
       addTearDown(controller.dispose);
 
-      var notifications = 0;
-      controller.addListener(() => notifications++);
-      final directInvite = await controller.createUnitInviteInfo(
-        unitId: 'unit-1',
-        unitLabel: 'A D:1',
-      );
-      expect(directInvite?.token, 'unit-token');
-      expect(controller.unitInviteInfo, isNull);
-      expect(notifications, 0);
-
       expect(
         await controller.generateUnitInviteLink(
           unitId: 'unit-1',
@@ -674,6 +664,11 @@ void main() {
       expect(controller.unitInviteInfo?.unitLabel, 'A D:1');
       expect(controller.unitInviteInfo?.token, 'unit-token');
 
+      var notifications = 0;
+      controller.addListener(() => notifications++);
+      final directInvite = await controller.createSiteInviteInfo();
+      expect(directInvite?.unitLabel, 'Site A');
+      expect(notifications, 0);
       expect(await controller.generateSiteInviteLink(), isTrue);
       expect(controller.unitInviteInfo?.unitLabel, 'Site A');
       expect(controller.unitInviteInfo?.title, 'Site Sakinlerini Davet Et');

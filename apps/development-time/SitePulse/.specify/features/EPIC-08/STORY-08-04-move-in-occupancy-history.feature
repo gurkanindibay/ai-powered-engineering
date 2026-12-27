@@ -44,3 +44,11 @@ Feature: Move-in and historical occupancy audit trail
     Then the tenant name and move-in date are shown without contact details or payments
     And the read is recorded in the financial access log
     And the tenant and other residents are refused
+
+  # Pending: Browser journey needs a completed tenant move-in fixture.
+  @SC-08-04-99 @layer:gui @pending @role_manager
+  Scenario: The site invitation opens once after a tenant move-in
+    Given a manager completes a tenant move-in
+    When the manager creates an application invitation
+    Then only the site invitation dialog opens
+    And no error toast appears
