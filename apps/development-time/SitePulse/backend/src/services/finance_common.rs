@@ -635,7 +635,13 @@ pub fn liability_name(
                 .find(|entry| entry.person_id == person)
                 .map(|entry| entry.person_name.clone())
         })
-        .unwrap_or_else(|| "Borçlu bilgisi yok".to_string())
+        .unwrap_or_else(|| {
+            if due.liable_person_id.is_none() {
+                debtor_name(inner, unit, due.debtor_type.as_str())
+            } else {
+                "Borçlu bilgisi yok".to_string()
+            }
+        })
 }
 
 pub fn debtor_name(inner: &AppStateInner, unit: &IndependentUnit, debtor: &str) -> String {
