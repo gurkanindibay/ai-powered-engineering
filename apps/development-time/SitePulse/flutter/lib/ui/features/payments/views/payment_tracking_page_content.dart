@@ -457,3 +457,26 @@ class _PaymentTrackingPageState extends State<PaymentTrackingPage>
     );
   }
 }
+
+Widget _buildVirmanNoticeBanner() => Container(
+  padding: const EdgeInsets.all(12),
+  decoration: BoxDecoration(
+    color: Colors.indigo.withValues(alpha: 0.1),
+    borderRadius: BorderRadius.circular(10),
+    border: Border.all(
+      color: Colors.indigo.withValues(alpha: 0.3),
+    ),
+  ),
+  child: const Row(
+    children: [
+      Icon(SpIcons.info, color: Colors.indigo, size: 20),
+      SizedBox(width: 10),
+      Expanded(
+        child: Text(
+          'Kat malikinin fazla yatırdığı veya kiracıdan kalan avans bakiyesi, doğrudan dairenin ortak demirbaş/yatırım borçlarına mahsup edilir.',
+          style: TextStyle(fontSize: 12),
+        ),
+      ),
+    ],
+  ),
+);

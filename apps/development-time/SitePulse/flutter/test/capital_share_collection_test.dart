@@ -301,6 +301,9 @@ void main() {
               },
             ]);
           }
+          if (path.endsWith('/occupancy-state')) {
+            return _jsonResponse({'today': '2026-11-19T10:00:00Z'});
+          }
           if (path == '/api/v1/payments/record-manual/preview') {
             previewRequests.add(jsonDecode(request.body) as Map<String, dynamic>);
             return _jsonResponse({
