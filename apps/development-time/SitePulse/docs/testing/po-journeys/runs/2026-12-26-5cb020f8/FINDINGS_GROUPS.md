@@ -44,7 +44,7 @@
 | Finding | Severity | What is wrong | Earlier issue / note |
 | --- | --- | --- | --- |
 | T4-06 (#1978) | Critical | regression: accountant still cannot pick a debt for an accrual correction - choosing a flat answers 404 'İstenen kayıt veya kaynak bulunamadı' | #1780 (closed) - regression |
-| T3-07 = T5-10 (#1979) | High | regression #1767: tenant gets 404 on the receipt the owner paid for her joint debt | 1767 |
+| T3-07 = T5-10 (#1979) | High | regression #1767: tenant gets 404 on the receipt the owner paid for the tenant's joint debt | 1767 |
 | T5-04 (#1980) | High | Auditor's 'Makbuz PDF indir' on a receipt always fails: 404 'İstenen kayıt veya kaynak bulunamadı' | same symptom as closed #1767 (tenant), now for the auditor |
 | T5-05 (#1981) | High | Receipt link inside the journal entry opens 'Veri alınamadı' for the auditor (404) | regression of closed #1754 (was 403, now 404) |
 | T4-07 (#1982) | Medium | 'Toplu Tarife Düzeltmesi' is offered to the accountant and opens 'Erişim Engellendi' with a useless retry |  |
@@ -169,6 +169,8 @@
 ## Why earlier fixes did not hold
 
 Paths are relative to `apps/development-time/SitePulse/`, read at 5cb020f8.
+This section is a snapshot of that build: later commits on `master` may already fix some findings, so check the issue
+and the code before starting.
 
 ### Confirmed in the code
 
