@@ -5,6 +5,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_semantics.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
+import 'package:sitepulse_domain/domain/formatting/json_decimal.dart';
 
 import '../../../../testing/test_id.dart';
 import '../../../../l10n/app_strings.dart';
@@ -226,7 +227,7 @@ Future<void> confirmCapitalInstallmentAccrual(
 
   if (confirmed == true && isMounted()) {
     final res = await accrueCapitalInstallment(projectId, installmentNumber);
-    if (isMounted()) {
+    if (isMounted() && context.mounted) {
       final isSuccess = res['success'] != false;
       final message = formatCapitalInstallmentAccrualToast(
         res,
@@ -251,7 +252,7 @@ Future<void> confirmCapitalInstallmentAccrual(
                     Padding(
                       padding: const EdgeInsets.only(top: 6),
                       child: Text(
-                        "${offset['unit_label']} · ${offset['debtor_type'] == 'TENANT' ? 'Kiracı' : 'Kat Maliki'} · ${formatTry(Decimal.tryParse(offset['amount'].toString()) ?? Decimal.zero)}",
+                        "${offset['unit_label']} · ${offset['debtor_type'] == 'TENANT' ? 'Kiracı' : 'Kat Maliki'} · ${formatTry(readDecimal(offset, 'amount'))}",
                       ),
                     ),
                 ],
