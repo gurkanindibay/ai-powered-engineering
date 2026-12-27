@@ -4,6 +4,8 @@ Reconciliation assignment tests cover a manager overriding an automatic flat mat
 
 Payment reassignment widget tests cover request validation, target selection, review decisions and step-up handling for requests and decisions. PostgreSQL tests cover request durability, tenant isolation, current-roster approval, rollback after ledger writes, and concurrent approval decisions; memory-mode tests cover rollback and concurrent decisions.
 
+Reassignment widget tests also cover defaulting to the source debtor role on a target with both parties and preserving an explicit role selection.
+
 Move-in and move-out widget tests cover server-day defaults, inline date refusals, completion summaries, settlement retries preserving saved occupancy dates, and the manager’s site registration invitation. The invitation remains subject to registration approval. Browser journey helpers dismiss the transition summary before returning to the unit workspace.
 
 **Status:** Active, single source of truth for SitePulse testing · **Last assessed:** 2026-12-20 at `8364ead3f3` · **Coverage update:** 2026-12-23 at `1f9b361f06` · **Owner:** SitePulse maintainers

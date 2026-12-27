@@ -49,3 +49,10 @@ Feature: Payment reversals, reassignments, edit validation, and value date
     When the accountant verifies their password and approves the request
     Then the original payment is reversed and the replacement is recorded on the target flat
     And the requesting manager cannot approve their own request
+
+  @SC-09-09-08 @layer:flutter @linked @role_manager
+  Scenario: A reassignment defaults to the matching debtor on the target flat
+    Given a receipt settles an owner's or tenant's debt
+    When the manager selects a target flat with both parties on record
+    Then the target payer defaults to the same debtor role and its name
+    And an explicit role selection is preserved when the target changes

@@ -50,7 +50,8 @@ class _PaymentReassignmentRequestPageState
   final _reason = TextEditingController();
   late Future<List<HomeOwnerItem>> _units;
   HomeOwnerItem? _target;
-  String _role = 'OWNER';
+  String? _role;
+  bool _roleChosen = false;
   bool _busy = false;
   String? _error;
 
@@ -81,6 +82,17 @@ class _PaymentReassignmentRequestPageState
         : _target?.tenantFullName ?? '';
   }
 
+  String? _defaultRole(HomeOwnerItem unit) {
+    final hasOwner = unit.ownerFullName.trim().isNotEmpty;
+    final hasTenant = unit.tenantFullName?.trim().isNotEmpty ?? false;
+    final sourceRole = widget.receipt.payerRole;
+    if (sourceRole == 'OWNER' && hasOwner) return 'OWNER';
+    if (sourceRole == 'TENANT' && hasTenant) return 'TENANT';
+    if (hasOwner && !hasTenant) return 'OWNER';
+    if (hasTenant && !hasOwner) return 'TENANT';
+    return null;
+  }
+
   Future<void> _choose(List<HomeOwnerItem> units) async {
     final selected = await showSpSelection<HomeOwnerItem>(
       context: context,
@@ -94,6 +106,7 @@ class _PaymentReassignmentRequestPageState
     if (!mounted || selected == null) return;
     setState(() {
       _target = selected;
+      if (!_roleChosen) _role = _defaultRole(selected);
       _setName();
       _error = null;
     });
@@ -101,6 +114,7 @@ class _PaymentReassignmentRequestPageState
 
   Future<void> _submit() async {
     if (_target == null ||
+        _role == null ||
         _name.text.trim().isEmpty ||
         _reason.text.trim().length < 3) {
       setState(
@@ -118,7 +132,7 @@ class _PaymentReassignmentRequestPageState
           siteId: widget.receipt.siteId,
           receipt: widget.receipt.receiptNumber,
           targetUnitId: _target!.unitId,
-          targetPayerRole: _role,
+          targetPayerRole: _role!,
           targetPayerName: _name.text.trim(),
           reason: _reason.text.trim(),
         );
@@ -227,10 +241,15 @@ class _PaymentReassignmentRequestPageState
                         if (!mounted || role == null) return;
                         setState(() {
                           _role = role;
+                          _roleChosen = true;
                           _setName();
                         });
                       },
-                child: Text(_role == 'OWNER' ? 'Kat Maliki' : 'Kiracı'),
+                child: Text(switch (_role) {
+                  'OWNER' => 'Kat Maliki',
+                  'TENANT' => 'Kiracı',
+                  _ => 'Hedef borçluyu seç',
+                }),
               ),
             ),
             const SizedBox(height: 12),
