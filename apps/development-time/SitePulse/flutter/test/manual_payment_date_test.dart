@@ -25,6 +25,13 @@ void main() {
     final previous = ApiClient.transport;
     final requests = <Map<String, dynamic>>[];
     ApiClient.transport = MockClient((request) async {
+      if (request.url.path.endsWith('/occupancy-state')) {
+        return http.Response(
+          jsonEncode({'today': DateTime.now().toIso8601String()}),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
       if (request.url.path == '/api/v1/payments/record-manual') {
         requests.add(jsonDecode(request.body) as Map<String, dynamic>);
         if (requests.length == 1)
@@ -124,6 +131,13 @@ void main() {
     final previous = ApiClient.transport;
     var recorded = false;
     ApiClient.transport = MockClient((request) async {
+      if (request.url.path.endsWith('/occupancy-state')) {
+        return http.Response(
+          jsonEncode({'today': DateTime.now().toIso8601String()}),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
       if (request.url.path == '/api/v1/payments/record-manual') recorded = true;
       if (request.url.path == '/api/v1/payments/record-manual/preview') {
         return http.Response(
@@ -356,6 +370,13 @@ void main() {
     final previous = ApiClient.transport;
     final today = DateTime.now();
     ApiClient.transport = MockClient((request) async {
+      if (request.url.path.endsWith('/occupancy-state')) {
+        return http.Response(
+          jsonEncode({'today': DateTime.now().toIso8601String()}),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
       if (request.url.path == '/api/v1/payments/record-manual/preview') {
         final body = jsonDecode(request.body) as Map<String, dynamic>;
         final backdated = body['payment_date'] != null;

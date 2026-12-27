@@ -2,13 +2,17 @@ part of 'owners_residents_module_page.dart';
 
 /// Changing who owns a unit, and removing a unit.
 extension _OwnershipActions on _OwnersResidentsModulePageState {
-  void _openTransferOwnership(HomeOwnerItem ho) {
+  Future<void> _openTransferOwnership(HomeOwnerItem ho) async {
+    final today = (await widget.controller.fetchOccupancyState(ho.unitId))?.today;
+    if (!mounted) return;
+    if (today == null) {
+      SpToast.error(context, 'Sunucu tarihi alınamadı. Lütfen tekrar deneyin.');
+      return;
+    }
     PersonRef? newOwner;
     final notesCtrl = TextEditingController();
     final advanceAmountCtrl = TextEditingController();
     bool isSubmitting = false;
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
     // Null until the manager picks a day: the server then books its own today.
     DateTime? transferDate;
     bool newOwnerMovesIn = false;
@@ -140,12 +144,11 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                                     const [];
                                 if (correctionRequests.isNotEmpty) {
                                   final hasTransfer = correctionRequests.any(
-                                    (c) =>
-                                        c is Map &&
+                                    (c) => c is Map &&
                                         c['kind'] == 'RESPONSIBILITY_TRANSFER',
                                   );
                                   transferMessage += hasTransfer
-                                      ? ' ${PeriodRefusalCatalogue.forCode(PeriodRefusalCode.rc5).messageTr}'
+                                      ? ' Sorumluluk devri ikinci yetkili onayına gönderildi.'
                                       : ' Satış ayının aidat bölüşümü ikinci yetkili onayına gönderildi.';
                                 }
                                 final warnings =

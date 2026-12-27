@@ -53,7 +53,14 @@ class PaymentTrackingActions {
     String channel = 'MANUAL_CASH';
     bool settlesOwnerCapitalDues = false;
     bool saving = false;
-    DateTime paymentDate = DateTime.now();
+    final occupancy = await controller.fetchOccupancyState(unitId);
+    if (!context.mounted) return;
+    final siteToday = occupancy?.today;
+    if (siteToday == null) {
+      SpToast.error(context, 'Sunucu tarihi alınamadı. Lütfen tekrar deneyin.');
+      return;
+    }
+    DateTime paymentDate = siteToday;
     bool offerAlternative = false;
 
     // The general form has no per-role debts, so the occupancy decides.
@@ -96,7 +103,7 @@ class PaymentTrackingActions {
 
     /// The `payment_date` sent to the server; null books on today.
     DateTime? bookedOn() {
-      final now = DateTime.now();
+      final now = siteToday;
       final isToday =
           paymentDate.year == now.year &&
           paymentDate.month == now.month &&
@@ -235,7 +242,7 @@ class PaymentTrackingActions {
                         closedMonthNotice(
                               controller.duesPeriods,
                               targetPeriod,
-                              offerAlternative ? DateTime.now() : paymentDate,
+                              offerAlternative ? siteToday : paymentDate,
                             ) !=
                             null) ...[
                       testId(
@@ -247,7 +254,7 @@ class PaymentTrackingActions {
                           message: closedMonthNotice(
                             controller.duesPeriods,
                             targetPeriod,
-                            offerAlternative ? DateTime.now() : paymentDate,
+                            offerAlternative ? siteToday : paymentDate,
                           )!,
                         ),
                       ),
@@ -308,6 +315,7 @@ class PaymentTrackingActions {
                         key: const Key('payment_manual_date'),
                         label: 'Tahsilat Tarihi',
                         value: paymentDate,
+                        lastDate: siteToday,
                         onChanged: (date) => setDialogState(() {
                           paymentDate = date;
                           offerAlternative = false;
@@ -462,7 +470,7 @@ class PaymentTrackingActions {
                       closedNotice: (periods) => closedMonthsNotice(
                         controller.duesPeriods,
                         periods.where((period) => period != targetPeriod),
-                        offerAlternative ? DateTime.now() : paymentDate,
+                        offerAlternative ? siteToday : paymentDate,
                       ),
                       changes: Listenable.merge([amountCtrl, nameCtrl]),
                       signature: () => [

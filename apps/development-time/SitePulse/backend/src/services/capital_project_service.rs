@@ -745,10 +745,16 @@ impl CapitalProjectService {
         let mut summaries = Vec::new();
 
         for (unit, total_share) in site_units.iter().zip(shares) {
-            let current_owner_person_id = unit
-                .owner_user_id
-                .as_deref()
-                .and_then(|id| id.parse::<i64>().ok());
+            let current_owner_person_id = unit.owner_user_id.as_deref().and_then(|id| {
+                users
+                    .iter()
+                    .find(|user| user.id == id)
+                    .and_then(|user| user.person_id)
+                    .or_else(|| {
+                        id.strip_prefix("person-")
+                            .and_then(|value| value.parse::<i64>().ok())
+                    })
+            });
             let totals = match &linked_totals {
                 Some(totals) => totals.get(&unit.id).cloned().unwrap_or_default(),
                 None => {

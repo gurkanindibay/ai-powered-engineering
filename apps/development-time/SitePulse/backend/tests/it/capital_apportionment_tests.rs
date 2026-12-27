@@ -471,6 +471,7 @@ async fn when_unit_has_partial_previous_owner_or_multiple_former_owners() {
         ] {
             let mut u = tmpl.clone();
             u.id = id.to_string();
+            u.person_id = id.parse::<i64>().ok();
             u.site_id = "site-90".to_string();
             u.full_name = name.to_string();
             inner.users.push(u);

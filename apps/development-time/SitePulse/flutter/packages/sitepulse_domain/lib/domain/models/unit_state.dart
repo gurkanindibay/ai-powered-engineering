@@ -127,7 +127,8 @@ class UnitOccupancyState {
   }
 
   /// The state a home-owner row implies, for demonstration storage.
-  factory UnitOccupancyState.fromHomeOwner(HomeOwnerItem ho) => UnitOccupancyState(
+  factory UnitOccupancyState.fromHomeOwner(HomeOwnerItem ho, {DateTime? today}) => UnitOccupancyState(
+        today: today,
         ownership: ho.ownerFullName.trim().isEmpty ? 'UNOWNED' : 'OWNED',
         occupancy: ho.effectiveOccupancy,
         owners: [

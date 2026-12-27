@@ -41,11 +41,9 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
       return;
     }
     final residents = widget.controller.residentsController;
-    final ok = await residents.generateSiteInviteLink(siteId: ho.siteId);
-    final invite = residents.unitInviteInfo;
-    residents.clearInviteInfo();
+    final invite = await residents.createSiteInviteInfo(siteId: ho.siteId);
     if (!ctx.mounted) return;
-    if (!ok || invite == null) {
+    if (invite == null) {
       SpToast.error(
         ctx,
         residents.inviteErrorMessage ?? 'Davet bağlantısı oluşturulamadı.',
