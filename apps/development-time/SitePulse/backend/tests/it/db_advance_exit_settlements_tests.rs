@@ -960,7 +960,7 @@ async fn sole_manager_self_approves_exit_settlement_with_step_up_while_two_manag
     let (status, inbox) = http_send(
         &app,
         "GET",
-        "/api/v1/site-admin/waiting-approvals",
+        "/api/v1/approvals/waiting",
         Some(&solo_token),
         None,
     )
@@ -1149,8 +1149,8 @@ async fn sole_manager_self_approves_exit_settlement_with_step_up_while_two_manag
         .expect("accountant site role");
     owner
         .execute(
-            "INSERT INTO accountant_data_agreements (site_id, accountant_user_id, signed_on, reference)
-             VALUES ($1, $2, CURRENT_DATE, 'DPA-EXIT-TEST')",
+            "INSERT INTO accountant_data_agreements (site_id, accountant_user_id, signed_on, reference, recorded_by)
+             VALUES ($1, $2, CURRENT_DATE, 'DPA-EXIT-TEST', 'test')",
             &[&site_num, &acc_user],
         )
         .await
