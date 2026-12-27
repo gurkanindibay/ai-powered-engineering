@@ -2,7 +2,7 @@
 
 Reconciliation assignment tests cover a manager overriding an automatic flat match, the block name on a manually assigned unmatched line, and resolving a new unit's debtor role without reusing the previous unit's role. The PostgreSQL route test verifies the selected flat's payment and saved assignment while the original debt stays open. Flutter tests cover serialization of the selected flat.
 
-Payment reassignment widget tests cover request validation, target selection, review decisions and step-up handling for requests and decisions. PostgreSQL tests cover request durability, tenant isolation, current-roster approval, rollback after ledger writes, and concurrent approval decisions; memory-mode tests cover rollback and concurrent decisions.
+Payment reassignment widget tests cover request validation, target selection, requester cancellation, review decisions and step-up handling for requests and decisions. Queue eligibility reads share the decision roster rules without taking the roster lock. PostgreSQL tests cover request durability, tenant isolation, current-roster approval, rollback after ledger writes, and concurrent approval decisions; memory-mode tests cover rollback and concurrent decisions.
 
 Move-in and move-out widget tests cover server-day defaults, inline date refusals, completion summaries, settlement retries preserving saved occupancy dates, and the manager’s site registration invitation. The invitation remains subject to registration approval. Browser journey helpers dismiss the transition summary before returning to the unit workspace.
 

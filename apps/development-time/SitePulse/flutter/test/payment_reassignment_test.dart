@@ -337,7 +337,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('reassignment_approve_PRG-1')), findsNothing);
     expect(find.textContaining('yetkili muhasebeci'), findsOneWidget);
-    expect(find.byKey(const Key('reassignment_reject_PRG-1')), findsOneWidget);
+    // Requesters may reject their own pending request to cancel it.
+    final reject = find.byKey(const Key('reassignment_reject_PRG-1'));
+    expect(reject, findsOneWidget);
+    await tester.tap(reject);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('btn_confirmation_confirm')));
+    await tester.pumpAndSettle();
+    expect(repo.approved, false);
   });
 
   // covers: SC-09-09-05
