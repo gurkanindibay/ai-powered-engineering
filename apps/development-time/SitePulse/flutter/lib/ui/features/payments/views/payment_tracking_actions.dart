@@ -9,6 +9,8 @@ class PaymentTrackingActions {
     Decimal? initialAmount,
     String? targetPeriod,
     List<FlatPaymentStatus> periodFlats = const [],
+    String? targetExpenseType,
+    String? targetProjectTitle,
     VoidCallback? onSaved,
   }) async {
     final siteId = controller.currentManagedSite?.id;
@@ -74,6 +76,8 @@ class PaymentTrackingActions {
       final roles = flat?.collectableDueIds.keys.toList() ?? const [];
       role = targeted
           ? (roles.length == 1 ? roles.single : null)
+          : targetExpenseType == 'CAPITAL_DUES'
+          ? (initialRole ?? 'OWNER')
           : (tenantUnitIds.contains(unitId) ? 'TENANT' : 'OWNER');
       if (flat != null) {
         amountCtrl.text = role == null
@@ -88,6 +92,7 @@ class PaymentTrackingActions {
       role = initialRole ?? role;
       if (initialAmount != null) {
         amountCtrl.text = initialAmount.toStringAsFixed(2).replaceAll('.', ',');
+        prefill = autoAmount = amountCtrl.text;
       }
     }
 
@@ -114,6 +119,8 @@ class PaymentTrackingActions {
             title: 'Manuel Tahsilat Girişi',
             subtitle: targeted
                 ? '$targetPeriod · ${units[unitId]}'
+                : targetExpenseType == 'CAPITAL_DUES'
+                ? '${targetProjectTitle != null ? '$targetProjectTitle · ' : ''}Demirbaş tahsilatı · ${units[unitId]}'
                 : 'Genel tahsilat · Açık borçlara, varsa kalan tutar avansa',
             bottomBar: AppFullscreenPage.buildBottomBar(
               context: ctx,
@@ -154,6 +161,7 @@ class PaymentTrackingActions {
                                       flatsById[unitId]
                                           ?.collectableDueIds[role] ??
                                       const [],
+                                  targetExpenseType: targetExpenseType,
                                   paymentChannel: channel,
                                   paymentDate: bookedOn(),
                                   valueDate: offerAlternative
@@ -279,7 +287,15 @@ class PaymentTrackingActions {
                               )
                               .toList(),
                           onChanged: (value) => setDialogState(() {
+                            final previousUnitId = unitId;
                             unitId = value ?? unitId;
+                            if (!targeted &&
+                                targetExpenseType != null &&
+                                unitId != previousUnitId &&
+                                amountCtrl.text == prefill) {
+                              amountCtrl.clear();
+                              prefill = autoAmount = '';
+                            }
                             selectDebtor();
                           }),
                         ),
@@ -474,6 +490,7 @@ class PaymentTrackingActions {
                         paymentDate,
                         offerAlternative,
                         settlesOwnerCapitalDues,
+                        targetExpenseType,
                       ].join('|'),
                       load: () {
                         final amount = MoneyInput.parse(amountCtrl.text).amount;
@@ -493,6 +510,7 @@ class PaymentTrackingActions {
                               targetDueIds:
                                   flatsById[unitId]?.collectableDueIds[role] ??
                                   const [],
+                              targetExpenseType: targetExpenseType,
                               paymentChannel: channel,
                               paymentDate: bookedOn(),
                               valueDate: offerAlternative ? paymentDate : null,

@@ -411,7 +411,7 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                                 : AppColors.warningText(context),
                           ),
                         ),
-                        if (share.currentOwnerRemainingDebt > Decimal.zero &&
+                        if (share.currentOwnerAccruedDebt > Decimal.zero &&
                             onCollectShare != null) ...[
                           const SizedBox(height: 4),
                           testId(

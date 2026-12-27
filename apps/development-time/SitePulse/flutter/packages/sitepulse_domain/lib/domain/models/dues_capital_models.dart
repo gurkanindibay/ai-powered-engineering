@@ -262,6 +262,22 @@ class UnitCapitalShareItem {
     required this.isSettled,
   }) : currentOwnerRemainingDebt = currentOwnerRemainingDebt ?? remainingDebt;
 
+  /// Accrued capital debt owed by the current owner for this project,
+  /// excluding future unaccrued installments and any previous-owner share.
+  Decimal get currentOwnerAccruedDebt {
+    final prevShare = previousOwnerShare ?? Decimal.zero;
+    final prevPaid = previousOwnerPaid ?? Decimal.zero;
+    final currentAccrued = totalAccrued > prevShare
+        ? totalAccrued - prevShare
+        : Decimal.zero;
+    final currentPaid = totalPaid > prevPaid
+        ? totalPaid - prevPaid
+        : Decimal.zero;
+    return currentAccrued > currentPaid
+        ? currentAccrued - currentPaid
+        : Decimal.zero;
+  }
+
   factory UnitCapitalShareItem.fromJson(Map<String, dynamic> json) {
     final prevShareRaw = json['previous_owner_share'];
     final prevPaidRaw = json['previous_owner_paid'];
