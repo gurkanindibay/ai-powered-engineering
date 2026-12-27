@@ -23,12 +23,14 @@ class PaymentReassignmentRequestPage extends StatefulWidget {
   final PaymentReceiptDto receipt;
   final PaymentsPhase3Repository? repository;
   final ResidentsRepository? residents;
+  final Future<bool> Function(BuildContext)? verifyStepUp;
 
   const PaymentReassignmentRequestPage({
     super.key,
     required this.receipt,
     this.repository,
     this.residents,
+    this.verifyStepUp,
   });
 
   static Future<bool?> open(BuildContext context, PaymentReceiptDto receipt) =>
@@ -111,14 +113,30 @@ class _PaymentReassignmentRequestPageState
       _error = null;
     });
     try {
-      await _repo.requestPaymentReassignment(
-        siteId: widget.receipt.siteId,
-        receipt: widget.receipt.receiptNumber,
-        targetUnitId: _target!.unitId,
-        targetPayerRole: _role,
-        targetPayerName: _name.text.trim(),
-        reason: _reason.text.trim(),
-      );
+      Future<void> request() async {
+        await _repo.requestPaymentReassignment(
+          siteId: widget.receipt.siteId,
+          receipt: widget.receipt.receiptNumber,
+          targetUnitId: _target!.unitId,
+          targetPayerRole: _role,
+          targetPayerName: _name.text.trim(),
+          reason: _reason.text.trim(),
+        );
+      }
+
+      try {
+        await request();
+      } on ApiException catch (error) {
+        if (error.code != 'STEP_UP_REQUIRED' || !mounted) rethrow;
+        final verified = widget.verifyStepUp != null
+            ? await widget.verifyStepUp!(context)
+            : await showStepUpPrompt(
+                context,
+                reason: 'Bu ödeme aktarımı için şifrenizi doğrulayın.',
+              );
+        if (!verified || !mounted) return;
+        await request();
+      }
       if (mounted) Navigator.pop(context, true);
     } catch (error) {
       if (mounted) setState(() => _error = AppStrings.userErrorMessage(error));
@@ -406,18 +424,23 @@ class _PaymentReassignmentQueuePageState
                       ),
                       Text('Gerekçe: ${item.reason}'),
                       Text('Talep eden: ${item.requestedBy}'),
+                      if (!item.callerCanApprove)
+                        const Text(
+                          'Bu talebi başka bir yönetici veya yetkili muhasebeci onaylamalıdır.',
+                        ),
                       Wrap(
                         children: [
-                          testId(
-                            'reassignment_approve_${item.id}',
-                            TextButton(
-                              key: Key('reassignment_approve_${item.id}'),
-                              onPressed: _busy
-                                  ? null
-                                  : () => _decide(item, true),
-                              child: const Text('Onayla'),
+                          if (item.callerCanApprove)
+                            testId(
+                              'reassignment_approve_${item.id}',
+                              TextButton(
+                                key: Key('reassignment_approve_${item.id}'),
+                                onPressed: _busy
+                                    ? null
+                                    : () => _decide(item, true),
+                                child: const Text('Onayla'),
+                              ),
                             ),
-                          ),
                           testId(
                             'reassignment_reject_${item.id}',
                             TextButton(

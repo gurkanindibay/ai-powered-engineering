@@ -18008,7 +18008,7 @@
     },
     "/api/v1/payments/reassignments": {
       "get": {
-        "description": "GET payments reassignments\n\n**Authorization Policy**: Requires explicit permission `LedgerManageAll`.",
+        "description": "GET payments reassignments\n\n**Authorization Policy**: Requires explicit permission `AdjustmentApprove`.",
         "parameters": [],
         "responses": {
           "200": {
@@ -18150,7 +18150,7 @@
     },
     "/api/v1/payments/reassignments/{id}/decide": {
       "post": {
-        "description": "POST payments reassignments {id} decide\n\n**Authorization Policy**: Requires explicit permission `PaymentReverse`.",
+        "description": "POST payments reassignments {id} decide\n\n**Authorization Policy**: Requires explicit permission `PaymentReassignmentApprove`.",
         "parameters": [
           {
             "description": "Identifier parameter `id`",

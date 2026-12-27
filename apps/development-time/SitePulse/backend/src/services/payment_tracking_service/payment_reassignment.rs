@@ -294,8 +294,11 @@ impl PaymentTrackingService {
         req: DecidePaymentReassignmentRequest,
         ctx: &crate::authorization::AuthzContext,
     ) -> PaymentResult<PaymentReassignment> {
-        ctx.require(crate::models::Permission::PaymentReverse, site_id)
-            .map_err(|e| PaymentError::Forbidden(e.to_string()))?;
+        ctx.require(
+            crate::models::Permission::PaymentReassignmentApprove,
+            site_id,
+        )
+        .map_err(|e| PaymentError::Forbidden(e.to_string()))?;
         let actor = ctx.claims.sub.trim().to_string();
         if actor.is_empty() {
             return Err(PaymentError::Invalid(
@@ -492,7 +495,7 @@ impl PaymentTrackingService {
         }
 
         let reversal = self
-            .reverse_payment(
+            .reverse_for_reassignment(
                 ReversePaymentRequest {
                     site_id: Some(site_id.to_string()),
                     receipt: reassignment.original_receipt_number.clone(),
@@ -556,19 +559,67 @@ impl PaymentTrackingService {
         &self,
         site_id: &str,
     ) -> PaymentResult<Vec<PaymentReassignment>> {
+        self.list_payment_reassignments_with_eligibility(site_id, None)
+            .await
+            .map(|(items, _)| items)
+    }
+
+    /// Return queue items and whether the requesting caller may approve their own request.
+    pub async fn list_payment_reassignments_with_eligibility(
+        &self,
+        site_id: &str,
+        ctx: Option<&crate::authorization::AuthzContext>,
+    ) -> PaymentResult<(Vec<PaymentReassignment>, bool)> {
         if let Some(database) = self.state.db_pool() {
             let site_num = crate::db::require_id("site", site_id).map_err(PaymentError::Invalid)?;
-            return crate::db::payment_reassignment_repository::list(database, site_num)
+            let items = crate::db::payment_reassignment_repository::list(database, site_num)
                 .await
-                .map_err(|e| PaymentError::Unavailable(e.to_string()));
+                .map_err(|e| PaymentError::Unavailable(e.to_string()))?;
+            let own = ctx.filter(|c| {
+                items
+                    .iter()
+                    .any(|r| same_actor(&r.requested_by, &c.claims.sub))
+            });
+            let allowed = match own {
+                Some(c) => crate::db::payment_reassignment_repository::self_approval_allowed(
+                    database,
+                    site_num,
+                    &c.claims.sub,
+                    c.claims.role,
+                    self.state.clock.now(),
+                )
+                .await
+                .map_err(|e| PaymentError::Unavailable(e.to_string()))?,
+                None => false,
+            };
+            return Ok((items, allowed));
         }
         let inner = self.state.inner.read().await;
-        Ok(inner
+        let items: Vec<_> = inner
             .finance
             .payment_reassignments
             .iter()
             .filter(|r| crate::auth::same_id(&r.site_id, site_id))
             .cloned()
-            .collect())
+            .collect();
+        let allowed = ctx
+            .filter(|c| {
+                items
+                    .iter()
+                    .any(|r| same_actor(&r.requested_by, &c.claims.sub))
+            })
+            .is_some_and(|c| {
+                authorize_four_eyes_decision(
+                    &inner,
+                    site_id,
+                    &c.claims.sub,
+                    c.claims.role,
+                    true,
+                    true,
+                    true,
+                )
+                .is_ok()
+            });
+        Ok((items, allowed))
     }
 }

@@ -81,6 +81,8 @@ pub enum Permission {
     TenantManage,
     PaymentRecordManual,
     PaymentReverse,
+    /// Decide payment reassignments after step-up without granting direct reversal.
+    PaymentReassignmentApprove,
     BankAccountManage,
     ReconciliationConfirm,
     RoleGrant,
@@ -147,6 +149,7 @@ impl Permission {
             Permission::TenantManage => "Manage SaaS platform sites and subscriptions",
             Permission::PaymentRecordManual => "Record manual payments",
             Permission::PaymentReverse => "Reverse payments after step-up",
+            Permission::PaymentReassignmentApprove => "Approve payment reassignments after step-up",
             Permission::BankAccountManage => "Manage site banking configuration",
             Permission::ReconciliationConfirm => "Confirm bank reconciliation",
             Permission::RoleGrant => "Manage role assignments",
@@ -192,6 +195,7 @@ impl Permission {
                 Permission::UnitRead,
                 Permission::PaymentRecordManual,
                 Permission::PaymentReverse,
+                Permission::PaymentReassignmentApprove,
                 Permission::BankAccountManage,
                 Permission::ReconciliationConfirm,
                 Permission::RoleGrant,
@@ -236,6 +240,7 @@ impl Permission {
                 Permission::AuditLogRead,
             ],
             Role::Accountant => vec![
+                Permission::PaymentReassignmentApprove,
                 Permission::FinanceRead,
                 Permission::FinanceExport,
                 Permission::PeriodClose,

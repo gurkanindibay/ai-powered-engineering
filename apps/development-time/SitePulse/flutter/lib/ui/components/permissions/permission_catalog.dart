@@ -92,6 +92,11 @@ const permissionCatalog = <String, PermissionInfo>{
     'Ödemeyi geri alma',
     needsStepUp: true,
   ),
+  'PAYMENT_REASSIGNMENT_APPROVE': PermissionInfo(
+    PermissionGroup.payments,
+    'Ödeme aktarımını onaylama',
+    needsStepUp: true,
+  ),
   'BANK_ACCOUNT_MANAGE': PermissionInfo(
     PermissionGroup.payments,
     'Site banka hesaplarını yönetme',
