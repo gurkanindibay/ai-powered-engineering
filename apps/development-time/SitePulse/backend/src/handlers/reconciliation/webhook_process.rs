@@ -117,21 +117,14 @@ pub(crate) async fn process_bank_incoming_webhook_scoped(
         if unit_index.is_none() {
             let desc = payload.description.as_deref().unwrap_or("");
             if let Some((ref blk, unit_no)) = ReconciliationService::extract_block_and_flat(desc) {
-                let clean_blk = blk
-                    .to_uppercase()
-                    .replace("BLOK", "")
-                    .replace("BLOCK", "")
-                    .replace(['-', '_', ' '], "");
-                unit_index = inner.units.iter().position(|u| {
-                    let u_blk = u
-                        .block_id
-                        .to_uppercase()
-                        .replace("BLOK", "")
-                        .replace("BLOCK", "")
-                        .replace(['-', '_', ' '], "");
-                    (u_blk == clean_blk || u.block_id.eq_ignore_ascii_case(blk))
-                        && u.unit_number == unit_no
-                });
+                let matched_id = ReconciliationService::find_unit_by_block_and_flat(
+                    &inner.units,
+                    &inner.blocks,
+                    blk,
+                    unit_no,
+                )
+                .map(|u| u.id.as_str());
+                unit_index = matched_id.and_then(|id| inner.units.iter().position(|u| u.id == id));
                 if unit_index.is_some() {
                     match_mechanism = "Regular IBAN & Narrative Matching (Açıklama Ayrıştırması)";
                 }

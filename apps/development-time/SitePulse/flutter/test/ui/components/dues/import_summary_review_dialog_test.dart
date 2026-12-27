@@ -133,6 +133,7 @@ void main() {
           description: 'No sender',
           senderName: '',
         ),
+        matchedUnitId: '5',
         matchedBlock: '',
         matchedUnitNumber: 5,
         matchedResidentName: 'Fatma Demir',
@@ -149,7 +150,7 @@ void main() {
           currency: 'TRY',
           description: 'No flat metadata',
         ),
-        matchedResidentName: '',
+        matchedResidentName: 'Ayşe Kaya',
         confidenceScore: 70,
         amountMatchesBalance: false,
         status: 'ONAY_BEKLIYOR',
@@ -171,7 +172,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('D:5 · Fatma Demir'), findsOneWidget);
-    expect(find.text('Daire eşleşmesi · Bilinmeyen gönderici'), findsOneWidget);
+    expect(find.text('Eşleşen Daireler (1)'), findsOneWidget);
+    expect(find.text('Eşleşemeyen (1)'), findsOneWidget);
+    expect(find.byKey(const Key('import_matched_row_f2')), findsNothing);
+    expect(find.text('Seçili Eşleşenleri Onayla & Kaydet (1)'), findsOneWidget);
   });
 
   // covers: SC-07-02-90

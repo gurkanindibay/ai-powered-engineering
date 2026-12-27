@@ -71,13 +71,36 @@ impl ReconciliationService {
         dues: &[DuesLiability],
         evaluation_date: NaiveDate,
     ) -> Vec<ReconciliationMatch> {
+        self.reconcile_transactions_with_site_and_blocks(
+            site_id,
+            transactions,
+            units,
+            &[],
+            users,
+            dues,
+            evaluation_date,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn reconcile_transactions_with_site_and_blocks(
+        &self,
+        site_id: Option<&str>,
+        transactions: &[BankTransactionItem],
+        units: &[IndependentUnit],
+        blocks: &[crate::models::BlockDto],
+        users: &[User],
+        dues: &[DuesLiability],
+        evaluation_date: NaiveDate,
+    ) -> Vec<ReconciliationMatch> {
         let mut results = Vec::new();
 
         for txn in transactions {
-            let matched = self.match_single_transaction_with_site(
+            let matched = self.match_single_transaction_with_site_and_blocks(
                 site_id,
                 txn,
                 units,
+                blocks,
                 users,
                 dues,
                 evaluation_date,
@@ -96,14 +119,24 @@ impl ReconciliationService {
         dues: &[DuesLiability],
         evaluation_date: NaiveDate,
     ) -> ReconciliationMatch {
-        self.match_single_transaction_with_site(None, txn, units, users, dues, evaluation_date)
+        self.match_single_transaction_with_site_and_blocks(
+            None,
+            txn,
+            units,
+            &[],
+            users,
+            dues,
+            evaluation_date,
+        )
     }
 
-    fn match_single_transaction_with_site(
+    #[allow(clippy::too_many_arguments)]
+    fn match_single_transaction_with_site_and_blocks(
         &self,
         site_override: Option<&str>,
         txn: &BankTransactionItem,
         units: &[IndependentUnit],
+        blocks: &[crate::models::BlockDto],
         users: &[User],
         dues: &[DuesLiability],
         evaluation_date: NaiveDate,
@@ -137,21 +170,7 @@ impl ReconciliationService {
         if matched_unit.is_none() {
             let extracted_unit = Self::extract_block_and_flat(desc);
             if let Some((ref blk, unit_no)) = extracted_unit {
-                let clean_blk = blk
-                    .to_uppercase()
-                    .replace("BLOK", "")
-                    .replace("BLOCK", "")
-                    .replace(['-', '_', ' '], "");
-                matched_unit = units.iter().find(|u| {
-                    let u_blk = u
-                        .block_id
-                        .to_uppercase()
-                        .replace("BLOK", "")
-                        .replace("BLOCK", "")
-                        .replace(['-', '_', ' '], "");
-                    (u_blk == clean_blk || u.block_id.eq_ignore_ascii_case(blk))
-                        && u.unit_number == unit_no
-                });
+                matched_unit = Self::find_unit_by_block_and_flat(units, blocks, blk, unit_no);
             }
 
             // If block wasn't extracted but flat was, try matching by flat number alone if unique
@@ -255,7 +274,8 @@ impl ReconciliationService {
         } else if has_unit {
             confidence = 80;
         } else if has_name {
-            confidence = 70;
+            // Name alone cannot identify a unit safely; keep below auto-match threshold.
+            confidence = 50;
         }
 
         let (status, notes) = if is_already_processed {
@@ -263,7 +283,7 @@ impl ReconciliationService {
                 ReconciliationStatus::AlreadyProcessed,
                 Some("Bu dairenin aidatı daha önce zaten yüklenmiş / ödenmiştir. Mükerrer tahsilat önlendi.".to_string()),
             )
-        } else if confidence >= 70 {
+        } else if has_unit && confidence >= 70 {
             (
                 ReconciliationStatus::PendingApproval,
                 if is_advance_match {
@@ -276,15 +296,15 @@ impl ReconciliationService {
                     if txn.amount > scoped_balance {
                         let surplus = txn.amount - scoped_balance;
                         Some(format!(
-                            "100% Match via Virtual IBAN. Settled; ₺{} surplus credited to advance payment.",
+                            "Sanal IBAN ile %100 eşleşti. Artan ₺{} avans bakiyesine aktarılacak.",
                             surplus
                         ))
                     } else {
-                        Some("100% Match via Flat-Specific Virtual IBAN (Sanal IBAN). Zero manual narrative entry required.".to_string())
+                        Some("Daireye özel Sanal IBAN ile %100 eşleşti.".to_string())
                     }
                 } else if amount_matches {
                     Some(
-                        "Exact amount matches outstanding dues balance (including KMK penalty)"
+                        "Tutar, gecikme tazminatı dahil açık aidat borcuyla birebir eşleşti."
                             .to_string(),
                     )
                 } else if txn.amount > scoped_balance {
@@ -293,11 +313,17 @@ impl ReconciliationService {
                         "₺{} aidat borcu kapatılacak, artan ₺{} avans bakiyesine aktarılacak.",
                         scoped_balance, surplus
                     ))
-                } else if has_unit {
-                    Some("Unit identified from transfer narrative".to_string())
                 } else {
-                    None
+                    Some("Açıklamadan daire tespit edildi.".to_string())
                 },
+            )
+        } else if has_name {
+            (
+                ReconciliationStatus::Unmatched,
+                Some(
+                    "Açıklamada yalnızca isim eşleşti; daire belirlenemediği için manuel eşleştirme gerekiyor."
+                        .to_string(),
+                ),
             )
         } else {
             (ReconciliationStatus::Unmatched, None)
@@ -312,12 +338,14 @@ impl ReconciliationService {
             // Unattributable: no tenant is guessed, so no tenant can see it.
             .unwrap_or_default();
 
+        let matched_block = matched_unit.map(|u| Self::resolve_block_name(u, blocks));
+
         ReconciliationMatch {
             match_id,
             site_id,
             transaction: txn.clone(),
             matched_unit_id: matched_unit.map(|u| u.id.clone()),
-            matched_block: matched_unit.map(|u| u.block_id.clone()),
+            matched_block,
             matched_unit_number: matched_unit.map(|u| u.unit_number),
             matched_resident_name: matched_user.map(|u| u.full_name.clone()),
             confidence_score: confidence,
@@ -330,6 +358,52 @@ impl ReconciliationService {
             assigned_unit_id: None,
             assigned_debtor_role: None,
         }
+    }
+
+    fn normalized_block_key(label: &str) -> String {
+        let code = crate::domain::text::registration_block_code(label);
+        code.strip_suffix(" block")
+            .or_else(|| code.strip_suffix("-block"))
+            .or_else(|| code.strip_prefix("block "))
+            .or_else(|| code.strip_prefix("block-"))
+            .unwrap_or(&code)
+            .trim()
+            .to_owned()
+    }
+
+    fn resolve_block_name(unit: &IndependentUnit, blocks: &[crate::models::BlockDto]) -> String {
+        blocks
+            .iter()
+            .find(|b| {
+                crate::auth::same_id(&b.id, &unit.block_id)
+                    && crate::auth::same_id(&b.site_id, &unit.site_id)
+            })
+            .map(|b| b.block_name.clone())
+            .unwrap_or_else(|| unit.block_id.clone())
+    }
+
+    /// Matches an extracted block token (e.g. `"A"` from `"A-1"`) against each
+    /// unit's block record name, falling back to `unit.block_id` for fixtures
+    /// that store the block label directly on the unit.
+    pub fn find_unit_by_block_and_flat<'a>(
+        units: &'a [IndependentUnit],
+        blocks: &[crate::models::BlockDto],
+        extracted_block: &str,
+        unit_number: i32,
+    ) -> Option<&'a IndependentUnit> {
+        let target = Self::normalized_block_key(extracted_block);
+        if target.is_empty() {
+            return None;
+        }
+        units.iter().find(|u| {
+            if u.unit_number != unit_number {
+                return false;
+            }
+            let block_name = Self::resolve_block_name(u, blocks);
+            let candidate = Self::normalized_block_key(&block_name);
+            (!candidate.is_empty() && candidate == target)
+                || u.block_id.eq_ignore_ascii_case(extracted_block)
+        })
     }
 
     /// Extracts Block and Flat from text.

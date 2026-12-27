@@ -156,15 +156,16 @@ pub(crate) fn format_resident_transaction_display(m: &ReconciliationMatch) -> (S
         } else {
             "FAST ile Bakiye Yükleme".to_string()
         };
-        let subtitle = if note.is_empty() || note.contains("Virtual IBAN") {
-            if is_card {
-                "Kredi kartı ödemesi başarıyla hesabınıza aktarıldı".to_string()
+        let subtitle =
+            if note.is_empty() || note.contains("Virtual IBAN") || note.contains("Sanal IBAN") {
+                if is_card {
+                    "Kredi kartı ödemesi başarıyla hesabınıza aktarıldı".to_string()
+                } else {
+                    "FAST transferi başarıyla hesabınıza aktarıldı".to_string()
+                }
             } else {
-                "FAST transferi başarıyla hesabınıza aktarıldı".to_string()
-            }
-        } else {
-            note.to_string()
-        };
+                note.to_string()
+            };
         (title, subtitle)
     }
 }

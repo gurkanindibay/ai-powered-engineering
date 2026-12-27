@@ -67,7 +67,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
   void _selectAllPending() {
     _selectedMatchIds.clear();
     for (final item in widget.controller.reconciliationQueue) {
-      if (item.isPendingApproval) {
+      if (item.isApprovable) {
         _selectedMatchIds.add(item.matchId);
       }
     }
@@ -95,16 +95,16 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
     final queue = widget.controller.reconciliationQueue;
 
     final selectedTotal = queue
-        .where((q) => _selectedMatchIds.contains(q.matchId) && q.isPendingApproval)
+        .where((q) => _selectedMatchIds.contains(q.matchId) && q.isApprovable)
         .fold<Decimal>(Decimal.zero, (sum, item) => sum + item.transaction.amount);
 
-    final unmatchedItems = queue.where((q) => q.status == 'ESLESTIRILEMEDI').toList();
+    final unmatchedItems = queue.where((q) => q.isUnmatched).toList();
     final expenseItems = queue.where((q) => q.status == 'GIDER').toList();
     final alreadyUploadedItems = queue.where((q) => q.isAlreadyUploaded).toList();
 
     List<ReconciliationQueueItem> displayedQueue = queue;
     if (_filterStatus == 'MATCHED') {
-      displayedQueue = queue.where((q) => q.status == 'ONAY_BEKLIYOR' || q.status == 'ONAYLANDI').toList();
+      displayedQueue = queue.where((q) => q.isApprovable || q.status == 'ONAYLANDI').toList();
     } else if (_filterStatus == 'ALREADY_UPLOADED') {
       displayedQueue = alreadyUploadedItems;
     } else if (_filterStatus == 'UNMATCHED') {
@@ -200,7 +200,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                 TextButton(
                   onPressed: () {
                     setState(() {
-                      final pendingIds = displayedQueue.where((q) => q.isPendingApproval).map((q) => q.matchId).toSet();
+                      final pendingIds = displayedQueue.where((q) => q.isApprovable).map((q) => q.matchId).toSet();
                       if (_selectedMatchIds.containsAll(pendingIds) && pendingIds.isNotEmpty) {
                         _selectedMatchIds.removeAll(pendingIds);
                       } else {

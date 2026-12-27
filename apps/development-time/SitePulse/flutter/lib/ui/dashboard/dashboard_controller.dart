@@ -623,7 +623,7 @@ class DashboardController extends ChangeNotifier {
       summarizeFlats(monthFlats);
 
   List<ReconciliationQueueItem> get unmatchedBankTransactions =>
-      _reconciliationQueue.where((item) => item.status == 'ESLESTIRILEMEDI').toList();
+      _reconciliationQueue.where((item) => item.isUnmatched).toList();
 
   int get unmatchedBankCount => unmatchedBankTransactions.length;
 

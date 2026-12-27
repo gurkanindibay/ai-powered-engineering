@@ -1940,7 +1940,7 @@ async fn when_statement_contains_virtual_iban_then_matches_flat_with_100_percent
     let m = &matches[0];
     assert_eq!(m.matched_unit_id.as_deref(), Some("d-14"));
     assert_eq!(m.confidence_score, 100);
-    assert!(m.notes.as_ref().unwrap().contains("Virtual IBAN"));
+    assert!(m.notes.as_ref().unwrap().contains("Sanal IBAN"));
 }
 
 // covers: SC-07-03-01

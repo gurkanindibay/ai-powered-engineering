@@ -264,6 +264,19 @@ class ReconciliationQueueItem {
   bool get isApproved => reconciliationStatus == ReconciliationStatus.approved;
   bool get isPendingApproval =>
       reconciliationStatus == ReconciliationStatus.pending;
+
+  /// Whether this row names a unit that confirmation can settle.
+  bool get hasUnit =>
+      (assignedUnitId != null && assignedUnitId!.trim().isNotEmpty) ||
+      (matchedUnitId != null && matchedUnitId!.trim().isNotEmpty);
+
+  /// Whether this row awaits approval with a valid unit assignment.
+  bool get isApprovable => isPendingApproval && hasUnit;
+
+  /// Whether this row must be treated as unmatched (explicitly unmatched or a
+  /// pending row lacking any unit assignment).
+  bool get isUnmatched =>
+      status == 'ESLESTIRILEMEDI' || (isPendingApproval && !hasUnit);
   bool get isAlreadyUploaded =>
       reconciliationStatus == ReconciliationStatus.alreadyUploaded;
   bool get isRejected => reconciliationStatus == ReconciliationStatus.rejected;

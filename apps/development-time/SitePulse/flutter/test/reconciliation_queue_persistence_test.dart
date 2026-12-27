@@ -352,4 +352,65 @@ void main() {
     expect(matched.matchedUnitNumber, 5);
     expect(matched.status, 'ONAY_BEKLIYOR');
   });
+
+  // covers: SC-07-02-10
+  test('matchTransactionToRoster resolves compact A-1 references to the matching flat', () {
+    final flatA1 = FlatPaymentStatus(
+      id: 'u-1',
+      block: 'A Blok',
+      unitNo: 1,
+      residentName: 'Ayşe Kaya',
+      amountDue: Decimal.parse('1520.00'),
+      billedAmount: Decimal.parse('1520.00'),
+      collectedAmount: Decimal.zero,
+      daysOverdue: 8,
+      isPaid: false,
+    );
+    final flatB1 = FlatPaymentStatus(
+      id: 'u-2',
+      block: 'B Blok',
+      unitNo: 1,
+      residentName: 'Mehmet Yılmaz',
+      amountDue: Decimal.parse('1520.00'),
+      billedAmount: Decimal.parse('1520.00'),
+      collectedAmount: Decimal.zero,
+      daysOverdue: 8,
+      isPaid: false,
+    );
+
+    final matched = ReconciliationController.matchTransactionToRoster(
+      description: 'A-1 Ayşe Kaya aidat',
+      amount: Decimal.parse('1500.00'),
+      date: DateTime(2026, 11, 18),
+      rawId: 'REF-AUD5-001',
+      flatsList: [flatB1, flatA1],
+      processedTransactionIds: {},
+      processedUnitKeys: {},
+    );
+
+    expect(matched.matchedUnitId, 'u-1');
+    expect(matched.matchedBlock, 'A');
+    expect(matched.matchedUnitNumber, 1);
+    expect(matched.status, 'ONAY_BEKLIYOR');
+  });
+
+  // covers: SC-07-02-11
+  test('unit-less pending rows are classified as unmatched and not approvable', () {
+    final unitless = _item('no-unit', 'ONAY_BEKLIYOR', '1500.00');
+    expect(unitless.hasUnit, isFalse);
+    expect(unitless.isApprovable, isFalse);
+    expect(unitless.isUnmatched, isTrue);
+
+    final matched = unitless.copyWith(matchedUnitId: 'u-1');
+    expect(matched.hasUnit, isTrue);
+    expect(matched.isApprovable, isTrue);
+    expect(matched.isUnmatched, isFalse);
+
+    final live = [_item('no-unit', 'ESLESTIRILEMEDI', '1500.00')];
+    final merged = ReconciliationController.mergeQueue(
+      liveItems: live,
+      localItems: [unitless],
+    );
+    expect(merged.single.isUnmatched, isTrue);
+  });
 }

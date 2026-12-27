@@ -11,6 +11,9 @@ import 'package:sitepulse_domain/domain/text/block_code.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/reconciliation_repository.dart';
 
+import '../../../../l10n/app_strings.dart';
+import '../../../../l10n/reconciliation_refusals.dart';
+
 /// Owns bank setup state and its repository-backed operations.
 class ReconciliationController extends ChangeNotifier {
   ReconciliationController({
@@ -192,8 +195,8 @@ class ReconciliationController extends ChangeNotifier {
       // duplicate) keeps that match over the stored unmatched one.
       final index = merged.indexWhere((live) => live.matchId == item.matchId);
       if (index != -1 &&
-          item.isPendingApproval &&
-          merged[index].status == 'ESLESTIRILEMEDI') {
+          item.isApprovable &&
+          merged[index].isUnmatched) {
         merged[index] = item;
         continue;
       }
@@ -403,7 +406,7 @@ class ReconciliationController extends ChangeNotifier {
     final reason = switch (error.code) {
       'IBAN_CHECK_DIGITS' => 'IBAN kontrol basamağı geçerli değil.',
       'IBAN_BANK_MISMATCH' => 'IBAN seçilen bankaya ait değil.',
-      _ => 'Sunucu yanıtı: $detail',
+      _ => AppStrings.localizedErrorMessage(error.code, fallback: detail),
     };
     return 'Banka hesabı kaydedilmedi. $reason';
   }
@@ -448,12 +451,7 @@ class ReconciliationController extends ChangeNotifier {
         tag: 'ReconciliationController',
         context: {'status': e.statusCode},
       );
-      final reason = e.isConflict
-          ? 'Bu banka hareketi daha önce işlenmiş veya başka bir kayıtla çakışıyor.'
-          : 'Sunucu onayı reddetti (${e.statusCode}).';
-      confirmationError = e.message.isEmpty
-          ? 'Onaylanamadı. $reason'
-          : 'Onaylanamadı. $reason Sunucu yanıtı: ${e.message}';
+      confirmationError = reconciliationConfirmationError(e);
       final settled = e.details?['settled_count'];
       confirmationPartlySettled = settled is int && settled > 0;
       final summary = e.details?['notification_summary'];
@@ -556,8 +554,8 @@ class ReconciliationController extends ChangeNotifier {
           ),
         );
       } else if (stored != null &&
-          stored.isPendingApproval &&
-          matched.status == 'ESLESTIRILEMEDI') {
+          stored.isApprovable &&
+          matched.isUnmatched) {
         parsedMatches.add(stored);
       } else {
         parsedMatches.add(matched);
@@ -597,6 +595,10 @@ class ReconciliationController extends ChangeNotifier {
     int confidence = 0;
 
     final blockReg = RegExp(r'\b([A-Z0-9]+)\s*blok\b', caseSensitive: false);
+    final compactBlockFlatReg = RegExp(
+      r'\b([A-Z])\s*[-/]\s*(\d+)\b',
+      caseSensitive: false,
+    );
     final flatReg = RegExp(
       r'\b(?:d[:\.\s-]*|daire[:\.\s-]*|no[:\.\s-]*)(\d+)\b',
       caseSensitive: false,
@@ -632,6 +634,14 @@ class ReconciliationController extends ChangeNotifier {
 
       final fMatch = flatReg.firstMatch(description);
       if (fMatch != null) matchedUnitNo = int.tryParse(fMatch.group(1)!);
+
+      if (matchedBlock == null && matchedUnitNo == null) {
+        final compactMatch = compactBlockFlatReg.firstMatch(description);
+        if (compactMatch != null) {
+          matchedBlock = compactMatch.group(1)!.toUpperCase();
+          matchedUnitNo = int.tryParse(compactMatch.group(2)!);
+        }
+      }
 
       if (matchedUnitNo != null) {
         for (final f in flatsList) {
