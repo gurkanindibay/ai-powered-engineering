@@ -201,7 +201,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       const SizedBox(height: 16),
                     ],
-                    _buildSignInForm(context),
+                    KeyedSubtree(
+                      key: ValueKey(_formGeneration),
+                      child: _buildSignInForm(context),
+                    ),
                     if (DevQuickLoginPanel.isAvailable(widget.controller)) ...[
                       const SizedBox(height: 16),
                       DevQuickLoginPanel(
@@ -325,7 +328,6 @@ class _LoginScreenState extends State<LoginScreen> {
           testId(
             'login_email',
             TextFormField(
-              key: ValueKey('login_email_field_$_formGeneration'),
               controller: _emailController,
               autovalidateMode: AutovalidateMode.onUserInteraction,
               validator: validatePersonEmail,
@@ -351,7 +353,6 @@ class _LoginScreenState extends State<LoginScreen> {
           testId(
             'login_password',
             TextFormField(
-              key: ValueKey('login_password_field_$_formGeneration'),
               controller: _passwordController,
               autovalidateMode: AutovalidateMode.onUserInteraction,
               validator: _validateLoginPassword,
