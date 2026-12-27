@@ -24,3 +24,9 @@ Feature: Unit-scoped co-resident invitation link and home permissions
     Then the add, invite and remove household actions are not shown
     And the card states that only the home owner manages household members
     And the household member list and invite link APIs answer 403 for Elif
+
+  @SC-04-07-04 @layer:flutter @linked @core @role_resident
+  Scenario: Resident sign-in does not request owner household data
+    Given a home resident signs in with Google or a password
+    When the household data is requested
+    Then no owner-only household request is sent
