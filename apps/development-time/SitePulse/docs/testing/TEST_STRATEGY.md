@@ -69,6 +69,8 @@ Accountant dashboard widget coverage also checks that an outdated tab selection 
 
 Password recovery is covered by backend token, pending account and identity-change tests, throttling, and PostgreSQL recovery and concurrency tests, plus a Flutter reset form test; the end-to-end email-link journey remains tracked as a pending EPIC-06 scenario.
 
+Role visibility tests cover household request permissions, bulk tariff actions and assigned-accountant year close. An HTTP security test checks that resident matching criteria excludes owner identities.
+
 ## Executive summary
 
 This is SitePulse's single test strategy and its current-state report. It replaces 15 separate testing documents (see Governance). The strategy sections come first; the assessment that justifies them follows.

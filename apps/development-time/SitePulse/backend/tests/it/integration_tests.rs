@@ -2754,6 +2754,7 @@ async fn when_homeowner_manages_matching_criteria_then_criteria_can_be_viewed_ad
 
     // 1. Get initial matching criteria for d-14
     let axum::Json(criteria) = sitepulse_backend::handlers::get_unit_matching_criteria(
+        resident_dashboard_authz(Role::HomeOwner),
         axum::extract::Path("d-14".to_string()),
         axum::extract::State(state.clone()),
     )

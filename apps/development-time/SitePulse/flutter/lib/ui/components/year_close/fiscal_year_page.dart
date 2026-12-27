@@ -24,6 +24,7 @@ import '../../../testing/test_id.dart';
 import '../app_fullscreen_page.dart';
 import '../sp_dialog_pages.dart';
 import '../step_up_prompt.dart';
+import '../dues/billing_period_close_controller.dart';
 import 'assembly_budget_section.dart';
 import 'fiscal_year_documents.dart';
 import 'statement_balance_card.dart';
@@ -31,6 +32,7 @@ import 'year_close_labels.dart';
 import 'year_close_wizard.dart';
 
 part 'fiscal_year_month_badges.dart';
+part 'fiscal_year_close_authority.dart';
 
 /// Year page (UX-9): the month strip, the year state, YC1–YC6 and the
 /// year-end figures once the year is closed.
@@ -101,6 +103,7 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
   bool _loading = true;
   bool _failed = false;
   bool _permissionDenied = false;
+  SiteModeStatus? _siteMode;
   bool _submittingDecision = false;
   String _decisionOutcome = 'APPROVED';
   int _callNumber = 1;
@@ -124,15 +127,19 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
       text: '${now.year}-$mm-$dd',
     );
     _decisionNotesController = TextEditingController();
+    BillingPeriodCloseController.siteModeRevision.addListener(_reloadMode);
     _load();
   }
 
   @override
   void dispose() {
+    BillingPeriodCloseController.siteModeRevision.removeListener(_reloadMode);
     _decisionDateController.dispose();
     _decisionNotesController.dispose();
     super.dispose();
   }
+
+  void _reloadMode() => _load(_selected);
 
   Future<void> _load([int? year]) async {
     final generation = ++_generation;
@@ -142,6 +149,7 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
       _permissionDenied = false;
     });
     try {
+      final mode = await _loadYearCloseMode(_periods, widget.role);
       final years = await _repository.fiscalYearTimeline();
       final selected =
           year ??
@@ -175,6 +183,7 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
       if (!mounted || generation != _generation) return;
       setState(() {
         _years = years;
+        _siteMode = mode;
         if (_selected != selected) {
           _managerReleases.clear();
           _electedManagers.clear();
@@ -224,14 +233,7 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
   }
 
   Future<void> _startClose(int year) async {
-    await AppFullscreenPage.push<bool>(
-      context: context,
-      builder: (_) => YearCloseWizard(
-        year: year,
-        repository: _repository,
-        periods: _periods,
-      ),
-    );
+    await _pushYearCloseWizard(context, year, _repository, _periods);
     if (mounted) await _load(year);
   }
 
@@ -571,17 +573,7 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
             role: widget.role,
             onAuditChanged: () => _load(year.year),
           ),
-        if (year.isClosing && widget.role != UserRole.auditor) ...[
-          const SizedBox(height: 24),
-          testId(
-            'year_close_start',
-            FilledButton(
-              key: const Key('year_close_start'),
-              onPressed: () => _startClose(year.year),
-              child: const Text('Yıl sonu kapanışını başlat'),
-            ),
-          ),
-        ],
+        ..._yearCloseActions(year.isClosing, widget.role, _siteMode, () => _startClose(year.year)),
         if (year.rejectionFlag && year.isAudited) ...[
           const SizedBox(height: 16),
           testId(
