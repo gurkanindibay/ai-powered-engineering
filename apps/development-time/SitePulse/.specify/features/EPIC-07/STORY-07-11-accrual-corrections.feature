@@ -160,3 +160,9 @@ Feature: Accrual corrections with cancel, re-issue and credit note
     When the accountant selects the flat on the correction form
     Then its open debts are returned without receipts or corrections
     And a flat on another site is not accessible
+
+  @SC-07-11-95 @layer:flutter @linked @core @role_accountant
+  Scenario: An accountant cannot open bulk tariff corrections
+    Given an accountant opens accrual corrections
+    When correction actions are displayed
+    Then the bulk tariff action is hidden

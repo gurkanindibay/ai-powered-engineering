@@ -91,6 +91,13 @@ pub async fn parse_bank_statement(
         .cloned()
         .collect();
 
+    let site_blocks: Vec<crate::models::BlockDto> = inner
+        .blocks
+        .iter()
+        .filter(|b| crate::auth::same_id(&b.site_id, &payload.site_id))
+        .cloned()
+        .collect();
+
     let site_users: Vec<User> = inner
         .users
         .iter()
@@ -105,10 +112,11 @@ pub async fn parse_bank_statement(
         .cloned()
         .collect();
 
-    let mut matches = recon_service.reconcile_transactions_with_site(
+    let mut matches = recon_service.reconcile_transactions_with_site_and_blocks(
         Some(&payload.site_id),
         &txns,
         &site_units,
+        &site_blocks,
         &site_users,
         &site_dues,
         today,

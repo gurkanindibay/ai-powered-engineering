@@ -1,6 +1,47 @@
 import 'package:decimal/decimal.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/reconciliation_confirm_outcome.dart';
+
+/// Computes the local test-mode settlement delta for a matched [flat].
+({
+  FlatPaymentStatus updatedFlat,
+  Decimal debtApplied,
+  Decimal advanceCredited,
+  bool unitSettled,
+})
+applyLocalFlatSettlement(FlatPaymentStatus flat, Decimal paymentAmount) {
+  if (!flat.isPaid && flat.amountDue > Decimal.zero) {
+    final cleared = paymentAmount >= flat.amountDue
+        ? flat.amountDue
+        : paymentAmount;
+    final surplus = paymentAmount > flat.amountDue
+        ? paymentAmount - flat.amountDue
+        : Decimal.zero;
+    final remaining = flat.amountDue - cleared;
+    final settled = remaining == Decimal.zero;
+    return (
+      updatedFlat: flat.copyWith(
+        isPaid: settled,
+        amountDue: remaining,
+        daysOverdue: settled ? 0 : flat.daysOverdue,
+        paidDateStr: settled ? 'Banka Ekstresi' : flat.paidDateStr,
+        advanceBalance: flat.advanceBalance + surplus,
+      ),
+      debtApplied: cleared,
+      advanceCredited: surplus,
+      unitSettled: settled,
+    );
+  }
+  return (
+    updatedFlat: flat.copyWith(
+      advanceBalance: flat.advanceBalance + paymentAmount,
+    ),
+    debtApplied: Decimal.zero,
+    advanceCredited: paymentAmount,
+    unitSettled: true,
+  );
+}
 
 /// Formats the confirmation toast from the server outcome (or test-mode
 /// settlement figures): what was applied to debt, what stays open, and what
@@ -10,7 +51,8 @@ String buildReconciliationSuccessMessage({
   ReconciliationConfirmOutcome? outcome,
   int rememberedIbansCount = 0,
 }) {
-  final totalAmount = (outcome?.totalAmountCleared != null &&
+  final totalAmount =
+      (outcome?.totalAmountCleared != null &&
           outcome!.totalAmountCleared! > Decimal.zero)
       ? outcome.totalAmountCleared!
       : fallbackAmount;

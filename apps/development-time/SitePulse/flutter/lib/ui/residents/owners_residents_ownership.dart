@@ -2,13 +2,17 @@ part of 'owners_residents_module_page.dart';
 
 /// Changing who owns a unit, and removing a unit.
 extension _OwnershipActions on _OwnersResidentsModulePageState {
-  void _openTransferOwnership(HomeOwnerItem ho) {
+  Future<void> _openTransferOwnership(HomeOwnerItem ho) async {
+    final today = (await widget.controller.fetchOccupancyState(ho.unitId))?.today;
+    if (!mounted) return;
+    if (today == null) {
+      SpToast.error(context, 'Sunucu tarihi alınamadı. Lütfen tekrar deneyin.');
+      return;
+    }
     PersonRef? newOwner;
     final notesCtrl = TextEditingController();
     final advanceAmountCtrl = TextEditingController();
     bool isSubmitting = false;
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
     // Null until the manager picks a day: the server then books its own today.
     DateTime? transferDate;
     bool newOwnerMovesIn = false;
@@ -140,12 +144,11 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                                     const [];
                                 if (correctionRequests.isNotEmpty) {
                                   final hasTransfer = correctionRequests.any(
-                                    (c) =>
-                                        c is Map &&
+                                    (c) => c is Map &&
                                         c['kind'] == 'RESPONSIBILITY_TRANSFER',
                                   );
                                   transferMessage += hasTransfer
-                                      ? ' ${PeriodRefusalCatalogue.forCode(PeriodRefusalCode.rc5).messageTr}'
+                                      ? ' Sorumluluk devri ikinci yetkili onayına gönderildi.'
                                       : ' Satış ayının aidat bölüşümü ikinci yetkili onayına gönderildi.';
                                 }
                                 final warnings =
@@ -191,7 +194,7 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                                   }
                                   return;
                                 }
-                                transferMessage += ' Avans talebi ikinci yetkili onayına gönderildi.';
+                                transferMessage += ' Avans talebi onay kuyruğuna gönderildi.';
                               }
                               if (!ctx.mounted) return;
                               Navigator.pop(ctx);
@@ -263,7 +266,7 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                         const SizedBox(height: 8),
                         Text(
                           '• Mevcut Kat Maliki: ${ho.ownerFullName.isNotEmpty ? ho.ownerFullName : "Bilinmiyor"}\n'
-                          '• Eski malik hesabındaki avans, burada seçilen iade veya aktarım talebi için ikinci yetkili onayı bekler.\n'
+                          '• Eski malik hesabındaki avans, burada seçilen iade veya aktarım talebi için onay bekler.\n'
                           '• Yeni kat maliki tapu tescil tarihi itibarıyla tahakkuk edecek aidat ve demirbaşlardan sorumlu olur.\n'
                           '${ho.isTenantOccupied ? "• Dairedeki aktif kiracının (${ho.tenantFullName ?? 'Kiracı'}) sözleşmesi ve sorumluluğu aynen devam eder." : "• Daire mülk sahibi kullanımında görünmektedir."}',
                           style: TextStyle(
@@ -371,7 +374,7 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                   ),
                   const SizedBox(height: 12),
                   // STORY-08-09: what happens to the occupancy at transfer.
-                  if (ho.isOwnerOccupied)
+                  if (ho.isOwnerOccupied) ...[
                     testId(
                       'module_transfer_new_owner_moves_in',
                       CheckboxListTile(
@@ -382,10 +385,30 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                         contentPadding: EdgeInsets.zero,
                         title: const Text('Yeni kat maliki daireye taşınıyor'),
                         subtitle: const Text(
-                          'İşaretlenmezse eski malik ayrılır ve daire boş kalır.',
+                          'İşaretlenmezse eski malik ayrılır ve daire boş kalır. '
+                          'İşaretlenirse satış ayının açık işletme aidatı gün hesabıyla '
+                          'bölüşülmek üzere ikinci yetkili onayına gönderilir.',
                         ),
                       ),
-                    )
+                    ),
+                    if (newOwnerMovesIn && (transferDate ?? today).day > 1) ...[
+                      const SizedBox(height: 8),
+                      testId(
+                        'module_transfer_split_notice',
+                        SpGuidanceCard(
+                          key: const Key('module_transfer_split_notice'),
+                          icon: Icons.splitscreen_outlined,
+                          tone: SpTone.info,
+                          title: 'Satış ayının aidatı bölüşülecek',
+                          message:
+                              '${DateFormat('dd.MM.yyyy').format(transferDate ?? today)} tarihi için '
+                              'satış ayının açık işletme aidatı gün hesabıyla satıcı ve alıcı '
+                              'arasında bölüşülmek üzere ikinci yetkili onayına gönderilir. '
+                              'Tahakkuk etmiş demirbaş taksitleri satıcıda kalır.',
+                        ),
+                      ),
+                    ],
+                  ]
                   else
                     Text(
                       ho.isTenantOccupied

@@ -19,13 +19,14 @@ import 'package:sitepulse_domain/domain/models/payment_reassignment_models.dart'
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 
-HomeOwnerItem _unit(String id) => HomeOwnerItem(
+HomeOwnerItem _unit(String id, {String? tenant}) => HomeOwnerItem(
   unitId: id,
   siteId: 'site-1',
   block: 'A',
   unitNo: int.parse(id),
   floor: 1,
   ownerFullName: 'Owner $id',
+  tenantFullName: tenant,
   email: '',
   phone: '',
   occupancyStatus: 'VACANT',
@@ -53,10 +54,16 @@ PaymentReassignment _pending({bool canApprove = true}) => PaymentReassignment(
 );
 
 class _Residents extends Fake implements ResidentsRepository {
+  final bool tenant;
+  _Residents({this.tenant = false});
   @override
   Future<List<HomeOwnerItem>> homeOwners(String siteId) async {
     expect(siteId, 'site-1');
-    return [_unit('1'), _unit('2')];
+    return [
+      _unit('1'),
+      _unit('2', tenant: tenant ? 'Tenant 2' : null),
+      _unit('3'),
+    ];
   }
 }
 
@@ -70,6 +77,8 @@ class _Payments extends Fake implements PaymentsPhase3Repository {
   bool? approved;
   String? target;
   String? reason;
+  String expectedRole = 'OWNER';
+  String expectedName = 'Owner 2';
 
   @override
   Future<PaymentReassignment> requestPaymentReassignment({
@@ -82,8 +91,8 @@ class _Payments extends Fake implements PaymentsPhase3Repository {
   }) async {
     expect(siteId, 'site-1');
     expect(receipt, 'TAH-1');
-    expect(targetPayerRole, 'OWNER');
-    expect(targetPayerName, 'Owner 2');
+    expect(targetPayerRole, expectedRole);
+    expect(targetPayerName, expectedName);
     requests++;
     if (requestNeedsStepUp) {
       requestNeedsStepUp = false;
@@ -186,6 +195,161 @@ void main() {
       'approve': false,
       'decision_note': 'Mismatch',
     });
+  });
+
+  for (final role in ['OWNER', 'TENANT']) {
+    testWidgets('defaults to the source $role when both target parties exist', (
+      tester,
+    ) async {
+      // covers: SC-09-09-08
+      final repo = _Payments()
+        ..expectedRole = role
+        ..expectedName = role == 'OWNER' ? 'Owner 2' : 'Tenant 2';
+      final receipt = PaymentReceiptDto.fromJson({
+        'site_id': 'site-1',
+        'unit_id': '1',
+        'receipt_number': 'TAH-1',
+        'payer_role': role,
+        'total_amount': '123.45',
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PaymentReassignmentRequestPage(
+            receipt: receipt,
+            repository: repo,
+            residents: _Residents(tenant: true),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('reassignment_target_unit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('reassignment_unit_2')));
+      await tester.pumpAndSettle();
+      expect(find.text(repo.expectedName), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField).last, 'Wrong flat');
+      await tester.tap(find.byKey(const Key('reassignment_request_submit')));
+      await tester.pumpAndSettle();
+      expect(repo.requests, 1);
+    });
+  }
+
+  // covers: SC-09-09-08
+  testWidgets('requires a choice when the source role is unknown', (
+    tester,
+  ) async {
+    final repo = _Payments();
+    final receipt = PaymentReceiptDto.fromJson({
+      'site_id': 'site-1',
+      'unit_id': '1',
+      'receipt_number': 'TAH-1',
+      'payer_role': 'UNKNOWN',
+      'total_amount': '123.45',
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PaymentReassignmentRequestPage(
+          receipt: receipt,
+          repository: repo,
+          residents: _Residents(tenant: true),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reassignment_target_unit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reassignment_unit_2')));
+    await tester.pumpAndSettle();
+    expect(find.text('Hedef borçluyu seç'), findsOneWidget);
+    expect(
+      tester
+          .widget<TextFormField>(find.byType(TextFormField).first)
+          .controller!
+          .text,
+      isEmpty,
+    );
+    await tester.enterText(find.byType(TextFormField).last, 'Wrong flat');
+    await tester.tap(find.byKey(const Key('reassignment_request_submit')));
+    await tester.pumpAndSettle();
+    expect(repo.requests, 0);
+  });
+
+  // covers: SC-09-09-08
+  testWidgets('keeps an explicitly selected role when the target changes', (
+    tester,
+  ) async {
+    final repo = _Payments();
+    final receipt = PaymentReceiptDto.fromJson({
+      'site_id': 'site-1',
+      'unit_id': '1',
+      'receipt_number': 'TAH-1',
+      'payer_role': 'TENANT',
+      'total_amount': '123.45',
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PaymentReassignmentRequestPage(
+          receipt: receipt,
+          repository: repo,
+          residents: _Residents(tenant: true),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reassignment_target_role')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kat Maliki').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reassignment_target_unit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reassignment_unit_2')));
+    await tester.pumpAndSettle();
+    expect(find.text('Owner 2'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField).last, 'Wrong flat');
+    await tester.tap(find.byKey(const Key('reassignment_request_submit')));
+    await tester.pumpAndSettle();
+    expect(repo.requests, 1);
+  });
+
+  // covers: SC-09-09-08
+  testWidgets('reselects an available debtor when the target changes', (
+    tester,
+  ) async {
+    final repo = _Payments()..expectedName = 'Owner 3';
+    final receipt = PaymentReceiptDto.fromJson({
+      'site_id': 'site-1',
+      'unit_id': '1',
+      'receipt_number': 'TAH-1',
+      'payer_role': 'TENANT',
+      'total_amount': '123.45',
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PaymentReassignmentRequestPage(
+          receipt: receipt,
+          repository: repo,
+          residents: _Residents(tenant: true),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reassignment_target_unit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reassignment_unit_2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reassignment_target_role')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kiracı').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reassignment_target_unit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reassignment_unit_3')));
+    await tester.pumpAndSettle();
+    expect(find.text('Owner 3'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField).last, 'Wrong flat');
+    await tester.tap(find.byKey(const Key('reassignment_request_submit')));
+    await tester.pumpAndSettle();
+    expect(repo.requests, 1);
   });
 
   // covers: SC-09-09-04
@@ -337,7 +501,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('reassignment_approve_PRG-1')), findsNothing);
     expect(find.textContaining('yetkili muhasebeci'), findsOneWidget);
-    expect(find.byKey(const Key('reassignment_reject_PRG-1')), findsOneWidget);
+    // Requesters may reject their own pending request to cancel it.
+    final reject = find.byKey(const Key('reassignment_reject_PRG-1'));
+    expect(reject, findsOneWidget);
+    await tester.tap(reject);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('btn_confirmation_confirm')));
+    await tester.pumpAndSettle();
+    expect(repo.approved, false);
   });
 
   // covers: SC-09-09-05

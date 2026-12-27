@@ -37,3 +37,10 @@ Feature: Capital segment in the site manager cockpit
     Given a capital project has an accrued installment
     When the manager edits the project and gives a decision reference
     Then only the open installments are sent with their due dates
+
+  @SC-10-07-06 @layer:backend @linked @role_manager
+  Scenario: Audit CSV keeps capital dues assigned to the liable owner after a sale
+    Given a capital installment was accrued to the seller before a title transfer
+    When the manager exports the capital project audit report
+    Then the seller's accrued and paid amounts appear on the previous-owner row
+    And the buyer is not assigned the seller's accrued amount

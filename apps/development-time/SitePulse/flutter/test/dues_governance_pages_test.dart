@@ -449,6 +449,19 @@ class _DeferredPersonRepo extends _FakePersonRepo {
 }
 
 void main() {
+  // covers: SC-07-11-95
+  testWidgets('accountants can request corrections without the bulk tariff action', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: AccrualCorrectionsPage(
+        siteName: 'Test site',
+        repository: _FakeCorrectionRepo(),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('btn_new_accrual_correction')), findsOneWidget);
+    expect(find.byKey(const Key('btn_bulk_tariff_correction')), findsNothing);
+  });
+
   tearDown(resetDataRepositoriesForTest);
 
   group('AccrualSettingsPage', () {
@@ -679,6 +692,7 @@ void main() {
           home: AccrualCorrectionsPage(
             siteId: 's1',
             siteName: 'Güneş Sitesi',
+            canBulkTariff: true,
             repository: repo,
             personRepository: _FakePersonRepo(),
           ),

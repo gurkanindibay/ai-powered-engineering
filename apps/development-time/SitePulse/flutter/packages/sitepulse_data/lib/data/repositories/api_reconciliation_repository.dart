@@ -62,7 +62,8 @@ class ApiReconciliationRepository implements ReconciliationRepository {
       _client.decode(response); // throws ApiException with the server error code (e.g. STEP_UP_REQUIRED)
       return null;
     }
-    final data = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    final data =
+        json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     if (data['id'] == null) return null;
     return SiteBankAccount.fromJson(data);
   }

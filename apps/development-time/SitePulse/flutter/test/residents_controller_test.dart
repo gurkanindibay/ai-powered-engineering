@@ -664,6 +664,11 @@ void main() {
       expect(controller.unitInviteInfo?.unitLabel, 'A D:1');
       expect(controller.unitInviteInfo?.token, 'unit-token');
 
+      var notifications = 0;
+      controller.addListener(() => notifications++);
+      final directInvite = await controller.createSiteInviteInfo();
+      expect(directInvite?.unitLabel, 'Site A');
+      expect(notifications, 0);
       expect(await controller.generateSiteInviteLink(), isTrue);
       expect(controller.unitInviteInfo?.unitLabel, 'Site A');
       expect(controller.unitInviteInfo?.title, 'Site Sakinlerini Davet Et');

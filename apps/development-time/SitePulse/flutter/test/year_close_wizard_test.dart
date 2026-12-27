@@ -8,6 +8,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/fiscal_year_models.dart';
 import 'package:sitepulse_domain/domain/models/management_term_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
@@ -25,6 +26,8 @@ CloseCheckResult _check(String id, String status) => CloseCheckResult(
 
 /// A year with one open month that the wizard closes before the year.
 class _Site {
+  bool hasAccountant = false;
+  bool modeUnavailable = false;
   bool monthClosed = false;
   bool yearClosed = false;
   int statementAccounts = 0;
@@ -153,6 +156,12 @@ class _Periods extends Fake implements PaymentsPhase3Repository {
   final _Site site;
 
   @override
+  Future<SiteModeStatus> siteMode() async {
+    if (site.modeUnavailable) throw StateError('Offline');
+    return SiteModeStatus(isSimple: false, hasAccountant: site.hasAccountant);
+  }
+
+  @override
   Future<CloseEvaluation> billingPeriodCloseChecks(String periodId) async =>
       CloseEvaluation(
         periodId: periodId,
@@ -217,6 +226,54 @@ bool _enabled(WidgetTester tester, String key) =>
     tester.widget<FilledButton>(find.byKey(Key(key))).onPressed != null;
 
 void main() {
+  // covers: SC-07-17-23
+  testWidgets('the manager hands year close to an assigned accountant', (
+    tester,
+  ) async {
+    final site = _Site()..hasAccountant = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FiscalYearPage(repository: _Years(site), periods: _Periods(site)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('year_close_start')), findsNothing);
+    expect(find.byKey(const Key('year_close_accountant_note')), findsOneWidget);
+    expect(
+      find.text('Yıl sonu kapanışını atanan muhasebeci yapar.'),
+      findsOneWidget,
+    );
+  });
+
+  // covers: SC-07-17-24
+  testWidgets('the manager can retry when close authority is unavailable', (tester) async {
+    final site = _Site()..modeUnavailable = true;
+    await tester.pumpWidget(MaterialApp(
+      home: FiscalYearPage(repository: _Years(site), periods: _Periods(site)),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('year_close_start')), findsNothing);
+    final retry = find.byKey(const Key('year_close_mode_retry'));
+    expect(retry, findsOneWidget);
+    site.modeUnavailable = false;
+    await _tap(tester, 'year_close_mode_retry');
+    expect(find.byKey(const Key('year_close_start')), findsOneWidget);
+  });
+
+  testWidgets('the assigned accountant can start year close', (tester) async {
+    final site = _Site()..hasAccountant = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FiscalYearPage(
+          repository: _Years(site),
+          periods: _Periods(site),
+          role: UserRole.accountant,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('year_close_start')), findsOneWidget);
+  });
   // covers: SC-07-12-75
   test('a failed YC4 lists the ledger differences the server named', () {
     final check = CloseCheckResult.fromJson(const {

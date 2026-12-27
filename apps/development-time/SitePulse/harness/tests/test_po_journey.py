@@ -1,4 +1,6 @@
 from decimal import Decimal
+import json
+from types import SimpleNamespace
 from pathlib import Path
 import sys
 import tempfile
@@ -11,6 +13,7 @@ sys.path.insert(0, str(SITEPULSE / "scripts"))
 
 import po_journey_run
 from po_journey.browser import Browser, local_origin
+from po_journey.claude import BudgetExceeded, Claude, RunBudget
 from po_journey.charter import load_rubric, parse_charter, read_yaml
 from po_journey.report import amounts, execution, judgments, render_report
 
@@ -106,6 +109,76 @@ class PoJourneyTests(unittest.TestCase):
         self.assertIn("J-MGR-01/step-001.png", html)
         self.assertIn("&lt;script&gt;", html)
         self.assertNotIn("<script>", html)
+
+    def test_run_budget_is_shared_across_journeys(self):
+        budget = RunBudget(10)
+        first = Claude(None, None, 100, 60, budget)
+        second = Claude(None, None, 100, 60, budget)
+        response = SimpleNamespace(returncode=0, stdout=json.dumps({
+            "usage": {"input_tokens": 3, "output_tokens": 2},
+            "structured_output": {"action": "finish"},
+        }))
+        with patch("po_journey.claude.subprocess.run", return_value=response) as run:
+            first.call("sonnet", "", {})
+            second.call("sonnet", "", {})
+            with self.assertRaises(BudgetExceeded):
+                first.call("sonnet", "", {})
+            self.assertEqual(run.call_count, 2)
+        self.assertEqual(budget.used, 10)
+        self.assertEqual(first.tokens, 5)
+        self.assertEqual(second.tokens, 5)
+
+    def test_run_budget_overrun_is_recorded(self):
+        budget = RunBudget(4)
+        with self.assertRaises(BudgetExceeded):
+            budget.charge(5)
+        self.assertEqual(budget.used, 5)
+        with self.assertRaises(BudgetExceeded):
+            budget.check()
+
+    def test_interactive_takeover_and_return(self):
+        browser = Browser(MagicMock(), "http://localhost:9090", "http://localhost:8080", None, 2, interactive=True)
+        replies = iter(["t", ""])
+        def read(_prompt):
+            response = next(replies)
+            if browser.taking_over:
+                browser.manual_click(None)
+            return response
+        self.assertEqual(po_journey_run.interactive_checkpoint(browser, read), "observe")
+        self.assertFalse(browser.taking_over)
+        self.assertEqual(browser.clicks, 1)
+        browser.manual_click(None)
+        self.assertEqual(browser.clicks, 1)
+        self.assertEqual(po_journey_run.interactive_checkpoint(browser, lambda _: "f"), "finish")
+
+    def test_takeover_drains_queued_agent_clicks_before_counting(self):
+        browser = Browser(MagicMock(), "http://localhost:9090", "http://localhost:8080", None, 2, interactive=True)
+        browser.page.wait_for_timeout.side_effect = lambda _: browser.manual_click(None)
+        browser.begin_takeover()
+        self.assertEqual(browser.clicks, 0)
+        browser.end_takeover()
+        self.assertEqual(browser.clicks, 1)
+
+    def test_takeovers_do_not_consume_agent_action_attempts(self):
+        from time import monotonic
+
+        browser = MagicMock()
+        browser.capture.return_value = {"tabs": [], "tree": ""}
+        claude = MagicMock(deadline=monotonic() + 60)
+        claude.call.return_value = {"action": "finish"}
+        charter = MagicMock(clicks=1)
+        with patch.object(po_journey_run, "interactive_checkpoint", side_effect=["observe"] * 12 + ["continue"]):
+            po_journey_run.walk(claude, browser, charter, interactive=True)
+        self.assertEqual(claude.call.call_count, 1)
+
+    def test_interactive_takeover_enforces_click_budget_on_return(self):
+        browser = Browser(MagicMock(), "http://localhost:9090", "http://localhost:8080", None, 1, interactive=True)
+        browser.begin_takeover()
+        browser.manual_click(None)
+        browser.manual_click(None)
+        with self.assertRaises(BudgetExceeded):
+            browser.end_takeover()
+        self.assertFalse(browser.taking_over)
 
     def test_runner_blocked_requests_are_not_app_defects(self):
         browser = Browser(MagicMock(), "http://localhost:9090", "http://localhost:8080", None, 1)

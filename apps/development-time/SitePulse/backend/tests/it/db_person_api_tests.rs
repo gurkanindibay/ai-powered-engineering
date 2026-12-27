@@ -187,6 +187,62 @@ pub(crate) async fn call(
 
 const IGNORE: &str = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate";
 
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+// covers: SC-11-17-02
+async fn resident_matching_criteria_does_not_disclose_owner_data_from_database() {
+    let db = TestDb::create("matching_privacy").await;
+    let site = db.site_id("begonya-sitesi").await;
+    let unit = db.scalar_i64(&format!(
+        "SELECT id FROM units WHERE site_id={site} AND owner_person_id IS NOT NULL AND deleted_at IS NULL ORDER BY id LIMIT 1"
+    )).await;
+    let hash = auth::hash_password(manager_password()).expect("password hash");
+    let conn = db.owner.get().await.expect("fixture connection");
+    conn.execute(
+        "WITH p AS (INSERT INTO persons (site_id, full_name, email, person_type) VALUES ($1, 'Resident Private', 'resident-1982@example.test', 'HOME_RESIDENT') RETURNING id)
+         INSERT INTO users (site_id, person_id, email, password_hash, role, must_change_password)
+         SELECT $1, id, 'resident-1982@example.test', $2, 'HOME_RESIDENT', FALSE FROM p",
+        &[&site, &hash],
+    ).await.expect("resident account");
+    conn.execute(
+        "UPDATE units SET tenant_person_id=(SELECT person_id FROM users WHERE email='resident-1982@example.test') WHERE id=$1",
+        &[&unit],
+    ).await.expect("resident assignment");
+    conn.execute(
+        "INSERT INTO unit_payer_names (unit_id,payer_name) VALUES ($1,'Owner Private'),($1,'Resident Private')",
+        &[&unit],
+    ).await.expect("payer names");
+    drop(conn);
+    let app = build_router(db.state().await);
+    let token = login(&app, "resident-1982@example.test", manager_password()).await;
+    let (status, body) = call(
+        &app,
+        "GET",
+        &format!("/api/v1/residents/{unit}/matching-criteria"),
+        &token,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["resident_name"], "Resident Private");
+    assert_eq!(
+        body["registered_payer_names"],
+        serde_json::json!(["Resident Private"])
+    );
+    assert_eq!(body["remembered_ibans"], serde_json::json!([]));
+    assert!(!body.to_string().contains("Owner Private"));
+    let (status, _) = call(
+        &app,
+        "GET",
+        &format!("/api/v1/home-residents/members/{unit}"),
+        &token,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    db.drop_db().await;
+}
+
 /// Gives the unit an active occupancy (when it has none) so households can be used.
 async fn ensure_occupancy(t: &TestDb, unit: i64) {
     t.exec(&format!(

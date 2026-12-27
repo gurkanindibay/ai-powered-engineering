@@ -9,3 +9,9 @@ Feature: Resident unit matching criteria self-service card
     Given an authenticated home owner viewing UnitMatchingCriteriaCard for their unit
     When adding a sender IBAN or updating payer names
     Then the card calls the unit matching-criteria endpoints while keeping HOME_RESIDENT read-only
+
+  @SC-11-17-02 @layer:backend @linked @core @role_resident
+  Scenario: A resident sees only their own payer identity
+    Given an owner and a resident share a unit with registered payer names
+    When the resident reads the unit matching criteria
+    Then the response excludes the owner's name and remembered sender IBANs

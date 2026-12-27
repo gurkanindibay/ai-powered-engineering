@@ -101,6 +101,7 @@ class AdvanceExitSettlement {
   final DateTime? decidedAt;
   final String? decisionNote;
   final String? paymentReference;
+  final bool selfApproved;
   final DateTime? createdAt;
 
   const AdvanceExitSettlement({
@@ -120,6 +121,7 @@ class AdvanceExitSettlement {
     this.decidedAt,
     this.decisionNote,
     this.paymentReference,
+    this.selfApproved = false,
     this.createdAt,
   });
 
@@ -141,6 +143,7 @@ class AdvanceExitSettlement {
         decidedAt: _d(j, 'decided_at'),
         decisionNote: _so(j, 'decision_note'),
         paymentReference: _so(j, 'payment_reference'),
+        selfApproved: j['self_approved'] == true,
         createdAt: _d(j, 'created_at'),
       );
 }

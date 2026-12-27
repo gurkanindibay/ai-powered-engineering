@@ -786,5 +786,7 @@ mod payment_queries;
 mod payment_reassignment;
 mod payment_reassignment_memory;
 mod payment_recording;
+mod unit_holder_identity;
+pub(crate) use unit_holder_identity::{unit_holder_person_id, unit_holder_user};
 mod payment_reversal_transaction;
 mod payment_transfers;

@@ -519,8 +519,10 @@ extension DashboardControllerResidents on DashboardController {
     return true;
   }
 
-  Future<void> fetchHouseholdMembers([String? unitId]) =>
-      residentsController.fetchHouseholdMembers(unitId);
+  Future<void> fetchHouseholdMembers([String? unitId]) async {
+    if (!canManageHousehold) return;
+    await residentsController.fetchHouseholdMembers(unitId);
+  }
 
   Future<bool> deleteHouseholdMember({
     String? unitId,

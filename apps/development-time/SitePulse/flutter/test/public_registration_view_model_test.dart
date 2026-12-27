@@ -330,11 +330,41 @@ void main() {
       expect(vm.errorMessage, contains('zaten kayıtlı'));
     });
 
+    // covers: SC-04-03-14
+    test('reports an existing pending application without suggesting sign-in', () async {
+      final repo = _FakePublicRegistrationRepository()
+        ..siteError = const ApiException(
+          statusCode: 409,
+          code: 'REGISTRATION_PENDING',
+          message: 'A pending registration for this email and flat already exists.',
+        );
+      final vm = PublicRegistrationViewModel(
+        target: const PublicRegistrationRouteTarget(
+          siteSlug: 'begonya-sitesi',
+          token: 'SP-INV-1',
+        ),
+        repository: repo,
+      );
+      addTearDown(vm.dispose);
+      final ok = await vm.submitSiteRegistration(
+        token: 'SP-INV-1',
+        block: 'B Blok',
+        unitNo: 18,
+        floor: 2,
+        fullName: 'Kerem Yılmaz',
+        email: 'existing@example.com',
+        phone: '05321234567',
+      );
+      expect(ok, isFalse);
+      expect(vm.stage, PublicRegistrationStage.form);
+      expect(vm.errorMessage, contains('onay bekliyor'));
+    });
+
     test('keeps form stage and reports duplicate email conflict', () async {
       final repo = _FakePublicRegistrationRepository()
         ..siteError = const ApiException(
           statusCode: 409,
-          code: 'CONFLICT',
+          code: 'ACCOUNT_EXISTS',
           message: 'An account with this email address already exists',
         );
       final vm = PublicRegistrationViewModel(

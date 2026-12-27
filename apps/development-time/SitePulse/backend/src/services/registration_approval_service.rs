@@ -20,6 +20,8 @@ pub enum RegistrationError {
     #[error("{0}")]
     Conflict(String),
     #[error("{0}")]
+    PendingDuplicate(String),
+    #[error("{0}")]
     Unavailable(String),
 }
 
@@ -328,7 +330,7 @@ impl RegistrationApprovalService {
                 && registration_block_code(&r.block) == block_code
                 && crate::domain::email::same_email(&r.email, &email_norm)
         }) {
-            return Err(RegistrationError::Conflict(
+            return Err(RegistrationError::PendingDuplicate(
                 DUPLICATE_PENDING_MESSAGE.to_owned(),
             ));
         }
@@ -369,7 +371,7 @@ impl RegistrationApprovalService {
                         RegistrationError::Invalid(INVALID_UNIT_MESSAGE.to_owned())
                     }
                     RegistrationDbError::Conflict => {
-                        RegistrationError::Conflict(DUPLICATE_PENDING_MESSAGE.to_owned())
+                        RegistrationError::PendingDuplicate(DUPLICATE_PENDING_MESSAGE.to_owned())
                     }
                     RegistrationDbError::NotFound => RegistrationError::InvalidInvitation(
                         "Invitation token is invalid or has expired.".to_owned(),

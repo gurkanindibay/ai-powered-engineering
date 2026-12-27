@@ -331,7 +331,12 @@ impl From<crate::services::registration_approval_service::RegistrationError> for
         match err {
             RegistrationError::InvalidInvitation(msg) => AppError::InvalidInvitation(msg),
             RegistrationError::Invalid(msg) => AppError::Validation(msg, None),
-            RegistrationError::Conflict(msg) => AppError::Conflict(msg),
+            RegistrationError::Conflict(msg) => {
+                AppError::coded_conflict("ACCOUNT_EXISTS", msg, serde_json::Value::Null)
+            }
+            RegistrationError::PendingDuplicate(msg) => {
+                AppError::coded_conflict("REGISTRATION_PENDING", msg, serde_json::Value::Null)
+            }
             RegistrationError::Unavailable(msg) => AppError::Unavailable(sanitized(
                 "Registration storage is temporarily unavailable",
                 &msg,

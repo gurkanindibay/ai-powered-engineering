@@ -1,8 +1,16 @@
 # SitePulse Test Strategy and Report (single source)
 
+Ownership and tenant regression coverage checks capital audit CSV liability attribution, pending application conflict messages, and direct site invitation delivery without dashboard notification. The site-date defaults and transfer approval messaging browser journeys remain pending.
+
+Bank import tests cover pasted virtual IBAN precedence, independently accessible debtor reassignment, and manual assignment with both parties and a unique payer-name or flat-number suggestion. Name-only matches require a unique whole-name match and respect explicit flat hints.
+
+Receipt access is exercised through authenticated PostgreSQL routes for a tenant whose joint debt was paid by the owner and for a site auditor opening the receipt and PDF. Cross-site access is denied. The card checkout widget verifies the joint-liability flag reaches the request. Dashboard tests preserve the actual debtor type and prevent owner, missing, or unknown debtor types from selecting a tenant payment when joint balances also exist. The PostgreSQL route checks the owner and joint balance separation. It also verifies that an auditor whose role has changed cannot use an old token to read receipts or PDFs.
+
 Reconciliation assignment tests cover a manager overriding an automatic flat match, the block name on a manually assigned unmatched line, and resolving a new unit's debtor role without reusing the previous unit's role. The PostgreSQL route test verifies the selected flat's payment and saved assignment while the original debt stays open. Flutter tests cover serialization of the selected flat.
 
-Payment reassignment widget tests cover request validation, target selection, review decisions and step-up handling for requests and decisions. PostgreSQL tests cover request durability, tenant isolation, current-roster approval, rollback after ledger writes, and concurrent approval decisions; memory-mode tests cover rollback and concurrent decisions.
+Payment reassignment widget tests cover request validation, target selection, requester cancellation, review decisions and step-up handling for requests and decisions. Queue eligibility reads share the decision roster rules without taking the roster lock. PostgreSQL tests cover request durability, tenant isolation, current-roster approval, rollback after ledger writes, and concurrent approval decisions; memory-mode tests cover rollback and concurrent decisions.
+
+Reassignment widget tests also cover defaulting to the source debtor role on a target with both parties, preserving or clearing an explicit role selection when the target changes, and blocking submission with an unknown source role until a debtor is selected.
 
 Move-in and move-out widget tests cover server-day defaults, inline date refusals, completion summaries, settlement retries preserving saved occupancy dates, and the manager’s site registration invitation. The invitation remains subject to registration approval. Browser journey helpers dismiss the transition summary before returning to the unit workspace.
 
@@ -64,6 +72,8 @@ Management election coverage checks that candidate options exclude synthetic peo
 Accountant dashboard widget coverage also checks that an outdated tab selection opens the accountant board without exposing resident or platform navigation on desktop and mobile.
 
 Password recovery is covered by backend token, pending account and identity-change tests, throttling, and PostgreSQL recovery and concurrency tests, plus a Flutter reset form test; the end-to-end email-link journey remains tracked as a pending EPIC-06 scenario.
+
+Role visibility tests cover household request permissions, bulk tariff actions, assigned-accountant year close and retrying unavailable close authority. An HTTP security test checks that resident matching criteria excludes owner identities.
 
 ## Executive summary
 
@@ -329,7 +339,7 @@ A test level of this strategy: an agent plays a product owner, operator or resid
 | Closing the loop | A confirmed defect becomes an issue and, when fixed, a deterministic test in the cheapest layer; a UX finding names its `UX-xx` rule |
 | Latest run | [2026-12-24 retest](po-journeys/runs/2026-12-24-5010196d/SUMMARY.md): 45 journeys, UX grade 64/100, execution 85/100, with [ambiguities](po-journeys/runs/2026-12-24-5010196d/AMBIGUITIES.md) reported apart; a [gap run](po-journeys/runs/2026-12-24-5010196d/gaps/SUMMARY.md) covered bank imports, second-person approvals and phone screens |
 
-The headless runner (`scripts/po_journey_run.py`, charters in `e2e/agentic/journeys/`) is the unattended form of the same lane and needs a model API key; the design and rollout are in [AGENTIC_PO_JOURNEY_TESTING_PLAN.md](AGENTIC_PO_JOURNEY_TESTING_PLAN.md). Run `python3 scripts/po_journey_run.py lint` after editing a charter. Its browser reaches only the local Workbench and read-only font downloads from `fonts.gstatic.com`.
+The runner (`scripts/po_journey_run.py`, charters in `e2e/agentic/journeys/`) supports headless Chromium and a visible Chromium window. The interactive driver pauses at each step so an operator can take over and return control. It does not integrate with the Claude Desktop Browser pane. Runs require Claude CLI access and the E2E Playwright installation. The default run cap is the sum of the selected journey and viewport token budgets. Use `--token-budget` to override it. Operator takeovers do not consume agent action attempts. The design and rollout are in [AGENTIC_PO_JOURNEY_TESTING_PLAN.md](AGENTIC_PO_JOURNEY_TESTING_PLAN.md). Run `python3 scripts/po_journey_run.py lint` after editing a charter. Its browser reaches only the local Workbench and read-only font downloads from `fonts.gstatic.com`.
 
 ## Quality signals and gates
 
@@ -388,7 +398,7 @@ There is one place to look: the [SitePulse Pages dashboard](https://gurkanindiba
 | Quality signals | new | Verified-scenario share, changed-lines coverage, mutation score, test-quality findings, flake rate | Add one panel each, with a 30-run trend |
 | Timing | `run_tests.py --json` per gate, shard JUnit | Duration per gate, shard and test | Upload per-gate `duration_s` as an artifact (time analysis §5) and feed shard balancing |
 | Mutation | nightly shard JSON | Kills, survivors, per layer | Publish even when survivors fail the run |
-| Product quality (proposed) | `po_journey_run.py` (agentic PO journeys) | Per-journey screenshot report, execution and experience scores, feature quality matrix | Build the runner and a Pages page that publishes scores and cited text, not raw screenshots |
+| Product quality (phase 1) | `po_journey_run.py` (agentic PO journeys) | Per-journey screenshot report, execution and experience scores | Add the feature quality matrix and a Pages page that publishes scores and cited text, not raw screenshots |
 
 **Per-layer metrics.** A single pass rate mixes browser tests with Rust, Flutter widget and API/SQL tests, so `ci_test_report.py` also publishes per-layer counts (`test_layers` in `summary.json` and `product-status.json`, a "Tests by layer" table in `test-report.md`, the job summary and the Pages dashboard): Playwright UI, Flutter Widget, E2E API/SQL (with an api/math/cargo breakdown) and Rust Backend; harness self-tests, API system checks and money fixtures count as Other. Every `e2e/tests` test that never opens a browser carries `@pytest.mark.layer("api"|"math"|"cargo")` (API/SQL only, pure Python, cargo wrapper); browser tests are inferred from the Playwright `page` fixture, directly or through a fixture. `scripts/test_layers.py --check` rejects a label that contradicts the test body or two same-named tests in one module, and each scenario evidence case carries its `layer`. The same check runs as gate `test-layers-lint` in the `lint` group. It finds 107 api tests where the source evaluation estimated 117 API/SQL: that estimate used file-level heuristics, this count is per test with browser use traced through fixtures.
 

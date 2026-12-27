@@ -6,4 +6,5 @@ Grades are comparable only for journeys whose revision did not change: use `comp
 
 | Run | Build | Kind | Scored | Pending | UX grade | Execution | Ship-ready |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| [2026-12-26-5cb020f8](runs/2026-12-26-5cb020f8/SUMMARY.md) | `5cb020f8` | full | 45 | 0 | 75 | 92 | 32 |
 | [2026-12-24-5010196d](runs/2026-12-24-5010196d/SUMMARY.md) | `5010196d` | full | 45 | 0 | 64 | 85 | 19 |

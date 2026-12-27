@@ -94,9 +94,8 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
   void initState() {
     super.initState();
     final queue = widget.queue;
-    _matchedItems = queue.where((q) => q.isPendingApproval).toList();
-    _unmatchedItems =
-        queue.where((q) => q.status == 'ESLESTIRILEMEDI').toList();
+    _matchedItems = queue.where((q) => q.isApprovable).toList();
+    _unmatchedItems = queue.where((q) => q.isUnmatched).toList();
     _alreadyUploadedItems = queue.where((q) => q.isAlreadyUploaded).toList();
     _expenseItems = queue.where((q) => q.status == 'GIDER').toList();
     _selectedIds = _matchedItems.map((m) => m.matchId).toSet();
@@ -221,89 +220,111 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
                                 : (resident != null && resident.isNotEmpty
                                       ? resident
                                       : 'Bilinmeyen gönderici');
-                            return testId(
-                              'import_matched_row_${item.matchId}',
-                              CheckboxListTile(
-                                key: Key('import_matched_row_${item.matchId}'),
-                                dense: true,
-                                controlAffinity: ListTileControlAffinity.leading,
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: AppSpacing.sm,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(AppRadius.chip),
-                                  side: BorderSide(color: AppColors.border(context)),
-                                ),
-                                value: checked,
-                                onChanged: (value) {
-                                  setState(() {
-                                    if (value == true) {
-                                      _selectedIds.add(item.matchId);
-                                    } else {
-                                      _selectedIds.remove(item.matchId);
-                                    }
-                                  });
-                                },
-                                title: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        '${_flatLabel(item)} · $payerText',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w600,
-                                          color: AppColors.textPrimary(context),
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                testId(
+                                  'import_matched_row_${item.matchId}',
+                                  CheckboxListTile(
+                                    key: Key(
+                                      'import_matched_row_${item.matchId}',
+                                    ),
+                                    dense: true,
+                                    controlAffinity:
+                                        ListTileControlAffinity.leading,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: AppSpacing.sm,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(
+                                        AppRadius.chip,
+                                      ),
+                                      side: BorderSide(
+                                        color: AppColors.border(context),
+                                      ),
+                                    ),
+                                    value: checked,
+                                    onChanged: (value) {
+                                      setState(() {
+                                        if (value == true) {
+                                          _selectedIds.add(item.matchId);
+                                        } else {
+                                          _selectedIds.remove(item.matchId);
+                                        }
+                                      });
+                                    },
+                                    title: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            '${_flatLabel(item)} · $payerText',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                              color: AppColors.textPrimary(
+                                                context,
+                                              ),
+                                            ),
+                                          ),
                                         ),
-                                      ),
+                                        const SizedBox(width: AppSpacing.sm),
+                                        Text(
+                                          formatTry(item.transaction.amount),
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.bold,
+                                            color: AppColors.textPrimary(context),
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                    const SizedBox(width: AppSpacing.sm),
-                                    Text(
-                                      formatTry(item.transaction.amount),
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.bold,
-                                        color: AppColors.textPrimary(context),
-                                      ),
+                                    subtitle: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Valör: ${_valueDate(item.transaction.date)}',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: AppColors.textSecondary(
+                                              context,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                  ],
+                                  ),
                                 ),
-                                subtitle: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Valör: ${_valueDate(item.transaction.date)}',
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppSpacing.sm,
+                                  ),
+                                  child: ImportRowDebt(
+                                    quote: _quoteFor(item.transaction.date),
+                                    unitId: item.matchedUnitId,
+                                    paying: item.transaction.amount,
+                                    matchId: item.matchId,
+                                    payerRoles: _payerRoles,
+                                    movedTo: _movedTo[item.matchId],
+                                    onMove: (role) => setState(() {
+                                      if (role == null) {
+                                        _movedTo.remove(item.matchId);
+                                      } else {
+                                        _movedTo[item.matchId] = role;
+                                      }
+                                    }),
+                                    estimate: (owed) => Text(
+                                      'Tahmini: ${describeImportAllocation(item, owed: owed)}',
                                       style: TextStyle(
                                         fontSize: 12,
                                         color: AppColors.textSecondary(context),
                                       ),
                                     ),
-                                    ImportRowDebt(
-                                      quote: _quoteFor(item.transaction.date),
-                                      unitId: item.matchedUnitId,
-                                      paying: item.transaction.amount,
-                                      matchId: item.matchId,
-                                      payerRoles: _payerRoles,
-                                      movedTo: _movedTo[item.matchId],
-                                      onMove: (role) => setState(() {
-                                        if (role == null) {
-                                          _movedTo.remove(item.matchId);
-                                        } else {
-                                          _movedTo[item.matchId] = role;
-                                        }
-                                      }),
-                                      estimate: (owed) => Text(
-                                        'Tahmini: ${describeImportAllocation(item, owed: owed)}',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: AppColors.textSecondary(context),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
+                                  ),
                                 ),
-                              ),
+                              ],
                             );
                           },
                       ),

@@ -156,15 +156,16 @@ pub(crate) fn format_resident_transaction_display(m: &ReconciliationMatch) -> (S
         } else {
             "FAST ile Bakiye Yükleme".to_string()
         };
-        let subtitle = if note.is_empty() || note.contains("Virtual IBAN") {
-            if is_card {
-                "Kredi kartı ödemesi başarıyla hesabınıza aktarıldı".to_string()
+        let subtitle =
+            if note.is_empty() || note.contains("Virtual IBAN") || note.contains("Sanal IBAN") {
+                if is_card {
+                    "Kredi kartı ödemesi başarıyla hesabınıza aktarıldı".to_string()
+                } else {
+                    "FAST transferi başarıyla hesabınıza aktarıldı".to_string()
+                }
             } else {
-                "FAST transferi başarıyla hesabınıza aktarıldı".to_string()
-            }
-        } else {
-            note.to_string()
-        };
+                note.to_string()
+            };
         (title, subtitle)
     }
 }
@@ -410,6 +411,7 @@ pub async fn get_resident_dashboard(
             if d.status == DebtStatus::Paid {
                 DuesSummaryDto {
                     id: d.id.clone(),
+                    debtor_type: d.debtor_type.as_str().to_owned(),
                     period: d.period.clone(),
                     period_status: month_state(&d.period),
                     principal_amount: d.principal_amount,
@@ -424,6 +426,7 @@ pub async fn get_resident_dashboard(
                 let evaluated = calc_service.calculate_delay_penalty((*d).clone(), today);
                 DuesSummaryDto {
                     id: evaluated.id.clone(),
+                    debtor_type: evaluated.debtor_type.as_str().to_owned(),
                     period: evaluated.period.clone(),
                     period_status: month_state(&evaluated.period),
                     principal_amount: evaluated.principal_amount,

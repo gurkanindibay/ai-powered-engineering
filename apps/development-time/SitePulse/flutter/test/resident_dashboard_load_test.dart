@@ -14,6 +14,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
+import 'package:sitepulse/ui/dashboard/outstanding_dues.dart';
 import 'package:sitepulse/ui/dashboard/views/resident_home_view.dart';
 import 'package:sitepulse_data/data/services/resident_dashboard_cache.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
@@ -47,6 +48,40 @@ const _dashboard = {
 };
 
 void main() {
+  // covers: SC-09-04-20
+  test('checkout preserves the debtor when owner and joint balances coexist', () {
+    Map<String, dynamic> due(String id, String? role) => {
+      'id': id,
+      'period': 'Eylül 2026',
+      'principal_amount': '100.00',
+      'total_amount': '100.00',
+      'due_date': '2026-11-16',
+      'status': 'PENDING',
+      if (role != null) 'debtor_type': role,
+    };
+    final snapshot = ResidentDashboardSnapshot.fromJson({
+      'jointly_liable_total': '200.00',
+      'dues': [
+        due('owner', 'OWNER'),
+        due('tenant', 'TENANT'),
+        due('legacy', null),
+        due('unknown', 'UNKNOWN'),
+      ],
+    }, '14');
+    bool targetsTenant(int index, {bool owner = true}) => paysJointTenantLiability(
+      isOwner: owner,
+      dues: snapshot.dues[index],
+      jointlyLiableTotal: snapshot.jointlyLiableTotal,
+    );
+    expect(snapshot.dues[0].debtorType, DebtorType.owner);
+    expect(snapshot.dues[1].debtorType, DebtorType.tenant);
+    expect(targetsTenant(0), isFalse);
+    expect(targetsTenant(1), isTrue);
+    expect(targetsTenant(1, owner: false), isFalse);
+    expect(targetsTenant(2), isFalse);
+    expect(targetsTenant(3), isFalse);
+  });
+
   test(
     'dashboard title format resolves a block and unit after the last separator',
     () {

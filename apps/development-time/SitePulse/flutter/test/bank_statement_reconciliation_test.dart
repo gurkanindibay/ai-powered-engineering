@@ -665,6 +665,63 @@ void main() {
       }
     });
 
+    // covers: SC-09-10-25
+    testWidgets('partial payment approval toast states applied debt and open balance, never borç kapatıldı (#1971)', (tester) async {
+      final previous = ApiClient.transport;
+      addTearDown(() => ApiClient.transport = previous);
+      ApiClient.transport = MockClient((request) async {
+        if (request.url.path == '/api/v1/bank/statements/confirm-reconciliation') {
+          return http.Response.bytes(
+            utf8.encode(json.encode({
+              'confirmed_count': 1,
+              'total_amount_cleared': '1250.50',
+              'total_debt_applied': '1250.50',
+              'total_remaining_debt': '18.76',
+              'total_advance_credited': '0.00',
+              'updated_unit_ids': ['d-14'],
+              'confirmed_matches': [],
+            })),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return http.Response(request.url.path.endsWith('/overview') ? '{}' : '[]', 200);
+      });
+
+      final netController = DashboardController(startAuthenticated: true, isTestMode: false);
+      netController.loadTestFixtures();
+      netController.isTestMode = false;
+      netController.switchSessionRole(UserRole.siteManager);
+      netController.parseBankStatement('HAVALE - AHMET YILMAZ A BLOK D:14 - ₺1.250,50');
+      addTearDown(netController.dispose);
+
+      await tester.pumpWidget(
+        ListenableBuilder(
+          listenable: netController,
+          builder: (context, _) => MaterialApp(
+            home: Scaffold(
+              body: BankStatementReconciliationPage(controller: netController),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final confirmButton = find.textContaining('Seçilenleri Onayla');
+      await tester.ensureVisible(confirmButton);
+      await tester.tap(confirmButton);
+      await tester.pumpAndSettle();
+
+      final dialogConfirmBtn = find.text('Onayla ve Kaydet');
+      await tester.ensureVisible(dialogConfirmBtn);
+      await tester.tap(dialogConfirmBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('₺1.250,50 borca işlendi'), findsOneWidget);
+      expect(find.textContaining('₺18,76 açık borç kaldı'), findsOneWidget);
+      expect(find.textContaining('borç kapatıldı'), findsNothing);
+    });
+
     test('CSV Referans column is used as transactionId and missing references get stable non-colliding IDs', () {
       const csv1 = 'Tarih;Referans;Açıklama;Tutar\n'
           '15.11.2026;TXN-20261115-001;A BLOK D:14 AHMET YILMAZ;1.500,00\n'
@@ -930,8 +987,107 @@ void main() {
       final after = c.reconciliationQueue.single;
       expect(after.status, item.status);
       expect(after.matchedUnitNumber, item.matchedUnitNumber);
-      expect(c.reconciliationController.confirmationError, contains('duplicate'));
+      expect(c.reconciliationController.confirmationError, contains('mükerrer'));
+      expect(c.reconciliationController.confirmationError, isNot(contains('duplicate')));
+      expect(c.reconciliationController.confirmationError, isNot(contains('Statement line')));
       expect(c.reconciliationSuccessMessage, isNull);
+    });
+
+    // covers: SC-07-02-11
+    test('a 422 missing-unit refusal is localized to Turkish without raw server text (#1970)', () async {
+      final c = onlineController(
+        () => http.Response('Match MATCH-REF-AUD5-001 has no valid unit assignment', 422),
+      );
+      final r = c.reconciliationController;
+
+      final ok = await r.submitConfirmation(
+        siteId: 'site-1',
+        matchIds: const ['MATCH-REF-AUD5-001'],
+        matches: const [],
+        rememberSenderIban: false,
+        settlesOwnerCapitalDues: false,
+      );
+
+      expect(ok, false);
+      expect(r.confirmationError, contains('daireyle eşleşmiyor'));
+      expect(r.confirmationError, isNot(contains('Sunucu yanıtı')));
+      expect(r.confirmationError, isNot(contains('has no valid')));
+    });
+
+    test('an unknown English confirmation refusal never leaks raw English text (#1970)', () async {
+      final c = onlineController(
+        () => http.Response('Unexpected internal validation failure occurred', 422),
+      );
+      final r = c.reconciliationController;
+
+      final ok = await r.submitConfirmation(
+        siteId: 'site-1',
+        matchIds: const ['m-1'],
+        matches: const [],
+        rememberSenderIban: false,
+        settlesOwnerCapitalDues: false,
+      );
+
+      expect(ok, false);
+      expect(r.confirmationError, contains('Onaylanamadı.'));
+      expect(r.confirmationError, isNot(contains('Unexpected')));
+      expect(r.confirmationError, isNot(contains('Sunucu yanıtı')));
+    });
+
+    // covers: SC-07-02-11
+    testWidgets('BankStatementReconciliationPage treats a unit-less pending row as unmatched (#1970)', (tester) async {
+      final previous = ApiClient.transport;
+      addTearDown(() => ApiClient.transport = previous);
+      ApiClient.transport = MockClient((request) async {
+        if (request.url.path == '/api/v1/bank/statements/reconciliation-queue') {
+          return http.Response.bytes(
+            utf8.encode(json.encode([
+              {
+                'match_id': 'MATCH-REF-AUD5-001',
+                'site_id': 'site-1',
+                'transaction': {
+                  'transaction_id': 'REF-AUD5-001',
+                  'date': '2026-11-18',
+                  'amount': '1500.00',
+                  'currency': 'TRY',
+                  'description': 'Ayşe Kaya aidat',
+                },
+                'matched_unit_id': null,
+                'matched_block': null,
+                'matched_unit_number': null,
+                'matched_resident_name': 'Ayşe Kaya',
+                'confidence_score': 70,
+                'amount_matches_balance': false,
+                'status': 'PENDING_APPROVAL',
+                'status_code': 'ONAY_BEKLIYOR',
+              },
+            ])),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return http.Response('', 404);
+      });
+      final c = DashboardController(startAuthenticated: true, isTestMode: false);
+      c.loadTestFixtures();
+      c.isTestMode = false;
+      c.switchSessionRole(UserRole.siteManager);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: BankStatementReconciliationPage(controller: c),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ayşe Kaya aidat'), findsOneWidget);
+      expect(find.text('Daire Bulunamadı'), findsNWidgets(3));
+      expect(find.text('Eşleştirilemedi'), findsNWidgets(3));
+      expect(find.text('Daire Seç & Eşle'), findsNWidgets(3));
+      expect(find.text('Eşleşmeyenler (3)'), findsOneWidget);
+      expect(find.text('Eşleşenler (1)'), findsOneWidget);
+      expect(find.byType(Checkbox), findsOneWidget);
+      expect(find.textContaining('2.215'), findsNothing);
     });
 
     // covers: SC-09-10-22
@@ -990,63 +1146,6 @@ void main() {
       expect(c.reconciliationSuccessMessage, isNot(contains('iletildi')));
     });
 
-    // covers: SC-09-10-25
-    testWidgets('partial payment approval toast states applied debt and open balance, never borç kapatıldı (#1971)', (tester) async {
-      final previous = ApiClient.transport;
-      addTearDown(() => ApiClient.transport = previous);
-      ApiClient.transport = MockClient((request) async {
-        if (request.url.path == '/api/v1/bank/statements/confirm-reconciliation') {
-          return http.Response.bytes(
-            utf8.encode(json.encode({
-              'confirmed_count': 1,
-              'total_amount_cleared': '1250.50',
-              'total_debt_applied': '1250.50',
-              'total_remaining_debt': '18.76',
-              'total_advance_credited': '0.00',
-              'updated_unit_ids': ['d-14'],
-              'confirmed_matches': [],
-            })),
-            200,
-            headers: {'content-type': 'application/json; charset=utf-8'},
-          );
-        }
-        return http.Response(request.url.path.endsWith('/overview') ? '{}' : '[]', 200);
-      });
-
-      final netController = DashboardController(startAuthenticated: true, isTestMode: false);
-      netController.loadTestFixtures();
-      netController.isTestMode = false;
-      netController.switchSessionRole(UserRole.siteManager);
-      netController.parseBankStatement('HAVALE - AHMET YILMAZ A BLOK D:14 - ₺1.250,50');
-      addTearDown(netController.dispose);
-
-      await tester.pumpWidget(
-        ListenableBuilder(
-          listenable: netController,
-          builder: (context, _) => MaterialApp(
-            home: Scaffold(
-              body: BankStatementReconciliationPage(controller: netController),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      final confirmButton = find.textContaining('Seçilenleri Onayla');
-      await tester.ensureVisible(confirmButton);
-      await tester.tap(confirmButton);
-      await tester.pumpAndSettle();
-
-      final dialogConfirmBtn = find.text('Onayla ve Kaydet');
-      await tester.ensureVisible(dialogConfirmBtn);
-      await tester.tap(dialogConfirmBtn);
-      await tester.pumpAndSettle();
-
-      expect(find.textContaining('₺1.250,50 borca işlendi'), findsOneWidget);
-      expect(find.textContaining('₺18,76 açık borç kaldı'), findsOneWidget);
-      expect(find.textContaining('borç kapatıldı'), findsNothing);
-    });
-
     test('confirmation toast reports applied, open, and advance amounts from confirm response (#1971)', () async {
       Future<String?> runWithResponse(Map<String, Object?> payload) async {
         final c = onlineController(
@@ -1094,6 +1193,12 @@ void main() {
       expect(mixedBatch, contains('₺18,76 açık borç kaldı'));
       expect(mixedBatch, contains('₺400,00 avans bakiyesine aktarıldı'));
       expect(mixedBatch, isNot(contains('borç kapatıldı')));
+
+      final omittedBreakdown = await runWithResponse({
+        'total_amount_cleared': '1250.50',
+      });
+      expect(omittedBreakdown, '₺1.250,50 tutarındaki banka aidat transferi onaylandı.');
+      expect(omittedBreakdown, isNot(contains('borç kapatıldı')));
     });
 
     test('in test mode, partial payment leaves flat open and reports remaining debt in toast (#1971)', () async {

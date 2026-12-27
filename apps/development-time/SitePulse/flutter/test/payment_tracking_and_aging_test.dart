@@ -755,6 +755,13 @@ void main() {
       Map<String, dynamic>? posted;
 
       ApiClient.transport = MockClient((request) async {
+        if (request.url.path.endsWith('/occupancy-state')) {
+          return http.Response(
+            jsonEncode({'today': DateTime.now().toIso8601String()}),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
         if (request.url.path == '/api/v1/auth/login') {
           return _siteManagerLoginResponse();
         }

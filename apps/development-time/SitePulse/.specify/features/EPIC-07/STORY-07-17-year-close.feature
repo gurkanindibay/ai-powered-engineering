@@ -137,3 +137,15 @@ Feature: Fiscal year close
     When the year close checks run
     Then months before October are not asked for
     And every month from October on must be closed
+
+  @SC-07-17-23 @layer:flutter @linked @core @role_manager
+  Scenario: A manager hands year close to an assigned accountant
+    Given an accountant is assigned to the site
+    When the manager views the closing year
+    Then the year close action is hidden and the accountant handoff is explained
+
+  @SC-07-17-24 @layer:flutter @linked @core @role_manager
+  Scenario: A manager can retry when year-close authority is unavailable
+    Given the site mode cannot be loaded
+    When the manager views the closing year and retries
+    Then the close action is offered only after authority is confirmed
