@@ -568,7 +568,7 @@ class HeroBalanceCard extends StatelessWidget {
               // Detay / Hesap Özeti — ghost outline (secondary)
               Expanded(
                 child: testId('hero_detail_button', _ActionButton(
-                  label: hasAdvance || debt <= Decimal.zero ? 'Hesap Özeti' : 'Borç Detayı',
+                  label: hasAdvance || debt <= Decimal.zero ? 'Hesap Ekstresi' : 'Borç Detayı',
                   icon: hasAdvance || debt <= Decimal.zero ? Icons.account_balance_wallet_outlined : Icons.receipt_long_outlined,
                   filled: false,
                   color: AppColors.textPrimary(context),

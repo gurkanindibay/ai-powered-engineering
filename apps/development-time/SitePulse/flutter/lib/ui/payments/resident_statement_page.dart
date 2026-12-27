@@ -138,6 +138,7 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
           debtor: debtor,
           unitLabel: statement.unitLabel,
           sectionIndex: index,
+          staffView: widget.staffView,
           duplicateJointDueIds: debtor.liablePersonId == null
               ? const <String>{}
               : ownDueIdsByPerson[debtor.liablePersonId] ?? const <String>{},
@@ -277,11 +278,15 @@ class _DebtorCard extends StatelessWidget {
   final String unitLabel;
   final int sectionIndex;
   final Set<String> duplicateJointDueIds;
+
+  /// Staff read about the resident, so the copy is not second person.
+  final bool staffView;
   const _DebtorCard({
     required this.debtor,
     required this.unitLabel,
     required this.sectionIndex,
     required this.duplicateJointDueIds,
+    required this.staffView,
   });
 
   @override
@@ -347,7 +352,7 @@ class _DebtorCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      'Borcunuz yok',
+                      staffView ? 'Borç yok' : 'Borcunuz yok',
                       style: TextStyle(
                         color: AppColors.successText(context),
                         fontWeight: FontWeight.w700,

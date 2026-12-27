@@ -192,7 +192,7 @@ class AppStrings {
   static const accountantContactsNoMatchesMessage =
       'Arama metnini veya filtreyi değiştirerek tekrar deneyin.';
   static const accountantContactsOpenDebtFilter = 'Açık borcu olanlar';
-  static const accountantContactsOpenDebtLabel = 'Açık borç';
+  static const accountantContactsOpenDebtLabel = 'Daire borcu';
   static const managementTermLength = 'Görev süresi';
   static const managementTermOneYear = '1 yıl';
   static const managementTermTwoYears = '2 yıl (yönetim planında yazıyorsa)';

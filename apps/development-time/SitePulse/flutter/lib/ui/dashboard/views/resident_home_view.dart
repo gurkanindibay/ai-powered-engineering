@@ -158,7 +158,10 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
         onCapitalProjectPressed: isOwner ? _openCapitalProjectDetails : null,
         isLoadingCapitalProjectDetails: _isLoadingCapitalProjectDetails,
         onPayPressed: () => showPaymentDialog(context, controller, dues),
-        onDetailPressed: () => showDuesDetailDialog(context, controller, dues),
+        // Without a debt there is one account screen: the statement.
+        onDetailPressed: () => dues.totalAmount <= Decimal.zero
+            ? _openStatementToPay()
+            : showDuesDetailDialog(context, controller, dues),
       ),
       if (controller.isHomeResident) ...[
         const SizedBox(height: 12),

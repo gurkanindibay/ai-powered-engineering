@@ -226,13 +226,14 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
               fontSize: SpFontSize.body,
             ),
           ),
-        for (final i in _items)
+        for (final i in _items) ...[
           testId(
             'designate_${i.dueId}',
             CheckboxListTile(
               key: Key('designate_${i.dueId}'),
               contentPadding: EdgeInsets.zero,
               dense: true,
+              controlAffinity: ListTileControlAffinity.leading,
               value: _selected.contains(i.dueId),
               onChanged: (v) => setState(() {
                 if (v != true) {
@@ -253,19 +254,24 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
                   fontSize: SpFontSize.body,
                 ),
               ),
-              secondary: _jointDueIds.contains(i.dueId)
-                  ? null
-                  : testId(
-                      'dispute_${i.dueId}',
-                      TextButton.icon(
-                        key: Key('dispute_${i.dueId}'),
-                        icon: const Icon(Icons.report_problem_outlined),
-                        label: const Text('İtiraz et'),
-                        onPressed: () => _dispute(i),
-                      ),
-                    ),
             ),
           ),
+          if (!_jointDueIds.contains(i.dueId))
+            Align(
+              alignment: Alignment.centerRight,
+              child: testId(
+                'dispute_${i.dueId}',
+                TextButton(
+                  key: Key('dispute_${i.dueId}'),
+                  onPressed: () => _dispute(i),
+                  child: const Text(
+                    'İtiraz et',
+                    style: TextStyle(fontSize: SpFontSize.caption),
+                  ),
+                ),
+              ),
+            ),
+        ],
         if (_items.isNotEmpty) ...[
           testId(
             'designate_save_card',
