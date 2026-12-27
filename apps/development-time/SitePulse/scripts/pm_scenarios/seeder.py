@@ -509,6 +509,26 @@ def create_period_no_residents_sql(site_id: str | int) -> str:
     )
 
 
+def allocation_breakdown_sql(site: int) -> str:
+    """Snapshot each seeded receipt's allocations into payment_receipts.allocation_breakdown.
+
+    The year-end statements read the receipt snapshot, not the payment_allocations rows.
+    A receipt left at its '[]' default makes every paid amount look like an advance
+    offset, so seeded payments are counted twice (T4-05).
+    """
+    return (
+        "UPDATE payment_receipts r SET allocation_breakdown = COALESCE(("
+        "SELECT jsonb_agg(jsonb_build_object('due_id', dl.id::text, 'period', dl.period, "
+        "'expense_type', dl.expense_type::text, 'principal_paid', pa.principal_amount, "
+        "'penalty_paid', pa.penalty_amount) ORDER BY dl.id) "
+        "FROM payment_entries pe "
+        "JOIN payment_allocations pa ON pa.payment_entry_id = pe.id "
+        "JOIN dues_liabilities dl ON dl.id = pa.dues_liability_id "
+        "WHERE pe.receipt_id = r.id), '[]'::jsonb) "
+        f"WHERE r.site_id = {site}; "
+    )
+
+
 def build_f4_sql(site_id: str | int, unit_ids: tuple[str, ...]) -> str:
     site = safe_id(site_id)
     u1, u2, u3, u4, u5, u6, _ = [safe_id(uid) for uid in unit_ids]
@@ -549,7 +569,8 @@ def build_f4_sql(site_id: str | int, unit_ids: tuple[str, ...]) -> str:
         f"SELECT pe.id, dl.id, 1500.00, 0.00, TIMESTAMPTZ '2026-10-10 10:00:00+03' "
         f"FROM payment_entries pe JOIN dues_liabilities dl ON dl.unit_id = pe.unit_id AND dl.period = 'Ekim 2026' "
         f"WHERE pe.site_id = {site} AND pe.unit_id = {u1}; "
-        "COMMIT;"
+        + allocation_breakdown_sql(site)
+        + "COMMIT;"
     )
 
 
@@ -655,6 +676,7 @@ def build_f5_sql(site_id: str | int, unit_ids: tuple[str, ...]) -> str:
         f"INSERT INTO receipt_counters (site_id, receipt_type, last_sequence) VALUES ({site}, 'COLLECTION', 9) ON CONFLICT (site_id, receipt_type) DO UPDATE SET last_sequence = EXCLUDED.last_sequence;"
     )
 
+    statements.append(allocation_breakdown_sql(site))
     statements.append(
         "INSERT INTO dues_liability_joint_owners (site_id, due_id, owner_person_id, tenant_person_id, liable_from, liable_through) "
         f"SELECT {site}, d.id, u.owner_person_id, d.liable_person_id, date_trunc('month', d.due_date)::date, "

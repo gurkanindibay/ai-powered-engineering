@@ -393,6 +393,7 @@ INVARIANTS: tuple[Invariant, ...] = (
                     LIMIT 1
                 ) orig ON TRUE
                 WHERE u.site_id = {site}
+                  AND d.origin <> 'OPENING'
                   AND d.effective_due_date < (
                       COALESCE(LEAST(d.created_at, orig.created_at), d.created_at)
                       AT TIME ZONE 'Europe/Istanbul'
