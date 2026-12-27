@@ -2,6 +2,7 @@
 library;
 import 'dart:convert';
 import 'dart:typed_data';
+import 'package:archive/archive.dart';
 import 'package:sitepulse_data/data/repositories/api_reconciliation_repository.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
@@ -336,6 +337,7 @@ void main() {
       expect(updatedA1.advanceBalance, initialAdvance + Decimal.parse('1250.00'));
     });
 
+    // covers: SC-09-10-26
     test('when the exact same free-form transaction is confirmed and uploaded again then flags it as ZATEN_YUKLENDI', () {
       // First statement: A Blok D:14 (Ahmet Yilmaz) is pending
       const line1 = 'HAVALE - AHMET YILMAZ A BLOK D:14 EYLUL AIDAT - ₺1.423,33';
@@ -360,6 +362,7 @@ void main() {
       expect(secondMatch.notes, contains('Daha önce zaten yüklenmiş işlem'));
     });
 
+    // covers: SC-09-10-26
     test('after approving a flat transfer, a second transfer with a new reference is offered and booked while re-uploading the first reference is refused', () async {
       // Regression for #1969 (T1-11)
       controller.configureBankAccount(
@@ -416,6 +419,7 @@ void main() {
       expect(duplicate.isAlreadyUploaded, true);
     });
 
+    // covers: SC-09-10-26
     test('new transfer for a flat stays approvable after switching Aidat month picker to a paid month, and approved reference stays refused across months', () async {
       // Regression for #1969 (T5-16)
       controller.setFlatsForTesting(controller.flatsList);
@@ -684,6 +688,63 @@ void main() {
       expect(rows1a[2].rawId, rows1b[2].rawId);
       // Cannot collide with a row from another statement
       expect(rows1a[1].rawId, isNot(rows2[0].rawId));
+    });
+
+    test('every parsed row across statement formats receives a non-empty deterministic transaction id', () {
+      // 1. Free-form lines -> deterministic AUTO-* ids
+      const freeForm = 'HAVALE - AHMET YILMAZ A BLOK D:14 EYLUL AIDAT - ₺1.423,33\n'
+          'HAVALE - SELIM AK A BLOK D:1 AIDAT ODEMESI - ₺1.250,00\n';
+      final freeA = BankFileParser.parseText(freeForm);
+      final freeB = BankFileParser.parseText(freeForm);
+      expect(freeA, hasLength(2));
+      for (var i = 0; i < freeA.length; i++) {
+        expect(freeA[i].rawId, isNotEmpty);
+        expect(freeA[i].rawId, startsWith('AUTO-'));
+        expect(freeA[i].rawId, freeB[i].rawId);
+      }
+      expect(freeA[0].rawId, isNot(freeA[1].rawId));
+
+      // 2. Unlabelled delimited line without reference -> deterministic AUTO-* id
+      const unlabelled = '15.11.2026;B BLOK D:3 FATMA DEMIR;1.200,00\n';
+      final unlabelledA = BankFileParser.parseText(unlabelled);
+      final unlabelledB = BankFileParser.parseText(unlabelled);
+      expect(unlabelledA.single.rawId, isNotEmpty);
+      expect(unlabelledA.single.rawId, startsWith('AUTO-'));
+      expect(unlabelledA.single.rawId, unlabelledB.single.rawId);
+
+      // 3. MT940 line without //reference -> deterministic AUTO-* id
+      const mt940NoRef = ':20:START\n'
+          ':61:261118C1423,33NTRFNONREF\n'
+          ':86:HAVALE - AHMET YILMAZ A BLOK D:14 AIDAT\n'
+          '-';
+      final mt940A = BankFileParser.parseText(mt940NoRef);
+      final mt940B = BankFileParser.parseText(mt940NoRef);
+      expect(mt940A.single.rawId, isNotEmpty);
+      expect(mt940A.single.rawId, startsWith('AUTO-'));
+      expect(mt940A.single.rawId, mt940B.single.rawId);
+
+      // 4. XLSX row with empty reference column -> deterministic KT-<row> id
+      String cell(String ref, String text) =>
+          '<c r="$ref" t="inlineStr"><is><t>$text</t></is></c>';
+      final sheet = '<worksheet><sheetData><row r="17"><c r="A17" s="1"/>'
+          '${cell('B17', '24.12.2026')}${cell('C17', '')}'
+          '${cell('D17', 'A BLOK D:14 AHMET YILMAZ')}${cell('E17', '1.423,33')}'
+          '</row></sheetData></worksheet>';
+      final sheetBytes = utf8.encode(sheet);
+      final archive = Archive()
+        ..addFile(ArchiveFile('xl/worksheets/sheet1.xml', sheetBytes.length, sheetBytes));
+      final xlsxBytes = ZipEncoder().encodeBytes(archive);
+      final xlsxA = BankFileParser.parseBytes(fileName: 'ekstre.xlsx', bytes: xlsxBytes);
+      final xlsxB = BankFileParser.parseBytes(fileName: 'ekstre.xlsx', bytes: xlsxBytes);
+      expect(xlsxA.single.rawId, 'KT-17');
+      expect(xlsxB.single.rawId, 'KT-17');
+
+      // 5. Queue construction preserves non-empty deterministic ids for duplicate protection
+      controller.parseBankStatement(freeForm);
+      expect(controller.reconciliationQueue, hasLength(2));
+      for (var i = 0; i < freeA.length; i++) {
+        expect(controller.reconciliationQueue[i].transaction.transactionId, freeA[i].rawId);
+      }
     });
 
     test('repeat within a CSV batch marks second row as duplicate and excludes it from pending count and total', () async {
