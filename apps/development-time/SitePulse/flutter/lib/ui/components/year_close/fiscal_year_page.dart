@@ -573,7 +573,13 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
             role: widget.role,
             onAuditChanged: () => _load(year.year),
           ),
-        ..._yearCloseActions(year.isClosing, widget.role, _siteMode, () => _startClose(year.year)),
+        ..._yearCloseActions(
+          year.isClosing,
+          widget.role,
+          _siteMode,
+          () => _startClose(year.year),
+          _reloadMode,
+        ),
         if (year.rejectionFlag && year.isAudited) ...[
           const SizedBox(height: 16),
           testId(

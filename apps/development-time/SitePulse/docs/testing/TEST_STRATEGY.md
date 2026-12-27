@@ -71,7 +71,7 @@ Accountant dashboard widget coverage also checks that an outdated tab selection 
 
 Password recovery is covered by backend token, pending account and identity-change tests, throttling, and PostgreSQL recovery and concurrency tests, plus a Flutter reset form test; the end-to-end email-link journey remains tracked as a pending EPIC-06 scenario.
 
-Role visibility tests cover household request permissions, bulk tariff actions and assigned-accountant year close. An HTTP security test checks that resident matching criteria excludes owner identities.
+Role visibility tests cover household request permissions, bulk tariff actions, assigned-accountant year close and retrying unavailable close authority. An HTTP security test checks that resident matching criteria excludes owner identities.
 
 ## Executive summary
 

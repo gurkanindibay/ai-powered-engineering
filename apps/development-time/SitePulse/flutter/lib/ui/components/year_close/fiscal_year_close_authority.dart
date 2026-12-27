@@ -23,10 +23,33 @@ List<Widget> _yearCloseActions(
   UserRole role,
   SiteModeStatus? mode,
   VoidCallback start,
+  VoidCallback retry,
 ) {
   if (!isClosing) return const [];
   if (role == UserRole.siteManager && mode?.hasAccountant == true) {
-    return const [Text('Yıl sonu kapanışını atanan muhasebeci yapar.')];
+    return [
+      const SizedBox(height: 24),
+      testId(
+        'year_close_accountant_note',
+        const Text(
+          'Yıl sonu kapanışını atanan muhasebeci yapar.',
+          key: Key('year_close_accountant_note'),
+        ),
+      ),
+    ];
+  }
+  if (role == UserRole.siteManager && mode == null) {
+    return [
+      const SizedBox(height: 24),
+      testId(
+        'year_close_mode_retry',
+        TextButton(
+          key: const Key('year_close_mode_retry'),
+          onPressed: retry,
+          child: const Text('Kapanış yetkisi alınamadı. Tekrar dene'),
+        ),
+      ),
+    ];
   }
   if (role != UserRole.accountant &&
       !(role == UserRole.siteManager && mode?.hasAccountant == false)) {

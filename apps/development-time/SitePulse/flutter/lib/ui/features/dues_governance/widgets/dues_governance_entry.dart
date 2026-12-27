@@ -32,7 +32,11 @@ class DuesGovernanceEntry {
   }) {
     AppFullscreenPage.push<void>(
       context: context,
-      builder: (_) => AccrualCorrectionsPage(siteId: siteId, siteName: siteName),
+      builder: (_) => AccrualCorrectionsPage(
+        siteId: siteId,
+        siteName: siteName,
+        canBulkTariff: true,
+      ),
     );
   }
 

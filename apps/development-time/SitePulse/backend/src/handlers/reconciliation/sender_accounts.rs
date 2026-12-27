@@ -86,13 +86,19 @@ pub async fn get_unit_matching_criteria(
             .map(|user| user.full_name.clone())
             .unwrap_or_default();
         criteria.0.resident_name = name.clone();
+        let name_key = payer_name_key(&name);
         criteria
             .0
             .registered_payer_names
-            .retain(|payer| !name.is_empty() && payer.eq_ignore_ascii_case(&name));
+            .retain(|payer| !name_key.is_empty() && payer_name_key(payer) == name_key);
         criteria.0.remembered_ibans.clear();
     }
     Ok(criteria)
+}
+
+// Preserve accents while matching the case variants of Turkish names.
+fn payer_name_key(name: &str) -> String {
+    name.to_lowercase().replace("i\u{307}", "i")
 }
 
 async fn load_unit_matching_criteria(
