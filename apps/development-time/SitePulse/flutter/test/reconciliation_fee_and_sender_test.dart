@@ -43,7 +43,6 @@ ReconciliationQueueItem _row() => ReconciliationController.buildQueueFromRows(
   existingQueue: const [],
   flatsList: [_flat()],
   processedTransactionIds: {},
-  processedUnitKeys: {},
 ).single;
 
 void main() {

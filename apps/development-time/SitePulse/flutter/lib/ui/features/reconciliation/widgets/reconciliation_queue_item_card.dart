@@ -228,7 +228,7 @@ class ReconciliationQueueItemCard extends StatelessWidget {
                 )
               else if (isAlreadyUploaded)
                 Tooltip(
-                  message: 'Bu aidat daha önce zaten yüklendi / ödendi. Mükerrer işleme alınamaz.',
+                  message: 'Bu banka işlemi daha önce zaten yüklendi / onaylandı. Mükerrer işleme alınamaz.',
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: AppSpacing.sm,

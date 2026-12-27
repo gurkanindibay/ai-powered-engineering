@@ -233,7 +233,6 @@ void main() {
       rawId: 'TXN-VIBAN-1',
       flatsList: [flat],
       processedTransactionIds: {},
-      processedUnitKeys: {},
     );
 
     expect(matched.matchedUnitId, 'u-4');
@@ -274,7 +273,6 @@ void main() {
       rawId: 'TXN-VIBAN-PRECEDENCE',
       flatsList: [flatA, flatB],
       processedTransactionIds: {},
-      processedUnitKeys: {},
     );
 
     expect(matched.matchedUnitId, 'u-1');
@@ -314,7 +312,6 @@ void main() {
       rawId: 'TXN-VIBAN-SHORT',
       flatsList: [shortIbanFlat, namedFlat],
       processedTransactionIds: {},
-      processedUnitKeys: {},
     );
 
     expect(matched.matchedUnitId, 'u-9');
@@ -344,7 +341,6 @@ void main() {
       rawId: 'TXN-VIBAN-SENDER',
       flatsList: [flat],
       processedTransactionIds: {},
-      processedUnitKeys: {},
     );
 
     expect(matched.matchedUnitId, 'u-5');

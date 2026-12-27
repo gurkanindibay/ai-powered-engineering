@@ -223,7 +223,7 @@ class ReconciliationReportSection extends StatelessWidget {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            '$alreadyUploadedCount aidat işlemi daha önce zaten yüklenmiş / ödenmiş olarak tespit edildi. Mükerrer tahsilatı önlemek için bu işlemler onaya sunulmadı.',
+                            '$alreadyUploadedCount banka işlemi daha önce zaten yüklendiği / onaylandığı için mükerrer tahsilatı önlemek amacıyla onaya sunulmadı.',
                             style: TextStyle(
                               color: Colors.blue,
                               fontSize: Theme.of(context)
