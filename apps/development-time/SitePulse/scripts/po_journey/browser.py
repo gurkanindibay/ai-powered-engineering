@@ -35,7 +35,7 @@ def safe_url(url: str) -> str:
 
 
 class Browser:
-    def __init__(self, context, web_url: str, api_url: str, output, clicks: int):
+    def __init__(self, context, web_url: str, api_url: str, output, clicks: int, *, interactive: bool = False):
         self.context = context
         self.web_url = web_url
         self.origins = {local_origin(web_url), local_origin(api_url)}
@@ -43,6 +43,14 @@ class Browser:
         self.click_limit = clicks
         self.started = monotonic()
         self.clicks = 0
+        self.taking_over = False
+        if interactive:
+            context.expose_binding("__poManualClick", self.manual_click)
+            context.add_init_script("""(() => {
+                document.addEventListener('click', () => {
+                    window.__poManualClick().catch(() => {});
+                }, true);
+            })()""")
         self.steps = []
         self.console = []
         self.network = []
@@ -53,6 +61,22 @@ class Browser:
         self.context.on("page", self.attach_page)
         self.context.set_default_timeout(7000)
         self.page = context.new_page()
+
+    def manual_click(self, _source):
+        """Count clicks made while the operator controls the visible browser."""
+        if self.taking_over:
+            self.clicks += 1
+
+    def begin_takeover(self):
+        self.taking_over = True
+
+    def end_takeover(self):
+        # The synchronous Playwright connection dispatches queued browser events
+        # while a Playwright call is in progress.
+        self.page.wait_for_timeout(100)
+        self.taking_over = False
+        if self.clicks > self.click_limit:
+            raise BudgetExceeded("The operator exceeded the journey click budget")
 
     def route(self, route):
         url = route.request.url
