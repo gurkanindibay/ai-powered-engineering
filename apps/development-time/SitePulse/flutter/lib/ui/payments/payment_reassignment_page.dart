@@ -77,9 +77,11 @@ class _PaymentReassignmentRequestPageState
   }
 
   void _setName() {
-    _name.text = _role == 'OWNER'
-        ? _target?.ownerFullName ?? ''
-        : _target?.tenantFullName ?? '';
+    _name.text = switch (_role) {
+      'OWNER' => _target?.ownerFullName ?? '',
+      'TENANT' => _target?.tenantFullName ?? '',
+      _ => '',
+    };
   }
 
   String? _defaultRole(HomeOwnerItem unit) {
