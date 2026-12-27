@@ -176,12 +176,14 @@ class ManualAssignmentResult {
   final bool sendOptionalMessage;
   final String? optionalMessageText;
   final bool rememberSenderIban;
+  final String? debtorAssignment;
 
   const ManualAssignmentResult({
     required this.flat,
     this.sendOptionalMessage = false,
     this.optionalMessageText,
     this.rememberSenderIban = true,
+    this.debtorAssignment,
   });
 }
 

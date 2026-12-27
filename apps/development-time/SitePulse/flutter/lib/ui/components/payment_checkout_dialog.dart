@@ -37,6 +37,7 @@ class PaymentCheckoutDialog extends StatefulWidget {
 
   /// The unit the card payment is for (SPEC-007 R4: paid on the provider's page).
   final String unitId;
+  final bool paysTenantLiability;
 
   /// The unit's regular monthly due, used for month-based advance quick chips.
   final Decimal? monthlyDue;
@@ -56,6 +57,7 @@ class PaymentCheckoutDialog extends StatefulWidget {
     this.initialMethod = CheckoutPaymentMethod.card,
     this.isTest = false,
     this.unitId = '',
+    this.paysTenantLiability = false,
     this.monthlyDue,
     this.nextAccrualMonth,
     this.onCardPaymentCaptured,
@@ -399,6 +401,7 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
       // when the sections above it are removed.
       key: const ValueKey('card_payment_panel'), // testid-lint: ignore
       unitId: widget.unitId,
+      paysTenantLiability: widget.paysTenantLiability,
       amount: _enteredAmount,
       settlesDebt: widget.dues.totalAmount > Decimal.zero,
       onCaptured: (intent) {

@@ -18,6 +18,7 @@ List<PermissionScope> permissionScopesFor(UserRole role) =>
         'UNIT_READ',
         'PAYMENT_RECORD_MANUAL',
         'PAYMENT_REVERSE',
+        'PAYMENT_REASSIGNMENT_APPROVE',
         'BANK_ACCOUNT_MANAGE',
         'RECONCILIATION_CONFIRM',
         'ROLE_GRANT',
@@ -62,6 +63,7 @@ List<PermissionScope> permissionScopesFor(UserRole role) =>
         'AUDIT_LOG_READ',
       ],
       UserRole.accountant => const [
+        'PAYMENT_REASSIGNMENT_APPROVE',
         'FINANCE_READ',
         'FINANCE_EXPORT',
         'PERIOD_CLOSE',

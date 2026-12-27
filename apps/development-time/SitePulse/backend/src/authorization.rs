@@ -296,8 +296,15 @@ pub async fn statement_unit(
         Err(SecurityError::NotFound)
     }
 }
-/// The unit exists in the caller's site.
-async fn site_unit(state: &AppState, claims: &Claims, id: &str) -> Result<(), SecurityError> {
+/// Authorize a unit belonging to the caller's site.
+///
+/// # Errors
+/// Returns a scoped 404 or dependency failure.
+pub(crate) async fn site_unit(
+    state: &AppState,
+    claims: &Claims,
+    id: &str,
+) -> Result<(), SecurityError> {
     let unit = UnitId::parse(id)?;
     if let Some(mut conn) = crate::db::security_connection(state.db_pool()).await? {
         let site = SiteId::parse(&claims.site_id)?;
@@ -415,6 +422,11 @@ pub async fn resource(
                     .ok_or(SecurityError::Unauthenticated)?;
                 let actor_role: String = actor_row.get(0);
                 let actor_person_id: i64 = actor_row.get(1);
+                // The receipt is site-scoped. Use the current role so a stale
+                // token cannot retain finance-reader access after a role change.
+                if matches!(actor_role.as_str(), "AUDITOR" | "ACCOUNTANT") {
+                    return Ok(());
+                }
                 drop(client);
                 drop(conn);
                 unit(state, claims, &unit_id.to_string()).await?;
@@ -483,6 +495,9 @@ pub async fn resource(
         return Err(SecurityError::NotFound);
     }
     if kind == "receipt" {
+        if matches!(claims.role, Role::Auditor | Role::Accountant) {
+            return Ok(());
+        }
         let r = inner
             .payment_receipts
             .iter()

@@ -334,6 +334,12 @@ pub struct ConfirmReconciliationRequest {
 pub struct ConfirmReconciliationResponse {
     pub confirmed_count: usize,
     pub total_amount_cleared: Decimal,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_debt_applied: Option<Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_remaining_debt: Option<Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_advance_credited: Option<Decimal>,
     pub updated_unit_ids: Vec<String>,
     pub confirmed_matches: Vec<ReconciliationMatch>,
     #[serde(default)]

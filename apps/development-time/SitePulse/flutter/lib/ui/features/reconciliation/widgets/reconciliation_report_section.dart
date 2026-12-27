@@ -22,12 +22,8 @@ class ReconciliationReportSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = AppColors.isDark(context);
-    final matchedItems = queue
-        .where((q) => q.status == 'ONAY_BEKLIYOR')
-        .toList();
-    final unmatchedItems = queue
-        .where((q) => q.status == 'ESLESTIRILEMEDI')
-        .toList();
+    final matchedItems = queue.where((q) => q.isApprovable).toList();
+    final unmatchedItems = queue.where((q) => q.isUnmatched).toList();
     final approvedItems = queue.where((q) => q.status == 'ONAYLANDI').toList();
     final expenseItems = queue.where((q) => q.status == 'GIDER').toList();
     final alreadyUploadedItems = queue
@@ -40,7 +36,7 @@ class ReconciliationReportSection extends StatelessWidget {
     final alreadyUploadedCount = alreadyUploadedItems.length;
 
     final matchedTotal = queue
-        .where((q) => q.status == 'ONAY_BEKLIYOR' || q.status == 'ONAYLANDI')
+        .where((q) => q.isApprovable || q.status == 'ONAYLANDI')
         .fold<Decimal>(Decimal.zero, (sum, i) => sum + i.transaction.amount);
 
     final alreadyUploadedTotal = alreadyUploadedItems.fold<Decimal>(
@@ -223,7 +219,7 @@ class ReconciliationReportSection extends StatelessWidget {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            '$alreadyUploadedCount aidat işlemi daha önce zaten yüklenmiş / ödenmiş olarak tespit edildi. Mükerrer tahsilatı önlemek için bu işlemler onaya sunulmadı.',
+                            '$alreadyUploadedCount banka işlemi daha önce zaten yüklendiği / onaylandığı için mükerrer tahsilatı önlemek amacıyla onaya sunulmadı.',
                             style: TextStyle(
                               color: Colors.blue,
                               fontSize: Theme.of(context)

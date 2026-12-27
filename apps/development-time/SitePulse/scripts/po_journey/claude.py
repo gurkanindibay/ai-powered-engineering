@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from dataclasses import dataclass
 from time import monotonic
 
 
@@ -12,13 +13,31 @@ class BudgetExceeded(RuntimeError):
     """A journey stopped after reaching its time or model-token limit."""
 
 
+@dataclass
+class RunBudget:
+    """Token allowance shared by every journey and viewport in one invocation."""
+
+    limit: int
+    used: int = 0
+
+    def check(self) -> None:
+        if self.used >= self.limit:
+            raise BudgetExceeded("The run reached its model-token budget")
+
+    def charge(self, tokens: int) -> None:
+        self.used += tokens
+        if self.used > self.limit:
+            raise BudgetExceeded("The run exceeded its model-token budget")
+
+
 class Claude:
-    def __init__(self, repo, workspace, token_limit: int, time_limit: int):
+    def __init__(self, repo, workspace, token_limit: int, time_limit: int, run_budget: RunBudget | None = None):
         self.repo = repo
         self.workspace = workspace
         self.token_limit = token_limit
         self.deadline = monotonic() + time_limit
         self.tokens = 0
+        self.run_budget = run_budget
 
     def preflight(self, model: str):
         probe = subprocess.run(
@@ -36,6 +55,8 @@ class Claude:
             raise RuntimeError(f"Could not check Claude quota for {model}")
 
     def call(self, model: str, prompt: str, schema: dict, *, screenshots: bool = False) -> dict:
+        if self.run_budget is not None:
+            self.run_budget.check()
         remaining_time = self.deadline - monotonic()
         if self.tokens >= self.token_limit or remaining_time <= 0:
             raise BudgetExceeded("The journey reached its model-token or time budget")
@@ -60,11 +81,14 @@ class Claude:
         usage = response.get("usage", {})
         if not usage:
             raise RuntimeError("Claude response has no token usage")
-        self.tokens += sum(
+        used = sum(
             int(usage.get(field, 0)) for field in (
                 "input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"
             )
         )
+        self.tokens += used
+        if self.run_budget is not None:
+            self.run_budget.charge(used)
         if self.tokens > self.token_limit:
             raise BudgetExceeded("The journey exceeded its model-token budget")
         result = response.get("structured_output")

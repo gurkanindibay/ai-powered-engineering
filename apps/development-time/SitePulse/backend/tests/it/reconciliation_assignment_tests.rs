@@ -145,6 +145,25 @@ async fn when_unmatched_item_is_assigned_then_confirm_settles_it_exactly_once() 
     ])
     .await;
     let state = &state;
+    {
+        let mut inner = state.inner.write().await;
+        let block_id = inner
+            .units
+            .iter()
+            .find(|u| u.id == UNIT)
+            .expect("fixture unit")
+            .block_id
+            .clone();
+        inner
+            .blocks
+            .retain(|block| block.id != block_id || block.site_id != SITE);
+        inner.blocks.push(BlockDto {
+            id: block_id,
+            site_id: SITE.to_string(),
+            block_name: "A Blok".to_string(),
+            total_floors: 5,
+        });
+    }
     let match_id = import_unmatched(state, "TX-STMT-296", "1675.00").await;
 
     let assigned = assign(state, &match_id, SITE, UNIT, DebtorType::Tenant)
@@ -178,7 +197,7 @@ async fn when_unmatched_item_is_assigned_then_confirm_settles_it_exactly_once() 
         assert_eq!(item.assigned_debtor_role, Some(DebtorType::Tenant));
         // The card names the flat the line was assigned to (#1778).
         assert!(item.matched_unit_number.is_some());
-        assert!(item.matched_block.is_some());
+        assert_eq!(item.matched_block.as_deref(), Some("A Blok"));
         assert!(item.matched_resident_name.is_some());
     }
     // The assigned debtor paid; the other debtor of the same unit was not touched.
@@ -508,6 +527,62 @@ async fn when_a_matched_transfer_is_reassigned_then_only_the_selected_unit_is_pa
     assert_eq!(
         result.confirmed_matches[0].matched_block.as_deref(),
         Some("B Blok")
+    );
+}
+
+#[tokio::test]
+async fn when_a_new_unit_has_no_role_then_the_previous_units_role_is_not_reused() {
+    let mut selected_due = due("selected-owner", DebtorType::Owner, "100.00");
+    selected_due.unit_id = "d-15".to_string();
+    let state = state_with(vec![
+        due("original-tenant", DebtorType::Tenant, "100.00"),
+        selected_due,
+    ])
+    .await;
+    let match_id = import_unmatched(&state, "TX-ROLE-OVERRIDE", "100.00").await;
+    let mut submitted = {
+        let mut inner = state.inner.write().await;
+        let mut unit = inner
+            .units
+            .iter()
+            .find(|u| u.id == UNIT)
+            .expect("fixture unit")
+            .clone();
+        unit.id = "d-15".to_string();
+        unit.unit_number = 15;
+        inner.units.push(unit);
+        let item = inner
+            .reconciliation_queue
+            .iter_mut()
+            .find(|m| m.match_id == match_id)
+            .expect("queued item");
+        item.assigned_unit_id = Some(UNIT.to_string());
+        item.assigned_debtor_role = Some(DebtorType::Tenant);
+        item.clone()
+    };
+    submitted.assigned_unit_id = Some("d-15".to_string());
+    submitted.assigned_debtor_role = None;
+    let (_, axum::Json(result)) = sitepulse_backend::handlers::confirm_reconciliation(
+        axum::extract::State(state.clone()),
+        sitepulse_backend::tenancy::TenantScope::platform(),
+        axum::Json(ConfirmReconciliationRequest {
+            site_id: SITE.to_string(),
+            match_ids: vec![match_id],
+            matches: vec![submitted],
+            ..Default::default()
+        }),
+    )
+    .await
+    .expect("selected owner's debt settles");
+    assert_eq!(result.confirmed_matches[0].assigned_debtor_role, None);
+    assert_eq!(paid_principal(&state, "selected-owner").await, d("100.00"));
+    assert_eq!(
+        paid_principal(&state, "original-tenant").await,
+        Decimal::ZERO
+    );
+    assert_eq!(
+        state.inner.read().await.payment_receipts[0].payer_role,
+        DebtorType::Owner
     );
 }
 
@@ -981,4 +1056,334 @@ async fn when_a_batch_partly_fails_then_error_carries_settled_count_and_notifica
     assert!(body["error"]["details"]["notification_summary"]
         .as_str()
         .is_some_and(|s| s.contains("bildirim")));
+}
+
+// covers: SC-07-02-10
+#[tokio::test]
+async fn when_parsing_compact_a_dash_1_with_numeric_block_id_then_route_resolves_unit_and_debt() {
+    use tower::ServiceExt;
+
+    let state = AppState::new();
+    let site_id = "site-1970";
+    let unit_id = "unit-1970-a1";
+    let user_id = "user-1970-ayse";
+    let block_id = "77";
+    {
+        let mut inner = state.inner.write().await;
+        let mut site = inner.sites[0].clone();
+        site.id = site_id.to_string();
+        site.name = "Güneş Sitesi".to_string();
+        site.slug = "gunes-1970".to_string();
+        site.status = SiteStatus::Active;
+        inner.sites.push(site);
+        inner.blocks.push(BlockDto {
+            id: block_id.to_string(),
+            site_id: site_id.to_string(),
+            block_name: "A Blok".to_string(),
+            total_floors: 5,
+        });
+        let mut user = inner.users[0].clone();
+        user.id = user_id.to_string();
+        user.site_id = site_id.to_string();
+        user.full_name = "Ayşe Kaya".to_string();
+        user.email = "ayse1970@example.com".to_string();
+        user.role = Role::HomeOwner;
+        inner.users.push(user);
+        inner.units.push(IndependentUnit {
+            id: unit_id.to_string(),
+            site_id: site_id.to_string(),
+            block_id: block_id.to_string(),
+            unit_number: 1,
+            floor: 1,
+            land_share: 100,
+            owner_user_id: Some(user_id.to_string()),
+            tenant_user_id: None,
+            virtual_iban: None,
+            house_type: None,
+            monthly_tariff_override: None,
+            created_on: None,
+        });
+        inner.dues.push(DuesLiability {
+            id: "due-1970-a1".to_string(),
+            unit_id: unit_id.to_string(),
+            period: "Kasım 2026".to_string(),
+            principal_amount: d("1520.00"),
+            delay_penalty: Decimal::ZERO,
+            total_amount: d("1520.00"),
+            due_date: crate::support::site_today() + chrono::Days::new(10),
+            status: DebtStatus::Pending,
+            paid_principal: Decimal::ZERO,
+            paid_penalty: Decimal::ZERO,
+            debtor_type: DebtorType::Owner,
+            expense_type: ExpenseType::OperationalDues,
+            penalty_accrued_through: None,
+            grace_days: 0,
+            effective_due_date: None,
+            liable_person_id: None,
+        });
+    }
+
+    let app = sitepulse_backend::app::build_router(state.clone());
+    let token = crate::support::token(&state, "mgr-1970", Role::SiteManager, site_id, None).await;
+    let body = serde_json::json!({
+        "site_id": site_id,
+        "content": "2026-11-18;TR120001000000000000000001;A-1 Ayşe Kaya aidat;1500.00;REF-AUD5-001"
+    });
+    let resp = app
+        .oneshot(
+            Request::post("/api/v1/bank/statements/parse")
+                .header("authorization", format!("Bearer {token}"))
+                .header("content-type", "application/json")
+                .body(Body::from(serde_json::to_vec(&body).expect("json body")))
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(resp.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .expect("body bytes");
+    let parsed: ParseBankStatementResponse =
+        serde_json::from_slice(&bytes).expect("parse response json");
+    assert_eq!(parsed.matched_count, 1);
+    assert_eq!(parsed.unmatched_count, 0);
+    let item = &parsed.matches[0];
+    assert_eq!(item.matched_unit_id.as_deref(), Some(unit_id));
+    assert_eq!(item.matched_block.as_deref(), Some("A Blok"));
+    assert_eq!(item.matched_unit_number, Some(1));
+    assert_eq!(item.outstanding_balance, Some(d("1520.00")));
+    assert_eq!(item.status, ReconciliationStatus::PendingApproval);
+    assert!(
+        !item.notes.as_deref().unwrap_or("").contains("₺0"),
+        "unexpected zero-debt note: {:?}",
+        item.notes
+    );
+}
+
+// covers: SC-07-02-11
+#[tokio::test]
+async fn when_parsing_name_only_statement_line_then_route_leaves_it_unmatched_without_advance_note()
+{
+    use tower::ServiceExt;
+
+    let state = AppState::new();
+    let site_id = "site-1971";
+    let unit_id = "unit-1971";
+    let user_id = "user-1971";
+    {
+        let mut inner = state.inner.write().await;
+        let mut site = inner.sites[0].clone();
+        site.id = site_id.to_string();
+        site.name = "Çınar Sitesi".to_string();
+        site.slug = "cinar-1971".to_string();
+        site.status = SiteStatus::Active;
+        inner.sites.push(site);
+        inner.blocks.push(BlockDto {
+            id: "88".to_string(),
+            site_id: site_id.to_string(),
+            block_name: "A Blok".to_string(),
+            total_floors: 5,
+        });
+        let mut user = inner.users[0].clone();
+        user.id = user_id.to_string();
+        user.site_id = site_id.to_string();
+        user.full_name = "Ayşe Kaya".to_string();
+        user.email = "ayse-name@example.com".to_string();
+        user.role = Role::HomeOwner;
+        inner.users.push(user);
+        inner.units.push(IndependentUnit {
+            id: unit_id.to_string(),
+            site_id: site_id.to_string(),
+            block_id: "88".to_string(),
+            unit_number: 1,
+            floor: 1,
+            land_share: 100,
+            owner_user_id: Some(user_id.to_string()),
+            tenant_user_id: None,
+            virtual_iban: None,
+            house_type: None,
+            monthly_tariff_override: None,
+            created_on: None,
+        });
+    }
+
+    let app = sitepulse_backend::app::build_router(state.clone());
+    let token = crate::support::token(&state, "mgr-1971", Role::SiteManager, site_id, None).await;
+    let body = serde_json::json!({
+        "site_id": site_id,
+        "content": "2026-11-18;TR120001000000000000000001;Ayşe Kaya aidat;1500.00;REF-NAME-ONLY"
+    });
+    let resp = app
+        .oneshot(
+            Request::post("/api/v1/bank/statements/parse")
+                .header("authorization", format!("Bearer {token}"))
+                .header("content-type", "application/json")
+                .body(Body::from(serde_json::to_vec(&body).expect("json body")))
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    let status = resp.status();
+    let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .expect("body bytes");
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "unexpected body: {}",
+        String::from_utf8_lossy(&bytes)
+    );
+    let parsed: ParseBankStatementResponse =
+        serde_json::from_slice(&bytes).expect("parse response json");
+    assert_eq!(parsed.matched_count, 0);
+    assert_eq!(parsed.unmatched_count, 1);
+    let item = &parsed.matches[0];
+    assert_eq!(item.status, ReconciliationStatus::Unmatched);
+    assert_eq!(item.status_code, "ESLESTIRILEMEDI");
+    assert!(item.matched_unit_id.is_none());
+    assert_eq!(item.matched_resident_name.as_deref(), Some("Ayşe Kaya"));
+    assert!(item.confidence_score < 70);
+    assert!(item.outstanding_balance.is_none());
+    let notes = item.notes.as_deref().unwrap_or("");
+    assert!(!notes.contains("₺0") && !notes.contains("avans"), "{notes}");
+    assert!(notes.contains("yalnızca isim"), "{notes}");
+}
+
+#[test]
+fn find_unit_by_block_and_flat_handles_block_variants_and_rejects_empty() {
+    use sitepulse_backend::services::ReconciliationService;
+
+    let unit = IndependentUnit {
+        id: "u-1".to_string(),
+        site_id: "s-1".to_string(),
+        block_id: "42".to_string(),
+        unit_number: 1,
+        floor: 1,
+        land_share: 10,
+        owner_user_id: None,
+        tenant_user_id: None,
+        virtual_iban: None,
+        house_type: None,
+        monthly_tariff_override: None,
+        created_on: None,
+    };
+    let units = [unit];
+    for block_name in ["A Blok", "A-Blok", "Blok A", "A Block"] {
+        let blocks = vec![BlockDto {
+            id: "42".to_string(),
+            site_id: "s-1".to_string(),
+            block_name: block_name.to_string(),
+            total_floors: 3,
+        }];
+        let found = ReconciliationService::find_unit_by_block_and_flat(&units, &blocks, "A", 1);
+        assert_eq!(
+            found.map(|u| u.id.as_str()),
+            Some("u-1"),
+            "for {block_name}"
+        );
+    }
+    let blocks = vec![BlockDto {
+        id: "42".to_string(),
+        site_id: "s-1".to_string(),
+        block_name: "B Blok".to_string(),
+        total_floors: 3,
+    }];
+    assert!(ReconciliationService::find_unit_by_block_and_flat(&units, &blocks, "A", 1).is_none());
+    assert!(ReconciliationService::find_unit_by_block_and_flat(&units, &blocks, " ", 1).is_none());
+}
+
+#[tokio::test]
+async fn when_partial_payment_is_confirmed_then_response_reports_applied_and_remaining_debt() {
+    use tower::ServiceExt;
+
+    let mut tenant_due = due("tenant-due", DebtorType::Tenant, "1250.50");
+    tenant_due.delay_penalty = d("18.76");
+    tenant_due.total_amount = d("1269.26");
+    tenant_due.due_date = crate::support::site_today() - chrono::Days::new(10);
+    tenant_due.penalty_accrued_through = Some(crate::support::site_today());
+    tenant_due.status = DebtStatus::Overdue;
+    let mut owner_capital_due = due("owner-due", DebtorType::Owner, "500.00");
+    owner_capital_due.expense_type = ExpenseType::CapitalDues;
+
+    let state = state_with(vec![tenant_due, owner_capital_due]).await;
+    let match_id = import_unmatched(&state, "TXN-PARTIAL-1971", "1250.50").await;
+    assign(&state, &match_id, SITE, UNIT, DebtorType::Tenant)
+        .await
+        .expect("assignment accepted");
+
+    let app = sitepulse_backend::app::build_router(state.clone());
+    let token = crate::support::token(&state, "mgr-site-1", Role::SiteManager, SITE, None).await;
+    let payload = ConfirmReconciliationRequest {
+        site_id: SITE.to_string(),
+        match_ids: vec![match_id],
+        matches: Vec::new(),
+        optional_message: None,
+        remember_sender_iban: None,
+        owner_capital_match_ids: Vec::new(),
+        debtor_assignments: Default::default(),
+    };
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/bank/statements/confirm-reconciliation")
+        .header("authorization", format!("Bearer {}", token))
+        .header("content-type", "application/json")
+        .body(Body::from(serde_json::to_vec(&payload).unwrap()))
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let res: ConfirmReconciliationResponse = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(res.total_amount_cleared, d("1250.50"));
+    assert_eq!(res.total_debt_applied, Some(d("1250.50")));
+    assert_eq!(res.total_remaining_debt, Some(d("18.76")));
+    assert_eq!(res.total_advance_credited, Some(Decimal::ZERO));
+}
+
+#[tokio::test]
+async fn when_overpayment_or_advance_is_confirmed_then_response_reports_advance_and_zero_remaining()
+{
+    let mut tenant_due = due("tenant-due", DebtorType::Tenant, "1250.50");
+    tenant_due.delay_penalty = d("18.76");
+    tenant_due.total_amount = d("1269.26");
+    tenant_due.due_date = crate::support::site_today() - chrono::Days::new(10);
+    tenant_due.penalty_accrued_through = Some(crate::support::site_today());
+    tenant_due.status = DebtStatus::Overdue;
+
+    let state = state_with(vec![tenant_due]).await;
+    let overpay_id = import_unmatched(&state, "TXN-OVER-1971", "1500.00").await;
+    assign(&state, &overpay_id, SITE, UNIT, DebtorType::Tenant)
+        .await
+        .expect("assignment accepted");
+    let overpay_res = confirm(&state, &overpay_id)
+        .await
+        .expect("overpay succeeds");
+    assert_eq!(overpay_res.total_amount_cleared, d("1500.00"));
+    assert_eq!(overpay_res.total_debt_applied, Some(d("1269.26")));
+    assert_eq!(overpay_res.total_remaining_debt, Some(Decimal::ZERO));
+    assert_eq!(overpay_res.total_advance_credited, Some(d("230.74")));
+
+    // An auto-matched transfer with no open debt credits the full amount to advance.
+    let advance_id = import_unmatched(&state, "TXN-ADV-1971", "400.00").await;
+    {
+        let mut inner = state.inner.write().await;
+        let item = inner
+            .reconciliation_queue
+            .iter_mut()
+            .find(|m| m.match_id == advance_id)
+            .expect("queued transfer");
+        item.matched_unit_id = Some(UNIT.to_string());
+        item.matched_block = Some("A".to_string());
+        item.matched_unit_number = Some(14);
+        item.status = ReconciliationStatus::PendingApproval;
+        item.status_code = "ONAY_BEKLIYOR".to_string();
+    }
+    let adv_res = confirm(&state, &advance_id)
+        .await
+        .expect("advance succeeds");
+    assert_eq!(adv_res.total_amount_cleared, d("400.00"));
+    assert_eq!(adv_res.total_debt_applied, Some(Decimal::ZERO));
+    assert_eq!(adv_res.total_remaining_debt, Some(Decimal::ZERO));
+    assert_eq!(adv_res.total_advance_credited, Some(d("400.00")));
 }

@@ -865,6 +865,7 @@ pub async fn require_auth(State(state): State<AppState>, mut req: Request, next:
         let sensitive = matches!(
             permission,
             crate::models::Permission::PaymentReverse
+                | crate::models::Permission::PaymentReassignmentApprove
                 | crate::models::Permission::SupportAccess
                 | crate::models::Permission::RoleGrant
                 | crate::models::Permission::PersonExport
@@ -1045,7 +1046,18 @@ async fn scope_request(
     }
     for (key, value) in url_pairs(req.uri().query().unwrap_or("")) {
         if matches!(key.as_str(), "unit_id" | "unitId") && !value.is_empty() {
-            check_unit_access(state, claims, &value).await?;
+            // Accountants select any flat in their assigned site on this read-only
+            // correction route. Other unit queries retain the relationship check.
+            if req.method() == axum::http::Method::GET
+                && template == "/api/v1/accrual-corrections/debts"
+                && claims.role == Role::Accountant
+            {
+                authorization::site_unit(state, claims, &value)
+                    .await
+                    .map_err(IntoResponse::into_response)?;
+            } else {
+                check_unit_access(state, claims, &value).await?;
+            }
         }
     }
     *req.uri_mut() = pin_query_site(req.uri(), claims)?;

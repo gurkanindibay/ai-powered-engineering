@@ -14,3 +14,10 @@ Feature: Account movement ledger and payment receipts
     Given a tenant's charge paid by the owner of the flat
     When the tenant views their account movements
     Then the payment row names the owner as the payer
+
+  @SC-01-05-03 @layer:backend @linked @core @role_resident
+  Scenario: A tenant opens the receipt for a joint debt paid by the owner
+    Given the owner paid a jointly liable tenant charge by card
+    When the tenant opens the listed receipt and downloads its PDF
+    Then both requests succeed for that tenant
+    And another site's reader cannot open the receipt

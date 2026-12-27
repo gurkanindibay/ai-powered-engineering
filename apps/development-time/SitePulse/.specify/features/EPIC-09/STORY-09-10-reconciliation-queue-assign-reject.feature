@@ -89,3 +89,24 @@ Feature: Reconciliation queue manual assign and reject
     Given a matched bank transfer waiting for approval
     When the site manager approves it
     Then the dues period summary shows the collected amount without signing in again
+
+  @SC-09-10-24 @layer:flutter @core @role_manager @linked
+  Scenario: Full-screen reconciliation and approval confirmations show owner-to-advance warning
+    Given an owner transfer for a flat occupied by a tenant who owes dues
+    When the manager inspects the full-screen reconciliation view, single or batch confirmation, or manual assignment confirmation
+    Then each screen names the sender instead of the tenant and warns that the transfer goes to advance unless applied to the tenant debt
+
+  @SC-09-10-25 @layer:flutter @core @role_manager @linked
+  Scenario: Partial bank payment toast states applied debt, remaining open debt, and advance
+    Given a matched bank transfer of 1250.50 for a unit owing 1269.26
+    When the site manager confirms the bank transfer
+    Then the confirmation toast states 1250.50 applied to debt and 18.76 still open
+    And it does not claim the debt was closed
+
+  @SC-09-10-26 @layer:flutter @core @role_manager @linked
+  Scenario: Duplicate detection keys on the bank transaction reference rather than the flat
+    Given a flat whose selected dues month is already paid or has an approved transfer
+    When the manager uploads a second transfer for that flat with a distinct transaction reference
+    Then the new transfer is offered as pending approval regardless of the selected dues month
+    And re-uploading the earlier transaction reference is flagged as already uploaded
+

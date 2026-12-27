@@ -312,6 +312,7 @@ class ResidentDashboardSnapshot {
         unitId: unitId,
         period: item['period'] as String? ?? '',
         periodStatus: item['period_status'] as String?,
+        debtorType: DebtorType.fromCode(item['debtor_type'] as String?),
         principalAmount: readDecimal(item, 'principal_amount'),
         delayPenalty: isPaid
             ? Decimal.zero

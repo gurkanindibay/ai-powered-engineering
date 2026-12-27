@@ -121,3 +121,21 @@ Feature: Zero-approval bank statement parser
     Given a bank .xlsx whose text cells are inline strings
     When the statement is parsed
     Then its transactions are read with their descriptions and amounts
+
+  @SC-07-02-10 @layer:backend @linked @edge @role_manager
+  Scenario: A compact block and flat reference resolves through the site's block names
+    Given a site whose units carry numeric block ids referencing "A Blok"
+    When a bank statement line reads "A-1 Ayşe Kaya aidat"
+    Then the line resolves to "A Blok" unit 1 with its real open debt
+
+  @SC-07-02-11 @layer:flutter @linked @edge @role_manager
+  Scenario: A name-only match without a unit stays unmatched and cannot be preselected
+    Given a statement line mentioning only a resident name or a legacy pending row with no unit
+    When the statement is parsed or reviewed in the reconciliation screens
+    Then the row is counted and shown as unmatched without an advance note and is not preselected
+
+  @SC-07-02-12 @layer:backend @linked @edge @role_manager
+  Scenario: A narrative block and flat reference never resolves into another site
+    Given two sites that both have an "A Blok" unit 1
+    When a bank transfer reads "A-1 Ayşe Kaya aidat" and its destination is not tied to either site
+    Then the transfer is refused and is not filed against any site's unit

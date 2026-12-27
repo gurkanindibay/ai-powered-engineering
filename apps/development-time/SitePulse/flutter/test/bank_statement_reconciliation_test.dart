@@ -2,6 +2,7 @@
 library;
 import 'dart:convert';
 import 'dart:typed_data';
+import 'package:archive/archive.dart';
 import 'package:sitepulse_data/data/repositories/api_reconciliation_repository.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
@@ -281,7 +282,9 @@ void main() {
       expect(confirmed.isApproved, true);
 
       final flatB3 = controller.flatsList.firstWhere((f) => f.block == 'B' && f.unitNo == 3);
-      expect(flatB3.isPaid, true);
+      expect(flatB3.isPaid, false);
+      expect(flatB3.amountDue, Decimal.parse('84.67'));
+      expect(controller.reconciliationSuccessMessage, contains('₺84,67 açık borç kaldı'));
     });
 
     testWidgets('BankStatementReconciliationPage displays intermediate breakdown report and filter tabs', (tester) async {
@@ -308,10 +311,11 @@ void main() {
       expect(find.textContaining('Eşleşmeyenler'), findsOneWidget);
     });
 
-    test('when transaction belongs to already paid flat then marks status as ZATEN_YUKLENDI and prevents double collection', () {
+    test('when a new transaction belongs to an already paid flat then offers it as ONAY_BEKLIYOR for open debt or advance', () {
       // Selim Ak (A Blok D:1) is already paid in initial seeded data
       final flatA1 = controller.flatsList.firstWhere((f) => f.block == 'A' && f.unitNo == 1);
       expect(flatA1.isPaid, true);
+      final initialAdvance = flatA1.advanceBalance;
 
       const line = 'HAVALE - SELIM AK A BLOK D:1 AIDAT ODEMESI - ₺1.250,00';
       controller.parseBankStatement(line);
@@ -320,18 +324,21 @@ void main() {
       final item = controller.reconciliationQueue.first;
 
       expect(item.matchedUnitDesc, 'A Blok D:1');
-      expect(item.status, 'ZATEN_YUKLENDI');
-      expect(item.isAlreadyUploaded, true);
-      expect(item.confidenceScore, 100);
-      expect(item.amountMatchesBalance, true);
-      expect(item.notes, contains('Daha önce zaten yüklenmiş'));
+      expect(item.status, 'ONAY_BEKLIYOR');
+      expect(item.isAlreadyUploaded, false);
+      expect(item.outstandingBalance, Decimal.zero);
+      expect(item.notes, contains('Seçili dönemde açık aidat borcu bulunmuyor'));
 
-      // Ensure select all does not include already uploaded items for approval
       final pendingCount = controller.reconciliationQueue.where((q) => q.isPendingApproval).length;
-      expect(pendingCount, 0);
+      expect(pendingCount, 1);
+
+      controller.confirmReconciliation([item.matchId]);
+      final updatedA1 = controller.flatsList.firstWhere((f) => f.block == 'A' && f.unitNo == 1);
+      expect(updatedA1.advanceBalance, initialAdvance + Decimal.parse('1250.00'));
     });
 
-    test('when flat is confirmed in one statement, subsequent statement with same unit is flagged as ZATEN_YUKLENDI', () {
+    // covers: SC-09-10-26
+    test('when the exact same free-form transaction is confirmed and uploaded again then flags it as ZATEN_YUKLENDI', () {
       // First statement: A Blok D:14 (Ahmet Yilmaz) is pending
       const line1 = 'HAVALE - AHMET YILMAZ A BLOK D:14 EYLUL AIDAT - ₺1.423,33';
       controller.parseBankStatement(line1);
@@ -344,7 +351,7 @@ void main() {
       controller.confirmReconciliation([firstMatch.matchId]);
       expect(controller.reconciliationQueue.first.isApproved, true);
 
-      // Second statement: Manager uploads statement again or new statement with same payment
+      // Re-uploading the exact same line produces the same AUTO-* transaction id
       const line2 = 'HAVALE - AHMET YILMAZ A BLOK D:14 EYLUL AIDAT - ₺1.423,33';
       controller.parseBankStatement(line2);
 
@@ -352,7 +359,118 @@ void main() {
       final secondMatch = controller.reconciliationQueue.first;
       expect(secondMatch.status, 'ZATEN_YUKLENDI');
       expect(secondMatch.isAlreadyUploaded, true);
-      expect(secondMatch.notes, contains('Daha önce zaten yüklenmiş'));
+      expect(secondMatch.notes, contains('Daha önce zaten yüklenmiş işlem'));
+    });
+
+    // covers: SC-09-10-26
+    test('after approving a flat transfer, a second transfer with a new reference is offered and booked while re-uploading the first reference is refused', () async {
+      // Regression for #1969 (T1-11)
+      controller.configureBankAccount(
+        bankCode: 'GARANTI_BBVA',
+        iban: 'TR120006200000000000001001',
+        accountHolder: 'Begonya Sitesi Yönetimi',
+      );
+      const firstCsv = 'Tarih;Referans;Açıklama;Tutar\n'
+          '18.11.2026;REF9100;A BLOK D:14 AHMET YILMAZ;1.423,33\n';
+      expect(
+        controller.parseBankStatementFile(
+          fileName: 'ekstre1.csv',
+          bytes: Uint8List.fromList(utf8.encode(firstCsv)),
+        ),
+        true,
+      );
+      final first = controller.reconciliationQueue.single;
+      expect(first.status, 'ONAY_BEKLIYOR');
+      expect(await controller.confirmReconciliation([first.matchId]), true);
+
+      // Second, different transfer for the same flat immediately after approval (no reload)
+      const secondCsv = 'Tarih;Referans;Açıklama;Tutar\n'
+          '19.11.2026;REF9101;A BLOK D:14 AHMET YILMAZ;1.520,00\n';
+      expect(
+        controller.parseBankStatementFile(
+          fileName: 'ekstre2.csv',
+          bytes: Uint8List.fromList(utf8.encode(secondCsv)),
+        ),
+        true,
+      );
+      final second = controller.reconciliationQueue.single;
+      expect(second.transaction.transactionId, 'REF9101');
+      expect(second.matchedUnitDesc, 'A Blok D:14');
+      expect(second.status, 'ONAY_BEKLIYOR');
+      expect(second.isAlreadyUploaded, false);
+      expect(second.outstandingBalance, Decimal.zero);
+      expect(second.amountMatchesBalance, false);
+
+      expect(await controller.confirmReconciliation([second.matchId]), true);
+      final flat14 = controller.flatsList.firstWhere((f) => f.block == 'A' && f.unitNo == 14);
+      expect(flat14.advanceBalance, Decimal.parse('1520.00'));
+
+      // Re-uploading the first transaction reference is still refused
+      expect(
+        controller.parseBankStatementFile(
+          fileName: 'ekstre1-retry.csv',
+          bytes: Uint8List.fromList(utf8.encode(firstCsv)),
+        ),
+        true,
+      );
+      final duplicate = controller.reconciliationQueue.single;
+      expect(duplicate.transaction.transactionId, 'REF9100');
+      expect(duplicate.status, 'ZATEN_YUKLENDI');
+      expect(duplicate.isAlreadyUploaded, true);
+    });
+
+    // covers: SC-09-10-26
+    test('new transfer for a flat stays approvable after switching Aidat month picker to a paid month, and approved reference stays refused across months', () async {
+      // Regression for #1969 (T5-16)
+      controller.setFlatsForTesting(controller.flatsList);
+      controller.configureBankAccount(
+        bankCode: 'GARANTI_BBVA',
+        iban: 'TR120006200000000000001001',
+        accountHolder: 'Begonya Sitesi Yönetimi',
+      );
+
+      // Select a paid month where A Blok D:1 is marked paid with a paidDateStr
+      controller.setSelectedDuesMonth('Ağustos 2026');
+      final augD1 = controller.flatsList.firstWhere((f) => f.block == 'A' && f.unitNo == 1);
+      expect(augD1.isPaid, true);
+      expect(augD1.paidDateStr, '12 Ağu');
+
+      const csv1 = 'Tarih;Referans;Açıklama;Tutar\n'
+          '15.11.2026;REF-AUG-D1;A BLOK D:1 SELIM AK;1.250,00\n';
+      expect(
+        controller.parseBankStatementFile(
+          fileName: 'aug.csv',
+          bytes: Uint8List.fromList(utf8.encode(csv1)),
+        ),
+        true,
+      );
+      final first = controller.reconciliationQueue.single;
+      expect(first.status, 'ONAY_BEKLIYOR');
+      expect(first.isAlreadyUploaded, false);
+      expect(first.outstandingBalance, Decimal.zero);
+      expect(await controller.confirmReconciliation([first.matchId]), true);
+
+      // Switch to another month where D:1 is also marked paid and verify:
+      // 1) a new transfer reference is offered, 2) the already approved reference is refused.
+      controller.setSelectedDuesMonth('Ekim 2026');
+      const csv2 = 'Tarih;Referans;Açıklama;Tutar\n'
+          '16.11.2026;REF-OCT-D1;A BLOK D:1 SELIM AK;1.250,00\n'
+          '15.11.2026;REF-AUG-D1;A BLOK D:1 SELIM AK;1.250,00\n';
+      expect(
+        controller.parseBankStatementFile(
+          fileName: 'oct.csv',
+          bytes: Uint8List.fromList(utf8.encode(csv2)),
+        ),
+        true,
+      );
+      final items = controller.reconciliationQueue;
+      expect(items.length, 2);
+      final newTransfer = items.firstWhere((i) => i.transaction.transactionId == 'REF-OCT-D1');
+      final repeatedTransfer = items.firstWhere((i) => i.transaction.transactionId == 'REF-AUG-D1');
+      expect(newTransfer.status, 'ONAY_BEKLIYOR');
+      expect(newTransfer.isAlreadyUploaded, false);
+      expect(repeatedTransfer.status, 'ZATEN_YUKLENDI');
+      expect(repeatedTransfer.isAlreadyUploaded, true);
     });
 
     test('when confirming reconciliation with optional message then records host notification message', () {
@@ -547,6 +665,63 @@ void main() {
       }
     });
 
+    // covers: SC-09-10-25
+    testWidgets('partial payment approval toast states applied debt and open balance, never borç kapatıldı (#1971)', (tester) async {
+      final previous = ApiClient.transport;
+      addTearDown(() => ApiClient.transport = previous);
+      ApiClient.transport = MockClient((request) async {
+        if (request.url.path == '/api/v1/bank/statements/confirm-reconciliation') {
+          return http.Response.bytes(
+            utf8.encode(json.encode({
+              'confirmed_count': 1,
+              'total_amount_cleared': '1250.50',
+              'total_debt_applied': '1250.50',
+              'total_remaining_debt': '18.76',
+              'total_advance_credited': '0.00',
+              'updated_unit_ids': ['d-14'],
+              'confirmed_matches': [],
+            })),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return http.Response(request.url.path.endsWith('/overview') ? '{}' : '[]', 200);
+      });
+
+      final netController = DashboardController(startAuthenticated: true, isTestMode: false);
+      netController.loadTestFixtures();
+      netController.isTestMode = false;
+      netController.switchSessionRole(UserRole.siteManager);
+      netController.parseBankStatement('HAVALE - AHMET YILMAZ A BLOK D:14 - ₺1.250,50');
+      addTearDown(netController.dispose);
+
+      await tester.pumpWidget(
+        ListenableBuilder(
+          listenable: netController,
+          builder: (context, _) => MaterialApp(
+            home: Scaffold(
+              body: BankStatementReconciliationPage(controller: netController),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final confirmButton = find.textContaining('Seçilenleri Onayla');
+      await tester.ensureVisible(confirmButton);
+      await tester.tap(confirmButton);
+      await tester.pumpAndSettle();
+
+      final dialogConfirmBtn = find.text('Onayla ve Kaydet');
+      await tester.ensureVisible(dialogConfirmBtn);
+      await tester.tap(dialogConfirmBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('₺1.250,50 borca işlendi'), findsOneWidget);
+      expect(find.textContaining('₺18,76 açık borç kaldı'), findsOneWidget);
+      expect(find.textContaining('borç kapatıldı'), findsNothing);
+    });
+
     test('CSV Referans column is used as transactionId and missing references get stable non-colliding IDs', () {
       const csv1 = 'Tarih;Referans;Açıklama;Tutar\n'
           '15.11.2026;TXN-20261115-001;A BLOK D:14 AHMET YILMAZ;1.500,00\n'
@@ -568,8 +743,65 @@ void main() {
       // Stable across re-import of the same file
       expect(rows1a[1].rawId, rows1b[1].rawId);
       expect(rows1a[2].rawId, rows1b[2].rawId);
-      // Cannot collide with a different statement's row
+      // Cannot collide with a row from another statement
       expect(rows1a[1].rawId, isNot(rows2[0].rawId));
+    });
+
+    test('every parsed row across statement formats receives a non-empty deterministic transaction id', () {
+      // 1. Free-form lines -> deterministic AUTO-* ids
+      const freeForm = 'HAVALE - AHMET YILMAZ A BLOK D:14 EYLUL AIDAT - ₺1.423,33\n'
+          'HAVALE - SELIM AK A BLOK D:1 AIDAT ODEMESI - ₺1.250,00\n';
+      final freeA = BankFileParser.parseText(freeForm);
+      final freeB = BankFileParser.parseText(freeForm);
+      expect(freeA, hasLength(2));
+      for (var i = 0; i < freeA.length; i++) {
+        expect(freeA[i].rawId, isNotEmpty);
+        expect(freeA[i].rawId, startsWith('AUTO-'));
+        expect(freeA[i].rawId, freeB[i].rawId);
+      }
+      expect(freeA[0].rawId, isNot(freeA[1].rawId));
+
+      // 2. Unlabelled delimited line without reference -> deterministic AUTO-* id
+      const unlabelled = '15.11.2026;B BLOK D:3 FATMA DEMIR;1.200,00\n';
+      final unlabelledA = BankFileParser.parseText(unlabelled);
+      final unlabelledB = BankFileParser.parseText(unlabelled);
+      expect(unlabelledA.single.rawId, isNotEmpty);
+      expect(unlabelledA.single.rawId, startsWith('AUTO-'));
+      expect(unlabelledA.single.rawId, unlabelledB.single.rawId);
+
+      // 3. MT940 line without //reference -> deterministic AUTO-* id
+      const mt940NoRef = ':20:START\n'
+          ':61:261118C1423,33NTRFNONREF\n'
+          ':86:HAVALE - AHMET YILMAZ A BLOK D:14 AIDAT\n'
+          '-';
+      final mt940A = BankFileParser.parseText(mt940NoRef);
+      final mt940B = BankFileParser.parseText(mt940NoRef);
+      expect(mt940A.single.rawId, isNotEmpty);
+      expect(mt940A.single.rawId, startsWith('AUTO-'));
+      expect(mt940A.single.rawId, mt940B.single.rawId);
+
+      // 4. XLSX row with empty reference column -> deterministic KT-<row> id
+      String cell(String ref, String text) =>
+          '<c r="$ref" t="inlineStr"><is><t>$text</t></is></c>';
+      final sheet = '<worksheet><sheetData><row r="17"><c r="A17" s="1"/>'
+          '${cell('B17', '24.12.2026')}${cell('C17', '')}'
+          '${cell('D17', 'A BLOK D:14 AHMET YILMAZ')}${cell('E17', '1.423,33')}'
+          '</row></sheetData></worksheet>';
+      final sheetBytes = utf8.encode(sheet);
+      final archive = Archive()
+        ..addFile(ArchiveFile('xl/worksheets/sheet1.xml', sheetBytes.length, sheetBytes));
+      final xlsxBytes = ZipEncoder().encodeBytes(archive);
+      final xlsxA = BankFileParser.parseBytes(fileName: 'ekstre.xlsx', bytes: xlsxBytes);
+      final xlsxB = BankFileParser.parseBytes(fileName: 'ekstre.xlsx', bytes: xlsxBytes);
+      expect(xlsxA.single.rawId, 'KT-17');
+      expect(xlsxB.single.rawId, 'KT-17');
+
+      // 5. Queue construction preserves non-empty deterministic ids for duplicate protection
+      controller.parseBankStatement(freeForm);
+      expect(controller.reconciliationQueue, hasLength(2));
+      for (var i = 0; i < freeA.length; i++) {
+        expect(controller.reconciliationQueue[i].transaction.transactionId, freeA[i].rawId);
+      }
     });
 
     test('repeat within a CSV batch marks second row as duplicate and excludes it from pending count and total', () async {
@@ -755,8 +987,107 @@ void main() {
       final after = c.reconciliationQueue.single;
       expect(after.status, item.status);
       expect(after.matchedUnitNumber, item.matchedUnitNumber);
-      expect(c.reconciliationController.confirmationError, contains('duplicate'));
+      expect(c.reconciliationController.confirmationError, contains('mükerrer'));
+      expect(c.reconciliationController.confirmationError, isNot(contains('duplicate')));
+      expect(c.reconciliationController.confirmationError, isNot(contains('Statement line')));
       expect(c.reconciliationSuccessMessage, isNull);
+    });
+
+    // covers: SC-07-02-11
+    test('a 422 missing-unit refusal is localized to Turkish without raw server text (#1970)', () async {
+      final c = onlineController(
+        () => http.Response('Match MATCH-REF-AUD5-001 has no valid unit assignment', 422),
+      );
+      final r = c.reconciliationController;
+
+      final ok = await r.submitConfirmation(
+        siteId: 'site-1',
+        matchIds: const ['MATCH-REF-AUD5-001'],
+        matches: const [],
+        rememberSenderIban: false,
+        settlesOwnerCapitalDues: false,
+      );
+
+      expect(ok, false);
+      expect(r.confirmationError, contains('daireyle eşleşmiyor'));
+      expect(r.confirmationError, isNot(contains('Sunucu yanıtı')));
+      expect(r.confirmationError, isNot(contains('has no valid')));
+    });
+
+    test('an unknown English confirmation refusal never leaks raw English text (#1970)', () async {
+      final c = onlineController(
+        () => http.Response('Unexpected internal validation failure occurred', 422),
+      );
+      final r = c.reconciliationController;
+
+      final ok = await r.submitConfirmation(
+        siteId: 'site-1',
+        matchIds: const ['m-1'],
+        matches: const [],
+        rememberSenderIban: false,
+        settlesOwnerCapitalDues: false,
+      );
+
+      expect(ok, false);
+      expect(r.confirmationError, contains('Onaylanamadı.'));
+      expect(r.confirmationError, isNot(contains('Unexpected')));
+      expect(r.confirmationError, isNot(contains('Sunucu yanıtı')));
+    });
+
+    // covers: SC-07-02-11
+    testWidgets('BankStatementReconciliationPage treats a unit-less pending row as unmatched (#1970)', (tester) async {
+      final previous = ApiClient.transport;
+      addTearDown(() => ApiClient.transport = previous);
+      ApiClient.transport = MockClient((request) async {
+        if (request.url.path == '/api/v1/bank/statements/reconciliation-queue') {
+          return http.Response.bytes(
+            utf8.encode(json.encode([
+              {
+                'match_id': 'MATCH-REF-AUD5-001',
+                'site_id': 'site-1',
+                'transaction': {
+                  'transaction_id': 'REF-AUD5-001',
+                  'date': '2026-11-18',
+                  'amount': '1500.00',
+                  'currency': 'TRY',
+                  'description': 'Ayşe Kaya aidat',
+                },
+                'matched_unit_id': null,
+                'matched_block': null,
+                'matched_unit_number': null,
+                'matched_resident_name': 'Ayşe Kaya',
+                'confidence_score': 70,
+                'amount_matches_balance': false,
+                'status': 'PENDING_APPROVAL',
+                'status_code': 'ONAY_BEKLIYOR',
+              },
+            ])),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return http.Response('', 404);
+      });
+      final c = DashboardController(startAuthenticated: true, isTestMode: false);
+      c.loadTestFixtures();
+      c.isTestMode = false;
+      c.switchSessionRole(UserRole.siteManager);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: BankStatementReconciliationPage(controller: c),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ayşe Kaya aidat'), findsOneWidget);
+      expect(find.text('Daire Bulunamadı'), findsNWidgets(3));
+      expect(find.text('Eşleştirilemedi'), findsNWidgets(3));
+      expect(find.text('Daire Seç & Eşle'), findsNWidgets(3));
+      expect(find.text('Eşleşmeyenler (3)'), findsOneWidget);
+      expect(find.text('Eşleşenler (1)'), findsOneWidget);
+      expect(find.byType(Checkbox), findsOneWidget);
+      expect(find.textContaining('2.215'), findsNothing);
     });
 
     // covers: SC-09-10-22
@@ -813,6 +1144,77 @@ void main() {
       expect(ok, true);
       expect(c.reconciliationSuccessMessage, contains('1 kişiye bildirim ulaştırılamadı.'));
       expect(c.reconciliationSuccessMessage, isNot(contains('iletildi')));
+    });
+
+    test('confirmation toast reports applied, open, and advance amounts from confirm response (#1971)', () async {
+      Future<String?> runWithResponse(Map<String, Object?> payload) async {
+        final c = onlineController(
+          () => http.Response.bytes(
+            utf8.encode(json.encode(payload)),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          ),
+        );
+        final flat = c.flatsList.first;
+        final ok = await c.assignAndConfirmTransaction(
+          item: c.reconciliationQueue.single,
+          block: flat.block,
+          unitNo: flat.unitNo,
+        );
+        expect(ok, isTrue);
+        return c.reconciliationSuccessMessage;
+      }
+
+      final overpay = await runWithResponse({
+        'total_amount_cleared': '1500.00',
+        'total_debt_applied': '1269.26',
+        'total_remaining_debt': '0.00',
+        'total_advance_credited': '230.74',
+      });
+      expect(overpay, contains('₺1.269,26 borca işlendi ve borç kapatıldı'));
+      expect(overpay, contains('₺230,74 avans bakiyesine aktarıldı'));
+
+      final advanceOnly = await runWithResponse({
+        'total_amount_cleared': '400.00',
+        'total_debt_applied': '0.00',
+        'total_remaining_debt': '0.00',
+        'total_advance_credited': '400.00',
+      });
+      expect(advanceOnly, contains('₺400,00 avans bakiyesine aktarıldı'));
+      expect(advanceOnly, isNot(contains('borç kapatıldı')));
+
+      final mixedBatch = await runWithResponse({
+        'total_amount_cleared': '1650.50',
+        'total_debt_applied': '1250.50',
+        'total_remaining_debt': '18.76',
+        'total_advance_credited': '400.00',
+      });
+      expect(mixedBatch, contains('₺1.250,50 borca işlendi'));
+      expect(mixedBatch, contains('₺18,76 açık borç kaldı'));
+      expect(mixedBatch, contains('₺400,00 avans bakiyesine aktarıldı'));
+      expect(mixedBatch, isNot(contains('borç kapatıldı')));
+
+      final omittedBreakdown = await runWithResponse({
+        'total_amount_cleared': '1250.50',
+      });
+      expect(omittedBreakdown, '₺1.250,50 tutarındaki banka aidat transferi onaylandı.');
+      expect(omittedBreakdown, isNot(contains('borç kapatıldı')));
+    });
+
+    test('in test mode, partial payment leaves flat open and reports remaining debt in toast (#1971)', () async {
+      // A Blok D:14 owes 1423.33 in test fixtures; paying 1000.00 leaves 423.33 open.
+      controller.parseBankStatement('HAVALE - AHMET YILMAZ A BLOK D:14 - ₺1.000,00');
+      final matchId = controller.reconciliationQueue.single.matchId;
+
+      final ok = await controller.confirmReconciliation([matchId]);
+      expect(ok, isTrue);
+
+      final flat14 = controller.flatsList.firstWhere((f) => f.block == 'A' && f.unitNo == 14);
+      expect(flat14.isPaid, isFalse);
+      expect(flat14.amountDue, Decimal.parse('423.33'));
+      expect(controller.reconciliationSuccessMessage, contains('₺1.000,00 borca işlendi'));
+      expect(controller.reconciliationSuccessMessage, contains('₺423,33 açık borç kaldı'));
+      expect(controller.reconciliationSuccessMessage, isNot(contains('borç kapatıldı')));
     });
   });
 }

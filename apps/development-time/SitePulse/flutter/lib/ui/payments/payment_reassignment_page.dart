@@ -23,12 +23,14 @@ class PaymentReassignmentRequestPage extends StatefulWidget {
   final PaymentReceiptDto receipt;
   final PaymentsPhase3Repository? repository;
   final ResidentsRepository? residents;
+  final Future<bool> Function(BuildContext)? verifyStepUp;
 
   const PaymentReassignmentRequestPage({
     super.key,
     required this.receipt,
     this.repository,
     this.residents,
+    this.verifyStepUp,
   });
 
   static Future<bool?> open(BuildContext context, PaymentReceiptDto receipt) =>
@@ -48,7 +50,8 @@ class _PaymentReassignmentRequestPageState
   final _reason = TextEditingController();
   late Future<List<HomeOwnerItem>> _units;
   HomeOwnerItem? _target;
-  String _role = 'OWNER';
+  String? _role;
+  bool _roleChosen = false;
   bool _busy = false;
   String? _error;
 
@@ -74,10 +77,29 @@ class _PaymentReassignmentRequestPageState
   }
 
   void _setName() {
-    _name.text = _role == 'OWNER'
-        ? _target?.ownerFullName ?? ''
-        : _target?.tenantFullName ?? '';
+    _name.text = switch (_role) {
+      'OWNER' => _target?.ownerFullName ?? '',
+      'TENANT' => _target?.tenantFullName ?? '',
+      _ => '',
+    };
   }
+
+  String? _defaultRole(HomeOwnerItem unit) {
+    final hasOwner = unit.ownerFullName.trim().isNotEmpty;
+    final hasTenant = unit.tenantFullName?.trim().isNotEmpty ?? false;
+    final sourceRole = widget.receipt.payerRole;
+    if (sourceRole == 'OWNER' && hasOwner) return 'OWNER';
+    if (sourceRole == 'TENANT' && hasTenant) return 'TENANT';
+    if (hasOwner && !hasTenant) return 'OWNER';
+    if (hasTenant && !hasOwner) return 'TENANT';
+    return null;
+  }
+
+  bool _hasRole(HomeOwnerItem unit, String? role) => switch (role) {
+    'OWNER' => unit.ownerFullName.trim().isNotEmpty,
+    'TENANT' => unit.tenantFullName?.trim().isNotEmpty ?? false,
+    _ => false,
+  };
 
   Future<void> _choose(List<HomeOwnerItem> units) async {
     final selected = await showSpSelection<HomeOwnerItem>(
@@ -92,6 +114,8 @@ class _PaymentReassignmentRequestPageState
     if (!mounted || selected == null) return;
     setState(() {
       _target = selected;
+      if (_roleChosen && !_hasRole(selected, _role)) _roleChosen = false;
+      if (!_roleChosen) _role = _defaultRole(selected);
       _setName();
       _error = null;
     });
@@ -99,6 +123,7 @@ class _PaymentReassignmentRequestPageState
 
   Future<void> _submit() async {
     if (_target == null ||
+        _role == null ||
         _name.text.trim().isEmpty ||
         _reason.text.trim().length < 3) {
       setState(
@@ -111,14 +136,30 @@ class _PaymentReassignmentRequestPageState
       _error = null;
     });
     try {
-      await _repo.requestPaymentReassignment(
-        siteId: widget.receipt.siteId,
-        receipt: widget.receipt.receiptNumber,
-        targetUnitId: _target!.unitId,
-        targetPayerRole: _role,
-        targetPayerName: _name.text.trim(),
-        reason: _reason.text.trim(),
-      );
+      Future<void> request() async {
+        await _repo.requestPaymentReassignment(
+          siteId: widget.receipt.siteId,
+          receipt: widget.receipt.receiptNumber,
+          targetUnitId: _target!.unitId,
+          targetPayerRole: _role!,
+          targetPayerName: _name.text.trim(),
+          reason: _reason.text.trim(),
+        );
+      }
+
+      try {
+        await request();
+      } on ApiException catch (error) {
+        if (error.code != 'STEP_UP_REQUIRED' || !mounted) rethrow;
+        final verified = widget.verifyStepUp != null
+            ? await widget.verifyStepUp!(context)
+            : await showStepUpPrompt(
+                context,
+                reason: 'Bu ödeme aktarımı için şifrenizi doğrulayın.',
+              );
+        if (!verified || !mounted) return;
+        await request();
+      }
       if (mounted) Navigator.pop(context, true);
     } catch (error) {
       if (mounted) setState(() => _error = AppStrings.userErrorMessage(error));
@@ -209,10 +250,15 @@ class _PaymentReassignmentRequestPageState
                         if (!mounted || role == null) return;
                         setState(() {
                           _role = role;
+                          _roleChosen = true;
                           _setName();
                         });
                       },
-                child: Text(_role == 'OWNER' ? 'Kat Maliki' : 'Kiracı'),
+                child: Text(switch (_role) {
+                  'OWNER' => 'Kat Maliki',
+                  'TENANT' => 'Kiracı',
+                  _ => 'Hedef borçluyu seç',
+                }),
               ),
             ),
             const SizedBox(height: 12),
@@ -406,18 +452,23 @@ class _PaymentReassignmentQueuePageState
                       ),
                       Text('Gerekçe: ${item.reason}'),
                       Text('Talep eden: ${item.requestedBy}'),
+                      if (!item.callerCanApprove)
+                        const Text(
+                          'Bu talebi başka bir yönetici veya yetkili muhasebeci onaylamalıdır.',
+                        ),
                       Wrap(
                         children: [
-                          testId(
-                            'reassignment_approve_${item.id}',
-                            TextButton(
-                              key: Key('reassignment_approve_${item.id}'),
-                              onPressed: _busy
-                                  ? null
-                                  : () => _decide(item, true),
-                              child: const Text('Onayla'),
+                          if (item.callerCanApprove)
+                            testId(
+                              'reassignment_approve_${item.id}',
+                              TextButton(
+                                key: Key('reassignment_approve_${item.id}'),
+                                onPressed: _busy
+                                    ? null
+                                    : () => _decide(item, true),
+                                child: const Text('Onayla'),
+                              ),
                             ),
-                          ),
                           testId(
                             'reassignment_reject_${item.id}',
                             TextButton(

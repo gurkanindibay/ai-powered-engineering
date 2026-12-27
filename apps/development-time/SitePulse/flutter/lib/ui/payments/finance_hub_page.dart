@@ -52,6 +52,7 @@ import '../features/finance_operations/site_finance_workflows.dart';
 import '../features/opening_balances/widgets/opening_desk_link.dart';
 import 'accountant_queues_section.dart';
 import 'finance_approval_queue_actions.dart';
+import 'payment_reassignment_page.dart';
 import 'payment_trace_section.dart';
 import 'widgets/finance_hub_collections_cards.dart';
 import 'widgets/finance_reopen_requests.dart';
@@ -289,6 +290,8 @@ class _FinanceHubViewState extends State<FinanceHubView> {
         FinanceSection.analytics => FinanceHubLoader<CollectionAnalyticsData>(load: _repo.analytics, build: _analytics),
         FinanceSection.kvkk => FinanceHubLoader<List<AccessLogItem>>(load: _repo.accessLog, build: _kvkk),
         FinanceSection.operations when widget.accountant => financeActions([
+              financeAction('finance_payment_reassignment_queue', 'Ödeme aktarım talepleri', () =>
+                PaymentReassignmentQueuePage.open(context)),
               financeAction('finance_ops_heat', 'Isınma gideri', () =>
                 showHeatPeriods(context, RepositoryRegistry.financeOperations(), readOnly: true)),
             ]),

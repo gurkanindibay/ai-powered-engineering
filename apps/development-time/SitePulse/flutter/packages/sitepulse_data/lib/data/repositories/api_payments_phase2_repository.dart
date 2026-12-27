@@ -47,7 +47,13 @@ class ApiPaymentsPhase2Repository
     String unitId,
     Decimal amount, {
     String? debtorType,
-  }) => _datasource.createCardPayment(unitId, amount, debtorType: debtorType);
+    bool paysTenantLiability = false,
+  }) => _datasource.createCardPayment(
+    unitId,
+    amount,
+    debtorType: debtorType,
+    paysTenantLiability: paysTenantLiability,
+  );
 
   @override
   Future<CardPaymentIntent> cardPayment(String unitId, String intentId) =>

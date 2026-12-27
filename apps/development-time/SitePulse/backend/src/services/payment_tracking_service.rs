@@ -775,7 +775,7 @@ use opening_fees::{fee_through, opening_fees, rewritten_rows, OpeningFees};
 mod payment_input;
 use payment_input::{prepare_manual_payment, PreparedManualPayment};
 
-mod debt_quote;
+pub(crate) mod debt_quote;
 mod payment_designation;
 mod payment_lifecycle;
 mod payment_period;
@@ -786,5 +786,7 @@ mod payment_queries;
 mod payment_reassignment;
 mod payment_reassignment_memory;
 mod payment_recording;
+mod unit_holder_identity;
+pub(crate) use unit_holder_identity::{unit_holder_person_id, unit_holder_user};
 mod payment_reversal_transaction;
 mod payment_transfers;

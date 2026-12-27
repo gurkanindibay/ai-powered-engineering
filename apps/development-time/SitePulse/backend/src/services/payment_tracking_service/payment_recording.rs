@@ -106,35 +106,15 @@ impl PaymentTrackingService {
                 })
                 .cloned()
                 .ok_or_else(|| PaymentError::NotFound(format!("Daire bulunamadı: {}", unit_id)))?;
-            let owner = unit
-                .owner_user_id
-                .as_ref()
-                .and_then(|id| inner.users.iter().find(|user| &user.id == id));
+            let owner = super::unit_holder_user(&inner, unit.owner_user_id.as_deref());
             let owner_name = owner.map(|user| user.full_name.clone());
-            let active_tenant_name = unit.tenant_user_id.as_ref().and_then(|id| {
-                inner
-                    .users
-                    .iter()
-                    .find(|user| &user.id == id)
-                    .map(|user| user.full_name.clone())
-            });
-            let tenant_person_id = unit
-                .tenant_user_id
-                .as_ref()
-                .and_then(|id| inner.users.iter().find(|user| &user.id == id))
-                .and_then(|user| user.person_id)
-                .or_else(|| {
-                    unit.tenant_user_id
-                        .as_ref()
-                        .and_then(|id| id.strip_prefix("person-"))
-                        .and_then(|id| id.parse::<i64>().ok())
-                });
-            let owner_person_id = owner.and_then(|user| user.person_id).or_else(|| {
-                unit.owner_user_id
-                    .as_ref()
-                    .and_then(|id| id.strip_prefix("person-"))
-                    .and_then(|id| id.parse::<i64>().ok())
-            });
+            let active_tenant_name =
+                super::unit_holder_user(&inner, unit.tenant_user_id.as_deref())
+                    .map(|user| user.full_name.clone());
+            let tenant_person_id =
+                super::unit_holder_person_id(&inner, unit.tenant_user_id.as_deref());
+            let owner_person_id =
+                super::unit_holder_person_id(&inner, unit.owner_user_id.as_deref());
             let eligible_joint_due_ids = owner_person_id
                 .map(|person_id| {
                     inner

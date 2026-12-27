@@ -35,3 +35,25 @@ Feature: Payment reversals, reassignments, edit validation, and value date
     When the manager reviews its source, target, amount and reason
     Then the manager can confirm approval or rejection
     And a server step-up requirement is verified before retrying approval
+
+  @SC-09-09-06 @layer:flutter @linked @role_manager
+  Scenario: A reassignment request asks for verification when needed
+    Given a manager has selected the target flat and entered a reason
+    When the server requires recent password verification
+    Then the manager can verify and submit the same request
+
+  @SC-09-09-07 @layer:backend @linked @role_accountant
+  Scenario: An assigned accountant approves a manager's reassignment
+    Given a site has one manager and an assigned accountant
+    And the manager has requested a reassignment
+    When the accountant verifies their password and approves the request
+    Then the original payment is reversed and the replacement is recorded on the target flat
+    And the requesting manager cannot approve their own request
+
+  @SC-09-09-08 @layer:flutter @linked @role_manager
+  Scenario: A reassignment defaults to the matching debtor on the target flat
+    Given a receipt settles an owner's or tenant's debt
+    When the manager selects a target flat with both parties on record
+    Then the target payer defaults to the same debtor role and its name
+    And an explicit role selection is preserved when the new target has that party
+    And an explicit choice is cleared and the default recalculated when the new target lacks that party
