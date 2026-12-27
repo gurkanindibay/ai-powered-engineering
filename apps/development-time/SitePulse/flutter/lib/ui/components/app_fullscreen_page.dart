@@ -107,6 +107,7 @@ class AppFullscreenPage extends StatelessWidget {
             ? content
             : Align(
                 alignment: Alignment.center,
+                heightFactor: 1,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: maxWidth),
                   child: content,

@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse/repository_registry.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
+import '../components/step_up_prompt.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
@@ -17,8 +19,13 @@ import '../../l10n/app_strings.dart';
 /// Four-eyes approval queue for advance payouts and debtor transfers.
 class AdvanceExitSettlementQueuePage extends StatefulWidget {
   final PaymentsPhase3Repository? repository;
+  final Future<bool> Function(BuildContext)? verifyStepUp;
 
-  const AdvanceExitSettlementQueuePage({super.key, this.repository});
+  const AdvanceExitSettlementQueuePage({
+    super.key,
+    this.repository,
+    this.verifyStepUp,
+  });
 
   static Future<void> open(BuildContext context) =>
       AppFullscreenPage.push<void>(
@@ -45,8 +52,11 @@ class _AdvanceExitSettlementQueuePageState
     _settlements = _repo.advanceExitSettlements();
   }
 
-  void _reload() =>
-      setState(() => _settlements = _repo.advanceExitSettlements());
+  void _reload() {
+    setState(() {
+      _settlements = _repo.advanceExitSettlements();
+    });
+  }
 
   Future<void> _decide(
     AdvanceExitSettlement item, {
@@ -55,13 +65,26 @@ class _AdvanceExitSettlementQueuePageState
     String? note,
   }) async {
     setState(() => _workingId = item.id);
+    Future<void> decide() => _repo.decideAdvanceExitSettlement(
+      item.id,
+      approve: approve,
+      paymentReference: paymentReference,
+      note: note,
+    );
     try {
-      await _repo.decideAdvanceExitSettlement(
-        item.id,
-        approve: approve,
-        paymentReference: paymentReference,
-        note: note,
-      );
+      try {
+        await decide();
+      } on ApiException catch (error) {
+        if (error.code != 'STEP_UP_REQUIRED' || !mounted) rethrow;
+        final verified = widget.verifyStepUp != null
+            ? await widget.verifyStepUp!(context)
+            : await showStepUpPrompt(
+                context,
+                reason: 'Tek yönetici onayı için şifrenizi doğrulayın.',
+              );
+        if (!verified || !mounted) return;
+        await decide();
+      }
       if (!mounted) return;
       SpToast.success(
         context,
@@ -72,8 +95,8 @@ class _AdvanceExitSettlementQueuePageState
       _reload();
     } catch (error) {
       if (mounted) {
-        // The API message includes the four-eyes distinct-person rule when the
-        // requester attempts to approve their own settlement.
+        // On multi-manager or accountant sites, the API rejects self-approval
+        // with the four-eyes distinct-person rule.
         SpToast.error(context, AppStrings.userErrorMessage(error));
       }
     } finally {

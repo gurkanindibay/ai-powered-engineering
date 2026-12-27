@@ -252,6 +252,21 @@ void main() {
       expect(settlement.amount, d('250.75'));
       expect(settlement.beneficiaryName, 'Zeynep Kaya');
       expect(settlement.beneficiaryPersonId, '42');
+      expect(settlement.selfApproved, isFalse);
+
+      final selfApproved = AdvanceExitSettlement.fromJson({
+        'id': 9,
+        'site_id': 'site-1',
+        'unit_id': 'd-14',
+        'kind': 'PAYOUT',
+        'source_debtor': 'TENANT',
+        'amount': '377.50',
+        'beneficiary_name': 'Zeynep Kaya',
+        'requested_by': 'user:1 <solo@site.test>',
+        'status': 'APPROVED',
+        'self_approved': true,
+      });
+      expect(selfApproved.selfApproved, isTrue);
     });
 
     test('the designated amount is the sum of the selected items only', () {

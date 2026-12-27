@@ -88,3 +88,10 @@ Feature: Resident public self-registration submission API
     When the waiting screen is shown
     Then it says the site manager sends the sign-in details or the rejection reason
     And it says to ask the manager about the status with the application number
+
+  @SC-04-03-14 @layer:flutter @linked @role_applicant
+  Scenario: Resubmitting a pending application explains its status
+    Given the applicant has a pending application for the flat
+    When the applicant submits the same application again
+    Then the form explains that the application is waiting for approval
+    And it does not instruct the applicant to sign in

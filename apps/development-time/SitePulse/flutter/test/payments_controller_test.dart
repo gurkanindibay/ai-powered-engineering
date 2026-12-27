@@ -18,6 +18,7 @@ class _FakePaymentsRepository implements PaymentsRepository {
     DateTime? valueDate,
     String? targetPeriod,
     List<String> targetDueIds = const [],
+    String? targetExpenseType,
     required bool settlesOwnerCapitalDues,
   }) async => null;
 

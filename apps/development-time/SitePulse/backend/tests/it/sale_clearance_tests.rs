@@ -172,6 +172,102 @@ async fn statement_itemizes_seller_debt_advance_and_installments_not_yet_accrued
 }
 
 #[tokio::test]
+// covers: SC-08-05-04
+async fn when_capital_installment_is_accrued_but_not_yet_due_on_sale_date_then_it_stays_with_seller(
+) {
+    let state = fixture().await;
+    let capital = CapitalProjectService::new(state.clone());
+    let project = capital
+        .create_project(CreateCapitalProjectRequest {
+            site_id: Some(SITE.to_string()),
+            title: "Exterior Facade Insulation".to_string(),
+            category: Some(CapitalProjectCategory::FacadeInsulation),
+            description: None,
+            total_budget: d("15000.00"),
+            allocation_basis: Some(AllocationBasis::EqualPerUnit),
+            target_start_date: Some(date("2026-11-01")),
+            target_completion_date: None,
+            contractor_name: None,
+            contractor_tax_no: None,
+            contractor_iban: None,
+            contract_amount: None,
+            installments: Some(vec![
+                CreateInstallmentItem {
+                    installment_number: 1,
+                    total_installments: 3,
+                    due_date: date("2026-11-30"),
+                    installment_budget: d("5000.00"),
+                    percentage: None,
+                },
+                CreateInstallmentItem {
+                    installment_number: 2,
+                    total_installments: 3,
+                    due_date: date("2026-12-31"),
+                    installment_budget: d("5000.00"),
+                    percentage: None,
+                },
+            ]),
+        })
+        .await
+        .expect("project");
+    capital
+        .accrue_installment(&project.id, 1)
+        .await
+        .expect("accrue installment 1");
+
+    // Set accrual timestamp to 2026-11-19 01:30+03 (2026-11-18 22:30Z) so site timezone matters.
+    let accrued_due_id = {
+        let mut inner = state.inner.write().await;
+        let due_id = inner
+            .dues
+            .iter()
+            .find(|due| due.expense_type == ExpenseType::CapitalDues)
+            .expect("accrued capital due")
+            .id
+            .clone();
+        inner.dues_created_at.insert(
+            due_id.clone(),
+            chrono::DateTime::parse_from_rfc3339("2026-11-18T22:30:00Z")
+                .expect("timestamp")
+                .to_utc(),
+        );
+        if let Some(due) = inner.dues.iter_mut().find(|d| d.id == due_id) {
+            due.liable_person_id = Some(11);
+        }
+        due_id
+    };
+
+    let clearance = SaleClearanceService::new(&state);
+    let caller = manager(SITE, "m1");
+    let statement = clearance
+        .statement(&caller, UNIT, date("2026-11-19"))
+        .await
+        .expect("statement");
+    assert_eq!(statement.open_debt_principal, d("5000.00"));
+    assert_eq!(statement.upcoming_installments.len(), 1);
+    assert_eq!(statement.upcoming_installments[0].installment_number, 2);
+
+    // Sale on the accrual date (before due_date 2026-11-30): accrued installment stays with seller.
+    let same_day = clearance
+        .request_capital_transfer_after_sale(&caller, UNIT, 11, 22, date("2026-11-19"))
+        .await
+        .expect("same-day transfer check");
+    assert!(
+        same_day.is_empty(),
+        "accrued installment must stay with seller"
+    );
+
+    // Sale dated 2026-11-18 (before Istanbul local accrual date 2026-11-19): moves to buyer.
+    let backdated = clearance
+        .request_capital_transfer_after_sale(&caller, UNIT, 11, 22, date("2026-11-18"))
+        .await
+        .expect("backdated transfer check");
+    assert_eq!(backdated.len(), 1);
+    assert_eq!(backdated[0].due_id, accrued_due_id);
+    assert_eq!(backdated[0].kind, CORRECTION_RESPONSIBILITY_TRANSFER);
+}
+
+#[tokio::test]
 async fn when_the_transfer_date_is_after_the_site_today_then_the_transfer_is_refused() {
     let state = fixture().await;
     let owner = || async {

@@ -185,6 +185,7 @@ void main() {
         ownerName: 'Yeni Malik',
         previousOwnerName: 'Eski Malik',
         previousOwnerShare: Decimal.parse('5000.00'),
+        previousOwnerPaid: Decimal.parse('5000.00'),
         landShare: 125,
         totalProjectShare: Decimal.parse('15000.00'),
         totalAccrued: Decimal.parse('10000.00'),

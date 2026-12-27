@@ -423,3 +423,27 @@ async fn over_long_decision_references_and_cancel_reasons_are_refused() {
     assert_eq!(stored.decision_reference, None);
     assert_eq!(stored.status, project.status);
 }
+
+// covers: SC-10-07-06
+#[tokio::test]
+async fn audit_csv_keeps_accrued_shares_with_the_liable_owner() {
+    let state = AppState::new_with_test_fixtures();
+    state.inner.write().await.accrue_test_due();
+    let service = CapitalProjectService::new(state);
+    let project = service.get_project("cproj-1").await.unwrap();
+    let mut report = service.audit_report(project).await;
+    let share = report.unit_shares.first_mut().unwrap();
+    share.owner_name = "Buyer".into();
+    share.previous_owner_name = Some("Seller".into());
+    share.total_accrued = Decimal::from(5000);
+    share.previous_owner_share = Decimal::from(5000);
+    share.total_paid = Decimal::from(1000);
+    share.previous_owner_paid = Decimal::from(1000);
+    let csv = CapitalProjectService::audit_report_csv(&report);
+    assert!(csv.lines().any(|line| line.starts_with("Eski malik,")
+        && line.contains("Seller")
+        && line.contains("5.000,00")));
+    assert!(!csv.lines().any(|line| line.starts_with("Kat maliki,")
+        && line.contains("Buyer")
+        && line.contains("5.000,00")));
+}

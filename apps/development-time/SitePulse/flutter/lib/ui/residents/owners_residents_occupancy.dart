@@ -41,11 +41,9 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
       return;
     }
     final residents = widget.controller.residentsController;
-    final ok = await residents.generateSiteInviteLink(siteId: ho.siteId);
-    final invite = residents.unitInviteInfo;
-    residents.clearInviteInfo();
+    final invite = await residents.createSiteInviteInfo(siteId: ho.siteId);
     if (!ctx.mounted) return;
-    if (!ok || invite == null) {
+    if (invite == null) {
       SpToast.error(
         ctx,
         residents.inviteErrorMessage ?? 'Davet bağlantısı oluşturulamadı.',
@@ -179,7 +177,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                                       note: notesCtrl.text.trim(),
                                     );
                                 settlementMessage = requestError == null
-                                    ? ' İade/aktarım talebi ikinci yetkili onayına gönderildi.'
+                                    ? ' İade/aktarım talebi onay kuyruğuna gönderildi.'
                                     : ' Tahliye kaydedildi, ancak avans talebi oluşturulamadı: $requestError';
                                 if (requestError != null) {
                                   if (ctx.mounted) {
@@ -513,7 +511,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                                 completionDetail =
                                     'Kiracı girişi kaydedildi. '
                                     'Taşınma tarihi: ${savedMoveInDate == null ? 'Sunucu tarihi' : formatEffectiveDate(savedMoveInDate!)}.'
-                                    "${settles ? ' ${settlementChoice == AdvanceExitSettlementChoice.payout ? 'İade' : 'Aktarım'} talebi: ${formatTry(settlementAmount!)}. İkinci yetkili onayına gönderildi.' : ''}";
+                                    "${settles ? ' ${settlementChoice == AdvanceExitSettlementChoice.payout ? 'İade' : 'Aktarım'} talebi: ${formatTry(settlementAmount!)}. Onay kuyruğuna gönderildi.' : ''}";
                               });
                             },
                       child: const Text('Girişi Tamamla'),

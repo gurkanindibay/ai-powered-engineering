@@ -29,6 +29,7 @@ class AccrualCorrectionsPage extends StatelessWidget {
   final String? siteId;
   final String siteName;
   final bool readOnly;
+  final bool canBulkTariff;
   final AccrualCorrectionRepository? repository;
   final PersonRepository? personRepository;
   final AccrualCorrectionsViewModel? viewModel;
@@ -38,6 +39,7 @@ class AccrualCorrectionsPage extends StatelessWidget {
     required this.siteName,
     this.siteId,
     this.readOnly = false,
+    this.canBulkTariff = false,
     this.repository,
     this.personRepository,
     this.viewModel,
@@ -55,6 +57,7 @@ class AccrualCorrectionsPage extends StatelessWidget {
       child: AccrualCorrectionsView(
         siteId: siteId,
         readOnly: readOnly,
+        canBulkTariff: canBulkTariff,
         repository: repository,
         personRepository: personRepository,
         viewModel: viewModel,
@@ -68,6 +71,7 @@ class AccrualCorrectionsPage extends StatelessWidget {
 class AccrualCorrectionsView extends StatefulWidget {
   final String? siteId;
   final bool readOnly;
+  final bool canBulkTariff;
   final AccrualCorrectionRepository? repository;
   final PersonRepository? personRepository;
   final AccrualCorrectionsViewModel? viewModel;
@@ -76,6 +80,7 @@ class AccrualCorrectionsView extends StatefulWidget {
     super.key,
     this.siteId,
     this.readOnly = false,
+    this.canBulkTariff = false,
     this.repository,
     this.personRepository,
     this.viewModel,
@@ -278,7 +283,7 @@ class _AccrualCorrectionsViewState extends State<AccrualCorrectionsView> {
                       label: const Text('Yeni Düzeltme Talebi'),
                     ),
                   ),
-                  testId(
+                  if (widget.canBulkTariff) testId(
                     'btn_bulk_tariff_correction',
                     OutlinedButton.icon(
                       key: const Key('btn_bulk_tariff_correction'),

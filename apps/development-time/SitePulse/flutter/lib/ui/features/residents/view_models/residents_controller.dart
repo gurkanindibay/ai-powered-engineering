@@ -124,32 +124,29 @@ class ResidentsController extends ChangeNotifier {
       ? null
       : 'Geçerlilik: ${expiresAt.day}.${expiresAt.month}.${expiresAt.year}';
 
-  Future<bool> generateSiteInviteLink({String? siteId}) async {
+  /// Creates a site registration invitation for the caller to display directly.
+  Future<UnitInviteInfo?> createSiteInviteInfo({String? siteId}) async {
     inviteErrorMessage = null;
     if (isTestModeProvider()) {
-      const siteName = 'Begonya Sitesi';
       const token = 'SP-INV-E2ETEST';
-      unitInviteInfo = const UnitInviteInfo(
+      return const UnitInviteInfo(
         inviteUrl: 'https://sitepulse.app/join/begonya-sitesi?token=$token',
         token: token,
-        unitLabel: siteName,
-        siteName: siteName,
+        unitLabel: 'Begonya Sitesi',
+        siteName: 'Begonya Sitesi',
         expiresAtStr: '7 gün geçerli',
         securityNotice: 'Bu bağlantı siteye kayıt başvurusu oluşturur ve 7 gün içinde geçerliliğini yitirir.',
         title: 'Site Sakinlerini Davet Et',
       );
-      notifyListeners();
-      return true;
     }
     final effectiveSiteId = siteId ?? siteIdProvider();
     if (effectiveSiteId == null || effectiveSiteId.isEmpty) {
-      inviteErrorMessage =
-          'Davet bağlantısı oluşturmak için yönetilen bir site seçin.';
-      return false;
+      inviteErrorMessage = 'Davet bağlantısı oluşturmak için yönetilen bir site seçin.';
+      return null;
     }
     try {
       final invite = await _repository.siteInviteLink(effectiveSiteId);
-      unitInviteInfo = UnitInviteInfo(
+      return UnitInviteInfo(
         inviteUrl: invite.url,
         token: invite.token,
         unitLabel: invite.scopeName,
@@ -158,23 +155,20 @@ class ResidentsController extends ChangeNotifier {
         securityNotice: invite.securityNotice,
         title: 'Site Sakinlerini Davet Et',
       );
-      notifyListeners();
-      return true;
     } catch (error) {
-      AppLogger.warn(
-        'Could not generate site invitation',
-        tag: 'ResidentsController',
-        error: error,
-      );
+      AppLogger.warn('Could not generate site invitation',
+          tag: 'ResidentsController', error: error);
       inviteErrorMessage = error is ApiException
-          ? AppStrings.localizedErrorMessage(
-              error.code,
-              fallback: error.message,
-            )
+          ? AppStrings.localizedErrorMessage(error.code, fallback: error.message)
           : 'Davet bağlantısı alınamadı. Bağlantınızı kontrol edip tekrar deneyin.';
-      notifyListeners();
-      return false;
+      return null;
     }
+  }
+
+  Future<bool> generateSiteInviteLink({String? siteId}) async {
+    unitInviteInfo = await createSiteInviteInfo(siteId: siteId);
+    notifyListeners();
+    return unitInviteInfo != null;
   }
 
   void clearInviteInfo() {

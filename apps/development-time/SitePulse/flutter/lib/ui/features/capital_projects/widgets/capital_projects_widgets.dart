@@ -292,3 +292,40 @@ class CapitalProjectsSubTabButton extends StatelessWidget {
     );
   }
 }
+
+Widget buildCapitalProjectsEmptyState(
+  BuildContext context, {
+  required VoidCallback onStartProject,
+}) {
+  return Center(
+    child: Padding(
+      padding: const EdgeInsets.all(AppSpacing.xxl),
+      child: Column(
+        children: [
+          const Icon(Icons.apartment_outlined, size: 48, color: Colors.grey),
+          const SizedBox(height: 12),
+          Text(
+            'Henüz tanımlanmış bir demirbaş projesi bulunmuyor.',
+            style: TextStyle(
+              color: AppColors.textSecondary(context),
+              fontSize: Theme.of(context).textTheme.bodyMedium!.fontSize,
+            ),
+          ),
+          const SizedBox(height: 16),
+          testId(
+            'btn_open_first_capital_project',
+            ElevatedButton.icon(
+              key: const Key('btn_open_first_capital_project'),
+              onPressed: onStartProject,
+              icon: const Icon(Icons.add),
+              label: const Text('İlk Demirbaş Projesini Başlat'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primaryFill,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}

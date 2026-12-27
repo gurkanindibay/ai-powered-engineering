@@ -285,7 +285,10 @@ class _FinanceHubViewState extends State<FinanceHubView> {
             build: _collections,
           ),
         FinanceSection.requests => FinanceHubLoader<FinanceRequestsData>(load: _loadRequests, build: _requests),
-        FinanceSection.corrections => AccrualCorrectionsView(readOnly: widget.readOnly),
+        FinanceSection.corrections => AccrualCorrectionsView(
+          readOnly: widget.readOnly,
+          canBulkTariff: !widget.accountant && !widget.readOnly,
+        ),
         FinanceSection.assembly => FinanceHubLoader<List<DecisionItem>>(load: _repo.decisions, build: _decisions),
         FinanceSection.analytics => FinanceHubLoader<CollectionAnalyticsData>(load: _repo.analytics, build: _analytics),
         FinanceSection.kvkk => FinanceHubLoader<List<AccessLogItem>>(load: _repo.accessLog, build: _kvkk),

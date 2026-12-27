@@ -171,13 +171,7 @@ where
             )
             .await
             .map_err(|e| SiteAdminDbError::Internal(e.to_string()))?;
-            let command = if snapshot.state.occupancy
-                == crate::domain::unit_state::Occupancy::OwnerOccupied
-            {
-                Command::OwnerRentsOut
-            } else {
-                Command::TenantMoveIn
-            };
+            let command = crate::domain::unit_state::tenant_entry_command(snapshot.state);
             crate::db::occupancy_repository::apply_occupancy_command(
                 &client,
                 site_numeric,

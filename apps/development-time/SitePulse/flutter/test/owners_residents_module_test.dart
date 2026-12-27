@@ -993,6 +993,69 @@ void main() {
 
       expect(find.byKey(const Key('module_new_resident_unit')), findsNothing);
     });
+
+    testWidgets('title transfer discloses mid-month split request when buyer moves into owner-occupied unit', (tester) async {
+      final ownerOccupied = HomeOwnerItem(
+        unitId: 'unit-owner-occ-transfer',
+        siteId: 'site-1',
+        block: 'A',
+        unitNo: 102,
+        floor: 2,
+        ownerFullName: 'Ayşe Malik',
+        email: 'ayse.malik@example.com',
+        phone: '0532 000 00 02',
+        occupancyStatus: 'OWNER_OCCUPIED',
+        landShare: '1/16',
+        monthlyDues: Decimal.parse('1500.00'),
+        houseType: '3+1',
+        isResident: true,
+        mustChangePassword: false,
+        createdAt: DateTime.now(),
+      );
+      controller.homeOwners.insert(0, ownerOccupied);
+
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: OwnersResidentsModulePage(controller: controller, personRepository: people),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      await _openUnitActions(tester, ownerOccupied.unitId);
+      final transferBtn = find.byKey(Key('module_transfer_ownership_${ownerOccupied.unitId}'));
+      await tester.ensureVisible(transferBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(transferBtn);
+      await tester.pumpAndSettle();
+
+      final checkbox = find.byKey(const Key('module_transfer_new_owner_moves_in'));
+      await tester.ensureVisible(checkbox);
+      expect(checkbox, findsOneWidget);
+      expect(find.textContaining('ikinci yetkili onayına gönderilir'), findsOneWidget);
+      expect(find.byKey(const Key('module_transfer_split_notice')), findsNothing);
+
+      if (DateTime.now().day == 1) {
+        final dateField = find.byKey(const Key('module_transfer_date'));
+        await tester.ensureVisible(dateField);
+        await tester.tap(dateField);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Previous month'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('15'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
+      }
+
+      await tester.ensureVisible(checkbox);
+      await tester.tap(checkbox);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('module_transfer_split_notice')), findsOneWidget);
+      expect(find.textContaining('Tahakkuk etmiş demirbaş taksitleri satıcıda kalır.'), findsOneWidget);
+    });
   });
 }
 

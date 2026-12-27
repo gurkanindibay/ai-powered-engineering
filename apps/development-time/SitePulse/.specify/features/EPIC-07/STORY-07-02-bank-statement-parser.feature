@@ -139,3 +139,23 @@ Feature: Zero-approval bank statement parser
     Given two sites that both have an "A Blok" unit 1
     When a bank transfer reads "A-1 Ayşe Kaya aidat" and its destination is not tied to either site
     Then the transfer is refused and is not filed against any site's unit
+
+  @SC-07-02-13 @layer:flutter @linked @core @role_manager
+  Scenario: A pasted virtual IBAN takes precedence over an owner's other flat
+    Given an owner has two flats with different virtual IBANs
+    When the manager pastes a dated transfer with the second flat's IBAN and the owner's name
+    Then the second flat is proposed for approval
+    And a name-only transfer shared by multiple flats remains unmatched
+
+  @SC-07-02-14 @layer:flutter @linked @core @role_manager
+  Scenario: Moving an imported payment to tenant debt is independently accessible
+    Given an imported payment has an owner sender and an open tenant debt
+    When the manager activates the tenant debt action in the import summary
+    Then the payment is assigned to tenant debt and the row remains selected
+
+  @SC-07-02-15 @layer:flutter @linked @core @role_manager
+  Scenario: Manual assignment displays both parties and suggests the payer's flat
+    Given a flat has an owner and a tenant and the transfer names the owner
+    When the manager opens manual assignment
+    Then the flat name and both parties are shown
+    And the flat is suggested for its matching payer name

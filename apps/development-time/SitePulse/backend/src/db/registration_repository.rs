@@ -457,7 +457,11 @@ async fn approve_registration_occupancy(
         notes: None,
     };
     if tenant {
-        repo::apply_occupancy_command(tx, site, unit, Command::TenantMoveIn, &input)
+        let snapshot = repo::lock_unit_snapshot(tx, site, unit, today)
+            .await
+            .map_err(refuse)?;
+        let command = unit_state::tenant_entry_command(snapshot.state);
+        repo::apply_occupancy_command(tx, site, unit, command, &input)
             .await
             .map_err(refuse)?;
         return Ok(());

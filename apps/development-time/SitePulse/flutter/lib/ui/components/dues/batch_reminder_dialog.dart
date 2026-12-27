@@ -111,6 +111,7 @@ class BatchReminderConfirmDialog extends StatelessWidget {
               return testId(
                 'batch_reminder_row_${b.unitId}',
                 Padding(
+                  key: Key('batch_reminder_row_${b.unitId}'),
                   padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
                   child: Row(
                     children: [

@@ -87,7 +87,7 @@ extension ResidentsOccupancyController on ResidentsController {
       final index = homeOwners.indexWhere((owner) => owner.unitId == unitId);
       return index < 0
           ? null
-          : UnitOccupancyState.fromHomeOwner(homeOwners[index]);
+          : UnitOccupancyState.fromHomeOwner(homeOwners[index], today: DateTime.now());
     }
     try {
       return await _repository.occupancyState(

@@ -381,6 +381,17 @@ pub fn allowed_commands(state: UnitState) -> Vec<CommandKind> {
         .collect()
 }
 
+/// Chooses the occupancy transition when a tenant enters a unit: renting out
+/// an owned, owner-occupied unit closes the owner's occupancy session without
+/// changing ownership; other states delegate to `TenantMoveIn` so the state
+/// machine enforces every other precondition.
+pub fn tenant_entry_command(state: UnitState) -> Command {
+    match (state.ownership, state.occupancy) {
+        (Ownership::Owned, Occupancy::OwnerOccupied) => Command::OwnerRentsOut,
+        _ => Command::TenantMoveIn,
+    }
+}
+
 /// An effective date cannot be in the future. It may precede the recorded start
 /// of the session being closed: a resident is often registered after moving in,
 /// and the closed session then starts no later than the date it ended.
@@ -665,5 +676,22 @@ mod tests {
                 date: date("2026-11-15")
             })
         );
+    }
+
+    #[test]
+    fn tenant_entry_command_rents_out_owner_occupied_units() {
+        assert_eq!(tenant_entry_command(OWNER_OCC), Command::OwnerRentsOut);
+        assert_eq!(tenant_entry_command(VACANT), Command::TenantMoveIn);
+        assert_eq!(tenant_entry_command(TENANT_OCC), Command::TenantMoveIn);
+        assert_eq!(tenant_entry_command(UNOWNED_VACANT), Command::TenantMoveIn);
+
+        let rent_out = plan(OWNER_OCC, tenant_entry_command(OWNER_OCC)).expect("legal plan");
+        assert_eq!(rent_out.to, TENANT_OCC);
+        assert_eq!(rent_out.closes, Some(SessionRole::Owner));
+        assert_eq!(
+            rent_out.opens,
+            Some((SessionRole::Tenant, Occupant::IncomingTenant))
+        );
+        assert!(!rent_out.changes_ownership);
     }
 }

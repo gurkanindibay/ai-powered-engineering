@@ -52,6 +52,18 @@ pub fn authorize_four_eyes_approval(
     Ok(true)
 }
 
+/// Returns true when two audit actor strings (`user:<id> <email>`) identify the same person.
+pub fn same_actor(a: &str, b: &str) -> bool {
+    fn key(s: &str) -> &str {
+        s.split_whitespace()
+            .next()
+            .map(|t| t.trim_start_matches("user:"))
+            .unwrap_or_default()
+    }
+    let (ka, kb) = (key(a), key(b));
+    !ka.is_empty() && (super::ids::same_id(ka, kb) || a.trim() == b.trim())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

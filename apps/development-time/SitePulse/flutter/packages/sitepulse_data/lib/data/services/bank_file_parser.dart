@@ -46,6 +46,7 @@ class BankParseReport {
 }
 
 class BankFileParser {
+  static final _ibanColumn = RegExp(r'^TR(?:[\s-]*[0-9]){24}$', caseSensitive: false);
   static const _badAmount = 'Tutar okunamadı';
   static const _badDate = 'Tarih okunamadı veya takvimde yok';
   /// Parses raw bytes of .xlsx, .xls, or text/csv bank statements.
@@ -403,7 +404,8 @@ class BankFileParser {
           report._skip(lineNumber, amount == null ? _badAmount : _badDate, line);
           continue;
         }
-        final desc = at(descCol).isNotEmpty ? at(descCol) : line;
+        final description = at(descCol).isNotEmpty ? at(descCol) : line;
+        final desc = _includeIbanColumns(description, cols);
         final ref = at(refCol);
         report.rows.add(ParsedBankRow(
           rawId: ref.isNotEmpty
@@ -459,8 +461,22 @@ class BankFileParser {
     return report;
   }
 
-  /// A delimited line of a file without a header row. Null when no column holds
-  /// an amount.
+  // Keep standalone Turkish IBAN columns available to the unit matcher. A
+  // payer's account and a unit's virtual IBAN must remain distinct from names.
+  static String _includeIbanColumns(String description, List<String> columns) {
+    final ibans = <String>{
+      for (final column in columns)
+        if (_ibanColumn.hasMatch(column.trim()))
+          column.trim(),
+    };
+    return [
+      description,
+      for (final iban in ibans)
+        if (!description.toUpperCase().contains(iban.toUpperCase())) iban,
+    ].where((part) => part.isNotEmpty).join(' ');
+  }
+
+  /// A delimited line without a header. Null when no column holds an amount.
   static ParsedBankRow? _parseUnlabelledColumns(
     List<String> cols,
     Map<String, int> fallbackCounts,
@@ -500,13 +516,14 @@ class BankFileParser {
       }
     }
     if (desc.isEmpty) return null;
+    final description = _includeIbanColumns(desc, cols);
     return ParsedBankRow(
       rawId: ref.isNotEmpty
           ? ref
-          : _nextFallbackId(fallbackCounts, '$rawDate|${amount.abs()}|$desc'),
+          : _nextFallbackId(fallbackCounts, '$rawDate|${amount.abs()}|$description'),
       date: date ?? DateTime.now(),
       amount: amount.abs(),
-      description: desc,
+      description: description,
       senderName: senderOf(desc),
       isIncoming: amount > Decimal.zero,
     );

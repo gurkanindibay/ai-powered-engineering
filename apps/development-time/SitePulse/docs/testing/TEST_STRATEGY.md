@@ -1,5 +1,9 @@
 # SitePulse Test Strategy and Report (single source)
 
+Ownership and tenant regression coverage checks capital audit CSV liability attribution, pending application conflict messages, and direct site invitation delivery without dashboard notification. The site-date defaults and transfer approval messaging browser journeys remain pending.
+
+Bank import tests cover pasted virtual IBAN precedence, independently accessible debtor reassignment, and manual assignment with both parties and a unique payer-name or flat-number suggestion. Name-only matches require a unique whole-name match and respect explicit flat hints.
+
 Receipt access is exercised through authenticated PostgreSQL routes for a tenant whose joint debt was paid by the owner and for a site auditor opening the receipt and PDF. Cross-site access is denied. The card checkout widget verifies the joint-liability flag reaches the request. Dashboard tests preserve the actual debtor type and prevent owner, missing, or unknown debtor types from selecting a tenant payment when joint balances also exist. The PostgreSQL route checks the owner and joint balance separation. It also verifies that an auditor whose role has changed cannot use an old token to read receipts or PDFs.
 
 Reconciliation assignment tests cover a manager overriding an automatic flat match, the block name on a manually assigned unmatched line, and resolving a new unit's debtor role without reusing the previous unit's role. The PostgreSQL route test verifies the selected flat's payment and saved assignment while the original debt stays open. Flutter tests cover serialization of the selected flat.
@@ -68,6 +72,8 @@ Management election coverage checks that candidate options exclude synthetic peo
 Accountant dashboard widget coverage also checks that an outdated tab selection opens the accountant board without exposing resident or platform navigation on desktop and mobile.
 
 Password recovery is covered by backend token, pending account and identity-change tests, throttling, and PostgreSQL recovery and concurrency tests, plus a Flutter reset form test; the end-to-end email-link journey remains tracked as a pending EPIC-06 scenario.
+
+Role visibility tests cover household request permissions, bulk tariff actions, assigned-accountant year close and retrying unavailable close authority. An HTTP security test checks that resident matching criteria excludes owner identities.
 
 ## Executive summary
 

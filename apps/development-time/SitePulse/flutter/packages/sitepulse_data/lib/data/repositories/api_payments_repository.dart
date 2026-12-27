@@ -130,6 +130,7 @@ class ApiPaymentsRepository implements PaymentsRepository {
     DateTime? valueDate,
     String? targetPeriod,
     List<String> targetDueIds = const [],
+    String? targetExpenseType,
     required bool settlesOwnerCapitalDues,
   }) async {
     final response = await _client.postIdempotent(
@@ -146,6 +147,7 @@ class ApiPaymentsRepository implements PaymentsRepository {
         valueDate: valueDate,
         targetPeriod: targetPeriod,
         targetDueIds: targetDueIds,
+        targetExpenseType: targetExpenseType,
         settlesOwnerCapitalDues: settlesOwnerCapitalDues,
       ),
     );
@@ -167,6 +169,7 @@ class ApiPaymentsRepository implements PaymentsRepository {
     DateTime? valueDate,
     String? targetPeriod,
     List<String> targetDueIds = const [],
+    String? targetExpenseType,
     required bool settlesOwnerCapitalDues,
   }) async {
     final response = await _client
@@ -185,6 +188,7 @@ class ApiPaymentsRepository implements PaymentsRepository {
             valueDate: valueDate,
             targetPeriod: targetPeriod,
             targetDueIds: targetDueIds,
+            targetExpenseType: targetExpenseType,
             settlesOwnerCapitalDues: settlesOwnerCapitalDues,
           ),
         )
@@ -206,6 +210,7 @@ class ApiPaymentsRepository implements PaymentsRepository {
     DateTime? valueDate,
     String? targetPeriod,
     List<String> targetDueIds = const [],
+    String? targetExpenseType,
     required bool settlesOwnerCapitalDues,
   }) => jsonEncode({
     'site_id': siteId,
@@ -226,6 +231,11 @@ class ApiPaymentsRepository implements PaymentsRepository {
         'periods': [targetPeriod],
         'due_ids': targetDueIds,
         'exact': true,
+      }
+    else if (targetExpenseType != null || targetDueIds.isNotEmpty)
+      'designation': {
+        if (targetDueIds.isNotEmpty) 'due_ids': targetDueIds,
+        'expense_type': ?targetExpenseType,
       },
   });
 
