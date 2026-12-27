@@ -345,21 +345,23 @@ def _copy_serenity(source: Path, destination: Path) -> dict:
     """
     if not source.is_dir() or source.is_symlink() or not (source / "index.html").is_file():
         raise ValueError("Serenity site directory must contain index.html")
-    copied = skipped = redacted = 0
-    total = sum(path.stat().st_size for path in source.rglob("*")
-                if not path.is_symlink() and path.is_file() and path.suffix.lower() in SERENITY_EXTENSIONS)
+    copied = skipped = redacted = total = 0
+    files = []
+    for path in sorted(source.rglob("*")):
+        if path.is_symlink() or not path.is_file():
+            skipped += path.is_symlink()
+        elif path.suffix.lower() not in SERENITY_EXTENSIONS:
+            skipped += 1
+        else:
+            files.append(path)
+            # Source size: redaction can change the published size slightly, which the cap tolerates.
+            total += path.stat().st_size
     if total > SERENITY_MAX_BYTES:
         megabyte = 1024 * 1024
         raise ValueError(f"Serenity site is {total / megabyte:.1f} MB, over the "
                          f"{SERENITY_MAX_BYTES // megabyte} MB publishing cap")
-    for path in sorted(source.rglob("*")):
-        if path.is_symlink() or not path.is_file():
-            skipped += path.is_symlink()
-            continue
+    for path in files:
         suffix = path.suffix.lower()
-        if suffix not in SERENITY_EXTENSIONS:
-            skipped += 1
-            continue
         target = destination / path.relative_to(source)
         target.parent.mkdir(parents=True, exist_ok=True)
         if suffix in SERENITY_TEXT_EXTENSIONS:

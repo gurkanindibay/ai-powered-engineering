@@ -20,6 +20,48 @@ void main() {
     ApiClient.clearSession();
   });
 
+  testWidgets('joint tenant debt is identified in the card checkout request', (
+    tester,
+  ) async {
+    final requests = <http.Request>[];
+    ApiClient.transport = MockClient((request) async {
+      requests.add(request);
+      return http.Response(
+        jsonEncode({
+          'id': 'intent-joint',
+          'amount': '100.00',
+          'status': 'CAPTURED',
+          'provider': 'SANDBOX',
+        }),
+        201,
+        headers: {'content-type': 'application/json'},
+      );
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CardPaymentPanel(
+            unitId: 'unit-14',
+            amount: Decimal.parse('100.00'),
+            settlesDebt: true,
+            paysTenantLiability: true,
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.textContaining('3D Secure ile'));
+    await tester.pumpAndSettle();
+    expect(requests, hasLength(1));
+    expect(requests.single.method, 'POST');
+    expect(
+      requests.single.url.path,
+      '/api/v1/residents/unit-14/payment-intents',
+    );
+    final body = jsonDecode(requests.single.body) as Map<String, dynamic>;
+    expect(body['amount'], '100.00');
+    expect(body['pays_tenant_liability'], isTrue);
+  });
+
   testWidgets('hosted card payment opens, polls, and reports capture', (
     tester,
   ) async {

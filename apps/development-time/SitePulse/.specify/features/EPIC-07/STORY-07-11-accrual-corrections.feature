@@ -153,3 +153,10 @@ Feature: Accrual corrections with cancel, re-issue and credit note
     Given the correction paths of a closed month
     When the manager reads the guidance
     Then each approval tag is static text and not a checkbox or chip
+
+  @SC-07-11-94 @layer:backend @linked @core @role_accountant
+  Scenario: An accountant selects correction debts only within the assigned site
+    Given a flat with an open debt on the accountant's assigned site
+    When the accountant selects the flat on the correction form
+    Then its open debts are returned without receipts or corrections
+    And a flat on another site is not accessible

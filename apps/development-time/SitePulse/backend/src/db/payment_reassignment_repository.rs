@@ -232,6 +232,26 @@ pub async fn tx_update(
     Ok(())
 }
 
+/// Read current self-approval eligibility without locking the decision roster.
+pub async fn self_approval_allowed(
+    pool: &deadpool_postgres::Pool,
+    site: i64,
+    caller_id: &str,
+    role: Role,
+    now: DateTime<Utc>,
+) -> DbResult<bool> {
+    let mut client = pool.get().await?;
+    let tx = client.transaction().await?;
+    crate::db::tx_bind_tenant(&tx, site).await?;
+    // Queue visibility is advisory. Read the roster without taking the decision lock.
+    let caller_id = require_id("user", caller_id)?;
+    let allowed = read_four_eyes_eligibility(&tx, site, caller_id, role, true, true, true, now)
+        .await?
+        .is_ok();
+    tx.commit().await?;
+    Ok(allowed)
+}
+
 /// Evaluate self-approval against the current roster while holding the same
 /// site lock used by management roster changes. The caller retains the lock
 /// until the ledger and decision commit together.
@@ -259,6 +279,31 @@ pub async fn tx_authorize_four_eyes(
         &[&site],
     )
     .await?;
+    read_four_eyes_eligibility(
+        tx,
+        site,
+        caller_id,
+        role,
+        is_requester,
+        approve,
+        stepped_up,
+        now,
+    )
+    .await
+}
+
+/// Read roster eligibility. Decision callers must hold the site roster lock.
+#[allow(clippy::too_many_arguments)]
+async fn read_four_eyes_eligibility(
+    tx: &Transaction<'_>,
+    site: i64,
+    caller_id: i64,
+    role: Role,
+    is_requester: bool,
+    approve: bool,
+    stepped_up: bool,
+    now: DateTime<Utc>,
+) -> DbResult<Result<bool, FourEyesApprovalError>> {
     // Match the roster rules used by period reopen decisions. Accountant
     // assignments count only while the data processing agreement is active.
     let roster = tx

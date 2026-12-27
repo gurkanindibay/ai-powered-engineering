@@ -35,9 +35,21 @@ class ReconciliationQueueItemCard extends StatelessWidget {
   /// The debt on the transfer's value date, late fee included.
   final Future<ReconciliationDebtQuote?>? quote;
 
+  /// Whose debt posting each line settles, by match id.
+  final Future<Map<String, String>>? payerRoles;
+
+  /// The debtor role the manager chose instead of the sender's.
+  final String? movedTo;
+
+  /// Called when the manager moves or resets this row's debtor role.
+  final ValueChanged<String?>? onMoveDebtor;
+
   const ReconciliationQueueItemCard({
     super.key,
     this.quote,
+    this.payerRoles,
+    this.movedTo,
+    this.onMoveDebtor,
     required this.controller,
     required this.item,
     required this.selectedMatchIds,
@@ -48,9 +60,10 @@ class ReconciliationQueueItemCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = AppColors.isDark(context);
     final txn = item.transaction;
+    final names = reconciliationPayerNames(item);
     final isSelected = selectedMatchIds.contains(item.matchId);
     final isApproved = item.isApproved;
-    final isUnmatched = item.status == 'ESLESTIRILEMEDI';
+    final isUnmatched = item.isUnmatched;
     final isExpense = item.status == 'GIDER';
     final isAlreadyUploaded = item.isAlreadyUploaded;
     final isRejected = item.isRejected;
@@ -173,7 +186,9 @@ class ReconciliationQueueItemCard extends StatelessWidget {
                           ? 'ZATEN YÜKLENDİ'
                           : (isExpense
                                 ? 'GİDEN / MASRAF'
-                                : reconciliationStatusLabel(item.status)),
+                                : (isUnmatched
+                                      ? 'Eşleştirilemedi'
+                                      : reconciliationStatusLabel(item.status))),
                       tone: isRejected
                           ? SpTone.danger
                           : isApproved
@@ -215,7 +230,7 @@ class ReconciliationQueueItemCard extends StatelessWidget {
                 )
               else if (isAlreadyUploaded)
                 Tooltip(
-                  message: 'Bu aidat daha önce zaten yüklendi / ödendi. Mükerrer işleme alınamaz.',
+                  message: 'Bu banka işlemi daha önce zaten yüklendi / onaylandı. Mükerrer işleme alınamaz.',
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: AppSpacing.sm,
@@ -294,9 +309,9 @@ class ReconciliationQueueItemCard extends StatelessWidget {
                             fontWeight: FontWeight.bold,
                           ),
                         ),
-                        if (item.matchedResidentName != null) ...[
+                        if (names.payer != null) ...[
                           Text(
-                            ' • ${item.matchedResidentName}',
+                            ' • ${names.payer}',
                             style: TextStyle(
                               color: AppColors.textSecondary(context),
                               fontSize: Theme.of(context)
@@ -308,6 +323,20 @@ class ReconciliationQueueItemCard extends StatelessWidget {
                         ],
                       ],
                     ),
+                    if (names.occupant != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          'Daire sakini: ${names.occupant}',
+                          style: TextStyle(
+                            color: AppColors.textSecondary(context),
+                            fontSize: Theme.of(context)
+                                .textTheme
+                                .bodySmall!
+                                .fontSize,
+                          ),
+                        ),
+                      ),
                     if (item.notes != null)
                       FutureBuilder<ReconciliationDebtQuote?>(
                         future: debtQuote,
@@ -347,6 +376,18 @@ class ReconciliationQueueItemCard extends StatelessWidget {
                         quote: debtQuote,
                         unitId: quotedUnitId!,
                         paying: txn.amount,
+                        matchId: item.matchId,
+                        payerRoles: payerRoles,
+                        movedTo: movedTo,
+                        onMove: onMoveDebtor,
+                        actionIdPrefix: 'queue_apply_other_',
+                        estimate: (owed) => Text(
+                          'Tahmini: ${describeReconciliationAllocation(item, owed: owed)}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary(context),
+                          ),
+                        ),
                       ),
                   ],
                 ),
@@ -414,6 +455,10 @@ class ReconciliationQueueItemCard extends StatelessWidget {
                       selectedMatchIds,
                       update,
                       item,
+                      quote: debtQuote,
+                      payerRoles: payerRoles,
+                      initialDebtorAssignment: movedTo,
+                      onDebtorAssignmentChanged: onMoveDebtor,
                     ),
                     icon: const Icon(
                       Icons.check_circle_outline,

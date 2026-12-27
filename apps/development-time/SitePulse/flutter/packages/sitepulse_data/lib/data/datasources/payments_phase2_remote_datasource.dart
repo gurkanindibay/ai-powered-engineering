@@ -95,6 +95,7 @@ class PaymentsPhase2RemoteDatasource {
     String unitId,
     Decimal amount, {
     String? debtorType,
+    bool paysTenantLiability = false,
   }) async {
     final r = await _client
         .post(
@@ -103,6 +104,7 @@ class PaymentsPhase2RemoteDatasource {
           body: json.encode({
             'amount': amount.toStringAsFixed(2),
             'debtor_type': ?debtorType,
+            if (paysTenantLiability) 'pays_tenant_liability': true,
           }),
         )
         .timeout(_timeout);

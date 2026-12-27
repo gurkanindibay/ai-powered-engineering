@@ -115,6 +115,10 @@ def render_report(run: dict) -> str:
             f'{" · unstable across scoring passes" if experience.get("unstable") else ""}</p>'
             f'<ul>{findings}</ul>{steps}</section>'
         )
+    budget = (
+        f'<p>Model tokens {escape(run["tokens_used"])} / {escape(run["token_budget"])}</p>'
+        if "tokens_used" in run and "token_budget" in run else ""
+    )
     return (
         '<!doctype html><html lang="en"><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
@@ -122,5 +126,5 @@ def render_report(run: dict) -> str:
         '<style>body{font:1rem system-ui;margin:2rem auto;padding:0 1rem;max-width:72rem}'
         'figure{margin:1rem 0 2rem}img{max-width:100%;height:auto;border:1px solid #777}'
         'section{border-top:1px solid #777}figcaption{margin:.5rem 0}</style>'
-        f'<h1>SitePulse PO journey report</h1><p>{escape(run["id"])}</p>{"".join(sections)}</html>'
+        f'<h1>SitePulse PO journey report</h1><p>{escape(run["id"])}</p>{budget}{"".join(sections)}</html>'
     )

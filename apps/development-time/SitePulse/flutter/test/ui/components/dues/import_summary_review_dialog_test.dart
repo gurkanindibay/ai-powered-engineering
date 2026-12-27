@@ -133,6 +133,7 @@ void main() {
           description: 'No sender',
           senderName: '',
         ),
+        matchedUnitId: '5',
         matchedBlock: '',
         matchedUnitNumber: 5,
         matchedResidentName: 'Fatma Demir',
@@ -149,7 +150,7 @@ void main() {
           currency: 'TRY',
           description: 'No flat metadata',
         ),
-        matchedResidentName: '',
+        matchedResidentName: 'Ayşe Kaya',
         confidenceScore: 70,
         amountMatchesBalance: false,
         status: 'ONAY_BEKLIYOR',
@@ -171,7 +172,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('D:5 · Fatma Demir'), findsOneWidget);
-    expect(find.text('Daire eşleşmesi · Bilinmeyen gönderici'), findsOneWidget);
+    expect(find.text('Eşleşen Daireler (1)'), findsOneWidget);
+    expect(find.text('Eşleşemeyen (1)'), findsOneWidget);
+    expect(find.byKey(const Key('import_matched_row_f2')), findsNothing);
+    expect(find.text('Seçili Eşleşenleri Onayla & Kaydet (1)'), findsOneWidget);
   });
 
   // covers: SC-07-02-90
@@ -260,5 +264,53 @@ void main() {
     await tester.tap(find.byKey(const Key('btn_confirm_matched_import')));
     await tester.pumpAndSettle();
     expect(sent, {'m1': 'TENANT'});
+  });
+
+  testWidgets('displays authoritative successMessage toast when provided', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ImportSummaryReviewDialog(
+                      queue: [
+                        _matched(
+                          'm1',
+                          block: 'A Blok',
+                          unitNo: 1,
+                          sender: 'Ali Kaya',
+                          amount: '1250.50',
+                          balance: '1269.26',
+                        ),
+                      ],
+                      fileName: 'statement.xlsx',
+                      onConfirm: (_, _) async => true,
+                      successMessage: () =>
+                          '₺1.250,50 tutarındaki banka aidat transferi onaylandı: ₺1.250,50 borca işlendi, ₺18,76 açık borç kaldı.',
+                      onShowUnmatched: () {},
+                    ),
+                  ),
+                );
+              },
+              child: const Text('open_import_dialog'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('open_import_dialog'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('btn_confirm_matched_import')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('₺18,76 açık borç kaldı'), findsOneWidget);
   });
 }

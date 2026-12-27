@@ -1423,6 +1423,82 @@ async fn seed_resident(t: &TestDb, site: i64, name: &str, email: &str) -> i64 {
     person
 }
 
+/// An accountant can select a site's debts without being a resident of its flat.
+// covers: SC-07-11-94
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn accountant_can_select_only_assigned_site_correction_debts() {
+    let t = TestDb::create("correction_debts").await;
+    let site = t.site_id("begonya-sitesi").await;
+    let foreign_site = t.site_id("kardelen-rezidans").await;
+    let unit = t.unit_of(site).await;
+    let foreign_unit = t.scalar_i64(&format!(
+        "WITH block AS (INSERT INTO blocks (site_id, block_name, total_floors) VALUES ({foreign_site}, 'Correction block', 1) RETURNING id), \
+         person AS (INSERT INTO persons (full_name, person_type, site_id) VALUES ('Foreign owner', 'HOME_OWNER', {foreign_site}) RETURNING id) \
+         INSERT INTO units (block_id, site_id, unit_number, floor, occupancy_status, owner_person_id) \
+         SELECT block.id, {foreign_site}, 1, 0, 'OWNER_OCCUPIED', person.id FROM block, person RETURNING units.id"
+    )).await;
+    let person = seed_resident(
+        &t,
+        site,
+        "Correction Resident",
+        "correction-resident@sitepulse.test",
+    )
+    .await;
+    seed_resident(
+        &t,
+        site,
+        "Correction Accountant",
+        "correction-accountant@sitepulse.test",
+    )
+    .await;
+    t.exec(&format!(
+        "UPDATE users SET role = 'ACCOUNTANT' WHERE email = 'correction-accountant@sitepulse.test'; \
+         INSERT INTO accountant_data_agreements (site_id, accountant_user_id, signed_on, reference, recorded_by) \
+         SELECT {site}, id, CURRENT_DATE, 'Test agreement', 'test' FROM users WHERE email = 'correction-accountant@sitepulse.test'; \
+         INSERT INTO dues_liabilities (unit_id, period, debtor_type, expense_type, liable_person_id, principal_amount, due_date, status) \
+         VALUES ({unit}, 'Ekim 2026', 'TENANT', 'OPERATIONAL_DUES', {person}, 1016.13, CURRENT_DATE - 30, 'PENDING')"
+    )).await;
+    let app = build_router(t.state().await);
+    let accountant = login(
+        &app,
+        "correction-accountant@sitepulse.test",
+        resident_password(),
+    )
+    .await;
+    let resident = login(
+        &app,
+        "correction-resident@sitepulse.test",
+        resident_password(),
+    )
+    .await;
+    let uri = format!("/api/v1/accrual-corrections/debts?unit_id={unit}");
+    let (status, body) = call(&app, "GET", &uri, &accountant, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["receipts"], serde_json::json!([]));
+    assert_eq!(body["corrections"], serde_json::json!([]));
+    assert!(
+        body["debtors"]
+            .as_array()
+            .is_some_and(|debtors| debtors.iter().any(|debtor| {
+                debtor["open_items"]
+                    .as_array()
+                    .is_some_and(|items| !items.is_empty())
+            })),
+        "{body}"
+    );
+    let foreign_uri = format!("/api/v1/accrual-corrections/debts?unit_id={foreign_unit}");
+    assert_eq!(
+        call(&app, "GET", &foreign_uri, &accountant, None).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(&app, "GET", &uri, &resident, None).await.0,
+        StatusCode::FORBIDDEN
+    );
+    t.drop_db().await;
+}
+
 /// Issue #295: the production SQL behind `statement_unit` is the former-debtor
 /// gate, so it gets its own PostgreSQL coverage: a former tenant and a joint
 /// owner reach their own statement, an unrelated resident does not, and the

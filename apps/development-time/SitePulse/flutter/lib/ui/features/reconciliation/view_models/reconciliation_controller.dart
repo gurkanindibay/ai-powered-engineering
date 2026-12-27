@@ -11,6 +11,11 @@ import 'package:sitepulse_domain/domain/text/block_code.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/reconciliation_repository.dart';
 
+import '../../../../l10n/app_strings.dart';
+import '../../../../l10n/reconciliation_refusals.dart';
+
+export 'reconciliation_confirmation_message.dart';
+
 /// Owns bank setup state and its repository-backed operations.
 class ReconciliationController extends ChangeNotifier {
   ReconciliationController({
@@ -73,22 +78,16 @@ class ReconciliationController extends ChangeNotifier {
   }
 
   /// The first skipped lines, for the message of a refused statement.
-  static String firstSkipped(List<SkippedBankLine> skipped) => skipped
-      .take(3)
-      .map((s) => ' Satır ${s.lineNumber}: ${s.reason}.')
-      .join();
+  static String firstSkipped(List<SkippedBankLine> skipped) =>
+      skipped.take(3).map((s) => ' Satır ${s.lineNumber}: ${s.reason}.').join();
 
   /// Actionable internet-branch export hint for a refused statement format.
   static String formatRejectionHint(String? expectedFormat) {
     return switch (expectedFormat?.toUpperCase()) {
-      'EXCEL' =>
-        ' İpucu: Banka internet şubesinden hesap hareketlerini "Excel (.xlsx)" olarak dışa aktarın veya içe aktarma penceresinden örnek Excel şablonunu indirin.',
-      'CSV' =>
-        ' İpucu: Banka internet şubesinden hesap hareketlerini "CSV (.csv)" olarak dışa aktarın veya farklı bir format kullanmak için banka hesabını değiştirin.',
-      'MT940' =>
-        ' İpucu: Banka internet şubesinden hesap hareketlerini "SWIFT MT940 (.sta / .txt)" olarak dışa aktarın veya farklı bir format kullanmak için banka hesabını değiştirin.',
-      _ =>
-        ' İpucu: Banka internet şubesinden Excel (.xlsx / .xls), CSV (.csv) veya SWIFT MT940 (.sta) formatında dışa aktarım yapın.',
+      'EXCEL' => ' İpucu: Banka internet şubesinden hesap hareketlerini "Excel (.xlsx)" olarak dışa aktarın veya içe aktarma penceresinden örnek Excel şablonunu indirin.',
+      'CSV' => ' İpucu: Banka internet şubesinden hesap hareketlerini "CSV (.csv)" olarak dışa aktarın veya farklı bir format kullanmak için banka hesabını değiştirin.',
+      'MT940' => ' İpucu: Banka internet şubesinden hesap hareketlerini "SWIFT MT940 (.sta / .txt)" olarak dışa aktarın veya farklı bir format kullanmak için banka hesabını değiştirin.',
+      _ => ' İpucu: Banka internet şubesinden Excel (.xlsx / .xls), CSV (.csv) veya SWIFT MT940 (.sta) formatında dışa aktarım yapın.',
     };
   }
 
@@ -191,9 +190,7 @@ class ReconciliationController extends ChangeNotifier {
       // A waiting line that the latest upload could match (same row, no
       // duplicate) keeps that match over the stored unmatched one.
       final index = merged.indexWhere((live) => live.matchId == item.matchId);
-      if (index != -1 &&
-          item.isPendingApproval &&
-          merged[index].status == 'ESLESTIRILEMEDI') {
+      if (index != -1 && item.isApprovable && merged[index].isUnmatched) {
         merged[index] = item;
         continue;
       }
@@ -248,7 +245,8 @@ class ReconciliationController extends ChangeNotifier {
   }
 
   SiteBankAccount? _accountBeforeEdit;
-  ({String siteId, String bankCode, String iban, String accountHolder})? _pendingBankAccount;
+  ({String siteId, String bankCode, String iban, String accountHolder})?
+  _pendingBankAccount;
   Future<void> _bankAccountSync = Future.value();
   bool _bankAccountNeedsStepUp = false;
 
@@ -343,7 +341,8 @@ class ReconciliationController extends ChangeNotifier {
     try {
       final account = await _repository.bankAccount(effectiveSiteId);
       if (!requestIsCurrent(requestGeneration)) return;
-      final changed = account?.bankCode != _siteBankAccount?.bankCode ||
+      final changed =
+          account?.bankCode != _siteBankAccount?.bankCode ||
           account?.statementFormat != _siteBankAccount?.statementFormat ||
           account?.iban != _siteBankAccount?.iban;
       _siteBankAccount = account;
@@ -403,7 +402,7 @@ class ReconciliationController extends ChangeNotifier {
     final reason = switch (error.code) {
       'IBAN_CHECK_DIGITS' => 'IBAN kontrol basamağı geçerli değil.',
       'IBAN_BANK_MISMATCH' => 'IBAN seçilen bankaya ait değil.',
-      _ => 'Sunucu yanıtı: $detail',
+      _ => AppStrings.localizedErrorMessage(error.code, fallback: detail),
     };
     return 'Banka hesabı kaydedilmedi. $reason';
   }
@@ -411,11 +410,13 @@ class ReconciliationController extends ChangeNotifier {
   /// Why the last approval was refused, and what the server says it sent.
   String? confirmationError;
   String? notificationSummary;
+  ReconciliationConfirmOutcome? lastConfirmOutcome;
   bool confirmationPartlySettled = false;
 
   void clearConfirmationOutcome() {
     confirmationError = null;
     notificationSummary = null;
+    lastConfirmOutcome = null;
     confirmationPartlySettled = false;
   }
 
@@ -432,7 +433,7 @@ class ReconciliationController extends ChangeNotifier {
   }) async {
     clearConfirmationOutcome();
     try {
-      notificationSummary = await _repository.confirmMatches(
+      final outcome = await _repository.confirmMatches(
         siteId: siteId,
         matchIds: matchIds,
         matches: matches,
@@ -441,6 +442,8 @@ class ReconciliationController extends ChangeNotifier {
         settlesOwnerCapitalDues: settlesOwnerCapitalDues,
         debtorAssignments: debtorAssignments,
       );
+      lastConfirmOutcome = outcome;
+      notificationSummary = outcome?.notificationSummary;
       return true;
     } on ApiException catch (e) {
       AppLogger.warn(
@@ -448,12 +451,7 @@ class ReconciliationController extends ChangeNotifier {
         tag: 'ReconciliationController',
         context: {'status': e.statusCode},
       );
-      final reason = e.isConflict
-          ? 'Bu banka hareketi daha önce işlenmiş veya başka bir kayıtla çakışıyor.'
-          : 'Sunucu onayı reddetti (${e.statusCode}).';
-      confirmationError = e.message.isEmpty
-          ? 'Onaylanamadı. $reason'
-          : 'Onaylanamadı. $reason Sunucu yanıtı: ${e.message}';
+      confirmationError = reconciliationConfirmationError(e);
       final settled = e.details?['settled_count'];
       confirmationPartlySettled = settled is int && settled > 0;
       final summary = e.details?['notification_summary'];
@@ -467,8 +465,7 @@ class ReconciliationController extends ChangeNotifier {
         tag: 'ReconciliationController',
         error: e,
       );
-      confirmationError =
-          'Sunucudan yanıt alınamadı; onay doğrulanamadı. Listeyi yenileyip kontrol edin.';
+      confirmationError = 'Sunucudan yanıt alınamadı; onay doğrulanamadı. Listeyi yenileyip kontrol edin.';
     }
     notifyListeners();
     return false;
@@ -503,7 +500,6 @@ class ReconciliationController extends ChangeNotifier {
     required List<ReconciliationQueueItem> existingQueue,
     required List<FlatPaymentStatus> flatsList,
     required Set<String> processedTransactionIds,
-    required Set<String> processedUnitKeys,
   }) {
     processedTransactionIds.addAll(
       existingQueue
@@ -533,21 +529,19 @@ class ReconciliationController extends ChangeNotifier {
             DateUtils.isSameDay(e.transaction.date, r.date),
       );
       final stored = found == -1 ? null : earlier.removeAt(found);
-      final matched =
-        matchTransactionToRoster(
-          description: r.description,
-          amount: r.amount,
-          date: r.date,
-          rawId: rawId,
-          flatsList: flatsList,
-          processedTransactionIds: processedTransactionIds,
-          processedUnitKeys: processedUnitKeys,
-          explicitSender: r.senderName,
-          isIncoming: r.isIncoming,
-          isDuplicateInBatch: isDuplicateInBatch,
-          rowIndex: i,
-          existingMatchId: stored?.matchId,
-        );
+      final matched = matchTransactionToRoster(
+        description: r.description,
+        amount: r.amount,
+        date: r.date,
+        rawId: rawId,
+        flatsList: flatsList,
+        processedTransactionIds: processedTransactionIds,
+        explicitSender: r.senderName,
+        isIncoming: r.isIncoming,
+        isDuplicateInBatch: isDuplicateInBatch,
+        rowIndex: i,
+        existingMatchId: stored?.matchId,
+      );
       if (stored != null && stored.isRejected) {
         parsedMatches.add(
           matched.copyWith(
@@ -555,9 +549,7 @@ class ReconciliationController extends ChangeNotifier {
             notes: 'Bu satır daha önce reddedildi.',
           ),
         );
-      } else if (stored != null &&
-          stored.isPendingApproval &&
-          matched.status == 'ESLESTIRILEMEDI') {
+      } else if (stored != null && stored.isApprovable && matched.isUnmatched) {
         parsedMatches.add(stored);
       } else {
         parsedMatches.add(matched);
@@ -580,7 +572,6 @@ class ReconciliationController extends ChangeNotifier {
     required String rawId,
     required List<FlatPaymentStatus> flatsList,
     required Set<String> processedTransactionIds,
-    required Set<String> processedUnitKeys,
     String? explicitSender,
     bool isIncoming = true,
     bool isDuplicateInBatch = false,
@@ -597,6 +588,10 @@ class ReconciliationController extends ChangeNotifier {
     int confidence = 0;
 
     final blockReg = RegExp(r'\b([A-Z0-9]+)\s*blok\b', caseSensitive: false);
+    final compactBlockFlatReg = RegExp(
+      r'(?:^|\s)([A-Z])\s*[-/]\s*(\d{1,4})(?=\s|$|[.,;:])',
+      caseSensitive: false,
+    );
     final flatReg = RegExp(
       r'\b(?:d[:\.\s-]*|daire[:\.\s-]*|no[:\.\s-]*)(\d+)\b',
       caseSensitive: false,
@@ -606,8 +601,9 @@ class ReconciliationController extends ChangeNotifier {
 
     // Virtual IBAN uniquely identifies a unit even when name and flat number are absent.
     final compactDesc = _normalizeIban(description);
-    final compactSender =
-        explicitSender != null ? _normalizeIban(explicitSender) : '';
+    final compactSender = explicitSender != null
+        ? _normalizeIban(explicitSender)
+        : '';
     if (compactDesc.isNotEmpty || compactSender.isNotEmpty) {
       for (final f in flatsList) {
         final iban = f.virtualIban;
@@ -632,6 +628,14 @@ class ReconciliationController extends ChangeNotifier {
 
       final fMatch = flatReg.firstMatch(description);
       if (fMatch != null) matchedUnitNo = int.tryParse(fMatch.group(1)!);
+
+      if (matchedBlock == null && matchedUnitNo == null) {
+        final compactMatch = compactBlockFlatReg.firstMatch(description);
+        if (compactMatch != null) {
+          matchedBlock = compactMatch.group(1)!.toUpperCase();
+          matchedUnitNo = int.tryParse(compactMatch.group(2)!);
+        }
+      }
 
       if (matchedUnitNo != null) {
         for (final f in flatsList) {
@@ -685,7 +689,8 @@ class ReconciliationController extends ChangeNotifier {
 
     if (!isIncoming) {
       return ReconciliationQueueItem(
-        matchId: existingMatchId ??
+        matchId:
+            existingMatchId ??
             'MATCH-${DateTime.now().millisecondsSinceEpoch}-$rowIndex-${rawId.hashCode.abs() % 1000}',
         transaction: BankStatementParsedItem(
           transactionId: rawId,
@@ -708,22 +713,11 @@ class ReconciliationController extends ChangeNotifier {
       );
     }
 
-    final effectiveBlock = matchedBlock ?? candidateFlat?.block;
-    final effectiveUnitNo = matchedUnitNo ?? candidateFlat?.unitNo;
-    final String? unitKey = (effectiveBlock != null && effectiveUnitNo != null)
-        ? '${cleanBlock(effectiveBlock)}_$effectiveUnitNo'
-        : null;
-
-    final bool isTxnAlreadyProcessed = processedTransactionIds.contains(rawId);
-    final bool isFlatAlreadyPaid =
-        candidateFlat != null &&
-        candidateFlat.isPaid &&
-        candidateFlat.paidDateStr != null &&
-        candidateFlat.paidDateStr!.isNotEmpty;
-    final bool isUnitAlreadyProcessed =
-        unitKey != null && processedUnitKeys.contains(unitKey);
+    // Duplicate detection identifies the transaction itself, never the flat:
+    // a later transfer for an already-paid unit can settle another open month
+    // or be booked as advance.
     final bool isAlreadyUploaded =
-        isTxnAlreadyProcessed || isFlatAlreadyPaid || isUnitAlreadyProcessed;
+        rawId.isNotEmpty && processedTransactionIds.contains(rawId);
 
     String status;
     String? notes;
@@ -738,15 +732,14 @@ class ReconciliationController extends ChangeNotifier {
     } else if (isAlreadyUploaded) {
       confidence = 100;
       status = 'ZATEN_YUKLENDI';
-      final paidDate = candidateFlat?.paidDateStr != null
-          ? ' (${candidateFlat!.paidDateStr})'
-          : '';
       notes =
-          'Daha önce zaten yüklenmiş / ödenmiş aidat$paidDate. Mükerrer işlem önlendi.';
+          'Daha önce zaten yüklenmiş işlem ($rawId). Mükerrer işlem önlendi.';
       outstandingBalance = Decimal.zero;
       amountMatchesBalance = true;
     } else if (candidateFlat != null) {
-      outstandingBalance = candidateFlat.amountDue;
+      outstandingBalance = candidateFlat.isPaid
+          ? Decimal.zero
+          : candidateFlat.amountDue;
       matchedDueId = outstandingBalance > Decimal.zero
           ? candidateFlat.id
           : null;
@@ -754,7 +747,7 @@ class ReconciliationController extends ChangeNotifier {
       confidence = amountMatchesBalance ? 100 : 90;
       status = confidence >= 70 ? 'ONAY_BEKLIYOR' : 'ESLESTIRILEMEDI';
       notes = outstandingBalance == Decimal.zero
-          ? 'Aktif aidat borcu bulunmuyor • ${formatTry(amount)} tutarındaki ödeme avans bakiyesi (Avans Bakiye) olarak eşleştirildi.'
+          ? 'Seçili dönemde açık aidat borcu bulunmuyor • ${formatTry(amount)} tutarındaki ödeme açık borca veya avans bakiyesine işlenecek.'
           : (amountMatchesBalance
                 ? 'Tutar, listelenen borçla birebir eşleşti'
                 : 'Daire ve sakin tespit edildi');
@@ -765,7 +758,8 @@ class ReconciliationController extends ChangeNotifier {
     }
 
     return ReconciliationQueueItem(
-      matchId: existingMatchId ??
+      matchId:
+          existingMatchId ??
           'MATCH-${DateTime.now().millisecondsSinceEpoch}-$rowIndex-${rawId.hashCode.abs() % 1000}',
       transaction: BankStatementParsedItem(
         transactionId: rawId,

@@ -239,6 +239,7 @@ class DuesUnmatchedSection extends StatelessWidget {
               item: item,
               flats: controller.flatsList,
               loadDebtQuote: controller.reconciliationController.debtQuote,
+              loadPayerRoles: controller.reconciliationController.payerRoles,
             ),
       ),
     );
@@ -256,6 +257,9 @@ class DuesUnmatchedSection extends StatelessWidget {
       final bool rememberIban = (result is ManualAssignmentResult)
           ? result.rememberSenderIban
           : true;
+      final String? debtorAssignment = (result is ManualAssignmentResult)
+          ? result.debtorAssignment
+          : null;
 
       final ok = await controller.assignAndConfirmTransaction(
         item: item,
@@ -263,6 +267,7 @@ class DuesUnmatchedSection extends StatelessWidget {
         unitNo: selectedFlat.unitNo,
         optionalHostMessage: sendMsg ? msgText : null,
         rememberSenderIban: rememberIban,
+        debtorAssignments: {item.matchId: ?debtorAssignment},
       );
 
       if (context.mounted) {
@@ -274,10 +279,12 @@ class DuesUnmatchedSection extends StatelessWidget {
           return;
         }
         final flatDesc = unitLabel(selectedFlat.block, selectedFlat.unitNo);
-        final summary = controller.reconciliationController.notificationSummary;
+        final detail = controller.reconciliationSuccessMessage;
         SpToast.success(
           context,
-          '${item.transaction.senderName ?? "İşlem"} -> $flatDesc (${selectedFlat.residentLabel}) ile eşleştirildi ve onaylandı!${summary == null ? '' : ' $summary'}',
+          detail != null
+              ? '${item.transaction.senderName ?? "İşlem"} -> $flatDesc (${selectedFlat.residentLabel}) ile eşleştirildi. $detail'
+              : '${item.transaction.senderName ?? "İşlem"} -> $flatDesc (${selectedFlat.residentLabel}) ile eşleştirildi ve onaylandı!',
         );
       }
     }

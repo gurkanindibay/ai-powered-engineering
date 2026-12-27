@@ -623,7 +623,7 @@ class DashboardController extends ChangeNotifier {
       summarizeFlats(monthFlats);
 
   List<ReconciliationQueueItem> get unmatchedBankTransactions =>
-      _reconciliationQueue.where((item) => item.status == 'ESLESTIRILEMEDI').toList();
+      _reconciliationQueue.where((item) => item.isUnmatched).toList();
 
   int get unmatchedBankCount => unmatchedBankTransactions.length;
 
@@ -702,7 +702,6 @@ class DashboardController extends ChangeNotifier {
   List<ReconciliationQueueItem> get reconciliationQueue => _reconciliationQueue;
 
   final Set<String> _processedTransactionIds = {};
-  final Set<String> _processedUnitKeys = {};
 
   String? _reconciliationSuccessMessage;
   String? get reconciliationSuccessMessage => _reconciliationSuccessMessage;
@@ -1404,7 +1403,6 @@ class DashboardController extends ChangeNotifier {
     _managerDuesList = [];
     _reconciliationQueue.clear();
     _processedTransactionIds.clear();
-    _processedUnitKeys.clear();
     _accountTransactions = [];
     _sentHostMessages.clear();
     _reconciliationSuccessMessage = null;

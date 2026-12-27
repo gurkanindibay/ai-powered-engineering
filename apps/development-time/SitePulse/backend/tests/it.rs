@@ -81,6 +81,8 @@ mod db_advance_exit_settlements_tests;
 mod db_payment_reassignment_repository_tests;
 #[path = "it/db_payment_reassignment_service_tests.rs"]
 mod db_payment_reassignment_service_tests;
+#[path = "it/db_receipt_access_tests.rs"]
+mod db_receipt_access_tests;
 
 #[path = "it/db_audit_access_events_tests.rs"]
 mod db_audit_access_events_tests;

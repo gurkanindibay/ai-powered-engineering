@@ -16,6 +16,7 @@ class PaymentReassignment {
   final String status;
   final String requestedBy;
   final String? decisionNote;
+  final bool callerCanApprove;
 
   const PaymentReassignment({
     required this.id,
@@ -30,6 +31,7 @@ class PaymentReassignment {
     required this.requestedBy,
     this.targetPayerName,
     this.decisionNote,
+    this.callerCanApprove = true,
   });
 
   factory PaymentReassignment.fromJson(Map<String, dynamic> json) =>
@@ -46,5 +48,6 @@ class PaymentReassignment {
         status: json['status']?.toString() ?? '',
         requestedBy: json['requested_by']?.toString() ?? '',
         decisionNote: json['decision_note']?.toString(),
+        callerCanApprove: json['caller_can_approve'] == true,
       );
 }

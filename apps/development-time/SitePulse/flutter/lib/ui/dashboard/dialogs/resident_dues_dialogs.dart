@@ -52,6 +52,11 @@ void showPaymentDialog(
       virtualIban: controller.activeUnit.virtualIban ?? '',
       initialMethod: initialMethod,
       unitId: controller.activeUnit.id,
+      paysTenantLiability: paysJointTenantLiability(
+        isOwner: controller.userSession.role == UserRole.homeOwner,
+        dues: dues,
+        jointlyLiableTotal: controller.activeUnit.jointlyLiableTotal,
+      ),
       monthlyDue: monthlyDue,
       nextAccrualMonth: nextAccrualMonth,
       onCardPaymentCaptured: (intent) {

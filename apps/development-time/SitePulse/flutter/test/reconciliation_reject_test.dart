@@ -22,7 +22,7 @@ import 'test_fixtures.dart';
 
 class _RejectRepo implements ReconciliationRepository {
   @override
-  Future<String?> confirmMatches({
+  Future<ReconciliationConfirmOutcome?> confirmMatches({
     required String siteId,
     required List<String> matchIds,
     required List<ReconciliationQueueItem> matches,

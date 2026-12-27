@@ -62,7 +62,8 @@ class ApiReconciliationRepository implements ReconciliationRepository {
       _client.decode(response); // throws ApiException with the server error code (e.g. STEP_UP_REQUIRED)
       return null;
     }
-    final data = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    final data =
+        json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     if (data['id'] == null) return null;
     return SiteBankAccount.fromJson(data);
   }
@@ -133,7 +134,7 @@ class ApiReconciliationRepository implements ReconciliationRepository {
   }
 
   @override
-  Future<String?> confirmMatches({
+  Future<ReconciliationConfirmOutcome?> confirmMatches({
     required String siteId,
     required List<String> matchIds,
     required List<ReconciliationQueueItem> matches,
@@ -162,8 +163,15 @@ class ApiReconciliationRepository implements ReconciliationRepository {
         .timeout(const Duration(seconds: 5));
     if (response.statusCode == 204) return null;
     final body = _client.decode(response);
-    final summary = body is Map ? body['notification_summary']?.toString() : null;
-    return summary == null || summary.isEmpty ? null : summary;
+    if (body is Map<String, dynamic>) {
+      return ReconciliationConfirmOutcome.fromJson(body);
+    }
+    if (body is Map) {
+      return ReconciliationConfirmOutcome.fromJson(
+        Map<String, dynamic>.from(body),
+      );
+    }
+    return null;
   }
 
   @override
