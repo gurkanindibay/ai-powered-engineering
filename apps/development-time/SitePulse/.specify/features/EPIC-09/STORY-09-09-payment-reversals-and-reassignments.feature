@@ -56,4 +56,4 @@ Feature: Payment reversals, reassignments, edit validation, and value date
     When the manager selects a target flat with both parties on record
     Then the target payer defaults to the same debtor role and its name
     And an explicit role selection is preserved when the new target has that party
-    And the available debtor is selected when the new target lacks that party
+    And an explicit choice is cleared and the default recalculated when the new target lacks that party

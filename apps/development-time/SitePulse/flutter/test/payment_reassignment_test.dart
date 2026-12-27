@@ -235,6 +235,46 @@ void main() {
   }
 
   // covers: SC-09-09-08
+  testWidgets('requires a choice when the source role is unknown', (
+    tester,
+  ) async {
+    final repo = _Payments();
+    final receipt = PaymentReceiptDto.fromJson({
+      'site_id': 'site-1',
+      'unit_id': '1',
+      'receipt_number': 'TAH-1',
+      'payer_role': 'UNKNOWN',
+      'total_amount': '123.45',
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PaymentReassignmentRequestPage(
+          receipt: receipt,
+          repository: repo,
+          residents: _Residents(tenant: true),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reassignment_target_unit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reassignment_unit_2')));
+    await tester.pumpAndSettle();
+    expect(find.text('Hedef borçluyu seç'), findsOneWidget);
+    expect(
+      tester
+          .widget<TextFormField>(find.byType(TextFormField).first)
+          .controller!
+          .text,
+      isEmpty,
+    );
+    await tester.enterText(find.byType(TextFormField).last, 'Wrong flat');
+    await tester.tap(find.byKey(const Key('reassignment_request_submit')));
+    await tester.pumpAndSettle();
+    expect(repo.requests, 0);
+  });
+
+  // covers: SC-09-09-08
   testWidgets('keeps an explicitly selected role when the target changes', (
     tester,
   ) async {

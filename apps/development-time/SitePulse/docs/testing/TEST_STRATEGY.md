@@ -6,7 +6,7 @@ Reconciliation assignment tests cover a manager overriding an automatic flat mat
 
 Payment reassignment widget tests cover request validation, target selection, requester cancellation, review decisions and step-up handling for requests and decisions. Queue eligibility reads share the decision roster rules without taking the roster lock. PostgreSQL tests cover request durability, tenant isolation, current-roster approval, rollback after ledger writes, and concurrent approval decisions; memory-mode tests cover rollback and concurrent decisions.
 
-Reassignment widget tests also cover defaulting to the source debtor role on a target with both parties and preserving an explicit role selection.
+Reassignment widget tests also cover defaulting to the source debtor role on a target with both parties, preserving or clearing an explicit role selection when the target changes, and blocking submission with an unknown source role until a debtor is selected.
 
 Move-in and move-out widget tests cover server-day defaults, inline date refusals, completion summaries, settlement retries preserving saved occupancy dates, and the manager’s site registration invitation. The invitation remains subject to registration approval. Browser journey helpers dismiss the transition summary before returning to the unit workspace.
 
