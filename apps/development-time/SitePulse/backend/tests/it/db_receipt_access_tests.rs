@@ -98,6 +98,14 @@ async fn tenant_and_site_auditor_can_read_their_authorized_receipts() {
     }
     let due: i64 = owner.query_one("INSERT INTO dues_liabilities (unit_id,period,debtor_type,expense_type,principal_amount,due_date,liable_person_id) VALUES ($1,'Receipt joint fixture','TENANT','OPERATIONAL_DUES',100.00,CURRENT_DATE+5,$2) RETURNING id", &[&unit_id, &tenant_id]).await.expect("tenant due").get(0);
     owner.execute("INSERT INTO dues_liability_joint_owners (site_id,due_id,owner_person_id,tenant_person_id,liable_from,liable_through) VALUES ($1,$2,$3,$4,CURRENT_DATE-5,CURRENT_DATE+5)", &[&site, &due, &owner_id, &tenant_id]).await.expect("joint liability");
+    let owner_due: i64 = owner
+        .query_one(
+            "INSERT INTO dues_liabilities (unit_id,period,debtor_type,expense_type,principal_amount,due_date,liable_person_id) VALUES ($1,'Receipt owner fixture','OWNER','OPERATIONAL_DUES',80.00,CURRENT_DATE+5,$2) RETURNING id",
+            &[&unit_id, &owner_id],
+        )
+        .await
+        .expect("owner due")
+        .get(0);
     let owner_email: String = owner
         .query_one(
             "SELECT email FROM users WHERE person_id=$1 AND site_id=$2",
@@ -111,6 +119,31 @@ async fn tenant_and_site_auditor_can_read_their_authorized_receipts() {
     state.reload_from_db().await.expect("load fixture");
     let app = build_router(state.clone());
     let owner_token = login(&app, &owner_email).await;
+    let (status, dashboard) = request(
+        &app,
+        "GET",
+        &format!("/api/v1/residents/{unit_id}/dashboard"),
+        Some(&owner_token),
+        serde_json::Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let dashboard: serde_json::Value = serde_json::from_slice(&dashboard).expect("dashboard");
+    let dues = dashboard["dues"].as_array().expect("dues");
+    let owner_due_id = owner_due.to_string();
+    let tenant_due_id = due.to_string();
+    let owner_due = dues
+        .iter()
+        .find(|due| due["id"].as_str() == Some(owner_due_id.as_str()))
+        .expect("owner due in dashboard");
+    assert_eq!(owner_due["debtor_type"], "OWNER");
+    assert!(dashboard["jointly_liable_total"]
+        .as_str()
+        .and_then(|amount| amount.parse::<rust_decimal::Decimal>().ok())
+        .is_some_and(|amount| amount > rust_decimal::Decimal::ZERO));
+    assert!(dues
+        .iter()
+        .all(|row| row["id"].as_str() != Some(tenant_due_id.as_str())));
     let tenant_token = login(&app, "zeynep@example.com").await;
     let auditor_token = login(&app, "auditor-receipt@example.test").await;
     let other_token = login(&app, "other-auditor-receipt@example.test").await;

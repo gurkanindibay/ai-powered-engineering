@@ -720,6 +720,8 @@ pub struct CapitalDuesSummaryDto {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DuesSummaryDto {
     pub id: String,
+    #[serde(default)]
+    pub debtor_type: String,
     pub period: String,
     /// State of the month `period` names; absent when the month has no record.
     #[serde(default)]
