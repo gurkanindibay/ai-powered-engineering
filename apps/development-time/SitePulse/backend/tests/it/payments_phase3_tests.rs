@@ -4368,3 +4368,169 @@ async fn nothing_is_recorded_before_the_meeting_starts() {
     assert!(matches!(closed, Err(FinanceError::Conflict(_))));
     assert!(asm.decisions("site-1").await.is_empty());
 }
+
+#[tokio::test]
+// covers: SC-11-07-11
+async fn when_sole_manager_also_has_a_person_card_then_expense_and_waiver_self_approve_but_plan_stays_four_eyes(
+) {
+    let state = fixture().await;
+    push_due(
+        &state,
+        liability(
+            "sm5-person-card-due",
+            "d-14",
+            "Eylül",
+            "1000.00",
+            days_ago(90),
+            DebtorType::Owner,
+            ExpenseType::OperationalDues,
+        ),
+    )
+    .await;
+    {
+        let mut inner = state.inner.write().await;
+        let due = inner
+            .dues
+            .iter_mut()
+            .find(|d| d.id == "sm5-person-card-due")
+            .unwrap();
+        due.delay_penalty = d("120.00");
+        due.total_amount = d("1120.00");
+        // Keep only manager() plus their person-<id> card (as DB sync_loaders_core loads it).
+        inner.users.retain(|u| u.id != "usr-site-manager-2");
+        if let Some(mgr) = inner
+            .users
+            .iter_mut()
+            .find(|u| u.id == "usr-site-manager-1")
+        {
+            mgr.person_id = Some(99);
+        }
+        inner.users.push(User {
+            id: "person-99".to_string(),
+            site_id: SITE.to_string(),
+            full_name: "Manager Person Card".to_string(),
+            email: "mgr-person@example.com".to_string(),
+            phone: String::new(),
+            password_hash: None,
+            role: Role::SiteManager,
+            must_change_password: false,
+            auth_provider: AuthProvider::Local,
+            google_sub: None,
+            avatar_url: None,
+            created_at: chrono::DateTime::UNIX_EPOCH,
+            person_id: Some(99),
+        });
+    }
+
+    let acc = AccountingService::new(&state);
+    let v = vendor(&state).await;
+    let inv = acc
+        .create_expense(
+            &manager(),
+            expense(v.id, "F-person-card", "1200.00", "CLEANING"),
+        )
+        .await
+        .unwrap();
+    assert!(
+        inv.may_approve,
+        "person-<id> card must not be counted as a second site manager"
+    );
+    assert!(matches!(
+        acc.approve_expense_with_step_up(&manager(), inv.invoice.id, false)
+            .await,
+        Err(FinanceError::StepUp(_))
+    ));
+    let approved_exp = acc
+        .approve_expense_with_step_up(&manager(), inv.invoice.id, true)
+        .await
+        .unwrap();
+    assert_eq!(approved_exp.invoice.status, EXPENSE_APPROVED);
+    assert!(approved_exp.invoice.approvals[0].self_approved);
+
+    let plans = PlanService::new(&state);
+    let adj = plans
+        .request_adjustment(
+            &manager(),
+            RequestAdjustmentRequest {
+                due_id: "sm5-person-card-due".into(),
+                kind: "PENALTY_WAIVER".into(),
+                amount: None,
+                reason: "Sole manager waiver with person card".into(),
+            },
+            "MANUAL",
+        )
+        .await
+        .unwrap();
+    let views = sitepulse_backend::services::approval_views::adjustment_views(
+        &state,
+        &manager(),
+        vec![adj.clone()],
+    )
+    .await;
+    assert!(views[0].caller_can_approve);
+    assert!(matches!(
+        plans
+            .decide_adjustment_with_step_up(
+                &manager(),
+                adj.id,
+                DecideRequest {
+                    approve: true,
+                    note: None,
+                },
+                false,
+            )
+            .await,
+        Err(FinanceError::StepUp(_))
+    ));
+    let approved_adj = plans
+        .decide_adjustment_with_step_up(
+            &manager(),
+            adj.id,
+            DecideRequest {
+                approve: true,
+                note: None,
+            },
+            true,
+        )
+        .await
+        .unwrap();
+    assert_eq!(approved_adj.status, REQUEST_APPROVED);
+    assert!(approved_adj.self_approved);
+
+    let approvers = plans.eligible_approvers(&manager()).await;
+    assert!(
+        !approvers.iter().any(|a| a.id.starts_with("person-")),
+        "person-<id> card must never appear as an eligible payment plan approver"
+    );
+    let created_plan = plans
+        .create_plan(
+            &manager(),
+            CreatePaymentPlanRequest {
+                unit_id: "d-14".into(),
+                debtor_type: None,
+                due_ids: vec!["sm5-person-card-due".into()],
+                installment_count: 2,
+                first_due_date: today(),
+                grace_days: Some(5),
+                waive_penalty_on_completion: false,
+                note: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert!(!created_plan.can_decide);
+    assert!(matches!(
+        plans
+            .decide_plan(
+                &manager(),
+                created_plan.plan.id,
+                DecideRequest {
+                    approve: true,
+                    note: None,
+                },
+                true,
+            )
+            .await,
+        Err(FinanceError::Forbidden(_))
+    ));
+}

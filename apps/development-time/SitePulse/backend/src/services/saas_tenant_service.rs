@@ -902,6 +902,7 @@ impl SaasTenantService {
                     || crate::db::parse_id_to_i64(&u.site_id)
                         == crate::db::parse_id_to_i64(&actual_site_id))
                     && u.role == Role::SiteManager
+                    && is_login_account(u)
             })
             .ok_or_else(|| {
                 SaasTenantError::NotFound(format!("No SiteManager found for site '{}'", site_id))

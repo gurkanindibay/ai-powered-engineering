@@ -336,7 +336,7 @@ pub fn same_actor(a: &str, b: &str) -> bool {
 }
 
 /// Active manager user IDs for `site_id` on `today` (from management terms once
-/// recorded, otherwise from the site's manager accounts).
+/// recorded, otherwise from the site's login manager accounts).
 pub(crate) fn active_site_managers(
     inner: &AppStateInner,
     site_id: &str,
@@ -354,7 +354,9 @@ pub(crate) fn active_site_managers(
                 .users
                 .iter()
                 .filter(|user| {
-                    user.role == Role::SiteManager && crate::auth::same_id(&user.site_id, site_id)
+                    !user.is_person_card()
+                        && user.role == Role::SiteManager
+                        && crate::auth::same_id(&user.site_id, site_id)
                 })
                 .map(|user| user.id.clone())
                 .collect()
