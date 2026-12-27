@@ -371,7 +371,7 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                   ),
                   const SizedBox(height: 12),
                   // STORY-08-09: what happens to the occupancy at transfer.
-                  if (ho.isOwnerOccupied)
+                  if (ho.isOwnerOccupied) ...[
                     testId(
                       'module_transfer_new_owner_moves_in',
                       CheckboxListTile(
@@ -382,10 +382,30 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                         contentPadding: EdgeInsets.zero,
                         title: const Text('Yeni kat maliki daireye taşınıyor'),
                         subtitle: const Text(
-                          'İşaretlenmezse eski malik ayrılır ve daire boş kalır.',
+                          'İşaretlenmezse eski malik ayrılır ve daire boş kalır. '
+                          'İşaretlenirse satış ayının açık işletme aidatı gün hesabıyla '
+                          'bölüşülmek üzere ikinci yetkili onayına gönderilir.',
                         ),
                       ),
-                    )
+                    ),
+                    if (newOwnerMovesIn && (transferDate ?? today).day > 1) ...[
+                      const SizedBox(height: 8),
+                      testId(
+                        'module_transfer_split_notice',
+                        SpGuidanceCard(
+                          key: const Key('module_transfer_split_notice'),
+                          icon: Icons.splitscreen_outlined,
+                          tone: SpTone.info,
+                          title: 'Satış ayının aidatı bölüşülecek',
+                          message:
+                              '${DateFormat('dd.MM.yyyy').format(transferDate ?? today)} tarihi için '
+                              'satış ayının açık işletme aidatı gün hesabıyla satıcı ve alıcı '
+                              'arasında bölüşülmek üzere ikinci yetkili onayına gönderilir. '
+                              'Tahakkuk etmiş demirbaş taksitleri satıcıda kalır.',
+                        ),
+                      ),
+                    ],
+                  ]
                   else
                     Text(
                       ho.isTenantOccupied
