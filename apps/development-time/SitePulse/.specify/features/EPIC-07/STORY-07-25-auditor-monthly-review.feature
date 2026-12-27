@@ -176,3 +176,9 @@ Feature: Auditor monthly review
     When the auditor resolves it
     Then a resolution note and a confirmation are required
     And the month shows who resolved it, when and why
+
+  @SC-07-25-28 @layer:backend @linked @core @role_auditor
+  Scenario: A former auditor cannot use an old token to read site receipts
+    Given an auditor has signed in and the site has a receipt
+    When the account is changed to a resident and the old token requests the receipt
+    Then both the receipt and its PDF are denied

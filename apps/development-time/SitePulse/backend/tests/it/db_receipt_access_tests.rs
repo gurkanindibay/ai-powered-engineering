@@ -63,7 +63,7 @@ async fn login(app: &Router, email: &str) -> String {
 
 #[tokio::test]
 #[ignore = "requires PostgreSQL and DB_PASS"]
-// covers: SC-01-05-03, SC-07-25-17
+// covers: SC-01-05-03, SC-07-25-17, SC-07-25-28
 async fn tenant_and_site_auditor_can_read_their_authorized_receipts() {
     let db = crate::test_db::create("receipt_access").await;
     let owner = db.owner.get().await.expect("fixture connection");
@@ -207,6 +207,40 @@ async fn tenant_and_site_auditor_can_read_their_authorized_receipts() {
         )
         .await;
         assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+    // A previously issued auditor token cannot retain site-wide access after
+    // the account's current role changes.
+    let owner = db.owner.get().await.expect("role update connection");
+    owner
+        .execute(
+            "UPDATE users SET role='HOME_RESIDENT' WHERE email='auditor-receipt@example.test' AND site_id=$1",
+            &[&site],
+        )
+        .await
+        .expect("change auditor role");
+    drop(owner);
+    let mut stale_claims = auth::verify_token(&auditor_token).expect("original token");
+    // Middleware resolves the active site from the session before resource checks.
+    stale_claims.site_id = site.to_string();
+    let access =
+        sitepulse_backend::authorization::resource(&state, &stale_claims, "receipt", &number).await;
+    assert!(
+        matches!(
+            access,
+            Err(sitepulse_backend::authorization::SecurityError::NotFound)
+        ),
+        "{access:?}"
+    );
+    for suffix in ["", "/pdf"] {
+        let (status, _) = request(
+            &app,
+            "GET",
+            &format!("/api/v1/payments/receipts/{number}{suffix}"),
+            Some(&auditor_token),
+            serde_json::Value::Null,
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
     }
     drop(app);
     drop(state);
