@@ -29,6 +29,9 @@ void main() {
       final controller = DashboardController(startAuthenticated: true);
       controller.loadTestFixtures();
       controller.switchSessionRole(UserRole.siteManager);
+      controller.residentsController.homeOwners = [
+        HomeOwnerItem.fromJson({'unit_id': 'u-1989', 'block': 'A', 'unit_no': 5}),
+      ];
       final flat = FlatPaymentStatus(
         id: 'u-1989', block: 'A Blok', unitNo: 5,
         residentName: 'Current Owner', amountDue: Decimal.zero,

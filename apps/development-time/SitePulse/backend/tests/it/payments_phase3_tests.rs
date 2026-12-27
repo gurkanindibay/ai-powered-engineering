@@ -3473,6 +3473,28 @@ async fn when_a_tenant_has_no_linked_user_then_the_tenant_row_does_not_show_the_
 }
 
 #[tokio::test]
+async fn when_a_historical_liable_person_is_unknown_then_the_current_owner_is_not_substituted() {
+    let state = fixture().await;
+    let mut due = oper(
+        "unknown-former-owner",
+        "d-14",
+        "Kasım",
+        "900.00",
+        days_ago(12),
+    );
+    due.liable_person_id = Some(9_999_999);
+    push_due(&state, due).await;
+
+    let rows = workspace(&state, WorkspaceFilter::default()).await;
+    let owner_row = rows
+        .rows
+        .iter()
+        .find(|row| row.unit_id == "d-14" && row.debtor_type == "OWNER")
+        .unwrap();
+    assert_eq!(owner_row.resident_name, "Borçlu bilgisi yok");
+}
+
+#[tokio::test]
 // covers: SC-11-15-04, SC-11-15-06
 async fn when_a_unit_has_a_plan_or_a_case_then_the_debtor_row_shows_it() {
     let state = fixture().await;
