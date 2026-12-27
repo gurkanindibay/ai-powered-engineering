@@ -223,6 +223,10 @@ class TestPmSeederSqlBuilders(unittest.TestCase):
             self.assertLess(snapshot, sql.index("COMMIT;"))
             self.assertIn("'principal_paid', pa.principal_amount", sql)
             self.assertIn("WHERE r.site_id = 35;", sql)
+            # payment_receipts is append-only: the update is bracketed by the ledger bypass.
+            bypass_on = sql.index("SET LOCAL sitepulse.allow_ledger_purge = 'on';")
+            bypass_off = sql.index("SET LOCAL sitepulse.allow_ledger_purge = 'off';")
+            self.assertTrue(sql.index("BEGIN;") < bypass_on < snapshot < bypass_off)
 
     def test_close_september_sql(self) -> None:
         sql = close_september_sql(40)

@@ -514,9 +514,11 @@ def allocation_breakdown_sql(site: int) -> str:
 
     The year-end statements read the receipt snapshot, not the payment_allocations rows.
     A receipt left at its '[]' default makes every paid amount look like an advance
-    offset, so seeded payments are counted twice (T4-05).
+    offset, so seeded payments are counted twice (T4-05). Receipts are append-only, so
+    the update needs the ledger bypass; it must run inside the seeder's transaction.
     """
     return (
+        "SET LOCAL sitepulse.allow_ledger_purge = 'on'; "
         "UPDATE payment_receipts r SET allocation_breakdown = COALESCE(("
         "SELECT jsonb_agg(jsonb_build_object('due_id', dl.id::text, 'period', dl.period, "
         "'expense_type', dl.expense_type::text, 'principal_paid', pa.principal_amount, "
@@ -526,6 +528,7 @@ def allocation_breakdown_sql(site: int) -> str:
         "JOIN dues_liabilities dl ON dl.id = pa.dues_liability_id "
         "WHERE pe.receipt_id = r.id), '[]'::jsonb) "
         f"WHERE r.site_id = {site}; "
+        "SET LOCAL sitepulse.allow_ledger_purge = 'off'; "
     )
 
 
