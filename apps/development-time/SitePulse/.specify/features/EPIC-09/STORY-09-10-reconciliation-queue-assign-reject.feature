@@ -102,3 +102,11 @@ Feature: Reconciliation queue manual assign and reject
     When the site manager confirms the bank transfer
     Then the confirmation toast states 1250.50 applied to debt and 18.76 still open
     And it does not claim the debt was closed
+
+  @SC-09-10-26 @layer:flutter @core @role_manager @linked
+  Scenario: Duplicate detection keys on the bank transaction reference rather than the flat
+    Given a flat whose selected dues month is already paid or has an approved transfer
+    When the manager uploads a second transfer for that flat with a distinct transaction reference
+    Then the new transfer is offered as pending approval regardless of the selected dues month
+    And re-uploading the earlier transaction reference is flagged as already uploaded
+
