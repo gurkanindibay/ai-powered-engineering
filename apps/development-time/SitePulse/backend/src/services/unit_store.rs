@@ -9,9 +9,16 @@ use crate::state::AppState;
 use rust_decimal::Decimal;
 
 pub trait UnitStore {
-    fn upsert_house_type<'a>(
+    fn create_house_type<'a>(
         &'a self,
         site_id: &'a str,
+        request: CreateHouseTypeRequest,
+    ) -> impl Future<Output = Result<HouseTypeTariff, AppError>> + Send + 'a;
+
+    fn update_house_type<'a>(
+        &'a self,
+        site_id: &'a str,
+        id: &'a str,
         request: CreateHouseTypeRequest,
     ) -> impl Future<Output = Result<HouseTypeTariff, AppError>> + Send + 'a;
 
@@ -62,15 +69,30 @@ pub fn unit_store(state: &AppState) -> UnitStoreBackend {
 
 impl UnitStore for UnitStoreBackend {
     #[allow(clippy::manual_async_fn)]
-    fn upsert_house_type<'a>(
+    fn create_house_type<'a>(
         &'a self,
         site_id: &'a str,
         request: CreateHouseTypeRequest,
     ) -> impl Future<Output = Result<HouseTypeTariff, AppError>> + Send + 'a {
         async move {
             match self {
-                Self::Postgres(store) => store.upsert_house_type(site_id, request).await,
-                Self::Memory(store) => store.upsert_house_type(site_id, request).await,
+                Self::Postgres(store) => store.create_house_type(site_id, request).await,
+                Self::Memory(store) => store.create_house_type(site_id, request).await,
+            }
+        }
+    }
+
+    #[allow(clippy::manual_async_fn)]
+    fn update_house_type<'a>(
+        &'a self,
+        site_id: &'a str,
+        id: &'a str,
+        request: CreateHouseTypeRequest,
+    ) -> impl Future<Output = Result<HouseTypeTariff, AppError>> + Send + 'a {
+        async move {
+            match self {
+                Self::Postgres(store) => store.update_house_type(site_id, id, request).await,
+                Self::Memory(store) => store.update_house_type(site_id, id, request).await,
             }
         }
     }
@@ -131,9 +153,19 @@ impl UnitStore for UnitStoreBackend {
     }
 }
 
+fn map_house_type_db_error(err: crate::db::site_admin_repository::HouseTypeDbError) -> AppError {
+    use crate::db::site_admin_repository::HouseTypeDbError;
+    match err {
+        HouseTypeDbError::Invalid(message) => AppError::Validation(message, None),
+        HouseTypeDbError::NotFound(message) => AppError::NotFound(message),
+        HouseTypeDbError::Conflict(message) => AppError::Conflict(message),
+        HouseTypeDbError::Unavailable(message) => AppError::Unavailable(message),
+    }
+}
+
 impl UnitStore for PostgresUnitStore {
     #[allow(clippy::manual_async_fn)]
-    fn upsert_house_type<'a>(
+    fn create_house_type<'a>(
         &'a self,
         site_id: &'a str,
         request: CreateHouseTypeRequest,
@@ -141,23 +173,42 @@ impl UnitStore for PostgresUnitStore {
         async move {
             let site_numeric = crate::db::require_id("entity", site_id)
                 .map_err(|error| AppError::Validation(error.to_string(), None))?;
-            let type_name = request.type_name.trim();
-            let id = crate::db::site_admin_repository::upsert_house_type_in_db(
+            let mut tariff = crate::db::site_admin_repository::create_house_type_in_db(
                 &self.pool,
                 site_numeric,
-                type_name,
+                request.type_name.trim(),
                 request.dues_amount,
                 &request.description,
             )
             .await
-            .map_err(|error| AppError::Unavailable(format!("house type write: {error}")))?;
-            Ok(HouseTypeTariff {
+            .map_err(map_house_type_db_error)?;
+            tariff.site_id = site_id.to_string();
+            Ok(tariff)
+        }
+    }
+
+    #[allow(clippy::manual_async_fn)]
+    fn update_house_type<'a>(
+        &'a self,
+        site_id: &'a str,
+        id: &'a str,
+        request: CreateHouseTypeRequest,
+    ) -> impl Future<Output = Result<HouseTypeTariff, AppError>> + Send + 'a {
+        async move {
+            let site_numeric = crate::db::require_id("entity", site_id)
+                .map_err(|error| AppError::Validation(error.to_string(), None))?;
+            let mut tariff = crate::db::site_admin_repository::update_house_type_in_db(
+                &self.pool,
+                site_numeric,
                 id,
-                site_id: site_id.to_string(),
-                type_name: type_name.to_string(),
-                dues_amount: request.dues_amount,
-                description: request.description,
-            })
+                request.type_name.trim(),
+                request.dues_amount,
+                &request.description,
+            )
+            .await
+            .map_err(map_house_type_db_error)?;
+            tariff.site_id = site_id.to_string();
+            Ok(tariff)
         }
     }
 
@@ -222,45 +273,102 @@ impl UnitStore for PostgresUnitStore {
 
 impl UnitStore for MemoryUnitStore {
     #[allow(clippy::manual_async_fn)]
-    fn upsert_house_type<'a>(
+    fn create_house_type<'a>(
         &'a self,
         site_id: &'a str,
         request: CreateHouseTypeRequest,
     ) -> impl Future<Output = Result<HouseTypeTariff, AppError>> + Send + 'a {
         async move {
             let site_numeric = crate::db::parse_id_to_i64(site_id);
+            let trimmed = request.type_name.trim();
             let mut inner = self.state.inner.write().await;
-            let existing = inner.house_types.iter().position(|house_type| {
+            if let Some(existing) = inner.house_types.iter().find(|house_type| {
                 (house_type.site_id == site_id
                     || (site_numeric.is_some()
                         && crate::db::parse_id_to_i64(&house_type.site_id) == site_numeric))
-                    && house_type
-                        .type_name
-                        .eq_ignore_ascii_case(request.type_name.trim())
-            });
-            let id = existing
-                .map(|position| inner.house_types[position].id.clone())
-                .unwrap_or_else(|| {
-                    let next_id = inner
-                        .house_types
-                        .iter()
-                        .filter_map(|house_type| crate::db::parse_id_to_i64(&house_type.id))
-                        .max()
-                        .unwrap_or(0)
-                        + 1;
-                    next_id.to_string()
-                });
+                    && house_type.type_name.trim().eq_ignore_ascii_case(trimmed)
+            }) {
+                return Err(AppError::Conflict(
+                    crate::db::site_admin_repository::duplicate_house_type_message(
+                        &existing.type_name,
+                        existing.dues_amount,
+                    ),
+                ));
+            }
+            let next_id = inner
+                .house_types
+                .iter()
+                .filter_map(|house_type| crate::db::parse_id_to_i64(&house_type.id))
+                .max()
+                .unwrap_or(0)
+                + 1;
             let tariff = HouseTypeTariff {
-                id,
+                id: next_id.to_string(),
                 site_id: site_id.to_string(),
-                type_name: request.type_name.trim().to_string(),
+                type_name: trimmed.to_string(),
                 dues_amount: request.dues_amount,
                 description: request.description,
             };
-            if let Some(position) = existing {
-                inner.house_types[position] = tariff.clone();
-            } else {
-                inner.house_types.push(tariff.clone());
+            inner.house_types.push(tariff.clone());
+            Ok(tariff)
+        }
+    }
+
+    #[allow(clippy::manual_async_fn)]
+    fn update_house_type<'a>(
+        &'a self,
+        site_id: &'a str,
+        id: &'a str,
+        request: CreateHouseTypeRequest,
+    ) -> impl Future<Output = Result<HouseTypeTariff, AppError>> + Send + 'a {
+        async move {
+            let site_numeric = crate::db::parse_id_to_i64(site_id);
+            let trimmed = request.type_name.trim();
+            let mut inner = self.state.inner.write().await;
+            let same_site = |house_type: &HouseTypeTariff| {
+                house_type.site_id == site_id
+                    || (site_numeric.is_some()
+                        && crate::db::parse_id_to_i64(&house_type.site_id) == site_numeric)
+            };
+            let Some(position) = inner
+                .house_types
+                .iter()
+                .position(|house_type| same_site(house_type) && house_type.id == id)
+            else {
+                return Err(AppError::NotFound("Konut tipi bulunamadı.".to_string()));
+            };
+            if let Some(conflict) = inner.house_types.iter().find(|house_type| {
+                same_site(house_type)
+                    && house_type.id != id
+                    && house_type.type_name.trim().eq_ignore_ascii_case(trimmed)
+            }) {
+                return Err(AppError::Conflict(
+                    crate::db::site_admin_repository::duplicate_house_type_message(
+                        &conflict.type_name,
+                        conflict.dues_amount,
+                    ),
+                ));
+            }
+            let old_name = inner.house_types[position].type_name.clone();
+            let tariff = HouseTypeTariff {
+                id: id.to_string(),
+                site_id: inner.house_types[position].site_id.clone(),
+                type_name: trimmed.to_string(),
+                dues_amount: request.dues_amount,
+                description: request.description,
+            };
+            inner.house_types[position] = tariff.clone();
+            if old_name != trimmed {
+                for unit in &mut inner.units {
+                    if crate::auth::same_id(&unit.site_id, site_id)
+                        && unit
+                            .house_type
+                            .as_deref()
+                            .is_some_and(|ht| ht.eq_ignore_ascii_case(&old_name))
+                    {
+                        unit.house_type = Some(trimmed.to_string());
+                    }
+                }
             }
             Ok(tariff)
         }

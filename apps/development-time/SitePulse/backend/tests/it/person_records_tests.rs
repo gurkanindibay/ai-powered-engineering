@@ -142,8 +142,9 @@ async fn bulk_site() -> AppState {
     let state = AppState::new_with_test_fixtures();
     let admin = SiteAdminService::new(state.clone());
     admin
-        .create_or_update_house_type(
+        .update_house_type(
             SITE,
+            "ht-3_1",
             CreateHouseTypeRequest {
                 type_name: "3+1".to_string(),
                 dues_amount: Decimal::new(150050, 2),

@@ -28,6 +28,7 @@ const PROTECTED_ROUTES: &[(&str, &str)] = &[
     ("GET", "/api/v1/site-admin/units/d-14/occupancy-history"),
     ("GET", "/api/v1/site-admin/house-types"),
     ("POST", "/api/v1/site-admin/house-types"),
+    ("PUT", "/api/v1/site-admin/house-types/ht-1"),
     ("DELETE", "/api/v1/site-admin/house-types/ht-1"),
     ("GET", "/api/v1/site-admin/blocks"),
     ("POST", "/api/v1/site-admin/blocks"),

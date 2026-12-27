@@ -3107,6 +3107,16 @@
       ]
     },
     {
+      "method": "PUT",
+      "path": "/api/v1/site-admin/house-types/{id}",
+      "applicability": "tenant_reference",
+      "reason": "Route accepts tenant resource path parameter id and SiteIdParam.",
+      "evidence": "backend/src/app.rs: handlers::update_house_type (Require(SiteManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
+      ]
+    },
+    {
       "method": "DELETE",
       "path": "/api/v1/site-admin/house-types/{id}",
       "applicability": "tenant_reference",

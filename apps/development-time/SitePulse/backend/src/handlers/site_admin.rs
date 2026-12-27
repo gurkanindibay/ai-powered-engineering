@@ -474,9 +474,25 @@ pub async fn create_house_type(
     let site_id = scope.pinned(q.site_id)?;
     let service = SiteAdminService::new(state);
     service
-        .create_or_update_house_type(&site_id, payload)
+        .create_house_type(&site_id, payload)
         .await
         .map(|res| (StatusCode::CREATED, Json(res)))
+        .map_err(Into::into)
+}
+
+pub async fn update_house_type(
+    State(state): State<AppState>,
+    scope: crate::tenancy::TenantScope,
+    Path(id): Path<String>,
+    Query(q): Query<SiteIdParam>,
+    Json(payload): Json<CreateHouseTypeRequest>,
+) -> Result<Json<HouseTypeTariff>, AppError> {
+    let site_id = scope.pinned(q.site_id)?;
+    let service = SiteAdminService::new(state);
+    service
+        .update_house_type(&site_id, &id, payload)
+        .await
+        .map(Json)
         .map_err(Into::into)
 }
 

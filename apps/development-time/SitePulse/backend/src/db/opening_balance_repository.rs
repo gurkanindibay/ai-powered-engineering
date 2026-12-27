@@ -273,15 +273,7 @@ pub async fn confirm(
         let person = liable_person(&tx, unit, line.debtor_type, line.liable_person_id).await?;
         line.liable_person_id = Some(person);
         if line.kind == OpeningLineKind::Credit {
-            post_credit(
-                &tx,
-                unit,
-                line.debtor_type,
-                person,
-                line.principal,
-                "Devir alacağı",
-            )
-            .await?;
+            post_credit(&tx, unit, line.debtor_type, line.principal, "Devir alacağı").await?;
             continue;
         }
         let (due_id, owners) = insert_liability(&tx, site, unit, line, date).await?;
@@ -363,12 +355,11 @@ pub async fn confirm(
     }))
 }
 
-/// Adds `delta` to a flat's advance balance, with its ledger entry.
+/// Adds `delta` to a flat's advance balance, with its unit-bucket ledger entry.
 pub(super) async fn post_credit(
     tx: &Transaction<'_>,
     unit: i64,
     debtor: DebtorType,
-    person: i64,
     delta: rust_decimal::Decimal,
     description: &str,
 ) -> FinanceResult<()> {
@@ -398,9 +389,9 @@ pub(super) async fn post_credit(
     };
     tx.execute(
         "INSERT INTO advance_ledger_entries
-             (unit_id, debtor_type, person_id, entry_type, amount, reference_id, description)
-         VALUES ($1,$2::text,$3,$4::text,$5,'OPENING',$6)",
-        &[&unit, &debtor, &person, &entry, &delta.abs(), &description],
+             (unit_id, debtor_type, entry_type, amount, reference_id, description)
+         VALUES ($1,$2::text,$3::text,$4,'OPENING',$5)",
+        &[&unit, &debtor, &entry, &delta.abs(), &description],
     )
     .await
     .map_err(storage)?;

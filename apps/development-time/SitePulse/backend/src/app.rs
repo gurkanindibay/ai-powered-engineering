@@ -155,6 +155,7 @@ routes! {
     get "/api/v1/site-admin/units/{id}/occupancy-history" => handlers::get_unit_occupancy_history, Require(PersonRead);
     get "/api/v1/site-admin/house-types" => handlers::get_house_types, Require(SiteManage);
     post "/api/v1/site-admin/house-types" => handlers::create_house_type, Require(SiteManage);
+    put "/api/v1/site-admin/house-types/{id}" => handlers::update_house_type, Require(SiteManage);
     delete "/api/v1/site-admin/house-types/{id}" => handlers::delete_house_type, Require(SiteManage);
     get "/api/v1/site-admin/blocks" => handlers::get_blocks, Require(SiteManage);
     post "/api/v1/site-admin/blocks" => handlers::create_block, Require(SiteManage);
