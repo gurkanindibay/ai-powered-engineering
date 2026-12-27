@@ -410,11 +410,11 @@ class BankFileParser {
         report.rows.add(ParsedBankRow(
           rawId: ref.isNotEmpty
               ? ref
-              : _nextFallbackId(fallbackCounts, '${at(dateCol)}|${amount.abs()}|$desc'),
+              : _nextFallbackId(fallbackCounts, '${at(dateCol)}|${amount.abs()}|$description'),
           date: date,
           amount: amount.abs(),
           description: desc,
-          senderName: senderOf(desc),
+          senderName: senderOf(description),
           isIncoming: amount > Decimal.zero,
         ));
         continue;
@@ -520,7 +520,7 @@ class BankFileParser {
     return ParsedBankRow(
       rawId: ref.isNotEmpty
           ? ref
-          : _nextFallbackId(fallbackCounts, '$rawDate|${amount.abs()}|$description'),
+          : _nextFallbackId(fallbackCounts, '$rawDate|${amount.abs()}|$desc'),
       date: date ?? DateTime.now(),
       amount: amount.abs(),
       description: description,
