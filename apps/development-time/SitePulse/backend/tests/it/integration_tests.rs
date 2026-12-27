@@ -3391,14 +3391,14 @@ async fn when_posting_duplicate_house_type_via_http_then_returns_409_and_put_upd
 
     let state = AppState::new();
     let app = sitepulse_backend::app::build_router(state.clone());
-    let token = sitepulse_backend::auth::issue_token(
+    let token = crate::support::token(
+        &state,
         "usr-site-manager-1",
-        "manager@test.example",
         Role::SiteManager,
         "site-1",
         None,
     )
-    .unwrap();
+    .await;
 
     let create_req = Request::builder()
         .method("POST")

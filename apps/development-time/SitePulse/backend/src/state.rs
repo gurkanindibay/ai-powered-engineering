@@ -378,13 +378,6 @@ impl AppStateInner {
                     dues_amount: Decimal::from_str_exact(amount).unwrap(),
                     description: Some(desc.to_string()),
                 });
-                self.house_types.push(crate::models::HouseTypeTariff {
-                    id: format!("ht-1-{}", name.to_lowercase().replace('+', "_")),
-                    site_id: "1".to_string(),
-                    type_name: name.to_string(),
-                    dues_amount: Decimal::from_str_exact(amount).unwrap(),
-                    description: Some(desc.to_string()),
-                });
             }
         }
 

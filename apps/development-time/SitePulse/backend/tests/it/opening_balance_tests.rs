@@ -825,7 +825,7 @@ async fn confirming_opening_credit_and_offsetting_keeps_integrity_view_clean() {
     client
         .execute(
             "INSERT INTO dues_periods (site_id, period_name, period_key, due_date, status)
-             VALUES ($1, 'Eylül 2026', '2026-09', DATE '2026-09-15', 'ACTIVE')",
+             VALUES ($1, 'Eylül 2026', '2026-09', DATE '2026-09-15', 'OPEN')",
             &[&site],
         )
         .await
