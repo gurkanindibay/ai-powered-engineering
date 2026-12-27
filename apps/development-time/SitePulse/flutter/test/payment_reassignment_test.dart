@@ -59,7 +59,11 @@ class _Residents extends Fake implements ResidentsRepository {
   @override
   Future<List<HomeOwnerItem>> homeOwners(String siteId) async {
     expect(siteId, 'site-1');
-    return [_unit('1'), _unit('2', tenant: tenant ? 'Tenant 2' : null)];
+    return [
+      _unit('1'),
+      _unit('2', tenant: tenant ? 'Tenant 2' : null),
+      _unit('3'),
+    ];
   }
 }
 
@@ -261,6 +265,47 @@ void main() {
     await tester.tap(find.byKey(const Key('reassignment_unit_2')));
     await tester.pumpAndSettle();
     expect(find.text('Owner 2'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField).last, 'Wrong flat');
+    await tester.tap(find.byKey(const Key('reassignment_request_submit')));
+    await tester.pumpAndSettle();
+    expect(repo.requests, 1);
+  });
+
+  // covers: SC-09-09-08
+  testWidgets('reselects an available debtor when the target changes', (
+    tester,
+  ) async {
+    final repo = _Payments()..expectedName = 'Owner 3';
+    final receipt = PaymentReceiptDto.fromJson({
+      'site_id': 'site-1',
+      'unit_id': '1',
+      'receipt_number': 'TAH-1',
+      'payer_role': 'TENANT',
+      'total_amount': '123.45',
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PaymentReassignmentRequestPage(
+          receipt: receipt,
+          repository: repo,
+          residents: _Residents(tenant: true),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reassignment_target_unit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reassignment_unit_2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reassignment_target_role')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kiracı').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reassignment_target_unit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reassignment_unit_3')));
+    await tester.pumpAndSettle();
+    expect(find.text('Owner 3'), findsOneWidget);
     await tester.enterText(find.byType(TextFormField).last, 'Wrong flat');
     await tester.tap(find.byKey(const Key('reassignment_request_submit')));
     await tester.pumpAndSettle();

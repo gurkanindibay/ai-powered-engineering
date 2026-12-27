@@ -93,6 +93,12 @@ class _PaymentReassignmentRequestPageState
     return null;
   }
 
+  bool _hasRole(HomeOwnerItem unit, String? role) => switch (role) {
+    'OWNER' => unit.ownerFullName.trim().isNotEmpty,
+    'TENANT' => unit.tenantFullName?.trim().isNotEmpty ?? false,
+    _ => false,
+  };
+
   Future<void> _choose(List<HomeOwnerItem> units) async {
     final selected = await showSpSelection<HomeOwnerItem>(
       context: context,
@@ -106,6 +112,7 @@ class _PaymentReassignmentRequestPageState
     if (!mounted || selected == null) return;
     setState(() {
       _target = selected;
+      if (_roleChosen && !_hasRole(selected, _role)) _roleChosen = false;
       if (!_roleChosen) _role = _defaultRole(selected);
       _setName();
       _error = null;

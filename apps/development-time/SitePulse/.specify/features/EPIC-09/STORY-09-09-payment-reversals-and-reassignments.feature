@@ -55,4 +55,5 @@ Feature: Payment reversals, reassignments, edit validation, and value date
     Given a receipt settles an owner's or tenant's debt
     When the manager selects a target flat with both parties on record
     Then the target payer defaults to the same debtor role and its name
-    And an explicit role selection is preserved when the target changes
+    And an explicit role selection is preserved when the new target has that party
+    And the available debtor is selected when the new target lacks that party
