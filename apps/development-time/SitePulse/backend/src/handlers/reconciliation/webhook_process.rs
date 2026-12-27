@@ -127,12 +127,8 @@ pub(crate) async fn process_bank_incoming_webhook_scoped(
                 destination_site.as_deref(),
             ) {
                 // Scope candidates to the receiving site; block names repeat across sites.
-                let site_units: Vec<_> = inner
-                    .units
-                    .iter()
-                    .filter(|u| crate::auth::same_id(&u.site_id, dest))
-                    .cloned()
-                    .collect();
+                let site_units: Vec<_> =
+                    inner.units.iter().filter(|u| in_dest(u)).cloned().collect();
                 let site_blocks: Vec<_> = inner
                     .blocks
                     .iter()
