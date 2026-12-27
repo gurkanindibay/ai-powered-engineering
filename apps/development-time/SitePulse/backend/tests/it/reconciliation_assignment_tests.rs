@@ -1336,9 +1336,9 @@ async fn when_partial_payment_is_confirmed_then_response_reports_applied_and_rem
         .unwrap();
     let res: ConfirmReconciliationResponse = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(res.total_amount_cleared, d("1250.50"));
-    assert_eq!(res.total_debt_applied, d("1250.50"));
-    assert_eq!(res.total_remaining_debt, d("18.76"));
-    assert_eq!(res.total_advance_credited, Decimal::ZERO);
+    assert_eq!(res.total_debt_applied, Some(d("1250.50")));
+    assert_eq!(res.total_remaining_debt, Some(d("18.76")));
+    assert_eq!(res.total_advance_credited, Some(Decimal::ZERO));
 }
 
 #[tokio::test]
@@ -1360,9 +1360,9 @@ async fn when_overpayment_or_advance_is_confirmed_then_response_reports_advance_
         .await
         .expect("overpay succeeds");
     assert_eq!(overpay_res.total_amount_cleared, d("1500.00"));
-    assert_eq!(overpay_res.total_debt_applied, d("1269.26"));
-    assert_eq!(overpay_res.total_remaining_debt, Decimal::ZERO);
-    assert_eq!(overpay_res.total_advance_credited, d("230.74"));
+    assert_eq!(overpay_res.total_debt_applied, Some(d("1269.26")));
+    assert_eq!(overpay_res.total_remaining_debt, Some(Decimal::ZERO));
+    assert_eq!(overpay_res.total_advance_credited, Some(d("230.74")));
 
     // An auto-matched transfer with no open debt credits the full amount to advance.
     let advance_id = import_unmatched(&state, "TXN-ADV-1971", "400.00").await;
@@ -1383,7 +1383,7 @@ async fn when_overpayment_or_advance_is_confirmed_then_response_reports_advance_
         .await
         .expect("advance succeeds");
     assert_eq!(adv_res.total_amount_cleared, d("400.00"));
-    assert_eq!(adv_res.total_debt_applied, Decimal::ZERO);
-    assert_eq!(adv_res.total_remaining_debt, Decimal::ZERO);
-    assert_eq!(adv_res.total_advance_credited, d("400.00"));
+    assert_eq!(adv_res.total_debt_applied, Some(Decimal::ZERO));
+    assert_eq!(adv_res.total_remaining_debt, Some(Decimal::ZERO));
+    assert_eq!(adv_res.total_advance_credited, Some(d("400.00")));
 }
