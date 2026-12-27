@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 
 use crate::domain::accrual_schedule::AccrualSchedule;
@@ -23,6 +24,7 @@ pub struct DbLoadedSnapshot {
     pub unit_payer_names: HashMap<String, Vec<String>>,
     pub blocks: Vec<BlockDto>,
     pub dues: Vec<DuesLiability>,
+    pub dues_created_at: HashMap<String, DateTime<Utc>>,
     pub dues_source_period: HashMap<String, String>,
     pub joint_liability_owners: HashMap<String, Vec<JointLiabilityOwner>>,
     pub dues_periods: Vec<DuesPeriod>,

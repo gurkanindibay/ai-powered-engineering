@@ -28,6 +28,7 @@ pub async fn load_all_from_db(pool: &Pool, state: &mut AppStateInner) -> DbResul
     state.unit_payer_names = snap.unit_payer_names;
     state.blocks = snap.blocks;
     state.dues = snap.dues;
+    state.dues_created_at = snap.dues_created_at;
     state.dues_source_period = snap.dues_source_period;
     state.joint_liability_owners = snap.joint_liability_owners;
     state.dues_periods = snap.dues_periods;

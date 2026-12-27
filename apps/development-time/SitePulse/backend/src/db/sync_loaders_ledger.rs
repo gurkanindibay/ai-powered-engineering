@@ -21,7 +21,7 @@ pub(crate) async fn load_ledger_tables(
 
     // 4. Load Dues Liabilities
     {
-        let rows = client.query("SELECT id, unit_id, period, principal_amount, due_date, status, delay_penalty, paid_principal, paid_penalty, debtor_type, expense_type, penalty_accrued_through, grace_days, effective_due_date, source_period, liable_person_id FROM dues_liabilities d WHERE d.status <> 'CANCELLED' AND EXISTS (SELECT 1 FROM units u WHERE u.id = d.unit_id AND u.deleted_at IS NULL) ORDER BY d.id",
+        let rows = client.query("SELECT id, unit_id, period, principal_amount, due_date, status, delay_penalty, paid_principal, paid_penalty, debtor_type, expense_type, penalty_accrued_through, grace_days, effective_due_date, source_period, liable_person_id, created_at FROM dues_liabilities d WHERE d.status <> 'CANCELLED' AND EXISTS (SELECT 1 FROM units u WHERE u.id = d.unit_id AND u.deleted_at IS NULL) ORDER BY d.id",
             &[],).await?;
         for row in rows {
             let id: i64 = row.get(0);
@@ -40,6 +40,7 @@ pub(crate) async fn load_ledger_tables(
             let effective_due_date: Option<NaiveDate> = row.get(13);
             let source_period: Option<String> = row.get(14);
             let liable_person_id: Option<i64> = row.get(15);
+            let created_at: Option<DateTime<Utc>> = row.get(16);
 
             let status = match status_str.to_uppercase().as_str() {
                 "PAID" => DebtStatus::Paid,
@@ -67,6 +68,9 @@ pub(crate) async fn load_ledger_tables(
                 liable_person_id,
             };
             crate::domain::dues_ledger::refresh(&mut due);
+            if let Some(created_at) = created_at {
+                out.dues_created_at.insert(due.id.clone(), created_at);
+            }
             if let Some(source) = source_period {
                 out.dues_source_period.insert(due.id.clone(), source);
             }

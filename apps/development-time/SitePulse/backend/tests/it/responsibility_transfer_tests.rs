@@ -440,11 +440,28 @@ async fn ec8_rs2_late_sale_moves_post_transfer_capital_installments_to_buyer() {
         let mut pre_sale = nov_due("cap-pre", DebtorType::Owner, 11, "0.00");
         pre_sale.expense_type = ExpenseType::CapitalDues;
         pre_sale.due_date = date("2026-11-05");
+        let mut accrued_before_due_later =
+            nov_due("cap-pre-not-due", DebtorType::Owner, 11, "0.00");
+        accrued_before_due_later.expense_type = ExpenseType::CapitalDues;
+        accrued_before_due_later.due_date = date("2026-11-30");
         let mut post_sale = nov_due("cap-post", DebtorType::Owner, 11, "1500.00");
         post_sale.expense_type = ExpenseType::CapitalDues;
         post_sale.due_date = date("2026-11-20");
         inner.dues.push(pre_sale);
+        inner.dues.push(accrued_before_due_later);
         inner.dues.push(post_sale);
+        inner.dues_created_at.insert(
+            "cap-pre".into(),
+            Utc.with_ymd_and_hms(2026, 11, 5, 7, 0, 0).unwrap(),
+        );
+        inner.dues_created_at.insert(
+            "cap-pre-not-due".into(),
+            Utc.with_ymd_and_hms(2026, 11, 10, 7, 0, 0).unwrap(),
+        );
+        inner.dues_created_at.insert(
+            "cap-post".into(),
+            Utc.with_ymd_and_hms(2026, 11, 20, 7, 0, 0).unwrap(),
+        );
     }
 
     let transfers = SaleClearanceService::new(&state)
@@ -472,10 +489,12 @@ async fn ec8_rs2_late_sale_moves_post_transfer_capital_installments_to_buyer() {
         .unwrap();
 
     let inner = state.inner.read().await;
-    // Pre-transfer capital installment stays with seller (and is settled by the seller's advance).
-    assert!(inner.dues.iter().any(|d| d.id == "cap-pre"
-        && d.liable_person_id == Some(11)
-        && d.status != DebtStatus::Cancelled));
+    // Pre-transfer capital installments (including accrued-on-sale-date, due later) stay with seller.
+    for kept in ["cap-pre", "cap-pre-not-due"] {
+        assert!(inner.dues.iter().any(|d| d.id == kept
+            && d.liable_person_id == Some(11)
+            && d.status != DebtStatus::Cancelled));
+    }
     let buyer_cap = inner
         .dues
         .iter()

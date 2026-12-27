@@ -863,6 +863,80 @@ async fn when_registration_is_approved_on_an_occupied_unit_then_it_is_rejected()
     t.drop_db().await;
 }
 
+// covers: SC-04-05-06
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn when_tenant_registration_is_approved_on_an_owner_occupied_unit_then_it_records_tenancy() {
+    let t = TestDb::create("approval_owner_occ").await;
+    let site = t.site().await;
+    let (unit, owner) = t.unit_and_owner().await;
+    let (app, token) = t.app().await;
+    assert_eq!(t.status(unit).await, "OWNER_OCCUPIED");
+    t.exec(&format!(
+        "INSERT INTO pending_registrations (request_id, site_id, block, unit_no, floor, full_name, email, phone, is_resident, status, submitted_at)
+         VALUES ('owner-occ-tenant-1', {site}, 'A Blok', 14, 4, 'Ayse Kiraci', 'ayse.kiraci@x.test', '05320000099', TRUE, 'PENDING', CURRENT_TIMESTAMP)"
+    ))
+    .await;
+
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/api/v1/registration/approve/owner-occ-tenant-1",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(t.status(unit).await, "TENANT_OCCUPIED");
+    assert_eq!(
+        t.int(&format!(
+            "SELECT owner_person_id FROM units WHERE id = {unit}"
+        ))
+        .await,
+        owner,
+        "owner on record must stay unchanged"
+    );
+    assert_eq!(
+        t.int(&format!(
+            "SELECT count(*) FROM unit_ownerships WHERE unit_id = {unit} AND person_id = {owner} AND is_active"
+        ))
+        .await,
+        1
+    );
+    let tenant_person = t
+        .int(&format!(
+            "SELECT tenant_person_id FROM units WHERE id = {unit}"
+        ))
+        .await;
+    assert_eq!(
+        t.int(&format!(
+            "SELECT count(*) FROM unit_occupancies WHERE unit_id = {unit} AND person_id = {owner} AND occupancy_type = 'OWNER' AND NOT is_active"
+        ))
+        .await,
+        1
+    );
+    assert_eq!(
+        t.int(&format!(
+            "SELECT count(*) FROM unit_occupancies WHERE unit_id = {unit} AND person_id = {tenant_person} AND occupancy_type = 'TENANT' AND is_active"
+        ))
+        .await,
+        1
+    );
+    assert_eq!(
+        t.int(&format!(
+            "SELECT count(*) FROM occupancy_transitions WHERE unit_id = {unit} AND command = 'OWNER_RENTS_OUT'"
+        ))
+        .await,
+        1
+    );
+    assert_eq!(
+        t.text("SELECT status FROM pending_registrations WHERE request_id = 'owner-occ-tenant-1'")
+            .await,
+        "APPROVED"
+    );
+    t.drop_db().await;
+}
+
 // covers: SC-04-05-05
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]

@@ -409,6 +409,7 @@ impl CapitalProjectService {
                     inner
                         .capital_due_links
                         .insert(due_id.clone(), project_id.to_string());
+                    inner.dues_created_at.insert(due_id.clone(), now);
                     let liable_person_id = unit.owner_user_id.as_deref().and_then(|id| {
                         inner
                             .users
@@ -444,6 +445,7 @@ impl CapitalProjectService {
                     inner
                         .capital_due_links
                         .insert(due.id.clone(), project_id.to_string());
+                    inner.dues_created_at.insert(due.id.clone(), now);
                 }
                 inner.dues.extend(persisted_dues);
             }

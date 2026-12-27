@@ -1,4 +1,4 @@
-use chrono::{NaiveDate, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -217,6 +217,8 @@ pub struct AppStateInner {
     /// another period than the month it bills (a back-dated start date, STORY-07-13) has an
     /// entry; every other liability bills its own `period`.
     pub dues_source_period: HashMap<String, String>,
+    /// Dues liability id -> UTC timestamp when the liability was created/accrued.
+    pub dues_created_at: HashMap<String, DateTime<Utc>>,
     /// Accrual day, due day, grace period and catch-up limit per site (STORY-07-10); a site
     /// without an entry uses the defaults.
     pub site_accrual_schedules: HashMap<String, crate::domain::accrual_schedule::AccrualSchedule>,
@@ -316,6 +318,7 @@ impl AppStateInner {
             dues_budget_basis: HashMap::new(),
             joint_liability_owners: HashMap::new(),
             dues_source_period: HashMap::new(),
+            dues_created_at: HashMap::new(),
             site_accrual_schedules: HashMap::new(),
             site_modes: HashMap::new(),
             management_terms: Vec::new(),
@@ -843,6 +846,7 @@ impl AppStateInner {
         self.operating_budgets.clear();
         self.dues_budget_basis.clear();
         self.dues_source_period.clear();
+        self.dues_created_at.clear();
         self.site_accrual_schedules.clear();
         self.site_modes.clear();
         self.payment_intents.clear();
@@ -864,6 +868,7 @@ impl AppStateInner {
         self.operating_budgets.clear();
         self.dues_budget_basis.clear();
         self.dues_source_period.clear();
+        self.dues_created_at.clear();
         self.site_accrual_schedules.clear();
         self.site_modes.clear();
         self.payment_intents.clear();
