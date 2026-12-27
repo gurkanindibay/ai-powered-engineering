@@ -419,7 +419,6 @@ class AppStrings {
   /// Shown for a server or runtime message with no Turkish wording.
   static const unknownErrorMessage =
       'İşlem gerçekleştirilemedi. Bilgileri kontrol edip tekrar deneyin.';
-
   /// The Turkish wording of a server message. Text that is not English passes
   /// through and unknown English becomes [unknownErrorMessage].
   static String localizeBackendMessage(String message) {

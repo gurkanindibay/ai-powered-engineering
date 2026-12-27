@@ -415,10 +415,7 @@ class DashboardController extends ChangeNotifier {
 
   set _authMessage(String? value) => authSessionStore.authMessage = value;
   String? get authMessage => authSessionStore.authMessage;
-
-  /// Why the last password change failed. Kept apart from [authMessage], which
-  /// the dashboard shows as a toast and clears at once.
-  String? passwordChangeError;
+  String? passwordChangeError; // [authMessage] is cleared by the toast.
   String? get lastSiteRegistrationError => authSessionStore.lastSiteRegistrationError;
   set _lastSiteRegistrationError(String? value) =>
       authSessionStore.lastSiteRegistrationError = value;
