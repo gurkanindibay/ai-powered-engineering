@@ -232,6 +232,24 @@ pub async fn tx_update(
     Ok(())
 }
 
+/// Check current self-approval eligibility using the same roster guard as a decision.
+pub async fn self_approval_allowed(
+    pool: &deadpool_postgres::Pool,
+    site: i64,
+    caller_id: &str,
+    role: Role,
+    now: DateTime<Utc>,
+) -> DbResult<bool> {
+    let mut client = pool.get().await?;
+    let tx = client.transaction().await?;
+    crate::db::tx_bind_tenant(&tx, site).await?;
+    let allowed = tx_authorize_four_eyes(&tx, site, caller_id, role, true, true, true, now)
+        .await?
+        .is_ok();
+    tx.commit().await?;
+    Ok(allowed)
+}
+
 /// Evaluate self-approval against the current roster while holding the same
 /// site lock used by management roster changes. The caller retains the lock
 /// until the ledger and decision commit together.

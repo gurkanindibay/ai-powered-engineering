@@ -296,8 +296,15 @@ pub async fn statement_unit(
         Err(SecurityError::NotFound)
     }
 }
-/// The unit exists in the caller's site.
-async fn site_unit(state: &AppState, claims: &Claims, id: &str) -> Result<(), SecurityError> {
+/// Authorize a unit belonging to the caller's site.
+///
+/// # Errors
+/// Returns a scoped 404 or dependency failure.
+pub(crate) async fn site_unit(
+    state: &AppState,
+    claims: &Claims,
+    id: &str,
+) -> Result<(), SecurityError> {
     let unit = UnitId::parse(id)?;
     if let Some(mut conn) = crate::db::security_connection(state.db_pool()).await? {
         let site = SiteId::parse(&claims.site_id)?;

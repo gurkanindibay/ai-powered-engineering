@@ -14,6 +14,8 @@ import 'package:sitepulse_domain/domain/repositories/reconciliation_repository.d
 import '../../../../l10n/app_strings.dart';
 import '../../../../l10n/reconciliation_refusals.dart';
 
+export 'reconciliation_confirmation_message.dart';
+
 /// Owns bank setup state and its repository-backed operations.
 class ReconciliationController extends ChangeNotifier {
   ReconciliationController({
@@ -414,11 +416,13 @@ class ReconciliationController extends ChangeNotifier {
   /// Why the last approval was refused, and what the server says it sent.
   String? confirmationError;
   String? notificationSummary;
+  ReconciliationConfirmOutcome? lastConfirmOutcome;
   bool confirmationPartlySettled = false;
 
   void clearConfirmationOutcome() {
     confirmationError = null;
     notificationSummary = null;
+    lastConfirmOutcome = null;
     confirmationPartlySettled = false;
   }
 
@@ -435,7 +439,7 @@ class ReconciliationController extends ChangeNotifier {
   }) async {
     clearConfirmationOutcome();
     try {
-      notificationSummary = await _repository.confirmMatches(
+      final outcome = await _repository.confirmMatches(
         siteId: siteId,
         matchIds: matchIds,
         matches: matches,
@@ -444,6 +448,8 @@ class ReconciliationController extends ChangeNotifier {
         settlesOwnerCapitalDues: settlesOwnerCapitalDues,
         debtorAssignments: debtorAssignments,
       );
+      lastConfirmOutcome = outcome;
+      notificationSummary = outcome?.notificationSummary;
       return true;
     } on ApiException catch (e) {
       AppLogger.warn(
@@ -501,7 +507,6 @@ class ReconciliationController extends ChangeNotifier {
     required List<ReconciliationQueueItem> existingQueue,
     required List<FlatPaymentStatus> flatsList,
     required Set<String> processedTransactionIds,
-    required Set<String> processedUnitKeys,
   }) {
     processedTransactionIds.addAll(
       existingQueue
@@ -539,7 +544,6 @@ class ReconciliationController extends ChangeNotifier {
           rawId: rawId,
           flatsList: flatsList,
           processedTransactionIds: processedTransactionIds,
-          processedUnitKeys: processedUnitKeys,
           explicitSender: r.senderName,
           isIncoming: r.isIncoming,
           isDuplicateInBatch: isDuplicateInBatch,
@@ -578,7 +582,6 @@ class ReconciliationController extends ChangeNotifier {
     required String rawId,
     required List<FlatPaymentStatus> flatsList,
     required Set<String> processedTransactionIds,
-    required Set<String> processedUnitKeys,
     String? explicitSender,
     bool isIncoming = true,
     bool isDuplicateInBatch = false,
@@ -718,22 +721,11 @@ class ReconciliationController extends ChangeNotifier {
       );
     }
 
-    final effectiveBlock = matchedBlock ?? candidateFlat?.block;
-    final effectiveUnitNo = matchedUnitNo ?? candidateFlat?.unitNo;
-    final String? unitKey = (effectiveBlock != null && effectiveUnitNo != null)
-        ? '${cleanBlock(effectiveBlock)}_$effectiveUnitNo'
-        : null;
-
-    final bool isTxnAlreadyProcessed = processedTransactionIds.contains(rawId);
-    final bool isFlatAlreadyPaid =
-        candidateFlat != null &&
-        candidateFlat.isPaid &&
-        candidateFlat.paidDateStr != null &&
-        candidateFlat.paidDateStr!.isNotEmpty;
-    final bool isUnitAlreadyProcessed =
-        unitKey != null && processedUnitKeys.contains(unitKey);
+    // Duplicate detection identifies the transaction itself, never the flat:
+    // a later transfer for an already-paid unit can settle another open month
+    // or be booked as advance.
     final bool isAlreadyUploaded =
-        isTxnAlreadyProcessed || isFlatAlreadyPaid || isUnitAlreadyProcessed;
+        rawId.isNotEmpty && processedTransactionIds.contains(rawId);
 
     String status;
     String? notes;
@@ -748,15 +740,14 @@ class ReconciliationController extends ChangeNotifier {
     } else if (isAlreadyUploaded) {
       confidence = 100;
       status = 'ZATEN_YUKLENDI';
-      final paidDate = candidateFlat?.paidDateStr != null
-          ? ' (${candidateFlat!.paidDateStr})'
-          : '';
       notes =
-          'Daha önce zaten yüklenmiş / ödenmiş aidat$paidDate. Mükerrer işlem önlendi.';
+          'Daha önce zaten yüklenmiş işlem ($rawId). Mükerrer işlem önlendi.';
       outstandingBalance = Decimal.zero;
       amountMatchesBalance = true;
     } else if (candidateFlat != null) {
-      outstandingBalance = candidateFlat.amountDue;
+      outstandingBalance = candidateFlat.isPaid
+          ? Decimal.zero
+          : candidateFlat.amountDue;
       matchedDueId = outstandingBalance > Decimal.zero
           ? candidateFlat.id
           : null;
@@ -764,7 +755,7 @@ class ReconciliationController extends ChangeNotifier {
       confidence = amountMatchesBalance ? 100 : 90;
       status = confidence >= 70 ? 'ONAY_BEKLIYOR' : 'ESLESTIRILEMEDI';
       notes = outstandingBalance == Decimal.zero
-          ? 'Aktif aidat borcu bulunmuyor • ${formatTry(amount)} tutarındaki ödeme avans bakiyesi (Avans Bakiye) olarak eşleştirildi.'
+          ? 'Seçili dönemde açık aidat borcu bulunmuyor • ${formatTry(amount)} tutarındaki ödeme açık borca veya avans bakiyesine işlenecek.'
           : (amountMatchesBalance
                 ? 'Tutar, listelenen borçla birebir eşleşti'
                 : 'Daire ve sakin tespit edildi');

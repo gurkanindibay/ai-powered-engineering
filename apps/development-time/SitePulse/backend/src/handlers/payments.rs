@@ -822,22 +822,44 @@ pub async fn decide_payment_reassignment(
     Ok(Json(decided))
 }
 
+/// A request with approval eligibility for the current caller.
+#[derive(serde::Serialize)]
+pub struct ReassignmentQueueItem {
+    #[serde(flatten)]
+    item: crate::models::PaymentReassignment,
+    caller_can_approve: bool,
+}
+
 /// Lists payment reassignment requests for the caller's site.
 pub async fn list_payment_reassignments(
     State(state): State<AppState>,
     ctx: crate::authorization::AuthzContext,
-) -> Result<Json<Vec<crate::models::PaymentReassignment>>, (StatusCode, String)> {
+) -> Result<Json<Vec<ReassignmentQueueItem>>, (StatusCode, String)> {
     ctx.require(
-        crate::models::Permission::LedgerManageAll,
+        crate::models::Permission::PaymentReassignmentApprove,
         &ctx.claims.site_id,
     )
     .map_err(|e| (StatusCode::FORBIDDEN, e.to_string()))?;
     let service = crate::services::PaymentTrackingService::new(state);
-    let items = service
-        .list_payment_reassignments(&ctx.claims.site_id)
+    let (items, may_self_approve) = service
+        .list_payment_reassignments_with_eligibility(&ctx.claims.site_id, Some(&ctx))
         .await
         .map_err(payment_error_status)?;
-    Ok(Json(items))
+    Ok(Json(
+        items
+            .into_iter()
+            .map(|item| {
+                let own = crate::services::finance_common::same_actor(
+                    &item.requested_by,
+                    &ctx.claims.sub,
+                );
+                ReassignmentQueueItem {
+                    caller_can_approve: !own || may_self_approve,
+                    item,
+                }
+            })
+            .collect(),
+    ))
 }
 
 /// Checks whether a payment receipt can be edited in place or is refused with RC-6.

@@ -187,7 +187,6 @@ extension DashboardControllerReconciliation on DashboardController {
       existingQueue: previous,
       flatsList: _flatsList,
       processedTransactionIds: _processedTransactionIds,
-      processedUnitKeys: _processedUnitKeys,
     );
     reconciliationController.recordStatement(
       previous: previous,
@@ -260,16 +259,14 @@ extension DashboardControllerReconciliation on DashboardController {
     required int unitNo,
     String? optionalHostMessage,
     bool rememberSenderIban = true,
+    Map<String, String> debtorAssignments = const {},
   }) async {
-    manuallyAssignFlatToTransaction(
-      matchId: item.matchId,
-      block: block,
-      unitNo: unitNo,
-    );
+    manuallyAssignFlatToTransaction(matchId: item.matchId, block: block, unitNo: unitNo);
     final ok = await confirmReconciliation(
       [item.matchId],
       optionalHostMessage: optionalHostMessage,
       rememberSenderIban: rememberSenderIban,
+      debtorAssignments: debtorAssignments,
     );
     if (!ok) {
       ReconciliationController.replaceInQueue(_reconciliationQueue, item);
@@ -308,17 +305,17 @@ extension DashboardControllerReconciliation on DashboardController {
     }
 
     Decimal totalCleared = Decimal.zero;
+    Decimal totalDebtApplied = Decimal.zero;
+    Decimal totalAdvanceCredited = Decimal.zero;
+    final Set<int> touchedFlatIndices = {};
     final List<ReconciliationQueueItem> updatedQueue = [];
     int rememberedIbansCount = 0;
 
     for (final item in _reconciliationQueue) {
       if (matchIds.contains(item.matchId)) {
         updatedQueue.add(item.copyWith(status: 'ONAYLANDI'));
-        _processedTransactionIds.add(item.transaction.transactionId);
-        if (item.matchedUnitNumber != null) {
-          _processedUnitKeys.add(
-            '${cleanBlock(item.matchedBlock)}_${item.matchedUnitNumber}',
-          );
+        if (item.transaction.transactionId.isNotEmpty) {
+          _processedTransactionIds.add(item.transaction.transactionId);
         }
 
         // Persist remembered sender IBAN for future automatic payments matching
@@ -361,61 +358,48 @@ extension DashboardControllerReconciliation on DashboardController {
                 (item.matchedBlock == null ||
                     isSameBlock(f.block, item.matchedBlock)),
           );
-
+          var unitSettled = true;
           if (flatIndex != -1) {
+            touchedFlatIndices.add(flatIndex);
             final flat = _flatsList[flatIndex];
             final paymentAmount = item.transaction.amount;
-
             if (!flat.isPaid && flat.amountDue > Decimal.zero) {
-              final cleared = paymentAmount >= flat.amountDue
-                  ? flat.amountDue
-                  : paymentAmount;
-              final surplus = paymentAmount > flat.amountDue
-                  ? paymentAmount - flat.amountDue
-                  : Decimal.zero;
-
+              final cleared = paymentAmount >= flat.amountDue ? flat.amountDue : paymentAmount;
+              final surplus = paymentAmount > flat.amountDue ? paymentAmount - flat.amountDue : Decimal.zero;
+              final remaining = flat.amountDue - cleared;
+              unitSettled = remaining == Decimal.zero;
               _flatsList[flatIndex] = flat.copyWith(
-                isPaid: true,
-                daysOverdue: 0,
-                paidDateStr: 'Banka Ekstresi',
+                isPaid: unitSettled,
+                amountDue: remaining,
+                daysOverdue: unitSettled ? 0 : flat.daysOverdue,
+                paidDateStr: unitSettled ? 'Banka Ekstresi' : flat.paidDateStr,
                 advanceBalance: flat.advanceBalance + surplus,
               );
               totalCleared += paymentAmount;
+              totalDebtApplied += cleared;
+              totalAdvanceCredited += surplus;
               if (surplus > Decimal.zero) {
-                _creditUnitAdvance(
-                  item.matchedBlock ?? flat.block,
-                  flat.unitNo,
-                  surplus,
-                );
+                _creditUnitAdvance(item.matchedBlock ?? flat.block, flat.unitNo, surplus);
               }
-
               final counts = summarizeFlats(_flatsList);
               _collectionSummary = _collectionSummary.copyWith(
-                paidUnitsCount: _collectionSummary.paidUnitsCount + 1,
+                paidUnitsCount: _collectionSummary.paidUnitsCount + (unitSettled ? 1 : 0),
                 overdueUnitsCount: counts.overdueUnitsCount,
                 unpaidUnitsCount: counts.unpaidUnitsCount,
                 totalCollected: _collectionSummary.totalCollected + cleared,
-                totalAdvanceBalance:
-                    _collectionSummary.totalAdvanceBalance + surplus,
-                totalOverdueWithInterest:
-                    _collectionSummary.totalOverdueAmount > flat.amountDue
-                    ? _collectionSummary.totalOverdueAmount - flat.amountDue
+                totalAdvanceBalance: _collectionSummary.totalAdvanceBalance + surplus,
+                totalOverdueWithInterest: _collectionSummary.totalOverdueAmount > cleared
+                    ? _collectionSummary.totalOverdueAmount - cleared
                     : Decimal.zero,
               );
             } else {
               // Flat has NO debt (already paid or zero debt): match entire payment as advance payment!
               totalCleared += paymentAmount;
-              _flatsList[flatIndex] = flat.copyWith(
-                advanceBalance: flat.advanceBalance + paymentAmount,
-              );
-              _creditUnitAdvance(
-                item.matchedBlock ?? flat.block,
-                flat.unitNo,
-                paymentAmount,
-              );
+              totalAdvanceCredited += paymentAmount;
+              _flatsList[flatIndex] = flat.copyWith(advanceBalance: flat.advanceBalance + paymentAmount);
+              _creditUnitAdvance(item.matchedBlock ?? flat.block, flat.unitNo, paymentAmount);
               _collectionSummary = _collectionSummary.copyWith(
-                totalAdvanceBalance:
-                    _collectionSummary.totalAdvanceBalance + paymentAmount,
+                totalAdvanceBalance: _collectionSummary.totalAdvanceBalance + paymentAmount,
               );
             }
           }
@@ -427,18 +411,14 @@ extension DashboardControllerReconciliation on DashboardController {
               final mIdx = monthList.indexWhere(
                 (f) =>
                     f.unitNo == item.matchedUnitNumber &&
-                    (item.matchedBlock == null ||
-                        isSameBlock(f.block, item.matchedBlock)),
+                    (item.matchedBlock == null || isSameBlock(f.block, item.matchedBlock)),
               );
-              if (mIdx != -1) {
-                final mf = monthList[mIdx];
-                if (!mf.isPaid) {
-                  monthList[mIdx] = mf.copyWith(
-                    isPaid: true,
-                    daysOverdue: 0,
-                    paidDateStr: 'Banka Ekstresi',
-                  );
-                }
+              if (mIdx != -1 && unitSettled && !monthList[mIdx].isPaid) {
+                monthList[mIdx] = monthList[mIdx].copyWith(
+                  isPaid: true,
+                  daysOverdue: 0,
+                  paidDateStr: 'Banka Ekstresi',
+                );
               }
             }
           }
@@ -449,12 +429,22 @@ extension DashboardControllerReconciliation on DashboardController {
     }
 
     _reconciliationQueue = updatedQueue;
-    final ibanNote = rememberedIbansCount > 0
-        ? ' (Gönderici IBAN gelecekteki ödemeler için kalıcı olarak eşleştirildi)'
-        : '';
-    _reconciliationSuccessMessage =
-        '${formatTry(totalCleared)} tutarındaki banka aidat transferi başarıyla onaylandı ve borç kapatıldı$ibanNote.'
-        '${reconciliationController.notificationSummary == null ? '' : ' ${reconciliationController.notificationSummary}'}';
+    final outcome = isTestMode
+        ? ReconciliationConfirmOutcome(
+            totalAmountCleared: totalCleared,
+            debtApplied: totalDebtApplied,
+            remainingDebt: touchedFlatIndices.fold<Decimal>(
+              Decimal.zero,
+              (sum, idx) => sum + _flatsList[idx].amountDue,
+            ),
+            advanceCredited: totalAdvanceCredited,
+          )
+        : reconciliationController.lastConfirmOutcome;
+    _reconciliationSuccessMessage = buildReconciliationSuccessMessage(
+      fallbackAmount: totalCleared,
+      outcome: outcome,
+      rememberedIbansCount: rememberedIbansCount,
+    );
     notify();
 
     if (isTestMode) return true;

@@ -14,10 +14,15 @@ import '../widgets/statement_upload_section.dart';
 
 class BankStatementReconciliationPage extends StatefulWidget {
   final DashboardController controller;
+  final Future<ReconciliationDebtQuote?> Function(DateTime)? loadDebtQuote;
+  final Future<Map<String, String>> Function(List<ReconciliationQueueItem>)?
+  loadPayerRoles;
 
   const BankStatementReconciliationPage({
     super.key,
     required this.controller,
+    this.loadDebtQuote,
+    this.loadPayerRoles,
   });
 
   static Future<void> open(
@@ -37,17 +42,71 @@ class BankStatementReconciliationPage extends StatefulWidget {
 class _BankStatementReconciliationPageState extends State<BankStatementReconciliationPage> {
   final TextEditingController _textController = TextEditingController();
   final Set<String> _selectedMatchIds = {};
+  final Map<String, String> _movedTo = {};
   String _filterStatus = 'ALL'; // 'ALL', 'MATCHED', 'UNMATCHED', 'GIDER'
 
   /// One quote per value date in the queue.
   final Map<DateTime, Future<ReconciliationDebtQuote?>> _quotes = {};
+  final Map<String, String> _pendingRowKeys = {};
+  String _payerRolesKey = '';
+  Future<Map<String, String>> _payerRolesFuture = Future.value(const {});
 
   Future<ReconciliationDebtQuote?> _quoteFor(DateTime date) =>
       _quotes.putIfAbsent(
         date,
-        () => widget.controller.reconciliationController.debtQuote(date)
+        () => (widget.loadDebtQuote ??
+                widget.controller.reconciliationController.debtQuote)(date)
           ..ignore(),
       );
+
+  Future<Map<String, String>> _payerRolesFor(
+    List<ReconciliationQueueItem> queue,
+  ) {
+    final pending = queue
+        .where((q) => q.isPendingApproval && q.matchedUnitId != null)
+        .toList(growable: false);
+    final nextRowKeys = <String, String>{
+      for (final q in pending)
+        q.matchId: '${q.matchedUnitId}:${q.transaction.senderName ?? ''}',
+    };
+    _movedTo.removeWhere(
+      (matchId, _) => nextRowKeys[matchId] != _pendingRowKeys[matchId],
+    );
+    _pendingRowKeys
+      ..clear()
+      ..addAll(nextRowKeys);
+
+    if (pending.isEmpty) {
+      _payerRolesKey = '';
+      return _payerRolesFuture = Future.value(const {});
+    }
+    final key = pending
+        .map(
+          (q) =>
+              '${q.matchId}:${q.matchedUnitId}:${q.transaction.senderName ?? ''}',
+        )
+        .join('|');
+    if (key != _payerRolesKey) {
+      _payerRolesKey = key;
+      final loader =
+          widget.loadPayerRoles ??
+          widget.controller.reconciliationController.payerRoles;
+      _payerRolesFuture = loader(pending)
+          .catchError((_, _) => const <String, String>{})
+        ..ignore();
+      _payerRolesFuture.then((roles) {
+        if (!mounted) return;
+        for (final item in pending) {
+          final role = roles[item.matchId];
+          final moved = _movedTo[item.matchId];
+          if (moved != null && (role == null || moved == role)) {
+            setState(() => _movedTo.remove(item.matchId));
+          }
+        }
+      });
+    }
+    return _payerRolesFuture;
+  }
 
   @override
   void initState() {
@@ -93,6 +152,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
 
   Widget _buildPage(BuildContext context) {
     final queue = widget.controller.reconciliationQueue;
+    final payerRolesFuture = _payerRolesFor(queue);
 
     final selectedTotal = queue
         .where((q) => _selectedMatchIds.contains(q.matchId) && q.isApprovable)
@@ -130,7 +190,22 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
           ElevatedButton.icon(
             onPressed: _selectedMatchIds.isEmpty
                 ? null
-                : () => showBatchConfirmationDialog(context, widget.controller, _selectedMatchIds, setState),
+                : () => showBatchConfirmationDialog(
+                      context,
+                      widget.controller,
+                      _selectedMatchIds,
+                      setState,
+                      quoteFor: _quoteFor,
+                      payerRoles: payerRolesFuture,
+                      initialDebtorAssignments: _movedTo,
+                      onDebtorAssignmentChanged: (matchId, role) => setState(() {
+                        if (role == null) {
+                          _movedTo.remove(matchId);
+                        } else {
+                          _movedTo[matchId] = role;
+                        }
+                      }),
+                    ),
             icon: const Icon(Icons.check_circle_outline, size: 18),
             label: Text(
               _selectedMatchIds.isEmpty
@@ -243,6 +318,15 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                 controller: widget.controller,
                 item: item,
                 quote: _quoteFor(item.transaction.date),
+                payerRoles: payerRolesFuture,
+                movedTo: _movedTo[item.matchId],
+                onMoveDebtor: (role) => setState(() {
+                  if (role == null) {
+                    _movedTo.remove(item.matchId);
+                  } else {
+                    _movedTo[item.matchId] = role;
+                  }
+                }),
                 selectedMatchIds: _selectedMatchIds,
                 update: setState,
               ),

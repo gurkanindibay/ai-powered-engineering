@@ -346,7 +346,26 @@ impl PaymentTrackingService {
         ctx: &crate::authorization::AuthzContext,
     ) -> PaymentResult<ReversePaymentResponse> {
         let _ledger_write = self.state.ledger_write_lock.lock().await;
-        let mut response = self.reverse_in_ledger(req, ctx).await?;
+        let mut response = self
+            .reverse_in_ledger(req, ctx, crate::models::Permission::PaymentReverse)
+            .await?;
+        self.fill_unit_label(&mut response.reversal_receipt).await;
+        Ok(response)
+    }
+
+    pub(super) async fn reverse_for_reassignment(
+        &self,
+        req: ReversePaymentRequest,
+        ctx: &crate::authorization::AuthzContext,
+    ) -> PaymentResult<ReversePaymentResponse> {
+        let _ledger_write = self.state.ledger_write_lock.lock().await;
+        let mut response = self
+            .reverse_in_ledger(
+                req,
+                ctx,
+                crate::models::Permission::PaymentReassignmentApprove,
+            )
+            .await?;
         self.fill_unit_label(&mut response.reversal_receipt).await;
         Ok(response)
     }
@@ -355,6 +374,7 @@ impl PaymentTrackingService {
         &self,
         req: ReversePaymentRequest,
         ctx: &crate::authorization::AuthzContext,
+        permission: crate::models::Permission,
     ) -> PaymentResult<ReversePaymentResponse> {
         let site_id = req
             .site_id
@@ -367,7 +387,7 @@ impl PaymentTrackingService {
                 "A reversal reason of at least 3 characters is required".to_string(),
             ));
         }
-        ctx.require(crate::models::Permission::PaymentReverse, &site_id)
+        ctx.require(permission, &site_id)
             .map_err(|e| PaymentError::Forbidden(e.to_string()))?;
         let actor = ctx.claims.sub.trim();
         if actor.is_empty() {

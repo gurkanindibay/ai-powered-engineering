@@ -3,8 +3,70 @@ import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/validation/turkish_fold.dart';
 
 import '../../../../testing/test_id.dart';
+
+String _debtorRoleLabel(String debtorType) =>
+    debtorType == 'TENANT' ? 'kiracı' : 'kat maliki';
+
+/// Returns the payer name to display on a statement line and, when the bank
+/// sender differs from the unit's listed occupant, returns [occupant]
+/// separately so neither is mistaken for the other.
+({String? payer, String? occupant}) reconciliationPayerNames(
+  ReconciliationQueueItem item,
+) {
+  final sender = item.transaction.senderName?.trim();
+  final resident = item.matchedResidentName?.trim();
+  final hasSender = sender != null && sender.isNotEmpty;
+  final hasResident = resident != null && resident.isNotEmpty;
+  if (!hasSender) {
+    return (payer: hasResident ? resident : null, occupant: null);
+  }
+  final differs = hasResident && foldTurkish(sender) != foldTurkish(resident);
+  return (payer: sender, occupant: differs ? resident : null);
+}
+
+/// Client-side estimate of how a matched transfer will be applied to [owed],
+/// the debt on its value date, or else the listed `outstandingBalance`
+/// (server-side allocation is authoritative when the payment is posted).
+String describeReconciliationAllocation(
+  ReconciliationQueueItem item, {
+  Decimal? owed,
+}) {
+  final amount = item.transaction.amount;
+  final balance = owed ?? item.outstandingBalance;
+  if (balance == null || balance <= Decimal.zero) {
+    return 'Avans / peşin ödeme';
+  }
+  if (amount == balance) {
+    return 'Borcun tamamı (${formatTry(balance)})';
+  }
+  if (amount > balance) {
+    return '${formatTry(balance)} borç + ${formatTry(amount - balance)} avans';
+  }
+  return 'Kısmi ödeme (${formatTry(balance)} borçtan)';
+}
+
+/// True when the bank sender's resolved debtor role has zero open debt on
+/// [unitId] while another debtor role on the unit owes money, so the payment
+/// would go to advance unless reassigned.
+bool hasSenderDebtorMismatch({
+  required ReconciliationDebtQuote? quote,
+  required Map<String, String> payerRoles,
+  required String? unitId,
+  required String? matchId,
+}) {
+  if (quote == null || unitId == null || matchId == null) return false;
+  final sender = payerRoles[matchId];
+  if (sender == null) return false;
+  final debtors = quote.forUnit(unitId);
+  final senderOwed = debtors
+      .where((d) => d.debtorType == sender)
+      .fold(Decimal.zero, (sum, d) => sum + d.total);
+  if (senderOwed != Decimal.zero) return false;
+  return debtors.any((d) => d.debtorType != sender);
+}
 
 /// The debt a transfer would meet on one unit, as far as it is known.
 class FlatDebt {
@@ -132,37 +194,198 @@ class FlatDebtLines extends StatelessWidget {
   }
 }
 
-/// The debt of the unit a statement line is already matched to.
-class MatchedDebtPanel extends StatelessWidget {
+class _SenderDebtorNotice extends StatelessWidget {
+  const _SenderDebtorNotice({
+    required this.senderRole,
+    required this.otherRole,
+    required this.movedTo,
+    required this.matchId,
+    required this.actionIdPrefix,
+    this.onMove,
+  });
+
+  final String senderRole;
+  final String otherRole;
+  final String? movedTo;
+  final String matchId;
+  final String actionIdPrefix;
+  final ValueChanged<String?>? onMove;
+
+  @override
+  Widget build(BuildContext context) {
+    final senderLabel = _debtorRoleLabel(senderRole);
+    final otherLabel = _debtorRoleLabel(otherRole);
+    final isMoved = movedTo != null;
+    final message = isMoved
+        ? 'Gönderen $senderLabel: ödeme ${_debtorRoleLabel(movedTo!)} borcuna işlenecek.'
+        : 'Gönderen $senderLabel: $otherLabel borcu kapanmaz, tutar avansa yazılır.';
+    final style = TextStyle(
+      fontSize: 12,
+      color: isMoved
+          ? AppColors.primaryText(context)
+          : AppColors.warningText(context),
+      fontWeight: FontWeight.w600,
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(message, style: style),
+        if (onMove != null)
+          testId(
+            '$actionIdPrefix$matchId',
+            TextButton(
+              key: Key('$actionIdPrefix$matchId'),
+              onPressed: () => onMove!(isMoved ? null : otherRole),
+              child: Text(
+                isMoved ? 'Vazgeç: avansa yaz' : '$otherLabel borcuna işle',
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// The debt of the unit a statement line is matched to, along with the
+/// sender-role / advance warning when the sender has no open debt on the unit.
+class MatchedDebtPanel extends StatefulWidget {
   const MatchedDebtPanel({
     super.key,
     required this.quote,
     required this.unitId,
     required this.paying,
+    this.matchId,
+    this.payerRoles,
+    this.movedTo,
+    this.onMove,
+    this.estimate,
+    this.listedFallback,
+    this.topPadding = AppSpacing.sm,
+    this.actionIdPrefix = 'reconciliation_apply_other_',
   });
 
   final Future<ReconciliationDebtQuote?> quote;
   final String unitId;
   final Decimal paying;
+  final String? matchId;
+  final Future<Map<String, String>>? payerRoles;
+  final String? movedTo;
+  final ValueChanged<String?>? onMove;
+  final Widget Function(Decimal? owed)? estimate;
+  final Decimal? listedFallback;
+  final double topPadding;
+  final String actionIdPrefix;
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<ReconciliationDebtQuote?>(
-    future: quote,
-    builder: (context, snapshot) {
-      final FlatDebt debt;
-      if (snapshot.hasError) {
-        debt = const FlatDebt._(failed: true);
-      } else if (snapshot.data case final data?) {
-        debt = FlatDebt._(debtors: data.forUnit(unitId));
-      } else {
-        return const SizedBox.shrink();
-      }
-      return Padding(
-        padding: const EdgeInsets.only(top: AppSpacing.sm),
-        child: FlatDebtLines(debt: debt, paying: paying),
-      );
-    },
-  );
+  State<MatchedDebtPanel> createState() => _MatchedDebtPanelState();
+}
+
+class _MatchedDebtPanelState extends State<MatchedDebtPanel> {
+  late Future<(ReconciliationDebtQuote?, Map<String, String>)> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _load();
+  }
+
+  @override
+  void didUpdateWidget(MatchedDebtPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.quote != widget.quote ||
+        oldWidget.payerRoles != widget.payerRoles) {
+      _future = _load();
+    }
+  }
+
+  Future<(ReconciliationDebtQuote?, Map<String, String>)> _load() async {
+    final rolesFuture =
+        (widget.payerRoles ?? Future.value(const <String, String>{}))
+            .catchError((_, _) => const <String, String>{});
+    return (await widget.quote, await rolesFuture);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<(ReconciliationDebtQuote?, Map<String, String>)>(
+      future: _future,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Padding(
+            padding: EdgeInsets.only(top: widget.topPadding),
+            child: const FlatDebtLines(debt: FlatDebt._(failed: true)),
+          );
+        }
+        if (snapshot.connectionState != ConnectionState.done) {
+          if (widget.listedFallback != null) {
+            return Padding(
+              padding: EdgeInsets.only(top: widget.topPadding),
+              child: const FlatDebtLines(debt: FlatDebt._(loading: true)),
+            );
+          }
+          return const SizedBox.shrink();
+        }
+        final (data, roles) = snapshot.data!;
+        if (data == null) {
+          if (widget.listedFallback case final listed?) {
+            return Padding(
+              padding: EdgeInsets.only(top: widget.topPadding),
+              child: FlatDebtLines(
+                debt: FlatDebt._(listed: listed),
+                paying: widget.paying,
+              ),
+            );
+          }
+          return const SizedBox.shrink();
+        }
+        final debtors = data.forUnit(widget.unitId);
+        final matchId = widget.matchId;
+        final sender = matchId == null ? null : roles[matchId];
+        final movedTo = widget.movedTo;
+        final role = movedTo ?? sender;
+        Decimal owedBy(String? type) => debtors
+            .where((d) => d.debtorType == type)
+            .fold(Decimal.zero, (sum, d) => sum + d.total);
+        final others = [
+          for (final d in debtors)
+            if (sender != null && d.debtorType != sender) d,
+        ];
+        final showWarning = hasSenderDebtorMismatch(
+          quote: data,
+          payerRoles: roles,
+          unitId: widget.unitId,
+          matchId: matchId,
+        );
+        return Padding(
+          padding: EdgeInsets.only(top: widget.topPadding),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (widget.estimate != null && showWarning)
+                widget.estimate!(owedBy(role)),
+              FlatDebtLines(
+                debt: FlatDebt._(debtors: debtors),
+                paying: widget.paying,
+              ),
+              if (showWarning && sender != null && matchId != null) ...[
+                const SizedBox(height: AppSpacing.xs),
+                _SenderDebtorNotice(
+                  senderRole: sender,
+                  otherRole: others.first.debtorType,
+                  movedTo: movedTo,
+                  matchId: matchId,
+                  actionIdPrefix: widget.actionIdPrefix,
+                  onMove: widget.onMove,
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
 }
 
 /// The debt and expected allocation of one row of the bulk approval list.
@@ -191,9 +414,6 @@ class ImportRowDebt extends StatefulWidget {
   /// The debtor role the manager chose instead of the sender's.
   final String? movedTo;
   final ValueChanged<String?> onMove;
-
-  static String _role(String debtorType) =>
-      debtorType == 'TENANT' ? 'kiracı' : 'kat maliki';
 
   @override
   State<ImportRowDebt> createState() => _ImportRowDebtState();
@@ -268,31 +488,15 @@ class _ImportRowDebtState extends State<ImportRowDebt> {
               ),
             if (sender != null &&
                 owedBy(sender) == Decimal.zero &&
-                others.isNotEmpty) ...[
-              Text(
-                'Gönderen ${ImportRowDebt._role(sender)}: '
-                '${ImportRowDebt._role(others.first.debtorType)} '
-                'borcu kapanmaz, tutar avansa yazılır.',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: AppColors.warningText(context),
-                  fontWeight: FontWeight.w600,
-                ),
+                others.isNotEmpty)
+              _SenderDebtorNotice(
+                senderRole: sender,
+                otherRole: others.first.debtorType,
+                movedTo: movedTo,
+                matchId: matchId,
+                actionIdPrefix: 'import_apply_other_',
+                onMove: onMove,
               ),
-              testId(
-                'import_apply_other_$matchId',
-                TextButton(
-                  key: Key('import_apply_other_$matchId'),
-                  onPressed: () =>
-                      onMove(movedTo == null ? others.first.debtorType : null),
-                  child: Text(
-                    movedTo == null
-                        ? '${ImportRowDebt._role(others.first.debtorType)} borcuna işle'
-                        : 'Vazgeç: avansa yaz',
-                  ),
-                ),
-              ),
-            ],
           ],
         );
       },

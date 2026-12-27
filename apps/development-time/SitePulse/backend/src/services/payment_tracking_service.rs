@@ -775,7 +775,7 @@ use opening_fees::{fee_through, opening_fees, rewritten_rows, OpeningFees};
 mod payment_input;
 use payment_input::{prepare_manual_payment, PreparedManualPayment};
 
-mod debt_quote;
+pub(crate) mod debt_quote;
 mod payment_designation;
 mod payment_lifecycle;
 mod payment_period;

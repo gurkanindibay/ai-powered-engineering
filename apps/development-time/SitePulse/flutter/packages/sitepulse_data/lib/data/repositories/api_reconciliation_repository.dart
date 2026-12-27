@@ -133,7 +133,7 @@ class ApiReconciliationRepository implements ReconciliationRepository {
   }
 
   @override
-  Future<String?> confirmMatches({
+  Future<ReconciliationConfirmOutcome?> confirmMatches({
     required String siteId,
     required List<String> matchIds,
     required List<ReconciliationQueueItem> matches,
@@ -162,8 +162,15 @@ class ApiReconciliationRepository implements ReconciliationRepository {
         .timeout(const Duration(seconds: 5));
     if (response.statusCode == 204) return null;
     final body = _client.decode(response);
-    final summary = body is Map ? body['notification_summary']?.toString() : null;
-    return summary == null || summary.isEmpty ? null : summary;
+    if (body is Map<String, dynamic>) {
+      return ReconciliationConfirmOutcome.fromJson(body);
+    }
+    if (body is Map) {
+      return ReconciliationConfirmOutcome.fromJson(
+        Map<String, dynamic>.from(body),
+      );
+    }
+    return null;
   }
 
   @override
