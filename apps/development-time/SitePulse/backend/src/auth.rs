@@ -1048,7 +1048,7 @@ async fn scope_request(
             // Accountants select any flat in their assigned site on this read-only
             // correction route. Other unit queries retain the relationship check.
             if req.method() == axum::http::Method::GET
-                && path == "/api/v1/accrual-corrections/debts"
+                && template == "/api/v1/accrual-corrections/debts"
                 && claims.role == Role::Accountant
             {
                 authorization::site_unit(state, claims, &value)
