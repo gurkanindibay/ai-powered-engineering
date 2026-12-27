@@ -642,7 +642,7 @@ pub fn fold_unit_capital_totals(
             let pid_str = pid.to_string();
             acc.previous_owner_name = users
                 .iter()
-                .find(|u| u.id == pid_str)
+                .find(|u| u.person_id == Some(pid) || u.id == pid_str)
                 .map(|u| u.full_name.clone());
         }
     }
