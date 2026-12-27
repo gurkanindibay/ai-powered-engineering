@@ -405,11 +405,6 @@ pub async fn resource(
                     .await
                     .map_err(|_| SecurityError::Unavailable)?
                     .ok_or(SecurityError::NotFound)?;
-                // Finance readers may inspect receipts for any unit in their assigned site.
-                // The query above has already constrained the receipt to that site.
-                if matches!(claims.role, Role::Auditor | Role::Accountant) {
-                    return Ok(());
-                }
                 let unit_id: i64 = row.get(1);
                 let payer_person_id: Option<i64> = row.get(2);
                 let on_behalf_of_person_id: Option<i64> = row.get(3);
@@ -427,6 +422,11 @@ pub async fn resource(
                     .ok_or(SecurityError::Unauthenticated)?;
                 let actor_role: String = actor_row.get(0);
                 let actor_person_id: i64 = actor_row.get(1);
+                // The receipt is site-scoped. Use the current role so a stale
+                // token cannot retain finance-reader access after a role change.
+                if matches!(actor_role.as_str(), "AUDITOR" | "ACCOUNTANT") {
+                    return Ok(());
+                }
                 drop(client);
                 drop(conn);
                 unit(state, claims, &unit_id.to_string()).await?;
