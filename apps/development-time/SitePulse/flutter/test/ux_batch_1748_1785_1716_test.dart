@@ -12,6 +12,7 @@ import 'package:sitepulse/ui/components/manager_setup_checklist.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/features/residents/view_models/residents_controller.dart';
 import 'package:sitepulse/ui/payments/finance/ledger_workflows.dart';
+import 'package:sitepulse/ui/residents/people_directory_page.dart';
 import 'package:sitepulse/ui/residents/person_import_page.dart';
 import 'package:sitepulse/ui/residents/sp_person_card.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
@@ -516,7 +517,7 @@ void main() {
       Navigator.of(tester.element(find.byType(PersonImportPage))).pop(true);
       await tester.pumpAndSettle();
       expect(controller.fetchHomeOwnersCalls, 1);
-      expect(find.byKey(const Key('setup_step_first_accrual')), findsOneWidget);
+      expect(find.byType(PeopleDirectoryPage), findsOneWidget);
     },
   );
 }
