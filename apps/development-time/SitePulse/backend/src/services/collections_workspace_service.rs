@@ -332,7 +332,7 @@ impl CollectionsWorkspaceService {
                 let today = site_today(inner, &caller.site_id);
                 let unit = find_unit(inner, &caller.site_id, &req.unit_id)?;
                 let calc = crate::services::DuesCalculationService::new();
-                let mut recipients: BTreeMap<String, (Recipient, Decimal, String)> =
+                let mut recipients: BTreeMap<String, (Recipient, Decimal, NaiveDate, String)> =
                     BTreeMap::new();
                 for due in site_dues(inner, &caller.site_id)
                     .filter(|d| {
@@ -375,11 +375,13 @@ impl CollectionsWorkspaceService {
                     let entry = recipients.entry(recipient.reference.clone()).or_insert((
                         recipient,
                         Decimal::ZERO,
+                        due.fee_due_date(),
                         due.period.clone(),
                     ));
                     entry.1 += dues_ledger::outstanding(&due);
-                    if due.period < entry.2 {
-                        entry.2 = due.period.clone();
+                    if due.fee_due_date() < entry.2 {
+                        entry.2 = due.fee_due_date();
+                        entry.3 = due.period.clone();
                     }
                 }
                 if recipients.is_empty() {
@@ -392,7 +394,7 @@ impl CollectionsWorkspaceService {
         let notifier = NotificationService::new(&self.state);
         let mut result = None;
         let mut all_already_sent = true;
-        for (recipient, total, oldest_period) in recipients.into_values() {
+        for (recipient, total, _, oldest_period) in recipients.into_values() {
             let (notification, is_new) = notifier.deliver_once(
                 Message {
                     site_id: caller.site_id.clone(),

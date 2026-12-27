@@ -4631,6 +4631,36 @@ async fn when_ownership_changes_then_reminders_address_each_liable_person() {
 }
 
 #[tokio::test]
+async fn when_a_reminder_spans_periods_then_it_names_the_earliest_due_date() {
+    let state = fixture().await;
+    let mut older = oper("reminder-older", "d-14", "Kasım", "100.00", days_ago(40));
+    let mut newer = oper("reminder-newer", "d-14", "Ağustos", "100.00", days_ago(10));
+    older.liable_person_id = Some(9001);
+    newer.liable_person_id = Some(9001);
+    {
+        let mut inner = state.inner.write().await;
+        let mut seller = inner.users.first().unwrap().clone();
+        seller.id = "person-9001".into();
+        seller.person_id = Some(9001);
+        seller.full_name = "Former Owner".into();
+        seller.email = "seller@example.test".into();
+        inner.users.push(seller);
+        inner.dues.extend([older, newer]);
+    }
+    let result = CollectionsWorkspaceService::new(&state)
+        .send_reminder(
+            &manager(),
+            SendReminderRequest {
+                unit_id: "d-14".into(),
+                debtor_type: "OWNER".into(),
+            },
+        )
+        .await
+        .unwrap();
+    assert!(result.notification.subject.contains("Kasım"));
+}
+
+#[tokio::test]
 // covers: SC-11-15-16
 async fn when_a_flat_has_multiple_periods_then_overview_and_collection_include_them_all() {
     use axum::body::{to_bytes, Body};

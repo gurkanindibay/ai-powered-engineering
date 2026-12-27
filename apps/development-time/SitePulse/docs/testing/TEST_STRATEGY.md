@@ -75,7 +75,7 @@ Password recovery is covered by backend token, pending account and identity-chan
 
 Role visibility tests cover household request permissions, bulk tariff actions, assigned-accountant year close and retrying unavailable close authority. An HTTP security test checks that resident matching criteria excludes owner identities.
 
-Collection regressions cover all-period flat balances and exact multi-period allocation, former-owner reminder recipients, and installment advance-offset disclosure. Flutter coverage checks collection at desktop and phone widths.
+Collection regressions cover all-period flat balances and exact multi-period allocation, former-owner reminder recipients and due-date ordering, and installment advance-offset disclosure. An authenticated PostgreSQL route test covers multiple liable people across periods. Flutter coverage checks collection at desktop and phone widths.
 
 ## Executive summary
 
