@@ -216,16 +216,29 @@ async fn resident_matching_criteria_does_not_disclose_owner_data_from_database()
     let app = build_router(db.state().await);
     let token = login(&app, "resident-1982@example.test", manager_password()).await;
     let (status, body) = call(
-        &app, "GET", &format!("/api/v1/residents/{unit}/matching-criteria"), &token, None,
-    ).await;
+        &app,
+        "GET",
+        &format!("/api/v1/residents/{unit}/matching-criteria"),
+        &token,
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["resident_name"], "Resident Private");
-    assert_eq!(body["registered_payer_names"], serde_json::json!(["Resident Private"]));
+    assert_eq!(
+        body["registered_payer_names"],
+        serde_json::json!(["Resident Private"])
+    );
     assert_eq!(body["remembered_ibans"], serde_json::json!([]));
     assert!(!body.to_string().contains("Owner Private"));
     let (status, _) = call(
-        &app, "GET", &format!("/api/v1/home-residents/members/{unit}"), &token, None,
-    ).await;
+        &app,
+        "GET",
+        &format!("/api/v1/home-residents/members/{unit}"),
+        &token,
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     db.drop_db().await;
 }
