@@ -1,5 +1,7 @@
 # SitePulse Test Strategy and Report (single source)
 
+Receipt access is exercised through authenticated PostgreSQL routes for a tenant whose joint debt was paid by the owner and for a site auditor opening the receipt and PDF. Cross-site access is denied. The card checkout widget verifies the joint-liability flag reaches the request.
+
 Reconciliation assignment tests cover a manager overriding an automatic flat match, the block name on a manually assigned unmatched line, and resolving a new unit's debtor role without reusing the previous unit's role. The PostgreSQL route test verifies the selected flat's payment and saved assignment while the original debt stays open. Flutter tests cover serialization of the selected flat.
 
 Payment reassignment widget tests cover request validation, target selection, review decisions and step-up handling for requests and decisions. PostgreSQL tests cover request durability, tenant isolation, current-roster approval, rollback after ledger writes, and concurrent approval decisions; memory-mode tests cover rollback and concurrent decisions.

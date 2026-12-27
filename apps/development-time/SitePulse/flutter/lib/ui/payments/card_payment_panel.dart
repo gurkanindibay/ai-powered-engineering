@@ -23,6 +23,7 @@ class CardPaymentPanel extends StatefulWidget {
   final String unitId;
   final Decimal amount;
   final bool settlesDebt;
+  final bool paysTenantLiability;
   final void Function(CardPaymentIntent intent)? onCaptured;
   final PaymentsPhase2Repository? repository;
 
@@ -31,6 +32,7 @@ class CardPaymentPanel extends StatefulWidget {
     required this.unitId,
     required this.amount,
     required this.settlesDebt,
+    this.paysTenantLiability = false,
     this.onCaptured,
     this.repository,
   });
@@ -59,7 +61,11 @@ class _CardPaymentPanelState extends State<CardPaymentPanel> {
       _error = null;
     });
     try {
-      final intent = await _repo.createCardPayment(widget.unitId, widget.amount);
+      final intent = await _repo.createCardPayment(
+        widget.unitId,
+        widget.amount,
+        paysTenantLiability: widget.paysTenantLiability,
+      );
       if (!mounted) return;
       setState(() => _intent = intent);
       final url = intent.checkoutUrl;

@@ -405,6 +405,11 @@ pub async fn resource(
                     .await
                     .map_err(|_| SecurityError::Unavailable)?
                     .ok_or(SecurityError::NotFound)?;
+                // Finance readers may inspect receipts for any unit in their assigned site.
+                // The query above has already constrained the receipt to that site.
+                if matches!(claims.role, Role::Auditor | Role::Accountant) {
+                    return Ok(());
+                }
                 let unit_id: i64 = row.get(1);
                 let payer_person_id: Option<i64> = row.get(2);
                 let on_behalf_of_person_id: Option<i64> = row.get(3);
@@ -490,6 +495,9 @@ pub async fn resource(
         return Err(SecurityError::NotFound);
     }
     if kind == "receipt" {
+        if matches!(claims.role, Role::Auditor | Role::Accountant) {
+            return Ok(());
+        }
         let r = inner
             .payment_receipts
             .iter()

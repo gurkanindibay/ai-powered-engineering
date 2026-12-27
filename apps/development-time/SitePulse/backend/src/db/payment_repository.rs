@@ -462,6 +462,7 @@ pub async fn tx_insert_receipt(
                         WHEN $23::bigint IS NOT NULL THEN $23::bigint
                         ELSE (SELECT p.person_id FROM sp_unit_party_at($2, $6::text, ($19::timestamptz)::date) p) END,
                    CASE WHEN $20::text = 'REVERSAL' THEN $24::bigint
+                        WHEN $24::bigint IS NOT NULL THEN $24::bigint
                         WHEN $8::text = 'OWNER'
                         THEN (SELECT p.person_id FROM sp_unit_party_at($2, 'OWNER', ($19::timestamptz)::date) p) END,
                    $20, $21, $22,

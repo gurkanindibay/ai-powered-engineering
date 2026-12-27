@@ -233,13 +233,10 @@ impl CardPaymentService {
             if !pays_tenant_liability && debtor == "TENANT" && holder.is_none() {
                 return Err(CardPaymentError::Invalid("The unit has no tenant".into()));
             }
-            let owner_person_id = holder.as_ref().and_then(|id| {
-                inner
-                    .users
-                    .iter()
-                    .find(|u| &u.id == id)
-                    .and_then(|u| u.person_id)
-            });
+            let owner_person_id = crate::services::payment_tracking_service::unit_holder_person_id(
+                &inner,
+                holder.as_deref(),
+            );
             if pays_tenant_liability {
                 let eligible_due_ids = owner_person_id
                     .map(|person_id| {
@@ -280,22 +277,19 @@ impl CardPaymentService {
                     ));
                 }
             }
-            let name = holder
-                .and_then(|id| {
-                    inner
-                        .users
-                        .iter()
-                        .find(|u| u.id == id)
-                        .map(|u| u.full_name.clone())
-                })
-                .unwrap_or_else(|| {
-                    if debtor == "TENANT" && !pays_tenant_liability {
-                        "Kiracı"
-                    } else {
-                        "Kat Maliki"
-                    }
-                    .to_string()
-                });
+            let name = crate::services::payment_tracking_service::unit_holder_user(
+                &inner,
+                holder.as_deref(),
+            )
+            .map(|user| user.full_name.clone())
+            .unwrap_or_else(|| {
+                if debtor == "TENANT" && !pays_tenant_liability {
+                    "Kiracı"
+                } else {
+                    "Kat Maliki"
+                }
+                .to_string()
+            });
             ensure_designated_payable(&inner, &unit.id, req.designation.as_ref())?;
             (unit, name)
         };
