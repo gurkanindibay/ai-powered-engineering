@@ -759,3 +759,130 @@ async fn confirming_in_postgres_posts_everything_and_blocks_earlier_months() {
         .await
         .expect("drop test database");
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn confirming_opening_credit_and_offsetting_keeps_integrity_view_clean() {
+    use sitepulse_backend::db::opening_balance_repository as repo;
+
+    let db = crate::test_db::create("opening_credit_offset").await;
+    let client = db.owner.get().await.expect("test connection");
+    client
+        .batch_execute(
+            "TRUNCATE dues_periods, dues_liabilities, fiscal_years, advance_balances, advance_ledger_entries CASCADE",
+        )
+        .await
+        .expect("a site with no billing yet");
+    let row = client
+        .query_one(
+            "SELECT u.site_id, u.id, u.owner_person_id FROM units u
+              WHERE u.owner_person_id IS NOT NULL AND u.deleted_at IS NULL ORDER BY u.id LIMIT 1",
+            &[],
+        )
+        .await
+        .expect("seeded owned flat");
+    let (site, unit, owner): (i64, i64, i64) = (row.get(0), row.get(1), row.get(2));
+    let site_id = site.to_string();
+    let draft = SiteOpening {
+        site_id: site_id.clone(),
+        opening_date: day(2026, 5, 1),
+        status: OpeningStatus::Draft,
+        cash: Decimal::ZERO,
+        bank: Decimal::ZERO,
+        reserve: Decimal::ZERO,
+        vendor_payables: Decimal::ZERO,
+        lines: vec![OpeningLine {
+            kind: OpeningLineKind::Credit,
+            period_key: None,
+            due_date: None,
+            principal: d("300.00"),
+            late_fee: Decimal::ZERO,
+            ..debt(&unit.to_string())
+        }],
+        confirmed_by: None,
+        confirmed_at: None,
+        corrections: Vec::new(),
+    };
+    repo::save_draft(Some(&db.pool), &draft)
+        .await
+        .expect("draft");
+    repo::confirm(Some(&db.pool), &site_id, "manager@example.test")
+        .await
+        .expect("confirmation")
+        .expect("stored in PostgreSQL");
+
+    let entry_person: Option<i64> = client
+        .query_one(
+            "SELECT person_id FROM advance_ledger_entries
+              WHERE unit_id = $1 AND debtor_type = 'OWNER' AND entry_type = 'ADJUSTMENT_CREDIT'",
+            &[&unit],
+        )
+        .await
+        .expect("opening credit ledger row")
+        .get(0);
+    assert_eq!(entry_person, None);
+
+    let violations_before: i64 = client
+        .query_one(
+            "SELECT COUNT(*) FROM v_integrity_violations WHERE check_name = 'advance_balance_vs_ledger'",
+            &[],
+        )
+        .await
+        .expect("integrity check before offset")
+        .get(0);
+    assert_eq!(violations_before, 0);
+
+    // Bill a liability after the opening date and run the automatic advance offset.
+    client
+        .execute(
+            "INSERT INTO dues_periods (site_id, period_name, period_key, due_date, status)
+             VALUES ($1, 'Eylül 2026', '2026-09', DATE '2026-09-15', 'OPEN')",
+            &[&site],
+        )
+        .await
+        .expect("billing period");
+    client
+        .execute(
+            "INSERT INTO dues_liabilities (unit_id, period, period_key, principal_amount, due_date, status, debtor_type, expense_type, liable_person_id)
+             VALUES ($1, 'Eylül 2026', '2026-09', 500.00, DATE '2026-09-15', 'PENDING', 'OWNER', 'OPERATIONAL_DUES', $2)",
+            &[&unit, &owner],
+        )
+        .await
+        .expect("open liability");
+
+    let state = AppState::with_pool(Some(db.pool.clone()));
+    state.reload_from_db().await.expect("reload state from db");
+    let summary = settle_advances(&state, OffsetScope::Site(&site_id))
+        .await
+        .expect("offset succeeds");
+    assert_eq!(summary.total_offset, d("300.00"));
+
+    let balance_after: Decimal = client
+        .query_one(
+            "SELECT balance FROM advance_balances WHERE unit_id = $1 AND debtor_type = 'OWNER'",
+            &[&unit],
+        )
+        .await
+        .expect("advance balance")
+        .get(0);
+    assert_eq!(balance_after, Decimal::ZERO);
+
+    let violations_after: i64 = client
+        .query_one("SELECT COUNT(*) FROM v_integrity_violations", &[])
+        .await
+        .expect("integrity check after offset")
+        .get(0);
+    assert_eq!(violations_after, 0);
+
+    drop(client);
+    let name = db.name.clone();
+    drop(db.pool);
+    drop(db.owner);
+    db.admin
+        .get()
+        .await
+        .expect("admin connection")
+        .batch_execute(&format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)"))
+        .await
+        .expect("drop test database");
+}

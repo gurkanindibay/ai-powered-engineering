@@ -733,21 +733,18 @@ def test_tenant_resources_require_membership(api, stack, two_sites, record_prope
     exit_id = json.loads(exit_response)["id"]
     exit_decision_path = f"/api/v1/site-admin/advance-exit-settlements/{exit_id}/decide"
     exit_decision_body = {"approve": False, "note": "Nightly scope rejection"}
-    same_site_decision_status, same_site_decision_body = get_response(
-        api, exit_decision_path, second.token, method="POST", body=exit_decision_body,
-    )
-    assert same_site_decision_status == 403, (
-        f"Same-site decision should enforce four-eyes approval, got "
-        f"{same_site_decision_status}: {same_site_decision_body[:300]}"
-    )
-    assert b"different person" in same_site_decision_body.lower(), (
-        "Same-site decision was rejected for a reason other than the four-eyes control"
-    )
     foreign_decision_status, _ = get_response(
         api, exit_decision_path, first.token, method="POST", body=exit_decision_body,
     )
     assert foreign_decision_status in {403, 404}, (
         f"Foreign POST {exit_decision_path} returned {foreign_decision_status}"
+    )
+    same_site_decision_status, same_site_decision_body = get_response(
+        api, exit_decision_path, second.token, method="POST", body=exit_decision_body,
+    )
+    assert same_site_decision_status == 200, (
+        f"Same-site rejection should succeed under SM-5, got "
+        f"{same_site_decision_status}: {same_site_decision_body[:300]}"
     )
     assert_write_is_site_scoped(
         api, "/api/v1/payments/record", second, first,
@@ -878,6 +875,12 @@ def test_tenant_resources_require_membership(api, stack, two_sites, record_prope
     )
     assert_write_is_site_scoped(
         api, f"/api/v1/site-admin/house-types/{scoped_type['id']}?{query_site}",
+        second, first,
+        {"type_name": "Nightly Scoped Type", "dues_amount": "125.00"},
+        success={200}, method="PUT",
+    )
+    assert_write_is_site_scoped(
+        api, f"/api/v1/site-admin/house-types/{scoped_type['id']}?{query_site}",
         second, first, None, success={204}, method="DELETE",
     )
     owner_query = urlencode({"site_id": ids["site"]})
@@ -939,7 +942,7 @@ def test_registration_decisions_are_site_scoped(api, stack, two_sites):
         f"VALUES ('{reject_id}', {site}, 'A Blok', 1, 1, 'Nightly Reject', "
         "'nightly-reject@example.test', '', TRUE), "
         f"('{approve_id}', {site}, 'A Blok', 1, 1, 'Nightly Approve', "
-        "'nightly-approve@example.test', '', TRUE);"
+        "'nightly-approve@example.test', '', FALSE);"
     )
 
     reject_path = f"/api/v1/registration/reject/{reject_id}"
@@ -952,8 +955,8 @@ def test_registration_decisions_are_site_scoped(api, stack, two_sites):
     foreign_approve, _ = get_response(api, approve_path, first.token, method="POST")
     assert foreign_approve in {403, 404}, f"Foreign POST {approve_path} returned {foreign_approve}"
     owner_approve, _ = get_response(api, approve_path, second.token, method="POST")
-    # The fixture already occupies unit A-1, so the domain rejects approval
-    # after authorization and tenant ownership have both been verified.
+    # The fixture already has an owner on unit A-1, so the domain rejects owner
+    # approval after authorization and tenant ownership have both been verified.
     assert owner_approve == 409, f"Same-site POST {approve_path} returned {owner_approve}"
 
 

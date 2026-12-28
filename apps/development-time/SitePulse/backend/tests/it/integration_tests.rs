@@ -3320,7 +3320,7 @@ async fn when_managing_house_types_then_can_list_create_and_delete() {
 
     // Create a new house type
     let new_type = service
-        .create_or_update_house_type(
+        .create_house_type(
             "site-1",
             sitepulse_backend::models::CreateHouseTypeRequest {
                 type_name: "5+1 Villa".to_string(),
@@ -3337,6 +3337,38 @@ async fn when_managing_house_types_then_can_list_create_and_delete() {
         Decimal::from_str_exact("3500.00").unwrap()
     );
 
+    // Adding a duplicate name is refused with Conflict and keeps the original tariff.
+    let duplicate_err = service
+        .create_house_type(
+            "site-1",
+            sitepulse_backend::models::CreateHouseTypeRequest {
+                type_name: " 5+1 villa ".to_string(),
+                dues_amount: Decimal::from_str_exact("900.00").unwrap(),
+                description: None,
+            },
+        )
+        .await
+        .expect_err("Duplicate house type must be refused");
+    assert!(matches!(duplicate_err, SiteAdminError::Conflict(_)));
+
+    // Explicit update by id succeeds.
+    let updated = service
+        .update_house_type(
+            "site-1",
+            &new_type.id,
+            sitepulse_backend::models::CreateHouseTypeRequest {
+                type_name: "5+1 Villa".to_string(),
+                dues_amount: Decimal::from_str_exact("3750.00").unwrap(),
+                description: Some("Güncellenmiş".to_string()),
+            },
+        )
+        .await
+        .expect("Update house type should succeed");
+    assert_eq!(
+        updated.dues_amount,
+        Decimal::from_str_exact("3750.00").unwrap()
+    );
+
     // Verify it is listed
     let after_create = service.get_house_types_for_site("site-1").await.unwrap();
     assert!(after_create.iter().any(|h| h.type_name == "5+1 Villa"));
@@ -3348,6 +3380,117 @@ async fn when_managing_house_types_then_can_list_create_and_delete() {
         .expect("Delete should succeed");
     let after_delete = service.get_house_types_for_site("site-1").await.unwrap();
     assert!(!after_delete.iter().any(|h| h.id == new_type.id));
+}
+
+#[tokio::test]
+async fn when_posting_duplicate_house_type_via_http_then_returns_409_and_put_updates() {
+    use axum::{
+        body::Body,
+        http::{Request, StatusCode},
+    };
+    use tower::ServiceExt;
+
+    let state = AppState::new();
+    let app = sitepulse_backend::app::build_router(state.clone());
+    let token = crate::support::token(
+        &state,
+        "usr-site-manager-1",
+        Role::SiteManager,
+        "site-1",
+        None,
+    )
+    .await;
+
+    let create_req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/site-admin/house-types?site_id=site-1")
+        .header("authorization", format!("Bearer {token}"))
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({
+                "type_name": "6+1",
+                "dues_amount": "1750.75",
+                "description": "İlk kayıt"
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let create_res = app.clone().oneshot(create_req).await.unwrap();
+    assert_eq!(create_res.status(), StatusCode::CREATED);
+    let created_bytes = axum::body::to_bytes(create_res.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let created: HouseTypeTariff = serde_json::from_slice(&created_bytes).unwrap();
+
+    let dup_req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/site-admin/house-types?site_id=site-1")
+        .header("authorization", format!("Bearer {token}"))
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({
+                "type_name": "6+1",
+                "dues_amount": "900.00"
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let dup_res = app.clone().oneshot(dup_req).await.unwrap();
+    assert_eq!(dup_res.status(), StatusCode::CONFLICT);
+
+    // Original tariff remains untouched.
+    let list_after_dup = SiteAdminService::new(state.clone())
+        .get_house_types_for_site("site-1")
+        .await
+        .unwrap();
+    let stored = list_after_dup
+        .iter()
+        .find(|h| h.id == created.id)
+        .expect("created tariff still exists");
+    assert_eq!(
+        stored.dues_amount,
+        Decimal::from_str_exact("1750.75").unwrap()
+    );
+
+    // Explicit PUT updates the tariff by id.
+    let put_req = Request::builder()
+        .method("PUT")
+        .uri(format!(
+            "/api/v1/site-admin/house-types/{}?site_id=site-1",
+            created.id
+        ))
+        .header("authorization", format!("Bearer {token}"))
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({
+                "type_name": "6+1",
+                "dues_amount": "900.00"
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let put_res = app.clone().oneshot(put_req).await.unwrap();
+    assert_eq!(put_res.status(), StatusCode::OK);
+
+    // Renaming to another existing house type name is also refused with 409.
+    let rename_conflict_req = Request::builder()
+        .method("PUT")
+        .uri(format!(
+            "/api/v1/site-admin/house-types/{}?site_id=site-1",
+            created.id
+        ))
+        .header("authorization", format!("Bearer {token}"))
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({
+                "type_name": "2+1",
+                "dues_amount": "900.00"
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let rename_conflict_res = app.oneshot(rename_conflict_req).await.unwrap();
+    assert_eq!(rename_conflict_res.status(), StatusCode::CONFLICT);
 }
 
 #[tokio::test]
