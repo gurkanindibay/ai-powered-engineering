@@ -66,12 +66,45 @@ void main() {
     await tester.tap(find.byKey(const Key('audit_event_9')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('audit_detail_sheet')), findsOneWidget);
-    expect(find.text('amount'), findsOneWidget);
+    expect(find.text('Tutar'), findsOneWidget);
     expect(find.text('Önce: 100.00'), findsOneWidget);
     expect(find.text('Sonra: 90.00'), findsOneWidget);
     expect(find.text('Ayşe Demir'), findsOneWidget);
     expect(find.text('MANAGER'), findsOneWidget);
     expect(find.text('req-abc-123'), findsOneWidget);
+  });
+
+  testWidgets('audit changes show Turkish labels and hide internal ids', (
+    tester,
+  ) async {
+    for (final width in [375.0, 1280.0]) {
+      tester.view.physicalSize = Size(width, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await _pump(
+        tester,
+        _event({
+          'changes': {
+            'auth_provider': 'LOCAL',
+            'is_active': true,
+            'person_id': 20,
+            'site_id': 4,
+            'auth_version': 1,
+          },
+        }),
+      );
+      await tester.tap(find.byKey(const Key('audit_event_9')));
+      await tester.pumpAndSettle();
+      expect(find.text('Giriş yöntemi'), findsOneWidget);
+      expect(find.text('Yerel hesap'), findsOneWidget);
+      expect(find.text('Etkin'), findsOneWidget);
+      expect(find.text('Evet'), findsOneWidget);
+      expect(find.text('person_id'), findsNothing);
+      expect(find.text('site_id'), findsNothing);
+      expect(find.text('auth_version'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('copy action writes the request id to the clipboard', (
