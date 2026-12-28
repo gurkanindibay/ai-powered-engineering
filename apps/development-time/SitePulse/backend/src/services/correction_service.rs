@@ -645,7 +645,7 @@ impl CorrectionService {
         correction.paid_before = Some(due.paid_principal + due.paid_penalty);
         correction.penalty_reversed = Some(plan.penalty_reversed);
         correction.advance_credited = Some(plan.advance_credit);
-        let mut replacement_ids = Vec::new();
+        let mut replacement_entries: Vec<(String, Option<chrono::DateTime<Utc>>)> = Vec::new();
         if let Some(pool) = self.state.db_pool() {
             let write = CorrectionWrite {
                 site_id: &correction.site_id,
@@ -665,14 +665,17 @@ impl CorrectionService {
                 source_period_key: source_period_key.as_deref(),
                 correction,
             };
-            replacement_ids = match apply_accrual_correction(pool, &write).await? {
-                Approval::Applied(ids) => ids.into_iter().map(|id| id.to_string()).collect(),
+            replacement_entries = match apply_accrual_correction(pool, &write).await? {
+                Approval::Applied(rows) => rows
+                    .into_iter()
+                    .map(|(id, created_at)| (id.to_string(), created_at))
+                    .collect(),
                 Approval::AlreadyDecided => return Err(already_decided(correction.id)),
             };
         } else if !replacements.is_empty() {
-            replacement_ids = replacements
+            replacement_entries = replacements
                 .iter()
-                .map(|_| format!("due-{}", uuid::Uuid::new_v4().simple()))
+                .map(|_| (format!("due-{}", uuid::Uuid::new_v4().simple()), None))
                 .collect();
         }
         let mut inner = self.state.inner.write().await;
@@ -691,14 +694,19 @@ impl CorrectionService {
         if plan.advance_credit > Decimal::ZERO {
             inner.adjust_advance(&due.unit_id, due.debtor_type.as_str(), plan.advance_credit);
         }
-        for (mut next, id) in replacements
-            .into_iter()
-            .zip(replacement_ids.iter().cloned())
-        {
+        let original_created_at = inner.dues_created_at.get(&due.id).copied();
+        let replacement_ids: Vec<String> = replacement_entries
+            .iter()
+            .map(|(id, _)| id.clone())
+            .collect();
+        for (mut next, (id, db_created_at)) in replacements.into_iter().zip(replacement_entries) {
             next.id = id;
-            // The re-issued liability keeps the original's legal basis (KMK 37).
+            // The re-issued liability keeps the original's legal basis (KMK 37) and accrual time.
             if let Some(basis) = inner.dues_budget_basis.get(&due.id).cloned() {
                 inner.dues_budget_basis.insert(next.id.clone(), basis);
+            }
+            if let Some(created_at) = db_created_at.or(original_created_at) {
+                inner.dues_created_at.insert(next.id.clone(), created_at);
             }
             if next.debtor_type == DebtorType::Tenant {
                 if let Some(joint) = inner.joint_liability_owners.get(&due.id).cloned() {
