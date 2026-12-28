@@ -1369,6 +1369,7 @@ void main() {
             'id': 11,
             'unit_label': 'A Blok D:2',
             'debtor_type': 'OWNER',
+            'debtor_name': 'Selim Malik',
             'status': 'REMINDED',
             'outstanding': '2400.00',
             'evidence_ready': false,
@@ -1393,13 +1394,14 @@ void main() {
             'id': 4,
             'unit_label': 'A Blok D:4',
             'debtor_type': 'OWNER',
+            'debtor_name': 'Canan Borçlu',
             'status': 'ACTIVE',
             'total_amount': '1500.00',
             'paid': '500.00',
             'required_to_date': '500.00',
             'opened_on': '2026-12-01',
-            'created_by': 'yonetici1@site.test',
-            'approved_by': 'denetci@site.test',
+            'created_by': 'Yönetici Bir',
+            'approved_by': 'Denetçi İki',
             'grace_days': 5,
             'waive_penalty_on_completion': true,
             'installments': [
@@ -1452,6 +1454,8 @@ void main() {
     expect(find.textContaining('İlerlet:'), findsNothing);
 
     // Localized Turkish labels are shown.
+    expect(find.text('A Blok D:2 · Kat maliki: Selim Malik'), findsOneWidget);
+    expect(find.text('A Blok D:4 · Kat maliki: Canan Borçlu'), findsOneWidget);
     expect(find.text('Hatırlatma gönderildi'), findsOneWidget);
     expect(find.text('İhtar gönderildi'), findsOneWidget);
     expect(find.text('İhtar gönderildi olarak işaretle'), findsOneWidget);
@@ -1467,7 +1471,7 @@ void main() {
 
     expect(find.byKey(const Key('plan_details_4')), findsOneWidget);
     expect(find.text('İkinci kişi onayı tamamlandı (dört göz)'), findsOneWidget);
-    expect(find.textContaining('Oluşturan: yonetici1@site.test · Onaylayan: denetci@site.test'), findsOneWidget);
+    expect(find.textContaining('Oluşturan: Yönetici Bir · Onaylayan: Denetçi İki'), findsOneWidget);
     expect(find.text('Taksit takvimi'), findsOneWidget);
     expect(find.textContaining('1. Taksit · 15.12.2026'), findsOneWidget);
     expect(find.textContaining('2. Taksit · 15.01.2027'), findsOneWidget);

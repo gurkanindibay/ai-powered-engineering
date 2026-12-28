@@ -1092,6 +1092,8 @@ pub struct CaseView {
     #[serde(flatten)]
     pub case: CollectionCase,
     pub unit_label: String,
+    /// Who owes the case; empty when no person is on record.
+    pub debtor_name: String,
     pub outstanding: Decimal,
     pub events: Vec<CollectionCaseEvent>,
     /// ICRA_FILED events against this owner in the last 2 years (KMK 25).
@@ -1345,6 +1347,8 @@ pub struct PaymentPlanView {
     #[serde(flatten)]
     pub plan: PaymentPlan,
     pub unit_label: String,
+    /// Who owes the plan; filled for staff lists only, empty otherwise.
+    pub debtor_name: String,
     pub paid: Decimal,
     pub required_to_date: Decimal,
     pub installments: Vec<PlanInstallmentView>,

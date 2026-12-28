@@ -147,7 +147,8 @@ class AccrualCorrectionCard extends StatelessWidget {
                         style: textTheme.labelMedium,
                       ),
                       const SizedBox(height: AppSpacing.xs),
-                      for (final share in correction.replacementShares)
+                      for (final (index, share)
+                          in correction.replacementShares.indexed)
                         Padding(
                           padding: const EdgeInsets.only(bottom: AppSpacing.xs),
                           child: Row(
@@ -156,8 +157,9 @@ class AccrualCorrectionCard extends StatelessWidget {
                                 child: Text(
                                   [
                                     _debtorLabel(share.debtorType),
-                                    if (share.liablePersonId != null)
-                                      'Kişi #${share.liablePersonId}',
+                                    if (index < correction.shareNames.length &&
+                                        correction.shareNames[index].isNotEmpty)
+                                      correction.shareNames[index],
                                     if (share.dueDate != null)
                                       'vade ${dayFmt.format(share.dueDate!)}',
                                   ].join(' · '),

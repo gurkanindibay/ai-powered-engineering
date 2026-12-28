@@ -122,4 +122,37 @@ void main() {
     expect(find.byKey(const Key('correction_approve_3')), findsNothing);
     expect(find.byKey(const Key('correction_reject_3')), findsOneWidget);
   });
+
+  testWidgets('a transfer share names the person, not an internal id (#2001)', (
+    tester,
+  ) async {
+    final correction = AccrualCorrection.fromJson({
+      'id': 4,
+      'kind': 'RESPONSIBILITY_TRANSFER',
+      'amount': '200.00',
+      'status': 'PENDING',
+      'replacement_shares': [
+        {'debtor_type': 'OWNER', 'amount': '200.00', 'liable_person_id': 11},
+      ],
+      'share_names': ['Ayşe Demir'],
+    });
+    for (final width in [375.0, 1280.0]) {
+      tester.view.physicalSize = Size(width, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: AccrualCorrectionCard(correction: correction),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.textContaining('Kat Maliki · Ayşe Demir'), findsOneWidget);
+      expect(find.textContaining('Kişi #'), findsNothing);
+    }
+  });
 }

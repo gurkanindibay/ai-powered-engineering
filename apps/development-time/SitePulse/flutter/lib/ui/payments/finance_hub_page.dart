@@ -489,7 +489,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
         for (final c in cases)
           FinanceHubRow(
             id: 'case_${c.id}',
-            title: '${c.unitLabel} · ${c.debtorType == 'TENANT' ? 'Kiracı' : 'Kat maliki'}',
+            title: '${c.unitLabel} · ${c.debtorType == 'TENANT' ? 'Kiracı' : 'Kat maliki'}${c.debtorName.isEmpty ? '' : ': ${c.debtorName}'}',
             subtitle: [
               if (!c.evidenceReady)
                 'Hukuki dayanak eksik: İcra takibi ve delil dosyası için onaylı işletme projesi, demirbaş/yatırım projesi veya ısınma paylaşım kaydı gerekli',

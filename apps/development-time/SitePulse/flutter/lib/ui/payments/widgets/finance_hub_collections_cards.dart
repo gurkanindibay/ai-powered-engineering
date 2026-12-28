@@ -10,6 +10,7 @@ import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 
 import '../../../testing/test_id.dart';
 import '../../components/app_fullscreen_page.dart';
+import '../../components/audit_labels.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 
 /// Opens a full-screen guidance page explaining why a collection case lacks
@@ -23,7 +24,8 @@ Future<void> showEvidenceGuidancePage(
     context: context,
     builder: (ctx) => AppFullscreenPage(
       title: 'Hukuki Dayanak Rehberi',
-      subtitle: '${collectionCase.unitLabel} · $debtorLabel',
+      subtitle: '${collectionCase.unitLabel} · $debtorLabel'
+          '${collectionCase.debtorName.isEmpty ? '' : ': ${collectionCase.debtorName}'}',
       icon: Icon(Icons.gavel_outlined, color: SpTone.warning.accent(ctx)),
       actions: [
         testId(
@@ -150,7 +152,11 @@ class _PaymentPlanCardState extends State<PaymentPlanCard> {
     final debtorLabel = p.debtorType.isEmpty
         ? null
         : (p.debtorType == 'TENANT' ? 'Kiracı' : 'Kat maliki');
-    final title = debtorLabel == null ? p.unitLabel : '${p.unitLabel} · $debtorLabel';
+    final party = [
+      p.unitLabel,
+      ?debtorLabel,
+    ].join(' · ');
+    final title = p.debtorName.isEmpty ? party : '$party: ${p.debtorName}';
     final hasFourEyes = p.status != 'REJECTED' &&
         (p.createdBy?.isNotEmpty ?? false) &&
         (p.approvedBy?.isNotEmpty ?? false);
@@ -274,7 +280,7 @@ class _PaymentPlanCardState extends State<PaymentPlanCard> {
                             icon: Icons.verified_outlined,
                           ),
                           Text(
-                            'Oluşturan: ${p.createdBy} · Onaylayan: ${p.approvedBy}',
+                            'Oluşturan: ${accessActorLabel(p.createdBy!)} · Onaylayan: ${accessActorLabel(p.approvedBy!)}',
                             style: TextStyle(
                               color: AppColors.textSecondary(context),
                               fontSize: SpFontSize.caption,
@@ -287,7 +293,7 @@ class _PaymentPlanCardState extends State<PaymentPlanCard> {
                             icon: Icons.hourglass_top_outlined,
                           ),
                           Text(
-                            'Oluşturan: ${p.createdBy}',
+                            'Oluşturan: ${accessActorLabel(p.createdBy!)}',
                             style: TextStyle(
                               color: AppColors.textSecondary(context),
                               fontSize: SpFontSize.caption,

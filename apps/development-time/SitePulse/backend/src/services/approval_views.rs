@@ -4,21 +4,41 @@
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
 
+use crate::domain::billing_period::BillingPeriod;
 use crate::models::*;
 use crate::services::capital_project_service::CapitalProjectService;
 use crate::services::dues_ledger;
 use crate::services::finance_common::*;
+use crate::services::party_names::person_name;
 use crate::services::DuesCalculationService;
 use crate::state::{AppState, AppStateInner};
 
-fn person_name(inner: &AppStateInner, person_id: i64) -> Option<String> {
-    let entry = format!("person-{person_id}");
-    inner
-        .users
-        .iter()
-        .find(|u| u.id == entry)
-        .or_else(|| inner.users.iter().find(|u| u.person_id == Some(person_id)))
-        .map(|u| u.full_name.clone())
+/// Turkish text for the reasons the system writes on its own correction
+/// requests; anything a person typed is returned unchanged.
+fn localized_reason(reason: &str) -> String {
+    let period = |key: &str| BillingPeriod::parse(key).ok().map(|p| p.label());
+    if let Some(date) = reason
+        .strip_prefix("Capital installment responsibility transfer after sale effective ")
+        .and_then(|date| date.parse::<NaiveDate>().ok())
+    {
+        return format!(
+            "Satış sonrası demirbaş taksiti sorumluluk devri (geçerlilik: {})",
+            date.format("%d.%m.%Y")
+        );
+    }
+    if let Some(label) = reason
+        .strip_prefix("Occupancy changed during open period ")
+        .and_then(period)
+    {
+        return format!("Açık dönemde ikamet değişikliği: {label}");
+    }
+    if let Some(label) = reason
+        .strip_prefix("Responsibility transfer for closed period ")
+        .and_then(period)
+    {
+        return format!("Kapalı dönem için sorumluluk devri: {label}");
+    }
+    reason.to_string()
 }
 
 fn flat_of(inner: &AppStateInner, unit_id: &str) -> String {
@@ -118,7 +138,19 @@ pub async fn correction_views(
                 .decided_by
                 .as_deref()
                 .map(|actor| actor_display_name(&inner, actor));
+            correction.reason = localized_reason(&correction.reason);
+            let share_names = correction
+                .replacement_shares
+                .iter()
+                .map(|share| {
+                    share
+                        .liable_person_id
+                        .and_then(|person| person_name(&inner, person))
+                        .unwrap_or_default()
+                })
+                .collect();
             AccrualCorrectionView {
+                share_names,
                 unit_label: flat_of(&inner, &correction.unit_id),
                 debtor_name: debtor_of(
                     &inner,

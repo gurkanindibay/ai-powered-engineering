@@ -1332,8 +1332,9 @@ void main() {
         await tester.tap(find.text('Mehmet Demir'));
         await tester.pumpAndSettle();
 
-        // Immediate ID fallback is shown while getById is still pending.
-        expect(find.text('Kişi #77'), findsOneWidget);
+        // A neutral label is shown while getById is pending, never an id (#2001).
+        expect(find.text('Seçilen kişi'), findsOneWidget);
+        expect(find.text('Kişi #77'), findsNothing);
 
         // User edits due_id before the slow getById call finishes.
         await tester.ensureVisible(
