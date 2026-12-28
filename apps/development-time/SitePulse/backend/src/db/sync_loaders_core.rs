@@ -17,7 +17,7 @@ pub(crate) async fn load_core_tables(
 ) -> DbResult<()> {
     // 1. Load Sites
     {
-        let rows = client.query("SELECT id, name, COALESCE(city, ''), address, slug, status, plan_type, license_end_date, timezone, tax_id, tax_office, proration_enabled, auto_close_enabled, auto_close_day, max_open_periods, fiscal_year_start_month, fiscal_year_start_effective_on, audit_board_unanimity_required, auditor_review_interval_months FROM sites WHERE deleted_at IS NULL",
+        let rows = client.query("SELECT id, name, city, address, slug, status, plan_type, license_end_date, timezone, tax_id, tax_office, proration_enabled, auto_close_enabled, auto_close_day, max_open_periods, fiscal_year_start_month, fiscal_year_start_effective_on, audit_board_unanimity_required, auditor_review_interval_months FROM sites WHERE deleted_at IS NULL",
             &[],).await?;
         for row in rows {
             let id: i64 = row.get(0);

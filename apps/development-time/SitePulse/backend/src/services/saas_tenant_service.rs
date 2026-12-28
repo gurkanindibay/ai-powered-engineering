@@ -32,21 +32,10 @@ fn check_manager_phone(phone: &str) -> Result<(), SaasTenantError> {
     crate::domain::validate_tr_phone(phone).map_err(SaasTenantError::Invalid)
 }
 
-fn site_city_or_fallback(city: &str, address: &str) -> String {
-    let trimmed = city.trim();
-    if !trimmed.is_empty() {
-        return trimmed.to_string();
-    }
-    if address.contains(',') {
-        return address.rsplit(',').next().unwrap_or("").trim().to_string();
-    }
-    String::new()
-}
-
 fn resolve_site_city(city: Option<&str>, address: &str) -> String {
     match city {
         Some(value) => value.trim().to_string(),
-        None => site_city_or_fallback("", address),
+        None => crate::domain::site_city_or_fallback("", address),
     }
 }
 
@@ -350,7 +339,7 @@ impl SaasTenantService {
                     site_id: site.id.clone(),
                     site_name: site.name.clone(),
                     slug: site.slug.clone(),
-                    city: site_city_or_fallback(&site.city, &site.address),
+                    city: site.display_city(),
                     address: site.address.clone(),
                     status: site.status,
                     plan_type: site.plan_type,
@@ -636,7 +625,7 @@ impl SaasTenantService {
         if let Some(ref addr) = req.address {
             inner.sites[site_idx].address = addr.trim().to_string();
             if req.city.is_none() && inner.sites[site_idx].city.is_empty() && addr.contains(',') {
-                inner.sites[site_idx].city = site_city_or_fallback("", addr);
+                inner.sites[site_idx].city = crate::domain::site_city_or_fallback("", addr);
             }
         }
         if let Some(ref status) = req.status {
@@ -833,11 +822,12 @@ impl SaasTenantService {
             }
         }
 
+        let city = updated_site.display_city();
         Ok(SaasSiteSummaryDto {
             site_id: actual_site_id,
             site_name: updated_site.name,
             slug: updated_site.slug,
-            city: site_city_or_fallback(&updated_site.city, &updated_site.address),
+            city,
             address: updated_site.address,
             status: updated_site.status,
             plan_type: updated_site.plan_type,

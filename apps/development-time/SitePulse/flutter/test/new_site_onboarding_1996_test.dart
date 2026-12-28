@@ -424,6 +424,22 @@ void main() {
         [for (var i = 0; i < 4; i++) assignBatchUnitFloor(i, 4, 2)],
         [1, 1, 2, 2],
       );
+      expect(
+        [for (var i = 0; i < 7; i++) assignBatchUnitFloor(i, 7, 3)],
+        [1, 1, 1, 2, 2, 3, 3],
+      );
+      expect(
+        [for (var i = 0; i < 5; i++) assignBatchUnitFloor(i, 5, 4)],
+        [1, 1, 2, 3, 4],
+      );
+      expect(
+        [for (var i = 0; i < 2; i++) assignBatchUnitFloor(i, 2, 5)],
+        [1, 2],
+      );
+      expect(
+        [for (var i = 0; i < 3; i++) assignBatchUnitFloor(i, 3, 0)],
+        [1, 1, 1],
+      );
 
       final controller = DashboardController(isTestMode: true)
         ..loadZeroDataFixtures(role: UserRole.siteManager);

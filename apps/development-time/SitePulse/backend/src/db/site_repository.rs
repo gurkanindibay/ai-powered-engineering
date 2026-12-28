@@ -329,7 +329,7 @@ pub async fn fetch_all_saas_site_summaries(pool: &Pool) -> DbResult<Vec<SaasSite
     let client = super::tenant_guard::begin_platform_read(&mut conn).await?;
     let rows = client
         .query(
-            "SELECT s.id, s.name, s.slug, COALESCE(s.city, ''), s.address, s.status, s.plan_type, s.license_end_date, s.timezone FROM sites s WHERE s.deleted_at IS NULL ORDER BY s.id ASC",
+            "SELECT s.id, s.name, s.slug, s.city, s.address, s.status, s.plan_type, s.license_end_date, s.timezone FROM sites s WHERE s.deleted_at IS NULL ORDER BY s.id ASC",
             &[],
         )
         .await?;
@@ -343,13 +343,7 @@ pub async fn fetch_all_saas_site_summaries(pool: &Pool) -> DbResult<Vec<SaasSite
             .unwrap_or_else(|| id.to_string());
         let raw_city: String = row.get(3);
         let address: String = row.get::<_, Option<String>>(4).unwrap_or_default();
-        let city = if !raw_city.trim().is_empty() {
-            raw_city.trim().to_string()
-        } else if address.contains(',') {
-            address.rsplit(',').next().unwrap_or("").trim().to_string()
-        } else {
-            String::new()
-        };
+        let city = crate::domain::site_city_or_fallback(&raw_city, &address);
         let status: SiteStatus = row
             .get::<_, Option<String>>(5)
             .as_deref()

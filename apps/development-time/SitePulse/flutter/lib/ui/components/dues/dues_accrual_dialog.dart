@@ -42,8 +42,11 @@ DateTime _parseTurkishMonth(String period) {
 
 /// Whether [unit] will be billed during bulk monthly accrual.
 ///
-/// Matches the backend rule: a unit needs an owner, or (when proration is off)
-/// an occupying tenant.
+/// Mirrors the backend accrual eligibility rule in
+/// `dues_accrual_service::primary_debtor` as filtered by
+/// `accrue_monthly_dues` (`backend/src/handlers/dues.rs`) and `scheduler.rs`:
+/// a unit needs an owner, or (when `prorationEnabled` is false) an occupying
+/// tenant.
 bool isUnitChargeable(
   HomeOwnerItem unit, {
   bool prorationEnabled = false,
