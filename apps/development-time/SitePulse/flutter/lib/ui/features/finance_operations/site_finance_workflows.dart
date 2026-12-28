@@ -162,10 +162,31 @@ const heatAllocationKeys = <String, String>{
   'EQUAL': 'Eşit',
 };
 
+/// Shown instead of a split the server would refuse (`missing_area_message`).
+String heatMissingAreaWarning(String labels) =>
+    'm² paylaşımı için alan bilgisi eksik daireler: $labels. '
+    'Daire m² bilgilerini girin veya başka bir anahtar seçin.';
+
+/// The split preview of one heating form; the flat areas are read once per form.
+Widget? Function(FinanceRecord) heatBreakdown(
+  FinanceOperationsRepository repo,
+) {
+  Future<List<FinanceRecord>>? areas;
+  return (values) => _heatPreview(
+    repo,
+    values,
+    () => areas ??= repo.unitFloorAreas().onError((error, stack) {
+      areas = null; // Read again on the next try.
+      Error.throwWithStackTrace(error!, stack);
+    }),
+  );
+}
+
 /// The server's per-unit split of the typed values, once they are complete.
-Widget? heatUnitPreview(
+Widget? _heatPreview(
   FinanceOperationsRepository repo,
   FinanceRecord values,
+  Future<List<FinanceRecord>> Function() unitAreas,
 ) {
   final total = values['total_cost'] as String?;
   final percent = values['consumption_share_percent'] as String?;
@@ -184,7 +205,7 @@ Widget? heatUnitPreview(
       // The m² split is refused while a flat has no area, so ask first.
       if (key == 'AREA_M2') {
         final missing = [
-          for (final unit in await repo.unitFloorAreas())
+          for (final unit in await unitAreas())
             if (unit['floor_area_m2'] == null) unit.text('unit_label'),
         ];
         if (missing.isNotEmpty) return {'missing_areas': missing.join(', ')};
@@ -238,8 +259,7 @@ class _HeatUnitPreviewState extends State<_HeatUnitPreview> {
         return testId(
           'finance_ops_preview_missing_areas',
           Text(
-            'm² paylaşımı için alan bilgisi eksik daireler: $labels. '
-            'Daire m² bilgilerini girin veya başka bir anahtar seçin.',
+            heatMissingAreaWarning(labels),
             key: const ValueKey('finance_ops_preview_missing_areas'),
           ),
         );
@@ -396,7 +416,7 @@ Future<void> showHeatPeriods(
                 ),
               ],
               preview: heatSplitPreview,
-              breakdown: (values) => heatUnitPreview(repo, values),
+              breakdown: heatBreakdown(repo),
               save: repo.createHeatPeriod,
             ),
           ),
