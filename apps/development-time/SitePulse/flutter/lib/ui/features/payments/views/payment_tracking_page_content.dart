@@ -463,9 +463,7 @@ Widget _buildVirmanNoticeBanner() => Container(
   decoration: BoxDecoration(
     color: Colors.indigo.withValues(alpha: 0.1),
     borderRadius: BorderRadius.circular(10),
-    border: Border.all(
-      color: Colors.indigo.withValues(alpha: 0.3),
-    ),
+    border: Border.all(color: Colors.indigo.withValues(alpha: 0.3)),
   ),
   child: const Row(
     children: [

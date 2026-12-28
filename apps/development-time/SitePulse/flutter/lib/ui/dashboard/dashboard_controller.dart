@@ -43,6 +43,7 @@ import '../../l10n/email_refusal.dart';
 import 'package:http/http.dart' as http;
 import 'role_permission_scopes.dart';
 import 'dashboard_session_helpers.dart';
+import 'block_structure_validation.dart';
 import 'outstanding_dues.dart';
 import 'audited_site_name.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -943,29 +944,15 @@ class DashboardController extends ChangeNotifier {
   }) async {
     final trimmedName = blockName.trim();
     final trimmedHouseType = houseType?.trim() ?? '';
-    if (trimmedName.isEmpty) {
-      return 'Blok adı girin.';
-    }
-    if (startUnit < 1) {
-      return 'Başlangıç daire numarası 1 veya daha büyük olmalıdır.';
-    }
-    if (unitCount < 1 || unitCount > 500) {
-      return 'Bir seferde 1 ile 500 arası daire eklenebilir.';
-    }
-    if (totalFloors < 1 || totalFloors > 100) {
-      return 'Kat sayısı 1 ile 100 arasında olmalıdır.';
-    }
-    if (monthlyDues != null) {
-      if (trimmedHouseType.isEmpty) {
-        return 'Aidat tanımlamak için konut tipi girin.';
-      }
-      if (monthlyDues <= Decimal.zero) {
-        return 'Aylık aidat sıfırdan büyük olmalıdır.';
-      }
-      if (monthlyDues.scale > 2) {
-        return 'Aylık aidat en fazla 2 kuruş hanesi içerebilir.';
-      }
-    }
+    final validationError = validateBlockStructure(
+      blockName: trimmedName,
+      startUnit: startUnit,
+      unitCount: unitCount,
+      totalFloors: totalFloors,
+      houseType: trimmedHouseType,
+      monthlyDues: monthlyDues,
+    );
+    if (validationError != null) return validationError;
 
     final effectiveSiteId = siteId ??
         _currentManagedSite?.id ??

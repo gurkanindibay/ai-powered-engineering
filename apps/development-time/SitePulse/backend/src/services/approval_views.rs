@@ -74,13 +74,19 @@ pub async fn adjustment_views(
     let calc = DuesCalculationService::new();
     adjustments
         .into_iter()
-        .map(|adjustment| {
+        .map(|mut adjustment| {
             let due = stored_due(&inner, &adjustment.due_id);
             let debt_before = due
                 .filter(|_| adjustment.status == REQUEST_PENDING)
                 .map(|due| {
                     dues_ledger::outstanding(&calc.calculate_delay_penalty(due.clone(), today))
                 });
+            let caller_can_approve = may_approve(&inner, caller, &adjustment.requested_by);
+            adjustment.requested_by = actor_display_name(&inner, &adjustment.requested_by);
+            adjustment.decided_by = adjustment
+                .decided_by
+                .as_deref()
+                .map(|actor| actor_display_name(&inner, actor));
             AdjustmentView {
                 unit_label: flat_of(&inner, &adjustment.unit_id),
                 debtor_name: debtor_of(&inner, &adjustment.unit_id, due),
@@ -90,7 +96,7 @@ pub async fn adjustment_views(
                     .unwrap_or_default(),
                 debt_after: debt_before.map(|d| (d - adjustment.amount).max(Decimal::ZERO)),
                 debt_before,
-                caller_can_approve: may_approve(&inner, caller, &adjustment.requested_by),
+                caller_can_approve,
                 adjustment,
             }
         })
@@ -105,8 +111,13 @@ pub async fn correction_views(
     let inner = state.inner.read().await;
     corrections
         .into_iter()
-        .map(|correction| {
+        .map(|mut correction| {
             let caller_can_approve = may_approve(&inner, caller, &correction.requested_by);
+            correction.requested_by = actor_display_name(&inner, &correction.requested_by);
+            correction.decided_by = correction
+                .decided_by
+                .as_deref()
+                .map(|actor| actor_display_name(&inner, actor));
             AccrualCorrectionView {
                 unit_label: flat_of(&inner, &correction.unit_id),
                 debtor_name: debtor_of(
@@ -205,6 +216,10 @@ pub async fn seller_pays_views(
             // The same rule `decide` enforces; there is no sole-manager exception here.
             let caller_can_approve = !same_actor(&request.requested_by, &caller.actor());
             request.requested_by = actor_display_name(&inner, &request.requested_by);
+            request.decided_by = request
+                .decided_by
+                .as_deref()
+                .map(|actor| actor_display_name(&inner, actor));
             let installments = if request.status == REQUEST_PENDING {
                 installments_of(&units, &open, &request.unit_id)
             } else {
