@@ -103,3 +103,11 @@ Feature: Flat-by-flat dues ledger and filtering
     Given a desktop-sized dues screen
     When the Site Manager switches from the flats tab to the aging tab and back
     Then the collection performance summary is shown on the flats tab and hidden on the aging tab
+
+  @SC-02-02-16 @layer:flutter @linked @core @role_manager
+  Scenario: A flat that owes a charge outside the selected month is not shown as debt-free
+    Given flats that paid the selected month but have an open capital charge, one of them past due
+    When the Site Manager views the dues list
+    Then neither flat shows "BORÇ YOK" and both offer "Tahsilat Gir"
+    And the not-yet-due one is shown as open and the past-due one counts under "Geciken"
+    And the all-periods open receivable includes both charges

@@ -152,6 +152,8 @@ class AppStrings {
   static const debtorUnitsLabel = 'Borçlu Daire';
   static String openReceivableIncludesOlderDebt(String formattedAmount) =>
       'Önceki dönemlerden $formattedAmount devreden borç dahil';
+  static String openReceivableIncludesOtherDebt(String formattedAmount) =>
+      'Dönem dışı tahakkuk ve gecikme tazminatından $formattedAmount dahil';
   static const tenantOccupied = 'Kiracılı';
   static const ownerOccupied = 'Malik Mukim';
   static const vacantUnit = 'Boş Daire';
