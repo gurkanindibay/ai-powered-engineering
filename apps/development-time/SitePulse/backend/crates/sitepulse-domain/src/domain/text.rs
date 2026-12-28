@@ -60,9 +60,22 @@ pub fn block_code(name: &str) -> String {
     }
 }
 
+/// Returns the site's explicit city when non-blank, otherwise falls back to
+/// the last comma-separated segment of `address` (or an empty string).
+pub fn site_city_or_fallback(city: &str, address: &str) -> String {
+    let trimmed = city.trim();
+    if !trimmed.is_empty() {
+        return trimmed.to_string();
+    }
+    if address.contains(',') {
+        return address.rsplit(',').next().unwrap_or("").trim().to_string();
+    }
+    String::new()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::fold_turkish;
+    use super::{fold_turkish, site_city_or_fallback};
 
     #[test]
     fn folds_turkish_letters_in_both_cases() {
@@ -94,5 +107,16 @@ mod tests {
     #[test]
     fn keeps_punctuation_and_whitespace() {
         assert_eq!(fold_turkish("  A-Blok / D:14 "), "  a-blok / d:14 ");
+    }
+
+    #[test]
+    fn site_city_prefers_explicit_city_then_last_comma_segment() {
+        assert_eq!(
+            site_city_or_fallback("  Ankara ", "Kadıköy, İstanbul"),
+            "Ankara"
+        );
+        assert_eq!(site_city_or_fallback("   ", "Çankaya, Ankara "), "Ankara");
+        assert_eq!(site_city_or_fallback("", "Atatürk Cad. No:5"), "");
+        assert_eq!(site_city_or_fallback("", ""), "");
     }
 }

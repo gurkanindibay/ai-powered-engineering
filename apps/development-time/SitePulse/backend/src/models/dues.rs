@@ -553,6 +553,13 @@ pub struct Site {
     pub tax_office: Option<String>,
 }
 
+impl Site {
+    /// Returns the explicit city, falling back to the last comma segment of `address`.
+    pub fn display_city(&self) -> String {
+        crate::domain::site_city_or_fallback(&self.city, &self.address)
+    }
+}
+
 pub fn default_auto_close_day() -> u8 {
     10
 }

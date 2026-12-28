@@ -697,20 +697,7 @@ pub async fn get_site_overview(
     let site_name = site.as_ref().map(|s| s.name.clone()).unwrap_or_default();
     let city = site
         .as_ref()
-        .map(|s| {
-            if !s.city.trim().is_empty() {
-                s.city.trim().to_string()
-            } else if s.address.contains(',') {
-                s.address
-                    .rsplit(',')
-                    .next()
-                    .unwrap_or("")
-                    .trim()
-                    .to_string()
-            } else {
-                String::new()
-            }
-        })
+        .map(crate::models::Site::display_city)
         .unwrap_or_default();
     let address = site.as_ref().map(|s| s.address.clone()).unwrap_or_default();
 
@@ -784,18 +771,7 @@ pub async fn get_site_overview(
                 .iter()
                 .filter(|u| site_ids_match(&u.site_id, &s.id))
                 .count();
-            let s_city = if !s.city.trim().is_empty() {
-                s.city.trim().to_string()
-            } else if s.address.contains(',') {
-                s.address
-                    .rsplit(',')
-                    .next()
-                    .unwrap_or("")
-                    .trim()
-                    .to_string()
-            } else {
-                String::new()
-            };
+            let s_city = s.display_city();
             available_sites.push(crate::models::SiteSummaryBriefDto {
                 id: s.id.clone(),
                 name: s.name.clone(),
