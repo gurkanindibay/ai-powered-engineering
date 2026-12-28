@@ -137,7 +137,7 @@ async fn a_finding_survives_a_platform_reload_and_reaches_the_year_end_pack() {
     assert!(
         audit.paragraphs.iter().any(|paragraph| {
             paragraph
-                == "Dönem inceleme bulgusu (2026-03) [Çözüldü]: March invoice missing · Gerekçe: Invoice found and posted"
+                == "Dönem inceleme bulgusu (Mart 2026) [Çözüldü]: March invoice missing · Gerekçe: Invoice found and posted"
         }),
         "the finding and its resolution reach the year-end pack: {:?}",
         audit.paragraphs
