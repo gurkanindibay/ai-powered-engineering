@@ -239,7 +239,7 @@ void main() {
               return true;
             },
             onShowUnmatched: () {},
-            loadPayerRoles: (_) async => const {'m1': 'OWNER'},
+            loadPayerRoles: (_) async => const {'m1': ReconciliationPayer('OWNER')},
             loadDebtQuote: (_) async => ReconciliationDebtQuote(
               items: [
                 UnitDebtQuote(

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:archive/archive.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +15,7 @@ import 'package:sitepulse/ui/features/reconciliation/view_models/reconciliation_
 import 'package:sitepulse/ui/features/reconciliation/widgets/reconciliation_confirmation_dialog.dart';
 import 'package:sitepulse/ui/features/reconciliation/widgets/reconciliation_debt_view.dart';
 import 'package:sitepulse/ui/features/reconciliation/widgets/reconciliation_queue_item_card.dart';
+import 'package:sitepulse_data/data/services/bank_file_parser.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'test_fixtures.dart';
@@ -46,6 +48,30 @@ ReconciliationQueueItem _row() => ReconciliationController.buildQueueFromRows(
 ).single;
 
 void main() {
+  // covers: SC-09-10-29
+  test('an XLSX sender followed by a unit number reaches the reconciliation API', () {
+    String cell(String ref, String value) =>
+        '<c r="$ref" t="inlineStr"><is><t>$value</t></is></c>';
+    final sheet = '<worksheet><sheetData><row r="17">'
+        '${cell('B17', '19.11.2026')}${cell('C17', 'SP2078-FORMER')}'
+        '${cell('D17', 'HAVALE - Gönderen: SELİN DEMİR D:2')}'
+        '${cell('E17', '1.500,00')}</row></sheetData></worksheet>';
+    final bytes = utf8.encode(sheet);
+    final archive = Archive()
+      ..addFile(ArchiveFile('xl/worksheets/sheet1.xml', bytes.length, bytes));
+    final rows = BankFileParser.parseXlsxBytes(ZipEncoder().encodeBytes(archive));
+    final queue = ReconciliationController.buildQueueFromRows(
+      rows.map((row) => row.match).toList(),
+      fallbackPrefix: 'TXN-ROW',
+      existingQueue: const [],
+      flatsList: [_flat()],
+      processedTransactionIds: {},
+    );
+
+    expect(rows.single.senderName, 'SELİN DEMİR');
+    expect(queue.single.toJson('1')['transaction']['sender_name'], 'SELİN DEMİR');
+  });
+
   // covers: SC-09-04-15
   test('the statement sender travels with the row to the server', () {
     final row = _row();
@@ -470,7 +496,7 @@ void main() {
                     ],
                   ),
                 ),
-                payerRoles: Future.value(const {'m5-single': 'OWNER'}),
+                payerRoles: Future.value(const {'m5-single': ReconciliationPayer('OWNER')}),
               ),
             ),
           ),
@@ -563,7 +589,7 @@ void main() {
                             ),
                           ],
                         ),
-                        loadPayerRoles: (_) async => const {'u5': 'OWNER'},
+                        loadPayerRoles: (_) async => const {'u5': ReconciliationPayer('OWNER')},
                       ),
                     ),
                   );
@@ -650,7 +676,7 @@ void main() {
                         ),
                       ],
                     ),
-                    payerRoles: Future.value(const {'m5-msg': 'TENANT'}),
+                    payerRoles: Future.value(const {'m5-msg': ReconciliationPayer('TENANT')}),
                     initialDebtorAssignments: const {'m5-msg': 'TENANT'},
                   );
                 },
@@ -700,7 +726,7 @@ void main() {
                         ),
                       ],
                     ),
-                    payerRoles: Future.value(const {'m5-msg': 'OWNER'}),
+                    payerRoles: Future.value(const {'m5-msg': ReconciliationPayer('OWNER')}),
                   );
                 },
                 child: const Text('Open Owner'),
@@ -734,6 +760,152 @@ void main() {
     },
   );
 
+  // covers: SC-09-10-27
+  testWidgets(
+    'a former tenant is warned and can redirect to the current tenant',
+    (tester) async {
+      String? movedTo;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) => MatchedDebtPanel(
+                quote: Future.value(
+                  ReconciliationDebtQuote(
+                    items: [
+                      UnitDebtQuote(
+                        unitId: '3',
+                        debtorType: 'TENANT',
+                        principal: Decimal.parse('1500.00'),
+                        delayFee: Decimal.zero,
+                        total: Decimal.parse('1500.00'),
+                      ),
+                    ],
+                  ),
+                ),
+                unitId: '3',
+                paying: Decimal.parse('1500.00'),
+                matchId: 'former',
+                payerRoles: Future.value(const {
+                  'former': ReconciliationPayer(
+                    'TENANT',
+                    hasPayableDebt: false,
+                  ),
+                }),
+                movedTo: movedTo,
+                estimate: (owed) => Text('estimate: $owed'),
+                onMove: (role) => setState(() => movedTo = role),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Gönderenin ödenebilir borcu yok. Diğer borç kapanmaz, tutar avansa yazılır.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('estimate: 0'), findsOneWidget);
+      await tester.tap(find.text('kiracı borcuna işle'));
+      await tester.pumpAndSettle();
+      expect(movedTo, 'TENANT');
+      expect(
+        find.text('Gönderen kiracı: ödeme kiracı borcuna işlenecek.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('estimate: 1500'), findsOneWidget);
+    },
+  );
+
+  // covers: SC-09-10-28
+  testWidgets('same-role estimates use only the sender’s eligible debt', (
+    tester,
+  ) async {
+    final quote = ReconciliationDebtQuote(
+      items: [
+        UnitDebtQuote(
+          unitId: '3',
+          debtorType: 'TENANT',
+          principal: Decimal.parse('2000.00'),
+          delayFee: Decimal.parse('100.00'),
+          total: Decimal.parse('2100.00'),
+        ),
+      ],
+    );
+    final payer = ReconciliationPayer(
+      'TENANT',
+      payableDebt: Decimal.parse('525.00'),
+      assignmentDebts: {'TENANT': Decimal.parse('525.00')},
+    );
+    final roles = Future.value({'former': payer});
+    expect(
+      reconciliationPayableDebt(payer, 'TENANT', quote.items),
+      Decimal.parse('525.00'),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: Column(
+              children: [
+                MatchedDebtPanel(
+                  quote: Future.value(quote),
+                  unitId: '3',
+                  paying: Decimal.parse('1500.00'),
+                  matchId: 'former',
+                  payerRoles: roles,
+                  estimate: (owed) => Text('panel estimate: $owed'),
+                ),
+                ImportRowDebt(
+                  quote: Future.value(quote),
+                  unitId: '3',
+                  paying: Decimal.parse('1500.00'),
+                  matchId: 'former',
+                  payerRoles: roles,
+                  onMove: (_) {},
+                  estimate: (owed) => Text('import estimate: $owed'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('panel estimate: 525'), findsOneWidget);
+    expect(find.textContaining('import estimate: 525'), findsOneWidget);
+      expect(find.textContaining('Ödemeye uygun borç:'), findsNWidgets(2));
+
+      final item = ReconciliationQueueItem(
+        matchId: 'former',
+        transaction: _row().transaction,
+        matchedUnitId: '3',
+        matchedResidentName: 'Oya Çelik',
+        confidenceScore: 100,
+        amountMatchesBalance: false,
+        status: 'ONAY_BEKLIYOR',
+      );
+      await tester.pumpWidget(MaterialApp(
+        home: Builder(builder: (context) => Scaffold(
+          body: ElevatedButton(
+            onPressed: () => showReconciliationConfirmationPage(
+              context: context,
+              items: [item],
+              quoteFor: (_) async => quote,
+              payerRoles: roles,
+            ),
+            child: const Text('Open confirmation'),
+          ),
+        )),
+      ));
+      await tester.tap(find.text('Open confirmation'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Tahmini: ₺525'), findsOneWidget);
+      expect(find.textContaining('Ödemeye uygun borç:'), findsOneWidget);
+  });
+
   // covers: SC-09-10-91
   testWidgets('the batch approval list has no inner scroll box', (tester) async {
     tester.view.physicalSize = const Size(1280, 800);
@@ -765,4 +937,5 @@ void main() {
       findsOneWidget,
     );
   });
+
 }

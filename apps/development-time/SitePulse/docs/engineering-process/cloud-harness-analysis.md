@@ -20,13 +20,14 @@ When the developer's PC is powered off, issue dispatch, PR review, follow-up fix
 ### Goals
 1. **PC-independent end-to-end lifecycle**: Issue pickup → implementation → CI → PR review (`local-reviewer-agent[bot]`) → fix loop → merge → cleanup must run in the cloud with no local machine online.
 2. **Multi-provider cloud support**: Support **Claude**, **Codex**, and **Antigravity** cloud execution options, plus **DeepSeek** without requiring a DeepSeek-hosted cloud environment.
-3. **First-class local development compatibility**: Allow a developer to run a local model (e.g., DeepSeek via CLI) on their PC and seamlessly hand off to cloud CI, review, and merge—or switch an in-progress issue between local and cloud.
+3. **First-class local development compatibility**: Keep the existing local harness intact and allow switching cleanly between local and cloud review dispatch with a single flag (`REVIEW_MODE=local|cloud`), plus seamless handoff for local models (e.g., DeepSeek via CLI).
 4. **Preserve existing repository guardrails**: Reuse existing scripts (`issue_claim.py`, `review_bot.py`, `pr_review_queue.py`, `pr_merge_coordinator.py`), PR round semantics (`draft` → green CI → `ready_for_review` → single verdict), and security constraints.
 
 ### Non-Goals
 - Building a custom multi-tenant SaaS dashboard or hosted Kubernetes orchestrator.
 - Replacing GitHub CI (`sitepulse-ci.yml`) or weakening branch protection / review gates.
-- Running duplicate local and cloud review/merge daemons simultaneously.
+- Retiring the local harness or running duplicate local and cloud review/merge daemons simultaneously.
+- Using API-key-billed tokens (`OPENAI_API_KEY`, `DEEPSEEK_API_KEY`, `ANTHROPIC_API_KEY`) for automated PR reviews (reviews must stay on subscription/limit-based pools).
 
 ---
 
@@ -102,10 +103,10 @@ flowchart TD
 
 | Provider | Cloud Execution Path | Local Execution Path | Required Auth / Secret |
 |---|---|---|---|
-| **Claude** | `anthropics/claude-code-action` in GitHub Actions (already used in `agent-relaunch.yml`) **or** native Claude cloud session | `claude` CLI locally | `CLAUDE_CODE_OAUTH_TOKEN` |
-| **Codex** | `openai/codex-action` in GitHub Actions (already used in `agent-relaunch.yml`) **or** native Codex Cloud session | `codex` CLI locally | `OPENAI_API_KEY` |
-| **DeepSeek** | **GitHub Actions acts as its cloud environment** via `anthropics/claude-code-action` with `ANTHROPIC_BASE_URL=https://api.deepseek.com/anthropic` (already wired in `agent-relaunch.yml`) | Local CLI / `deepseek` API or local harness runner | `DEEPSEEK_API_KEY` |
-| **Antigravity** | Native Antigravity cloud session against GitHub repo; add to GitHub Actions once non-interactive cloud auth token is configured | Local `agy` CLI (`launchers.json`) | Cloud UI auth today; non-interactive secret TBD for Actions |
+| **Claude** | `anthropics/claude-code-action` with `CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token`, rides Claude Pro/Max subscription limits) **or** native Claude cloud session | `claude` CLI locally | `CLAUDE_CODE_OAUTH_TOKEN` |
+| **Codex** | Native Codex Cloud session (no official CI subscription token; `openai/codex-action` expects `OPENAI_API_KEY`, and copying `~/.codex/auth.json` into CI carries session/ToS/refresh-token risks) | `codex` CLI locally (subscription login) | Cloud UI / local login (coding Action only if `OPENAI_API_KEY` approved) |
+| **DeepSeek** | **GitHub Actions acts as its cloud environment** via `anthropics/claude-code-action` with `ANTHROPIC_BASE_URL=https://api.deepseek.com/anthropic` (coding only; excluded from reviews) | Local CLI / `deepseek` API or local harness runner | `DEEPSEEK_API_KEY` |
+| **Antigravity** | Native Antigravity cloud session (no official CI OAuth token; `agy -p` uses OS keyring / local fallback token file and burns cold-cache quota faster) | Local `agy` CLI (`launchers.json`) | Cloud UI / local login (`useAiCredits: false`, `useG1Credits: false`) |
 
 ---
 
@@ -181,6 +182,29 @@ Two practical execution modes work without a local PC:
 
 > **Important:** Native cloud agent sandboxes (Claude Cloud, Codex Cloud, etc.) typically do not ship pre-configured PostgreSQL/Rust/Flutter stacks unless configured in their environment setup scripts. Even if an agent uses `--skip-db` locally in its sandbox, **`sitepulse-ci.yml` remains the authoritative gate** before `ready_for_review` and merge.
 
+### 5.7 Switchable Local / Cloud Mode (`REVIEW_MODE`)
+To keep the existing local harness intact without ever double-dispatching reviews, both sides read a **single flag**: `REVIEW_MODE` (`local` or `cloud`).
+
+- **Shared source of truth:** GitHub repository variable `vars.REVIEW_MODE` (`gh variable set REVIEW_MODE --body local` or `cloud`).
+- **Local override (optional):** `REVIEW_MODE` environment variable or `--review-mode local|cloud` CLI flag on `review_dispatcher.py` / `harness_stack.py` for testing or temporary local runs.
+- **Precedence:** explicit local CLI flag → local `REVIEW_MODE` env var → GitHub `vars.REVIEW_MODE` → safe default (`local` for the local harness; disabled in GitHub Actions so missing configuration never causes double-dispatch).
+
+| `REVIEW_MODE` | Local `review_dispatcher.py` (`review-serve`) | Cloud `pr-review.yml` (GitHub Actions) | Recommended reviewer pool |
+|---|---|---|---|
+| `local` | **Active** — runs the full fallback chain (`claude` → `codex` → `agy`) using logged-in subscription CLIs | **Skipped** (`if: vars.REVIEW_MODE == 'cloud'`) | All 3 subscription CLIs on local PC or small private VM |
+| `cloud` | **Idle / skipped** — stays installed and healthy, logs `skipped (REVIEW_MODE=cloud)`, posts nothing | **Active** — runs `review_bot.py` on GitHub Actions | `CLAUDE_CODE_OAUTH_TOKEN` (no API credits); Codex/Antigravity via their cloud UIs |
+
+**Switching workflow (no reinstall or workflow edits):**
+```bash
+# Switch to cloud (e.g., before turning off the local PC)
+gh variable set REVIEW_MODE --body cloud
+
+# Switch back to local (full Claude -> Codex -> Antigravity CLI fallback)
+gh variable set REVIEW_MODE --body local
+```
+
+> **Fail-safe rule:** On startup and on each event, the local dispatcher checks the effective `REVIEW_MODE`. If `gh` cannot reach GitHub to read `vars.REVIEW_MODE`, the local dispatcher honors the last explicit local flag/env override or pauses dispatch rather than assuming `cloud` is off.
+
 ---
 
 ## 6. Security, Secrets & Operational Guardrails
@@ -190,7 +214,7 @@ Two practical execution modes work without a local PC:
 | Bot credentials in cloud | Store `REVIEW_BOT_APP_ID`, `REVIEW_BOT_INSTALLATION_ID`, `REVIEW_BOT_KEY` in GitHub Actions Secrets; write key to `$RUNNER_TEMP` with `chmod 600` |
 | CI triggering on bot pushes | Use fine-grained PAT `AGENT_RELAUNCH_TOKEN` (same pattern as `agent-relaunch.yml`) |
 | Untrusted issue/PR protection | Enforce `OWNER` / `MEMBER` / `COLLABORATOR` check before invoking any paid model or bot secret. `pull_request` / `check_suite` triggers on fork PRs do not receive secrets; if `pull_request_target` is ever used, never check out or run PR-head code with `REVIEW_BOT_KEY` present. |
-| No duplicate reviewers/mergers | Disable local `harness_stack.py` and `harness-watchdog.service` once cloud workflows are enabled |
+| No duplicate reviewers/mergers | Single `REVIEW_MODE=local|cloud` gate (`vars.REVIEW_MODE` + local env/CLI override): cloud workflow runs only when `vars.REVIEW_MODE == 'cloud'`; local `review_dispatcher.py` idles when effective mode is `cloud` |
 | Concurrency control | Use GitHub Actions `concurrency:` groups keyed by issue/PR number (`cancel-in-progress: false`) |
 | Cost & loop runaway protection | Bound `--max-turns`, workflow `timeout-minutes`, and max repair rounds (2 attempts before escalating to `blocked`) |
 | Visibility without loopback UI | Use GitHub Actions job summaries, PR labels, and existing Pages reporting (`engineering-harness-pages.yml`) |
@@ -209,25 +233,27 @@ Two practical execution modes work without a local PC:
 
 ## 8. Phased Rollout Plan
 
-1. **Phase 1 — Secrets & Cloud Review (`pr-review.yml`)**
-   - Add `REVIEW_BOT_*` secrets to GitHub.
-   - Deploy `pr-review.yml` reusing `review_bot.py` and `pr_review_queue.py`.
-   - Disable local `review-serve` / `review_dispatcher.py`.
-   - *Outcome*: Both cloud and local PRs are reviewed automatically with zero PC running.
+1. **Phase 1 — Secrets, `REVIEW_MODE` Flag & Cloud Review (`pr-review.yml`)**
+   - Add `REVIEW_BOT_*` secrets and `REVIEW_MODE=local` repository variable in GitHub.
+   - Add `REVIEW_MODE` check to local `review_dispatcher.py` / `harness_stack.py` (keeps local harness installed and ready).
+   - Deploy `pr-review.yml` gated by `if: vars.REVIEW_MODE == 'cloud'`, reusing `review_bot.py`, `pr_review_queue.py`, and `CLAUDE_CODE_OAUTH_TOKEN`.
+   - *Outcome*: Flip `REVIEW_MODE=cloud` whenever the PC is off; flip back to `local` anytime for full `claude` → `codex` → `agy` CLI fallback.
 2. **Phase 2 — Cloud Issue Dispatch (`agent-work.yml`)**
    - Extend `agent-relaunch.yml` pattern for new issues (`run:claude`, `run:codex`, `run:deepseek`).
    - Verify issue claim, branch creation, draft PR creation, and `issue_claim.py sync`.
    - *Outcome*: End-to-end issue development works from a phone or browser.
 3. **Phase 3 — Cloud Fix Loop & Auto-Merge (`pr-fix-loop.yml`, `pr-merge.yml`)**
-   - Add one-shot `pr_merge_coordinator.py once --pr <n> --apply` workflow on approval + green CI.
+   - Add one-shot `pr_merge_coordinator.py once --pr <n> --apply` workflow on approval + green CI (with a separate `issue_claim.py release` step after merge succeeds).
    - Add bounded `REQUEST_CHANGES` auto-fix dispatch and `review:skip` minor-notes handling.
-   - Disable local `harness_stack.py` and `harness-watchdog.service`.
-   - *Outcome*: Full PC-independent lifecycle from issue to merged PR.
+   - Gate auto-merge/fix jobs cleanly so local and cloud never conflict.
+   - *Outcome*: Full PC-independent lifecycle from issue to merged PR while keeping the local harness available on demand.
 4. **Phase 4 — Antigravity Headless Integration (Optional)**
    - Wire Antigravity into `agent-work.yml` and `pr-review.yml` once non-interactive cloud auth is available.
 
 ### Verification Criteria
-- Turning off the local PC does not stall an open PR from `ready_for_review` → review → merge.
+- Flipping `REVIEW_MODE` between `local` and `cloud` results in **exactly one** active reviewer dispatcher (zero duplicate verdicts on the same `(pr, head, ci)`).
+- Turning off the local PC with `REVIEW_MODE=cloud` does not stall an open PR from `ready_for_review` → review → merge.
+- With `REVIEW_MODE=local`, the local `review_dispatcher.py` runs the `claude` → `codex` → `agy` CLI fallback chain while `pr-review.yml` skips cleanly.
 - A PR pushed locally from a DeepSeek session is picked up by cloud CI, reviewed by `local-reviewer-agent[bot]`, and merged without local daemons.
 - A DeepSeek issue labeled `run:deepseek` completes on GitHub Actions using `DEEPSEEK_API_KEY`.
 - Untrusted/external issues and PRs are rejected before accessing secrets or model tokens.

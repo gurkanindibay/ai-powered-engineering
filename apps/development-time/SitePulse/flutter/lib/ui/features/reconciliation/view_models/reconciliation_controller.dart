@@ -134,7 +134,7 @@ class ReconciliationController extends ChangeNotifier {
   static const stageBatchSize = 500;
 
   /// Whose debt posting each line would settle; empty when there is no server.
-  Future<Map<String, String>> payerRoles(
+  Future<Map<String, ReconciliationPayer>> payerRoles(
     List<ReconciliationQueueItem> items,
   ) async {
     final siteId = siteIdProvider() ?? activeUnitSiteIdProvider();

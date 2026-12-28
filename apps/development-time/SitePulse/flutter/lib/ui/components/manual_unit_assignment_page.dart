@@ -19,7 +19,7 @@ class ManualUnitAssignmentPage extends StatefulWidget {
   final Future<ReconciliationDebtQuote?> Function(DateTime)? loadDebtQuote;
 
   /// Whose debt posting each line settles, by match id.
-  final Future<Map<String, String>> Function(List<ReconciliationQueueItem>)?
+  final Future<Map<String, ReconciliationPayer>> Function(List<ReconciliationQueueItem>)?
   loadPayerRoles;
 
   const ManualUnitAssignmentPage({
@@ -383,10 +383,10 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
     String? movedTo;
     final payerRolesFuture =
         (widget.loadPayerRoles?.call([
-                  widget.item.copyWith(matchedUnitId: flat.id),
+                  widget.item.copyWith(matchedUnitId: flat.id, assignedUnitId: flat.id),
                 ]) ??
-                Future.value(const <String, String>{}))
-            .catchError((_, _) => const <String, String>{})
+                Future.value(const <String, ReconciliationPayer>{}))
+            .catchError((_, _) => const <String, ReconciliationPayer>{})
           ..ignore();
     final messageController = TextEditingController(
       text:

@@ -149,7 +149,7 @@ void main() {
               return true;
             },
             onShowUnmatched: () {},
-            loadPayerRoles: (_) async => {'match-5': 'OWNER'},
+            loadPayerRoles: (_) async => {'match-5': ReconciliationPayer('OWNER')},
             loadDebtQuote: (_) async => ReconciliationDebtQuote(
               items: [
                 UnitDebtQuote(
