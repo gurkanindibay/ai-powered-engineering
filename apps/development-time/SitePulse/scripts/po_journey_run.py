@@ -215,7 +215,9 @@ def run_journey(playwright, args, charter, viewport: str, run_dir: Path, rubric:
             raise RuntimeError("Workbench did not confirm the preset's pinned clock")
         account = persona_account(charter, manifest)
         width, height = VIEWPORTS[viewport]
-        chromium = playwright.chromium.launch(headless=args.driver == "headless")
+        from support.browser import chromium_fallback
+
+        chromium = playwright.chromium.launch(headless=args.driver == "headless", **chromium_fallback(playwright))
         try:
             context = chromium.new_context(viewport={"width": width, "height": height}, service_workers="block")
             browser = Browser(context, args.web_url, args.api_url, directory, charter.clicks,

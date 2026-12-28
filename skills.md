@@ -918,3 +918,7 @@ python3 scripts/agent_notify.py peers --json
 ## SitePulse Migration Creator (`new_migration.py`)
 
 Never number a migration by hand: `python3 apps/development-time/SitePulse/scripts/new_migration.py <name>` (`--json`) creates `backend/migrations/V<UTC timestamp>__<name>.sql`; `build.rs` registers it.
+
+## Claude cloud setup (`scripts/cloud_setup.sh`)
+
+Installs Flutter, `graphify`, `cargo-nextest` and the SitePulse Python, Flutter and Rust dependencies on a Claude cloud container (run as root: `bash scripts/cloud_setup.sh`). The cloud environment keeps its own copy of these steps in its "Setup script" setting; change both together.
