@@ -10,8 +10,15 @@ pub(crate) fn open_debtor_types(
     inner: &crate::state::AppStateInner,
     unit_id: &str,
 ) -> Vec<DebtorType> {
+    open_debtor_types_for_dues(&inner.dues, unit_id)
+}
+
+fn open_debtor_types_for_dues(
+    dues: &[crate::models::DuesLiability],
+    unit_id: &str,
+) -> Vec<DebtorType> {
     let mut debtors: Vec<DebtorType> = Vec::new();
-    for due in inner.dues.iter().filter(|d| {
+    for due in dues.iter().filter(|d| {
         crate::auth::same_id(&d.unit_id, unit_id) && crate::services::finance_common::is_open(d)
     }) {
         if !debtors.contains(&due.debtor_type) {
