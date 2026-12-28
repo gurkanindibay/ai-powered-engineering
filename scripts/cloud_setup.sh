@@ -1,6 +1,7 @@
 #!/bin/bash
 # Installs the tools and dependencies Claude cloud sessions need on top of the base image.
 # Run as root: bash scripts/cloud_setup.sh
+# Bash, not Python: the cloud "Setup script" setting that mirrors these steps runs a shell script.
 # The cloud environment's "Setup script" setting holds a copy of these steps; change both together.
 set -euo pipefail
 
@@ -21,10 +22,10 @@ flutter precache --web
 # graphify knowledge graph CLI
 command -v graphify >/dev/null || UV_TOOL_BIN_DIR=/usr/local/bin uv tool install graphifyy
 
-# Rust test runner
+# Rust test runner (same version as sitepulse-ci.yml)
 if ! command -v cargo-nextest >/dev/null; then
   curl -fsSL --retry 4 -o /tmp/nextest.tar.gz \
-    https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.154/cargo-nextest-0.9.154-x86_64-unknown-linux-gnu.tar.gz
+    https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.152/cargo-nextest-0.9.152-x86_64-unknown-linux-gnu.tar.gz
   tar -xzf /tmp/nextest.tar.gz -C /usr/local/bin
   rm /tmp/nextest.tar.gz
 fi
