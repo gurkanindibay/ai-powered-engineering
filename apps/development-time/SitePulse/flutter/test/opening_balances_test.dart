@@ -475,6 +475,24 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('OB-12 reserve above cash and bank stops inline on correction', (
+    tester,
+  ) async {
+    final repository = _FakeRepository(draft: _draft(), confirmed: true);
+    await _pump(tester, repository);
+
+    await _tap(tester, 'opening_add_correction');
+    await _tap(tester, 'opening_correction_target');
+    await _tap(tester, 'opening_target_RESERVE');
+    await _enter(tester, 'opening_correction_amount', '999.999,00');
+    await _enter(tester, 'opening_correction_reason', 'Hatalı yedek girişi');
+    await _tap(tester, 'opening_correction_save');
+
+    expect(find.text('Yedek akçe kasa ve banka toplamını aşamaz'), findsOneWidget);
+    expect(find.byKey(const Key('opening_correction_accept')), findsNothing);
+    expect(repository.corrections, isEmpty);
+  });
+
   // covers: SC-07-28-19
   test('OB-12 every opening balance refusal tells the manager why', () {
     for (final MapEntry(key: server, value: shown) in refusals.entries) {

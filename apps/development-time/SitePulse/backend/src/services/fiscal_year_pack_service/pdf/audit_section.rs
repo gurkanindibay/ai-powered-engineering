@@ -155,7 +155,7 @@ pub(crate) fn format_audit_finding(finding: &crate::models::YearAuditFindingSnap
     let period = finding
         .period_key
         .as_deref()
-        .map(|p| format!(" ({p})"))
+        .map(|p| format!(" ({})", super::turkish_month(p)))
         .unwrap_or_default();
 
     if is_year_check_id(&finding.check_id) {

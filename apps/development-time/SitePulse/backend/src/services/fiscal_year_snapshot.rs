@@ -12,7 +12,8 @@ use crate::{
         FiscalYearPersonBalance, FiscalYearProjectBalance, FiscalYearUnitBalance,
     },
     services::{
-        accounting_service::{book_lines, BookLine},
+        accounting_service::{accrual_date, book_lines, BookLine},
+        dues_ledger::{DEBTOR_OWNER, DEBTOR_TENANT},
         finance_common::label_of,
         resident_statement::due_debtors,
     },
@@ -206,7 +207,7 @@ pub(crate) fn advance_offsets(
     let dues: HashMap<&str, &crate::models::DuesLiability> = inner
         .dues
         .iter()
-        .filter(|due| due.due_date <= end)
+        .filter(|due| accrual_date(due) <= end)
         .filter(|due| {
             inner.units.iter().any(|unit| {
                 crate::auth::same_id(&unit.id, &due.unit_id)
@@ -375,7 +376,7 @@ fn unit_balances(
         .iter()
         .filter(|d| d.status != DebtStatus::Cancelled)
     {
-        if due.due_date < start {
+        if accrual_date(due) < start {
             // As of year end, like the closing balance: late fees and payments
             // booked afterwards are left out (#1814).
             let owed = due.principal_amount + due.delay_penalty
@@ -406,7 +407,29 @@ fn unit_balances(
     rows
 }
 
-/// Each liable person's own share of the year, from the debts that are theirs.
+fn unit_holder_person_id(inner: &AppStateInner, unit_id: &str, role: &str) -> Option<i64> {
+    let unit = inner
+        .units
+        .iter()
+        .find(|u| crate::auth::same_id(&u.id, unit_id))?;
+    let uid = if role == DEBTOR_TENANT {
+        unit.tenant_user_id.as_deref()
+    } else {
+        unit.owner_user_id.as_deref()
+    }?;
+    inner
+        .users
+        .iter()
+        .find(|u| u.id == uid)
+        .and_then(|u| u.person_id)
+        .or_else(|| {
+            uid.strip_prefix("person-")
+                .and_then(|p| p.parse::<i64>().ok())
+        })
+}
+
+/// Each liable person's own share of the year, from the debts that are theirs
+/// and any unapplied advance held on their account at `end`.
 /// A debt naming no person is left out rather than handed to a successor.
 pub(crate) fn person_balances(
     inner: &AppStateInner,
@@ -424,12 +447,88 @@ pub(crate) fn person_balances(
         .map(|unit| (unit.id.as_str(), label_of(inner, &unit.id)))
         .collect();
     let mut rows = BTreeMap::<(&str, i64, &str), FiscalYearPersonBalance>::new();
+    let mut advances = BTreeMap::<(&str, i64, &str), Decimal>::new();
+
+    if let Some(opening) =
+        crate::services::opening_balance_service::confirmed_opening(inner, site_id)
+            .filter(|o| o.opening_date <= end)
+    {
+        for ((unit_id, debtor), amount) in opening.credits_until(end) {
+            let Some((&unit_key, _)) = units.get_key_value(unit_id) else {
+                continue;
+            };
+            if amount.is_zero() {
+                continue;
+            }
+            let role = debtor.as_str();
+            if let Some(pid) = opening
+                .credit_holder(unit_key, debtor)
+                .or_else(|| unit_holder_person_id(inner, unit_key, role))
+            {
+                *advances.entry((unit_key, pid, role)).or_default() += amount;
+            }
+        }
+    }
+
+    let mut receipt_alloc_by_end = HashMap::<&str, Decimal>::new();
+    for r in inner.payment_receipts.iter().filter(|r| {
+        crate::auth::same_id(&r.site_id, site_id)
+            && crate::services::finance_common::local_date(inner, site_id, r.issued_at) <= end
+    }) {
+        let sign = if r.receipt_type == crate::models::LEDGER_KIND_REVERSAL {
+            -Decimal::ONE
+        } else {
+            Decimal::ONE
+        };
+        for item in &r.allocation_breakdown {
+            if let Some(due_id) = item.due_id.as_deref() {
+                *receipt_alloc_by_end.entry(due_id).or_default() +=
+                    sign * (item.principal_paid + item.penalty_paid);
+            }
+        }
+        let Some((&unit_key, _)) = units.get_key_value(r.unit_id.as_str()) else {
+            continue;
+        };
+        if r.payment_channel == crate::models::PaymentChannel::InterLedger {
+            let role = r.payer_role.as_str();
+            if let Some(pid) = r
+                .payer_person_id
+                .or_else(|| unit_holder_person_id(inner, unit_key, role))
+            {
+                *advances.entry((unit_key, pid, role)).or_default() -=
+                    sign * (r.allocated_principal + r.allocated_penalty);
+            }
+        } else if !r.allocated_advance.is_zero() {
+            let role = r
+                .advance_debtor_type
+                .as_deref()
+                .unwrap_or_else(|| r.payer_role.as_str());
+            let pid = if role == r.payer_role.as_str() {
+                r.payer_person_id
+                    .or(r.on_behalf_of_person_id)
+                    .or_else(|| unit_holder_person_id(inner, unit_key, role))
+            } else {
+                r.on_behalf_of_person_id
+                    .or_else(|| unit_holder_person_id(inner, unit_key, role))
+            };
+            if let Some(pid) = pid {
+                let role_key = if role == DEBTOR_TENANT {
+                    DEBTOR_TENANT
+                } else {
+                    DEBTOR_OWNER
+                };
+                *advances.entry((unit_key, pid, role_key)).or_default() +=
+                    sign * r.allocated_advance;
+            }
+        }
+    }
+
     for due in inner
         .dues
         .iter()
-        .filter(|due| due.status != DebtStatus::Cancelled && due.due_date <= end)
+        .filter(|due| due.status != DebtStatus::Cancelled && accrual_date(due) <= end)
     {
-        let Some(label) = units.get(due.unit_id.as_str()) else {
+        let Some((&unit_key, label)) = units.get_key_value(due.unit_id.as_str()) else {
             continue;
         };
         let paid_total = due.paid_principal + due.paid_penalty;
@@ -437,7 +536,7 @@ pub(crate) fn person_balances(
             paid_total - later.get(due.id.as_str()).copied().unwrap_or_default()
         };
         let fee_by = |date| due.delay_penalty - late_fees_after(inner, site_id, due, date);
-        let carried = due.due_date < start;
+        let carried = accrual_date(due) < start;
         let (fee_before, paid_before) = if carried {
             (fee_by(before), paid_by(&paid_after_start))
         } else {
@@ -445,11 +544,26 @@ pub(crate) fn person_balances(
         };
         let fee_end = fee_by(end);
         let paid_end = paid_by(&paid_after_end);
+        let alloc_by_end = receipt_alloc_by_end
+            .get(due.id.as_str())
+            .copied()
+            .unwrap_or_default();
+        let offset = paid_end - alloc_by_end;
+        if !offset.is_zero() {
+            if let Some(pid) = due
+                .liable_person_id
+                .or_else(|| due_debtors(inner, &due.id).into_iter().next())
+                .or_else(|| unit_holder_person_id(inner, unit_key, due.debtor_type.as_str()))
+            {
+                *advances
+                    .entry((unit_key, pid, due.debtor_type.as_str()))
+                    .or_default() -= offset;
+            }
+        }
         for person_id in due_debtors(inner, &due.id) {
             let role = due.debtor_type.as_str();
-            let row = rows
-                .entry((due.unit_id.as_str(), person_id, role))
-                .or_insert_with(|| FiscalYearPersonBalance {
+            let row = rows.entry((unit_key, person_id, role)).or_insert_with(|| {
+                FiscalYearPersonBalance {
                     unit_id: due.unit_id.clone(),
                     unit_label: label.clone(),
                     person_id,
@@ -459,7 +573,9 @@ pub(crate) fn person_balances(
                     late_fees: Decimal::ZERO,
                     paid: Decimal::ZERO,
                     closing_balance: Decimal::ZERO,
-                });
+                    advance_balance: Decimal::ZERO,
+                }
+            });
             if carried {
                 row.opening_balance += due.principal_amount + fee_before - paid_before;
             } else {
@@ -469,15 +585,47 @@ pub(crate) fn person_balances(
             row.paid += paid_end - paid_before;
         }
     }
+
+    for ((unit_key, person_id, role), balance) in advances {
+        let balance = balance.max(Decimal::ZERO);
+        if balance.is_zero() {
+            continue;
+        }
+        let Some(label) = units.get(unit_key) else {
+            continue;
+        };
+        let row =
+            rows.entry((unit_key, person_id, role))
+                .or_insert_with(|| FiscalYearPersonBalance {
+                    unit_id: unit_key.to_string(),
+                    unit_label: label.clone(),
+                    person_id,
+                    debtor_type: role.to_string(),
+                    opening_balance: Decimal::ZERO,
+                    charges: Decimal::ZERO,
+                    late_fees: Decimal::ZERO,
+                    paid: Decimal::ZERO,
+                    closing_balance: Decimal::ZERO,
+                    advance_balance: Decimal::ZERO,
+                });
+        row.advance_balance = balance;
+    }
+
     rows.into_values()
         .map(|mut row| {
             row.closing_balance = row.opening_balance + row.charges + row.late_fees - row.paid;
             row
         })
         .filter(|row| {
-            [row.opening_balance, row.charges, row.late_fees, row.paid]
-                .iter()
-                .any(|amount| !amount.is_zero())
+            [
+                row.opening_balance,
+                row.charges,
+                row.late_fees,
+                row.paid,
+                row.advance_balance,
+            ]
+            .iter()
+            .any(|amount| !amount.is_zero())
         })
         .collect()
 }

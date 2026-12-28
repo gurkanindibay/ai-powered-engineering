@@ -220,7 +220,7 @@ impl SiteOpening {
         self.debts_until(NaiveDate::MAX)
     }
 
-    fn credits_until(&self, until: NaiveDate) -> HashMap<(&str, DebtorType), Decimal> {
+    pub fn credits_until(&self, until: NaiveDate) -> HashMap<(&str, DebtorType), Decimal> {
         let mut credits = HashMap::new();
         for line in self
             .lines

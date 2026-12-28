@@ -60,6 +60,7 @@ pub fn statements(
                     late_fees: row.late_fees,
                     paid: row.paid,
                     closing_balance: row.closing_balance,
+                    advance_balance: row.advance_balance,
                 })
         })
         .collect()
@@ -70,26 +71,32 @@ pub fn document(rows: &[ResidentYearStatement], issuer: String) -> Option<TextDo
     let first = rows.first()?;
     let sections = rows
         .iter()
-        .map(|row| DocSection {
-            heading: Some(
-                if row.debtor_type == "TENANT" {
-                    "Kiracı"
-                } else {
-                    "Kat maliki"
-                }
-                .to_string(),
-            ),
-            rows: [
+        .map(|row| {
+            let mut summary_rows = vec![
                 ("Devreden bakiye", row.opening_balance),
                 ("Tahakkuk", row.charges),
                 ("Gecikme tazminatı", row.late_fees),
                 ("Ödenen", row.paid),
                 ("Yıl sonu bakiyesi", row.closing_balance),
-            ]
-            .into_iter()
-            .map(|(label, amount)| (label.to_string(), try_amount(amount)))
-            .collect(),
-            ..DocSection::default()
+            ];
+            if !row.advance_balance.is_zero() {
+                summary_rows.push(("Avans bakiyesi", row.advance_balance));
+            }
+            DocSection {
+                heading: Some(
+                    if row.debtor_type == "TENANT" {
+                        "Kiracı"
+                    } else {
+                        "Kat maliki"
+                    }
+                    .to_string(),
+                ),
+                rows: summary_rows
+                    .into_iter()
+                    .map(|(label, amount)| (label.to_string(), try_amount(amount)))
+                    .collect(),
+                ..DocSection::default()
+            }
         })
         .collect();
     Some(TextDocument {

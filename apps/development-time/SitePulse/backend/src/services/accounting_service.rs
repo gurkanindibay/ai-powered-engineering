@@ -185,6 +185,15 @@ pub(crate) struct TieOutBalances {
     pub disbursement_postings: Vec<(String, Decimal)>,
 }
 
+/// The accounting date of an accrual: a periodic due belongs to its billing
+/// month even when its due date falls in the 30-day grace window after month end.
+pub(crate) fn accrual_date(due: &DuesLiability) -> NaiveDate {
+    match crate::domain::billing_period::BillingPeriod::parse(&due.period) {
+        Ok(period) => due.due_date.clamp(period.first_day(), period.last_day()),
+        Err(_) => due.due_date,
+    }
+}
+
 /// Every journal entry of the site, in date order.
 fn derive_entries(inner: &AppStateInner, site_id: &str) -> Vec<Entry> {
     let mut out = Vec::new();
@@ -216,7 +225,7 @@ fn derive_entries(inner: &AppStateInner, site_id: &str) -> Vec<Entry> {
         let opening_fee = opening_fees.get(d.id.as_str()).copied();
         if principal > Decimal::ZERO && opening_fee.is_none() {
             out.push(Entry {
-                date: d.due_date,
+                date: accrual_date(d),
                 source: "ACCRUAL",
                 reference: d.id.clone(),
                 description: format!("{} · {}", d.period, label_of(inner, &d.unit_id)),
@@ -675,7 +684,7 @@ fn push_correction_entries(inner: &AppStateInner, site_id: &str, out: &mut Vec<E
             // The liability itself is skipped above, so post what it accrued.
             if principal > Decimal::ZERO {
                 out.push(Entry {
-                    date: original.map_or(date, |d| d.due_date),
+                    date: original.map_or(date, accrual_date),
                     source: "ACCRUAL",
                     reference: c.due_id.clone(),
                     description: format!("{} · {}", c.period, label),

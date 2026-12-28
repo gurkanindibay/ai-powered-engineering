@@ -12,6 +12,7 @@ class ResidentYearStatement {
   final Decimal lateFees;
   final Decimal paid;
   final Decimal closingBalance;
+  final Decimal advanceBalance;
 
   const ResidentYearStatement({
     required this.fiscalYear,
@@ -22,6 +23,7 @@ class ResidentYearStatement {
     required this.lateFees,
     required this.paid,
     required this.closingBalance,
+    required this.advanceBalance,
   });
 
   factory ResidentYearStatement.fromJson(Map<String, dynamic> json) =>
@@ -34,5 +36,6 @@ class ResidentYearStatement {
         lateFees: readDecimal(json, 'late_fees'),
         paid: readDecimal(json, 'paid'),
         closingBalance: readDecimal(json, 'closing_balance'),
+        advanceBalance: readDecimal(json, 'advance_balance'),
       );
 }

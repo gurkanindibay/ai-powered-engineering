@@ -260,11 +260,22 @@ class _OpeningCorrectionPageState extends State<OpeningCorrectionPage> {
     ),
   );
 
+  String? _validateAmount(Decimal amount) => switch (_choice?.target) {
+    OpeningTarget.reserve when amount > _current.cash + _current.bank =>
+      'Yedek akçe kasa ve banka toplamını aşamaz',
+    OpeningTarget.cash when amount + _current.bank < _current.reserve =>
+      'Yedek akçe kasa ve banka toplamını aşamaz',
+    OpeningTarget.bank when _current.cash + amount < _current.reserve =>
+      'Yedek akçe kasa ve banka toplamını aşamaz',
+    _ => null,
+  };
+
   Widget _amountField(
     String id,
     TextEditingController controller,
     String label, {
     bool required = true,
+    String? Function(Decimal)? extraValidator,
   }) => testId(
     id,
     SpMoneyFormField(
@@ -273,6 +284,7 @@ class _OpeningCorrectionPageState extends State<OpeningCorrectionPage> {
       required: required,
       positive: false,
       restrictInput: true,
+      extraValidator: extraValidator,
       decoration: InputDecoration(labelText: label),
     ),
   );
@@ -347,6 +359,7 @@ class _OpeningCorrectionPageState extends State<OpeningCorrectionPage> {
               'opening_correction_amount',
               _amount,
               _isDebt ? 'Doğru kalan anapara' : 'Doğru tutar',
+              extraValidator: _validateAmount,
             ),
             if (_isDebt) ...[
               const SizedBox(height: AppSpacing.md),

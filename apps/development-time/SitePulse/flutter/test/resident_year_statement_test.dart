@@ -50,7 +50,29 @@ void main() {
     expect(find.text('Yıllık ekstre'), findsOneWidget);
     expect(find.text('2027 · Kat maliki · Kesinleşti'), findsOneWidget);
     expect(find.textContaining('462,50'), findsOneWidget);
+    expect(find.text('Avans bakiyesi'), findsNothing);
     expect(find.text('2027 ekstresini indir (PDF)'), findsOneWidget);
+  });
+
+  testWidgets('shows year-end advance balance when held at year end', (
+    tester,
+  ) async {
+    await _pump(tester, [
+      ResidentYearStatement.fromJson(const {
+        'fiscal_year': 2026,
+        'is_final': true,
+        'debtor_type': 'OWNER',
+        'opening_balance': '0.00',
+        'charges': '2521.84',
+        'late_fees': '0.00',
+        'paid': '2521.84',
+        'closing_balance': '0.00',
+        'advance_balance': '1335.95',
+      }),
+    ]);
+
+    expect(find.text('Avans bakiyesi'), findsOneWidget);
+    expect(find.textContaining('1.335,95'), findsOneWidget);
   });
 
   testWidgets('a draft year says it can still change', (tester) async {

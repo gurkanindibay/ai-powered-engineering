@@ -793,3 +793,161 @@ async fn residents_read_only_their_own_year_statement() {
     let (status, _) = get(owner, format!("{base}/2025/pdf")).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn residents_year_statement_includes_year_end_advance_balance_and_pdf_line() {
+    let state = year_fixture().await;
+    let owner = bearer(&state, "owner-1", Role::HomeOwner, Some(UNIT)).await;
+    {
+        let mut inner = state.inner.write().await;
+        inner
+            .users
+            .iter_mut()
+            .find(|u| u.id == "owner-1")
+            .unwrap()
+            .person_id = Some(9001);
+        let unit = inner.units.iter_mut().find(|unit| unit.id == UNIT).unwrap();
+        unit.owner_user_id = Some("owner-1".to_string());
+        for due in &mut inner.dues {
+            if due.id == "due-2025-12" {
+                due.liable_person_id = Some(9001);
+                due.paid_principal = Decimal::new(15000, 2);
+                due.status = DebtStatus::Paid;
+            } else {
+                due.liable_person_id = Some(9002);
+                due.debtor_type = DebtorType::Tenant;
+            }
+        }
+        // Owner paid ₺350.00 in December 2026: ₺150.00 settled the due, ₺200.00 became advance.
+        inner.payment_receipts.push(PaymentReceipt {
+            id: 99,
+            site_id: SITE.to_string(),
+            unit_id: UNIT.to_string(),
+            unit_label: Some("A Blok D:1".to_string()),
+            payer_person_id: Some(9001),
+            on_behalf_of_person_id: None,
+            receipt_number: "TAH-2026-000099".to_string(),
+            sequence_number: 99,
+            payer_name: "Owner".to_string(),
+            payer_role: DebtorType::Owner,
+            on_behalf_of_name: None,
+            on_behalf_of_role: None,
+            total_amount: Decimal::new(35000, 2),
+            payment_channel: PaymentChannel::BankTransfer,
+            channel_reference: None,
+            allocated_principal: Decimal::new(15000, 2),
+            allocated_penalty: Decimal::ZERO,
+            allocated_advance: Decimal::new(20000, 2),
+            allocation_breakdown: vec![AllocationBreakdownItem {
+                due_id: Some("due-2025-12".to_string()),
+                period: "2025-12".to_string(),
+                expense_type: ExpenseType::OperationalDues,
+                principal_paid: Decimal::new(15000, 2),
+                penalty_paid: Decimal::ZERO,
+            }],
+            is_rent_offset_eligible: false,
+            legal_statutory_note: None,
+            verification_hash: "h".to_string(),
+            issued_at: chrono::DateTime::parse_from_rfc3339("2026-12-20T10:00:00Z")
+                .unwrap()
+                .with_timezone(&chrono::Utc),
+            value_date: None,
+            receipt_type: LEDGER_KIND_COLLECTION.to_string(),
+            reverses_receipt_id: None,
+            advance_debtor_type: Some("OWNER".to_string()),
+            issuer_name: None,
+            issuer_address: None,
+            issuer_tax_id: None,
+            issuer_tax_office: None,
+        });
+    }
+    capture_year_snapshot(
+        &state,
+        SITE,
+        2026,
+        "mgr@begonya.com",
+        state.now(),
+        FiscalYearSnapshotStatus::Final,
+    )
+    .await
+    .unwrap();
+
+    let app = sitepulse_backend::app::build_router(state.clone());
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri(format!("/api/v1/residents/{UNIT}/year-statements"))
+                .header("Authorization", owner)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let rows: Vec<ResidentYearStatement> = serde_json::from_slice(&body).unwrap();
+    let owner_row = rows
+        .iter()
+        .find(|r| r.debtor_type == "OWNER")
+        .expect("owner statement");
+    assert_eq!(owner_row.advance_balance, Decimal::new(20000, 2));
+
+    let doc = sitepulse_backend::services::resident_year_statement::document(
+        &rows,
+        "Begonya Sitesi".to_string(),
+    )
+    .expect("pdf document");
+    assert!(doc.sections[0]
+        .rows
+        .iter()
+        .any(|(label, amount)| label == "Avans bakiyesi" && amount == "₺200,00"));
+}
+
+#[tokio::test]
+async fn part8_month_history_lists_only_periods_from_first_billing_month() {
+    let state = year_fixture().await;
+    {
+        let mut inner = state.inner.write().await;
+        // Simulate site starting in September 2026 with Sep-Dec periods.
+        let template = inner.dues_periods[0].clone();
+        inner.dues_periods.clear();
+        for key in ["2026-09", "2026-10", "2026-11", "2026-12"] {
+            let mut period = template.clone();
+            period.id = format!("period-{key}");
+            period.period_name = key.to_string();
+            inner.dues_periods.push(period);
+        }
+    }
+    capture_year_snapshot(
+        &state,
+        SITE,
+        2026,
+        "mgr@begonya.com",
+        state.now(),
+        FiscalYearSnapshotStatus::Draft,
+    )
+    .await
+    .unwrap();
+
+    let pack = year_end_pack(&state, SITE, 2026, None).await.unwrap();
+    let part8 = pack
+        .document
+        .sections
+        .iter()
+        .find(|s| s.heading.as_deref() == Some("8. Aylık kapanış geçmişi"))
+        .expect("part 8");
+    let periods: Vec<&str> = part8
+        .table
+        .as_ref()
+        .unwrap()
+        .rows
+        .iter()
+        .map(|row| row[0].as_str())
+        .collect();
+    assert_eq!(
+        periods,
+        vec!["Eylül 2026", "Ekim 2026", "Kasım 2026", "Aralık 2026"]
+    );
+}
