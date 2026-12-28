@@ -25678,6 +25678,16 @@
             },
             "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict - a house type with this name already exists for this site."
+          },
           "500": {
             "content": {
               "application/json": {
@@ -25839,6 +25849,26 @@
               }
             },
             "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "House type not found for this site."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict - another house type with this name already exists for this site."
           },
           "500": {
             "content": {

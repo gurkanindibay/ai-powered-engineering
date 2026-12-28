@@ -338,6 +338,36 @@ fn success_override(method: &str, path: &str) -> Option<SuccessOverride> {
     }
 }
 
+fn error_response(description: &str) -> serde_json::Value {
+    serde_json::json!({
+        "description": description,
+        "content": {
+            "application/json": {
+                "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+            }
+        }
+    })
+}
+
+fn extra_error_responses(method: &str, path: &str) -> &'static [(&'static str, &'static str)] {
+    match (method, path) {
+        ("post", "/api/v1/site-admin/house-types") => &[(
+            "409",
+            "Conflict - a house type with this name already exists for this site.",
+        )],
+        ("put", "/api/v1/site-admin/house-types/{id}") => &[
+            ("404", "House type not found for this site."),
+            (
+                "409",
+                "Conflict - another house type with this name already exists for this site.",
+            ),
+        ],
+        _ => &[],
+    }
+}
+
 fn standard_responses(method: &str, path: &str, policy: RoutePolicy) -> serde_json::Value {
     let override_response = success_override(method, path);
     let success_code = match (&override_response, method) {
@@ -373,26 +403,8 @@ fn standard_responses(method: &str, path: &str, policy: RoutePolicy) -> serde_js
 
     let mut responses = serde_json::json!({
         success_code: success_body,
-        "400": {
-            "description": "Invalid input, syntax, or validation error.",
-            "content": {
-                "application/json": {
-                    "schema": {
-                        "$ref": "#/components/schemas/ErrorEnvelope"
-                    }
-                }
-            }
-        },
-        "500": {
-            "description": "Internal server or database error.",
-            "content": {
-                "application/json": {
-                    "schema": {
-                        "$ref": "#/components/schemas/ErrorEnvelope"
-                    }
-                }
-            }
-        }
+        "400": error_response("Invalid input, syntax, or validation error."),
+        "500": error_response("Internal server or database error."),
     });
 
     if !matches!(
@@ -402,30 +414,20 @@ fn standard_responses(method: &str, path: &str, policy: RoutePolicy) -> serde_js
         if let Some(r_map) = responses.as_object_mut() {
             r_map.insert(
                 "401".to_string(),
-                serde_json::json!({
-                    "description": "Authentication required or JWT expired.",
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "$ref": "#/components/schemas/ErrorEnvelope"
-                            }
-                        }
-                    }
-                }),
+                error_response("Authentication required or JWT expired."),
             );
             r_map.insert(
                 "403".to_string(),
-                serde_json::json!({
-                    "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site.",
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "$ref": "#/components/schemas/ErrorEnvelope"
-                            }
-                        }
-                    }
-                }),
+                error_response(
+                    "Forbidden - caller lacks the required role or permission, or accesses another tenant's site.",
+                ),
             );
+        }
+    }
+
+    if let Some(r_map) = responses.as_object_mut() {
+        for &(code, desc) in extra_error_responses(method, path) {
+            r_map.insert(code.to_string(), error_response(desc));
         }
     }
 
