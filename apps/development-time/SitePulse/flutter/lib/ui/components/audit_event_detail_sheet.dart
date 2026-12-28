@@ -31,7 +31,9 @@ class AuditEventDetailSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (tone, icon) = auditOutcomeStyle(event.outcome);
-    final changes = auditFieldChanges(event.changes);
+    final changes = auditFieldChanges(event.changes)
+        .where((change) => auditFieldVisible(change.field))
+        .toList();
     final requestId = event.requestId;
     final role = event.role;
     return testId(

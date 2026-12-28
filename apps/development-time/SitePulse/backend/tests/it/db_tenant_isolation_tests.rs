@@ -199,6 +199,54 @@ async fn call(
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+// covers: SC-11-15-15, SC-11-15-16
+async fn collections_workspace_reads_multiple_liable_people_from_postgresql() {
+    let t = TestDb::create("collections_people").await;
+    let site = t.site_id("begonya-sitesi").await;
+    let unit = t.scalar_i64(&format!("SELECT id FROM units WHERE site_id={site} AND owner_person_id IS NOT NULL ORDER BY id LIMIT 1")).await;
+    let current = t
+        .scalar_i64(&format!(
+            "SELECT owner_person_id FROM units WHERE id={unit}"
+        ))
+        .await;
+    let former = t.scalar_i64(&format!("INSERT INTO persons (site_id, full_name, email, person_type) VALUES ({site}, 'Former Collection Owner', 'former-collection@example.test', 'HOME_OWNER') RETURNING id")).await;
+    t.exec(&format!("INSERT INTO dues_liabilities (unit_id, period, principal_amount, due_date, status, debtor_type, liable_person_id) VALUES ({unit}, 'Collection old', 100.00, CURRENT_DATE + 5, 'PENDING', 'OWNER', {former}), ({unit}, 'Collection new', 200.00, CURRENT_DATE + 35, 'PENDING', 'OWNER', {current})")).await;
+    let state = t.state().await;
+    let app = build_router(state);
+    let token = manager_token(&app, site).await;
+    let (status, body) = call(&app, "GET", "/api/v1/collections/workspace", &token, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let rows = body["rows"].as_array().expect("workspace rows");
+    let unit_id = unit.to_string();
+    let row = rows
+        .iter()
+        .find(|row| row["unit_id"] == unit_id.as_str() && row["debtor_type"] == "OWNER")
+        .expect("owner row");
+    assert!(
+        row["resident_name"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("Former Collection Owner"),
+        "{row}"
+    );
+    let periods = row["periods"].as_array().expect("periods");
+    assert!(
+        periods
+            .iter()
+            .any(|period| period["period"] == "Collection old"),
+        "{row}"
+    );
+    assert!(
+        periods
+            .iter()
+            .any(|period| period["period"] == "Collection new"),
+        "{row}"
+    );
+    t.drop_db().await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn rls_hides_other_tenants_inside_a_bound_transaction() {
     let t = TestDb::create("rls").await;
     let a = t.site_id("begonya-sitesi").await;

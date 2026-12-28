@@ -180,7 +180,17 @@ Widget? heatUnitPreview(
   };
   return _HeatUnitPreview(
     key: ValueKey('heat_preview_$total|$percent|$key'), // testid-lint: ignore
-    load: () => repo.previewHeatPeriod(body),
+    load: () async {
+      // The m² split is refused while a flat has no area, so ask first.
+      if (key == 'AREA_M2') {
+        final missing = [
+          for (final unit in await repo.unitFloorAreas())
+            if (unit['floor_area_m2'] == null) unit.text('unit_label'),
+        ];
+        if (missing.isNotEmpty) return {'missing_areas': missing.join(', ')};
+      }
+      return repo.previewHeatPeriod(body);
+    },
   );
 }
 
@@ -224,6 +234,16 @@ class _HeatUnitPreviewState extends State<_HeatUnitPreview> {
       }
       final split = snapshot.data;
       if (split == null) return const SizedBox.shrink();
+      if (split['missing_areas'] case final String labels) {
+        return testId(
+          'finance_ops_preview_missing_areas',
+          Text(
+            'm² paylaşımı için alan bilgisi eksik daireler: $labels. '
+            'Daire m² bilgilerini girin veya başka bir anahtar seçin.',
+            key: const ValueKey('finance_ops_preview_missing_areas'),
+          ),
+        );
+      }
       return Column(
         children: [
           const Text(

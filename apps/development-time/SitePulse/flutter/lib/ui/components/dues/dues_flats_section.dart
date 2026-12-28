@@ -23,32 +23,13 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 import '../../payments/resident_statement_page.dart';
 import '../app_fullscreen_page.dart';
+import '../sp_dialog_pages.dart';
+import '../../features/payments/views/payment_tracking_page.dart';
 import 'dues_accrual_dialog.dart';
 import '../../payments/unit_balances.dart';
-import '../../features/payments/views/payment_tracking_page.dart';
 import 'flat_reminders.dart';
 
-/// Opens the manual collection form prefilled for [flat].
-void openFlatCollection(
-  BuildContext context,
-  DashboardController controller,
-  FlatPaymentStatus flat,
-  VoidCallback onSaved,
-) {
-  final olderOnly = flat.isPaid;
-  PaymentTrackingActions.openRecordManualPayment(
-    context,
-    controller: controller,
-    initialUnitId: flat.id,
-    initialRole: olderOnly && flat.overdueDebtorTypes.length == 1
-        ? flat.overdueDebtorTypes.single
-        : null,
-    initialAmount: olderOnly ? flat.olderDebt : null,
-    targetPeriod: olderOnly ? null : controller.selectedDuesMonth,
-    periodFlats: [flat],
-    onSaved: () => onSaved(),
-  );
-}
+part 'flat_collection.dart';
 
 /// Per-unit dues status for the selected month, with search and status filter.
 class DuesFlatsSection extends StatefulWidget {
@@ -456,7 +437,9 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
 
   Widget _buildRemindAction(BuildContext context, FlatPaymentStatus flat) {
     final currentOverdue = !flat.isPaid && flat.daysOverdue > 0;
-    if (!currentOverdue && !flat.hasOlderDebt) return const SizedBox.shrink();
+    if (!currentOverdue && !flat.hasOlderDebt && flat.overdueDebtorTypes.isEmpty) {
+      return const SizedBox.shrink();
+    }
     return SpTonalButton(
       id: 'dues_remind_${flat.id}',
       tone: SpTone.warning,
@@ -650,7 +633,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
           Expanded(
             flex: 3,
             child: Text(
-              flat.residentLabel,
+              flat.debtorLabel,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -739,7 +722,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
                       ),
                     ),
                     Text(
-                      flat.residentLabel,
+                      flat.debtorLabel,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(

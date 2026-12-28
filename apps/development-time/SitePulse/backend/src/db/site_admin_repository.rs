@@ -39,37 +39,187 @@ pub async fn list_house_types_in_db(
         .collect())
 }
 
-pub async fn upsert_house_type_in_db(
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum HouseTypeDbError {
+    #[error("{0}")]
+    Invalid(String),
+    #[error("{0}")]
+    NotFound(String),
+    #[error("{0}")]
+    Conflict(String),
+    #[error("{0}")]
+    Unavailable(String),
+}
+
+pub fn duplicate_house_type_message(existing_name: &str, existing_amount: Decimal) -> String {
+    format!(
+        "'{}' konut tipi zaten ₺{:.2} tutarıyla tanımlı.",
+        existing_name, existing_amount
+    )
+}
+
+pub async fn create_house_type_in_db(
     pool: &Pool,
     site_numeric: i64,
     type_name: &str,
     dues_amount: Decimal,
     description: &Option<String>,
-) -> Result<String, String> {
+) -> Result<HouseTypeTariff, HouseTypeDbError> {
+    let trimmed = type_name.trim();
     let mut conn = pool
         .get()
         .await
-        .map_err(|e| format!("DB connection error: {}", e))?;
+        .map_err(|e| HouseTypeDbError::Unavailable(format!("DB connection error: {e}")))?;
     let client = crate::db::begin_tenant_tx(&mut conn, site_numeric)
         .await
-        .map_err(|e| e.to_string())?;
-    let row = client
-        .query_one(
-            r#"
-            INSERT INTO house_types (site_id, type_name, dues_amount, description)
-            VALUES ($1, $2, $3, $4)
-            ON CONFLICT (site_id, type_name) DO UPDATE SET
-                dues_amount = EXCLUDED.dues_amount,
-                description = EXCLUDED.description
-            RETURNING id
-            "#,
-            &[&site_numeric, &type_name, &dues_amount, description],
+        .map_err(|e| HouseTypeDbError::Unavailable(e.to_string()))?;
+    if let Some(existing) = client
+        .query_opt(
+            "SELECT type_name, dues_amount
+               FROM house_types
+              WHERE site_id = $1 AND LOWER(TRIM(type_name)) = LOWER(TRIM($2))
+              LIMIT 1",
+            &[&site_numeric, &trimmed],
         )
         .await
-        .map_err(|e| format!("DB insert error: {}", e))?;
+        .map_err(|e| HouseTypeDbError::Unavailable(format!("DB query error: {e}")))?
+    {
+        let existing_name: String = existing.get(0);
+        let existing_amount: Decimal = existing.get(1);
+        return Err(HouseTypeDbError::Conflict(duplicate_house_type_message(
+            &existing_name,
+            existing_amount,
+        )));
+    }
+    let row = match client
+        .query_one(
+            "INSERT INTO house_types (site_id, type_name, dues_amount, description)
+             VALUES ($1, $2, $3, $4)
+             RETURNING id",
+            &[&site_numeric, &trimmed, &dues_amount, description],
+        )
+        .await
+    {
+        Ok(row) => row,
+        Err(err) if err.code() == Some(&tokio_postgres::error::SqlState::UNIQUE_VIOLATION) => {
+            return Err(HouseTypeDbError::Conflict(format!(
+                "'{}' konut tipi zaten tanımlı.",
+                trimmed
+            )));
+        }
+        Err(err) => {
+            return Err(HouseTypeDbError::Unavailable(format!(
+                "DB insert error: {err}"
+            )));
+        }
+    };
     let db_id: i64 = row.get(0);
-    client.commit().await.map_err(|e| e.to_string())?;
-    Ok(db_id.to_string())
+    client
+        .commit()
+        .await
+        .map_err(|e| HouseTypeDbError::Unavailable(e.to_string()))?;
+    Ok(HouseTypeTariff {
+        id: db_id.to_string(),
+        site_id: site_numeric.to_string(),
+        type_name: trimmed.to_string(),
+        dues_amount,
+        description: description.clone(),
+    })
+}
+
+pub async fn update_house_type_in_db(
+    pool: &Pool,
+    site_numeric: i64,
+    id: &str,
+    type_name: &str,
+    dues_amount: Decimal,
+    description: &Option<String>,
+) -> Result<HouseTypeTariff, HouseTypeDbError> {
+    let numeric_id = id
+        .parse::<i64>()
+        .map_err(|_| HouseTypeDbError::Invalid("house type id must be numeric".to_string()))?;
+    let trimmed = type_name.trim();
+    let mut conn = pool
+        .get()
+        .await
+        .map_err(|e| HouseTypeDbError::Unavailable(format!("DB connection error: {e}")))?;
+    let client = crate::db::begin_tenant_tx(&mut conn, site_numeric)
+        .await
+        .map_err(|e| HouseTypeDbError::Unavailable(e.to_string()))?;
+    let existing = client
+        .query_opt(
+            "SELECT type_name FROM house_types WHERE id = $1 AND site_id = $2 FOR UPDATE",
+            &[&numeric_id, &site_numeric],
+        )
+        .await
+        .map_err(|e| HouseTypeDbError::Unavailable(format!("DB query error: {e}")))?
+        .ok_or_else(|| HouseTypeDbError::NotFound("Konut tipi bulunamadı.".to_string()))?;
+    let old_name: String = existing.get(0);
+
+    if let Some(conflict) = client
+        .query_opt(
+            "SELECT type_name, dues_amount
+               FROM house_types
+              WHERE site_id = $1 AND id <> $2 AND LOWER(TRIM(type_name)) = LOWER(TRIM($3))
+              LIMIT 1",
+            &[&site_numeric, &numeric_id, &trimmed],
+        )
+        .await
+        .map_err(|e| HouseTypeDbError::Unavailable(format!("DB query error: {e}")))?
+    {
+        let existing_name: String = conflict.get(0);
+        let existing_amount: Decimal = conflict.get(1);
+        return Err(HouseTypeDbError::Conflict(duplicate_house_type_message(
+            &existing_name,
+            existing_amount,
+        )));
+    }
+
+    if let Err(err) = client
+        .execute(
+            "UPDATE house_types
+                SET type_name = $3, dues_amount = $4, description = $5
+              WHERE id = $1 AND site_id = $2",
+            &[
+                &numeric_id,
+                &site_numeric,
+                &trimmed,
+                &dues_amount,
+                description,
+            ],
+        )
+        .await
+    {
+        if err.code() == Some(&tokio_postgres::error::SqlState::UNIQUE_VIOLATION) {
+            return Err(HouseTypeDbError::Conflict(format!(
+                "'{}' konut tipi zaten tanımlı.",
+                trimmed
+            )));
+        }
+        return Err(HouseTypeDbError::Unavailable(format!(
+            "DB update error: {err}"
+        )));
+    }
+    if old_name != trimmed {
+        client
+            .execute(
+                "UPDATE units SET house_type = $3 WHERE site_id = $1 AND house_type_id = $2",
+                &[&site_numeric, &numeric_id, &trimmed],
+            )
+            .await
+            .map_err(|e| HouseTypeDbError::Unavailable(format!("DB update error: {e}")))?;
+    }
+    client
+        .commit()
+        .await
+        .map_err(|e| HouseTypeDbError::Unavailable(e.to_string()))?;
+    Ok(HouseTypeTariff {
+        id: numeric_id.to_string(),
+        site_id: site_numeric.to_string(),
+        type_name: trimmed.to_string(),
+        dues_amount,
+        description: description.clone(),
+    })
 }
 
 pub async fn delete_house_type_in_db(

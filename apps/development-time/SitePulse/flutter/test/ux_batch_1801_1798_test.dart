@@ -58,6 +58,39 @@ void main() {
       expect(msg, contains('3. taksit'));
     });
 
+    testWidgets('accrual lists the applied advances on a phone', (tester) async {
+      tester.view.physicalSize = const Size(375, 812);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+        builder: (context) => TextButton(
+          onPressed: () => confirmCapitalInstallmentAccrual(
+            context,
+            isMounted: () => true,
+            projectId: 'project',
+            installmentNumber: 1,
+            budget: Decimal.parse('1000.00'),
+            accrueCapitalInstallment: (_, __) async => {
+              'success': true,
+              'message': 'Tahakkuk edildi.',
+              'advance_offsets': [
+                {'unit_label': 'A Blok D:6', 'debtor_type': 'OWNER', 'amount': '250.50'},
+              ],
+            },
+          ),
+          child: const Text('Accrue'),
+        ),
+      ))));
+      await tester.tap(find.text('Accrue'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tahakkuk Ettir'));
+      await tester.pumpAndSettle();
+      expect(find.text('Otomatik mahsup edilen avanslar'), findsOneWidget);
+      expect(find.textContaining('A Blok D:6'), findsOneWidget);
+      expect(find.textContaining('₺250,50'), findsOneWidget);
+    });
+
     testWidgets('confirmCapitalInstallmentAccrual clears stale snackbar before opening dialog', (tester) async {
       await tester.pumpWidget(
         MaterialApp(

@@ -7,6 +7,8 @@ class PaymentTrackingActions {
     String? initialUnitId,
     String? initialRole,
     Decimal? initialAmount,
+    String? initialPayerName,
+    List<String> initialDueIds = const [],
     String? targetPeriod,
     List<FlatPaymentStatus> periodFlats = const [],
     String? targetExpenseType,
@@ -15,19 +17,24 @@ class PaymentTrackingActions {
   }) async {
     final siteId = controller.currentManagedSite?.id;
     final targeted = targetPeriod != null;
-    if (!targeted) await controller.fetchHomeOwners(siteId: siteId);
+    final fixedFlat = initialDueIds.isNotEmpty;
+    if (!targeted && !fixedFlat) await controller.fetchHomeOwners(siteId: siteId);
     if (!context.mounted) return;
     final eligibleFlats = periodFlats.where(
       (flat) => flat.collectableDueIds.isNotEmpty,
     );
     final unitNumbers = <String, int>{
-      if (targeted)
+      if (fixedFlat)
+        for (final flat in periodFlats) flat.id: flat.unitNo
+      else if (targeted)
         for (final flat in eligibleFlats) flat.id: flat.unitNo
       else
         for (final unit in controller.homeOwners) unit.unitId: unit.unitNo,
     };
     final units = <String, String>{
-      if (targeted)
+      if (fixedFlat)
+        for (final flat in periodFlats) flat.id: flat.flatDesc
+      else if (targeted)
         for (final flat in eligibleFlats) flat.id: flat.flatDesc
       else
         for (final unit in controller.homeOwners)
@@ -45,7 +52,7 @@ class PaymentTrackingActions {
     }
 
     final amountCtrl = TextEditingController();
-    final nameCtrl = TextEditingController();
+    final nameCtrl = TextEditingController(text: initialPayerName);
     final descCtrl = TextEditingController();
     final flatsById = {for (final flat in eligibleFlats) flat.id: flat};
     String unitId = units.containsKey(initialUnitId)
@@ -102,6 +109,13 @@ class PaymentTrackingActions {
         prefill = autoAmount = amountCtrl.text;
       }
     }
+
+    List<String> selectedDueIds() =>
+        unitId == initialUnitId && role == initialRole && initialDueIds.isNotEmpty
+            ? initialDueIds
+            : targeted
+            ? flatsById[unitId]?.collectableDueIds[role] ?? const []
+            : const [];
 
     // Blank is filled by the server with the flat's owner or tenant.
     String payerName() => nameCtrl.text.trim();
@@ -164,10 +178,7 @@ class PaymentTrackingActions {
                                   payerRole: role!,
                                   siteId: siteId,
                                   targetPeriod: targetPeriod,
-                                  targetDueIds:
-                                      flatsById[unitId]
-                                          ?.collectableDueIds[role] ??
-                                      const [],
+                                  targetDueIds: selectedDueIds(),
                                   targetExpenseType: targetExpenseType,
                                   paymentChannel: channel,
                                   paymentDate: bookedOn(),
@@ -268,7 +279,7 @@ class PaymentTrackingActions {
                       ),
                       const SizedBox(height: 16),
                     ],
-                    if (!targeted || initialUnitId == null) ...[
+                    if ((!targeted && initialDueIds.isEmpty) || initialUnitId == null) ...[
                       const Text(
                         'Daire Seçimi',
                         style: TextStyle(fontWeight: FontWeight.bold),
@@ -391,6 +402,7 @@ class PaymentTrackingActions {
                                           const {};
                                       return DropdownButtonFormField<String>(
                                         key: const Key('payment_manual_role'),
+                                        isExpanded: true,
                                         initialValue: role,
                                         hint: const Text('Rol seçin'),
                                         decoration: const InputDecoration(
@@ -422,6 +434,7 @@ class PaymentTrackingActions {
                                             ),
                                         ],
                                         onChanged:
+                                            initialDueIds.isNotEmpty ||
                                             targeted &&
                                                 collectableDueIds.length == 1
                                             ? null
@@ -447,6 +460,7 @@ class PaymentTrackingActions {
                               ),
                               const SizedBox(height: 6),
                               DropdownButtonFormField<String>(
+                                isExpanded: true,
                                 initialValue: channel,
                                 decoration: const InputDecoration(
                                   border: OutlineInputBorder(),
@@ -515,9 +529,7 @@ class PaymentTrackingActions {
                               payerRole: role!,
                               siteId: siteId,
                               targetPeriod: targetPeriod,
-                              targetDueIds:
-                                  flatsById[unitId]?.collectableDueIds[role] ??
-                                  const [],
+                              targetDueIds: selectedDueIds(),
                               targetExpenseType: targetExpenseType,
                               paymentChannel: channel,
                               paymentDate: bookedOn(),

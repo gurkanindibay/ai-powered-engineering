@@ -43,6 +43,7 @@ import '../../l10n/email_refusal.dart';
 import 'package:http/http.dart' as http;
 import 'role_permission_scopes.dart';
 import 'dashboard_session_helpers.dart';
+import 'block_structure_validation.dart';
 import 'outstanding_dues.dart';
 import 'audited_site_name.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -762,48 +763,59 @@ class DashboardController extends ChangeNotifier {
     return false;
   }
 
-  Future<bool> saveHouseType({
+  Future<String?> saveHouseType({
+    String? id,
     required String typeName,
     required Decimal duesAmount,
     String? description,
     String? siteId,
   }) async {
+    final trimmedName = typeName.trim();
     final effectiveSiteId = siteId ?? _currentManagedSite?.id ?? '1';
     if (!isTestMode) {
       try {
-        final url = Uri.parse('${ApiClient.baseUrl}/api/v1/site-admin/house-types?site_id=$effectiveSiteId');
-        final response = await ApiClient.post(
-          url,
-          headers: {'Content-Type': 'application/json'},
-          body: json.encode({
-            'type_name': typeName,
-            'dues_amount': duesAmount.toString(),
-            'description': description,
-          }),
-        ).timeout(const Duration(seconds: 4));
+        final path = id == null
+            ? '/api/v1/site-admin/house-types?site_id=$effectiveSiteId'
+            : '/api/v1/site-admin/house-types/$id?site_id=$effectiveSiteId';
+        final url = Uri.parse('${ApiClient.baseUrl}$path');
+        final headers = {'Content-Type': 'application/json'};
+        final payload = json.encode({
+          'type_name': trimmedName,
+          'dues_amount': duesAmount.toString(),
+          'description': description,
+        });
+        final response = await (id == null
+                ? ApiClient.post(url, headers: headers, body: payload)
+                : ApiClient.put(url, headers: headers, body: payload))
+            .timeout(const Duration(seconds: 4));
         if (response.statusCode == 200 || response.statusCode == 201) {
           await fetchHouseTypes(siteId: effectiveSiteId);
-          return true;
+          return null;
         }
+        return extractErrorMessage(
+          response,
+          fallback: 'Konut tipi kaydedilemedi. Lütfen tekrar deneyiniz.',
+        );
       } catch (e) {
-        debugPrint('saveHouseType error: $e');
+        AppLogger.warn('saveHouseType error: $e', tag: 'Residents');
+        return 'Sunucuya ulaşılamadı. Lütfen tekrar deneyiniz.';
       }
     }
-    final existingIdx = _houseTypes.indexWhere((h) => h.typeName.toLowerCase() == typeName.toLowerCase());
-    int maxHtId = 0;
-    for (final ht in _houseTypes) {
-      final parsed = int.tryParse(ht.id);
-      if (parsed != null && parsed > maxHtId) {
-        maxHtId = parsed;
-      }
+    final duplicate = _houseTypes
+        .where((h) => (id == null || h.id != id) && h.typeName.trim().toLowerCase() == trimmedName.toLowerCase())
+        .firstOrNull;
+    if (duplicate != null) {
+      return "'${duplicate.typeName}' konut tipi zaten ${formatTry(duplicate.duesAmount)} tutarıyla tanımlı.";
     }
+    final existingIdx = id != null ? _houseTypes.indexWhere((h) => h.id == id) : -1;
+    if (id != null && existingIdx == -1) return 'Konut tipi bulunamadı.';
     final nextId = existingIdx != -1
         ? _houseTypes[existingIdx].id
-        : '${maxHtId > 0 ? maxHtId + 1 : _houseTypes.length + 1}';
+        : '${_houseTypes.fold<int>(0, (m, h) => (int.tryParse(h.id) ?? 0) > m ? int.parse(h.id) : m) + 1}';
     final newHt = HouseTypeTariff(
       id: nextId,
       siteId: effectiveSiteId,
-      typeName: typeName,
+      typeName: trimmedName,
       duesAmount: duesAmount,
       description: description,
     );
@@ -813,7 +825,7 @@ class DashboardController extends ChangeNotifier {
       _houseTypes.add(newHt);
     }
     notifyListeners();
-    return true;
+    return null;
   }
 
   Future<bool> deleteHouseType(String id, {String? siteId}) async {
@@ -951,29 +963,15 @@ class DashboardController extends ChangeNotifier {
   }) async {
     final trimmedName = blockName.trim();
     final trimmedHouseType = houseType?.trim() ?? '';
-    if (trimmedName.isEmpty) {
-      return 'Blok adı girin.';
-    }
-    if (startUnit < 1) {
-      return 'Başlangıç daire numarası 1 veya daha büyük olmalıdır.';
-    }
-    if (unitCount < 1 || unitCount > 500) {
-      return 'Bir seferde 1 ile 500 arası daire eklenebilir.';
-    }
-    if (totalFloors < 1 || totalFloors > 100) {
-      return 'Kat sayısı 1 ile 100 arasında olmalıdır.';
-    }
-    if (monthlyDues != null) {
-      if (trimmedHouseType.isEmpty) {
-        return 'Aidat tanımlamak için konut tipi girin.';
-      }
-      if (monthlyDues <= Decimal.zero) {
-        return 'Aylık aidat sıfırdan büyük olmalıdır.';
-      }
-      if (monthlyDues.scale > 2) {
-        return 'Aylık aidat en fazla 2 kuruş hanesi içerebilir.';
-      }
-    }
+    final validationError = validateBlockStructure(
+      blockName: trimmedName,
+      startUnit: startUnit,
+      unitCount: unitCount,
+      totalFloors: totalFloors,
+      houseType: trimmedHouseType,
+      monthlyDues: monthlyDues,
+    );
+    if (validationError != null) return validationError;
 
     final effectiveSiteId = siteId ??
         _currentManagedSite?.id ??

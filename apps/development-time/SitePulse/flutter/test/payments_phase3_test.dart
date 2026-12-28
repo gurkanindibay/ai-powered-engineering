@@ -461,6 +461,14 @@ void main() {
 
     expect(await remind('SENT'), 'ALREADY_SENT');
     expect(await remind('BLOCKED'), 'BLOCKED');
+
+    ApiClient.transport = MockClient(
+      (_) async => _json({'status': 'SENT', 'already_sent': false, 'failed_recipients': 1}),
+    );
+    expect(
+      await ApiPaymentsPhase3Repository().sendCollectionReminder('15', debtorType: 'TENANT'),
+      'PARTIAL',
+    );
   });
 
   testWidgets('a reminder from the aging list updates the debtor card, a repeat says nothing went out', (tester) async {

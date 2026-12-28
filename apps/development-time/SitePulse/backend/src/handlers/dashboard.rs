@@ -832,6 +832,7 @@ pub async fn get_site_overview(
     let mut overdue_count = 0;
 
     let older_debts = older_debt_by_unit(&inner.dues, &selected_period);
+    let collection_calculator = DuesCalculationService::new();
     for unit in &matching_units {
         let resident_name = unit
             .tenant_user_id
@@ -953,6 +954,42 @@ pub async fn get_site_overview(
             .collect::<std::collections::BTreeSet<_>>()
             .into_iter()
             .collect();
+        let mut open_debts_by_role = std::collections::BTreeMap::new();
+        let mut open_debtor_names = std::collections::BTreeSet::new();
+        let mut open_debtors = std::collections::BTreeMap::new();
+        for due in inner
+            .dues
+            .iter()
+            .filter(|due| due.unit_id == unit.id && crate::services::finance_common::is_open(due))
+        {
+            let evaluated = collection_calculator.calculate_delay_penalty(due.clone(), today);
+            let outstanding = crate::services::dues_ledger::outstanding(&evaluated);
+            *open_debts_by_role
+                .entry(due.debtor_type.as_str().to_string())
+                .or_insert(Decimal::ZERO) += outstanding;
+            let name = crate::services::finance_common::liability_name(&inner, unit, due);
+            let person_id = due.liable_person_id.or_else(|| {
+                crate::services::finance_common::liability_user(&inner, unit, due)
+                    .and_then(|user| user.person_id)
+            });
+            let key = (due.debtor_type.as_str().to_string(), person_id);
+            let entry = open_debtors
+                .entry(key)
+                .or_insert_with(|| crate::models::OpenFlatDebtor {
+                    debtor_type: due.debtor_type.as_str().to_string(),
+                    person_id,
+                    name: name.clone(),
+                    amount: Decimal::ZERO,
+                    overdue_amount: Decimal::ZERO,
+                    due_ids: Vec::new(),
+                });
+            entry.amount += outstanding;
+            if due.fee_due_date() < today {
+                entry.overdue_amount += outstanding;
+            }
+            entry.due_ids.push(due.id.clone());
+            open_debtor_names.insert(name);
+        }
         let owner_name = unit
             .owner_user_id
             .as_ref()
@@ -975,6 +1012,9 @@ pub async fn get_site_overview(
             virtual_iban: unit.virtual_iban.clone(),
             advance_balance: advance,
             older_debt,
+            open_debts_by_role,
+            open_debtors: open_debtors.into_values().collect(),
+            open_debtor_names: open_debtor_names.into_iter().collect(),
             overdue_debtor_types,
             registered_payer_names: inner
                 .unit_payer_names
