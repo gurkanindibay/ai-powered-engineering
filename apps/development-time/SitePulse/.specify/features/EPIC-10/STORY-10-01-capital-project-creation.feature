@@ -84,3 +84,4 @@ Feature: Capital project creation and budget allocation
     When the manager collects 476.19 on the selected project's unit row
     Then only the current owner's liability on the selected project is paid
     And a stale selection of the former owner's liability is refused
+    And the former owner can pay their own liability when identified as the payer

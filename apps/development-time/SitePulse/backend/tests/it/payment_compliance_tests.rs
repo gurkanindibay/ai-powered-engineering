@@ -486,6 +486,11 @@ async fn capital_row_collection_excludes_former_owners_and_other_projects() {
         .expect("other project");
     {
         let mut inner = state.inner.write().await;
+        let history = inner.unit_occupancies.get_mut(UNIT).expect("unit history");
+        let mut former = history[0].clone();
+        former.person_id = 999;
+        former.person_name = "Former Owner".into();
+        history.push(former);
         inner
             .capital_due_links
             .insert("former".into(), selected.id.clone());
@@ -534,10 +539,29 @@ async fn capital_row_collection_excludes_former_owners_and_other_projects() {
         receipt.allocation_breakdown[0].due_id.as_deref(),
         Some("current")
     );
+    {
+        let inner = state.inner.read().await;
+        assert_eq!(inner.dues[0].paid_principal, Decimal::ZERO);
+        assert_eq!(inner.dues[1].paid_principal, Decimal::ZERO);
+        assert_eq!(inner.dues[2].paid_principal, d("476.19"));
+    }
+    // A general collection explicitly naming the former owner remains valid.
+    let former_payment = RecordManualPaymentRequest {
+        payer_name: "Former Owner".into(),
+        ..request(vec!["former".into()])
+    };
+    let receipt = service
+        .record_and_allocate_payment(former_payment)
+        .await
+        .expect("collect former owner's own capital debt");
+    assert_eq!(receipt.allocation_breakdown.len(), 1);
+    assert_eq!(
+        receipt.allocation_breakdown[0].due_id.as_deref(),
+        Some("former")
+    );
     let inner = state.inner.read().await;
-    assert_eq!(inner.dues[0].paid_principal, Decimal::ZERO);
+    assert_eq!(inner.dues[0].paid_principal, d("476.19"));
     assert_eq!(inner.dues[1].paid_principal, Decimal::ZERO);
-    assert_eq!(inner.dues[2].paid_principal, d("476.19"));
 }
 
 #[tokio::test]
