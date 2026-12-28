@@ -25,6 +25,16 @@ pub(crate) fn resolve_payer_with_assignment(
     sender_name: Option<&str>,
     assignment: Option<&crate::models::DebtorAssignment>,
 ) -> Result<(DebtorType, String, Option<i64>), (StatusCode, String)> {
+    resolve_payer_with_dues(inner, &inner.dues, unit, sender_name, assignment)
+}
+
+fn resolve_payer_with_dues(
+    inner: &crate::state::AppStateInner,
+    dues: &[crate::models::DuesLiability],
+    unit: &crate::models::IndependentUnit,
+    sender_name: Option<&str>,
+    assignment: Option<&crate::models::DebtorAssignment>,
+) -> Result<(DebtorType, String, Option<i64>), (StatusCode, String)> {
     let name_of = |uid: &Option<String>| {
         uid.as_ref()
             .and_then(|id| inner.users.iter().find(|u| &u.id == id))
@@ -58,7 +68,7 @@ pub(crate) fn resolve_payer_with_assignment(
                 occ.iter()
                     .filter(|h| h.role == DebtorType::Tenant)
                     .find(|h| {
-                        inner.dues.iter().any(|d| {
+                        dues.iter().any(|d| {
                             crate::auth::same_id(&d.unit_id, &unit.id)
                                 && d.debtor_type == DebtorType::Tenant
                                 && d.liable_person_id == Some(h.person_id)
@@ -108,6 +118,15 @@ pub(crate) fn resolve_payer_with_assignment(
 
     let sender = sender_name.map(str::trim).filter(|s| !s.is_empty());
     let sender_or = |name: &str| sender.unwrap_or(name).to_string();
+    let has_open_person = |role: DebtorType, person: Option<i64>| {
+        person.is_some()
+            && dues.iter().any(|due| {
+                crate::auth::same_id(&due.unit_id, &unit.id)
+                    && due.debtor_type == role
+                    && due.liable_person_id == person
+                    && crate::services::finance_common::is_open(due)
+            })
+    };
 
     let match_tenant = |sender_str: &str| -> Option<(String, Option<i64>)> {
         let folded_s = crate::services::dues_ledger::fold_turkish(sender_str);
@@ -170,7 +189,7 @@ pub(crate) fn resolve_payer_with_assignment(
             eligible.push((tenant_person_id, tname.clone(), DebtorType::Tenant));
         }
     }
-    for d in inner.dues.iter().filter(|d| {
+    for d in dues.iter().filter(|d| {
         crate::auth::same_id(&d.unit_id, &unit.id) && crate::services::finance_common::is_open(d)
     }) {
         if let Some(pid) = d.liable_person_id {
@@ -294,20 +313,28 @@ pub(crate) fn resolve_payer_with_assignment(
             }
             crate::models::DebtorAssignment::Role(role) => match role {
                 DebtorType::Tenant => {
-                    let (name, pid) = sender
+                    let person = sender
                         .and_then(match_tenant)
-                        .or_else(|| sender.map(|s| (s.to_string(), tenant_person_id)))
-                        .or_else(|| tenant_name.clone().map(|n| (n, tenant_person_id)))
-                        .unwrap_or_else(|| ("Bilinmeyen Kiracı".to_string(), tenant_person_id));
-                    return Ok((DebtorType::Tenant, name, pid));
+                        .and_then(|(_, person)| person)
+                        .filter(|person| has_open_person(DebtorType::Tenant, Some(*person)))
+                        .or(tenant_person_id);
+                    let name = sender
+                        .map(str::to_string)
+                        .or(tenant_name)
+                        .unwrap_or_else(|| "Bilinmeyen Kiracı".to_string());
+                    return Ok((DebtorType::Tenant, name, person));
                 }
                 DebtorType::Owner => {
-                    let (name, pid) = sender
+                    let person = sender
                         .and_then(match_owner)
-                        .or_else(|| sender.map(|s| (s.to_string(), owner_person_id)))
-                        .or_else(|| owner_name.clone().map(|n| (n, owner_person_id)))
-                        .unwrap_or_else(|| ("Bilinmeyen Kat Maliki".to_string(), owner_person_id));
-                    return Ok((DebtorType::Owner, name, pid));
+                        .and_then(|(_, person)| person)
+                        .filter(|person| has_open_person(DebtorType::Owner, Some(*person)))
+                        .or(owner_person_id);
+                    let name = sender
+                        .map(str::to_string)
+                        .or(owner_name)
+                        .unwrap_or_else(|| "Bilinmeyen Kat Maliki".to_string());
+                    return Ok((DebtorType::Owner, name, person));
                 }
             },
         }
@@ -323,7 +350,7 @@ pub(crate) fn resolve_payer_with_assignment(
     }
 
     // Follow the debt: when only one debtor type has open debt, resolve to that type.
-    let open_debtors = open_debtor_types(inner, &unit.id);
+    let open_debtors = open_debtor_types_for_dues(dues, &unit.id);
     if open_debtors.len() == 1 {
         let single_role = open_debtors[0];
         let (name, pid) = match single_role {
@@ -368,6 +395,23 @@ pub(crate) fn resolve_payer_with_assignment(
     ))
 }
 
+/// Resolve a statement payer exactly as confirmation does, including the
+/// debtor-on-record fallback for an unrecognized sender.
+pub(crate) fn statement_payer(
+    inner: &crate::state::AppStateInner,
+    dues: &[crate::models::DuesLiability],
+    unit: &crate::models::IndependentUnit,
+    sender: Option<&str>,
+    assignment: Option<&crate::models::DebtorAssignment>,
+) -> Result<(DebtorType, String, Option<i64>), (StatusCode, String)> {
+    let (role, name, person) = resolve_payer_with_dues(inner, dues, unit, sender, assignment)?;
+    Ok((
+        role,
+        name,
+        person.or_else(|| debtor_on_record_with_dues(inner, dues, unit, role)),
+    ))
+}
+
 /// The person currently on record for `role`, when an open charge of that role
 /// is theirs (or names nobody). A charge stamped with somebody else, such as a
 /// former tenant, stays closed to them.
@@ -376,13 +420,20 @@ pub(crate) fn debtor_on_record(
     unit: &crate::models::IndependentUnit,
     role: DebtorType,
 ) -> Option<i64> {
+    debtor_on_record_with_dues(inner, &inner.dues, unit, role)
+}
+
+fn debtor_on_record_with_dues(
+    inner: &crate::state::AppStateInner,
+    dues: &[crate::models::DuesLiability],
+    unit: &crate::models::IndependentUnit,
+    role: DebtorType,
+) -> Option<i64> {
     let assignment = crate::models::DebtorAssignment::Role(role);
-    let person = resolve_payer_with_assignment(inner, unit, None, Some(&assignment))
+    let person = resolve_payer_with_dues(inner, dues, unit, None, Some(&assignment))
         .ok()?
         .2?;
-    inner
-        .dues
-        .iter()
+    dues.iter()
         .any(|d| {
             crate::auth::same_id(&d.unit_id, &unit.id)
                 && d.debtor_type == role

@@ -18,17 +18,20 @@ typedef ReconciliationConfirmationResult = ({
 String _singleConfirmationRecipient({
   required ReconciliationQueueItem item,
   required ({String? payer, String? occupant}) names,
-  required String? senderRole,
+  required ReconciliationPayer? sender,
   required String? movedTo,
 }) {
   final occupant = names.occupant;
   if (occupant == null) {
     return names.payer ?? item.matchedResidentName ?? 'Kat Sakini';
   }
+  if (movedTo == null && sender?.hasPayableDebt == false) {
+    return names.payer ?? occupant;
+  }
   if (movedTo == 'TENANT') {
     return occupant;
   }
-  if (movedTo == 'OWNER' || (movedTo == null && senderRole == 'OWNER')) {
+  if (movedTo == 'OWNER' || (movedTo == null && sender?.role == 'OWNER')) {
     return names.payer ?? occupant;
   }
   return occupant;
@@ -40,7 +43,7 @@ Future<ReconciliationConfirmationResult?> showReconciliationConfirmationPage({
   required BuildContext context,
   required List<ReconciliationQueueItem> items,
   required Future<ReconciliationDebtQuote?> Function(DateTime) quoteFor,
-  required Future<Map<String, String>> payerRoles,
+  required Future<Map<String, ReconciliationPayer>> payerRoles,
   Map<String, String> initialDebtorAssignments = const {},
   void Function(String matchId, String? role)? onDebtorAssignmentChanged,
   bool isBatch = false,
@@ -72,7 +75,7 @@ class _ReconciliationConfirmationBody extends StatefulWidget {
 
   final List<ReconciliationQueueItem> items;
   final Future<ReconciliationDebtQuote?> Function(DateTime) quoteFor;
-  final Future<Map<String, String>> payerRoles;
+  final Future<Map<String, ReconciliationPayer>> payerRoles;
   final Map<String, String> initialDebtorAssignments;
   final void Function(String matchId, String? role)? onDebtorAssignmentChanged;
   final bool isBatch;
@@ -91,8 +94,8 @@ class _ReconciliationConfirmationBodyState
   late final Map<String, String> _movedTo;
   final Map<DateTime, Future<ReconciliationDebtQuote?>> _itemQuotes = {};
   final Map<DateTime, ReconciliationDebtQuote?> _resolvedQuotes = {};
-  late final Future<Map<String, String>> _trackedPayerRoles;
-  Map<String, String> _resolvedRoles = const {};
+  late final Future<Map<String, ReconciliationPayer>> _trackedPayerRoles;
+  Map<String, ReconciliationPayer> _resolvedRoles = const {};
   late final TextEditingController _messageController;
   late String _lastDefaultMessage;
   bool _sendMessage = false;
@@ -120,7 +123,7 @@ class _ReconciliationConfirmationBodyState
       },
       onError: (_, _) {
         _resolvedRoles = const {};
-        return const <String, String>{};
+        return const <String, ReconciliationPayer>{};
       },
     );
 
@@ -130,7 +133,7 @@ class _ReconciliationConfirmationBodyState
           : _singleConfirmationRecipient(
               item: _single,
               names: _singleNames!,
-              senderRole: null,
+              sender: null,
               movedTo: _movedTo[_single.matchId],
             ),
     );
@@ -161,7 +164,7 @@ class _ReconciliationConfirmationBodyState
     final recipient = _singleConfirmationRecipient(
       item: _single,
       names: _singleNames!,
-      senderRole: _resolvedRoles[_single.matchId],
+      sender: _resolvedRoles[_single.matchId],
       movedTo: _movedTo[_single.matchId],
     );
     final nextDefault = _buildDefaultMessage(recipient);
@@ -465,7 +468,7 @@ class _SingleItemCard extends StatelessWidget {
   final String displayName;
   final String? occupant;
   final Future<ReconciliationDebtQuote?> quote;
-  final Future<Map<String, String>> payerRoles;
+  final Future<Map<String, ReconciliationPayer>> payerRoles;
   final String? movedTo;
   final ValueChanged<String?> onMove;
 
@@ -581,7 +584,7 @@ class _BatchItemsSummary extends StatelessWidget {
 
   final List<ReconciliationQueueItem> items;
   final Future<ReconciliationDebtQuote?> Function(DateTime) quoteFor;
-  final Future<Map<String, String>> payerRoles;
+  final Future<Map<String, ReconciliationPayer>> payerRoles;
   final Map<String, String> movedTo;
   final void Function(String matchId, String? role) onMove;
 

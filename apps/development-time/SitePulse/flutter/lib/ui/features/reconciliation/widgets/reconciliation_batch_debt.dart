@@ -25,13 +25,13 @@ List<EarlierLine> earlierLines(
 List<UnitDebtQuote> debtorsAfter(
   List<UnitDebtQuote> debtors,
   List<EarlierLine> earlier,
-  Map<String, String> payerRoles,
+  Map<String, ReconciliationPayer> payerRoles,
 ) {
   var left = debtors;
   for (final line in earlier) {
     final role =
         line.movedTo ??
-        payerRoles[line.matchId] ??
+        payerRoles[line.matchId]?.role ??
         (left.length == 1 ? left.single.debtorType : null);
     left = [
       for (final debtor in left)

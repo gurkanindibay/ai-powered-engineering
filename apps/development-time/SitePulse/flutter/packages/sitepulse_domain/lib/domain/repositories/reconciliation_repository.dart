@@ -50,7 +50,7 @@ abstract interface class ReconciliationRepository {
   });
 
   /// The debtor role posting would settle for each line, by match id.
-  Future<Map<String, String>> payerRoles({
+  Future<Map<String, ReconciliationPayer>> payerRoles({
     required String siteId,
     required List<ReconciliationQueueItem> items,
   });

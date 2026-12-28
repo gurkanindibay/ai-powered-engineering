@@ -95,7 +95,7 @@ Future<void> showSingleItemConfirmationDialog(
   void Function(VoidCallback) update,
   ReconciliationQueueItem item, {
   Future<ReconciliationDebtQuote?>? quote,
-  Future<Map<String, String>>? payerRoles,
+  Future<Map<String, ReconciliationPayer>>? payerRoles,
   String? initialDebtorAssignment,
   ValueChanged<String?>? onDebtorAssignmentChanged,
 }) async {
@@ -108,9 +108,9 @@ Future<void> showSingleItemConfirmationDialog(
       (item.matchedUnitId != null
           ? (controller.reconciliationController
                   .payerRoles([item])
-                  .catchError((_, _) => const <String, String>{})
+                  .catchError((_, _) => const <String, ReconciliationPayer>{})
               ..ignore())
-          : Future.value(const <String, String>{}));
+          : Future.value(const <String, ReconciliationPayer>{}));
 
   final result = await showReconciliationConfirmationPage(
     context: context,
@@ -151,7 +151,7 @@ Future<void> showBatchConfirmationDialog(
   Set<String> selectedMatchIds,
   void Function(VoidCallback) update, {
   Future<ReconciliationDebtQuote?> Function(DateTime)? quoteFor,
-  Future<Map<String, String>>? payerRoles,
+  Future<Map<String, ReconciliationPayer>>? payerRoles,
   Map<String, String>? initialDebtorAssignments,
   void Function(String matchId, String? role)? onDebtorAssignmentChanged,
 }) async {
@@ -175,10 +175,10 @@ Future<void> showBatchConfirmationDialog(
   final rolesFuture =
       payerRoles ??
       (pendingWithUnit.isEmpty
-          ? Future.value(const <String, String>{})
+          ? Future.value(const <String, ReconciliationPayer>{})
           : (controller.reconciliationController
                   .payerRoles(pendingWithUnit)
-                  .catchError((_, _) => const <String, String>{})
+                  .catchError((_, _) => const <String, ReconciliationPayer>{})
               ..ignore()));
 
   final result = await showReconciliationConfirmationPage(

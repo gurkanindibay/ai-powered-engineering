@@ -28,6 +28,15 @@ pub async fn confirm_reconciliation(
     Json(mut payload): Json<ConfirmReconciliationRequest>,
 ) -> Result<(StatusCode, Json<ConfirmReconciliationResponse>), ConfirmError> {
     scope.pin(&mut payload.site_id)?;
+    let dues = crate::services::reconciliation_store::reconciliation_store(&state)
+        .open_dues(&payload.site_id)
+        .await
+        .map_err(|_| {
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Unable to load statement liabilities".to_string(),
+            )
+        })?;
     // Phase 1 (state lock): tenant boundary and the lines to settle.
     struct Line {
         match_id: String,
@@ -167,16 +176,13 @@ pub async fn confirm_reconciliation(
                 )
                     .into());
             }
-            let (payer_role, payer_name, payer_person_id) = resolve_payer_with_assignment(
+            let (payer_role, payer_name, payer_person_id) = statement_payer(
                 &inner,
+                &dues,
                 &unit,
                 m.transaction.sender_name.as_deref(),
                 assigned.as_ref(),
             )?;
-            // A sender who is not on the unit still settles the debtor's charges:
-            // the manager approved the line for this unit.
-            let payer_person_id =
-                payer_person_id.or_else(|| debtor_on_record(&inner, &unit, payer_role));
             lines.push(Line {
                 match_id: match_id.clone(),
                 unit: unit.clone(),

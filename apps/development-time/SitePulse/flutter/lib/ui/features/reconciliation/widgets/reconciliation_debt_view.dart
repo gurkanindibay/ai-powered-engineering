@@ -51,12 +51,10 @@ String describeReconciliationAllocation(
   return 'Kısmi ödeme (${formatTry(balance)} borçtan)';
 }
 
-/// True when the bank sender's resolved debtor role has zero open debt on
-/// [unitId] while another debtor role on the unit owes money, so the payment
-/// would go to advance unless reassigned.
+/// True when the sender cannot settle the quoted debt on the unit.
 bool hasSenderDebtorMismatch({
   required ReconciliationDebtQuote? quote,
-  required Map<String, String> payerRoles,
+  required Map<String, ReconciliationPayer> payerRoles,
   required String? unitId,
   required String? matchId,
 }) {
@@ -64,11 +62,44 @@ bool hasSenderDebtorMismatch({
   final sender = payerRoles[matchId];
   if (sender == null) return false;
   final debtors = quote.forUnit(unitId);
+  if (!sender.hasPayableDebt) return debtors.isNotEmpty;
   final senderOwed = debtors
-      .where((d) => d.debtorType == sender)
+      .where((d) => d.debtorType == sender.role)
       .fold(Decimal.zero, (sum, d) => sum + d.total);
   if (senderOwed != Decimal.zero) return false;
-  return debtors.any((d) => d.debtorType != sender);
+  return debtors.any((d) => d.debtorType != sender.role);
+}
+
+/// The amount this sender or an explicit role assignment can actually settle.
+Decimal? reconciliationPayableDebt(
+  ReconciliationPayer? sender,
+  String? movedTo,
+  List<UnitDebtQuote> debtors, {
+  bool afterEarlierLines = false,
+}) {
+  // Earlier lines of the batch are not in the server's figure, so it cannot
+  // exceed what [debtors] still owe after them.
+  Decimal capped(Decimal amount, String? role) {
+    if (!afterEarlierLines) return amount;
+    final left = debtors
+        .where((debt) => debt.debtorType == role)
+        .fold<Decimal>(Decimal.zero, (sum, debt) => sum + debt.total);
+    return amount < left ? amount : left;
+  }
+
+  if (movedTo != null) {
+    final amount = sender?.assignmentDebts?[movedTo];
+    if (amount != null) return capped(amount, movedTo);
+  } else if (sender?.payableDebt case final amount?) {
+    return capped(amount, sender?.role);
+  } else if (sender?.hasPayableDebt == false) {
+    return Decimal.zero;
+  }
+  final role = movedTo ?? sender?.role;
+  if (role == null) return null;
+  return debtors
+      .where((debt) => debt.debtorType == role)
+      .fold<Decimal>(Decimal.zero, (sum, debt) => sum + debt.total);
 }
 
 /// The debt a transfer would meet on one unit, as far as it is known.
@@ -221,6 +252,8 @@ class _SenderDebtorNotice extends StatelessWidget {
     final isMoved = movedTo != null;
     final message = isMoved
         ? 'Gönderen $senderLabel: ödeme ${_debtorRoleLabel(movedTo!)} borcuna işlenecek.'
+        : senderRole == otherRole
+        ? 'Gönderenin ödenebilir borcu yok. Diğer borç kapanmaz, tutar avansa yazılır.'
         : 'Gönderen $senderLabel: $otherLabel borcu kapanmaz, tutar avansa yazılır.';
     final style = TextStyle(
       fontSize: 12,
@@ -276,7 +309,7 @@ class MatchedDebtPanel extends StatefulWidget {
   final String unitId;
   final Decimal paying;
   final String? matchId;
-  final Future<Map<String, String>>? payerRoles;
+  final Future<Map<String, ReconciliationPayer>>? payerRoles;
   final String? movedTo;
   final ValueChanged<String?>? onMove;
   final Widget Function(Decimal? owed)? estimate;
@@ -289,7 +322,7 @@ class MatchedDebtPanel extends StatefulWidget {
 }
 
 class _MatchedDebtPanelState extends State<MatchedDebtPanel> {
-  late Future<(ReconciliationDebtQuote?, Map<String, String>)> _future;
+  late Future<(ReconciliationDebtQuote?, Map<String, ReconciliationPayer>)> _future;
 
   @override
   void initState() {
@@ -306,16 +339,16 @@ class _MatchedDebtPanelState extends State<MatchedDebtPanel> {
     }
   }
 
-  Future<(ReconciliationDebtQuote?, Map<String, String>)> _load() async {
+  Future<(ReconciliationDebtQuote?, Map<String, ReconciliationPayer>)> _load() async {
     final rolesFuture =
-        (widget.payerRoles ?? Future.value(const <String, String>{}))
-            .catchError((_, _) => const <String, String>{});
+        (widget.payerRoles ?? Future.value(const <String, ReconciliationPayer>{}))
+            .catchError((_, _) => const <String, ReconciliationPayer>{});
     return (await widget.quote, await rolesFuture);
   }
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<(ReconciliationDebtQuote?, Map<String, String>)>(
+    return FutureBuilder<(ReconciliationDebtQuote?, Map<String, ReconciliationPayer>)>(
       future: _future,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
@@ -354,13 +387,15 @@ class _MatchedDebtPanelState extends State<MatchedDebtPanel> {
         final matchId = widget.matchId;
         final sender = matchId == null ? null : roles[matchId];
         final movedTo = widget.movedTo;
-        final role = movedTo ?? sender;
-        Decimal owedBy(String? type) => debtors
-            .where((d) => d.debtorType == type)
-            .fold(Decimal.zero, (sum, d) => sum + d.total);
+        final payable = reconciliationPayableDebt(
+          sender,
+          movedTo,
+          debtors,
+          afterEarlierLines: widget.earlier.isNotEmpty,
+        );
         final others = [
           for (final d in debtors)
-            if (sender != null && d.debtorType != sender) d,
+            if (sender != null && d.debtorType != sender.role) d,
         ];
         final showWarning = hasSenderDebtorMismatch(
           quote: ReconciliationDebtQuote(items: debtors),
@@ -374,17 +409,21 @@ class _MatchedDebtPanelState extends State<MatchedDebtPanel> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (widget.estimate != null && showWarning)
-                widget.estimate!(owedBy(role)),
+              if (widget.estimate != null && payable != null)
+                widget.estimate!(payable),
               FlatDebtLines(
                 debt: FlatDebt._(debtors: debtors),
-                paying: widget.paying,
+                paying: sender?.payableDebt != null || showWarning
+                    ? null
+                    : widget.paying,
               ),
+              if (sender?.payableDebt != null && payable != null)
+                Text('Ödemeye uygun borç: ${formatTry(payable)}'),
               if (showWarning && sender != null && matchId != null) ...[
                 const SizedBox(height: AppSpacing.xs),
                 _SenderDebtorNotice(
-                  senderRole: sender,
-                  otherRole: others.first.debtorType,
+                  senderRole: sender.role,
+                  otherRole: (others.isEmpty ? debtors.first : others.first).debtorType,
                   movedTo: movedTo,
                   matchId: matchId,
                   actionIdPrefix: widget.actionIdPrefix,
@@ -423,7 +462,7 @@ class ImportRowDebt extends StatefulWidget {
   final Decimal paying;
   final Widget Function(Decimal? owed) estimate;
   final String matchId;
-  final Future<Map<String, String>> payerRoles;
+  final Future<Map<String, ReconciliationPayer>> payerRoles;
 
   /// The debtor role the manager chose instead of the sender's.
   final String? movedTo;
@@ -436,7 +475,7 @@ class ImportRowDebt extends StatefulWidget {
 class _ImportRowDebtState extends State<ImportRowDebt> {
   // Combined once per pair of futures, so a rebuild (for example when the
   // manager toggles the move) does not restart the loading state.
-  late Future<(ReconciliationDebtQuote?, Map<String, String>)> _future;
+  late Future<(ReconciliationDebtQuote?, Map<String, ReconciliationPayer>)> _future;
 
   @override
   void initState() {
@@ -453,7 +492,7 @@ class _ImportRowDebtState extends State<ImportRowDebt> {
     }
   }
 
-  Future<(ReconciliationDebtQuote?, Map<String, String>)> _load() async =>
+  Future<(ReconciliationDebtQuote?, Map<String, ReconciliationPayer>)> _load() async =>
       (await widget.quote, await widget.payerRoles);
 
   @override
@@ -463,7 +502,7 @@ class _ImportRowDebtState extends State<ImportRowDebt> {
     final paying = widget.paying;
     final estimate = widget.estimate;
     final onMove = widget.onMove;
-    return FutureBuilder<(ReconciliationDebtQuote?, Map<String, String>)>(
+    return FutureBuilder<(ReconciliationDebtQuote?, Map<String, ReconciliationPayer>)>(
       future: _future,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
@@ -479,33 +518,41 @@ class _ImportRowDebtState extends State<ImportRowDebt> {
         // The same debtor rule as posting: a transfer settles only its
         // payer's role, so the estimate is made against that debt.
         final sender = roles[matchId];
-        final role = movedTo ?? sender;
-        Decimal owedBy(String? type) => debtors
-            .where((d) => d.debtorType == type)
-            .fold(Decimal.zero, (sum, d) => sum + d.total);
+        final payable = reconciliationPayableDebt(
+          sender,
+          movedTo,
+          debtors,
+          afterEarlierLines: widget.earlier.isNotEmpty,
+        );
         final others = [
           for (final d in debtors)
-            if (sender != null && d.debtorType != sender) d,
+            if (sender != null && d.debtorType != sender.role) d,
         ];
+        final showWarning = hasSenderDebtorMismatch(
+          quote: data,
+          payerRoles: roles,
+          unitId: id,
+          matchId: matchId,
+        );
         return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (role != null)
-              estimate(owedBy(role))
+            if (payable != null)
+              estimate(payable)
             else if (debtors.length <= 1)
               estimate(debtors.isEmpty ? Decimal.zero : debtors.single.total),
             if (debtors.isNotEmpty)
               FlatDebtLines(
                 debt: FlatDebt._(debtors: debtors),
-                paying: paying,
+                paying: sender?.payableDebt != null || showWarning ? null : paying,
               ),
-            if (sender != null &&
-                owedBy(sender) == Decimal.zero &&
-                others.isNotEmpty)
+            if (sender?.payableDebt != null && payable != null)
+              Text('Ödemeye uygun borç: ${formatTry(payable)}'),
+            if (sender != null && showWarning)
               _SenderDebtorNotice(
-                senderRole: sender,
-                otherRole: others.first.debtorType,
+                senderRole: sender.role,
+                otherRole: (others.isEmpty ? debtors.first : others.first).debtorType,
                 movedTo: movedTo,
                 matchId: matchId,
                 actionIdPrefix: 'import_apply_other_',

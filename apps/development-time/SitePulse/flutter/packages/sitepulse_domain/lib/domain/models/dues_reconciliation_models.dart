@@ -197,6 +197,21 @@ class UnitDebtQuote {
   );
 }
 
+/// The role and payable-debt status resolved for a statement sender.
+class ReconciliationPayer {
+  final String role;
+  final bool hasPayableDebt;
+  final Decimal? payableDebt;
+  final Map<String, Decimal>? assignmentDebts;
+
+  const ReconciliationPayer(
+    this.role, {
+    this.hasPayableDebt = true,
+    this.payableDebt,
+    this.assignmentDebts,
+  });
+}
+
 /// Open debt, late fee included, as a transfer with that value date finds it.
 class ReconciliationDebtQuote {
   final List<UnitDebtQuote> items;
