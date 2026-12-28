@@ -1101,8 +1101,8 @@ fn due_subtitle(due_day: chrono::NaiveDate, today: chrono::NaiveDate) -> String 
 #[cfg(test)]
 mod tests {
     use super::{
-        collection_amounts, due_subtitle, is_flat_overdue, overdue_days,
-        resolve_overview_block_code, site_ids_match,
+        collection_amounts, is_flat_overdue, overdue_days, resolve_overview_block_code,
+        site_ids_match,
     };
     use chrono::NaiveDate;
     use rust_decimal::Decimal;
