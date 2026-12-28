@@ -293,6 +293,8 @@ pub struct FiscalYearPersonBalance {
     pub late_fees: Decimal,
     pub paid: Decimal,
     pub closing_balance: Decimal,
+    #[serde(default)]
+    pub advance_balance: Decimal,
 }
 
 /// A resident's own line of a year snapshot.
@@ -310,6 +312,8 @@ pub struct ResidentYearStatement {
     pub late_fees: Decimal,
     pub paid: Decimal,
     pub closing_balance: Decimal,
+    #[serde(default)]
+    pub advance_balance: Decimal,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

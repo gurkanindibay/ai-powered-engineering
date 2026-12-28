@@ -504,6 +504,7 @@ pub(crate) fn missing_review_intervals(
     end: NaiveDate,
 ) -> Vec<String> {
     let months = FiscalYear::months_between(start, end);
+    let go_live = crate::services::fiscal_year_snapshot::first_billing_month(inner, site_id);
     let interval = usize::from(
         *inner
             .auditor_review_intervals
@@ -513,6 +514,7 @@ pub(crate) fn missing_review_intervals(
     .clamp(1, 12);
     months
         .chunks(interval)
+        .filter(|chunk| go_live.is_none_or(|first| chunk.iter().any(|month| *month >= first)))
         .filter_map(|chunk| {
             let reviewed = inner.dues_periods.iter().any(|period| {
                 crate::auth::same_id(&period.site_id, site_id)

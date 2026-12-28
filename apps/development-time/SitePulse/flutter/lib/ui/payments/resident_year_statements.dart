@@ -1,3 +1,4 @@
+import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/platform_env.dart';
@@ -109,6 +110,8 @@ class _ResidentYearStatementsState extends State<ResidentYearStatements> {
       ('Gecikme tazminatı', formatTry(s.lateFees)),
       ('Ödenen', formatTry(s.paid)),
       ('Yıl sonu bakiyesi', formatTry(s.closingBalance)),
+      if (s.advanceBalance > Decimal.zero)
+        ('Avans bakiyesi', formatTry(s.advanceBalance)),
     ];
     return testId(
       'year_statement_$key',

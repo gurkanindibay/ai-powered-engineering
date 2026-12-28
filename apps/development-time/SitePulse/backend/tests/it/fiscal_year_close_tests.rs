@@ -1338,3 +1338,58 @@ async fn carried_debt_leaves_out_late_fees_charged_after_year_end() {
         .expect("carried debt");
     assert_eq!(debt.remaining_amount, d("30.00"));
 }
+
+#[tokio::test]
+async fn december_dues_with_january_due_date_are_included_in_the_closed_year() {
+    let state = closing_year().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues.clear();
+        let mut dec_due = liability("due-2026-12-jan-due", "250.00", "0.00");
+        dec_due.period = "2026-12".to_string();
+        dec_due.due_date = date(2027, 1, 20);
+        dec_due.liable_person_id = Some(777);
+        inner.dues.push(dec_due);
+    }
+
+    let request = reasons_for_warnings(&state, 2026).await;
+    let snapshot = FiscalYearCloseService::new(&state)
+        .close(
+            &manager("manager-close"),
+            2026,
+            &request,
+            "close-dec-jan-due",
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(snapshot.total_income, d("250.00"));
+    assert_eq!(unit_row(&snapshot).accrued, d("250.00"));
+    assert_eq!(unit_row(&snapshot).closing_balance, d("250.00"));
+    let person = snapshot
+        .person_balances
+        .iter()
+        .find(|p| p.person_id == 777)
+        .expect("person balance includes December due with January due date");
+    assert_eq!(person.charges, d("250.00"));
+    assert_eq!(person.closing_balance, d("250.00"));
+}
+
+#[tokio::test]
+async fn pre_system_quarters_do_not_trigger_yc5_warning() {
+    let state = closing_year().await;
+    {
+        let mut inner = state.inner.write().await;
+        // Site started billing in November 2026; earlier months are pre-system.
+        inner
+            .dues_periods
+            .retain(|p| matches!(p.period_name.as_str(), "2026-11" | "2026-12"));
+        for p in &mut inner.dues_periods {
+            p.status = DuesPeriodStatus::Closed;
+            p.review_status = PeriodReviewStatus::Reviewed;
+        }
+    }
+
+    let yc5 = year_check_of(&state, "YC5").await;
+    assert_eq!(yc5.status, CloseCheckStatus::Passed);
+}

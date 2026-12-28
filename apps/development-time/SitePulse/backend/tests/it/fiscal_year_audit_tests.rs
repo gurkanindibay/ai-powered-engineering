@@ -492,3 +492,98 @@ async fn the_only_auditors_signature_completes_beside_their_person_card() {
 
     assert_eq!(report.status, "SIGNED");
 }
+
+#[tokio::test]
+async fn signed_audit_report_and_pdf_keep_close_warnings_and_accepted_reasons() {
+    let state = closed_year_fixture(&["auditor-1"]).await;
+    {
+        let mut inner = state.inner.write().await;
+        let snap = inner.fiscal_year_snapshots.last_mut().unwrap();
+        snap.audit_report = Some(YearAuditReportSnapshot {
+            no_independent_review: true,
+            auditor_name: None,
+            signed_at: None,
+            summary: None,
+            findings: vec![
+                YearAuditFindingSnapshot {
+                    check_id: "YC5".to_string(),
+                    period_key: None,
+                    severity: "WARNING".to_string(),
+                    message: "YC5".to_string(),
+                    reason: Some("Denetçi sonradan inceleyecek.".to_string()),
+                },
+                YearAuditFindingSnapshot {
+                    check_id: "YC5".to_string(),
+                    period_key: Some("2026-12".to_string()),
+                    severity: "WARNING".to_string(),
+                    message: "Auditor review is missing for this interval".to_string(),
+                    reason: None,
+                },
+                YearAuditFindingSnapshot {
+                    check_id: "YC6".to_string(),
+                    period_key: None,
+                    severity: "WARNING".to_string(),
+                    message: "YC6".to_string(),
+                    reason: Some("Yeni yıl bütçesi genel kurulda görüşülecek.".to_string()),
+                },
+            ],
+            signatures: Vec::new(),
+        });
+    }
+
+    let report = sign_audit_report(
+        &state,
+        &auditor("auditor-1"),
+        2026,
+        SignAuditReportRequest {
+            summary: Some("Uyarılar not edilerek onaylandı.".to_string()),
+            vote: Some(AuditBoardVote::Approve),
+            dissent_note: None,
+            no_independent_review: false,
+            findings: Vec::new(),
+        },
+        "t5-07-sign",
+    )
+    .await
+    .unwrap();
+    assert_eq!(report.status, "SIGNED");
+
+    let view = audit_report_view(&state, report).await;
+    assert!(
+        view.open_findings
+            .iter()
+            .any(|f| f.contains("Denetçi sonradan inceleyecek.")),
+        "{:?}",
+        view.open_findings
+    );
+    assert!(
+        view.open_findings
+            .iter()
+            .any(|f| f.contains("Aralık 2026") && !f.contains("2026-12")),
+        "{:?}",
+        view.open_findings
+    );
+    assert!(
+        view.open_findings
+            .iter()
+            .any(|f| f.contains("Yeni yıl bütçesi genel kurulda görüşülecek.")),
+        "{:?}",
+        view.open_findings
+    );
+
+    let pdf_doc = audit_report_pdf(&state, SITE, 2026).await.unwrap();
+    let findings_section = pdf_doc
+        .document
+        .sections
+        .iter()
+        .find(|s| s.heading.as_deref() == Some("Açık bulgular"))
+        .expect("signed PDF retains open warnings section");
+    assert!(findings_section
+        .paragraphs
+        .iter()
+        .any(|p| p.contains("Denetçi sonradan inceleyecek.")));
+    assert!(findings_section
+        .paragraphs
+        .iter()
+        .any(|p| p.contains("Aralık 2026")));
+}

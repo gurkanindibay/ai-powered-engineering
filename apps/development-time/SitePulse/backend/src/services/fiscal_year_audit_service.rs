@@ -373,7 +373,10 @@ pub async fn sign_audit_report(
                 .max_by_key(|s| s.snapshot_version)
             {
                 let mut next_snap = snap.clone();
-                next_snap.audit_report = Some(to_snapshot_audit_report(&report));
+                next_snap.audit_report = Some(to_snapshot_audit_report(
+                    &report,
+                    snap.audit_report.as_ref(),
+                ));
                 updated_snapshot = Some(next_snap);
             }
 
@@ -649,23 +652,33 @@ fn latest_snapshot_version(inner: &AppStateInner, site_id: &str, fiscal_year: i3
         .max()
 }
 
-fn to_snapshot_audit_report(report: &FiscalYearAuditReport) -> YearAuditReportSnapshot {
-    YearAuditReportSnapshot {
-        no_independent_review: report.no_independent_review,
-        auditor_name: report.signed_by.clone(),
-        signed_at: report.signed_at,
-        summary: report.summary.clone(),
-        findings: report
-            .findings
-            .iter()
-            .map(|f| YearAuditFindingSnapshot {
+fn to_snapshot_audit_report(
+    report: &FiscalYearAuditReport,
+    previous: Option<&YearAuditReportSnapshot>,
+) -> YearAuditReportSnapshot {
+    let mut findings: Vec<YearAuditFindingSnapshot> =
+        previous.map_or_else(Vec::new, |prev| prev.findings.clone());
+    for f in &report.findings {
+        if let Some(existing) = findings.iter_mut().find(|s| same_finding(s, f)) {
+            if f.resolved {
+                existing.severity = "RESOLVED".to_string();
+            }
+        } else {
+            findings.push(YearAuditFindingSnapshot {
                 check_id: f.id.clone(),
                 period_key: f.period_key.clone(),
                 severity: f.severity.clone(),
                 message: f.message.clone(),
                 reason: None,
-            })
-            .collect(),
+            });
+        }
+    }
+    YearAuditReportSnapshot {
+        no_independent_review: report.no_independent_review,
+        auditor_name: report.signed_by.clone(),
+        signed_at: report.signed_at,
+        summary: report.summary.clone(),
+        findings,
         signatures: report.signatures.clone(),
     }
 }

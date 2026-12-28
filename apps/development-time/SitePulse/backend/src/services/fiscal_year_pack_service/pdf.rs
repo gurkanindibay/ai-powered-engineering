@@ -455,7 +455,7 @@ fn review_status_label(status: PeriodReviewStatus) -> String {
 }
 
 /// `2026-01` as `Ocak 2026`; anything else is returned unchanged.
-fn turkish_month(period_key: &str) -> String {
+pub(super) fn turkish_month(period_key: &str) -> String {
     const MONTHS: [&str; 12] = [
         "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim",
         "Kasım", "Aralık",
@@ -473,6 +473,7 @@ fn part8_month_history(inner: &AppStateInner, snapshot: &FiscalYearSnapshot) -> 
     let rows = snapshot
         .months
         .iter()
+        .filter(|m| !m.before_start)
         .map(|m| {
             let closed_at = m
                 .closed_at
@@ -683,10 +684,10 @@ mod tests {
                 "Denetim raporu onaylandı.",
                 "Kurul üyesi board1@site.test [Onay]",
                 "Gelecek yılın işletme projesi hazır olmalı. [Uyarı] · Gerekçe: Bütçe toplantı sonrası onaylanacak.",
-                "Her inceleme döneminin denetçi incelemesi tamamlanmalı. (2026-06) [Uyarı]",
+                "Her inceleme döneminin denetçi incelemesi tamamlanmalı. (Haziran 2026) [Uyarı]",
                 "Yedek akçe ve proje bakiyeleri defterle tutmalı. [Uyarı] · Gerekçe: Mutabakat bekleniyor.",
-                "Dönem inceleme bulgusu (2026-03) [Çözüldü]: Fatura eksikti · Gerekçe: Fatura eklendi",
-                "Denetim bulgusu (2026-09) [Engelleyici]: Kasa farkı var",
+                "Dönem inceleme bulgusu (Mart 2026) [Çözüldü]: Fatura eksikti · Gerekçe: Fatura eklendi",
+                "Denetim bulgusu (Eylül 2026) [Engelleyici]: Kasa farkı var",
             ]
         );
     }
