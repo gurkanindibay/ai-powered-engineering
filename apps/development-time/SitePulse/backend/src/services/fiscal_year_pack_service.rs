@@ -6,8 +6,10 @@
 //! remaining balances appear in `opening_balance` and `carried_forward_debts`.
 
 mod pdf;
+mod review_warnings;
 pub(crate) use pdf::{format_audit_finding, same_finding};
 pub use pdf::{unit_year_statement_pdf, year_end_pack, YearEndPack};
+use review_warnings::merge_review_warnings;
 
 use std::collections::HashMap;
 
@@ -512,6 +514,7 @@ pub(crate) fn build_audit_report(
             reason: None,
         });
     }
+    merge_review_warnings(&mut findings);
     let audited = matches!(
         year_state,
         FiscalYearState::Audited | FiscalYearState::Locked

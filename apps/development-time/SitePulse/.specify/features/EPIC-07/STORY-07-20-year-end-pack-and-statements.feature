@@ -104,3 +104,9 @@ Feature: Year-end pack PDF and final per-unit year statements
     Given a flat holds advance on the last day of the closed year
     When staff open that flat's year statement
     Then the advance balance is shown
+
+  @SC-07-20-17 @layer:flutter @linked @core
+  Scenario: The yearly statement is reachable at the top of the account statement
+    Given a resident has a closed year
+    When the account statement opens
+    Then the yearly statement comes before the debt details

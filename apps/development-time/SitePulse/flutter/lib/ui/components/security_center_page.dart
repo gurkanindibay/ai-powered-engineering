@@ -383,7 +383,10 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
           if (row.actorId case final id?) _actors[id] = auditActorLabel(row);
           if (auditTableLabels[row.resourceType.toLowerCase()]
               case final label?) {
-            _resourceTypes[row.resourceType] = label;
+            // The same label is offered once; the server matches both spellings.
+            if (!_resourceTypes.containsValue(label)) {
+              _resourceTypes[row.resourceType] = label;
+            }
           }
         }
         _before = rows.isEmpty ? _before : rows.last.eventId;

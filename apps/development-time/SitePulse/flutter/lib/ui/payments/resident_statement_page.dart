@@ -230,16 +230,16 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                   ),
                 ),
               const SizedBox(height: 12),
-              for (final card in _debtorCards(st)) ...[
-                card,
-                const SizedBox(height: 14),
-              ],
               if (repo case final ResidentYearStatementRepository years
                   when !widget.staffView && !widget.readOnlyRole)
                 ResidentYearStatements(
                   unitId: widget.unitId,
                   repository: years,
                 ),
+              for (final card in _debtorCards(st)) ...[
+                card,
+                const SizedBox(height: 14),
+              ],
               if (widget.readOnlyRole)
                 const ReadOnlyStatementNote()
               else if (widget.staffView)

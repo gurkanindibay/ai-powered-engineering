@@ -289,3 +289,50 @@ async fn audit_events_resolve_actor_name_inside_the_tenant_only() {
     drop(client);
     db.drop_db().await;
 }
+
+// covers: SC-06-08-90
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn a_period_action_is_listed_as_one_row_and_both_type_spellings_match() {
+    use sitepulse_backend::audit_filter::{AuditFilter, RawAuditFilter, ONE_ROW_PER_ACTION_SQL};
+
+    let db = crate::test_db::create("audit_one_row").await;
+    let client = db.owner.get().await.expect("connection");
+    client
+        .batch_execute(
+            "INSERT INTO audit_events(request_id,actor_kind,action,resource_type,outcome) VALUES
+             ('one-row','SERVICE','DUES_PERIOD_REVIEWED','dues_period','SUCCESS'),
+             ('one-row','SERVICE','dues_periods.UPDATE','dues_periods','SUCCESS'),
+             ('lone','SERVICE','dues_periods.UPDATE','dues_periods','SUCCESS')",
+        )
+        .await
+        .expect("seed events");
+    let filter = AuditFilter::parse(&RawAuditFilter {
+        resource_type: Some("dues_period".to_string()),
+        ..Default::default()
+    })
+    .expect("filter");
+    let (predicates, bound) = filter.predicates(1);
+    let sql = format!(
+        "SELECT request_id || ' ' || action FROM audit_events e
+          WHERE request_id IN ('one-row','lone'){predicates}{ONE_ROW_PER_ACTION_SQL}
+          ORDER BY 1"
+    );
+    let params: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> = bound
+        .iter()
+        .map(|value| value.as_ref() as &(dyn tokio_postgres::types::ToSql + Sync))
+        .collect();
+
+    let listed: Vec<String> = client
+        .query(&sql, &params)
+        .await
+        .expect("list")
+        .iter()
+        .map(|row| row.get(0))
+        .collect();
+
+    assert_eq!(
+        listed,
+        ["lone dues_periods.UPDATE", "one-row DUES_PERIOD_REVIEWED"]
+    );
+}

@@ -76,3 +76,9 @@ Feature: Multi-site and multi-profile switching, step-up auth, refresh cookies, 
     Given a site manager with a recent password check opens the Security and audit screen with a filter applied
     When the manager exports the audit events
     Then a CSV with exactly the filtered rows is downloaded, the screen confirms it and the export is audited with the filter
+
+  @SC-06-08-90 @layer:backend @linked @core
+  Scenario: One audit row per action on a dues period
+    Given a period action recorded both an explicit event and a table change
+    When the audit records are listed
+    Then only the explicit event is shown
