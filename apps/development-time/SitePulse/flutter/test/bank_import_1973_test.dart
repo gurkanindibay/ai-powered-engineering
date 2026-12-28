@@ -48,6 +48,30 @@ ReconciliationQueueItem _item({
 
 void main() {
   // covers: SC-07-02-13
+  test('IBAN enrichment preserves fallback IDs and original sender names', () {
+    const iban = 'TR110020500305777635000005';
+    const description = 'Gönderen: Elif Aydin';
+    final labelled = BankFileParser.parseText(
+      'Date;IBAN;Description;Amount\n2026-12-05;$iban;$description;2586.45',
+    ).single;
+    final original = BankFileParser.parseText(
+      'Date;Description;Amount\n2026-12-05;$description;2586.45',
+    ).single;
+    final unlabelled = BankFileParser.parseText(
+      '2026-12-05;$iban;$description;2586.45',
+    ).single;
+    final unlabelledOriginal = BankFileParser.parseText(
+      '2026-12-05;$description;2586.45',
+    ).single;
+    expect(labelled.rawId, original.rawId);
+    expect(unlabelled.rawId, unlabelledOriginal.rawId);
+    expect(labelled.senderName, 'Elif Aydin');
+    expect(unlabelled.senderName, 'Elif Aydin');
+    expect(labelled.description, contains(iban));
+    expect(unlabelled.description, contains(iban));
+  });
+
+  // covers: SC-07-02-13
   test('pasted IBAN columns survive parsing and identify the right flat', () {
     const iban = 'TR110020500305777635000005';
     final flats = [_flat(4, 'TR110020500305777635000004'), _flat(5, iban)];
@@ -233,6 +257,45 @@ void main() {
       expect(find.text('Gönderen adıyla eşleşiyor'), findsNothing);
     },
   );
+  // covers: SC-07-02-15
+  testWidgets(
+    'manual and automatic matching share compact block and unit hints',
+    (tester) async {
+      final flats = [
+        _flat(4, 'TR110020500305777635000004'),
+        _flat(5, 'TR110020500305777635000005'),
+      ];
+      const description = 'FAST Elif Aydin A-5';
+      final match = ReconciliationController.matchTransactionToRoster(
+        description: description,
+        amount: Decimal.parse('2586.45'),
+        date: DateTime(2026, 12, 5),
+        rawId: 'compact',
+        flatsList: flats,
+        processedTransactionIds: {},
+      );
+      expect(match.matchedUnitId, 'unit-5');
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ManualUnitAssignmentPage(
+            flats: flats,
+            item: _item(description: description),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final badge = find.text('Gönderen adıyla eşleşiyor');
+      expect(badge, findsOneWidget);
+      final tile = find.ancestor(of: badge, matching: find.byType(ListTile));
+      expect(
+        find.descendant(of: tile, matching: find.text('A Blok D:5')),
+        findsOneWidget,
+      );
+      final title = find.ancestor(of: badge, matching: find.byType(Wrap));
+      expect(tester.widget<Wrap>(title).spacing, 8);
+    },
+  );
+
   // covers: SC-07-02-15
   testWidgets('manual picker suggests a unique explicit flat number', (
     tester,

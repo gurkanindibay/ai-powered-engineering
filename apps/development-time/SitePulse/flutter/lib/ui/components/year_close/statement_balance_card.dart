@@ -6,6 +6,7 @@ import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/repositories/statement_balance_repository.dart';
 
 import '../../../testing/test_id.dart';
+import '../tr_formats.dart';
 
 /// Records the year-end statement balance of each bank account held at the year end (YC3).
 class StatementBalanceCard extends StatefulWidget {
@@ -128,7 +129,7 @@ class _StatementBalanceCardState extends State<StatementBalanceCard> {
           'Yıl sonu banka ekstre bakiyeleri',
           style: Theme.of(context).textTheme.titleMedium,
         ),
-        if (sheet != null) Text('Ekstre tarihi: ${sheet.businessDate}'),
+        if (sheet != null) Text('Ekstre tarihi: ${trDay('${sheet.businessDate}')}'),
         if (sheet?.ledgerBalance != null) ...[
           const SizedBox(height: 4),
           testId(

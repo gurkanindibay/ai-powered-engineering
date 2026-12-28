@@ -1758,6 +1758,78 @@ async fn reopen_handler_uses_authenticated_step_up_state() {
     assert!(approved.0.self_approved);
 }
 
+#[tokio::test]
+async fn when_sole_manager_also_has_a_person_card_then_reopen_self_approves_with_step_up() {
+    let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
+    set_site_managers(&state, &["requester"]).await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.users.push(User {
+            id: "person-88".to_string(),
+            site_id: SITE.to_string(),
+            full_name: "Manager Person Card".to_string(),
+            email: "mgr-card@begonya.com".to_string(),
+            phone: String::new(),
+            password_hash: None,
+            role: Role::SiteManager,
+            must_change_password: false,
+            auth_provider: AuthProvider::Local,
+            google_sub: None,
+            avatar_url: None,
+            created_at: chrono::DateTime::UNIX_EPOCH,
+            person_id: Some(88),
+        });
+        inner.users.push(User {
+            id: "person-89".to_string(),
+            site_id: SITE.to_string(),
+            full_name: "Auditor Person Card".to_string(),
+            email: "aud-card@begonya.com".to_string(),
+            phone: String::new(),
+            password_hash: None,
+            role: Role::Auditor,
+            must_change_password: false,
+            auth_provider: AuthProvider::Local,
+            google_sub: None,
+            avatar_url: None,
+            created_at: chrono::DateTime::UNIX_EPOCH,
+            person_id: Some(89),
+        });
+    }
+    let service = BillingPeriodService::new(&state);
+    let req_caller = manager("requester");
+    let request = service
+        .request_reopen(
+            &req_caller,
+            PERIOD_ID,
+            RequestPeriodReopen {
+                reason: "Missing supplier invoice discovered".to_string(),
+            },
+            "request-pc",
+        )
+        .await
+        .unwrap();
+    let listed = service
+        .list_reopen_requests(&req_caller, Some("PENDING"))
+        .await
+        .unwrap();
+    assert_eq!(listed[0].caller_can_decide, Some(true));
+    let approved = service
+        .decide_reopen(
+            &req_caller,
+            &request.id,
+            DecidePeriodReopen {
+                approve: true,
+                decision_note: None,
+            },
+            true,
+            "approve-pc",
+        )
+        .await
+        .unwrap();
+    assert_eq!(approved.status, "APPROVED");
+    assert!(approved.self_approved);
+}
+
 // covers: SC-07-12-41
 #[tokio::test]
 async fn only_the_requester_can_withdraw_a_pending_reopen_request() {

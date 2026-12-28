@@ -18,6 +18,8 @@ class FiscalYearUnitStatement {
     required this.paid,
     required this.closingBalance,
     required this.carriedForwardDebts,
+    this.ownerName,
+    this.tenantName,
   });
 
   factory FiscalYearUnitStatement.fromJson(Map<String, dynamic> json) {
@@ -25,6 +27,8 @@ class FiscalYearUnitStatement {
     return FiscalYearUnitStatement(
       unitId: statement['unit_id'] as String,
       unitLabel: statement['unit_label'] as String,
+      ownerName: json['owner_name'] as String?,
+      tenantName: json['tenant_name'] as String?,
       periodStart: json['period_start'] as String,
       periodEnd: json['period_end'] as String,
       snapshotVersion: json['snapshot_version'] as int,
@@ -51,6 +55,9 @@ class FiscalYearUnitStatement {
   }
 
   final String unitId;
+  /// The flat's owner and tenant today.
+  final String? ownerName;
+  final String? tenantName;
   final String unitLabel;
   final String periodStart;
   final String periodEnd;

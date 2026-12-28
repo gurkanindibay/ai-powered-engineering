@@ -201,7 +201,10 @@ pub async fn seller_pays_views(
     let inner = state.inner.read().await;
     requests
         .into_iter()
-        .map(|request| {
+        .map(|mut request| {
+            // The same rule `decide` enforces; there is no sole-manager exception here.
+            let caller_can_approve = !same_actor(&request.requested_by, &caller.actor());
+            request.requested_by = actor_display_name(&inner, &request.requested_by);
             let installments = if request.status == REQUEST_PENDING {
                 installments_of(&units, &open, &request.unit_id)
             } else {
@@ -212,8 +215,7 @@ pub async fn seller_pays_views(
                 seller_name: person_name(&inner, request.seller_person_id).unwrap_or_default(),
                 buyer_name: person_name(&inner, request.buyer_person_id).unwrap_or_default(),
                 installments_total: installments.iter().map(|i| i.amount).sum(),
-                // The same rule `decide` enforces; there is no sole-manager exception here.
-                caller_can_approve: !same_actor(&request.requested_by, &caller.actor()),
+                caller_can_approve,
                 installments,
                 request,
             }

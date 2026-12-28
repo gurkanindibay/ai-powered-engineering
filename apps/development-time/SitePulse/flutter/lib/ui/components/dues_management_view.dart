@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_semantics.dart';
@@ -293,6 +294,23 @@ class _DuesManagementViewState extends State<DuesManagementView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (findDuesPeriod(
+              widget.controller.duesPeriods,
+              selectedMonth,
+            )?.isFullyAccrued ??
+            false)
+          testId(
+            'accrual_complete_hint',
+            Text(
+              '$selectedMonth tahakkuku tamam. Sonraki ayın aidatı, ayarlı '
+              'tahakkuk gününde otomatik oluşur.',
+              key: const Key('accrual_complete_hint'),
+              style: TextStyle(
+                color: AppColors.textSecondary(context),
+                fontSize: 12,
+              ),
+            ),
+          ),
         SpPageHeader(
           title: 'Aidat ve Tahsilat Yönetimi',
           icon: Icons.account_balance_wallet_outlined,

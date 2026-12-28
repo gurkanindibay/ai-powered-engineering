@@ -55,15 +55,44 @@ class _Collections implements PaymentsPhase3Repository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _TwoRows extends _Collections {
+  @override
+  Future<CollectionsWorkspaceData> collectionsWorkspace({
+    String? period,
+    String? blockId,
+    String? bucket,
+  }) async => CollectionsWorkspaceData.fromJson({
+    'as_of_date': '2026-11-19',
+    'total_outstanding': '1200.00',
+    'rows': [
+      {
+        'unit_id': '1',
+        'unit_label': 'A-smaller',
+        'overdue_outstanding': '100.00',
+        'total_outstanding': '900.00',
+      },
+      {
+        'unit_id': '2',
+        'unit_label': 'B-larger',
+        'overdue_outstanding': '300.00',
+        'total_outstanding': '300.00',
+      },
+    ],
+  });
+}
+
 void main() {
-  Future<void> pump(WidgetTester tester) async {
+  Future<void> pump(
+    WidgetTester tester, {
+    PaymentsPhase3Repository? collections,
+  }) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: SingleChildScrollView(
             child: AccountantQueuesSection(
               payments: _Payments(),
-              collections: _Collections(),
+              collections: collections ?? _Collections(),
               today: DateTime(2026, 11, 18, 15),
             ),
           ),
@@ -81,6 +110,16 @@ void main() {
     expect(
       find.textContaining('9 gün gecikme · hatırlatma yok'),
       findsOneWidget,
+    );
+  });
+
+  testWidgets('orders overdue flats by the overdue amount shown', (
+    tester,
+  ) async {
+    await pump(tester, collections: _TwoRows());
+    expect(
+      tester.getTopLeft(find.textContaining('B-larger')).dy,
+      lessThan(tester.getTopLeft(find.textContaining('A-smaller')).dy),
     );
   });
 

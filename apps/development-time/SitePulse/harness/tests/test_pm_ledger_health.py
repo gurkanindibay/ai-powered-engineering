@@ -106,6 +106,16 @@ class ViewParityTests(unittest.TestCase):
         self.assertIn("SPLIT_REISSUE", effective_sql)
         self.assertIn("LEAST(d.created_at, orig.created_at)", effective_sql)
 
+    def test_opening_debts_are_exempt_from_the_creation_date_check(self) -> None:
+        # Opening balances are backdated on purpose; only billed charges must not predate creation (T4-16).
+        effective_sql = next(
+            check.sql
+            for invariant in health.INVARIANTS
+            for check in invariant.checks
+            if check.name == "effective_due_date_not_before_creation"
+        )
+        self.assertIn("d.origin <> 'OPENING'", effective_sql)
+
 
 class SiteIdValidationTests(unittest.TestCase):
     """The site id is interpolated into SQL, so it must be a bare integer."""

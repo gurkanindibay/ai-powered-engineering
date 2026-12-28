@@ -184,7 +184,11 @@ pub async fn unit_year_statements(
         .units
         .iter()
         .cloned()
-        .map(|statement| to_statement_view(&sname, snapshot, status, statement))
+        .map(|statement| {
+            let mut view = to_statement_view(&sname, snapshot, status, statement);
+            add_party_names(&inner, &mut view);
+            view
+        })
         .collect())
 }
 
@@ -205,7 +209,25 @@ pub async fn unit_year_statement(
         .find(|u| crate::auth::same_id(&u.unit_id, unit_id))
         .cloned()
         .ok_or_else(|| not_found("Unit statement was not found in this year snapshot"))?;
-    Ok(to_statement_view(&sname, snapshot, status, statement))
+    let mut view = to_statement_view(&sname, snapshot, status, statement);
+    add_party_names(&inner, &mut view);
+    Ok(view)
+}
+
+fn add_party_names(inner: &AppStateInner, view: &mut FiscalYearUnitStatementView) {
+    let Some(unit) = inner
+        .units
+        .iter()
+        .find(|u| crate::auth::same_id(&u.id, &view.statement.unit_id))
+    else {
+        return;
+    };
+    let name = |role| {
+        crate::services::finance_common::debtor_user(inner, unit, role)
+            .map(|user| user.full_name.clone())
+    };
+    view.owner_name = name(crate::services::dues_ledger::DEBTOR_OWNER);
+    view.tenant_name = name(crate::services::dues_ledger::DEBTOR_TENANT);
 }
 
 /// Derives the effective snapshot status, honoring both the persisted
@@ -271,6 +293,8 @@ fn to_statement_view(
         snapshot_status,
         is_final: snapshot_status == FiscalYearSnapshotStatus::Final,
         statement,
+        owner_name: None,
+        tenant_name: None,
     }
 }
 

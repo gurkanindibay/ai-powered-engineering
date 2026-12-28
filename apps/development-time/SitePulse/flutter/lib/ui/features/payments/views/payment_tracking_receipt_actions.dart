@@ -29,7 +29,7 @@ class PaymentTrackingReceiptActions {
       builder: (ctx) => AppFullscreenPage(
         title: 'Dijital Tahsilat Makbuzu',
         subtitle:
-            '#${receipt.receiptNumber} • ${receipt.issuedAt.day}.${receipt.issuedAt.month}.${receipt.issuedAt.year}',
+            '#${receipt.receiptNumber} • ${formatDisplayDate(receipt.issuedAt.toLocal())}',
         bottomBar: AppFullscreenPage.buildBottomBar(
           context: ctx,
           children: [
@@ -256,7 +256,7 @@ class PaymentTrackingReceiptActions {
                     PaymentTrackingReceiptActions._buildReceiptRowStatic(
                       ctx,
                       'Tahsilat Tarihi:',
-                      formatEffectiveDate(receipt.issuedAt.toLocal()),
+                      formatDisplayDate(receipt.issuedAt.toLocal()),
                     ),
                     if (receipt.valueDate case final valueDate?)
                       testId(
@@ -264,7 +264,7 @@ class PaymentTrackingReceiptActions {
                         PaymentTrackingReceiptActions._buildReceiptRowStatic(
                           ctx,
                           'Valör Tarihi:',
-                          formatEffectiveDate(valueDate),
+                          formatDisplayDate(valueDate),
                         ),
                       ),
                     const SizedBox(height: 16),

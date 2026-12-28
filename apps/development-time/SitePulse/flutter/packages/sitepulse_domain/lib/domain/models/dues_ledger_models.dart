@@ -341,6 +341,24 @@ class ComplexCollectionSummary {
   }
 }
 
+class OpenFlatDebtor {
+  final String debtorType;
+  final int? personId;
+  final String name;
+  final Decimal amount;
+  final Decimal? overdueAmount;
+  final List<String> dueIds;
+
+  const OpenFlatDebtor({
+    required this.debtorType,
+    required this.personId,
+    required this.name,
+    required this.amount,
+    this.overdueAmount,
+    this.dueIds = const [],
+  });
+}
+
 class FlatPaymentStatus {
   final String id;
   final String block;
@@ -365,6 +383,11 @@ class FlatPaymentStatus {
   final List<String> registeredPayerNames;
   final Map<String, List<String>> collectableDueIds;
 
+  /// Open balances across all periods, grouped by debtor role.
+  final Map<String, Decimal> openDebtsByRole;
+  final List<String> openDebtorNames;
+  final List<OpenFlatDebtor> openDebtors;
+
   /// Debtor roles (`OWNER`, `TENANT`) with overdue debt in any period.
   final List<String> overdueDebtorTypes;
 
@@ -388,10 +411,21 @@ class FlatPaymentStatus {
     this.registeredPayerNames = const [],
     this.collectableDueIds = const {},
     this.overdueDebtorTypes = const [],
+    this.openDebtsByRole = const {},
+    this.openDebtorNames = const [],
+    this.openDebtors = const [],
   }) : billedAmount = billedAmount ?? Decimal.zero,
        collectedAmount = collectedAmount ?? Decimal.zero,
        advanceBalance = advanceBalance ?? Decimal.zero,
        olderDebt = olderDebt ?? Decimal.zero;
+
+  Decimal get totalOpenDebt =>
+      openDebtsByRole.values.fold(Decimal.zero, (sum, value) => sum + value);
+  bool get hasOpenDebt => openDebtsByRole.isNotEmpty
+      ? totalOpenDebt > Decimal.zero
+      : !isPaid || hasOlderDebt;
+  String get debtorLabel =>
+      openDebtorNames.isEmpty ? residentLabel : openDebtorNames.join(' · ');
 
   bool get hasOlderDebt => olderDebt > Decimal.zero;
 
@@ -449,6 +483,9 @@ class FlatPaymentStatus {
       registeredPayerNames: registeredPayerNames ?? this.registeredPayerNames,
       collectableDueIds: collectableDueIds,
       overdueDebtorTypes: overdueDebtorTypes,
+      openDebtsByRole: openDebtsByRole,
+      openDebtorNames: openDebtorNames,
+      openDebtors: openDebtors,
     );
   }
 }

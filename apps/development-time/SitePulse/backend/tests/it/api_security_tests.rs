@@ -244,6 +244,21 @@ async fn public_routes_stay_reachable() {
 }
 
 #[tokio::test]
+async fn saas_admin_reads_the_bank_connection_status_it_configures() {
+    let state = AppState::new_with_test_fixtures();
+    let admin = support::token(&state, "usr-test", Role::SaasAdmin, "", None).await;
+    let (status, _) = call(
+        build_router(state),
+        "GET",
+        "/api/v1/bank/kuveyt-turk/status",
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[tokio::test]
 async fn residents_cannot_reach_admin_or_other_units() {
     let state = AppState::new_with_test_fixtures();
     let owner = support::token(&state, "usr-test", Role::HomeOwner, "site-1", Some("d-14")).await;

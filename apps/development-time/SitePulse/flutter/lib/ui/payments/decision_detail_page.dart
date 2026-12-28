@@ -24,6 +24,7 @@ Widget decisionBookRow(BuildContext context, DecisionItem decision) =>
       subtitle: [
         if (decision.decidedOn case final on?)
           DateFormat('dd.MM.yyyy').format(on),
+        if (decision.fiscalYear case final year?) '$year mali yılı onayı',
         if (!decision.recordedWithoutVoting)
           'kabul ${decision.yes} / ret ${decision.no}',
       ].join(' · '),
@@ -68,8 +69,10 @@ class DecisionDetailPage extends StatelessWidget {
                   DateFormat('dd.MM.yyyy').format(decidedOn),
                 ),
               ),
-            if (decision.fiscalYear case final year?)
-              Text(GovernanceStrings.decisionFiscalYear(year)),
+            Text(switch (decision.fiscalYear) {
+              final year? => GovernanceStrings.decisionFiscalYear(year),
+              null => GovernanceStrings.decisionNoFiscalYear,
+            }),
             Text(GovernanceStrings.decisionRule(_rule(decision.rule))),
             if (!decision.recordedWithoutVoting)
               Text(GovernanceStrings.decisionVotes(decision.yes, decision.no)),

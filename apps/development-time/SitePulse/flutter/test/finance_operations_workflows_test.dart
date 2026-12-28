@@ -224,6 +224,9 @@ class _FinanceRepository implements FinanceOperationsRepository {
   }
 
   @override
+  Future<FinanceRecord> bankStatus() async => {'client_id_configured': false};
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -512,6 +515,8 @@ void main() {
     await _tap(tester, 'finance_ops_period_$month');
     await _tap(tester, 'finance_ops_save');
     expect(repo.saved, {'id': 44, 'period': month, 'preview': true});
+    expect(find.textContaining('Dönem: '), findsOneWidget);
+    expect(find.textContaining('Genel toplam: ₺6.000,00'), findsOneWidget);
 
     await _tap(tester, 'btn_confirm_ok');
     expect(repo.saved, {'id': 44, 'period': month});
@@ -653,6 +658,37 @@ void main() {
         matching: find.text('Bu vergi numarasıyla kayıtlı bir şirket var.'),
       ),
       findsOneWidget,
+    );
+  });
+
+  testWidgets('a refusal toast leaves with the form that raised it', (
+    tester,
+  ) async {
+    final repo = _FinanceRepository();
+    await _open(tester, (context) => showCompanies(context, repo, const []));
+    await _tap(tester, 'finance_ops_create_company');
+    await _enter(tester, 'name', 'Yeni Yönetim');
+    await _enter(tester, 'tax_id', '1234567890');
+    await _enter(tester, 'tax_office', 'Kadıköy');
+    await _tap(tester, 'finance_ops_save');
+    expect(find.byType(SnackBar), findsOneWidget);
+    await _tap(tester, 'finance_ops_cancel');
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets('the bank screen says whether the connection is configured', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      (context) => showBankConfiguration(context, _FinanceRepository()),
+    );
+    expect(find.textContaining('yapılandırılmadı'), findsOneWidget);
+    expect(
+      AppStrings.localizeBackendMessage(
+        'Client ID and Client Secret are required to test connection with Kuveyt Türk Sandbox.',
+      ),
+      contains('henüz yapılandırılmadı'),
     );
   });
 

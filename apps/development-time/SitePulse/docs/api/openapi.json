@@ -6625,7 +6625,7 @@
     },
     "/api/v1/bank/kuveyt-turk/status": {
       "get": {
-        "description": "GET bank kuveyt-turk status\n\n**Authorization Policy**: Requires explicit permission `BankAccountManage`.",
+        "description": "GET bank kuveyt-turk status\n\n**Authorization Policy**: Requires any of the permissions: `BankAccountManage, PlatformIntegrationConfigure`.",
         "parameters": [],
         "responses": {
           "200": {

@@ -533,3 +533,44 @@ async fn when_unit_has_partial_previous_owner_or_multiple_former_owners() {
     assert_eq!(unit_one.total_paid, d("60.00"));
     assert_eq!(unit_one.current_owner_remaining_debt, d("120.00"));
 }
+
+#[tokio::test]
+// covers: SC-10-02-92
+async fn when_an_installment_offsets_advances_then_the_result_reports_the_amount() {
+    let state = state_with_two_sites().await;
+    let service = CapitalProjectService::new(state.clone());
+    let first = service
+        .create_project(project_request(
+            "site-90",
+            "First",
+            "300.00",
+            AllocationBasis::EqualPerUnit,
+        ))
+        .await
+        .unwrap();
+    service.accrue_installment(&first.id, 1).await.unwrap();
+    {
+        let mut inner = state.inner.write().await;
+        inner.adjust_advance("x-1", "OWNER", d("25.50"));
+    }
+    let second = service
+        .create_project(project_request(
+            "site-90",
+            "Second",
+            "300.00",
+            AllocationBasis::EqualPerUnit,
+        ))
+        .await
+        .unwrap();
+    let result = service.accrue_installment(&second.id, 1).await.unwrap();
+    assert_eq!(result.advance_offset_amount, d("25.50"));
+    assert_eq!(result.advance_offsets.len(), 1);
+    assert_eq!(result.advance_offsets[0].amount, d("25.50"));
+    assert_eq!(result.advance_offsets[0].debtor_type, "OWNER");
+    assert!(result.message.contains("25,50"));
+    assert!(result.message.contains("otomatik mahsup"));
+    assert_eq!(
+        state.inner.read().await.advance_of("x-1", "OWNER"),
+        Decimal::ZERO
+    );
+}

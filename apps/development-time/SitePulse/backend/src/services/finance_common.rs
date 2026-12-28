@@ -327,7 +327,7 @@ pub fn user_display_name(inner: &AppStateInner, user_id: &str, fallback: &str) -
 pub use sitepulse_domain::domain::self_approval::same_actor;
 
 /// Active manager user IDs for `site_id` on `today` (from management terms once
-/// recorded, otherwise from the site's manager accounts).
+/// recorded, otherwise from the site's login manager accounts).
 pub(crate) fn active_site_managers(
     inner: &AppStateInner,
     site_id: &str,
@@ -345,7 +345,9 @@ pub(crate) fn active_site_managers(
                 .users
                 .iter()
                 .filter(|user| {
-                    user.role == Role::SiteManager && crate::auth::same_id(&user.site_id, site_id)
+                    !user.is_person_card()
+                        && user.role == Role::SiteManager
+                        && crate::auth::same_id(&user.site_id, site_id)
                 })
                 .map(|user| user.id.clone())
                 .collect()
@@ -598,6 +600,48 @@ pub fn debtor_user<'a>(
         .iter()
         .find(|u| !u.id.starts_with("person-") && u.person_id.is_some() && u.person_id == person);
     Some(account.unwrap_or(party))
+}
+
+/// Resolve the person recorded on a charge before considering current occupancy.
+pub fn liability_user<'a>(
+    inner: &'a AppStateInner,
+    unit: &IndependentUnit,
+    due: &DuesLiability,
+) -> Option<&'a User> {
+    match due.liable_person_id {
+        Some(person_id) => inner
+            .users
+            .iter()
+            .filter(|user| user.person_id == Some(person_id))
+            .min_by_key(|user| user.is_person_card()),
+        None => debtor_user(inner, unit, due.debtor_type.as_str()),
+    }
+}
+
+/// A historical occupant may have no login in the current user list.
+pub fn liability_name(
+    inner: &AppStateInner,
+    unit: &IndependentUnit,
+    due: &DuesLiability,
+) -> String {
+    liability_user(inner, unit, due)
+        .map(|user| user.full_name.clone())
+        .or_else(|| {
+            let person = due.liable_person_id?;
+            inner
+                .unit_occupancies
+                .get(&unit.id)?
+                .iter()
+                .find(|entry| entry.person_id == person)
+                .map(|entry| entry.person_name.clone())
+        })
+        .unwrap_or_else(|| {
+            if due.liable_person_id.is_none() {
+                debtor_name(inner, unit, due.debtor_type.as_str())
+            } else {
+                "Borçlu bilgisi yok".to_string()
+            }
+        })
 }
 
 pub fn debtor_name(inner: &AppStateInner, unit: &IndependentUnit, debtor: &str) -> String {

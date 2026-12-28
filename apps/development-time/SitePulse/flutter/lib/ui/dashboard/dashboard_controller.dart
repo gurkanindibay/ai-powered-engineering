@@ -415,6 +415,7 @@ class DashboardController extends ChangeNotifier {
 
   set _authMessage(String? value) => authSessionStore.authMessage = value;
   String? get authMessage => authSessionStore.authMessage;
+  String? passwordChangeError; // [authMessage] is cleared by the toast.
   String? get lastSiteRegistrationError => authSessionStore.lastSiteRegistrationError;
   set _lastSiteRegistrationError(String? value) =>
       authSessionStore.lastSiteRegistrationError = value;
@@ -1358,6 +1359,12 @@ class DashboardController extends ChangeNotifier {
   @visibleForTesting
   void setManagerResidentsForTesting(List<UnitResidentMember> members) {
     residentsController.managerResidents = List.from(members);
+    notifyListeners();
+  }
+
+  @visibleForTesting
+  void setDuesPeriodsForTesting(List<DuesPeriodItem> periods) {
+    _duesPeriods = List.from(periods);
     notifyListeners();
   }
 

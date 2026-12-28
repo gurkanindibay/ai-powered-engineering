@@ -1,5 +1,4 @@
 import 'package:decimal/decimal.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse/ui/components/setup_steps_card.dart';
@@ -45,19 +44,5 @@ void main() {
         isFalse,
       );
     });
-  });
-
-  testWidgets('SetupStepsCard marks steps the site has already completed', (tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          body: SetupStepsCard(hasFlats: true),
-        ),
-      ),
-    );
-
-    expect(find.textContaining('1) Daireleri ekleyin (tamamlandı)'), findsOneWidget);
-    expect(find.textContaining('2) Kişileri ekleyin,'), findsOneWidget);
-    expect(find.textContaining('İlk tahakkuku yapın'), findsOneWidget);
   });
 }

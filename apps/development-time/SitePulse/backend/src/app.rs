@@ -187,7 +187,7 @@ routes! {
     post "/api/v1/site-admin/bank-account/{site_id}" => handlers::configure_site_bank_account, Require(BankAccountManage);
     get "/api/v1/units/{id}/virtual-iban" => handlers::get_or_allocate_virtual_iban, Require(UnitRead);
     post "/api/v1/units/{id}/virtual-iban" => handlers::get_or_allocate_virtual_iban, Require(UnitRead);
-    get "/api/v1/bank/kuveyt-turk/status" => handlers::get_kuveyt_turk_status, Require(BankAccountManage);
+    get "/api/v1/bank/kuveyt-turk/status" => handlers::get_kuveyt_turk_status, RequireAny(&[BankAccountManage, PlatformIntegrationConfigure]);
     post "/api/v1/bank/kuveyt-turk/configure" => handlers::configure_kuveyt_turk, Require(PlatformIntegrationConfigure);
     post "/api/v1/bank/kuveyt-turk/test-connection" => handlers::test_kuveyt_turk_connection, Require(PlatformIntegrationConfigure);
     post "/api/v1/bank/webhook/incoming-transfer" => handlers::handle_bank_incoming_webhook, Public;

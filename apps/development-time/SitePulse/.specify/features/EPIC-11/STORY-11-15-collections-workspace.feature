@@ -105,3 +105,17 @@ Feature: Collections workspace for late payers
     Given the screen is 375 pixels wide
     When the manager opens a payment promise
     Then the form is inset from the edges and the amount is shown in Turkish lira format
+
+  @SC-11-15-15 @layer:backend @linked @role_manager
+  Scenario: Reminders follow the person liable for each charge after an ownership change
+    Given a former owner and a current owner each have overdue charges on the same unit
+    When the manager sends an owner reminder
+    Then each person is addressed for only their own overdue balance
+    And a repeated request sends no additional reminders
+
+  @SC-11-15-16 @layer:flutter @linked @role_manager
+  Scenario: Flat collection uses all open periods for the selected debtor
+    Given a unit has open charges in several periods
+    When the manager opens collection from the unit or dues row
+    Then the selected debtor's full open balance is offered
+    And changing the displayed dues month does not hide the unit actions

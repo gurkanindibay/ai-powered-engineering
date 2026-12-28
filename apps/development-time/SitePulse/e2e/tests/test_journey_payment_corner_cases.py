@@ -179,25 +179,30 @@ def test_correction_after_partial_payment_moves_paid_amount_to_advance(request, 
 @pytest.mark.layer("api")
 def test_requester_of_a_correction_cannot_approve_it(request, api, actors, stack):
     with journey_site(request, api, actors, stack, "F5") as (fixture, _):
+        # F5 seeds one manager and no accountant (SM-5 allows sole-manager self-approval
+        # after step-up); promote a second manager so four-eyes applies.
+        second_manager(api, stack, fixture)
+        manager = api.login(fixture.manager_email, fixture.manager_password)
         a5 = fixture.unit_ids[4]
-        due_id = open_items(api, fixture.manager, a5, "TENANT")[0]["due_id"]
+        due_id = open_items(api, manager, a5, "TENANT")[0]["due_id"]
         correction = api.call(
-            "POST", "/api/v1/accrual-corrections", fixture.manager.token,
+            "POST", "/api/v1/accrual-corrections", manager.token,
             body={"due_id": due_id, "kind": "CREDIT_NOTE", "amount": "500.00", "reason": "Billing error"},
         )
         assert correction["status"] == "PENDING"
         before = financial_snapshot(stack, fixture.site_id)
 
+        api.call("POST", "/api/v1/auth/step-up", manager.token, body={"password": fixture.manager_password})
         with pytest.raises(ApiError) as refused:
             api.call(
-                "POST", f"/api/v1/accrual-corrections/{correction['id']}/decide", fixture.manager.token,
+                "POST", f"/api/v1/accrual-corrections/{correction['id']}/decide", manager.token,
                 body={"approve": True, "note": "self approval"},
             )
         assert "four-eyes" in str(refused.value)
 
         assert stack.sql(f"SELECT status FROM accrual_corrections WHERE id = {int(correction['id'])};") == "PENDING"
         assert financial_snapshot(stack, fixture.site_id) == before  # the liability is unchanged
-        ledger_invariants(api, fixture.manager, fixture.site_id, stage="SC-13-04-12")
+        ledger_invariants(api, manager, fixture.site_id, stage="SC-13-04-12")
 
 
 @pytest.mark.covers("SC-13-04-14")

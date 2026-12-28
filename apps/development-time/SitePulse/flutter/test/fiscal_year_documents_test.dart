@@ -26,6 +26,7 @@ class _Documents extends Fake implements FiscalYearDocumentRepository {
   FiscalYearAuditReport? report;
 
   static final statement = FiscalYearUnitStatement.fromJson({
+    'owner_name': 'Zeynep Ak',
     'period_start': '2025-01-01',
     'period_end': '2025-12-31',
     'snapshot_version': 2,
@@ -171,6 +172,7 @@ void main() {
     await tap(tester, 'fiscal_year_unit_statements_open');
 
     expect(find.text('Toplam kapanış bakiyesi'), findsOneWidget);
+    expect(find.textContaining('Güncel malik: Zeynep Ak'), findsOneWidget);
     await tap(tester, 'fiscal_year_unit_statements_download');
     expect(saved.single.$1, 'yil-sonu-2025.pdf');
   });
@@ -245,7 +247,7 @@ void main() {
       'Yedek akçe bakiyesi',
       'Daire alacakları',
       'Borçlu daire sayısı',
-      'Gelecek yılın işletme projesi hazır olmalı. [Uyarı]',
+      'Gelecek yılın işletme projesi hazır olmalı.',
       'Ayşe Yılmaz',
     ]) {
       expect(find.text(label), findsOneWidget, reason: label);
@@ -261,6 +263,13 @@ void main() {
     await tap(tester, 'fiscal_year_audit_report_open');
     await tap(tester, 'fiscal_year_audit_review');
     await tester.enterText(find.byType(TextFormField), 'Reviewed the snapshot');
+    // No vote is preselected (#1993).
+    await tap(tester, 'fiscal_year_audit_submit');
+    expect(find.text('Görüşünüzü seçin.'), findsOneWidget);
+    await tester.tap(find.byType(DropdownButtonFormField<FiscalYearAuditVote>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Onay').last);
+    await tester.pumpAndSettle();
     await tap(tester, 'fiscal_year_audit_submit');
     await tap(tester, 'btn_confirm_ok');
 
@@ -368,7 +377,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Başlangıç ayını kaydet'));
     await tester.pumpAndSettle();
-    expect(find.text('Yürürlük tarihi: 2026-02-01'), findsOneWidget);
+    expect(find.text('Yürürlük tarihi: 01.02.2026'), findsOneWidget);
 
     await tester.tap(find.byType(DropdownButtonFormField<bool>));
     await tester.pumpAndSettle();

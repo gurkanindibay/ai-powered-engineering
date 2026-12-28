@@ -8,6 +8,7 @@ import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/text/block_code.dart';
+import 'package:sitepulse_domain/domain/text/transaction_unit_hint.dart';
 import 'package:sitepulse_domain/domain/validation/turkish_fold.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/reconciliation_repository.dart';
@@ -560,16 +561,6 @@ class ReconciliationController extends ChangeNotifier {
   }
 
   static final RegExp _ibanSepReg = RegExp(r'[\s\-_]');
-  static final _blockReg = RegExp(r'\b([A-Z0-9]+)\s*blok\b', caseSensitive: false);
-  static final _compactBlockFlatReg = RegExp(
-    r'(?:^|\s)([A-Z])\s*[-/]\s*(\d{1,4})(?=\s|$|[.,;:])',
-    caseSensitive: false,
-  );
-  static final _flatReg = RegExp(
-    r'\b(?:d[:\.\s-]*|daire[:\.\s-]*|no[:\.\s-]*)(\d+)\b',
-    caseSensitive: false,
-  );
-
   static String _normalizeIban(String value) =>
       value.replaceAll(_ibanSepReg, '').toUpperCase();
 
@@ -631,19 +622,9 @@ class ReconciliationController extends ChangeNotifier {
     }
 
     if (candidateFlat == null) {
-      final bMatch = _blockReg.firstMatch(foldSearchText(description));
-      if (bMatch != null) matchedBlock = bMatch.group(1)!.toUpperCase();
-
-      final fMatch = _flatReg.firstMatch(foldSearchText(description));
-      if (fMatch != null) matchedUnitNo = int.tryParse(fMatch.group(1)!);
-
-      if (matchedBlock == null && matchedUnitNo == null) {
-        final compactMatch = _compactBlockFlatReg.firstMatch(description);
-        if (compactMatch != null) {
-          matchedBlock = compactMatch.group(1)!.toUpperCase();
-          matchedUnitNo = int.tryParse(compactMatch.group(2)!);
-        }
-      }
+      final hint = transactionUnitHint(description);
+      matchedBlock = hint.block;
+      matchedUnitNo = hint.unitNo;
 
       if (matchedUnitNo != null) {
         final candidates = [

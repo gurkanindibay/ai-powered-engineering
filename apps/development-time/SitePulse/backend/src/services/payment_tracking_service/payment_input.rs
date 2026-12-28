@@ -53,11 +53,9 @@ pub(super) fn prepare_manual_payment(
         .map(str::to_string);
     let designation = req.designation.clone().filter(|value| !value.is_empty());
     if designation.as_ref().is_some_and(|target| {
-        target.exact && (target.due_ids.is_empty() || target.periods.len() != 1)
+        target.exact && (target.due_ids.is_empty() || target.periods.len() > 1)
     }) {
-        return Err(PaymentError::Invalid(
-            "Select the billing period and debts to pay".to_string(),
-        ));
+        return Err(PaymentError::Invalid("Select the debts to pay".to_string()));
     }
     let transfer_designation = if designation.is_none() && req.designate_from_description {
         req.description

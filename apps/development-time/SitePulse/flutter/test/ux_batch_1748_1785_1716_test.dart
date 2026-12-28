@@ -5,6 +5,7 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/testing/test_id.dart';
+import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse/ui/components/dues/dues_accrual_dialog.dart';
 import 'package:sitepulse/ui/components/dues/dues_period_figures.dart';
 import 'package:sitepulse/ui/components/manager_cockpit_view.dart';
@@ -12,6 +13,7 @@ import 'package:sitepulse/ui/components/manager_setup_checklist.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/features/residents/view_models/residents_controller.dart';
 import 'package:sitepulse/ui/payments/finance/ledger_workflows.dart';
+import 'package:sitepulse/ui/residents/people_directory_page.dart';
 import 'package:sitepulse/ui/residents/person_import_page.dart';
 import 'package:sitepulse/ui/residents/sp_person_card.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
@@ -192,8 +194,15 @@ void main() {
     expect(find.textContaining('19.11.2026'), findsOneWidget);
     expect(find.textContaining('2026-11-19'), findsNothing);
 
+    // #2003: the amount names its direction and flats list in number order.
+    expect(find.text('Borç ${formatTry(Decimal.fromInt(50))}'), findsOneWidget);
+
     await tester.tap(find.byKey(const Key('finance_journal_unit_filter')));
     await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text('A Blok D:1').last).dy,
+      lessThan(tester.getTopLeft(find.text('A Blok D:2').last).dy),
+    );
     await tester.tap(find.text('A Blok D:1').last);
     await tester.pumpAndSettle();
 
@@ -516,7 +525,7 @@ void main() {
       Navigator.of(tester.element(find.byType(PersonImportPage))).pop(true);
       await tester.pumpAndSettle();
       expect(controller.fetchHomeOwnersCalls, 1);
-      expect(find.byKey(const Key('setup_step_first_accrual')), findsOneWidget);
+      expect(find.byType(PeopleDirectoryPage), findsOneWidget);
     },
   );
 }

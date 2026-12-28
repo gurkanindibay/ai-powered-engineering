@@ -3473,6 +3473,28 @@ async fn when_a_tenant_has_no_linked_user_then_the_tenant_row_does_not_show_the_
 }
 
 #[tokio::test]
+async fn when_a_historical_liable_person_is_unknown_then_the_current_owner_is_not_substituted() {
+    let state = fixture().await;
+    let mut due = oper(
+        "unknown-former-owner",
+        "d-14",
+        "Kasım",
+        "900.00",
+        days_ago(12),
+    );
+    due.liable_person_id = Some(9_999_999);
+    push_due(&state, due).await;
+
+    let rows = workspace(&state, WorkspaceFilter::default()).await;
+    let owner_row = rows
+        .rows
+        .iter()
+        .find(|row| row.unit_id == "d-14" && row.debtor_type == "OWNER")
+        .unwrap();
+    assert_eq!(owner_row.resident_name, "Borçlu bilgisi yok");
+}
+
+#[tokio::test]
 // covers: SC-11-15-04, SC-11-15-06
 async fn when_a_unit_has_a_plan_or_a_case_then_the_debtor_row_shows_it() {
     let state = fixture().await;
@@ -3806,6 +3828,12 @@ async fn when_a_flat_has_nobody_registered_then_heating_approval_charges_no_one(
     )
     .await
     .unwrap();
+
+    let shown = heat.period(&manager().site_id, id).await.unwrap();
+    assert!(
+        shown.warning.as_deref().is_some_and(|w| w.contains("15")),
+        "the flat is flagged before approval is tried"
+    );
 
     let refused = heat.approve(&manager(), id).await;
 
@@ -4367,4 +4395,351 @@ async fn nothing_is_recorded_before_the_meeting_starts() {
         .await;
     assert!(matches!(closed, Err(FinanceError::Conflict(_))));
     assert!(asm.decisions("site-1").await.is_empty());
+}
+
+#[tokio::test]
+// covers: SC-11-07-11
+async fn when_sole_manager_also_has_a_person_card_then_expense_and_waiver_self_approve_but_plan_stays_four_eyes(
+) {
+    let state = fixture().await;
+    push_due(
+        &state,
+        liability(
+            "sm5-person-card-due",
+            "d-14",
+            "Eylül",
+            "1000.00",
+            days_ago(90),
+            DebtorType::Owner,
+            ExpenseType::OperationalDues,
+        ),
+    )
+    .await;
+    {
+        let mut inner = state.inner.write().await;
+        let due = inner
+            .dues
+            .iter_mut()
+            .find(|d| d.id == "sm5-person-card-due")
+            .unwrap();
+        due.delay_penalty = d("120.00");
+        due.total_amount = d("1120.00");
+        // Keep only manager() plus their person-<id> card (as DB sync_loaders_core loads it).
+        inner.users.retain(|u| u.id != "usr-site-manager-2");
+        if let Some(mgr) = inner
+            .users
+            .iter_mut()
+            .find(|u| u.id == "usr-site-manager-1")
+        {
+            mgr.person_id = Some(99);
+        }
+        inner.users.push(User {
+            id: "person-99".to_string(),
+            site_id: SITE.to_string(),
+            full_name: "Manager Person Card".to_string(),
+            email: "mgr-person@example.com".to_string(),
+            phone: String::new(),
+            password_hash: None,
+            role: Role::SiteManager,
+            must_change_password: false,
+            auth_provider: AuthProvider::Local,
+            google_sub: None,
+            avatar_url: None,
+            created_at: chrono::DateTime::UNIX_EPOCH,
+            person_id: Some(99),
+        });
+    }
+
+    let acc = AccountingService::new(&state);
+    let v = vendor(&state).await;
+    let inv = acc
+        .create_expense(
+            &manager(),
+            expense(v.id, "F-person-card", "1200.00", "CLEANING"),
+        )
+        .await
+        .unwrap();
+    assert!(
+        inv.may_approve,
+        "person-<id> card must not be counted as a second site manager"
+    );
+    assert!(matches!(
+        acc.approve_expense_with_step_up(&manager(), inv.invoice.id, false)
+            .await,
+        Err(FinanceError::StepUp(_))
+    ));
+    let approved_exp = acc
+        .approve_expense_with_step_up(&manager(), inv.invoice.id, true)
+        .await
+        .unwrap();
+    assert_eq!(approved_exp.invoice.status, EXPENSE_APPROVED);
+    assert!(approved_exp.invoice.approvals[0].self_approved);
+
+    let plans = PlanService::new(&state);
+    let adj = plans
+        .request_adjustment(
+            &manager(),
+            RequestAdjustmentRequest {
+                due_id: "sm5-person-card-due".into(),
+                kind: "PENALTY_WAIVER".into(),
+                amount: None,
+                reason: "Sole manager waiver with person card".into(),
+            },
+            "MANUAL",
+        )
+        .await
+        .unwrap();
+    let views = sitepulse_backend::services::approval_views::adjustment_views(
+        &state,
+        &manager(),
+        vec![adj.clone()],
+    )
+    .await;
+    assert!(views[0].caller_can_approve);
+    assert!(matches!(
+        plans
+            .decide_adjustment_with_step_up(
+                &manager(),
+                adj.id,
+                DecideRequest {
+                    approve: true,
+                    note: None,
+                },
+                false,
+            )
+            .await,
+        Err(FinanceError::StepUp(_))
+    ));
+    let approved_adj = plans
+        .decide_adjustment_with_step_up(
+            &manager(),
+            adj.id,
+            DecideRequest {
+                approve: true,
+                note: None,
+            },
+            true,
+        )
+        .await
+        .unwrap();
+    assert_eq!(approved_adj.status, REQUEST_APPROVED);
+    assert!(approved_adj.self_approved);
+
+    let approvers = plans.eligible_approvers(&manager()).await;
+    assert!(
+        !approvers.iter().any(|a| a.id.starts_with("person-")),
+        "person-<id> card must never appear as an eligible payment plan approver"
+    );
+    let created_plan = plans
+        .create_plan(
+            &manager(),
+            CreatePaymentPlanRequest {
+                unit_id: "d-14".into(),
+                debtor_type: None,
+                due_ids: vec!["sm5-person-card-due".into()],
+                installment_count: 2,
+                first_due_date: today(),
+                grace_days: Some(5),
+                waive_penalty_on_completion: false,
+                note: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert!(!created_plan.can_decide);
+    assert!(matches!(
+        plans
+            .decide_plan(
+                &manager(),
+                created_plan.plan.id,
+                DecideRequest {
+                    approve: true,
+                    note: None,
+                },
+                true,
+            )
+            .await,
+        Err(FinanceError::Forbidden(_))
+    ));
+}
+
+#[tokio::test]
+// covers: SC-11-15-15
+async fn when_ownership_changes_then_reminders_address_each_liable_person() {
+    let state = fixture().await;
+    let mut former = oper("former-owner", "d-14", "Ekim 2026", "1250.25", days_ago(12));
+    former.liable_person_id = Some(9001);
+    let mut current = oper("current-owner", "d-14", "Kasım 2026", "300.50", days_ago(5));
+    current.liable_person_id = Some(9002);
+    let calc = sitepulse_backend::services::DuesCalculationService::new();
+    let seller_total = sitepulse_backend::services::dues_ledger::outstanding(
+        &calc.calculate_delay_penalty(former.clone(), today()),
+    );
+    let buyer_total = sitepulse_backend::services::dues_ledger::outstanding(
+        &calc.calculate_delay_penalty(current.clone(), today()),
+    );
+    {
+        let mut inner = state.inner.write().await;
+        let mut seller = inner.users.first().unwrap().clone();
+        seller.id = "person-9001".into();
+        seller.person_id = Some(9001);
+        seller.full_name = "Former Owner".into();
+        seller.email = "seller@example.test".into();
+        let mut buyer = seller.clone();
+        buyer.id = "person-9002".into();
+        buyer.person_id = Some(9002);
+        buyer.full_name = "Current Owner".into();
+        buyer.email = "buyer@example.test".into();
+        inner.users.extend([seller, buyer]);
+        inner.dues.extend([former, current]);
+    }
+    let rows = workspace(&state, WorkspaceFilter::default()).await;
+    let row = rows
+        .rows
+        .iter()
+        .find(|r| r.unit_id == "d-14" && r.debtor_type == "OWNER")
+        .unwrap();
+    assert!(row.resident_name.contains("Former Owner"));
+    assert!(row.resident_name.contains("Current Owner"));
+    let service = CollectionsWorkspaceService::new(&state);
+    let request = || SendReminderRequest {
+        unit_id: "d-14".into(),
+        debtor_type: "OWNER".into(),
+    };
+    let sent = service.send_reminder(&manager(), request()).await.unwrap();
+    assert!(!sent.already_sent);
+    let repeated = service.send_reminder(&manager(), request()).await.unwrap();
+    assert!(repeated.already_sent);
+    let inner = state.inner.read().await;
+    let notes: Vec<_> = inner
+        .finance
+        .notifications
+        .iter()
+        .filter(|n| n.category == "DEBT_REMINDER" && n.unit_id.as_deref() == Some("d-14"))
+        .collect();
+    assert_eq!(notes.len(), 2);
+    assert!(notes.iter().any(|n| n.recipient_name == "Former Owner"
+        && n.body
+            .contains(&sitepulse_backend::services::receipt_document::format_try(
+                seller_total
+            ))));
+    assert!(notes.iter().any(|n| n.recipient_name == "Current Owner"
+        && n.body
+            .contains(&sitepulse_backend::services::receipt_document::format_try(
+                buyer_total
+            ))));
+}
+
+#[tokio::test]
+async fn when_a_reminder_spans_periods_then_it_names_the_earliest_due_date() {
+    let state = fixture().await;
+    let mut older = oper("reminder-older", "d-14", "Kasım", "100.00", days_ago(40));
+    let mut newer = oper("reminder-newer", "d-14", "Ağustos", "100.00", days_ago(10));
+    older.liable_person_id = Some(9001);
+    newer.liable_person_id = Some(9001);
+    {
+        let mut inner = state.inner.write().await;
+        let mut seller = inner.users.first().unwrap().clone();
+        seller.id = "person-9001".into();
+        seller.person_id = Some(9001);
+        seller.full_name = "Former Owner".into();
+        seller.email = "seller@example.test".into();
+        inner.users.push(seller);
+        inner.dues.extend([older, newer]);
+    }
+    let result = CollectionsWorkspaceService::new(&state)
+        .send_reminder(
+            &manager(),
+            SendReminderRequest {
+                unit_id: "d-14".into(),
+                debtor_type: "OWNER".into(),
+            },
+        )
+        .await
+        .unwrap();
+    assert!(result.notification.subject.contains("Kasım"));
+}
+
+#[tokio::test]
+// covers: SC-11-15-16
+async fn when_a_flat_has_multiple_periods_then_overview_and_collection_include_them_all() {
+    use axum::body::{to_bytes, Body};
+    use axum::http::{Request, StatusCode};
+    use tower::ServiceExt;
+
+    let state = fixture().await;
+    let mut older = oper(
+        "old-flat",
+        "d-14",
+        "Ekim 2026",
+        "1675.00",
+        today() + Days::new(10),
+    );
+    let mut newer = oper(
+        "new-flat",
+        "d-14",
+        "Kasım 2026",
+        "522.50",
+        today() + Days::new(20),
+    );
+    older.liable_person_id = Some(9001);
+    newer.liable_person_id = Some(9001);
+    {
+        let mut inner = state.inner.write().await;
+        let mut seller = inner.users.first().unwrap().clone();
+        seller.id = "person-9001".into();
+        seller.person_id = Some(9001);
+        seller.full_name = "Former Owner".into();
+        inner.users.push(seller);
+        inner.dues.extend([older, newer]);
+    }
+    let token =
+        crate::support::token(&state, "manager-flat-test", Role::SiteManager, SITE, None).await;
+    let request = Request::builder()
+        .uri("/api/v1/site-admin/overview?period=Eyl%C3%BCl%202026")
+        .header("authorization", format!("Bearer {token}"))
+        .body(Body::empty())
+        .unwrap();
+    let response = sitepulse_backend::app::build_router(state.clone())
+        .oneshot(request)
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
+    let overview: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    let flat = overview["flats"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["id"] == "d-14")
+        .unwrap();
+    assert_eq!(
+        flat["is_paid"], true,
+        "selected period has no unpaid charges"
+    );
+    let debtor = &flat["open_debtors"][0];
+    assert_eq!(debtor["name"], "Former Owner");
+    assert_eq!(debtor["amount"], "2197.50");
+    assert_eq!(debtor["due_ids"].as_array().unwrap().len(), 2);
+
+    let receipt = PaymentTrackingService::new(state.clone())
+        .record_and_allocate_payment(RecordManualPaymentRequest {
+            site_id: Some(SITE.into()),
+            unit_id: "d-14".into(),
+            amount: d("2000.00"),
+            payer_name: "Former Owner".into(),
+            payer_role: DebtorType::Owner,
+            payment_channel: PaymentChannel::ManualCash,
+            designation: Some(PaymentDesignation {
+                due_ids: vec!["old-flat".into(), "new-flat".into()],
+                exact: true,
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(receipt.allocated_principal, d("2000.00"));
+    assert_eq!(due_of(&state, "old-flat").await.status, DebtStatus::Paid);
+    assert_eq!(due_of(&state, "new-flat").await.paid_principal, d("325.00"));
 }

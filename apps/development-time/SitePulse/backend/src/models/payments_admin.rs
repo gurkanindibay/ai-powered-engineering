@@ -698,7 +698,20 @@ pub struct AccrueInstallmentResponse {
     pub installment_number: i32,
     pub total_accrued_amount: Decimal,
     pub charged_units_count: i64,
+    /// Advances automatically applied after accrual, including older open charges.
+    #[serde(default)]
+    pub advance_offset_amount: Decimal,
+    /// Applied advances, labeled by unit for the manager.
+    #[serde(default)]
+    pub advance_offsets: Vec<CapitalAdvanceOffset>,
     pub accrued_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CapitalAdvanceOffset {
+    pub unit_label: String,
+    pub debtor_type: String,
+    pub amount: Decimal,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

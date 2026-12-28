@@ -193,6 +193,22 @@ void main() {
     expect(find.byKey(const Key('people_empty_import_btn')), findsOneWidget);
   });
 
+  testWidgets('staff without a flat carry no unassigned warning (#2003)', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _StaticApi([
+      _person(11, 'Deniz', role: 'ACCOUNTANT', ownedUnits: 0, occupiedUnits: 0),
+    ]);
+    await tester.pumpWidget(_host(PeopleDirectoryPage(api: api)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Muhasebeci'), findsWidgets);
+    expect(find.text('Daire / rol yok'), findsNothing);
+  });
+
   testWidgets('unassigned person shows Daire / rol yok badge and Yeni Kişi Ekle creates person with next step', (tester) async {
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1;
