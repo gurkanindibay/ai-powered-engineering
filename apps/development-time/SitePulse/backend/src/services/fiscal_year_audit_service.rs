@@ -694,6 +694,8 @@ fn to_snapshot_audit_report(
             if f.resolved {
                 existing.severity = "RESOLVED".to_string();
             }
+            // Report findings currently carry no `reason`, so existing snapshot
+            // reasons are preserved without copying from new report findings.
         } else {
             findings.push(YearAuditFindingSnapshot {
                 check_id: f.id.clone(),
