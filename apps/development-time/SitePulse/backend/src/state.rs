@@ -418,6 +418,7 @@ impl AppStateInner {
             self.sites.push(Site {
                 id: "site-1".to_string(),
                 name: "Begonya Sitesi".to_string(),
+                city: "İstanbul".to_string(),
                 address: "Ataşehir, Begonya Sok. No:14, İstanbul".to_string(),
                 slug: "begonya-sitesi".to_string(),
                 status: SiteStatus::Active,
@@ -439,6 +440,7 @@ impl AppStateInner {
             self.sites.push(Site {
                 id: "site-2".to_string(),
                 name: "Kardelen Rezidans".to_string(),
+                city: "Ankara".to_string(),
                 address: "Çankaya, Kardelen Cad. No:8, Ankara".to_string(),
                 slug: "kardelen-rezidans".to_string(),
                 status: SiteStatus::Active,

@@ -698,7 +698,8 @@ extension DashboardControllerAuth on DashboardController {
           headers: {'Content-Type': 'application/json'},
           body: json.encode({
             'site_name': name,
-            'address': [address, city].where((part) => part.isNotEmpty).join(', '),
+            'city': city,
+            'address': address,
             'site_admin_full_name': adminName,
             'site_admin_email': adminEmail,
             'site_admin_phone': adminPhone,
@@ -882,6 +883,7 @@ extension DashboardControllerAuth on DashboardController {
         final url = ApiClient.uri('/api/v1/saas/sites/$siteId');
         final payload = <String, dynamic>{};
         if (name != null) payload['site_name'] = name;
+        if (city != null) payload['city'] = city;
         if (address != null) payload['address'] = address;
         if (status != null) payload['status'] = status;
         if (planType != null) payload['plan_type'] = planType;
@@ -901,6 +903,7 @@ extension DashboardControllerAuth on DashboardController {
           final freshBlocks = (data['blocks'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? updatedSite.blocks;
           _saasSites[index] = updatedSite.copyWith(
             name: data['site_name']?.toString() ?? updatedSite.name,
+            city: data['city']?.toString() ?? updatedSite.city,
             address: data['address']?.toString() ?? updatedSite.address,
             status: data['status']?.toString() ?? updatedSite.status,
             planType: data['plan_type']?.toString() ?? updatedSite.planType,

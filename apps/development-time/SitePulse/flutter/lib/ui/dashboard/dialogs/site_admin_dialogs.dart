@@ -71,10 +71,7 @@ Future<void> showEditSiteDialog(
     final city = cityCtrl.text.trim().isEmpty
         ? site.city
         : cityCtrl.text.trim();
-    var address = addressCtrl.text.trim();
-    if ((addressHasCity || city != site.city) && !address.endsWith(', $city')) {
-      address = address.isEmpty ? city : '$address, $city';
-    }
+    final address = addressCtrl.text.trim();
     Navigator.pop(ctx);
     await controller.updateSite(
       siteId: site.id,

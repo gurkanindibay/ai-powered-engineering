@@ -523,9 +523,18 @@ class _OwnersResidentsModulePageState extends State<OwnersResidentsModulePage>
                 onChanged: _refreshPeople,
                 flatsOf: _flatsOfPerson,
                 loadBalances: _balanceLoader,
-                onImported: () {
-                  widget.controller.fetchHomeOwners();
-                  widget.controller.fetchSiteManagerOverview();
+                onImported: () async {
+                  final siteId = widget.controller.currentManagedSite?.id;
+                  await Future.wait([
+                    widget.controller.fetchBlocks(siteId: siteId),
+                    widget.controller.fetchHomeOwners(siteId: siteId),
+                    widget.controller.fetchDuesPeriods(),
+                    widget.controller.fetchSiteManagerOverview(
+                      siteId: siteId,
+                      period: widget.controller.selectedDuesMonth,
+                      includeAncillaryData: false,
+                    ),
+                  ]);
                 },
                 onPersonCreated: (p) =>
                     setState(() => _highlightedPersonId = p.personId),

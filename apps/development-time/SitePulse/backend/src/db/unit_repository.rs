@@ -995,18 +995,24 @@ pub async fn create_units_in_db(
         )
         .await?;
 
-    let (block_numeric_id, db_block_name) = if let Some(row) = existing_block_opt {
-        let id: i64 = row.get(0);
-        let name: String = row.get(1);
-        (id, name)
+    let (block_numeric_id, db_block_name, block_total_floors): (i64, String, i32) = if let Some(
+        row,
+    ) =
+        existing_block_opt
+    {
+        (row.get(0), row.get(1), row.get(2))
     } else {
         let new_block_row = tx
-            .query_one(
-                "INSERT INTO blocks (site_id, block_name, total_floors) VALUES ($1, $2, 10) RETURNING id, block_name",
-                &[&site_numeric, &block_name_trimmed],
-            )
-            .await?;
-        (new_block_row.get(0), new_block_row.get(1))
+                .query_one(
+                    "INSERT INTO blocks (site_id, block_name, total_floors) VALUES ($1, $2, 10) RETURNING id, block_name, total_floors",
+                    &[&site_numeric, &block_name_trimmed],
+                )
+                .await?;
+        (
+            new_block_row.get(0),
+            new_block_row.get(1),
+            new_block_row.get(2),
+        )
     };
 
     let block_id_str = block_numeric_id.to_string();
@@ -1041,8 +1047,11 @@ pub async fn create_units_in_db(
     };
 
     let mut result_dtos = Vec::new();
-    for unit_no in unit_numbers {
-        let floor = req.floor.unwrap_or_else(|| ((unit_no - 1) / 4) + 1);
+    let batch_len = unit_numbers.len();
+    for (idx, unit_no) in unit_numbers.iter().enumerate() {
+        let floor = req.floor.unwrap_or_else(|| {
+            crate::domain::assign_batch_unit_floor(idx, batch_len, block_total_floors)
+        });
         let clean_block = actual_block_name
             .trim()
             .trim_end_matches(" Blok")

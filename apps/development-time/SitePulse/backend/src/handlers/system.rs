@@ -555,6 +555,7 @@ pub async fn provision_site_units(
                     inner.sites.push(Site {
                         id: id_str.clone(),
                         name: r.name,
+                        city: String::new(),
                         address: r.address.unwrap_or_else(|| "Adres".to_string()),
                         slug: r.slug.unwrap_or_else(|| slug.clone()),
                         status: r.status,
@@ -630,6 +631,7 @@ pub async fn provision_site_units(
                     inner.sites.push(Site {
                         id: id_str.clone(),
                         name: r.name,
+                        city: "İstanbul".to_string(),
                         address: r.address.unwrap_or_else(|| "Kadıköy, İstanbul".to_string()),
                         slug: r.slug.unwrap_or_else(|| slug.clone()),
                         status: r.status,
@@ -653,6 +655,7 @@ pub async fn provision_site_units(
                 inner.sites.push(Site {
                     id: id_str.clone(),
                     name: s_name,
+                    city: "İstanbul".to_string(),
                     address: "Kadıköy, İstanbul".to_string(),
                     slug,
                     status: SiteStatus::Active,
@@ -689,6 +692,7 @@ pub async fn provision_site_units(
                 inner.sites.push(Site {
                     id: id_str.clone(),
                     name: s_name,
+                    city: "İstanbul".to_string(),
                     address: "Kadıköy, İstanbul".to_string(),
                     slug,
                     status: SiteStatus::Active,

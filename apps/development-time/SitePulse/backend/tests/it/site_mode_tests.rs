@@ -32,6 +32,7 @@ async fn site_with_open_october() -> AppState {
         inner.sites.push(Site {
             id: SITE.to_string(),
             name: "Begonya".to_string(),
+            city: String::new(),
             address: String::new(),
             slug: "begonya".to_string(),
             status: SiteStatus::Active,

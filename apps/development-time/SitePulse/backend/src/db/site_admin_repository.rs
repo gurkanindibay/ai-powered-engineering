@@ -110,7 +110,7 @@ pub fn block_name_key(name: &str) -> String {
 
 /// The site's block with the same [`block_name_key`] as `block_name`, an exact
 /// spelling winning over the other forms.
-pub const FIND_BLOCK_SQL: &str = "SELECT id, block_name FROM blocks WHERE site_id = $1 \
+pub const FIND_BLOCK_SQL: &str = "SELECT id, block_name, total_floors FROM blocks WHERE site_id = $1 \
     AND regexp_replace(LOWER(TRIM(block_name)), '\\s+blok$', '') = regexp_replace(LOWER(TRIM($2)), '\\s+blok$', '') \
     ORDER BY (LOWER(block_name) = LOWER($2)) DESC, id LIMIT 1";
 

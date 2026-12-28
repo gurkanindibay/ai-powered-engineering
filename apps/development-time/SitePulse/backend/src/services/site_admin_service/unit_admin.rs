@@ -459,8 +459,8 @@ impl SiteAdminService {
             })
             .cloned();
 
-        let (blk_id, blk_name) = if let Some(b) = existing_block {
-            (b.id, b.block_name)
+        let (blk_id, blk_name, block_total_floors) = if let Some(b) = existing_block {
+            (b.id, b.block_name, b.total_floors)
         } else {
             let new_id = format!("blk-{}-{}", site_id, inner.blocks.len() + 1);
             let new_b = crate::models::BlockDto {
@@ -470,7 +470,7 @@ impl SiteAdminService {
                 total_floors: 10,
             };
             inner.blocks.push(new_b);
-            (new_id, block_name_trimmed.to_string())
+            (new_id, block_name_trimmed.to_string(), 10)
         };
 
         // Check if any unit already exists in this block in memory
@@ -488,8 +488,11 @@ impl SiteAdminService {
         }
 
         let mut result_dtos = Vec::new();
-        for unit_no in &unit_numbers {
-            let floor = req.floor.unwrap_or_else(|| ((unit_no - 1) / 4) + 1);
+        let batch_len = unit_numbers.len();
+        for (idx, unit_no) in unit_numbers.iter().enumerate() {
+            let floor = req.floor.unwrap_or_else(|| {
+                crate::domain::assign_batch_unit_floor(idx, batch_len, block_total_floors)
+            });
             let clean_block = blk_name
                 .trim()
                 .trim_end_matches(" Blok")

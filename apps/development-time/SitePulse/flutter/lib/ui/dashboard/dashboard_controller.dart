@@ -1014,6 +1014,7 @@ class DashboardController extends ChangeNotifier {
         blockName: trimmedName,
         startUnit: startUnit,
         unitCount: unitCount,
+        totalFloors: totalFloors,
         houseType: resolvedHouseType,
         monthlyDues: monthlyDues,
         createTariff: createsTariff,
@@ -1099,6 +1100,7 @@ class DashboardController extends ChangeNotifier {
     required String blockName,
     required int startUnit,
     required int unitCount,
+    required int totalFloors,
     required String? houseType,
     required Decimal? monthlyDues,
     required bool createTariff,
@@ -1129,7 +1131,7 @@ class DashboardController extends ChangeNotifier {
         siteId: siteId,
         block: blockName,
         unitNo: unitNo,
-        floor: ((unitNo - 1) ~/ 4) + 1,
+        floor: assignBatchUnitFloor(offset, unitCount, totalFloors),
         ownerFullName: '',
         email: '',
         phone: '',
@@ -1681,7 +1683,8 @@ class DashboardController extends ChangeNotifier {
         final List<dynamic> data = json.decode(utf8.decode(response.bodyBytes));
         _saasSites = data.map<TenantSiteItem>((item) {
           final addr = item['address']?.toString() ?? '';
-          final city = addr.contains(',') ? addr.split(',').last.trim() : '';
+          final rawCity = item['city']?.toString().trim() ?? '';
+          final city = rawCity.isNotEmpty ? rawCity : (addr.contains(',') ? addr.split(',').last.trim() : '');
           final blocksJson = item['blocks'] as List<dynamic>?;
           final blocks = blocksJson != null && blocksJson.isNotEmpty
               ? blocksJson.map((e) => e.toString()).toList()

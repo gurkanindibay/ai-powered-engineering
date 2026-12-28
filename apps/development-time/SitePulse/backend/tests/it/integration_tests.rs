@@ -123,6 +123,7 @@ async fn when_registering_new_site_then_provisions_site_and_manager_with_tempora
 
     let req = RegisterSiteRequest {
         site_name: "Yıldız Park Evleri".to_string(),
+        city: None,
         address: "Kadıköy, İstanbul".to_string(),
         site_admin_full_name: "Kemal Sunal".to_string(),
         site_admin_email: "kemal.sunal@yildizpark.com".to_string(),
@@ -150,6 +151,7 @@ async fn when_updating_site_then_site_details_and_admin_info_are_updated() {
 
     let reg_req = RegisterSiteRequest {
         site_name: "Nilüfer Sitesi".to_string(),
+        city: None,
         address: "Bursa, Nilüfer".to_string(),
         site_admin_full_name: "Ali Veli".to_string(),
         site_admin_email: "ali.veli@nilufer.com".to_string(),
@@ -164,6 +166,7 @@ async fn when_updating_site_then_site_details_and_admin_info_are_updated() {
 
     let update_req = UpdateSiteRequest {
         site_name: Some("Nilüfer Lüks Rezidans".to_string()),
+        city: None,
         address: Some("Bursa, Nilüfer, Çamlık Cad. No:12".to_string()),
         status: Some("ACTIVE".to_string()),
         plan_type: Some("PREMIUM".to_string()),
@@ -197,6 +200,7 @@ async fn saas_manager_phone_is_validated_on_create_and_update() {
     let service = SaasTenantService::new(AppState::new());
     let mut request = RegisterSiteRequest {
         site_name: "Çınar Sitesi".to_string(),
+        city: None,
         address: "Kadıköy, İstanbul".to_string(),
         site_admin_full_name: "Ada Yönetici".to_string(),
         site_admin_email: "ada.phone@cinar.test".to_string(),
@@ -226,6 +230,7 @@ async fn saas_manager_phone_is_validated_on_create_and_update() {
 fn site_edit_request(blocks: Vec<String>) -> UpdateSiteRequest {
     UpdateSiteRequest {
         site_name: Some("Begonya Sitesi Evleri".to_string()),
+        city: None,
         address: Some("Ataşehir, Yeni Sok. No:1, İstanbul".to_string()),
         status: None,
         plan_type: None,
@@ -363,6 +368,7 @@ async fn when_duplicate_email_then_throws_exception() {
 
     let req = RegisterSiteRequest {
         site_name: "Deneme Sitesi".to_string(),
+        city: None,
         address: "Ataşehir".to_string(),
         site_admin_full_name: "Mehmet Demir".to_string(),
         site_admin_email: "mehmet.demir@begonya.com".to_string(), // duplicate seed email
@@ -386,6 +392,7 @@ async fn when_posting_valid_site_onboarding_then_returns_201_with_credentials() 
     let state = AppState::new();
     let payload = RegisterSiteRequest {
         site_name: "Palmiye Evleri".to_string(),
+        city: None,
         address: "Kadıköy, İstanbul".to_string(),
         site_admin_full_name: "Murat Yıldırım".to_string(),
         site_admin_email: "murat@palmiyeevleri.com".to_string(),
@@ -977,6 +984,7 @@ async fn when_deleting_action_free_site_then_succeeds_and_removes_site() {
     // Register a new action-free site
     let reg_req = RegisterSiteRequest {
         site_name: "Nilüfer Konutları".to_string(),
+        city: None,
         address: "Nilüfer, Bursa".to_string(),
         plan_type: Some("STANDARD".to_string()),
         site_admin_full_name: "Deniz Yılmaz".to_string(),
@@ -1002,6 +1010,7 @@ async fn when_deleting_action_free_site_then_succeeds_and_removes_site() {
     service
         .register_site(RegisterSiteRequest {
             site_name: "Nilüfer Yeni Konutları".to_string(),
+            city: None,
             address: "Nilüfer, Bursa".to_string(),
             plan_type: Some("STANDARD".to_string()),
             site_admin_full_name: "Deniz Yılmaz".to_string(),
@@ -3120,6 +3129,7 @@ async fn when_zero_data_for_site_dues_and_homeowner_then_guidance_provided() {
         inner.sites.push(sitepulse_backend::models::Site {
             id: "site-zero-units".to_string(),
             name: "Lale Konutları".to_string(),
+            city: String::new(),
             address: "Kadıköy, İstanbul".to_string(),
             slug: "lale-konutlari".to_string(),
             status: SiteStatus::Active,
@@ -3404,6 +3414,7 @@ async fn when_registering_site_with_blocks_then_blocks_are_stored() {
 
     let req = RegisterSiteRequest {
         site_name: "Palmiye Sitesi".to_string(),
+        city: None,
         address: "Antalya".to_string(),
         site_admin_full_name: "Ali Veli".to_string(),
         site_admin_email: "ali@palmiye.com".to_string(),
@@ -5600,6 +5611,7 @@ fn overview_test_site(id: &str, name: &str) -> Site {
     Site {
         id: id.to_string(),
         name: name.to_string(),
+        city: String::new(),
         address: format!("{name} Address"),
         slug: format!("site-{id}"),
         status: SiteStatus::Active,
@@ -6233,4 +6245,133 @@ async fn when_two_sites_share_block_and_flat_then_webhook_narrative_resolves_wit
         .expect("matched transfer should be queued");
     assert_eq!(queued.site_id, "site-1970-y");
     assert_eq!(queued.matched_unit_id.as_deref(), Some("unit-1970-y"));
+}
+
+#[tokio::test]
+async fn when_site_registered_with_city_then_summary_and_update_preserve_city() {
+    let service = SaasTenantService::new(AppState::new());
+
+    let no_addr = service
+        .register_site(RegisterSiteRequest {
+            site_name: "Anıtkabir Konutları".to_string(),
+            city: Some("Ankara".to_string()),
+            address: String::new(),
+            site_admin_full_name: "Ada Yönetici".to_string(),
+            site_admin_email: "ada.ankara@test.local".to_string(),
+            site_admin_phone: String::new(),
+            plan_type: None,
+            blocks: Some(vec![]),
+        })
+        .await
+        .expect("site without address should register");
+    assert_eq!(no_addr.city, "Ankara");
+
+    let with_addr = service
+        .register_site(RegisterSiteRequest {
+            site_name: "Çınar Sitesi".to_string(),
+            city: Some("Ankara".to_string()),
+            address: "Çınar Caddesi No: 5".to_string(),
+            site_admin_full_name: "Bora Yönetici".to_string(),
+            site_admin_email: "bora.ankara@test.local".to_string(),
+            site_admin_phone: String::new(),
+            plan_type: None,
+            blocks: Some(vec![]),
+        })
+        .await
+        .expect("site with address and city should register");
+    assert_eq!(with_addr.city, "Ankara");
+
+    let summaries = service.get_all_sites().await;
+    let first = summaries
+        .iter()
+        .find(|s| s.site_id == no_addr.site_id)
+        .expect("first registered site should appear in summaries");
+    assert_eq!(first.city, "Ankara");
+    assert_eq!(first.address, "");
+
+    let second = summaries
+        .iter()
+        .find(|s| s.site_id == with_addr.site_id)
+        .expect("second registered site should appear in summaries");
+    assert_eq!(second.city, "Ankara");
+    assert_eq!(second.address, "Çınar Caddesi No: 5");
+
+    let updated = service
+        .update_site(
+            &with_addr.site_id,
+            UpdateSiteRequest {
+                city: Some("İzmir".to_string()),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect("update_site should update city");
+    assert_eq!(updated.city, "İzmir");
+    assert_eq!(updated.address, "Çınar Caddesi No: 5");
+}
+
+#[tokio::test]
+async fn when_bulk_units_created_in_block_then_floors_follow_block_total_floors() {
+    let state = AppState::new();
+    let service = SiteAdminService::new(state);
+
+    service
+        .create_or_update_block(
+            "site-1",
+            sitepulse_backend::models::CreateBlockRequest {
+                block_name: "C Blok".to_string(),
+                total_floors: Some(3),
+            },
+        )
+        .await
+        .expect("block C should be created");
+
+    let six_units = service
+        .create_units(
+            "site-1",
+            CreateUnitsRequest {
+                block_name: "C Blok".to_string(),
+                unit_number: None,
+                start_unit: Some(1),
+                end_unit: Some(6),
+                unit_numbers: None,
+                floor: None,
+                land_share: None,
+                house_type: None,
+            },
+        )
+        .await
+        .expect("6 units across 3 floors should succeed");
+    let six_floors: Vec<i32> = six_units.iter().map(|u| u.floor).collect();
+    assert_eq!(six_floors, vec![1, 1, 2, 2, 3, 3]);
+
+    service
+        .create_or_update_block(
+            "site-1",
+            sitepulse_backend::models::CreateBlockRequest {
+                block_name: "D Blok".to_string(),
+                total_floors: Some(2),
+            },
+        )
+        .await
+        .expect("block D should be created");
+
+    let four_units = service
+        .create_units(
+            "site-1",
+            CreateUnitsRequest {
+                block_name: "D Blok".to_string(),
+                unit_number: None,
+                start_unit: Some(1),
+                end_unit: Some(4),
+                unit_numbers: None,
+                floor: None,
+                land_share: None,
+                house_type: None,
+            },
+        )
+        .await
+        .expect("4 units across 2 floors should succeed");
+    let four_floors: Vec<i32> = four_units.iter().map(|u| u.floor).collect();
+    assert_eq!(four_floors, vec![1, 1, 2, 2]);
 }

@@ -56,6 +56,7 @@ async fn state_with_unit(
     inner.sites.push(Site {
         id: SITE.to_string(),
         name: "Proration fixture".to_string(),
+        city: String::new(),
         address: String::new(),
         slug: "proration-fixture".to_string(),
         status: SiteStatus::Active,
