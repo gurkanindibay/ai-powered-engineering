@@ -205,6 +205,7 @@ const Map<String, String> recordStatusLabels = {
   'ACTIVE': 'Aktif',
   'APPROVED': 'Onaylandı',
   'CANCELLED': 'İptal edildi',
+  'CLOSED': 'Kapalı',
   'DELETED': 'Silindi',
   'EXPIRED': 'Süresi doldu',
   'INACTIVE': 'Pasif',
@@ -214,6 +215,7 @@ const Map<String, String> recordStatusLabels = {
   'PENDING': 'Onay bekliyor',
   'PENDING_APPROVAL': 'Onay bekliyor',
   'REJECTED': 'Reddedildi',
+  'REOPENED': 'Yeniden açıldı',
   'REVOKED': 'İptal edildi',
   'SUSPENDED': 'Askıda',
   'WITHDRAWN': 'Geri çekildi',
@@ -519,8 +521,9 @@ const Set<String> _auditEnumFields = {
 };
 
 final RegExp _isoTimestamp = RegExp(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}');
+final RegExp _isoDate = RegExp(r'^\d{4}-\d{2}-\d{2}$');
 
-/// Display text for a changed value; null and empty show a placeholder.
+/// Display text for a changed value; structured values are hidden except votes.
 String auditValueText(Object? value, {String? field}) {
   if (value == null) return auditDetailEmptyValue;
   if (field != null && !auditFieldLabels.containsKey(field)) {
@@ -531,10 +534,11 @@ String auditValueText(Object? value, {String? field}) {
     if (value == '(redacted)' || value == '[REDACTED]') return 'Gizlendi';
     if (value.isEmpty) return auditDetailEmptyValue;
     if (_auditEnumFields.contains(field)) {
-      return auditEnumLabels[value.trim().toUpperCase()] ?? 'Bilinmiyor';
+      final code = value.trim().toUpperCase();
+      return auditEnumLabels[code] ?? recordStatusLabels[code] ?? 'Bilinmiyor';
     }
     if (field == 'period_key') return trMonthLabel(value);
-    if (RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value)) return trDay(value);
+    if (_isoDate.hasMatch(value)) return trDay(value);
     final at = _isoTimestamp.hasMatch(value) ? DateTime.tryParse(value) : null;
     if (at != null) return DateFormat('dd.MM.yyyy HH:mm').format(at.toLocal());
     return value;

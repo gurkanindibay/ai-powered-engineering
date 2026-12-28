@@ -39,6 +39,10 @@ void main() {
     () {
       expect(auditFieldLabel('auth_provider'), 'Giriş yöntemi');
       expect(auditValueText('LOCAL', field: 'auth_provider'), 'Yerel hesap');
+      expect(auditValueText('PENDING', field: 'status'), 'Onay bekliyor');
+      expect(auditValueText('APPROVED', field: 'target_status'), 'Onaylandı');
+      expect(auditValueText('CLOSED', field: 'status'), 'Kapalı');
+      expect(auditValueText('REOPENED', field: 'status'), 'Yeniden açıldı');
       expect(auditValueText(true, field: 'is_active'), 'Evet');
       expect(
         auditValueText('(redacted)', field: 'must_change_password'),

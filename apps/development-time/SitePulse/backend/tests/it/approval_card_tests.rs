@@ -88,6 +88,17 @@ async fn when_the_fee_is_not_written_yet_then_it_can_still_be_waived() {
         .unwrap();
     let fee = adjustment.amount;
     assert!(fee > Decimal::ZERO);
+    assert!(adjustment.requested_by.starts_with("user:"));
+    let requester_name = state
+        .inner
+        .read()
+        .await
+        .users
+        .iter()
+        .find(|user| user.id == "usr-site-manager-1")
+        .unwrap()
+        .full_name
+        .clone();
 
     let views = approval_views::adjustment_views(
         &state,
@@ -96,6 +107,7 @@ async fn when_the_fee_is_not_written_yet_then_it_can_still_be_waived() {
     )
     .await;
     let view = &views[0];
+    assert_eq!(view.adjustment.requested_by, requester_name);
     assert_eq!(view.period, "Kasım 2026");
     assert!(!view.unit_label.is_empty() && view.unit_label != "d-14");
     assert!(!view.debtor_name.is_empty());
@@ -233,6 +245,17 @@ async fn when_a_seller_pays_request_is_pending_then_it_shows_the_installments_an
     };
     let own_views = approval_views::seller_pays_views(&state, &requester, vec![own]).await;
     assert!(!own_views[0].caller_can_approve);
+    let requester_name = state
+        .inner
+        .read()
+        .await
+        .users
+        .iter()
+        .find(|user| user.id == "usr-site-manager-1")
+        .unwrap()
+        .full_name
+        .clone();
+    assert_eq!(own_views[0].request.requested_by, requester_name);
 
     let views =
         approval_views::seller_pays_views(&state, &manager("usr-site-manager-2"), vec![request])
