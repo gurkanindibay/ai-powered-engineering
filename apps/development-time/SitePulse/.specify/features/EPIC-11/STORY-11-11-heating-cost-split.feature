@@ -75,3 +75,9 @@ Feature: Heating costs split by meter readings and area
     Given a manager adds a heating period
     When a date is typed as GG.AA.YYYY
     Then it is accepted and the expected format stays visible
+
+  @SC-11-11-93 @layer:flutter @linked @edge @role_manager
+  Scenario: A heating form names flats without an area
+    Given a flat has no floor area
+    When the manager types a heating cost split by m²
+    Then the flats without an area are named instead of a split

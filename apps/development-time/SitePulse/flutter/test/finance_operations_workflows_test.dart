@@ -69,13 +69,18 @@ class _FinanceRepository implements FinanceOperationsRepository {
   String? floorArea;
 
   @override
-  Future<List<FinanceRecord>> unitFloorAreas() async => [
-    {
-      'unit_id': 'unit-1',
-      'unit_label': 'A Blok D:1',
-      'floor_area_m2': floorArea,
-    },
-  ];
+  Future<List<FinanceRecord>> unitFloorAreas() async {
+    floorAreaReads++;
+    return [
+      {
+        'unit_id': 'unit-1',
+        'unit_label': 'A Blok D:1',
+        'floor_area_m2': floorArea,
+      },
+    ];
+  }
+
+  int floorAreaReads = 0;
 
   @override
   Future<void> setUnitFloorArea(FinanceRecord body) async => saved = body;
@@ -421,6 +426,7 @@ void main() {
     expect(find.text('Daire payları toplamı ₺1.000,00'), findsOneWidget);
   });
 
+  // covers: SC-11-11-93
   testWidgets('heating form names flats without m² instead of previewing', (
     tester,
   ) async {
@@ -434,6 +440,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(_key('finance_ops_preview_missing_areas'), findsOneWidget);
     expect(_key('finance_ops_preview_unit-1'), findsNothing);
+
+    // Typing again shows the split again without reading the areas again.
+    await _enter(tester, 'total_cost', '2000,00');
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(_key('finance_ops_preview_missing_areas'), findsOneWidget);
+    expect(repo.floorAreaReads, 1);
   });
 
   // covers: SC-11-11-05
