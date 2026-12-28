@@ -38,6 +38,17 @@ fn localized_reason(reason: &str) -> String {
     {
         return format!("Kapalı dönem için sorumluluk devri: {label}");
     }
+    if let Some((date, label)) = reason
+        .strip_prefix("Title transfer effective ")
+        .and_then(|rest| rest.split_once(" splits period "))
+        .and_then(|(date, key)| Some((date.parse::<NaiveDate>().ok()?, period(key)?)))
+    {
+        return format!(
+            "Tapu devri {} dönemini böldü (geçerlilik: {})",
+            label,
+            date.format("%d.%m.%Y")
+        );
+    }
     reason.to_string()
 }
 
@@ -297,6 +308,22 @@ pub async fn dispute_views(state: &AppState, disputes: Vec<LedgerDispute>) -> Ve
 #[cfg(test)]
 mod reason_tests {
     use super::{localized_reason, BillingPeriod};
+
+    #[test]
+    fn a_title_transfer_reason_is_shown_in_turkish() {
+        let period = BillingPeriod::parse("2026-11").expect("valid period");
+        let reason = format!(
+            "Title transfer effective 2026-11-19 splits period {}",
+            period.key()
+        );
+        assert_eq!(
+            localized_reason(&reason),
+            format!(
+                "Tapu devri {} dönemini böldü (geçerlilik: 19.11.2026)",
+                period.label()
+            )
+        );
+    }
 
     #[test]
     fn occupancy_reasons_are_shown_in_turkish() {

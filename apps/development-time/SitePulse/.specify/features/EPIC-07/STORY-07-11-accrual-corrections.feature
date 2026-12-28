@@ -166,3 +166,9 @@ Feature: Accrual corrections with cancel, re-issue and credit note
     Given an accountant opens accrual corrections
     When correction actions are displayed
     Then the bulk tariff action is hidden
+
+  @SC-07-11-97 @layer:flutter @linked @core
+  Scenario: The correction form names the debt without internal ids
+    Given an accountant picks a flat and one of its debts
+    When the form shows the picked debt
+    Then it reads period, debtor and amount and has no debt number field

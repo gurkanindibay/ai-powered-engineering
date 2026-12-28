@@ -147,8 +147,8 @@ def test_manager_requests_a_credit_note_from_the_closed_month_correction_paths(
         period_id = stack.sql(
             f"SELECT id FROM dues_periods WHERE site_id = {site} AND period_name = 'Eylül 2026';"
         )
-        due_id, principal = stack.sql(
-            "SELECT l.id || '|' || l.principal_amount FROM dues_liabilities l JOIN units u ON u.id = l.unit_id "
+        due_id, principal, unit_id = stack.sql(
+            "SELECT l.id || '|' || l.principal_amount || '|' || l.unit_id FROM dues_liabilities l JOIN units u ON u.id = l.unit_id "
             f"WHERE u.site_id = {site} AND l.period = 'Eylül 2026' AND l.status <> 'PAID' "
             "AND l.paid_amount = 0 ORDER BY l.id LIMIT 1;"
         ).split("|")
@@ -161,7 +161,9 @@ def test_manager_requests_a_credit_note_from_the_closed_month_correction_paths(
         closed.choose_path("CR-1")
 
         by_id(page, "btn_submit_correction").wait_for(timeout=15_000)
-        fill(page, "correction_due_id_field", due_id)
+        by_id(page, "btn_pick_correction_due").click()
+        by_id(page, f"correction_unit_{unit_id}").click()
+        by_id(page, f"correction_due_option_{due_id}").click()
         fill(page, "correction_amount_field", "100,00")
         fill(page, "correction_reason_field", "Wrong tariff applied in the closed month")
         by_id(page, "btn_submit_correction").click()
