@@ -63,11 +63,11 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
     List<ReconciliationQueueItem> queue,
   ) {
     final pending = queue
-        .where((q) => q.isPendingApproval && q.matchedUnitId != null)
+        .where((q) => q.isPendingApproval && q.hasUnit)
         .toList(growable: false);
     final nextRowKeys = <String, String>{
       for (final q in pending)
-        q.matchId: '${q.matchedUnitId}:${q.transaction.senderName ?? ''}',
+        q.matchId: '${q.assignedUnitId ?? q.matchedUnitId}:${q.transaction.senderName ?? ''}:${q.transaction.date}',
     };
     _movedTo.removeWhere(
       (matchId, _) => nextRowKeys[matchId] != _pendingRowKeys[matchId],
@@ -83,7 +83,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
     final key = pending
         .map(
           (q) =>
-              '${q.matchId}:${q.matchedUnitId}:${q.transaction.senderName ?? ''}',
+              '${q.matchId}:${q.assignedUnitId ?? q.matchedUnitId}:${q.transaction.senderName ?? ''}:${q.transaction.date}',
         )
         .join('|');
     if (key != _payerRolesKey) {

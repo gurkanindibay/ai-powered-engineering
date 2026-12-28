@@ -792,4 +792,91 @@ void main() {
       expect(find.textContaining('estimate: 1500'), findsOneWidget);
     },
   );
+
+  // covers: SC-09-10-28
+  testWidgets('same-role estimates use only the sender’s eligible debt', (
+    tester,
+  ) async {
+    final quote = ReconciliationDebtQuote(
+      items: [
+        UnitDebtQuote(
+          unitId: '3',
+          debtorType: 'TENANT',
+          principal: Decimal.parse('2000.00'),
+          delayFee: Decimal.parse('100.00'),
+          total: Decimal.parse('2100.00'),
+        ),
+      ],
+    );
+    final payer = ReconciliationPayer(
+      'TENANT',
+      payableDebt: Decimal.parse('525.00'),
+      assignmentDebts: {'TENANT': Decimal.parse('525.00')},
+    );
+    final roles = Future.value({'former': payer});
+    expect(
+      reconciliationPayableDebt(payer, 'TENANT', quote.items),
+      Decimal.parse('525.00'),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: Column(
+              children: [
+                MatchedDebtPanel(
+                  quote: Future.value(quote),
+                  unitId: '3',
+                  paying: Decimal.parse('1500.00'),
+                  matchId: 'former',
+                  payerRoles: roles,
+                  estimate: (owed) => Text('panel estimate: $owed'),
+                ),
+                ImportRowDebt(
+                  quote: Future.value(quote),
+                  unitId: '3',
+                  paying: Decimal.parse('1500.00'),
+                  matchId: 'former',
+                  payerRoles: roles,
+                  onMove: (_) {},
+                  estimate: (owed) => Text('import estimate: $owed'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('panel estimate: 525'), findsOneWidget);
+    expect(find.textContaining('import estimate: 525'), findsOneWidget);
+      expect(find.textContaining('Ödemeye uygun borç:'), findsNWidgets(2));
+
+      final item = ReconciliationQueueItem(
+        matchId: 'former',
+        transaction: _row().transaction,
+        matchedUnitId: '3',
+        matchedResidentName: 'Oya Çelik',
+        confidenceScore: 100,
+        amountMatchesBalance: false,
+        status: 'ONAY_BEKLIYOR',
+      );
+      await tester.pumpWidget(MaterialApp(
+        home: Builder(builder: (context) => Scaffold(
+          body: ElevatedButton(
+            onPressed: () => showReconciliationConfirmationPage(
+              context: context,
+              items: [item],
+              quoteFor: (_) async => quote,
+              payerRoles: roles,
+            ),
+            child: const Text('Open confirmation'),
+          ),
+        )),
+      ));
+      await tester.tap(find.text('Open confirmation'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Tahmini: ₺525'), findsOneWidget);
+      expect(find.textContaining('Ödemeye uygun borç:'), findsOneWidget);
+  });
 }

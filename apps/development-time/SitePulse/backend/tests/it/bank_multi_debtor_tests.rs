@@ -726,6 +726,7 @@ async fn when_a_payer_preview_is_asked_then_it_names_the_role_posting_would_use(
                 match_id: "M1".to_string(),
                 unit_id: UNIT.to_string(),
                 sender_name: owner_name,
+                value_date: None,
             }],
         }),
     )

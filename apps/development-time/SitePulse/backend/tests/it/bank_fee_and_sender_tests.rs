@@ -156,6 +156,15 @@ async fn state_with_former_tenant() -> (AppState, NaiveDate) {
 }
 
 async fn preview_payer(state: &AppState, sender: &str) -> (DebtorType, bool) {
+    let item = preview_payer_item(state, sender, crate::support::site_today()).await;
+    (item.payer_role, item.has_payable_debt)
+}
+
+async fn preview_payer_item(
+    state: &AppState,
+    sender: &str,
+    date: NaiveDate,
+) -> sitepulse_backend::handlers::PayerPreviewItem {
     let axum::Json(preview) = sitepulse_backend::handlers::preview_statement_payers(
         axum::extract::State(state.clone()),
         sitepulse_backend::tenancy::TenantScope::platform(),
@@ -165,13 +174,49 @@ async fn preview_payer(state: &AppState, sender: &str) -> (DebtorType, bool) {
                 match_id: "MATCH-1520".to_string(),
                 unit_id: UNIT.to_string(),
                 sender_name: Some(sender.to_string()),
+                value_date: Some(date),
             }],
         }),
     )
     .await
     .expect("the payer is previewed");
-    let item = preview.items.first().expect("the unit is in the site");
-    (item.payer_role, item.has_payable_debt)
+    preview
+        .items
+        .into_iter()
+        .next()
+        .expect("the unit is in the site")
+}
+
+// covers: SC-09-10-28
+#[tokio::test]
+async fn same_role_preview_only_counts_the_senders_own_principal_and_penalty() {
+    let (state, date) = state_with_former_tenant().await;
+    {
+        let mut inner = state.inner.write().await;
+        let mut former_due = overdue("former-tenant", "500.00", date - Days::new(30));
+        former_due.liable_person_id = Some(901);
+        inner.dues.push(former_due);
+    }
+    let preview = preview_payer_item(&state, "Selin Demir", date).await;
+    assert_eq!(preview.payer_role, DebtorType::Tenant);
+    assert_eq!(preview.payable_debt, d("525.00"));
+    assert_eq!(preview.assignment_debts.get("TENANT"), Some(&d("525.00")));
+    let before_due = preview_payer_item(&state, "Selin Demir", date - Days::new(31)).await;
+    assert_eq!(before_due.payable_debt, d("500.00"));
+    let mut line = statement_line("1575.00", date);
+    line.transaction.sender_name = Some("Selin Demir".to_string());
+    let receipt = confirm(&state, line).await;
+    assert_eq!(receipt.allocated_principal, d("500.00"));
+    assert_eq!(receipt.allocated_penalty, d("25.00"));
+    assert_eq!(receipt.allocated_advance, d("1050.00"));
+    let inner = state.inner.read().await;
+    let current = inner
+        .dues
+        .iter()
+        .find(|due| due.id == "late-tenant")
+        .expect("current debt");
+    assert_eq!(current.paid_principal, Decimal::ZERO);
+    assert_eq!(current.paid_penalty, Decimal::ZERO);
 }
 
 // covers: SC-09-10-27
@@ -293,6 +338,16 @@ async fn former_tenant_preview_and_confirmation_use_database_liabilities() {
             .expect("json");
     assert_eq!(body["items"][0]["payer_role"], "TENANT");
     assert_eq!(body["items"][0]["has_payable_debt"], false);
+    assert_eq!(
+        serde_json::from_value::<Decimal>(body["items"][0]["payable_debt"].clone())
+            .expect("payable debt"),
+        Decimal::ZERO
+    );
+    assert_eq!(
+        serde_json::from_value::<Decimal>(body["items"][0]["assignment_debts"]["TENANT"].clone())
+            .expect("assigned debt"),
+        d("1500.00")
+    );
     let mut line = statement_line("1500.00", crate::support::site_today());
     line.match_id = "MATCH-2078".to_string();
     line.site_id = site.to_string();

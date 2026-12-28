@@ -67,6 +67,27 @@ bool hasSenderDebtorMismatch({
   return debtors.any((d) => d.debtorType != sender.role);
 }
 
+/// The amount this sender or an explicit role assignment can actually settle.
+Decimal? reconciliationPayableDebt(
+  ReconciliationPayer? sender,
+  String? movedTo,
+  List<UnitDebtQuote> debtors,
+) {
+  if (movedTo != null) {
+    final amount = sender?.assignmentDebts?[movedTo];
+    if (amount != null) return amount;
+  } else if (sender?.payableDebt case final amount?) {
+    return amount;
+  } else if (sender?.hasPayableDebt == false) {
+    return Decimal.zero;
+  }
+  final role = movedTo ?? sender?.role;
+  if (role == null) return null;
+  return debtors
+      .where((debt) => debt.debtorType == role)
+      .fold<Decimal>(Decimal.zero, (sum, debt) => sum + debt.total);
+}
+
 /// The debt a transfer would meet on one unit, as far as it is known.
 class FlatDebt {
   const FlatDebt._({
@@ -344,10 +365,7 @@ class _MatchedDebtPanelState extends State<MatchedDebtPanel> {
         final matchId = widget.matchId;
         final sender = matchId == null ? null : roles[matchId];
         final movedTo = widget.movedTo;
-        final role = movedTo ?? (sender?.hasPayableDebt == false ? null : sender?.role);
-        Decimal owedBy(String? type) => debtors
-            .where((d) => d.debtorType == type)
-            .fold(Decimal.zero, (sum, d) => sum + d.total);
+        final payable = reconciliationPayableDebt(sender, movedTo, debtors);
         final others = [
           for (final d in debtors)
             if (sender != null && d.debtorType != sender.role) d,
@@ -364,12 +382,16 @@ class _MatchedDebtPanelState extends State<MatchedDebtPanel> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (widget.estimate != null && showWarning)
-                widget.estimate!(owedBy(role)),
+              if (widget.estimate != null && payable != null)
+                widget.estimate!(payable),
               FlatDebtLines(
                 debt: FlatDebt._(debtors: debtors),
-                  paying: showWarning && movedTo == null ? null : widget.paying,
+                paying: sender?.payableDebt != null || showWarning
+                    ? null
+                    : widget.paying,
               ),
+              if (sender?.payableDebt != null && payable != null)
+                Text('Ödemeye uygun borç: ${formatTry(payable)}'),
               if (showWarning && sender != null && matchId != null) ...[
                 const SizedBox(height: AppSpacing.xs),
                 _SenderDebtorNotice(
@@ -463,13 +485,8 @@ class _ImportRowDebtState extends State<ImportRowDebt> {
         final (data, roles) = snapshot.data!;
         if (data == null || id == null) return estimate(null);
         final debtors = data.forUnit(id);
-        // The same debtor rule as posting: a transfer settles only its
-        // payer's role, so the estimate is made against that debt.
         final sender = roles[matchId];
-        final role = movedTo ?? (sender?.hasPayableDebt == false ? null : sender?.role);
-        Decimal owedBy(String? type) => debtors
-            .where((d) => d.debtorType == type)
-            .fold(Decimal.zero, (sum, d) => sum + d.total);
+        final payable = reconciliationPayableDebt(sender, movedTo, debtors);
         final others = [
           for (final d in debtors)
             if (sender != null && d.debtorType != sender.role) d,
@@ -484,17 +501,17 @@ class _ImportRowDebtState extends State<ImportRowDebt> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (showWarning && movedTo == null)
-              estimate(Decimal.zero)
-            else if (role != null)
-              estimate(owedBy(role))
+            if (payable != null)
+              estimate(payable)
             else if (debtors.length <= 1)
               estimate(debtors.isEmpty ? Decimal.zero : debtors.single.total),
             if (debtors.isNotEmpty)
               FlatDebtLines(
                 debt: FlatDebt._(debtors: debtors),
-                paying: showWarning && movedTo == null ? null : paying,
+                paying: sender?.payableDebt != null || showWarning ? null : paying,
               ),
+            if (sender?.payableDebt != null && payable != null)
+              Text('Ödemeye uygun borç: ${formatTry(payable)}'),
             if (sender != null && showWarning)
               _SenderDebtorNotice(
                 senderRole: sender.role,

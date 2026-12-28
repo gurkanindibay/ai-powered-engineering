@@ -201,8 +201,15 @@ class UnitDebtQuote {
 class ReconciliationPayer {
   final String role;
   final bool hasPayableDebt;
+  final Decimal? payableDebt;
+  final Map<String, Decimal>? assignmentDebts;
 
-  const ReconciliationPayer(this.role, {this.hasPayableDebt = true});
+  const ReconciliationPayer(
+    this.role, {
+    this.hasPayableDebt = true,
+    this.payableDebt,
+    this.assignmentDebts,
+  });
 }
 
 /// Open debt, late fee included, as a transfer with that value date finds it.
