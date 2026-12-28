@@ -152,8 +152,9 @@ void main() {
 
       expect(find.text('Henüz tahakkuk yok'), findsOneWidget);
       expect(find.text('₺0 Borç — Güncel'), findsNothing);
-      expect(find.textContaining('İlk tahakkuku yapın'), findsOneWidget);
-      expect(find.byKey(const Key('cockpit_setup_open_dues')), findsOneWidget);
+      // One setup list, not a checklist plus a second card that disagrees.
+      expect(find.byKey(const Key('setup_step_first_accrual')), findsOneWidget);
+      expect(find.text('Kurulum adımları'), findsNothing);
     });
 
     testWidgets('ManagerCockpitView displays guidance when no site exists in the system', (tester) async {
@@ -248,7 +249,7 @@ void main() {
       expect(find.text('Aktif Aidat Borcu Bulunmuyor'), findsOneWidget);
       expect(find.textContaining('Yönetim tarafından adınıza tahakkuk ettirilmiş aktif bir aidat borcu bulunmamaktadır'), findsOneWidget);
       expect(find.text('Avans Yükle'), findsOneWidget);
-      expect(find.text('Hesap Özeti'), findsOneWidget);
+      expect(find.text('Hesap Ekstresi'), findsOneWidget);
       // The owner tag belongs to owner-only (capital) items (#1691).
       expect(find.text('Kat Maliki Sorumluluğunda'), findsNothing);
     });

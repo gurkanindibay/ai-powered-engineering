@@ -65,6 +65,7 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   int _localTabIndex = 0;
+  bool _wasSignedIn = false;
   Object? _lastSessionShape;
   // Held here (not rebuilt per frame) so the cockpit's scroll target stays
   // unique per dashboard instance and stable across rebuilds.
@@ -475,6 +476,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Rebuilding on the cleared session would send data requests with no token.
+    if (widget.controller.isAuthenticated) {
+      _wasSignedIn = true;
+    } else if (_wasSignedIn) {
+      return const Scaffold();
+    }
     final session = widget.controller.userSession;
     final isHomeRole =
         session.role == UserRole.homeOwner ||

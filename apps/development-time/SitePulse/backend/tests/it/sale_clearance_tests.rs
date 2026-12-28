@@ -268,6 +268,172 @@ async fn when_capital_installment_is_accrued_but_not_yet_due_on_sale_date_then_i
 }
 
 #[tokio::test]
+async fn when_capital_due_is_corrected_after_sale_then_replacement_keeps_original_accrual_time() {
+    let state = fixture().await;
+    let capital = CapitalProjectService::new(state.clone());
+    let project = capital
+        .create_project(CreateCapitalProjectRequest {
+            site_id: Some(SITE.to_string()),
+            title: "Roof Repair".to_string(),
+            category: Some(CapitalProjectCategory::FacadeInsulation),
+            description: None,
+            total_budget: d("5000.00"),
+            allocation_basis: Some(AllocationBasis::EqualPerUnit),
+            target_start_date: Some(date("2026-11-01")),
+            target_completion_date: None,
+            contractor_name: None,
+            contractor_tax_no: None,
+            contractor_iban: None,
+            contract_amount: None,
+            installments: Some(vec![CreateInstallmentItem {
+                installment_number: 1,
+                total_installments: 1,
+                due_date: date("2026-11-30"),
+                installment_budget: d("5000.00"),
+                percentage: None,
+            }]),
+        })
+        .await
+        .expect("project");
+    capital
+        .accrue_installment(&project.id, 1)
+        .await
+        .expect("accrue installment 1");
+
+    let original_created_at = chrono::DateTime::parse_from_rfc3339("2026-11-18T10:00:00Z")
+        .expect("timestamp")
+        .to_utc();
+    let due_id = {
+        let mut inner = state.inner.write().await;
+        let due_id = inner
+            .dues
+            .iter()
+            .find(|due| due.expense_type == ExpenseType::CapitalDues)
+            .expect("accrued capital due")
+            .id
+            .clone();
+        inner
+            .dues_created_at
+            .insert(due_id.clone(), original_created_at);
+        inner
+            .dues_source_period
+            .insert(due_id.clone(), "2026-11".to_string());
+        if let Some(due) = inner.dues.iter_mut().find(|d| d.id == due_id) {
+            due.liable_person_id = Some(11);
+        }
+        due_id
+    };
+
+    let corrections = CorrectionService::new(&state);
+    let m1 = manager(SITE, "mgr-1");
+    let m2 = manager(SITE, "mgr-2");
+    {
+        let mut inner = state.inner.write().await;
+        for (id, name) in [("mgr-1", "Manager One"), ("mgr-2", "Manager Two")] {
+            if !inner.users.iter().any(|u| u.id == id) {
+                inner.users.push(User {
+                    id: id.to_string(),
+                    site_id: SITE.to_string(),
+                    full_name: name.to_string(),
+                    email: format!("{id}@sitepulse.test"),
+                    phone: String::new(),
+                    password_hash: Some("h".to_string()),
+                    role: Role::SiteManager,
+                    must_change_password: false,
+                    auth_provider: AuthProvider::Local,
+                    google_sub: None,
+                    avatar_url: None,
+                    created_at: chrono::DateTime::UNIX_EPOCH,
+                    person_id: None,
+                });
+            }
+        }
+    }
+    let req = corrections
+        .request(
+            &m1,
+            RequestCorrectionRequest {
+                due_id: due_id.clone(),
+                kind: CORRECTION_RESPONSIBILITY_TRANSFER.to_string(),
+                amount: None,
+                due_date: None,
+                debtor_type: None,
+                replacement_shares: vec![CorrectionReplacementShare {
+                    debtor_type: DebtorType::Owner,
+                    amount: d("5000.00"),
+                    liable_person_id: Some(11),
+                    due_date: Some(date("2026-11-30")),
+                }],
+                reason: "Reassign capital installment keeping original accrual date".to_string(),
+            },
+        )
+        .await
+        .expect("request transfer");
+    let approved = corrections
+        .decide(
+            &m2,
+            req.id,
+            DecideRequest {
+                approve: true,
+                note: None,
+            },
+        )
+        .await
+        .expect("approve transfer");
+    let replacement_id = approved
+        .replacement_due_id
+        .as_ref()
+        .expect("replacement due id");
+    assert_eq!(
+        state
+            .inner
+            .read()
+            .await
+            .dues_created_at
+            .get(replacement_id)
+            .copied(),
+        Some(original_created_at)
+    );
+
+    // Sale on 2026-11-19 (after original accrual 2026-11-18): replacement stays with seller.
+    let transfer_after = SaleClearanceService::new(&state)
+        .request_capital_transfer_after_sale(&m1, UNIT, 11, 22, date("2026-11-19"))
+        .await
+        .expect("transfer check");
+    assert!(
+        transfer_after.is_empty(),
+        "replacement inheriting pre-sale accrual time must stay with seller"
+    );
+}
+
+#[tokio::test]
+async fn when_capital_due_lacks_accrual_timestamp_then_transfer_falls_back_to_due_date() {
+    let state = fixture().await;
+    {
+        let mut inner = state.inner.write().await;
+        let mut due_on_sale =
+            operational("cap-on-sale", "2026-11", "1000.00", "0.00", "2026-11-19");
+        due_on_sale.expense_type = ExpenseType::CapitalDues;
+        due_on_sale.liable_person_id = Some(11);
+        let mut due_after_sale =
+            operational("cap-after-sale", "2026-11", "2000.00", "0.00", "2026-11-30");
+        due_after_sale.expense_type = ExpenseType::CapitalDues;
+        due_after_sale.liable_person_id = Some(11);
+        inner.dues.push(due_on_sale);
+        inner.dues.push(due_after_sale);
+        // Deliberately omit dues_created_at entries for both dues.
+    }
+
+    let transfers = SaleClearanceService::new(&state)
+        .request_capital_transfer_after_sale(&manager(SITE, "m1"), UNIT, 11, 22, date("2026-11-19"))
+        .await
+        .expect("transfer check");
+    assert_eq!(transfers.len(), 1);
+    assert_eq!(transfers[0].due_id, "cap-after-sale");
+    assert_eq!(transfers[0].kind, CORRECTION_RESPONSIBILITY_TRANSFER);
+}
+
+#[tokio::test]
 async fn when_the_transfer_date_is_after_the_site_today_then_the_transfer_is_refused() {
     let state = fixture().await;
     let owner = || async {

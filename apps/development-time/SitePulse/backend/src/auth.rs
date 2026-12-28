@@ -950,6 +950,12 @@ async fn scope_request(
         if matches!(policy, RoutePolicy::Require(Permission::AuditLogRead)) {
             return Ok(());
         }
+        // A platform-wide integration status that site staff may read too.
+        if matches!(policy, RoutePolicy::RequireAny(options)
+            if options.contains(&Permission::PlatformIntegrationConfigure))
+        {
+            return Ok(());
+        }
         return Err(authorization::SecurityError::Forbidden.into_response());
     }
     let path = req.uri().path().to_string();

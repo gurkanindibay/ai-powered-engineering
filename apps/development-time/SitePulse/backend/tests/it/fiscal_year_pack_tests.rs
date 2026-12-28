@@ -384,6 +384,7 @@ async fn fy4_unpaid_prior_year_debt_stays_attached_and_appears_as_opening_balanc
     .unwrap();
 
     let view = unit_year_statement(&state, SITE, 2026, UNIT).await.unwrap();
+    assert!(view.owner_name.is_some(), "the statement names whose it is");
     assert_eq!(view.statement.opening_balance, Decimal::new(15000, 2));
     assert_eq!(view.statement.carried_forward_debts.len(), 1);
     assert_eq!(

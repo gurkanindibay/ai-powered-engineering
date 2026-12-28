@@ -7,6 +7,7 @@ import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
 import '../../../../testing/test_id.dart';
+import '../../../components/tr_formats.dart';
 
 String _debtorLabel(String debtorType) =>
     debtorType == 'TENANT' ? 'Kiracı' : 'Kat Maliki';
@@ -113,7 +114,7 @@ class _PaymentPlanPageState extends State<PaymentPlanPage> {
               OutlinedButton.icon(
                 icon: const Icon(Icons.event_outlined, size: 18),
                 label: Text(
-                  'İlk taksit: ${_firstDue.toIso8601String().substring(0, 10)}',
+                  'İlk taksit: ${trDay(_firstDue.toIso8601String())}',
                 ),
                 onPressed: _submitting
                     ? null

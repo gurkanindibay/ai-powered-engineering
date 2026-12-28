@@ -453,7 +453,7 @@ class _PaymentStreamWidgetState extends State<PaymentStreamWidget> {
                       ],
                       const SizedBox(height: 2),
                       Text(
-                        '${entry.paymentDate.day}.${entry.paymentDate.month}.${entry.paymentDate.year}',
+                        formatDisplayDate(entry.paymentDate),
                         style: TextStyle(
                           fontSize: 12,
                           color: AppColors.textSecondary(context),

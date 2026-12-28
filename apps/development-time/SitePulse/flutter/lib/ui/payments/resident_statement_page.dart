@@ -138,6 +138,7 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
           debtor: debtor,
           unitLabel: statement.unitLabel,
           sectionIndex: index,
+          staffView: widget.staffView,
           duplicateJointDueIds: debtor.liablePersonId == null
               ? const <String>{}
               : ownDueIdsByPerson[debtor.liablePersonId] ?? const <String>{},
@@ -209,6 +210,12 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                 card,
                 const SizedBox(height: 14),
               ],
+              if (repo case final ResidentYearStatementRepository years
+                  when !widget.staffView && !widget.readOnlyRole)
+                ResidentYearStatements(
+                  unitId: widget.unitId,
+                  repository: years,
+                ),
               if (widget.readOnlyRole)
                 const ReadOnlyStatementNote()
               else if (widget.staffView)
@@ -230,12 +237,6 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                   onChanged: _reload,
                   onCheckoutOpened: (intentId) => _awaitedIntent = intentId,
                   initialSelectedDueIds: widget.initialSelectedDueIds,
-                ),
-              if (repo case final ResidentYearStatementRepository years
-                  when !widget.staffView && !widget.readOnlyRole)
-                ResidentYearStatements(
-                  unitId: widget.unitId,
-                  repository: years,
                 ),
               if (st.receipts.any(movesAdvance)) ...[
                 const SizedBox(height: 14),
@@ -262,7 +263,6 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
               for (final r in st.receipts)
                 StatementReceiptRow(
                   receipt: r,
-                  canDownload: !widget.readOnlyRole,
                 ),
             ],
           );
@@ -277,11 +277,15 @@ class _DebtorCard extends StatelessWidget {
   final String unitLabel;
   final int sectionIndex;
   final Set<String> duplicateJointDueIds;
+
+  /// Staff read about the resident, so the copy is not second person.
+  final bool staffView;
   const _DebtorCard({
     required this.debtor,
     required this.unitLabel,
     required this.sectionIndex,
     required this.duplicateJointDueIds,
+    required this.staffView,
   });
 
   @override
@@ -347,7 +351,7 @@ class _DebtorCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      'Borcunuz yok',
+                      staffView ? 'Borç yok' : 'Borcunuz yok',
                       style: TextStyle(
                         color: AppColors.successText(context),
                         fontWeight: FontWeight.w700,
@@ -441,7 +445,7 @@ class _DebtorCard extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              DuesPeriodLifecycle.monthTitle(
+                              DuesPeriodLifecycle.residentMonthTitle(
                                 i.period,
                                 i.periodStatus,
                               ),

@@ -20,6 +20,8 @@ Future<bool> showStepUpPrompt(
   required String reason,
   AuthSecurityRepository? repository,
 }) async {
+  // An error from an earlier attempt must not cover the password prompt.
+  ScaffoldMessenger.maybeOf(context)?.removeCurrentSnackBar();
   final verified = await AppFullscreenPage.push<bool>(
     context: context,
     builder: (_) => StepUpPromptPage(reason: reason, repository: repository),

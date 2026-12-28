@@ -141,6 +141,9 @@ mod db_period_status_tests;
 #[path = "it/db_site_local_date_tests.rs"]
 mod db_site_local_date_tests;
 
+#[path = "it/db_sole_manager_approval_tests.rs"]
+mod db_sole_manager_approval_tests;
+
 #[path = "it/db_tenant_isolation_tests.rs"]
 mod db_tenant_isolation_tests;
 

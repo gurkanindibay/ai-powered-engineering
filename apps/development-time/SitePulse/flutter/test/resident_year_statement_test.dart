@@ -75,6 +75,23 @@ void main() {
     expect(find.textContaining('1.335,95'), findsOneWidget);
   });
 
+  testWidgets('a draft year says it can still change', (tester) async {
+    await _pump(tester, [
+      ResidentYearStatement.fromJson(const {
+        'fiscal_year': 2027,
+        'is_final': false,
+        'debtor_type': 'OWNER',
+        'opening_balance': '0',
+        'charges': '0',
+        'late_fees': '0',
+        'paid': '0',
+        'closing_balance': '0',
+      }),
+    ]);
+
+    expect(find.text('Genel kurul onayına kadar değişebilir.'), findsOneWidget);
+  });
+
   testWidgets('takes no space before a year is closed', (tester) async {
     await _pump(tester, const []);
 

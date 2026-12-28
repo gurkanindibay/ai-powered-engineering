@@ -195,10 +195,22 @@ class _OpeningCorrectionPageState extends State<OpeningCorrectionPage> {
       SpToast.warning(context, 'Gerekçe en az 5 karakter olmalıdır.');
       return;
     }
+    final line = choice.line;
+    final oldTotal = line != null
+        ? line.total
+        : choice.id.startsWith('new_')
+        ? Decimal.zero
+        : _money(choice.target);
+    final newTotal =
+        (MoneyInput.parse(_amount.text).amount ?? Decimal.zero) +
+        (_isDebt
+            ? MoneyInput.parse(_lateFee.text).amount ?? Decimal.zero
+            : Decimal.zero);
     final accepted = await AppFullscreenPage.pushConfirmation(
       context: context,
       title: 'Düzeltme kaydedilsin mi?',
       message:
+          '${formatTry(oldTotal)} → ${formatTry(newTotal)}\n'
           'Eski kayıt silinmez; iptal satırı ve yeni satır eklenir. '
           'Düzeltme de geri alınamaz, yalnızca yeni bir düzeltme eklenebilir.',
       confirmId: 'opening_correction_accept',

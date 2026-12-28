@@ -586,7 +586,7 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '${d.disbursementDate.year}-${d.disbursementDate.month.toString().padLeft(2, '0')}-${d.disbursementDate.day.toString().padLeft(2, '0')}',
+                            trDay(d.disbursementDate.toIso8601String()),
                             style: TextStyle(
                               color: AppColors.textSecondary(context),
                               fontSize:

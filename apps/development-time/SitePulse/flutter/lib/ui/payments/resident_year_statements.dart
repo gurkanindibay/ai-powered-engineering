@@ -133,6 +133,8 @@ class _ResidentYearStatementsState extends State<ResidentYearStatements> {
                 fontWeight: FontWeight.w700,
               ),
             ),
+            if (!s.isFinal)
+              Text('Genel kurul onayına kadar değişebilir.', style: muted),
             const SizedBox(height: 6),
             for (final (label, amount) in rows)
               Row(

@@ -89,14 +89,17 @@ fn view_of(inner: &AppStateInner, report: FiscalYearAuditReport) -> FiscalYearAu
             .sum(),
         debtor_count: s.debtors.len(),
     });
-    let open_findings = snapshot
-        .and_then(|s| s.audit_report.as_ref())
-        .iter()
-        .flat_map(|a| &a.findings)
-        .filter(|f| f.severity != "RESOLVED")
-        .filter(|f| !report.findings.iter().any(|own| same_finding(f, own)))
-        .map(format_audit_finding)
-        .collect();
+    let open_findings = group_by_period(
+        snapshot
+            .and_then(|s| s.audit_report.as_ref())
+            .iter()
+            .flat_map(|a| &a.findings)
+            .filter(|f| f.severity != "RESOLVED")
+            .filter(|f| !report.findings.iter().any(|own| same_finding(f, own))),
+    )
+    .iter()
+    .map(format_audit_finding)
+    .collect();
     let signer_names = report
         .signatures
         .iter()
@@ -113,6 +116,33 @@ fn view_of(inner: &AppStateInner, report: FiscalYearAuditReport) -> FiscalYearAu
         open_findings,
         signer_names,
     }
+}
+
+/// Merges findings that differ only in their period, listing the periods.
+fn group_by_period<'a>(
+    findings: impl Iterator<Item = &'a YearAuditFindingSnapshot>,
+) -> Vec<YearAuditFindingSnapshot> {
+    let mut grouped: Vec<YearAuditFindingSnapshot> = Vec::new();
+    for finding in findings {
+        let same = grouped.iter_mut().find(|g| {
+            g.check_id == finding.check_id
+                && g.severity == finding.severity
+                && g.message == finding.message
+                && g.reason == finding.reason
+        });
+        match (same, &finding.period_key) {
+            (Some(group), Some(period)) => match &mut group.period_key {
+                Some(periods) => {
+                    periods.push_str(", ");
+                    periods.push_str(period);
+                }
+                None => group.period_key = Some(period.clone()),
+            },
+            (Some(_), None) => {}
+            (None, _) => grouped.push(finding.clone()),
+        }
+    }
+    grouped
 }
 
 /// Updates the RL-5 site setting controlling whether all audit board members
@@ -680,5 +710,28 @@ fn to_snapshot_audit_report(
         summary: report.summary.clone(),
         findings,
         signatures: report.signatures.clone(),
+    }
+}
+
+#[cfg(test)]
+mod grouping_tests {
+    use super::*;
+
+    fn finding(period: &str) -> YearAuditFindingSnapshot {
+        YearAuditFindingSnapshot {
+            check_id: "T3".to_string(),
+            period_key: Some(period.to_string()),
+            severity: "WARNING".to_string(),
+            message: "Review is missing".to_string(),
+            reason: None,
+        }
+    }
+
+    #[test]
+    fn findings_differing_only_by_period_are_one_line() {
+        let findings = [finding("2026-01"), finding("2026-02")];
+        let grouped = group_by_period(findings.iter());
+        assert_eq!(grouped.len(), 1);
+        assert_eq!(grouped[0].period_key.as_deref(), Some("2026-01, 2026-02"));
     }
 }

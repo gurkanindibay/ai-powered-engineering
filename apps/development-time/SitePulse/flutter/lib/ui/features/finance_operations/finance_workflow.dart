@@ -222,6 +222,7 @@ class _FinanceFormState extends State<_FinanceForm> {
       ),
   };
   bool _busy = false;
+  bool _errorShown = false;
   final _serverErrors = <String, String>{};
 
   @override
@@ -329,6 +330,7 @@ class _FinanceFormState extends State<_FinanceForm> {
         if (_inputs[field.name]!.text.trim().isNotEmpty)
           field.name: _value(field, _inputs[field.name]!.text.trim()),
     };
+    _dismissError();
     setState(() => _busy = true);
     try {
       await widget.save(body);
@@ -341,6 +343,7 @@ class _FinanceFormState extends State<_FinanceForm> {
       if (!mounted) return;
       final refused = widget.fieldErrors?.call(error) ?? const {};
       setState(() => _serverErrors.addAll(refused));
+      _errorShown = true;
       SpToast.error(
         context,
         refused.isEmpty
@@ -350,6 +353,14 @@ class _FinanceFormState extends State<_FinanceForm> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// Error toasts stay until dismissed, so one raised here would otherwise
+  /// follow the user to the next screen.
+  void _dismissError() {
+    if (!_errorShown) return;
+    _errorShown = false;
+    ScaffoldMessenger.maybeOf(context)?.removeCurrentSnackBar();
   }
 
   String? _belowFloor(FinanceField field, String text) {
@@ -491,6 +502,9 @@ class _FinanceFormState extends State<_FinanceForm> {
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !_busy,
+    onPopInvokedWithResult: (didPop, _) {
+      if (didPop) _dismissError();
+    },
     child: AppFullscreenPage(
       title: widget.title,
       bottomBar: AppFullscreenPage.buildBottomBar(
