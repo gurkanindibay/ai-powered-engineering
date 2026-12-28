@@ -55,7 +55,7 @@ extension DashboardControllerAuth on DashboardController {
     _currentManagedSite = null;
     _managedSitesList = [];
     capitalProjectsController.clear();
-    paymentsController.clear();
+    paymentsController.clear(notify: false);
     _restoredFromOfflineCache = false;
     _userSession = _createSession(UserRole.homeOwner, AuthProvider.local);
   }

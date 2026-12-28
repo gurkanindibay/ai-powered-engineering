@@ -156,8 +156,9 @@ class SpToast {
     ToastKind kind, {
     SnackBarAction? action,
   }) {
+    if (!messenger.mounted) return;
     messenger
-      ..hideCurrentSnackBar()
+      ..removeCurrentSnackBar()
       ..showSnackBar(
         spSnackBar(kind: kind, content: Text(message), action: action),
       );

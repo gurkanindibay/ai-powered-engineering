@@ -570,8 +570,8 @@ class DashboardController extends ChangeNotifier {
   Future<DuesPeriodSummary?> fetchDuesPeriodSummary(String periodId) =>
       PaymentsPhase3Api.billingPeriodSummaryOrNull(periodId);
 
-  Future<DuesPeriodCollection?> fetchDuesPeriodCollection(String periodId) =>
-      PaymentsPhase3Api.billingPeriodCollectionOrNull(periodId);
+  Future<DuesPeriodCollection?> fetchDuesPeriodCollection(String periodId) async =>
+      !isAuthenticated || periodId.trim().isEmpty ? null : PaymentsPhase3Api.billingPeriodCollectionOrNull(periodId);
 
   // period-refusal: shown by dues_reopen_refusal.dart
   Future<RefusableResult> requestDuesPeriodReopen(
