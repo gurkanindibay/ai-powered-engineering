@@ -313,3 +313,17 @@ fn when_waiting_approvals_are_documented_then_schema_is_an_array_of_queue_counts
         serde_json::Value::Array(serialized)
     );
 }
+
+#[test]
+fn when_house_types_endpoints_are_documented_then_conflict_and_not_found_responses_are_listed() {
+    let spec: serde_json::Value =
+        serde_json::from_str(sitepulse_backend::openapi::get_openapi_spec_json())
+            .expect("generated OpenAPI document must be valid JSON");
+
+    let post_responses = &spec["paths"]["/api/v1/site-admin/house-types"]["post"]["responses"];
+    assert!(post_responses["409"].is_object());
+
+    let put_responses = &spec["paths"]["/api/v1/site-admin/house-types/{id}"]["put"]["responses"];
+    assert!(put_responses["404"].is_object());
+    assert!(put_responses["409"].is_object());
+}
