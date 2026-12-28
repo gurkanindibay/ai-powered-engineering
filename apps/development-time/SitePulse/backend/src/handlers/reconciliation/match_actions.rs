@@ -48,8 +48,7 @@ pub async fn confirm_reconciliation(
         item: ReconciliationMatch,
     }
     let lines: Vec<Line> = {
-        let mut inner = state.inner.read().await.clone();
-        inner.dues = dues;
+        let inner = state.inner.read().await;
         let submitted: std::collections::HashMap<_, _> = payload
             .matches
             .iter()
@@ -179,6 +178,7 @@ pub async fn confirm_reconciliation(
             }
             let (payer_role, payer_name, payer_person_id) = statement_payer(
                 &inner,
+                &dues,
                 &unit,
                 m.transaction.sender_name.as_deref(),
                 assigned.as_ref(),

@@ -14,6 +14,27 @@ pub(crate) struct SettledDebtTarget {
     pub touched_due_ids: std::collections::HashSet<String>,
 }
 
+/// Site-scoped liabilities and principal histories used for date-specific quotes.
+pub(crate) struct OpenDuesSnapshot {
+    dues: Vec<DuesLiability>,
+    histories: crate::services::reconciliation_store::PrincipalHistories,
+    openings: super::OpeningFees,
+}
+
+impl OpenDuesSnapshot {
+    pub(crate) fn accrue(&self, as_of: NaiveDate) -> Vec<DuesLiability> {
+        let calc = crate::services::DuesCalculationService::new();
+        let mut dues: Vec<_> = self
+            .dues
+            .iter()
+            .cloned()
+            .map(|due| calc.calculate_delay_penalty(due, as_of))
+            .collect();
+        rewind_penalties(&calc, &mut dues, &self.histories, as_of, &self.openings);
+        dues
+    }
+}
+
 impl PaymentTrackingService {
     /// Loads open liabilities for `site_id` with delay penalties accrued as of
     /// the bank arrival date corresponding to `value_date` (KMK 20).
@@ -22,32 +43,42 @@ impl PaymentTrackingService {
         site_id: &str,
         value_date: NaiveDate,
     ) -> PaymentResult<(NaiveDate, Vec<DuesLiability>)> {
-        let calc = crate::services::DuesCalculationService::new();
         let as_of = {
             let inner = self.state.inner.read().await;
             crate::services::finance_common::payment_arrival_date(&inner, site_id, value_date)
         };
+        let snapshot = self.open_dues_snapshot(site_id, as_of).await?;
+        Ok((as_of, snapshot.accrue(as_of)))
+    }
+
+    /// Load one site-scoped basis and the histories needed by the earliest
+    /// requested arrival date. Later dates can reuse the same basis.
+    pub(crate) async fn open_dues_snapshot(
+        &self,
+        site_id: &str,
+        earliest: NaiveDate,
+    ) -> PaymentResult<OpenDuesSnapshot> {
         let store = crate::services::reconciliation_store::reconciliation_store(&self.state);
         let unavailable = |e: crate::error::AppError| PaymentError::Unavailable(e.to_string());
-        let mut dues: Vec<DuesLiability> = store
-            .open_dues(site_id)
-            .await
-            .map_err(unavailable)?
-            .into_iter()
-            .map(|d| calc.calculate_delay_penalty(d, as_of))
-            .collect();
-        let later: Vec<(String, bool)> = dues
+        let dues = store.open_dues(site_id).await.map_err(unavailable)?;
+        let later: Vec<_> = dues
             .iter()
-            .filter(|d| d.penalty_accrued_through.is_some_and(|t| t > as_of))
-            .map(|d| (d.id.clone(), d.paid_principal > Decimal::ZERO))
+            .filter(|due| {
+                due.penalty_accrued_through
+                    .is_some_and(|through| through > earliest)
+            })
+            .map(|due| (due.id.clone(), due.paid_principal > Decimal::ZERO))
             .collect();
         let histories = store
             .principal_histories(site_id, &later)
             .await
             .map_err(unavailable)?;
         let openings = opening_fees(&*self.state.inner.read().await, site_id);
-        rewind_penalties(&calc, &mut dues, &histories, as_of, &openings);
-        Ok((as_of, dues))
+        Ok(OpenDuesSnapshot {
+            dues,
+            histories,
+            openings,
+        })
     }
 
     /// Remaining open debt across the settled `targets` after confirmation,
@@ -137,5 +168,56 @@ impl PaymentTrackingService {
             as_of,
             items: totals.into_values().collect(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn snapshot_rewinds_each_date_with_principal_history_without_mutating_the_basis() {
+        let day = |day| NaiveDate::from_ymd_opt(2026, 9, day).expect("valid fixture date");
+        let due = DuesLiability {
+            id: "partially-paid".to_string(),
+            unit_id: "unit-1".to_string(),
+            period: "2026-09".to_string(),
+            principal_amount: Decimal::new(1000, 0),
+            delay_penalty: Decimal::new(3567, 2),
+            total_amount: Decimal::new(63567, 2),
+            due_date: day(1),
+            status: DebtStatus::Overdue,
+            paid_principal: Decimal::new(400, 0),
+            paid_penalty: Decimal::ZERO,
+            debtor_type: DebtorType::Tenant,
+            expense_type: ExpenseType::OperationalDues,
+            penalty_accrued_through: Some(day(30)),
+            grace_days: 0,
+            effective_due_date: None,
+            liable_person_id: None,
+        };
+        let snapshot = OpenDuesSnapshot {
+            dues: vec![due],
+            histories: [(
+                "partially-paid".to_string(),
+                vec![(day(11), Decimal::new(400, 0))],
+            )]
+            .into_iter()
+            .collect(),
+            openings: Default::default(),
+        };
+        assert_eq!(
+            snapshot.accrue(day(21))[0].delay_penalty,
+            Decimal::new(2667, 2)
+        );
+        assert_eq!(
+            snapshot.accrue(day(6))[0].delay_penalty,
+            Decimal::new(833, 2)
+        );
+        assert_eq!(
+            snapshot.accrue(day(30))[0].delay_penalty,
+            Decimal::new(3567, 2)
+        );
+        assert_eq!(snapshot.dues[0].penalty_accrued_through, Some(day(30)));
     }
 }

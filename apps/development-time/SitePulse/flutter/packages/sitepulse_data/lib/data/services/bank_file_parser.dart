@@ -219,6 +219,8 @@ class BankFileParser {
     return report;
   }
 
+  // Stop the sender name before a flat hint, such as "SELİN DEMİR D:2"
+  // or "A BLOK Daire 4", or before the next statement field.
   static final _senderMarker = RegExp(
     r'Gönderen:\s*([A-ZÇĞİÖŞÜa-zçğıöşü\s]+?)(?=,|\*|Alıcı:|\s+(?:[A-ZÇĞİÖŞÜ]\s+(?:BLOK\s+)?)?(?:D|Da[iİıI]re)\s*[:.]?\s*\d|$)',
     caseSensitive: false,

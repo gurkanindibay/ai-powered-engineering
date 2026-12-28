@@ -475,3 +475,59 @@ async fn a_manually_assigned_debtor_does_not_replace_the_sender_on_the_receipt()
     assert_eq!(receipt.on_behalf_of_name.as_deref(), Some(tenant.as_str()));
     assert_eq!(receipt.allocated_principal, d("1500.00"));
 }
+
+#[tokio::test]
+async fn multi_date_preview_preserves_order_and_site_scope() {
+    let (state, date) = state_with_former_tenant().await;
+    {
+        let mut inner = state.inner.write().await;
+        let mut foreign = inner
+            .units
+            .iter()
+            .find(|unit| unit.id == UNIT)
+            .expect("unit")
+            .clone();
+        foreign.id = "foreign-unit".to_string();
+        foreign.site_id = "foreign-site".to_string();
+        inner.units.push(foreign);
+    }
+    let lines = [
+        ("later", UNIT, date),
+        ("foreign", "foreign-unit", date),
+        ("earlier", UNIT, date - Days::new(15)),
+        ("repeat", UNIT, date),
+    ]
+    .into_iter()
+    .map(
+        |(id, unit, value_date)| sitepulse_backend::handlers::PayerPreviewLine {
+            match_id: id.to_string(),
+            unit_id: unit.to_string(),
+            sender_name: Some("Oya Çelik".to_string()),
+            value_date: Some(value_date),
+        },
+    )
+    .collect();
+    let axum::Json(preview) = sitepulse_backend::handlers::preview_statement_payers(
+        axum::extract::State(state),
+        sitepulse_backend::tenancy::TenantScope::platform(),
+        axum::Json(sitepulse_backend::handlers::PayerPreviewRequest {
+            site_id: SITE.to_string(),
+            lines,
+        }),
+    )
+    .await
+    .expect("preview");
+    let amounts: Vec<_> = preview
+        .items
+        .iter()
+        .map(|item| (item.match_id.as_str(), item.payable_debt))
+        .collect();
+    assert_eq!(
+        amounts,
+        vec![
+            ("later", d("1575.00")),
+            ("earlier", d("1537.50")),
+            ("repeat", d("1575.00"))
+        ]
+    );
+}
