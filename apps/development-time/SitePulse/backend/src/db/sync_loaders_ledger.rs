@@ -440,7 +440,7 @@ pub(crate) async fn load_ledger_tables(
             .query(&format!("SELECT {} FROM payment_receipts ORDER BY receipt_type ASC, sequence_number ASC", super::RECEIPT_COLUMNS), &[])
             .await?;
         for row in rows {
-            let receipt = super::receipt_from_row(&row);
+            let receipt = super::receipt_from_row(&row)?;
             let id = receipt.id;
             if let Some(pos) = out.payment_receipts.iter().position(|r| r.id == id) {
                 out.payment_receipts[pos] = receipt;

@@ -213,6 +213,7 @@ class TestPmSeederSqlBuilders(unittest.TestCase):
         # Owners open their own receipts, so every seeded receipt names its payer (#1672).
         self.assertEqual(sql.count("INSERT INTO payment_receipts"), sql.count("payer_role, payer_person_id"))
 
+    # covers: SC-07-20-15
     def test_seeded_receipts_snapshot_their_allocations(self) -> None:
         # The year-end statement reads allocation_breakdown; an empty snapshot counts seeded payments twice (T4-05).
         units = tuple(str(i) for i in range(1, 8))
@@ -221,7 +222,8 @@ class TestPmSeederSqlBuilders(unittest.TestCase):
             last_allocation = sql.rindex("INSERT INTO payment_allocations")
             self.assertGreater(snapshot, last_allocation)
             self.assertLess(snapshot, sql.index("COMMIT;"))
-            self.assertIn("'principal_paid', pa.principal_amount", sql)
+            self.assertIn("'principal_paid', pa.principal_amount::text", sql)
+            self.assertIn("'penalty_paid', pa.penalty_amount::text", sql)
             self.assertIn("WHERE r.site_id = 35;", sql)
             # payment_receipts is append-only: the update is bracketed by the ledger bypass.
             bypass_on = sql.index("SET LOCAL sitepulse.allow_ledger_purge = 'on';")
