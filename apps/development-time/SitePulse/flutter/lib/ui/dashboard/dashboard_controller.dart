@@ -71,31 +71,12 @@ class DashboardController extends ChangeNotifier {
 
   /// Extracts a user-friendly, localized error message from an HTTP response,
   /// parsing the standard `{"error": {"code": "...", "message": "..."}}` envelope.
-  String extractErrorMessage(http.Response response, {String? fallback}) {
-    final bodyText = utf8.decode(response.bodyBytes);
-    try {
-      final decoded = json.decode(bodyText);
-      if (decoded is Map<String, dynamic>) {
-        if (decoded['error'] is Map<String, dynamic>) {
-          final err = decoded['error'] as Map<String, dynamic>;
-          final code = err['code']?.toString();
-          final serverMsg = err['message']?.toString();
-          return AppStrings.localizedErrorMessage(code, fallback: serverMsg ?? fallback);
-        } else if (decoded['error'] is String) {
-          return AppStrings.localizeBackendMessage(decoded['error'] as String);
-        } else if (decoded['message'] != null) {
-          return AppStrings.localizeBackendMessage(decoded['message'].toString());
-        }
-      }
-    } catch (_) {
-      // Not a valid JSON envelope, fallback below.
-    }
-    final trimmed = bodyText.trim();
-    if (trimmed.isNotEmpty && !trimmed.startsWith('{') && !trimmed.startsWith('[')) {
-      return AppStrings.localizeBackendMessage(trimmed);
-    }
-    return fallback ?? 'İşlem başarısız oldu (HTTP ${response.statusCode})';
-  }
+  String extractErrorMessage(http.Response response, {String? fallback}) =>
+      extractErrorMessageFromBody(
+        response.statusCode,
+        response.bodyBytes,
+        fallback: fallback,
+      );
 
   final AuthSessionStore authSessionStore = AuthSessionStore();
   final residentDashboardLoad = ResidentDashboardLoad();
@@ -571,8 +552,8 @@ class DashboardController extends ChangeNotifier {
   Future<DuesPeriodSummary?> fetchDuesPeriodSummary(String periodId) =>
       PaymentsPhase3Api.billingPeriodSummaryOrNull(periodId);
 
-  Future<DuesPeriodCollection?> fetchDuesPeriodCollection(String periodId) =>
-      PaymentsPhase3Api.billingPeriodCollectionOrNull(periodId);
+  Future<DuesPeriodCollection?> fetchDuesPeriodCollection(String periodId) async =>
+      !isAuthenticated || periodId.trim().isEmpty ? null : PaymentsPhase3Api.billingPeriodCollectionOrNull(periodId);
 
   // period-refusal: shown by dues_reopen_refusal.dart
   Future<RefusableResult> requestDuesPeriodReopen(

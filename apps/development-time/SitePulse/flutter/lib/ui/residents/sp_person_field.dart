@@ -84,9 +84,11 @@ class _SpPersonFieldState extends State<SpPersonField> {
       requireEmail: widget.requireEmail,
     );
     if (!mounted || selected == null) return;
+    final personId = selected.personId;
+    if (personId == null) return;
     setState(() => _loading = true);
     try {
-      var person = await widget.repository.getById(selected.personId!);
+      var person = await widget.repository.getById(personId);
       if (!mounted) return;
       if (widget.requireEmail && (person?.email ?? '').trim().isEmpty) {
         person = await AppFullscreenPage.push<PersonSummary>(
@@ -98,22 +100,20 @@ class _SpPersonFieldState extends State<SpPersonField> {
           ),
         );
         if (!mounted) return;
-        if (person == null) {
-          setState(() => _loading = false);
-          return;
-        }
+      }
+      if (person == null) {
+        setState(() => _loading = false);
+        return;
       }
       setState(() {
         _person = person;
         _loading = false;
       });
-      widget.onResolved?.call(person!);
+      widget.onResolved?.call(person);
       // The edit form may hand back a duplicate candidate instead.
-      final chosenId = person?.personId;
+      final chosenId = person.personId;
       widget.onChanged(
-        chosenId == null || chosenId == selected.personId
-            ? selected
-            : PersonRef.existing(chosenId),
+        chosenId == personId ? selected : PersonRef.existing(chosenId),
       );
     } catch (_) {
       if (mounted) setState(() => _loading = false);

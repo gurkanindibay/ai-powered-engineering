@@ -246,9 +246,9 @@ class ApiResidentsRepository implements ResidentsRepository {
         )
         .timeout(const Duration(seconds: 4));
     if (response.statusCode == 200) {
-      return jsonDecode(response.body) as Map<String, dynamic>;
+      return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     }
-    final body = response.body;
+    final body = utf8.decode(response.bodyBytes);
     return {
       'success': false,
       'needs_step_up':
@@ -374,6 +374,7 @@ class ApiResidentsRepository implements ResidentsRepository {
 
   @override
   Future<UnitTenant?> unitTenant(String unitId) async {
+    if (unitId.trim().isEmpty) return null;
     final response = await _client
         .get(_client.uri('/api/v1/residents/$unitId/tenant'))
         .timeout(const Duration(seconds: 3));

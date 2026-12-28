@@ -57,7 +57,7 @@ class PaymentsController extends ChangeNotifier {
   bool get isPaymentStreamLoading => _isPaymentStreamLoading;
   int _paymentStreamRequestSeq = 0;
 
-  void clear() {
+  void clear({bool notify = true}) {
     manualPaymentError = null;
     matchingCriteria = null;
     _paymentStream = null;
@@ -68,7 +68,7 @@ class PaymentsController extends ChangeNotifier {
     selectedReceipt = null;
     _isPaymentStreamLoading = false;
     _paymentStreamRequestSeq++;
-    notifyListeners();
+    if (notify) notifyListeners();
   }
 
   Future<String?> requestAdvanceExitSettlement({

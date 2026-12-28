@@ -43,8 +43,10 @@ class ResidentsController extends ChangeNotifier {
 
   final ResidentsRepository _repository;
 
-  Future<UnitTenant?> unitTenant(String unitId) =>
-      _repository.unitTenant(unitId);
+  Future<UnitTenant?> unitTenant(String unitId) async =>
+      unitId.trim().isEmpty && !isTestModeProvider()
+      ? null
+      : _repository.unitTenant(unitId);
   final bool Function() isTestModeProvider;
   final bool Function() canReadDirectoryProvider;
   final bool Function() isManagerMyFlatOwnerProvider;

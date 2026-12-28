@@ -146,7 +146,9 @@ class UnitHouseholdCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          if (session.hasPermission('UNIT_MANAGE_HOUSEHOLD'))
+          if (controller.isAuthenticated &&
+              (controller.activeUnit.id.isNotEmpty || controller.isTestMode) &&
+              session.hasPermission('UNIT_MANAGE_HOUSEHOLD'))
             _UnitTenantTile(
               key: ValueKey(controller.activeUnit.id),
               load: () => controller.residentsController.unitTenant(

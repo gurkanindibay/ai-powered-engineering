@@ -25,12 +25,30 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
     Decimal? settlementAmount;
     var transferCompleted = false;
     var transferMessage = '';
+    var errorToastShown = false;
+    var popped = false;
 
-    AppFullscreenPage.push<Object?>(
+    void showFormToast(BuildContext target, String message, ToastKind kind) {
+      errorToastShown = true;
+      SpToast.show(target, message, kind);
+    }
+
+    void dismissFormToast(BuildContext target) {
+      if (!errorToastShown) return;
+      errorToastShown = false;
+      ScaffoldMessenger.maybeOf(target)?.removeCurrentSnackBar();
+    }
+
+    await AppFullscreenPage.push<Object?>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDlgState) {
-          return AppFullscreenPage(
+          return PopScope(
+            canPop: !isSubmitting,
+            onPopInvokedWithResult: (didPop, _) {
+              if (didPop) dismissFormToast(ctx);
+            },
+            child: AppFullscreenPage(
             title: 'Mülk Tapu Devri & Satış İşlemi',
             subtitle: unitLabel(ho.block, ho.unitNo),
             bottomBar: AppFullscreenPage.buildBottomBar(
@@ -52,17 +70,19 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                         ? null
                         : () async {
                             if (newOwner == null) {
-                              SpToast.error(
+                              showFormToast(
                                 ctx,
                                 'Yeni kat malikini seçin veya oluşturun.',
+                                ToastKind.error,
                               );
                               return;
                             }
                             if (sellerPaysRemaining &&
                                 sellerPaysReasonCtrl.text.trim().length < 5) {
-                              SpToast.error(
+                              showFormToast(
                                 ctx,
                                 'Satıcı öder talebi için en az 5 karakterlik gerekçe girin.',
+                                ToastKind.error,
                               );
                               return;
                             }
@@ -70,15 +90,17 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                                     AdvanceExitSettlementChoice.keep &&
                                 (settlementAmount == null ||
                                     settlementAmount! <= Decimal.zero)) {
-                              SpToast.error(
+                              showFormToast(
                                 ctx,
                                 'İade veya aktarım için geçerli bir tutar girin.',
+                                ToastKind.error,
                               );
                               return;
                             }
+                            dismissFormToast(ctx);
                             setDlgState(() => isSubmitting = true);
                             try {
-                              final messenger = ScaffoldMessenger.of(
+                              final messenger = ScaffoldMessenger.maybeOf(
                                 this.context,
                               );
                               if (!transferCompleted) {
@@ -89,11 +111,13 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                                         selected.personId!,
                                       );
                                 if (details == null) {
-                                  if (ctx.mounted)
-                                    SpToast.error(
+                                  if (ctx.mounted) {
+                                    showFormToast(
                                       ctx,
                                       'Kişi kartı yüklenemedi.',
+                                      ToastKind.error,
                                     );
+                                  }
                                   return;
                                 }
                                 if (!ctx.mounted) return;
@@ -123,11 +147,12 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                                 if (res == null) return;
                                 if (res['success'] == false) {
                                   if (ctx.mounted) {
-                                    SpToast.error(
+                                    showFormToast(
                                       ctx,
                                       res['needs_step_up'] == true
                                           ? 'Şifre doğrulaması gerekli. Devir yapılmadı.'
                                           : 'Hata: ${AppStrings.localizeBackendMessage(res['message'].toString())}',
+                                      ToastKind.error,
                                     );
                                   }
                                   return;
@@ -187,9 +212,10 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                                     );
                                 if (requestError != null) {
                                   if (ctx.mounted) {
-                                    SpToast.warning(
+                                    showFormToast(
                                       ctx,
                                       'Devir tamamlandı. Avans talebini yeniden deneyin: $requestError',
+                                      ToastKind.warning,
                                     );
                                   }
                                   return;
@@ -197,18 +223,26 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                                 transferMessage += ' Avans talebi onay kuyruğuna gönderildi.';
                               }
                               if (!ctx.mounted) return;
+                              errorToastShown = false;
+                              popped = true;
                               Navigator.pop(ctx);
-                              SpToast.showOn(
-                                messenger,
-                                transferMessage,
-                                ToastKind.success,
-                              );
+                              if (messenger != null) {
+                                SpToast.showOn(
+                                  messenger,
+                                  transferMessage,
+                                  ToastKind.success,
+                                );
+                              }
                             } catch (e) {
                               if (ctx.mounted) {
-                                SpToast.error(ctx, AppStrings.userErrorMessage(e));
+                                showFormToast(
+                                  ctx,
+                                  AppStrings.userErrorMessage(e),
+                                  ToastKind.error,
+                                );
                               }
                             } finally {
-                              if (ctx.mounted) {
+                              if (!popped && ctx.mounted) {
                                 setDlgState(() => isSubmitting = false);
                               }
                             }
@@ -421,6 +455,7 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                     ),
                 ],
               ),
+            ),
             ),
           );
         },
