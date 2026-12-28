@@ -293,3 +293,23 @@ pub async fn dispute_views(state: &AppState, disputes: Vec<LedgerDispute>) -> Ve
         })
         .collect()
 }
+
+#[cfg(test)]
+mod reason_tests {
+    use super::{localized_reason, BillingPeriod};
+
+    #[test]
+    fn occupancy_reasons_are_shown_in_turkish() {
+        let period = BillingPeriod::parse("2026-11").expect("valid period");
+        let key = period.key();
+        let label = period.label();
+        assert_eq!(
+            localized_reason(&format!("Occupancy changed during open period {key}")),
+            format!("Açık dönemde ikamet değişikliği: {label}")
+        );
+        assert_eq!(
+            localized_reason(&format!("Responsibility transfer for closed period {key}")),
+            format!("Kapalı dönem için sorumluluk devri: {label}")
+        );
+    }
+}
