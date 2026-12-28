@@ -55,7 +55,7 @@ pub fn duplicate_house_type_message(existing_name: &str, existing_amount: Decima
     format!(
         "'{}' konut tipi zaten ₺{} tutarıyla tanımlı.",
         existing_name,
-        crate::services::receipt_document::format_try(existing_amount)
+        crate::money_format::format_try(existing_amount)
     )
 }
 

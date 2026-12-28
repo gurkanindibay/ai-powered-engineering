@@ -6,6 +6,7 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
 import '../../../l10n/app_strings.dart';
+import '../../../l10n/dues_strings.dart';
 import '../../../testing/test_id.dart';
 
 /// Shows the site's all-periods open receivable and debtor count whenever
@@ -69,7 +70,7 @@ class OpenReceivableBanner extends StatelessWidget {
                   formatTry(summary.olderDebtTotal),
                 ),
               if (summary.hasOtherDebt)
-                AppStrings.openReceivableIncludesOtherDebt(
+                DuesStrings.openReceivableIncludesOtherDebt(
                   formatTry(summary.otherDebtTotal),
                 ),
             ])

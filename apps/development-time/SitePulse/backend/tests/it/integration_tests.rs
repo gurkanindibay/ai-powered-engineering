@@ -913,9 +913,12 @@ async fn when_valid_password_registration_then_can_authenticate() {
 // covers: SC-06-02-09
 #[test]
 fn when_password_repeats_a_six_digit_block_then_refused() {
-    assert!(
+    let refusal =
         sitepulse_backend::auth::validate_password_for_account("123456123456", "a@x.com", "A")
-            .is_err()
+            .expect_err("a repeated block is predictable");
+    assert!(
+        refusal.contains("Tekrar eden"),
+        "unexpected refusal: {refusal}"
     );
 }
 

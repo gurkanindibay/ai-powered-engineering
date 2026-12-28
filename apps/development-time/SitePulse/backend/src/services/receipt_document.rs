@@ -10,28 +10,13 @@ use printpdf::{
     Color, IndirectFontRef, Line, Mm, PdfDocument, PdfLayerReference, Point, Rect, Rgb,
 };
 use rust_decimal::Decimal;
-use sitepulse_domain::domain::round_money;
+
+pub use crate::money_format::format_try;
 
 use crate::models::{PaymentChannel, PaymentReceipt, ReceiptVerification, LEDGER_KIND_REVERSAL};
 
 const FONT_REGULAR: &[u8] = include_bytes!("../../assets/fonts/DejaVuSans.ttf");
 const FONT_BOLD: &[u8] = include_bytes!("../../assets/fonts/DejaVuSans-Bold.ttf");
-
-/// `1234.5` -> `1.234,50` (Turkish grouping, always two decimals).
-pub fn format_try(amount: Decimal) -> String {
-    let rounded = round_money(amount);
-    let negative = rounded.is_sign_negative() && !rounded.is_zero();
-    let text = format!("{:.2}", rounded.abs());
-    let (int_part, frac) = text.split_once('.').unwrap_or((&text, "00"));
-    let mut grouped = String::new();
-    for (i, ch) in int_part.chars().enumerate() {
-        if i > 0 && (int_part.len() - i) % 3 == 0 {
-            grouped.push('.');
-        }
-        grouped.push(ch);
-    }
-    format!("{}{},{}", if negative { "-" } else { "" }, grouped, frac)
-}
 
 /// The public URL that verifies a receipt (encoded in the QR code).
 pub fn verification_url(receipt: &PaymentReceipt) -> String {

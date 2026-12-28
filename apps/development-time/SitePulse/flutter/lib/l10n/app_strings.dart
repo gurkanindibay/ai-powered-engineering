@@ -4,6 +4,7 @@
 /// locale can be added by moving this class to ARB files
 /// (`flutter gen-l10n`) without touching every screen. Screen-specific copy
 /// still lives with its screen.
+import 'auth_strings.dart';
 import '../ui/components/tr_formats.dart';
 
 import 'package:sitepulse/l10n/handoff_strings.dart';
@@ -152,8 +153,6 @@ class AppStrings {
   static const debtorUnitsLabel = 'Borçlu Daire';
   static String openReceivableIncludesOlderDebt(String formattedAmount) =>
       'Önceki dönemlerden $formattedAmount devreden borç dahil';
-  static String openReceivableIncludesOtherDebt(String formattedAmount) =>
-      'Dönem dışı tahakkuk ve gecikme tazminatından $formattedAmount dahil';
   static const tenantOccupied = 'Kiracılı';
   static const ownerOccupied = 'Malik Mukim';
   static const vacantUnit = 'Boş Daire';
@@ -291,11 +290,6 @@ class AppStrings {
   static const sortByUnitDescending = 'Blok ve daire no (azalan)';
   static const sortByUnitAscendingShort = '↑ Daire';
   static const sortByUnitDescendingShort = '↓ Daire';
-
-  /// Google sign-in on an e-mail that already has a password account.
-  static const googleSignInPasswordAccount =
-      'Bu e-posta adresiyle şifreli bir hesap var. E-posta ve şifrenizle giriş '
-      'yapın. Google hesabı bağlama henüz uygulama içinden yapılamıyor.';
 
   /// Returns a user-friendly Turkish message for standard backend error codes.
   static String localizedErrorMessage(String? code, {String? fallback}) {
@@ -441,12 +435,8 @@ class AppStrings {
     if (normalized.startsWith('client id and client secret are required')) {
       return 'Bağlantı henüz yapılandırılmadı. Önce “Bağlantıyı yapılandır” ile istemci bilgilerini girin.';
     }
-    if (normalized.startsWith(
-      'sign in with your existing method before linking a google identity',
-    )) {
-      return googleSignInPasswordAccount;
-    }
     final fixedSecurityMessage = switch (normalized) {
+      AuthStrings.passwordAccountRefusal => AuthStrings.googleSignInPasswordAccount,
       'security context missing' =>
         'Güvenlik yapılandırması eksik. Sistem yöneticisine bildirildi.',
       'the payment exceeds the selected outstanding balance' =>
