@@ -98,3 +98,9 @@ Feature: Year-end pack PDF and final per-unit year statements
     Given a preset with principal and penalty allocations
     When the receipt snapshots are built
     Then both allocation amounts are stored as decimal strings
+
+  @SC-07-20-16 @layer:backend @linked @core
+  Scenario: The staff unit year statement shows the advance held at year end
+    Given a flat holds advance on the last day of the closed year
+    When staff open that flat's year statement
+    Then the advance balance is shown

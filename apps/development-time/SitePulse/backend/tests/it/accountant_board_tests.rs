@@ -469,6 +469,23 @@ async fn the_board_shows_the_money_of_assigned_sites_only() {
     assert!(!begonya.close_available);
 }
 
+// covers: SC-07-18-22
+#[tokio::test]
+async fn the_board_advance_includes_money_held_for_a_former_resident() {
+    let (state, accountant) = board_state().await;
+    add_dues(&state, "71", &[(1, 9, 10_000, 0)]).await;
+    {
+        let mut inner = state.inner.write().await;
+        let unit_id = unit("71", 1).id;
+        inner.adjust_advance(&unit_id, "OWNER", Decimal::new(6_669, 2));
+        inner.hold_advance(&unit_id, "7", "TENANT", Decimal::new(150_000, 2));
+    }
+
+    let board = rows(&state, &accountant).await;
+
+    assert_eq!(row(&board, "71").advance_balance, Decimal::new(156_669, 2));
+}
+
 // covers: SC-07-18-10
 #[tokio::test]
 async fn equally_overdue_sites_are_ordered_by_open_debt() {

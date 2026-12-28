@@ -292,6 +292,12 @@ fn to_statement_view(
         snapshot_version: snapshot.snapshot_version,
         snapshot_status,
         is_final: snapshot_status == FiscalYearSnapshotStatus::Final,
+        advance_balance: snapshot
+            .person_balances
+            .iter()
+            .filter(|row| row.unit_id == statement.unit_id)
+            .map(|row| row.advance_balance)
+            .sum(),
         statement,
         owner_name: None,
         tenant_name: None,

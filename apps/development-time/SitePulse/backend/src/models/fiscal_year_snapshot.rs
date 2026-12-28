@@ -57,6 +57,9 @@ pub struct FiscalYearUnitStatementView {
     pub snapshot_status: FiscalYearSnapshotStatus,
     pub is_final: bool,
     pub statement: FiscalYearUnitBalance,
+    /// Advance held for the flat's owner and tenant on the last day of the year.
+    #[serde(default)]
+    pub advance_balance: Decimal,
     /// The flat's owner and tenant today, so a row says whose statement it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner_name: Option<String>,

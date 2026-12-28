@@ -1543,6 +1543,14 @@ async fn person_balances_unexplained_offset_resolves_liable_holder_and_unit_role
         .find(|p| p.person_id == 9003 && p.debtor_type == "TENANT")
         .expect("tenant advance row");
     assert_eq!(tenant_advance.advance_balance, d("80.00"));
+
+    // covers: SC-07-20-16
+    let view = sitepulse_backend::services::fiscal_year_pack_service::unit_year_statement(
+        &state, SITE, 2026, UNIT,
+    )
+    .await
+    .unwrap();
+    assert_eq!(view.advance_balance, d("115.00"));
 }
 
 #[tokio::test]

@@ -21,3 +21,9 @@ Feature: Flat-specific virtual IBAN allocation
     Given a flat has no virtual IBAN
     When the resident opens its payment details
     Then no IBAN number and no copy button are shown, only that none is allocated
+
+  @SC-07-01-92 @layer:backend @linked @core
+  Scenario: A flat with no stored IBAN has none
+    Given a flat has no IBAN stored
+    When the site data is loaded
+    Then no IBAN is generated for it
