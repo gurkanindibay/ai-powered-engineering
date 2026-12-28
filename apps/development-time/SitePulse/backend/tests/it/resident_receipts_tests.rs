@@ -740,6 +740,15 @@ async fn when_an_owner_has_two_flats_then_the_dashboard_lists_both_with_their_de
         due.id = "own-99".to_string();
         due.unit_id = "d-99".to_string();
         inner.dues.push(due);
+        inner.joint_liability_owners.insert(
+            "ten-1448".to_string(),
+            vec![JointLiabilityOwner {
+                person_id: OWNER_PERSON,
+                tenant_person_id: Some(TENANT_PERSON),
+                start_date: crate::support::site_today(),
+                end_date: None,
+            }],
+        );
     }
 
     let view = dashboard(&state, OWNER, Role::HomeOwner).await;

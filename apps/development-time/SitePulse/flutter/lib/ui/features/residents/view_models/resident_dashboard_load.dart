@@ -31,6 +31,24 @@ class ResidentDashboardLoad {
     return oldest?.unitId == shownUnitId ? null : oldest;
   }
 
+  /// Signs an owner of several flats in on the one with the oldest open debt.
+  /// False when nothing changed, also when that flat could not be loaded.
+  Future<bool> openIndebtedFlat(
+    List<MyUnit> flats,
+    ApartmentUnit Function() shown,
+    void Function(ApartmentUnit) show,
+    Future<void> Function(String unitId) load,
+  ) async {
+    final signedInOn = shown();
+    final flat = takeOpeningFlat(signedInOn.id, flats);
+    if (flat == null) return false;
+    show(signedInOn.viewing(flat));
+    await load(flat.unitId);
+    if (shown().id != flat.unitId || isAnswered(flat.unitId)) return true;
+    show(signedInOn);
+    return false;
+  }
+
   /// The resident's flats, when there is more than one (#1711).
   List<MyUnit> myUnits = const [];
 
