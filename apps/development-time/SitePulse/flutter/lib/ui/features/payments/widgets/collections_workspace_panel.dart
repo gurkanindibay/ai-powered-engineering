@@ -2,6 +2,7 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
+import 'package:sitepulse/l10n/reminder_strings.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/ui/components/sp_dialog_pages.dart';
 import 'package:sitepulse/ui/design_system/sp_error_state.dart';
@@ -179,6 +180,7 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
       if (!mounted) return;
       final (message, kind) = switch (status) {
         'SENT' => ('Hatırlatma gönderildi.', ToastKind.success),
+        'PARTIAL' => (ReminderStrings.partial, ToastKind.warning),
         'ALREADY_SENT' => (AppStrings.reminderAlreadySentToday, ToastKind.info),
         _ => (
           'Hatırlatma gönderilemedi ($status). Sakinin iletişim izni olmayabilir.',

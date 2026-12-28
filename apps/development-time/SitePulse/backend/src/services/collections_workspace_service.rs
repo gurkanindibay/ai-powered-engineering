@@ -103,10 +103,17 @@ pub fn build_workspace(
                 && c.debtor_type == debtor.as_str()
                 && !matches!(c.status.as_str(), "COLLECTED" | "WRITTEN_OFF")
         });
+        // The primary recipient is the person on the oldest due. The id breaks
+        // ties independently of the order in which liabilities were loaded.
         let recipient_ref = dues
-            .first()
-            .and_then(|due| liability_user(inner, unit, due))
-            .map(|user| user.id.clone())
+            .iter()
+            .min_by_key(|due| (due.fee_due_date(), &due.id))
+            .map(|due| {
+                liability_user(inner, unit, due)
+                    .map(|user| user.id.clone())
+                    .or_else(|| due.liable_person_id.map(|id| format!("person-{id}")))
+                    .unwrap_or_else(|| format!("unit:{}:{}", unit.id, debtor.as_str()))
+            })
             .unwrap_or_else(|| format!("unit:{}:{}", unit.id, debtor.as_str()));
         let debtor_names: std::collections::BTreeSet<_> = dues
             .iter()
@@ -394,8 +401,10 @@ impl CollectionsWorkspaceService {
         let notifier = NotificationService::new(&self.state);
         let mut result = None;
         let mut all_already_sent = true;
+        let mut failed_recipients = 0;
+        let mut first_error = None;
         for (recipient, total, _, oldest_period) in recipients.into_values() {
-            let (notification, is_new) = notifier.deliver_once(
+            let delivery = notifier.deliver_once(
                 Message {
                     site_id: caller.site_id.clone(),
                     unit_id: Some(unit.id.clone()),
@@ -410,19 +419,37 @@ impl CollectionsWorkspaceService {
                     mandatory: false,
                 },
                 &recipient,
-            ).await?;
-            all_already_sent &= !is_new && notification.status == NOTIFY_SENT;
+            ).await;
+            let (notification, is_new) = match delivery {
+                Ok(outcome) => outcome,
+                Err(error) => {
+                    failed_recipients += 1;
+                    first_error.get_or_insert(error);
+                    all_already_sent = false;
+                    continue;
+                }
+            };
+            let sent = notification.status == NOTIFY_SENT;
+            failed_recipients += usize::from(!sent);
+            all_already_sent &= !is_new && sent;
+            // Keep a sent notification as the representative of a partial result.
             if result
                 .as_ref()
-                .is_none_or(|previous: &Notification| previous.status == NOTIFY_SENT)
+                .is_none_or(|previous: &Notification| previous.status != NOTIFY_SENT && sent)
             {
                 result = Some(notification);
             }
         }
-        let notification = result.ok_or_else(|| invalid("The debtor has no overdue debt"))?;
+        let notification = match result {
+            Some(notification) => notification,
+            None => {
+                return Err(first_error.unwrap_or_else(|| invalid("The debtor has no overdue debt")))
+            }
+        };
         Ok(ReminderResult {
             notification,
             already_sent: all_already_sent,
+            failed_recipients,
         })
     }
 }
