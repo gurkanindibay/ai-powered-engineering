@@ -4,6 +4,7 @@
 /// locale can be added by moving this class to ARB files
 /// (`flutter gen-l10n`) without touching every screen. Screen-specific copy
 /// still lives with its screen.
+import '../ui/components/tr_formats.dart';
 import 'package:sitepulse/l10n/handoff_strings.dart';
 import 'package:sitepulse/l10n/opening_refusals.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
@@ -54,6 +55,8 @@ class AppStrings {
       'Bu daire davet bağlantısı geçersiz, kullanılmış veya süresi dolmuş. Ev sahibinizden yeni bir davet bağlantısı isteyin.';
   static const registrationInvalidSiteLink =
       'Bu davet bağlantısı geçersiz, kullanılmış veya süresi dolmuş. Site yöneticinizden yeni bir davet bağlantısı isteyin.';
+  static const responsibilityTransferAwaitingApproval =
+      'Sorumluluk devri ikinci yetkili onayına gönderildi.';
   static const registrationPending =
       'Bu daire için başvurunuz zaten onay bekliyor.';
   static const registrationConflict =
@@ -190,7 +193,7 @@ class AppStrings {
   static const accountantContactsNoMatchesMessage =
       'Arama metnini veya filtreyi değiştirerek tekrar deneyin.';
   static const accountantContactsOpenDebtFilter = 'Açık borcu olanlar';
-  static const accountantContactsOpenDebtLabel = 'Açık borç';
+  static const accountantContactsOpenDebtLabel = 'Daire borcu';
   static const managementTermLength = 'Görev süresi';
   static const managementTermOneYear = '1 yıl';
   static const managementTermTwoYears = '2 yıl (yönetim planında yazıyorsa)';
@@ -416,7 +419,6 @@ class AppStrings {
   /// Shown for a server or runtime message with no Turkish wording.
   static const unknownErrorMessage =
       'İşlem gerçekleştirilemedi. Bilgileri kontrol edip tekrar deneyin.';
-
   /// The Turkish wording of a server message. Text that is not English passes
   /// through and unknown English becomes [unknownErrorMessage].
   static String localizeBackendMessage(String message) {
@@ -425,6 +427,9 @@ class AppStrings {
     final refusal = PeriodRefusalCatalogue.resolve(text);
     if (refusal != null) return refusal.messageTr;
     final normalized = text.toLowerCase();
+    if (normalized.startsWith('client id and client secret are required')) {
+      return 'Bağlantı henüz yapılandırılmadı. Önce “Bağlantıyı yapılandır” ile istemci bilgilerini girin.';
+    }
     final fixedSecurityMessage = switch (normalized) {
       'security context missing' =>
         'Güvenlik yapılandırması eksik. Sistem yöneticisine bildirildi.',
@@ -519,7 +524,7 @@ class AppStrings {
       r'^the effective date (\d{4}-\d{2}-\d{2}) is in the future$',
     ).firstMatch(normalized);
     if (futureDate != null) {
-      return 'Geçerlilik tarihi (${futureDate.group(1)}) sunucunun bugününden '
+      return 'Geçerlilik tarihi (${trDay(futureDate.group(1)!)}) sunucunun bugününden '
           'sonra olamaz. Daha erken bir tarih seçin.';
     }
     final beforeVacancy = RegExp(
@@ -527,8 +532,8 @@ class AppStrings {
       r'vacant on (\d{4}-\d{2}-\d{2})$',
     ).firstMatch(normalized);
     if (beforeVacancy != null) {
-      return 'Geçerlilik tarihi (${beforeVacancy.group(1)}) dairenin boşaldığı '
-          'tarihten (${beforeVacancy.group(2)}) önce olamaz.';
+      return 'Geçerlilik tarihi (${trDay(beforeVacancy.group(1)!)}) dairenin boşaldığı '
+          'tarihten (${trDay(beforeVacancy.group(2)!)}) önce olamaz.';
     }
     final ownAdvance = _ownAdvanceMessagePattern.firstMatch(text);
     if (ownAdvance != null) {

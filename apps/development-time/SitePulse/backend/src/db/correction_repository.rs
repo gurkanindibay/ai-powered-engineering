@@ -3,6 +3,7 @@
 //! The liability change, the replacement liability and the advance credit are
 //! one transaction: either the whole correction is stored or none of it.
 
+use chrono::{DateTime, Utc};
 use deadpool_postgres::Pool;
 use rust_decimal::Decimal;
 
@@ -40,8 +41,8 @@ pub struct CorrectionWrite<'a> {
 
 /// How an approval ended.
 pub enum Approval {
-    /// Applied; replacement liability ids, if any.
-    Applied(Vec<i64>),
+    /// Applied; replacement liability ids and their persisted accrual timestamps, if any.
+    Applied(Vec<(i64, Option<DateTime<Utc>>)>),
     /// Another approval or rejection won; nothing was changed.
     AlreadyDecided,
 }
@@ -173,7 +174,7 @@ pub async fn apply_accrual_correction(
         .await?;
     }
 
-    let mut replacement_ids = Vec::with_capacity(write.replacements.len());
+    let mut replacements_applied = Vec::with_capacity(write.replacements.len());
     for (index, r) in write.replacements.iter().enumerate() {
         let explicit_share_person = write
             .correction
@@ -221,10 +222,11 @@ pub async fn apply_accrual_correction(
                             $15::text,
                             $3, $4, 'PENDING', $8, $5, $6,
                             (SELECT operating_budget_id FROM dues_liabilities WHERE id = $7),
-                            $9, $10, $11, $12)
-                    RETURNING id
+                            $9, $10, $11,
+                            COALESCE((SELECT created_at FROM dues_liabilities WHERE id = $7), $12))
+                    RETURNING id, created_at
                     "#,
-                // Preserve the source period and budget basis for every replacement.
+                // Preserve the source period, budget basis, and accrual timestamp for every replacement.
                 &[
                     &unit,
                     &r.period,
@@ -255,6 +257,7 @@ pub async fn apply_accrual_correction(
             }
         };
         let new_id: i64 = row.get(0);
+        let created_at: Option<DateTime<Utc>> = row.get(1);
         if r.debtor_type == crate::models::DebtorType::Tenant {
             if let Err(e) = tx
                 .execute(
@@ -274,12 +277,15 @@ pub async fn apply_accrual_correction(
                 return Err(Box::new(e));
             }
         }
-        replacement_ids.push(new_id);
+        replacements_applied.push((new_id, created_at));
     }
-    if let Some(id) = replacement_ids.first() {
+    if let Some((id, _)) = replacements_applied.first() {
         // Stored as strings, like `AccrualCorrection::replacement_due_ids`, so a reload
         // (`load_all_from_db`) can read the column back.
-        let id_strings: Vec<String> = replacement_ids.iter().map(i64::to_string).collect();
+        let id_strings: Vec<String> = replacements_applied
+            .iter()
+            .map(|(rep_id, _)| rep_id.to_string())
+            .collect();
         let ids_json = serde_json::to_value(&id_strings)?;
         tx.execute(
             "UPDATE accrual_corrections SET replacement_due_id = $2, replacement_due_ids = $3 WHERE id = $1",
@@ -288,5 +294,5 @@ pub async fn apply_accrual_correction(
         .await?;
     }
     tx.commit().await?;
-    Ok(Approval::Applied(replacement_ids))
+    Ok(Approval::Applied(replacements_applied))
 }

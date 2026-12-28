@@ -60,5 +60,6 @@ Feature: Occupancy lifecycle financial settlement on move-out
     Then the approval is rejected with STEP_UP_REQUIRED
     When the manager completes password step-up and retries approval
     Then the payout is approved with self_approved recorded as true
+    And the requester can reject their own pending settlement without step-up to withdraw it and release its reservation
     And when a second active manager or accountant exists the same self-approval is rejected under four-eyes
 

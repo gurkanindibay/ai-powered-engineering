@@ -205,8 +205,9 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
       final canCollapse = periods.length >= _collapseFrom;
       final visiblePeriods =
           canCollapse && !_expanded ? periods.take(1).toList() : periods;
-      final hiddenPendingCount = canCollapse && !_expanded
-          ? periods.skip(1).where((period) {
+      // Every month awaiting action counts, the visible one included (#1994).
+      final pendingCount = canCollapse && !_expanded
+          ? periods.where((period) {
               if (period.periodStatus == DuesPeriodStatus.locked) return false;
               final status = PeriodReviewStatus.fromCode(period.reviewStatus);
               return status == PeriodReviewStatus.awaitingReview ||
@@ -225,10 +226,10 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
                 AppStrings.auditorClosedPeriods,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
-              if (hiddenPendingCount > 0)
+              if (pendingCount > 0)
                 SpStatusBadge(
                   label: AppStrings.auditorClosedPeriodsPending(
-                    hiddenPendingCount,
+                    pendingCount,
                   ),
                   tone: SpTone.warning,
                 ),
@@ -408,7 +409,7 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
                     ? AppStrings.auditorClosedPeriodsShowLess
                     : AppStrings.auditorClosedPeriodsShowAll(periods.length),
                 icon: _expanded ? Icons.expand_less : Icons.expand_more,
-                tone: hiddenPendingCount > 0
+                tone: pendingCount > 0
                     ? SpTone.warning
                     : SpTone.neutral,
                 onPressed: () => setState(() => _expanded = !_expanded),

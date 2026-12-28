@@ -101,6 +101,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // The filters share one wrap instead of a row each.
+    expect(
+      tester.getTopLeft(find.byKey(const Key('security_filter_site'))).dy,
+      tester.getTopLeft(find.byKey(const Key('security_filter_outcome'))).dy,
+    );
     await tester.ensureVisible(find.byKey(const Key('security_filter_site')));
     await tester.tap(find.byKey(const Key('security_filter_site')));
     await tester.pumpAndSettle();

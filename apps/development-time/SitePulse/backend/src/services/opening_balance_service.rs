@@ -50,7 +50,12 @@ pub fn confirmed_opening<'a>(inner: &'a AppStateInner, site_id: &str) -> Option<
 
 pub(crate) fn view(inner: &AppStateInner, site_id: &str) -> OpeningBalanceView {
     // A confirmed opening is shown as its corrections left it.
-    let opening = opening_of(inner, site_id).map(SiteOpening::current);
+    let mut opening = opening_of(inner, site_id).map(SiteOpening::current);
+    for correction in opening.iter_mut().flat_map(|o| o.corrections.iter_mut()) {
+        // The history names the person, not the stored actor string.
+        correction.created_by =
+            crate::services::finance_common::actor_display_name(inner, &correction.created_by);
+    }
     let start_month = inner
         .sites
         .iter()

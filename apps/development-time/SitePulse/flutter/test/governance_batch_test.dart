@@ -40,6 +40,16 @@ void main() {
     );
     expect(find.text('Gelir ve gider tabloları onaylandı.'), findsOneWidget);
     expect(find.text('Mali yıl: 2026'), findsOneWidget);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => decisionBookRow(context, decision),
+          ),
+        ),
+      ),
+    );
+    expect(find.textContaining('2026 mali yılı onayı'), findsOneWidget);
     expect(find.textContaining('Oylar:'), findsNothing);
   });
 

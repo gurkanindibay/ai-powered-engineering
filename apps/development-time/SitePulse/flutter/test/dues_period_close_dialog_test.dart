@@ -185,9 +185,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Otomatik kapanış tamamlanmadı'), findsOneWidget);
     expect(
-      find.textContaining('hatırlatması gönderildikten sonra 3 gün'),
+      find.textContaining('Otomatik kapanış tamamlanmadı · '),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('hatırlatması gönderildikten 3 gün sonra'),
       findsOneWidget,
     );
     expect(

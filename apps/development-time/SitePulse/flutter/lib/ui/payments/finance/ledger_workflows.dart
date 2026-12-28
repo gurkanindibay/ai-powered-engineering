@@ -21,6 +21,7 @@ import '../../../testing/test_id.dart';
 import '../receipt_actions.dart';
 import '../payment_reassignment_page.dart';
 import 'finance_workflow.dart';
+import 'ledger_journal_formats.dart';
 
 class LedgerWorkflowActions extends StatelessWidget {
   const LedgerWorkflowActions({
@@ -370,11 +371,15 @@ class _JournalPageState extends State<_JournalPage> {
                   )
                   .toList()
                 ..sort((a, b) => b.date.compareTo(a.date));
-          final unitOptions = <String, String>{
+          final flats = <String, String>{
             for (final entry in rows)
               if (entry.unitId case final id?)
                 if (entry.unitLabel case final label?) id: label,
           };
+          final unitOptions = Map.fromEntries(
+            flats.entries.toList()
+              ..sort((a, b) => compareFlatLabels(a.value, b.value)),
+          );
           final sources = {for (final entry in rows) entry.source}.toList();
           final visible = rows.where(
             (entry) =>
@@ -457,14 +462,7 @@ class _JournalPageState extends State<_JournalPage> {
                         entry.reference,
                     ].join(' · '),
                   ),
-                  trailing: Text(
-                    formatTry(
-                      entry.lines.fold(
-                        Decimal.zero,
-                        (sum, line) => sum + line.debit,
-                      ),
-                    ),
-                  ),
+                  trailing: Text(journalAmount(entry)),
                   children: [
                     if (entry.source == 'RECEIPT' || entry.source == 'REVERSAL')
                       FinanceActionButton(

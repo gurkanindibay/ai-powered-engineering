@@ -51,7 +51,13 @@ class _AnnualStatementsPage extends StatelessWidget {
               key: ValueKey(statement.unitId),
               title: Text(statement.unitLabel),
               subtitle: Text(
-                'Kapanış bakiyesi: ${formatTry(statement.closingBalance)}',
+                [
+                  if (statement.ownerName case final name?)
+                    'Güncel malik: $name',
+                  if (statement.tenantName case final name?)
+                    'Güncel kiracı: $name',
+                  'Kapanış bakiyesi: ${formatTry(statement.closingBalance)}',
+                ].join(' · '),
               ),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => AppFullscreenPage.push<void>(

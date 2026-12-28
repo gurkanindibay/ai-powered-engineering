@@ -668,7 +668,9 @@ fn authorize_reopen(
                 .iter()
                 .filter(|user| {
                     if role == crate::models::Role::SiteManager {
-                        user.role == role && crate::auth::same_id(&user.site_id, &caller.site_id)
+                        !user.is_person_card()
+                            && user.role == role
+                            && crate::auth::same_id(&user.site_id, &caller.site_id)
                     } else {
                         crate::services::profile_service::holds_site_role(
                             inner,

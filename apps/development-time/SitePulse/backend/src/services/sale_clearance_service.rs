@@ -462,17 +462,16 @@ impl SaleClearanceService {
                 .dues
                 .iter()
                 .filter(|due| {
-                    let accrued_after_transfer =
-                        inner
-                            .dues_created_at
-                            .get(&due.id)
-                            .is_some_and(|created_at| {
-                                crate::services::finance_common::local_date(
-                                    &inner,
-                                    &caller.site_id,
-                                    *created_at,
-                                ) > transfer_date
-                            });
+                    let accrued_after_transfer = inner.dues_created_at.get(&due.id).map_or(
+                        due.due_date > transfer_date,
+                        |created_at| {
+                            crate::services::finance_common::local_date(
+                                &inner,
+                                &caller.site_id,
+                                *created_at,
+                            ) > transfer_date
+                        },
+                    );
                     crate::auth::same_id(&due.unit_id, &unit_key)
                         && due.expense_type == crate::models::ExpenseType::CapitalDues
                         && due.debtor_type == crate::models::DebtorType::Owner

@@ -447,3 +447,79 @@ async fn audit_csv_keeps_accrued_shares_with_the_liable_owner() {
         && line.contains("Buyer")
         && line.contains("5.000,00")));
 }
+
+#[tokio::test]
+async fn audit_csv_keeps_the_seller_share_after_a_real_title_transfer() {
+    use sitepulse_backend::models::TransferOwnershipRequest;
+    use sitepulse_backend::services::PaymentTrackingService;
+
+    let state = AppState::new_with_test_fixtures();
+    let capital = CapitalProjectService::new(state.clone());
+    let project = capital.create_project(project_request(0)).await.unwrap();
+    capital.accrue_installment(&project.id, 1).await.unwrap();
+    let (unit_id, seller_id, seller_name, share) = {
+        let inner = state.inner.read().await;
+        let due = inner
+            .dues
+            .iter()
+            .find(|d| d.period.starts_with("Audit roof: "))
+            .unwrap();
+        let seller_id = due.liable_person_id.unwrap();
+        let seller_name = inner
+            .users
+            .iter()
+            .find(|u| u.person_id == Some(seller_id))
+            .unwrap()
+            .full_name
+            .clone();
+        (
+            due.unit_id.clone(),
+            seller_id,
+            seller_name,
+            due.principal_amount,
+        )
+    };
+    let transfers = PaymentTrackingService::new(state.clone());
+    let result = transfers
+        .transfer_ownership(TransferOwnershipRequest {
+            new_owner: None,
+            site_id: Some("site-1".into()),
+            unit_id: unit_id.clone(),
+            new_owner_name: "New Buyer".into(),
+            new_owner_national_id: None,
+            new_owner_phone: None,
+            new_owner_email: Some("buyer@example.com".into()),
+            transfer_date: Some(support::site_today()),
+            notes: None,
+            new_owner_person_id: None,
+            new_owner_moves_in: false,
+            seller_pays_override_reason: None,
+        })
+        .await
+        .unwrap();
+    assert!(result.success);
+    let report = capital
+        .audit_report(capital.get_project(&project.id).await.unwrap())
+        .await;
+    let unit = report
+        .unit_shares
+        .iter()
+        .find(|s| s.unit_id == unit_id)
+        .unwrap();
+    assert_eq!(
+        unit.previous_owner_name.as_deref(),
+        Some(seller_name.as_str())
+    );
+    assert_eq!(unit.previous_owner_share, share);
+    let csv = CapitalProjectService::audit_report_csv(&report);
+    assert!(
+        csv.lines()
+            .any(|line| line.starts_with("Eski malik,") && line.contains(&seller_name)),
+        "{csv}"
+    );
+    let inner = state.inner.read().await;
+    assert!(inner
+        .dues
+        .iter()
+        .any(|d| d.unit_id == unit_id && d.liable_person_id == Some(seller_id)));
+}

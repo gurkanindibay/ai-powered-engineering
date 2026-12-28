@@ -895,22 +895,32 @@ async fn corrections_round_trip_through_postgresql() {
         .await
         .unwrap()
         .get(0);
+    let original_created_at = chrono::DateTime::parse_from_rfc3339("2026-08-15T10:20:00Z")
+        .unwrap()
+        .to_utc();
     owner
         .get()
         .await
         .unwrap()
         .execute(
-            "UPDATE dues_liabilities SET operating_budget_id = $2 WHERE id = $1",
-            &[&to_cancel.id.parse::<i64>().unwrap(), &budget],
+            "UPDATE dues_liabilities SET operating_budget_id = $2, created_at = $3 WHERE id = $1",
+            &[
+                &to_cancel.id.parse::<i64>().unwrap(),
+                &budget,
+                &original_created_at,
+            ],
         )
         .await
         .unwrap();
-    state
-        .inner
-        .write()
-        .await
-        .dues_budget_basis
-        .insert(to_cancel.id.clone(), budget.to_string());
+    {
+        let mut inner = state.inner.write().await;
+        inner
+            .dues_budget_basis
+            .insert(to_cancel.id.clone(), budget.to_string());
+        inner
+            .dues_created_at
+            .insert(to_cancel.id.clone(), original_created_at);
+    }
     // A cancelled period can be re-issued: the duplicate guard ignores cancelled rows.
     let corrections = CorrectionService::new(&state);
     let mut split_request = request(
@@ -943,26 +953,29 @@ async fn corrections_round_trip_through_postgresql() {
             .await
             .unwrap()
             .query_one(
-                "SELECT period_key, operating_budget_id FROM dues_liabilities WHERE id = $1",
+                "SELECT period_key, operating_budget_id, created_at FROM dues_liabilities WHERE id = $1",
                 &[&replacement_id.parse::<i64>().unwrap()],
             )
             .await
             .unwrap();
         let carried_key: Option<String> = row.get(0);
         let carried_budget: Option<i64> = row.get(1);
+        let carried_created_at: Option<chrono::DateTime<chrono::Utc>> = row.get(2);
         assert_eq!(carried_key.as_deref(), Some(period.as_str()));
         assert_eq!(carried_budget, Some(budget));
+        assert_eq!(carried_created_at, Some(original_created_at));
+        let inner = state.inner.read().await;
         assert_eq!(
-            state
-                .inner
-                .read()
-                .await
-                .dues_budget_basis
-                .get(replacement_id),
+            inner.dues_budget_basis.get(replacement_id),
             Some(&budget.to_string())
+        );
+        assert_eq!(
+            inner.dues_created_at.get(replacement_id),
+            Some(&original_created_at)
         );
     }
     let replacement_id = approved.replacement_due_ids[0].clone();
+    let surviving_replacement_id = approved.replacement_due_ids[1].clone();
 
     let credited = corrections
         .request(
@@ -1139,6 +1152,16 @@ async fn corrections_round_trip_through_postgresql() {
             .iter()
             .all(|due| due.id != to_cancel.id),
         "a cancelled liability is not loaded"
+    );
+    assert_eq!(
+        reloaded
+            .inner
+            .read()
+            .await
+            .dues_created_at
+            .get(&surviving_replacement_id)
+            .copied(),
+        Some(original_created_at)
     );
     let tb = AccountingService::new(&reloaded)
         .trial_balance(&site, None, None)
@@ -1336,4 +1359,75 @@ async fn sole_manager_self_approves_correction_with_step_up_even_with_auditor_bu
         .decide_with_step_up(&solo, req2.id, approve(), true)
         .await;
     assert!(matches!(blocked_by_acc, Err(FinanceError::Forbidden(_))));
+}
+
+#[tokio::test]
+async fn when_sole_manager_also_has_a_person_card_then_correction_self_approves_with_step_up() {
+    let state = fixture().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner
+            .users
+            .retain(|u| u.role != Role::SiteManager && u.role != Role::Accountant);
+        inner.users.push(User {
+            id: "solo-mgr".to_string(),
+            site_id: SITE.to_string(),
+            full_name: "Solo Manager".to_string(),
+            email: "solo-mgr@example.com".to_string(),
+            phone: String::new(),
+            password_hash: Some("h".to_string()),
+            role: Role::SiteManager,
+            must_change_password: false,
+            auth_provider: AuthProvider::Local,
+            google_sub: None,
+            avatar_url: None,
+            created_at: chrono::DateTime::UNIX_EPOCH,
+            person_id: Some(77),
+        });
+        inner.users.push(User {
+            id: "person-77".to_string(),
+            site_id: SITE.to_string(),
+            full_name: "Solo Manager".to_string(),
+            email: "solo-mgr@example.com".to_string(),
+            phone: String::new(),
+            password_hash: None,
+            role: Role::SiteManager,
+            must_change_password: false,
+            auth_provider: AuthProvider::Local,
+            google_sub: None,
+            avatar_url: None,
+            created_at: chrono::DateTime::UNIX_EPOCH,
+            person_id: Some(77),
+        });
+    }
+    push_due(&state, liability("sm5-pc-1", "1400.00", today())).await;
+    let solo = manager("solo-mgr");
+    let corrections = CorrectionService::new(&state);
+    let requested = corrections
+        .request(
+            &solo,
+            request("sm5-pc-1", "CANCEL", None, "duplicate accrual"),
+        )
+        .await
+        .unwrap();
+
+    let views = sitepulse_backend::services::approval_views::correction_views(
+        &state,
+        &solo,
+        vec![requested.clone()],
+    )
+    .await;
+    assert!(views[0].caller_can_approve);
+    assert!(matches!(
+        corrections
+            .decide_with_step_up(&solo, requested.id, approve(), false)
+            .await,
+        Err(FinanceError::StepUp(_))
+    ));
+    let approved = corrections
+        .decide_with_step_up(&solo, requested.id, approve(), true)
+        .await
+        .unwrap();
+    assert_eq!(approved.status, REQUEST_APPROVED);
+    assert!(approved.self_approved);
 }

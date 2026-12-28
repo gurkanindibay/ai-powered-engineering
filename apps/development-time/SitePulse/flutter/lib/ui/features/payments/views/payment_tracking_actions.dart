@@ -347,7 +347,7 @@ class PaymentTrackingActions {
                           PeriodRefusalCode.rc1,
                           period:
                               '${paymentDate.year}-${paymentDate.month.toString().padLeft(2, '0')}',
-                          valueDate: formatEffectiveDate(paymentDate),
+                          valueDate: formatDisplayDate(paymentDate),
                         ).messageTr,
                       ),
                     const SizedBox(height: 16),

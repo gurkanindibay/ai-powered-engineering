@@ -45,8 +45,8 @@ extension _OccupancyDetails on _OwnersResidentsModulePageState {
                           itemBuilder: (c, idx) {
                             final item = historyList[idx];
                             final lines = [
-                              '${item.role.toUpperCase() == 'TENANT' ? 'Kiracı' : 'Kat Maliki'} • Giriş: ${item.startDate}'
-                                  '${item.endDate != null ? ' • Çıkış: ${item.endDate}' : ' • Devam Ediyor'}',
+                              '${item.role.toUpperCase() == 'TENANT' ? 'Kiracı' : 'Kat Maliki'} • Giriş: ${trDay(item.startDate)}'
+                                  '${item.endDate != null ? ' • Çıkış: ${trDay(item.endDate!)}' : ' • Devam Ediyor'}',
                               if (item.exitBalance > Decimal.zero)
                                 'Kapanış Bakiyesi: ${formatTry(item.exitBalance)} Borç',
                               if (item.notes != null && item.notes!.isNotEmpty)

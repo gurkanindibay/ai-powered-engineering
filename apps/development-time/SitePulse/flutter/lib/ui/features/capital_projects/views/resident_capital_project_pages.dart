@@ -24,7 +24,7 @@ class TenantCapitalProjectsGuidance extends StatelessWidget {
   const TenantCapitalProjectsGuidance({super.key, required this.projects});
 
   static const guidance =
-      'Demirbaş giderleri yasal olarak ev sahibinize aittir. Ödemeniz halinde kiradan düşebilirsiniz.';
+      'Sizin yapmanız gereken bir ödeme yok: demirbaş giderleri yasal olarak ev sahibinize aittir.';
 
   @override
   Widget build(BuildContext context) {
@@ -218,6 +218,15 @@ class _ResidentCapitalProjectDetailsPageState
     return null;
   }
 
+  /// What the flat still has to pay over the whole project: the accrued
+  /// balance plus the estimated shares of installments not accrued yet.
+  Decimal _remainingShare() => details.installments.fold(
+    outstandingBalance,
+    (total, inst) => !inst.isAccrued && _dueFor(inst.installmentNumber) == null
+        ? total + (_estimatedAmountFor(inst) ?? Decimal.zero)
+        : total,
+  );
+
   String? _firstUnpaidDueId() {
     for (final inst in details.installments) {
       final due = _dueFor(inst.installmentNumber);
@@ -337,10 +346,16 @@ class _ResidentCapitalProjectDetailsPageState
                       tone: SpTone.info,
                     ),
                   SpMetricValue(
-                    label: 'Dairenizin Kalan Borcu',
+                    label: 'Tahakkuk Eden Borç',
                     value: formatTry(outstandingBalance),
                     tone: SpTone.warning,
                   ),
+                  if (flatShare != null)
+                    SpMetricValue(
+                      label: 'Kalan Payınız',
+                      value: formatTry(_remainingShare()),
+                      tone: SpTone.warning,
+                    ),
                 ],
               );
             },

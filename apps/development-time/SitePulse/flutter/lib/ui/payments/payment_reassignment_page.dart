@@ -17,6 +17,7 @@ import '../components/app_fullscreen_page.dart';
 import '../components/sp_dialog_pages.dart';
 import '../components/step_up_prompt.dart';
 import '../design_system/sp_feedback.dart';
+import '../components/audit_labels.dart';
 
 /// Request a full receipt reassignment. The ledger changes only on approval.
 class PaymentReassignmentRequestPage extends StatefulWidget {
@@ -451,7 +452,7 @@ class _PaymentReassignmentQueuePageState
                         '${item.targetPayerRole == 'TENANT' ? 'Kiracı' : 'Kat Maliki'} · ${item.targetPayerName ?? ''}',
                       ),
                       Text('Gerekçe: ${item.reason}'),
-                      Text('Talep eden: ${item.requestedBy}'),
+                      Text('Talep eden: ${accessActorLabel(item.requestedBy)}'),
                       if (!item.callerCanApprove)
                         const Text(
                           'Bu talebi başka bir yönetici veya yetkili muhasebeci onaylamalıdır.',
