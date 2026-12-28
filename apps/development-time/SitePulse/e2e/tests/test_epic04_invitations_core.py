@@ -95,7 +95,14 @@ def test_rejection_reason_is_persisted(login_as, page, api, stack, registration_
     reject_btn = by_id(page, f"btn_reject_{request['request_id']}")
     reject_btn.click(timeout=5_000)
     fill(page, f"reject_reason_input_{request['request_id']}", "Unit is not part of this site")
-    by_id(page, f"reject_reason_confirm_{request['request_id']}").click(timeout=5_000)
+    # The confirm page hides the cockpit, so the button can detach before the write lands.
+    with page.expect_response(
+        lambda r: r.url.endswith(f"/api/v1/registration/reject/{request['request_id']}")
+        and r.request.method == "POST",
+        timeout=15_000,
+    ) as rejection:
+        by_id(page, f"reject_reason_confirm_{request['request_id']}").click(timeout=5_000)
+    assert rejection.value.ok
     reject_btn.wait_for(state="detached", timeout=10_000)
     assert stack.sql("SELECT status || '|' || rejection_reason FROM pending_registrations "
                      f"WHERE request_id = '{request['request_id']}';") == "REJECTED|Unit is not part of this site"
