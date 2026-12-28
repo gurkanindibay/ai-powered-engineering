@@ -273,16 +273,12 @@ impl PaymentTrackingService {
             // another person's liability.
             if !on_behalf_of_owner
                 && !on_behalf_of_tenant
-                && designation.as_ref().is_some_and(|target| {
-                    target.exact
-                        && target.expense_type.as_deref().is_some_and(|kind| {
-                            kind.eq_ignore_ascii_case(ExpenseType::CapitalDues.as_str())
-                        })
-                })
+                && designation.as_ref().is_some_and(|target| target.exact)
             {
                 candidates.retain(|&i| {
-                    resolved_payer_person_id.is_some()
-                        && dues[i].liable_person_id == resolved_payer_person_id
+                    dues[i].expense_type != ExpenseType::CapitalDues
+                        || (resolved_payer_person_id.is_some()
+                            && dues[i].liable_person_id == resolved_payer_person_id)
                 });
             }
             let designated = dues_ledger::designated_dues(

@@ -83,7 +83,7 @@ Role visibility tests cover household request permissions, bulk tariff actions, 
 
 Collection regressions cover all-period flat balances and exact multi-period allocation, former-owner reminder recipients, partial delivery, primary-recipient and due-date ordering, and installment advance-offset disclosure. An authenticated PostgreSQL route test covers multiple liable people across periods. Flutter coverage checks collection at desktop and phone widths.
 
-Capital share collection tests cover project and current-owner liability selection, rejection of stale former-owner selections, explicit payments by former owners, and exact IDs in Flutter preview and recording requests.
+Capital share collection tests cover project and current-owner liability selection, rejection of stale former-owner selections, explicit payments by former owners, exact IDs in Flutter preview and recording requests, omitted expense types, and missing selected units.
 
 ## Executive summary
 

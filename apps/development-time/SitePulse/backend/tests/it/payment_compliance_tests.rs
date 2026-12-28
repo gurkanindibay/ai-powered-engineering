@@ -523,6 +523,31 @@ async fn capital_row_collection_excludes_former_owners_and_other_projects() {
         ..manual("476.19")
     };
     let service = PaymentTrackingService::new(state.clone());
+    let mut stale_without_type = request(vec!["former".into()]);
+    stale_without_type
+        .designation
+        .as_mut()
+        .unwrap()
+        .expense_type = None;
+    assert!(matches!(
+        service
+            .preview_manual_payment(stale_without_type.clone())
+            .await,
+        Err(PaymentError::Conflict(_))
+    ));
+    assert!(matches!(
+        service
+            .record_and_allocate_payment(stale_without_type)
+            .await,
+        Err(PaymentError::Conflict(_))
+    ));
+    {
+        let inner = state.inner.read().await;
+        assert!(inner
+            .dues
+            .iter()
+            .all(|due| due.paid_principal == Decimal::ZERO));
+    }
     assert!(matches!(
         service
             .record_and_allocate_payment(request(vec!["former".into()]))

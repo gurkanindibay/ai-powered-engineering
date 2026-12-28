@@ -11,6 +11,7 @@ import 'package:http/testing.dart';
 import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/features/capital_projects/views/capital_projects_view.dart';
+import 'package:sitepulse/ui/features/payments/views/payment_tracking_page.dart';
 import 'package:sitepulse_data/data/datasources/sitepulse_api_client.dart';
 import 'package:sitepulse_data/data/repositories/api_payments_phase3_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_payments_repository.dart';
@@ -28,6 +29,61 @@ http.Response _jsonResponse(Object? body, [int statusCode = 200]) =>
     );
 
 void main() {
+  testWidgets(
+    'missing exact-selection unit never previews or records another unit',
+    (tester) async {
+      final previous = ApiClient.transport;
+      final requests = <String>[];
+      ApiClient.transport = MockClient((request) async {
+        requests.add(request.url.path);
+        return _jsonResponse({});
+      });
+      final controller = DashboardController(startAuthenticated: true);
+      controller.loadTestFixtures();
+      controller.residentsController.homeOwners = [
+        HomeOwnerItem.fromJson({
+          'unit_id': 'other',
+          'block': 'A',
+          'unit_no': 1,
+        }),
+      ];
+      addTearDown(() {
+        controller.dispose();
+        ApiClient.transport = previous;
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => PaymentTrackingActions.openRecordManualPayment(
+                  context,
+                  controller: controller,
+                  initialUnitId: 'missing',
+                  initialRole: 'OWNER',
+                  initialDueIds: const ['due-1'],
+                  targetExpenseType: 'CAPITAL_DUES',
+                ),
+                child: const Text('Collect'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Collect'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Lütfen yenileyip tekrar deneyin'),
+        findsOneWidget,
+      );
+      expect(find.text('Manuel Tahsilat Girişi'), findsNothing);
+      expect(
+        requests.where((path) => path.contains('/payments/record-manual')),
+        isEmpty,
+      );
+    },
+  );
+
   group('#1987 capital share accrued debt collection', () {
     test('UnitCapitalShareItem.currentOwnerAccruedDebt excludes future unaccrued installments', () {
       final singleOwnerWithFuture = UnitCapitalShareItem(

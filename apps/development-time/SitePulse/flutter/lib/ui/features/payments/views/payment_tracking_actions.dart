@@ -41,6 +41,11 @@ class PaymentTrackingActions {
           unit.unitId:
               unitLabel(unit.block, unit.unitNo),
     };
+    if (initialDueIds.isNotEmpty &&
+        (initialUnitId == null || !units.containsKey(initialUnitId))) {
+      SpToast.error(context, 'Daire bilgisi güncellendi. Lütfen yenileyip tekrar deneyin.');
+      return;
+    }
     if (units.isEmpty ||
         (targeted &&
             initialUnitId != null &&
