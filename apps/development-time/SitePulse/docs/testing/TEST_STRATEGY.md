@@ -16,7 +16,7 @@ Reassignment widget tests also cover defaulting to the source debtor role on a t
 
 Move-in and move-out widget tests cover server-day defaults, inline date refusals, completion summaries, settlement retries preserving saved occupancy dates, and the manager’s site registration invitation. The invitation remains subject to registration approval. Browser journey helpers dismiss the transition summary before returning to the unit workspace.
 
-Audit detail widget tests cover Turkish field labels and status transitions, hidden internal identifiers, and narrow and wide layouts. Approval-card integration tests cover resolving stored actor references to names without changing approval eligibility.
+Audit detail widget tests cover distinct Turkish field labels and status transitions, hidden internal and unlabelled fields, and narrow and wide layouts. Approval-card and reopen integration tests cover resolving requester and decider actor references to names without changing approval eligibility.
 
 **Status:** Active, single source of truth for SitePulse testing · **Last assessed:** 2026-12-20 at `8364ead3f3` · **Coverage update:** 2026-12-23 at `1f9b361f06` · **Owner:** SitePulse maintainers
 
