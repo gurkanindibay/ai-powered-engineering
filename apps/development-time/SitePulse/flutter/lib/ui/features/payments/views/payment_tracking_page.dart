@@ -1,3 +1,4 @@
+import '../../../../l10n/reminder_strings.dart';
 import '../../../../testing/test_id.dart';
 import '../../../payments/unit_balances.dart';
 
