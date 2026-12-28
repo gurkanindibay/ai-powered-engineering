@@ -88,7 +88,7 @@ pub fn plan_view(inner: &AppStateInner, plan: &PaymentPlan, as_of: NaiveDate) ->
     PaymentPlanView {
         plan: shown,
         unit_label: label_of(inner, &plan.unit_id),
-        debtor_name: String::new(),
+        debtor_name: owing_names(inner, &plan.unit_id, &plan.due_ids, &plan.debtor_type),
         paid,
         required_to_date: progress.required_to_date,
         installments: progress
@@ -572,21 +572,18 @@ impl PlanService {
         let mut views = self.plans(&caller.site_id, unit_id).await;
         self.store
             .read(|inner| {
+                // From the stored rows: a view shows its creator by name.
+                let own: std::collections::HashSet<_> = inner
+                    .finance
+                    .plans
+                    .iter()
+                    .filter(|p| same_actor(&p.created_by, &caller.actor()))
+                    .map(|p| p.id)
+                    .collect();
                 for view in &mut views {
-                    // The stored row: the view shows the creator by name.
-                    let own = inner
-                        .finance
-                        .plans
-                        .iter()
-                        .find(|p| p.id == view.plan.id)
-                        .is_some_and(|p| same_actor(&p.created_by, &caller.actor()));
-                    view.can_decide = eligible && view.plan.status == PLAN_PENDING && !own;
-                    view.debtor_name = owing_names(
-                        inner,
-                        &view.plan.unit_id,
-                        &view.plan.due_ids,
-                        &view.plan.debtor_type,
-                    );
+                    view.can_decide = eligible
+                        && view.plan.status == PLAN_PENDING
+                        && !own.contains(&view.plan.id);
                 }
             })
             .await;
