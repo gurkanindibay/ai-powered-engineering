@@ -950,9 +950,12 @@ async fn scope_request(
         if matches!(policy, RoutePolicy::Require(Permission::AuditLogRead)) {
             return Ok(());
         }
-        // A platform-wide integration status that site staff may read too.
-        if matches!(policy, RoutePolicy::RequireAny(options)
-            if options.contains(&Permission::PlatformIntegrationConfigure))
+        // A platform-wide integration status that site staff may read too. Matched
+        // by route, so no other route skips site scoping by listing the permission.
+        if req
+            .extensions()
+            .get::<axum::extract::MatchedPath>()
+            .is_some_and(|path| path.as_str() == "/api/v1/bank/kuveyt-turk/status")
         {
             return Ok(());
         }
