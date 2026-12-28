@@ -732,16 +732,21 @@ def test_tenant_resources_require_membership(api, stack, two_sites, record_prope
     )
     exit_id = json.loads(exit_response)["id"]
     exit_decision_path = f"/api/v1/site-admin/advance-exit-settlements/{exit_id}/decide"
-    exit_decision_body = {"approve": False, "note": "Nightly scope rejection"}
+    exit_decision_body = {
+        "approve": True, "payment_reference": "NIGHTLY-EXIT-1", "note": "Nightly scope approval",
+    }
+    # This site has one manager and no accountant, so the requester may approve
+    # their own request, but only after step-up (SM-5). A fresh sign-in has none.
+    not_stepped_up = api.login(second.user["email"], "Nightly-Manager-2026!")
     same_site_decision_status, same_site_decision_body = get_response(
-        api, exit_decision_path, second.token, method="POST", body=exit_decision_body,
+        api, exit_decision_path, not_stepped_up.token, method="POST", body=exit_decision_body,
     )
     assert same_site_decision_status == 403, (
-        f"Same-site decision should enforce four-eyes approval, got "
+        f"Self-approval without step-up should be refused, got "
         f"{same_site_decision_status}: {same_site_decision_body[:300]}"
     )
-    assert b"different person" in same_site_decision_body.lower(), (
-        "Same-site decision was rejected for a reason other than the four-eyes control"
+    assert b"password verification" in same_site_decision_body.lower(), (
+        "Same-site decision was rejected for a reason other than the missing step-up"
     )
     foreign_decision_status, _ = get_response(
         api, exit_decision_path, first.token, method="POST", body=exit_decision_body,
@@ -952,9 +957,9 @@ def test_registration_decisions_are_site_scoped(api, stack, two_sites):
     foreign_approve, _ = get_response(api, approve_path, first.token, method="POST")
     assert foreign_approve in {403, 404}, f"Foreign POST {approve_path} returned {foreign_approve}"
     owner_approve, _ = get_response(api, approve_path, second.token, method="POST")
-    # The fixture already occupies unit A-1, so the domain rejects approval
-    # after authorization and tenant ownership have both been verified.
-    assert owner_approve == 409, f"Same-site POST {approve_path} returned {owner_approve}"
+    # The fixture's unit A-1 is owner-occupied, so approving the resident records
+    # the owner renting it out.
+    assert owner_approve == 200, f"Same-site POST {approve_path} returned {owner_approve}"
 
 
 def test_reconciliation_queue_decisions_are_site_scoped(api, stack, two_sites):
