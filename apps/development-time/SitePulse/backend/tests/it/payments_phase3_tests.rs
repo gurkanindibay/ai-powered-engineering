@@ -4631,6 +4631,58 @@ async fn when_ownership_changes_then_reminders_address_each_liable_person() {
 }
 
 #[tokio::test]
+// covers: SC-11-15-15
+async fn when_one_liable_person_cannot_be_reached_then_the_reminder_reports_partial_delivery() {
+    let state = fixture().await;
+    let mut older = oper("partial-older", "d-14", "Ekim 2026", "100.00", days_ago(40));
+    older.liable_person_id = Some(9001);
+    let mut newer = oper(
+        "partial-newer",
+        "d-14",
+        "Kasım 2026",
+        "100.00",
+        days_ago(10),
+    );
+    newer.liable_person_id = Some(9002);
+    {
+        let mut inner = state.inner.write().await;
+        let mut seller = inner.users.first().unwrap().clone();
+        seller.id = "person-9001".into();
+        seller.person_id = Some(9001);
+        seller.full_name = "Former Owner".into();
+        seller.email = "seller@example.test".into();
+        let mut buyer = seller.clone();
+        buyer.id = "person-9002".into();
+        buyer.person_id = Some(9002);
+        buyer.full_name = "Current Owner".into();
+        buyer.email.clear();
+        inner.users.extend([seller, buyer]);
+        // Load the newer due first to exercise the primary-recipient ordering.
+        inner.dues.extend([newer, older]);
+    }
+    let service = CollectionsWorkspaceService::new(&state);
+    let request = || SendReminderRequest {
+        unit_id: "d-14".into(),
+        debtor_type: "OWNER".into(),
+    };
+    let result = service.send_reminder(&manager(), request()).await.unwrap();
+    assert_eq!(result.notification.status, NOTIFY_SENT);
+    assert_eq!(result.notification.recipient_ref, "person-9001");
+    assert_eq!(result.failed_recipients, 1);
+    assert!(!result.already_sent);
+    let repeat = service.send_reminder(&manager(), request()).await.unwrap();
+    assert_eq!(repeat.failed_recipients, 1);
+    assert!(!repeat.already_sent);
+    let rows = workspace(&state, WorkspaceFilter::default()).await;
+    let row = rows
+        .rows
+        .iter()
+        .find(|r| r.unit_id == "d-14" && r.debtor_type == "OWNER")
+        .unwrap();
+    assert!(row.last_reminder_on.is_some());
+}
+
+#[tokio::test]
 async fn when_a_reminder_spans_periods_then_it_names_the_earliest_due_date() {
     let state = fixture().await;
     let mut older = oper("reminder-older", "d-14", "Kasım", "100.00", days_ago(40));

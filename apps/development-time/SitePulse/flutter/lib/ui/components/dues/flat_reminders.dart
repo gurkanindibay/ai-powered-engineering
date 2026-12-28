@@ -7,6 +7,7 @@ import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
 import '../../../l10n/app_strings.dart';
+import '../../../l10n/reminder_strings.dart';
 import '../../../repository_registry.dart';
 import '../../../testing/test_id.dart';
 import '../../design_system/sp_feedback.dart';
@@ -28,6 +29,11 @@ Future<String> sendFlatReminders(
     statuses.add(
       await repository.sendCollectionReminder(flat.id, debtorType: debtorType),
     );
+  }
+  if (statuses.contains('PARTIAL') ||
+      (statuses.contains('SENT') &&
+          statuses.any((status) => status != 'SENT' && status != 'ALREADY_SENT'))) {
+    return 'PARTIAL';
   }
   return statuses.firstWhere(
     (status) => status != 'SENT' && status != 'ALREADY_SENT',
@@ -71,6 +77,7 @@ Future<bool> confirmAndSendFlatReminder(
         AppStrings.reminderSentMessage(flat.flatDesc),
         ToastKind.success,
       ),
+      'PARTIAL' => (ReminderStrings.partial, ToastKind.warning),
       'ALREADY_SENT' => (
         '${flat.flatDesc}: ${AppStrings.reminderAlreadySentToday}',
         ToastKind.info,
@@ -81,7 +88,7 @@ Future<bool> confirmAndSendFlatReminder(
       ),
     };
     SpToast.showOn(messenger, message, kind);
-    return status == 'SENT' || status == 'ALREADY_SENT';
+    return status == 'SENT' || status == 'ALREADY_SENT' || status == 'PARTIAL';
   } catch (error) {
     SpToast.showOn(
       messenger,
