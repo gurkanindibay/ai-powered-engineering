@@ -96,6 +96,7 @@ async fn settle_in_memory(state: &AppState, scope: OffsetScope<'_>) -> OffsetSum
             OffsetScope::Platform => true,
         })
         .flat_map(|unit| {
+            // Keep these roles aligned with the advance buckets in offset_units.
             ["OWNER", "TENANT"].map(|role| {
                 (
                     unit.id.clone(),

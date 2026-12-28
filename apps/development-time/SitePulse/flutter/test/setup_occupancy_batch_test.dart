@@ -31,6 +31,7 @@ class _Queue implements PaymentsPhase3Repository {
             unitId: '4',
             kind: 'PAYOUT',
             beneficiaryName: 'Selin Demir',
+            beneficiaryPersonId: '20',
             sourceDebtor: 'TENANT',
             amount: Decimal.parse('377.50'),
             requestedBy: 'manager',
@@ -103,6 +104,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+    expect(find.text('Hak sahibi: Selin Demir'), findsOneWidget);
+    expect(find.text('Kişi kaydı: 20'), findsNothing);
     expect(
       find.byKey(const Key('advance_exit_approve_9')).hitTestable(),
       findsOneWidget,

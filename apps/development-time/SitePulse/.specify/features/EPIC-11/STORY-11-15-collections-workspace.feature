@@ -112,6 +112,8 @@ Feature: Collections workspace for late payers
     When the manager sends an owner reminder
     Then each person is addressed for only their own overdue balance
     And a repeated request sends no additional reminders
+    And a blocked recipient is reported as a partial delivery when another recipient was sent a reminder
+    And the workspace uses the oldest due's recipient for its last reminder date
 
   @SC-11-15-16 @layer:flutter @linked @role_manager
   Scenario: Flat collection uses all open periods for the selected debtor
