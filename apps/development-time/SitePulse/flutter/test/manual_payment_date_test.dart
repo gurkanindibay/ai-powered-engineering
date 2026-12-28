@@ -259,10 +259,7 @@ void main() {
     expect(find.text('19'), findsNothing);
     expect(find.text('Can Öztürk (Kat Maliki)'), findsOneWidget);
     expect(find.text('Deniz Arslan (Kiracı)'), findsOneWidget);
-    expect(
-      find.text(formatEffectiveDate(DateTime(2026, 9, 25))),
-      findsOneWidget,
-    );
+    expect(find.text('25.09.2026'), findsOneWidget);
     expect(find.textContaining(':00:00'), findsNothing);
   });
 

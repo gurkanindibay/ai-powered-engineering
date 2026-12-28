@@ -680,8 +680,15 @@ class _PersonRow extends StatelessWidget {
   bool get _hasNoUnitOrRole =>
       person.ownedUnits == 0 &&
       person.occupiedUnits == 0 &&
-      person.role != 'HOME_OWNER' &&
-      person.role != 'HOME_RESIDENT';
+      // Staff roles need no flat.
+      !const {
+        'HOME_OWNER',
+        'HOME_RESIDENT',
+        'SITE_MANAGER',
+        'ACCOUNTANT',
+        'AUDITOR',
+        'SAAS_ADMIN',
+      }.contains(person.role);
 
   @override
   Widget build(BuildContext context) {

@@ -1006,14 +1006,17 @@ extension DashboardControllerAuth on DashboardController {
     required String currentPassword,
     required String newPassword,
   }) async {
+    passwordChangeError = null;
     if (email.trim().isEmpty || currentPassword.trim().isEmpty || newPassword.trim().isEmpty) {
       _authMessage = 'Lütfen tüm şifre alanlarını eksiksiz doldurunuz.';
+      passwordChangeError = authMessage;
       notify();
       return false;
     }
 
     if (newPassword.trim().length < 10) {
       _authMessage = 'Yeni şifre en az 10 karakter olmalıdır.';
+      passwordChangeError = authMessage;
       notify();
       return false;
     }
@@ -1052,12 +1055,14 @@ extension DashboardControllerAuth on DashboardController {
             response,
             fallback: 'Şifre değiştirilemedi.',
           );
+          passwordChangeError = authMessage;
           notify();
           return false;
         }
       } catch (e) {
         debugPrint('changePassword error: $e');
         _authMessage = 'Bağlantı hatası: Şifre değiştirilemedi.';
+        passwordChangeError = authMessage;
         notify();
         return false;
       }

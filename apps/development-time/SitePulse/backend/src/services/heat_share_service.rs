@@ -506,7 +506,44 @@ impl HeatShareService {
     pub async fn period(&self, site_id: &str, id: i64) -> FinanceResult<HeatPeriodView> {
         let p = self.find(site_id, id).await?;
         let units = self.units_of(site_id).await?;
-        self.store.read(|inner| view(inner, &p, &units)).await
+        let mut shown = self.store.read(|inner| view(inner, &p, &units)).await?;
+        // Flagged on the share list, not only when approval is refused. This adds two
+        // queries to a draft read; revisit if period views get polled.
+        if p.status == "DRAFT" && shown.warning.is_none() {
+            shown.warning = self
+                .ownerless_refusal(site_id, &shown.shares, &units)
+                .await?;
+        }
+        Ok(shown)
+    }
+
+    /// Why nothing can be charged: flats with a share but nobody to owe it.
+    async fn ownerless_refusal(
+        &self,
+        site_id: &str,
+        shares: &[HeatShareView],
+        units: &[HeatUnit],
+    ) -> FinanceResult<Option<String>> {
+        let tenanted = self.store.tenanted_units(site_id).await?;
+        let owned = self.store.owned_units(site_id).await?;
+        let ownerless: Vec<&str> = shares
+            .iter()
+            .filter(|s| s.total_amount > Decimal::ZERO)
+            .filter(|s| {
+                !owned
+                    .iter()
+                    .chain(&tenanted)
+                    .any(|id| crate::auth::same_id(id, &s.unit_id))
+            })
+            .filter_map(|s| units.iter().find(|u| u.id == s.unit_id))
+            .map(|u| u.label.as_str())
+            .collect();
+        Ok((!ownerless.is_empty()).then(|| {
+            format!(
+                "Kayıtlı malik veya sakini olmayan daireler var: {}. Onaylamadan önce bu dairelere malik veya sakin ekleyin.",
+                ownerless.join(", ")
+            )
+        }))
     }
 
     /// Records (or replaces) the readings of a draft period.
@@ -607,17 +644,11 @@ impl HeatShareService {
             primary_debtor(has(&owned), has(&tenanted))
         };
         // Checked before anything is posted, so a refusal leaves no partial charges.
-        let ownerless: Vec<&str> = shares
-            .iter()
-            .filter(|s| s.total_amount > Decimal::ZERO && debtor_of(&s.unit_id).is_none())
-            .filter_map(|s| units.iter().find(|u| u.id == s.unit_id))
-            .map(|u| u.label.as_str())
-            .collect();
-        if !ownerless.is_empty() {
-            return Err(conflict(format!(
-                "Kayıtlı malik veya sakini olmayan daireler var: {}. Onaylamadan önce bu dairelere malik veya sakin ekleyin.",
-                ownerless.join(", ")
-            )));
+        if let Some(refusal) = self
+            .ownerless_refusal(&caller.site_id, &shares, &units)
+            .await?
+        {
+            return Err(conflict(refusal));
         }
         for s in shares {
             // A zero share posts no charge, so its debtor type is never stored.

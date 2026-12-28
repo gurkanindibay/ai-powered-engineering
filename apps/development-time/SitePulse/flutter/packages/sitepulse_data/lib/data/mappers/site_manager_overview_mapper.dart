@@ -126,6 +126,31 @@ SiteManagerOverviewSnapshot parseSiteManagerOverview(
                 .whereType<String>()
                 .toList(),
         },
+        openDebtors: [
+          for (final debtor in (item['open_debtors'] as List<dynamic>? ?? const []).whereType<Map<String, dynamic>>())
+            OpenFlatDebtor(
+              debtorType: debtor['debtor_type'] as String,
+              personId: (debtor['person_id'] as num?)?.toInt(),
+              name: debtor['name'] as String,
+              amount: readDecimal(debtor, 'amount'),
+              overdueAmount: readDecimal(debtor, 'overdue_amount'),
+              dueIds: (debtor['due_ids'] as List<dynamic>? ?? const []).whereType<String>().toList(),
+            ),
+        ],
+        openDebtsByRole: {
+          for (final role
+              in (item['open_debts_by_role'] as Map<String, dynamic>? ?? {})
+                  .keys)
+            role: readDecimal(
+              item['open_debts_by_role'] as Map<String, dynamic>,
+              role,
+            ),
+        },
+        openDebtorNames:
+            (item['open_debtor_names'] as List<dynamic>?)
+                ?.whereType<String>()
+                .toList() ??
+            const [],
         overdueDebtorTypes:
             (item['overdue_debtor_types'] as List<dynamic>?)
                 ?.whereType<String>()

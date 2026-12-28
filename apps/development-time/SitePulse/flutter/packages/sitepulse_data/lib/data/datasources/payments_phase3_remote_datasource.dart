@@ -582,6 +582,9 @@ class PaymentsPhase3RemoteDatasource {
             }))
             as Map<String, dynamic>;
     final status = result['status'].toString();
+    if (status == 'SENT' && (result['failed_recipients'] as num? ?? 0) > 0) {
+      return 'PARTIAL';
+    }
     // The backend sets `already_sent` only for a SENT row (`send_reminder`);
     // a blocked or failed repeat keeps its own status.
     return status == 'SENT' && result['already_sent'] == true

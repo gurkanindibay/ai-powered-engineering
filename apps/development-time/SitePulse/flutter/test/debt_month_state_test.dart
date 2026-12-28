@@ -100,6 +100,14 @@ void main() {
     expect(find.text('2026-11 · KAPALI Aidat Ana Parası'), findsOneWidget);
   });
 
+  test('resident screens leave the open state off the month (#2003)', () {
+    expect(DuesPeriodLifecycle.residentMonthTitle('2026-11', 'OPEN'), '2026-11');
+    expect(
+      DuesPeriodLifecycle.residentMonthTitle('2026-11', 'CLOSED'),
+      '2026-11 · KAPALI',
+    );
+  });
+
   // covers: SC-07-21-11
   test('a draft month or one with no record shows no label', () {
     expect(DuesPeriodLifecycle.monthTitle('2026-11', null), '2026-11');

@@ -163,7 +163,7 @@ pub async fn correct(
                 let person = liable_person(&tx, unit, debtor, correction.liable_person_id).await?;
                 correction.liable_person_id = Some(person);
                 let delta = correction.new_amount - correction.old_amount;
-                post_credit(&tx, unit, debtor, person, delta, "Devir alacağı düzeltmesi").await?;
+                post_credit(&tx, unit, debtor, delta, "Devir alacağı düzeltmesi").await?;
             }
             _ => {}
         }

@@ -26,6 +26,7 @@ import 'dues/open_receivable_banner.dart';
 import 'registration/pending_registration_warnings.dart';
 import 'registration/registration_history_page.dart';
 import 'submission_age.dart';
+import '../residents/people_directory_page.dart';
 import 'setup_steps_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
@@ -174,9 +175,20 @@ class ManagerCockpitView extends StatelessWidget {
                     context: context,
                     builder: (_) => const PersonImportPage(),
                   );
-                  if (imported == true) {
-                    await controller.fetchHomeOwners();
-                  }
+                  if (imported != true) return;
+                  await controller.fetchHomeOwners();
+                  if (!context.mounted) return;
+                  // The import page promises the person list, not the home page.
+                  await Navigator.push<void>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => PeopleDirectoryPage(
+                        canManagePersons: controller.userSession.hasPermission(
+                          'PERSON_MANAGE',
+                        ),
+                      ),
+                    ),
+                  );
                 },
             onFirstAccrualTap: onNavigateToDuesTab,
           ),
@@ -194,12 +206,6 @@ class ManagerCockpitView extends StatelessWidget {
             loadOverview: controller.fetchSiteManagerOverview,
           ),
         ),
-        if (nothingBilled && (controller.currentManagedSite?.id ?? '') != '')
-          SetupStepsCard(
-            onOpenDues: onNavigateToDuesTab,
-            hasFlats: controller.flatsList.isNotEmpty,
-            hasPeople: hasResidents,
-          ),
         // 1. Tahsilat Özeti Card
         Container(
           decoration: BoxDecoration(

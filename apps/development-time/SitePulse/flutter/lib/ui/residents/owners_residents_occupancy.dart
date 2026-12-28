@@ -195,7 +195,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                                   completed = true;
                                   completionDetail =
                                       '${ho.activeResponsibleResidentName} için tahliye kaydedildi. '
-                                      'Geçerlilik tarihi: ${savedMoveOutDate == null ? 'Sunucu tarihi' : formatEffectiveDate(savedMoveOutDate!)}.'
+                                      'Geçerlilik tarihi: ${savedMoveOutDate == null ? 'Sunucu tarihi' : formatDisplayDate(savedMoveOutDate!)}.'
                                       "${settlementChoice == AdvanceExitSettlementChoice.keep ? ' Avans iade veya aktarım talebi oluşturulmadı.' : ' ${settlementChoice == AdvanceExitSettlementChoice.payout ? 'İade' : 'Aktarım'} talebi: ${formatTry(settlementAmount!)}.$settlementMessage'}";
                                 });
                               }
@@ -510,7 +510,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                                 completed = true;
                                 completionDetail =
                                     'Kiracı girişi kaydedildi. '
-                                    'Taşınma tarihi: ${savedMoveInDate == null ? 'Sunucu tarihi' : formatEffectiveDate(savedMoveInDate!)}.'
+                                    'Taşınma tarihi: ${savedMoveInDate == null ? 'Sunucu tarihi' : formatDisplayDate(savedMoveInDate!)}.'
                                     "${settles ? ' ${settlementChoice == AdvanceExitSettlementChoice.payout ? 'İade' : 'Aktarım'} talebi: ${formatTry(settlementAmount!)}. Onay kuyruğuna gönderildi.' : ''}";
                               });
                             },

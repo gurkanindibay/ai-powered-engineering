@@ -3,6 +3,17 @@
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
+/// An open balance belonging to one person in one debtor role.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OpenFlatDebtor {
+    pub debtor_type: String,
+    pub person_id: Option<i64>,
+    pub name: String,
+    pub amount: Decimal,
+    pub overdue_amount: Decimal,
+    pub due_ids: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SiteFlatStatusDto {
     pub id: String,
@@ -26,6 +37,14 @@ pub struct SiteFlatStatusDto {
     /// Unpaid debt from periods before the selected one.
     #[serde(default)]
     pub older_debt: Decimal,
+    /// Open balances across all periods, grouped by debtor role.
+    #[serde(default)]
+    pub open_debts_by_role: std::collections::BTreeMap<String, Decimal>,
+    #[serde(default)]
+    pub open_debtors: Vec<OpenFlatDebtor>,
+    /// Names of the people liable for open charges, independent of current occupancy.
+    #[serde(default)]
+    pub open_debtor_names: Vec<String>,
     /// Debtor roles (`OWNER`, `TENANT`) with overdue debt in any period.
     #[serde(default)]
     pub overdue_debtor_types: Vec<String>,

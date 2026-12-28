@@ -147,7 +147,9 @@ impl AdvanceExitSettlementService {
     }
 
     /// Decides a pending exit settlement, allowing SM-5 sole-manager
-    /// self-approval when `stepped_up` is true.
+    /// self-approval when `stepped_up` is true. Rejecting (`approve: false`)
+    /// is also permitted for the requester without step-up to withdraw a
+    /// pending settlement and release its advance reservation.
     pub async fn decide_with_step_up(
         &self,
         caller: &Caller,

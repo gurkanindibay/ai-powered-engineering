@@ -182,7 +182,17 @@ impl SiteAdminService {
             .await
     }
 
-    pub async fn create_or_update_house_type(
+    fn map_unit_store_error(error: crate::error::AppError) -> SiteAdminError {
+        match error {
+            crate::error::AppError::Validation(message, _) => SiteAdminError::Invalid(message),
+            crate::error::AppError::NotFound(message) => SiteAdminError::NotFound(message),
+            crate::error::AppError::Conflict(message) => SiteAdminError::Conflict(message),
+            crate::error::AppError::Unavailable(message) => SiteAdminError::Unavailable(message),
+            other => SiteAdminError::Internal(other.to_string()),
+        }
+    }
+
+    pub async fn create_house_type(
         &self,
         site_id: &str,
         request: crate::models::CreateHouseTypeRequest,
@@ -199,7 +209,7 @@ impl SiteAdminService {
         }
         let type_name_trimmed = request.type_name.trim().to_string();
         crate::services::unit_store::unit_store(&self.state)
-            .upsert_house_type(
+            .create_house_type(
                 site_id,
                 crate::models::CreateHouseTypeRequest {
                     type_name: type_name_trimmed,
@@ -208,26 +218,45 @@ impl SiteAdminService {
                 },
             )
             .await
-            .map_err(|error| match error {
-                crate::error::AppError::Validation(message, _) => SiteAdminError::Invalid(message),
-                crate::error::AppError::Unavailable(message) => {
-                    SiteAdminError::Unavailable(message)
-                }
-                other => SiteAdminError::Internal(other.to_string()),
-            })
+            .map_err(Self::map_unit_store_error)
+    }
+
+    pub async fn update_house_type(
+        &self,
+        site_id: &str,
+        id: &str,
+        request: crate::models::CreateHouseTypeRequest,
+    ) -> SiteAdminResult<crate::models::HouseTypeTariff> {
+        if request.type_name.trim().is_empty() {
+            return Err(SiteAdminError::Invalid(
+                "Konut tipi adı boş olamaz (örn: 3+1).".to_string(),
+            ));
+        }
+        if request.dues_amount <= Decimal::ZERO {
+            return Err(SiteAdminError::Invalid(
+                "Aidat tutarı sıfırdan büyük olmalıdır.".to_string(),
+            ));
+        }
+        let type_name_trimmed = request.type_name.trim().to_string();
+        crate::services::unit_store::unit_store(&self.state)
+            .update_house_type(
+                site_id,
+                id,
+                crate::models::CreateHouseTypeRequest {
+                    type_name: type_name_trimmed,
+                    dues_amount: request.dues_amount,
+                    description: request.description,
+                },
+            )
+            .await
+            .map_err(Self::map_unit_store_error)
     }
 
     pub async fn delete_house_type(&self, site_id: &str, id: &str) -> SiteAdminResult<()> {
         crate::services::unit_store::unit_store(&self.state)
             .delete_house_type(site_id, id)
             .await
-            .map_err(|error| match error {
-                crate::error::AppError::Validation(message, _) => SiteAdminError::Invalid(message),
-                crate::error::AppError::Unavailable(message) => {
-                    SiteAdminError::Unavailable(message)
-                }
-                other => SiteAdminError::Internal(other.to_string()),
-            })
+            .map_err(Self::map_unit_store_error)
     }
 
     pub async fn get_blocks_for_site(

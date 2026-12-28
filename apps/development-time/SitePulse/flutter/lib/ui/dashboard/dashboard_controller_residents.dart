@@ -693,7 +693,7 @@ extension DashboardControllerResidents on DashboardController {
       _announcementTitle = cleanTitle;
       _announcementContent = cleanBody;
       unawaited(fetchAnnouncements());
-      notify();
+      setAuthError('Duyuru yayınlandı.');
       return true;
     } catch (_) {
       setAuthError('Duyuru yayınlanamadı. Bağlantınızı kontrol edip tekrar deneyin.');
