@@ -92,3 +92,9 @@ Feature: Year-end pack PDF and final per-unit year statements
     Given a closed fiscal year where the owner and the tenant of a flat have separate debts
     When each of them opens the yearly statement of the flat or its PDF
     Then they see only their own opening balance, charges, late fees, payments and closing balance
+
+  @SC-07-20-15 @layer:backend @linked
+  Scenario: Preset receipt allocations use decimal strings for year statements
+    Given a preset with principal and penalty allocations
+    When the receipt snapshots are built
+    Then both allocation amounts are stored as decimal strings

@@ -3,7 +3,7 @@ use deadpool_postgres::Pool;
 use rust_decimal::Decimal;
 use tracing::{info, warn};
 
-use super::base::{parse_id_to_i64, require_id, DbResult};
+use super::base::{parse_id_to_i64, require_id, DbResult, RepositoryError};
 use crate::models::{DebtStatus, DuesLiability, PaymentEntry, PaymentReceipt};
 
 /// Column list read by [`receipt_from_row`] (keep the two in step).
@@ -14,11 +14,27 @@ pub const RECEIPT_COLUMNS: &str = "id, site_id, unit_id, receipt_number, sequenc
      receipt_type, reverses_receipt_id, advance_debtor_type, issuer_name, issuer_address, issuer_tax_id, issuer_tax_office, \
      payer_person_id, on_behalf_of_person_id, value_date";
 
-pub fn receipt_from_row(r: &tokio_postgres::Row) -> PaymentReceipt {
+fn parse_receipt_breakdown(
+    breakdown: Option<&str>,
+    receipt_id: i64,
+) -> DbResult<Vec<crate::models::AllocationBreakdownItem>> {
+    let breakdown = breakdown.ok_or_else(|| {
+        RepositoryError::InvalidInput(format!("receipt {receipt_id} has no allocation breakdown"))
+    })?;
+    serde_json::from_str(breakdown).map_err(|error| {
+        RepositoryError::InvalidInput(format!(
+            "receipt {receipt_id} has an invalid allocation breakdown: {error}"
+        ))
+        .into()
+    })
+}
+
+pub fn receipt_from_row(r: &tokio_postgres::Row) -> DbResult<PaymentReceipt> {
     let breakdown: Option<String> = r.get(15);
-    PaymentReceipt {
+    let id = r.get(0);
+    Ok(PaymentReceipt {
         unit_label: None,
-        id: r.get(0),
+        id,
         site_id: r.get::<_, i64>(1).to_string(),
         unit_id: r.get::<_, i64>(2).to_string(),
         payer_person_id: r.get(27),
@@ -35,9 +51,7 @@ pub fn receipt_from_row(r: &tokio_postgres::Row) -> PaymentReceipt {
         allocated_principal: r.get(12),
         allocated_penalty: r.get(13),
         allocated_advance: r.get(14),
-        allocation_breakdown: breakdown
-            .and_then(|b| serde_json::from_str(&b).ok())
-            .unwrap_or_default(),
+        allocation_breakdown: parse_receipt_breakdown(breakdown.as_deref(), id)?,
         is_rent_offset_eligible: r.get(16),
         legal_statutory_note: r.get(17),
         verification_hash: r.get(18),
@@ -50,7 +64,7 @@ pub fn receipt_from_row(r: &tokio_postgres::Row) -> PaymentReceipt {
         issuer_tax_id: r.get(25),
         issuer_tax_office: r.get(26),
         value_date: r.get(29),
-    }
+    })
 }
 
 /// Full-sync writer for a receipt held in memory. Receipts are append-only (V16):
@@ -683,7 +697,7 @@ pub async fn get_payment_receipt_by_id(
         )
         .await?;
     client.commit().await?;
-    Ok(row.as_ref().map(receipt_from_row))
+    row.as_ref().map(receipt_from_row).transpose()
 }
 
 /// A receipt by number or numeric id; `site_id` 0 means any site.
@@ -711,7 +725,7 @@ pub async fn find_payment_receipt(
         )
         .await?;
     client.commit().await?;
-    Ok(row.as_ref().map(receipt_from_row))
+    row.as_ref().map(receipt_from_row).transpose()
 }
 
 /// Locks and returns one debtor's advance balance for a unit (0 when absent).
@@ -791,7 +805,7 @@ pub async fn tx_lock_entry_of_receipt(
     let Some(receipt_row) = receipt_row else {
         return Ok(None);
     };
-    let receipt = receipt_from_row(&receipt_row);
+    let receipt = receipt_from_row(&receipt_row)?;
     let entry = tx
         .query_opt(
             "SELECT id, unit_id, settlement_status, entry_type FROM payment_entries WHERE receipt_id = $1 FOR UPDATE",
@@ -1550,7 +1564,23 @@ pub async fn tx_delete_late_fee_accruals_after(
 
 #[cfg(test)]
 mod settled_period_tests {
-    use super::receipt_settled_periods;
+    use super::{parse_receipt_breakdown, receipt_settled_periods};
+    use rust_decimal::Decimal;
+
+    #[test]
+    fn reads_exact_receipt_amounts_and_rejects_invalid_snapshots() {
+        let valid = r#"[{"due_id":"12","period":"October 2026","expense_type":"OPERATIONAL_DUES","principal_paid":"4500.25","penalty_paid":"0.05"}]"#;
+        let lines = parse_receipt_breakdown(Some(valid), 42);
+        assert!(matches!(lines, Ok(ref items) if items.len() == 1
+            && items[0].principal_paid == Decimal::new(450025, 2)
+            && items[0].penalty_paid == Decimal::new(5, 2)));
+        let numeric = r#"[{"due_id":"12","period":"October 2026","expense_type":"OPERATIONAL_DUES","principal_paid":4500.25,"penalty_paid":0.05}]"#;
+        for invalid in [None, Some("{"), Some("{}"), Some(numeric)] {
+            let error = parse_receipt_breakdown(invalid, 42).err();
+            assert!(error.is_some_and(|error| error.to_string().contains("receipt 42")));
+        }
+        assert!(matches!(parse_receipt_breakdown(Some("[]"), 42), Ok(items) if items.is_empty()));
+    }
 
     #[test]
     fn preserves_first_allocation_order_and_tolerates_invalid_json() {
