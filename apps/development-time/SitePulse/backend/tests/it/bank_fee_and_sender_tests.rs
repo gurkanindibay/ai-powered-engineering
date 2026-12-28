@@ -95,6 +95,18 @@ fn statement_line(amount: &str, value_date: NaiveDate) -> ReconciliationMatch {
 }
 
 async fn confirm(state: &AppState, line: ReconciliationMatch) -> PaymentReceipt {
+    confirm_with_assignment(state, line, None).await
+}
+
+async fn confirm_with_assignment(
+    state: &AppState,
+    line: ReconciliationMatch,
+    assignment: Option<DebtorAssignment>,
+) -> PaymentReceipt {
+    let assignments = assignment
+        .map(|value| (line.match_id.clone(), value))
+        .into_iter()
+        .collect();
     let _ = sitepulse_backend::handlers::confirm_reconciliation(
         axum::extract::State(state.clone()),
         sitepulse_backend::tenancy::TenantScope::platform(),
@@ -105,7 +117,7 @@ async fn confirm(state: &AppState, line: ReconciliationMatch) -> PaymentReceipt 
             optional_message: None,
             remember_sender_iban: None,
             owner_capital_match_ids: Vec::new(),
-            debtor_assignments: Default::default(),
+            debtor_assignments: assignments,
         }),
     )
     .await
@@ -118,6 +130,200 @@ async fn confirm(state: &AppState, line: ReconciliationMatch) -> PaymentReceipt 
         .last()
         .cloned()
         .expect("a receipt was issued")
+}
+
+async fn state_with_former_tenant() -> (AppState, NaiveDate) {
+    let (state, date, _) = state_with_overdue_tenant_debt().await;
+    state.inner.write().await.unit_occupancies.insert(
+        UNIT.to_string(),
+        vec![OccupancyHistoryItem {
+            id: 1,
+            unit_id: 14,
+            person_id: 901,
+            person_name: "Selin Demir".to_string(),
+            person_phone: None,
+            person_email: None,
+            role: DebtorType::Tenant,
+            start_date: "2025-01-01".to_string(),
+            end_date: Some("2026-11-15".to_string()),
+            is_active: false,
+            exit_balance: Decimal::ZERO,
+            notes: None,
+            created_at: chrono::DateTime::UNIX_EPOCH,
+        }],
+    );
+    (state, date)
+}
+
+async fn preview_payer(state: &AppState, sender: &str) -> (DebtorType, bool) {
+    let axum::Json(preview) = sitepulse_backend::handlers::preview_statement_payers(
+        axum::extract::State(state.clone()),
+        sitepulse_backend::tenancy::TenantScope::platform(),
+        axum::Json(sitepulse_backend::handlers::PayerPreviewRequest {
+            site_id: SITE.to_string(),
+            lines: vec![sitepulse_backend::handlers::PayerPreviewLine {
+                match_id: "MATCH-1520".to_string(),
+                unit_id: UNIT.to_string(),
+                sender_name: Some(sender.to_string()),
+            }],
+        }),
+    )
+    .await
+    .expect("the payer is previewed");
+    let item = preview.items.first().expect("the unit is in the site");
+    (item.payer_role, item.has_payable_debt)
+}
+
+// covers: SC-09-10-27
+#[tokio::test]
+async fn former_tenant_preview_and_posting_both_credit_advance() {
+    let (state, date) = state_with_former_tenant().await;
+    assert_eq!(
+        preview_payer(&state, "Selin Demir").await,
+        (DebtorType::Tenant, false)
+    );
+    assert_eq!(
+        preview_payer(&state, "Oya Çelik").await,
+        (DebtorType::Tenant, true)
+    );
+    let mut line = statement_line("1575.00", date);
+    line.transaction.sender_name = Some("Selin Demir".to_string());
+    let receipt = confirm(&state, line).await;
+    assert_eq!(receipt.allocated_principal, Decimal::ZERO);
+    assert_eq!(receipt.allocated_penalty, Decimal::ZERO);
+    assert_eq!(receipt.allocated_advance, d("1575.00"));
+    assert_eq!(
+        quote(&state, date)
+            .await
+            .items
+            .iter()
+            .find(|i| i.unit_id == UNIT)
+            .expect("debt remains")
+            .total,
+        d("1575.00")
+    );
+}
+
+// covers: SC-09-10-27
+#[tokio::test]
+async fn manager_can_redirect_former_tenant_payment_to_current_tenant() {
+    let (state, date) = state_with_former_tenant().await;
+    let mut line = statement_line("1575.00", date);
+    line.transaction.sender_name = Some("Selin Demir".to_string());
+    let receipt = confirm_with_assignment(
+        &state,
+        line,
+        Some(DebtorAssignment::Role(DebtorType::Tenant)),
+    )
+    .await;
+    assert_eq!(receipt.payer_name, "Selin Demir");
+    assert_eq!(receipt.allocated_principal, d("1500.00"));
+    assert_eq!(receipt.allocated_penalty, d("75.00"));
+    assert_eq!(receipt.allocated_advance, Decimal::ZERO);
+}
+
+// covers: SC-09-10-27
+#[tokio::test]
+#[ignore = "requires PostgreSQL and DB_PASS"]
+async fn former_tenant_preview_and_confirmation_use_database_liabilities() {
+    use axum::{
+        body::{to_bytes, Body},
+        http::{Request, StatusCode},
+    };
+    use tower::ServiceExt;
+
+    let db = crate::test_db::create("bank_sender_2078").await;
+    let state = AppState::with_pool(Some(db.pool.clone()));
+    state.reload_from_db().await.expect("load seeded users");
+    let manager = state
+        .inner
+        .read()
+        .await
+        .users
+        .iter()
+        .find(|user| user.role == Role::SiteManager)
+        .cloned()
+        .expect("seeded site manager");
+    let site: i64 = manager.site_id.parse().expect("numeric site id");
+    let client = db.owner.get().await.expect("database connection");
+    let block: i64 = client
+        .query_one("SELECT id FROM blocks WHERE site_id = $1 LIMIT 1", &[&site])
+        .await
+        .expect("site block")
+        .get(0);
+    let former: i64 = client.query_one("INSERT INTO persons (full_name, person_type, site_id) VALUES ('Selin Demir', 'HOME_RESIDENT', $1) RETURNING id", &[&site])
+        .await.expect("former tenant").get(0);
+    let current: i64 = client.query_one("INSERT INTO persons (full_name, person_type, site_id) VALUES ('Mert Kılıç', 'HOME_RESIDENT', $1) RETURNING id", &[&site])
+        .await.expect("current tenant").get(0);
+    let unit: i64 = client.query_one("INSERT INTO units (block_id, site_id, unit_number, floor, occupancy_status, tenant_person_id) VALUES ($1, $2, 9999, 0, 'TENANT_OCCUPIED', $3) RETURNING id", &[&block, &site, &current])
+        .await.expect("test unit").get(0);
+    client.execute("INSERT INTO unit_occupancies (unit_id, person_id, occupancy_type, start_date, end_date, is_active) VALUES ($1, $2, 'TENANT', DATE '2024-01-01', DATE '2024-12-31', FALSE), ($1, $3, 'TENANT', DATE '2025-01-01', NULL, TRUE)", &[&unit, &former, &current])
+        .await.expect("occupancy history");
+    let due: i64 = client.query_one("INSERT INTO dues_liabilities (unit_id, period, period_key, principal_amount, due_date, status, debtor_type, expense_type, liable_person_id) VALUES ($1, 'Test period', '2099-01', 1500.00, CURRENT_DATE + 30, 'PENDING', 'TENANT', 'OPERATIONAL_DUES', $2) RETURNING id", &[&unit, &current])
+        .await.expect("current tenant liability").get(0);
+    drop(client);
+    state
+        .reload_from_db()
+        .await
+        .expect("load unit and occupancy history");
+    let token = crate::support::token(
+        &state,
+        &manager.id,
+        Role::SiteManager,
+        &manager.site_id,
+        None,
+    )
+    .await;
+    let app = sitepulse_backend::app::build_router(state.clone());
+    let request = |path: &str, body: serde_json::Value| {
+        Request::builder()
+            .method("POST")
+            .uri(path)
+            .header("content-type", "application/json")
+            .header("authorization", format!("Bearer {token}"))
+            .body(Body::from(body.to_string()))
+            .expect("request")
+    };
+    let response = app.clone().oneshot(request("/api/v1/bank/statements/payer-preview", serde_json::json!({
+        "site_id": site.to_string(), "lines": [{"match_id": "MATCH-2078", "unit_id": unit.to_string(), "sender_name": "Selin Demir"}]
+    }))).await.expect("preview response");
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: serde_json::Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), 1 << 20).await.expect("body"))
+            .expect("json");
+    assert_eq!(body["items"][0]["payer_role"], "TENANT");
+    assert_eq!(body["items"][0]["has_payable_debt"], false);
+    let mut line = statement_line("1500.00", crate::support::site_today());
+    line.match_id = "MATCH-2078".to_string();
+    line.site_id = site.to_string();
+    line.matched_unit_id = Some(unit.to_string());
+    line.transaction.sender_name = Some("Selin Demir".to_string());
+    let response = app
+        .oneshot(request(
+            "/api/v1/bank/statements/confirm-reconciliation",
+            serde_json::json!({
+                "site_id": site.to_string(), "match_ids": ["MATCH-2078"], "matches": [line]
+            }),
+        ))
+        .await
+        .expect("confirmation response");
+    let status = response.status();
+    let body = to_bytes(response.into_body(), 1 << 20).await.expect("body");
+    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+    let client = db.owner.get().await.expect("database connection");
+    let row = client
+        .query_one(
+            "SELECT paid_principal, status FROM dues_liabilities WHERE id = $1",
+            &[&due],
+        )
+        .await
+        .expect("liability");
+    assert_eq!(row.get::<_, Decimal>(0), Decimal::ZERO);
+    assert_eq!(row.get::<_, String>(1), "PENDING");
+    let row = client.query_one("SELECT allocated_advance FROM payment_receipts WHERE unit_id = $1 ORDER BY id DESC LIMIT 1", &[&unit]).await.expect("receipt");
+    assert_eq!(row.get::<_, Decimal>(0), d("1500.00"));
+    drop(client);
+    db.drop_db().await;
 }
 
 async fn quote(state: &AppState, value_date: NaiveDate) -> DebtQuote {

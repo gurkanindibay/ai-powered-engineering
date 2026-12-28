@@ -15,7 +15,7 @@ import '../widgets/statement_upload_section.dart';
 class BankStatementReconciliationPage extends StatefulWidget {
   final DashboardController controller;
   final Future<ReconciliationDebtQuote?> Function(DateTime)? loadDebtQuote;
-  final Future<Map<String, String>> Function(List<ReconciliationQueueItem>)?
+  final Future<Map<String, ReconciliationPayer>> Function(List<ReconciliationQueueItem>)?
   loadPayerRoles;
 
   const BankStatementReconciliationPage({
@@ -49,7 +49,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
   final Map<DateTime, Future<ReconciliationDebtQuote?>> _quotes = {};
   final Map<String, String> _pendingRowKeys = {};
   String _payerRolesKey = '';
-  Future<Map<String, String>> _payerRolesFuture = Future.value(const {});
+  Future<Map<String, ReconciliationPayer>> _payerRolesFuture = Future.value(const {});
 
   Future<ReconciliationDebtQuote?> _quoteFor(DateTime date) =>
       _quotes.putIfAbsent(
@@ -59,7 +59,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
           ..ignore(),
       );
 
-  Future<Map<String, String>> _payerRolesFor(
+  Future<Map<String, ReconciliationPayer>> _payerRolesFor(
     List<ReconciliationQueueItem> queue,
   ) {
     final pending = queue
@@ -92,14 +92,15 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
           widget.loadPayerRoles ??
           widget.controller.reconciliationController.payerRoles;
       _payerRolesFuture = loader(pending)
-          .catchError((_, _) => const <String, String>{})
+          .catchError((_, _) => const <String, ReconciliationPayer>{})
         ..ignore();
       _payerRolesFuture.then((roles) {
         if (!mounted) return;
         for (final item in pending) {
           final role = roles[item.matchId];
           final moved = _movedTo[item.matchId];
-          if (moved != null && (role == null || moved == role)) {
+          if (moved != null &&
+              (role == null || (moved == role.role && role.hasPayableDebt))) {
             setState(() => _movedTo.remove(item.matchId));
           }
         }

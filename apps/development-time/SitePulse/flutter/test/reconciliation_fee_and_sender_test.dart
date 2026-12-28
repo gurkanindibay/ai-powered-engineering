@@ -470,7 +470,7 @@ void main() {
                     ],
                   ),
                 ),
-                payerRoles: Future.value(const {'m5-single': 'OWNER'}),
+                payerRoles: Future.value(const {'m5-single': ReconciliationPayer('OWNER')}),
               ),
             ),
           ),
@@ -563,7 +563,7 @@ void main() {
                             ),
                           ],
                         ),
-                        loadPayerRoles: (_) async => const {'u5': 'OWNER'},
+                        loadPayerRoles: (_) async => const {'u5': ReconciliationPayer('OWNER')},
                       ),
                     ),
                   );
@@ -650,7 +650,7 @@ void main() {
                         ),
                       ],
                     ),
-                    payerRoles: Future.value(const {'m5-msg': 'TENANT'}),
+                    payerRoles: Future.value(const {'m5-msg': ReconciliationPayer('TENANT')}),
                     initialDebtorAssignments: const {'m5-msg': 'TENANT'},
                   );
                 },
@@ -700,7 +700,7 @@ void main() {
                         ),
                       ],
                     ),
-                    payerRoles: Future.value(const {'m5-msg': 'OWNER'}),
+                    payerRoles: Future.value(const {'m5-msg': ReconciliationPayer('OWNER')}),
                   );
                 },
                 child: const Text('Open Owner'),
@@ -731,6 +731,65 @@ void main() {
       await tester.pumpAndSettle();
       expect(result?.debtorAssignments, {'m5-msg': 'TENANT'});
       expect(result?.optionalMessage, contains('Sayın Deniz Arslan,'));
+    },
+  );
+
+  // covers: SC-09-10-27
+  testWidgets(
+    'a former tenant is warned and can redirect to the current tenant',
+    (tester) async {
+      String? movedTo;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) => MatchedDebtPanel(
+                quote: Future.value(
+                  ReconciliationDebtQuote(
+                    items: [
+                      UnitDebtQuote(
+                        unitId: '3',
+                        debtorType: 'TENANT',
+                        principal: Decimal.parse('1500.00'),
+                        delayFee: Decimal.zero,
+                        total: Decimal.parse('1500.00'),
+                      ),
+                    ],
+                  ),
+                ),
+                unitId: '3',
+                paying: Decimal.parse('1500.00'),
+                matchId: 'former',
+                payerRoles: Future.value(const {
+                  'former': ReconciliationPayer(
+                    'TENANT',
+                    hasPayableDebt: false,
+                  ),
+                }),
+                movedTo: movedTo,
+                estimate: (owed) => Text('estimate: $owed'),
+                onMove: (role) => setState(() => movedTo = role),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Gönderenin ödenebilir borcu yok. Diğer borç kapanmaz, tutar avansa yazılır.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('estimate: 0'), findsOneWidget);
+      await tester.tap(find.text('kiracı borcuna işle'));
+      await tester.pumpAndSettle();
+      expect(movedTo, 'TENANT');
+      expect(
+        find.text('Gönderen kiracı: ödeme kiracı borcuna işlenecek.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('estimate: 1500'), findsOneWidget);
     },
   );
 }

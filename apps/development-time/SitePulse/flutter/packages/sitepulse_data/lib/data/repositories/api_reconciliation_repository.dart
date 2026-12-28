@@ -175,7 +175,7 @@ class ApiReconciliationRepository implements ReconciliationRepository {
   }
 
   @override
-  Future<Map<String, String>> payerRoles({
+  Future<Map<String, ReconciliationPayer>> payerRoles({
     required String siteId,
     required List<ReconciliationQueueItem> items,
   }) async {
@@ -186,10 +186,10 @@ class ApiReconciliationRepository implements ReconciliationRepository {
         'site_id': siteId,
         'lines': [
           for (final item in items)
-            if (item.matchedUnitId != null)
+            if ((item.assignedUnitId ?? item.matchedUnitId) != null)
               {
                 'match_id': item.matchId,
-                'unit_id': item.matchedUnitId,
+                'unit_id': item.assignedUnitId ?? item.matchedUnitId,
                 'sender_name': item.transaction.senderName,
               },
         ],
@@ -199,7 +199,10 @@ class ApiReconciliationRepository implements ReconciliationRepository {
     return {
       for (final line in (body['items'] as List? ?? const []))
         (line as Map<String, dynamic>)['match_id'].toString():
-            line['payer_role'].toString(),
+            ReconciliationPayer(
+              line['payer_role'].toString(),
+              hasPayableDebt: line['has_payable_debt'] as bool? ?? true,
+            ),
     };
   }
 }

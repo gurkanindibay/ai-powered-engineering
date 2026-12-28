@@ -20,7 +20,7 @@ class _RecordingRepo implements ReconciliationRepository {
   }) async => throw UnimplementedError();
 
   @override
-  Future<Map<String, String>> payerRoles({
+  Future<Map<String, ReconciliationPayer>> payerRoles({
     required String siteId,
     required List<ReconciliationQueueItem> items,
   }) async => const {};

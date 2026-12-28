@@ -110,3 +110,10 @@ Feature: Reconciliation queue manual assign and reject
     Then the new transfer is offered as pending approval regardless of the selected dues month
     And re-uploading the earlier transaction reference is flagged as already uploaded
 
+
+  @SC-09-10-27 @layer:api @core @role_manager @linked
+  Scenario: A former tenant's transfer cannot silently settle the current tenant's debt
+    Given a former tenant sends money to a flat whose current tenant owes dues
+    When the manager previews and approves the transfer without redirecting it
+    Then the preview warns that the money goes to advance and the current tenant's debt remains open
+    And the manager can explicitly redirect the transfer to the current tenant's debt

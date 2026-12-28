@@ -34,7 +34,7 @@ class ImportSummaryReviewDialog extends StatefulWidget {
   onConfirm;
 
   /// Whose debt posting each line settles, by match id.
-  final Future<Map<String, String>> Function(List<ReconciliationQueueItem>)?
+  final Future<Map<String, ReconciliationPayer>> Function(List<ReconciliationQueueItem>)?
   loadPayerRoles;
   final VoidCallback onShowUnmatched;
   final VoidCallback? onOpenDetail;
@@ -75,7 +75,7 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
   late final List<ReconciliationQueueItem> _alreadyUploadedItems;
   late final List<ReconciliationQueueItem> _expenseItems;
   late final Set<String> _selectedIds;
-  late final Future<Map<String, String>> _payerRoles;
+  late final Future<Map<String, ReconciliationPayer>> _payerRoles;
 
   /// Match id to the debtor role the manager moved the line to.
   final Map<String, String> _movedTo = {};
