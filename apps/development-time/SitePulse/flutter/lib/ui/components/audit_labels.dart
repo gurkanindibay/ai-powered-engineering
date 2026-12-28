@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:intl/intl.dart';
 import 'package:sitepulse_domain/domain/models/audit_event.dart';
 
@@ -115,6 +113,8 @@ const String auditTableFallback = 'Kayıt';
 /// Turkish words for server role codes and enum values shown in the audit
 /// detail; unmapped values keep their raw text.
 const Map<String, String> auditEnumLabels = {
+  'LOCAL': 'Yerel hesap',
+  'GOOGLE': 'Google',
   'AUDITOR': 'Denetçi',
   'ACTIVE': 'Aktif',
   'SUSPENDED': 'Askıya alındı',
@@ -132,6 +132,18 @@ const Map<String, String> auditEnumLabels = {
 
 /// Turkish field names for the changed-field rows of the audit detail.
 const Map<String, String> auditFieldLabels = {
+  'amount': 'Tutar',
+  'name': 'Ad',
+  'full_name': 'Ad soyad',
+  'email': 'E-posta',
+  'is_active': 'Etkin',
+  'auth_provider': 'Giriş yöntemi',
+  'must_change_password': 'Şifre değişikliği gerekli',
+  'payment_date': 'Tahsilat tarihi',
+  'value_date': 'Valör tarihi',
+  'created_at': 'Oluşturulma zamanı',
+  'updated_at': 'Güncellenme zamanı',
+  'description': 'Açıklama',
   'status': 'Durum',
   'review_status': 'İnceleme durumu',
   'role': 'Rol',
@@ -174,12 +186,17 @@ String accessActionLabel(String code) => accessActionLabels[code] ?? 'İşlem';
 String accessResourceLabel(String code) =>
     accessResourceLabels[code] ?? auditTableFallback;
 
-/// A server-resolved actor name, with the system actor in words.
+/// A server-resolved actor name, with a safe fallback for old actor references.
 String accessActorLabel(String actor) {
-  if (actor == 'system') return auditActorSystem;
-  // Finance records name the actor as `user:<id> <email>`; show the email only.
-  final match = RegExp(r'^user:\S+ <(.*)>$').firstMatch(actor);
-  return match?.group(1) ?? actor;
+  final value = actor.trim();
+  if (value == 'system') return auditActorSystem;
+  if (value.isEmpty ||
+      value.startsWith('user:') ||
+      value.contains('@') ||
+      RegExp(r'^\d+$').hasMatch(value)) {
+    return auditActorUnknown;
+  }
+  return value;
 }
 
 /// Turkish words for the record status and outcome codes of finance lists.
@@ -247,7 +264,15 @@ String yearFindingLabel(String checkId, String message) =>
 String auditEnumLabel(String code) =>
     auditEnumLabels[code.trim().toUpperCase()] ?? code;
 
-String auditFieldLabel(String field) => auditFieldLabels[field] ?? field;
+String auditFieldLabel(String field) => auditFieldLabels[field] ?? 'Diğer alan';
+
+/// Internal identifiers and authentication bookkeeping do not describe a
+/// change to the person reading the audit record.
+bool auditFieldVisible(String field) =>
+    !field.endsWith('_id') &&
+    field != 'id' &&
+    field != 'auth_version' &&
+    field != 'password_hash';
 
 String _tableLabel(String table) =>
     auditTableLabels[table.trim().toLowerCase()] ?? auditTableFallback;
@@ -490,6 +515,7 @@ const Set<String> _auditEnumFields = {
   'review_status',
   'target_status',
   'role',
+  'auth_provider',
 };
 
 final RegExp _isoTimestamp = RegExp(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}');
@@ -497,15 +523,23 @@ final RegExp _isoTimestamp = RegExp(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}');
 /// Display text for a changed value; null and empty show a placeholder.
 String auditValueText(Object? value, {String? field}) {
   if (value == null) return auditDetailEmptyValue;
+  if (field != null && !auditFieldLabels.containsKey(field)) {
+    return 'Gizlendi';
+  }
+  if (value is bool) return value ? 'Evet' : 'Hayır';
   if (value is String) {
+    if (value == '(redacted)' || value == '[REDACTED]') return 'Gizlendi';
     if (value.isEmpty) return auditDetailEmptyValue;
-    if (_auditEnumFields.contains(field)) return auditEnumLabel(value);
+    if (_auditEnumFields.contains(field)) {
+      return auditEnumLabels[value.trim().toUpperCase()] ?? 'Bilinmiyor';
+    }
     if (field == 'period_key') return trMonthLabel(value);
+    if (RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value)) return trDay(value);
     final at = _isoTimestamp.hasMatch(value) ? DateTime.tryParse(value) : null;
     if (at != null) return DateFormat('dd.MM.yyyy HH:mm').format(at.toLocal());
     return value;
   }
   if (field == 'votes' && value is List) return '${value.length} oy';
-  if (value is Map || value is List) return jsonEncode(value);
+  if (value is Map || value is List) return 'Gizlendi';
   return '$value';
 }

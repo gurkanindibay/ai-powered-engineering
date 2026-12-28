@@ -259,8 +259,6 @@ class _AdvanceExitSettlementCardState
           ),
           const SizedBox(height: AppSpacing.xs),
           Text('Hak sahibi: ${item.beneficiaryName}'),
-          if (item.beneficiaryPersonId?.isNotEmpty == true)
-            Text('Kişi kaydı: ${item.beneficiaryPersonId}'),
           Text('Kaynak borçlu: ${debtorLabel(item.sourceDebtor)}'),
           if (!_isPayout) Text('Hedef borçlu: ${item.targetDebtor ?? '—'}'),
           Text('Tutar: ${formatTry(item.amount)}'),

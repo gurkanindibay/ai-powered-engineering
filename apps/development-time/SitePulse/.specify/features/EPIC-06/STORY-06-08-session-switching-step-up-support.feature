@@ -44,6 +44,7 @@ Feature: Multi-site and multi-profile switching, step-up auth, refresh cookies, 
     Given the audit list shows an event
     When the manager taps the row
     Then a detail sheet opens with the change diff, actor, role and request id
+    And field labels and values are readable in Turkish and internal identifiers are hidden
 
   @SC-06-08-07 @layer:backend @linked @core @role_manager
   Scenario: Audit access events are hidden by default and shown on request

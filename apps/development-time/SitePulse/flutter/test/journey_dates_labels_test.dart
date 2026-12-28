@@ -34,4 +34,30 @@ void main() {
 
     expect(auditResourceLabel(denial), 'Aidat');
   });
+  test(
+    'audit details localize values and omit internal identifiers (#2002)',
+    () {
+      expect(auditFieldLabel('auth_provider'), 'Giriş yöntemi');
+      expect(auditValueText('LOCAL', field: 'auth_provider'), 'Yerel hesap');
+      expect(auditValueText(true, field: 'is_active'), 'Evet');
+      expect(
+        auditValueText('(redacted)', field: 'must_change_password'),
+        'Gizlendi',
+      );
+      expect(auditFieldVisible('person_id'), isFalse);
+      expect(auditFieldVisible('site_id'), isFalse);
+      expect(auditFieldVisible('auth_version'), isFalse);
+      expect(auditFieldLabel('unexpected_field'), 'Diğer alan');
+      expect(
+        auditValueText('raw value', field: 'unexpected_field'),
+        'Gizlendi',
+      );
+      expect(auditValueText('2026-11-19', field: 'payment_date'), '19.11.2026');
+      expect(
+        accessActorLabel('user:2 <manager@example.com>'),
+        auditActorUnknown,
+      );
+      expect(accessActorLabel('Journey Manager'), 'Journey Manager');
+    },
+  );
 }
