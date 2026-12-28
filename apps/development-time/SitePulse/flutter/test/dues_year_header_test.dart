@@ -78,6 +78,20 @@ void main() {
     }
     expect(find.text('Kas 2026 · KAPALI · incelendi'), findsOneWidget);
     expect(find.text('Oca 2026 · —'), findsOneWidget);
+    // covers: SC-07-21-91
+    final strip = [
+      for (var month = 1; month <= 12; month++)
+        tester.getTopLeft(
+          find.byKey(Key('fiscal_year_month_2026-${'$month'.padLeft(2, '0')}')),
+        ),
+    ];
+    for (var i = 1; i < strip.length; i++) {
+      final (previous, next) = (strip[i - 1], strip[i]);
+      expect(
+        next.dy > previous.dy || (next.dy == previous.dy && next.dx > previous.dx),
+        isTrue,
+      );
+    }
   });
 
   // covers: SC-07-21-09

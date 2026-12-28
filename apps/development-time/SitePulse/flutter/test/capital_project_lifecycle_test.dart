@@ -76,6 +76,44 @@ void main() {
     expect(find.textContaining('/1000'), findsNothing);
   });
 
+  // covers: SC-10-07-08
+  testWidgets('installment share follows the installment amount', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: CapitalProjectsSubTabContent(
+              activeSubTab: 0,
+              project: _project,
+              installments: [
+                CapitalProjectInstallmentItem(
+                  id: 'i-1',
+                  projectId: _project.id,
+                  installmentNumber: 1,
+                  totalInstallments: 3,
+                  dueDate: DateTime(2026, 11, 30),
+                  installmentBudget: (_project.totalBudget /
+                          Decimal.fromInt(3))
+                      .toDecimal(scaleOnInfinitePrecision: 2),
+                  percentage: Decimal.parse('33.34'),
+                  isAccrued: false,
+                ),
+              ],
+              shares: const [],
+              disbursements: const [],
+              onAccrueInstallment: (_, _, _) async {},
+              onRecordDisbursement: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('1. Taksit (%33,33)'), findsOneWidget);
+  });
+
   // covers: SC-10-07-05
   testWidgets('editing after an accrual keeps the accrued installment', (
     tester,

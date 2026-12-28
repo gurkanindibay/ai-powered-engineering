@@ -672,6 +672,13 @@ void main() {
       expect(await controller.generateSiteInviteLink(), isTrue);
       expect(controller.unitInviteInfo?.unitLabel, 'Site A');
       expect(controller.unitInviteInfo?.title, 'Site Sakinlerini Davet Et');
+
+      // covers: SC-04-02-07
+      controller.addListener(() {
+        if (controller.unitInviteInfo != null) controller.clearInviteInfo();
+      });
+      expect(await controller.generateSiteInviteLink(), isTrue);
+      expect(controller.inviteErrorMessage, isNull);
     },
   );
 

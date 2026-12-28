@@ -110,3 +110,15 @@ Feature: Reconciliation queue manual assign and reject
     Then the new transfer is offered as pending approval regardless of the selected dues month
     And re-uploading the earlier transaction reference is flagged as already uploaded
 
+
+  @SC-09-10-91 @layer:flutter @linked @edge @role_manager
+  Scenario: Every match is visible in the batch approval
+    Given four matched statement rows
+    When the manager opens the batch approval
+    Then the rows scroll with the page and not in a small box
+
+  @SC-09-10-92 @layer:flutter @linked @edge @role_manager
+  Scenario: A paid month is told apart from the total debt
+    Given a flat with nothing open in the selected month
+    When its transfer is matched
+    Then the note says the current debt figure covers all periods

@@ -332,6 +332,18 @@ void main() {
     });
   });
 
+  // covers: SC-06-03-04
+  test('a password account is told to sign in with its password', () {
+    expect(
+      AppStrings.localizedErrorMessage(
+        'CONFLICT',
+        fallback:
+            'Sign in with your existing method before linking a Google identity',
+      ),
+      AppStrings.googleSignInPasswordAccount,
+    );
+  });
+
   // covers: SC-06-03-03
   test('an unknown Google account is told it needs an invitation link', () {
     for (final refusal in [

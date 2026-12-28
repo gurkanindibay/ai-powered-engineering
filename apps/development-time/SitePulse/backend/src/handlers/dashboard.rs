@@ -1128,11 +1128,17 @@ mod tests {
     #[test]
     fn only_past_due_or_older_debt_makes_a_flat_overdue() {
         let none = rust_decimal::Decimal::ZERO;
-        assert!(!is_flat_overdue(false, 0, none, false), "open but not yet due");
+        assert!(
+            !is_flat_overdue(false, 0, none, false),
+            "open but not yet due"
+        );
         assert!(is_flat_overdue(false, 1, none, false));
         assert!(!is_flat_overdue(true, 0, none, false));
         assert!(is_flat_overdue(true, 0, rust_decimal::Decimal::ONE, false));
-        assert!(is_flat_overdue(true, 0, none, true), "past-due charge of another period");
+        assert!(
+            is_flat_overdue(true, 0, none, true),
+            "past-due charge of another period"
+        );
     }
 
     #[test]

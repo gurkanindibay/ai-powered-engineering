@@ -727,7 +727,7 @@ class ReconciliationController extends ChangeNotifier {
       confidence = amountMatchesBalance ? 100 : 90;
       status = confidence >= 70 ? 'ONAY_BEKLIYOR' : 'ESLESTIRILEMEDI';
       notes = outstandingBalance == Decimal.zero
-          ? 'Seçili dönemde açık aidat borcu bulunmuyor • ${formatTry(amount)} tutarındaki ödeme açık borca veya avans bakiyesine işlenecek.'
+          ? 'Seçili dönemde açık aidat borcu bulunmuyor; Mevcut Borç tüm dönemleri kapsar • ${formatTry(amount)} tutarındaki ödeme diğer dönemlerin borcuna veya avans bakiyesine işlenecek.'
           : (amountMatchesBalance
                 ? 'Tutar, listelenen borçla birebir eşleşti'
                 : 'Daire ve sakin tespit edildi');

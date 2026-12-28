@@ -70,3 +70,9 @@ Feature: Period timeline
     When the resident opens the balance card, the debt details and the payment dialog
     Then the month is shown with the label KAPALI
     And a draft month or one with no record is shown without a label
+
+  @SC-07-21-91 @layer:flutter @linked @edge @role_manager
+  Scenario: The month strip reads in calendar order
+    Given a fiscal year of twelve months
+    When its header is shown
+    Then January comes first and December last

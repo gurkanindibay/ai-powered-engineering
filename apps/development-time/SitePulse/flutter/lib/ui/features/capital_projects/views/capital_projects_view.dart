@@ -1,6 +1,8 @@
 export 'capital_project_wizard_page.dart';
 export 'record_disbursement_page.dart';
 
+import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import '../../../../testing/test_id.dart';
 
 import 'package:decimal/decimal.dart';
@@ -109,7 +111,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
         Decimal totalReserveFund = Decimal.zero;
 
         for (final p in projects) {
-          totalBudgetSum += p.totalBudget;
+          if (p.status != 'CANCELLED') totalBudgetSum += p.totalBudget;
           totalCollectedSum += p.collectedAmount;
           totalDisbursedSum += p.disbursedAmount;
         }
@@ -444,6 +446,13 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                                   ),
                                 ),
                                 const SizedBox(width: 8),
+                                if (proj.status == 'CANCELLED') ...[
+                                  const SpStatusBadge(
+                                    label: 'İptal',
+                                    tone: SpTone.danger,
+                                  ),
+                                  const SizedBox(width: 8),
+                                ],
                                 Container(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 6,

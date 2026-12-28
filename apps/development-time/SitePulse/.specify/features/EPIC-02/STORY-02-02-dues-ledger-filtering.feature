@@ -111,3 +111,9 @@ Feature: Flat-by-flat dues ledger and filtering
     Then neither flat shows "BORÇ YOK" and both offer "Tahsilat Gir"
     And the not-yet-due one is shown as open and the past-due one counts under "Geciken"
     And the all-periods open receivable includes both charges
+
+  @SC-02-02-91 @layer:flutter @linked @edge @role_manager
+  Scenario: Collection percentages are rounded one way
+    Given 3.770,26 collected of 6.308,78
+    When the dues overview is shown
+    Then the month and the total both read %59,8

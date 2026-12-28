@@ -6,6 +6,7 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
+import '../../../components/site_today.dart';
 import '../../../../testing/test_id.dart';
 import '../../../components/tr_formats.dart';
 
@@ -29,7 +30,10 @@ class PaymentPlanPage extends StatefulWidget {
 
 class _PaymentPlanPageState extends State<PaymentPlanPage> {
   int _count = 3;
-  late DateTime _firstDue = DateTime.now().add(const Duration(days: 7));
+  /// The server's date once loaded, the device date until then.
+  DateTime _today = DateUtils.dateOnly(DateTime.now());
+  late DateTime _firstDue = _today.add(const Duration(days: 7));
+  bool _firstDuePicked = false;
   List<PaymentPlanApprover>? _approvers;
   bool _submitting = false;
   Object? _submitError;
@@ -38,6 +42,18 @@ class _PaymentPlanPageState extends State<PaymentPlanPage> {
   void initState() {
     super.initState();
     _loadApprovers();
+    _applySiteToday();
+  }
+
+  Future<void> _applySiteToday() async {
+    final today = await loadSiteToday();
+    if (today == null || !mounted) return;
+    setState(() {
+      _today = today;
+      if (!_firstDuePicked) {
+        _firstDue = today.add(const Duration(days: 7));
+      }
+    });
   }
 
   Future<void> _loadApprovers() async {
@@ -122,12 +138,15 @@ class _PaymentPlanPageState extends State<PaymentPlanPage> {
                         final picked = await showDatePicker(
                           context: context,
                           initialDate: _firstDue,
-                          firstDate: DateTime.now(),
-                          lastDate: DateTime.now().add(
-                            const Duration(days: 365),
-                          ),
+                          firstDate: _today,
+                          lastDate: _today.add(const Duration(days: 365)),
                         );
-                        if (picked != null) setState(() => _firstDue = picked);
+                        if (picked != null) {
+                          setState(() {
+                            _firstDuePicked = true;
+                            _firstDue = picked;
+                          });
+                        }
                       },
               ),
             ),

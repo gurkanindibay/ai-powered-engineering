@@ -132,3 +132,25 @@ Feature: Fiscal year assembly decision capture (Y4, Y6, T7, FY-5)
     Given an auditor opens the management term screen
     Then the term length is shown as text without selection controls
     And the general assembly heading shows the deadline or says none is set
+
+  @SC-07-26-20 @layer:flutter @linked @role_manager
+  Scenario: A meeting date is typed as in the rest of the app
+    When the manager enters a meeting time as day.month.year
+    Then the meeting is saved for that day and time
+
+  @SC-07-26-21 @layer:flutter @linked @role_manager
+  Scenario: The decision date is typed as in the rest of the app
+    When the manager enters the decision date as day.month.year
+    Then the decision is recorded on that day
+
+  @SC-07-26-91 @layer:flutter @linked @edge @role_manager
+  Scenario: Re-electing the current manager in management terms gives no authority warning
+    Given the signed-in manager is a candidate
+    When she records an election naming herself
+    Then no authority warning is shown
+
+  @SC-07-26-92 @layer:flutter @linked @edge @role_manager
+  Scenario: Re-electing the current manager in the fiscal year gives no authority warning
+    Given the signed-in manager is a candidate
+    When she records the assembly decision naming herself
+    Then no authority warning is shown

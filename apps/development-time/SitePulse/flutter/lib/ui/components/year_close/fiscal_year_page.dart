@@ -23,6 +23,9 @@ import '../../../repository_registry.dart';
 import '../../../testing/test_id.dart';
 import '../app_fullscreen_page.dart';
 import '../sp_dialog_pages.dart';
+import '../site_today.dart';
+import '../../payments/finance/finance_workflow.dart'
+    show financeDate, financeDateText;
 import '../step_up_prompt.dart';
 import '../dues/billing_period_close_controller.dart';
 import 'assembly_budget_section.dart';
@@ -109,6 +112,7 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
   int _callNumber = 1;
   int? _handoverDays;
   String? _decisionError;
+  DateTime? _siteToday;
   late final TextEditingController _decisionDateController;
   late final TextEditingController _decisionNotesController;
   int _generation = 0;
@@ -120,12 +124,16 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
     _periods = widget.periods ?? RepositoryRegistry.paymentsPhase3();
     _statements =
         widget.statements ?? RepositoryRegistry.statementBalancesOrNull();
-    final now = DateTime.now();
-    final mm = now.month.toString().padLeft(2, '0');
-    final dd = now.day.toString().padLeft(2, '0');
-    _decisionDateController = TextEditingController(
-      text: '${now.year}-$mm-$dd',
-    );
+    final deviceDate = financeDateText(DateTime.now());
+    _decisionDateController = TextEditingController(text: deviceDate);
+    loadSiteToday().then((today) {
+      if (today == null || !mounted) return;
+      _siteToday = today;
+      // A typed date is never replaced.
+      if (_decisionDateController.text == deviceDate) {
+        _decisionDateController.text = financeDateText(today);
+      }
+    });
     _decisionNotesController = TextEditingController();
     BillingPeriodCloseController.siteModeRevision.addListener(_reloadMode);
     _load();
@@ -237,25 +245,9 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
     if (mounted) await _load(year);
   }
 
-  static DateTime? _parseIsoDate(String value) {
-    final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(value);
-    if (match == null) return null;
-    final y = int.parse(match.group(1)!);
-    final m = int.parse(match.group(2)!);
-    final d = int.parse(match.group(3)!);
-    final parsed = DateTime.tryParse(value);
-    if (parsed == null ||
-        parsed.year != y ||
-        parsed.month != m ||
-        parsed.day != d) {
-      return null;
-    }
-    return parsed;
-  }
-
   Future<void> _pickDecisionDate() async {
-    final now = DateTime.now();
-    final initial = _parseIsoDate(_decisionDateController.text.trim()) ?? now;
+    final now = _siteToday ?? DateTime.now();
+    final initial = financeDate(_decisionDateController.text) ?? now;
     final picked = await showDatePicker(
       context: context,
       initialDate: initial.isAfter(now) ? now : initial,
@@ -263,10 +255,8 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
       lastDate: now,
     );
     if (picked == null || !mounted) return;
-    final mm = picked.month.toString().padLeft(2, '0');
-    final dd = picked.day.toString().padLeft(2, '0');
     setState(() {
-      _decisionDateController.text = '${picked.year}-$mm-$dd';
+      _decisionDateController.text = financeDateText(picked);
       _decisionError = null;
     });
   }
@@ -287,18 +277,20 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
       );
       return;
     }
-    final rawDate = _decisionDateController.text.trim();
-    if (_parseIsoDate(rawDate) == null) {
+    final decidedOn = financeDate(_decisionDateController.text);
+    if (decidedOn == null) {
       setState(
-        () => _decisionError = 'Geçerli bir karar tarihi girin (YYYY-AA-GG).',
+        () => _decisionError = 'Geçerli bir karar tarihi girin (GG.AA.YYYY).',
       );
       return;
     }
+    final currentUserId =
+        widget.currentUserId ?? RepositoryRegistry.currentUserIdOrNull();
     final revokesSelfImmediately =
         _electedManagers.isNotEmpty &&
         (_handoverDays ?? 0) == 0 &&
-        (widget.currentUserId == null ||
-            !_electedManagers.any((p) => p.userId == widget.currentUserId));
+        (currentUserId == null ||
+            !_electedManagers.any((p) => p.userId == currentUserId));
     if (revokesSelfImmediately) {
       final confirmed = await showSpPage<bool>(
         context: context,
@@ -332,7 +324,7 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
         await _repository.recordAssemblyDecision(
           year,
           outcome: _decisionOutcome,
-          decidedOn: rawDate,
+          decidedOn: decidedOn.toIso8601String().substring(0, 10),
           callNumber: _callNumber,
           notes: _decisionNotesController.text.trim(),
           managerReleases: [
@@ -752,7 +744,7 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
               key: const Key('assembly_decision_date'),
               controller: _decisionDateController,
               decoration: InputDecoration(
-                labelText: 'Karar tarihi (YYYY-AA-GG)',
+                labelText: 'Karar tarihi (GG.AA.YYYY)',
                 suffixIcon: IconButton(
                   tooltip: 'Tarih seç',
                   onPressed: _pickDecisionDate,

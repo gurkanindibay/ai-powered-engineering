@@ -85,3 +85,9 @@ Feature: Capital project creation and budget allocation
     Then only the current owner's liability on the selected project is paid
     And a stale selection of the former owner's liability is refused
     And the former owner can pay their own liability when identified as the payer
+
+  @SC-10-01-13 @layer:flutter @linked @role_manager
+  Scenario: A new project takes its default dates from the site date
+    Given the device date differs from the site date
+    When the manager opens the new project form
+    Then the first installment and start dates follow the site date

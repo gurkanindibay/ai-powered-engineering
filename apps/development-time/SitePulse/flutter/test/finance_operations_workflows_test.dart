@@ -480,7 +480,8 @@ void main() {
       expect(repo.saved, isNull);
       expect(_key('finance_ops_scheduled_at'), findsOneWidget);
     }
-    await _enter(tester, 'scheduled_at', '2026-02-28 10:00');
+    // covers: SC-07-26-20
+    await _enter(tester, 'scheduled_at', '28.02.2026 10:00');
     await _tap(tester, 'finance_ops_save');
     expect(
       repo.saved?['scheduled_at'],

@@ -244,19 +244,13 @@ class _FinanceFormState extends State<_FinanceForm> {
       financeDate(text)?.toIso8601String().substring(0, 10);
 
   DateTime? _localDateTime(String text) {
-    final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$')
-        .firstMatch(text);
+    final match = RegExp(r'^(\S+) (\d{2}):(\d{2})$').firstMatch(text);
     if (match == null) return null;
-    final parts = [for (var i = 1; i <= 5; i++) int.parse(match.group(i)!)];
-    final value = DateTime(parts[0], parts[1], parts[2], parts[3], parts[4]);
-    if (value.year != parts[0] ||
-        value.month != parts[1] ||
-        value.day != parts[2] ||
-        value.hour != parts[3] ||
-        value.minute != parts[4]) {
-      return null;
-    }
-    return value;
+    final date = financeDate(match.group(1));
+    final hour = int.parse(match.group(2)!);
+    final minute = int.parse(match.group(3)!);
+    if (date == null || hour > 23 || minute > 59) return null;
+    return DateTime(date.year, date.month, date.day, hour, minute);
   }
 
   String? _percent(String text) {
@@ -302,7 +296,7 @@ class _FinanceFormState extends State<_FinanceForm> {
     if (time == null) return;
     String two(int value) => value.toString().padLeft(2, '0');
     input.text =
-        '${date.toIso8601String().substring(0, 10)} ${two(time.hour)}:${two(time.minute)}';
+        '${financeDateText(date)} ${two(time.hour)}:${two(time.minute)}';
     if (mounted) setState(() {});
   }
 
@@ -449,7 +443,7 @@ class _FinanceFormState extends State<_FinanceForm> {
           : decoration.copyWith(
               hintText: switch (field.kind) {
                 FinanceFieldKind.month => 'YYYY-AA',
-                FinanceFieldKind.dateTime => 'YYYY-AA-GG SS:dd',
+                FinanceFieldKind.dateTime => 'GG.AA.YYYY SS:dd',
                 _ => 'GG.AA.YYYY',
               },
               // Stays visible after typing, unlike the hint (#1796).
@@ -457,7 +451,7 @@ class _FinanceFormState extends State<_FinanceForm> {
                   field.helper ??
                   switch (field.kind) {
                     FinanceFieldKind.month => 'Biçim: YYYY-AA',
-                    FinanceFieldKind.dateTime => 'Biçim: YYYY-AA-GG SS:dd',
+                    FinanceFieldKind.dateTime => 'Biçim: GG.AA.YYYY SS:dd',
                     _ => 'Biçim: GG.AA.YYYY',
                   },
               suffixIcon: testId(

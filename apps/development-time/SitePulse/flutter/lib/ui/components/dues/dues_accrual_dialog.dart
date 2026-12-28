@@ -8,6 +8,7 @@ import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
+import '../site_today.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 import '../../dashboard/dashboard_controller.dart';
@@ -145,13 +146,14 @@ Future<void> showAccrueDuesDialog(
   BuildContext context,
   DashboardController controller,
 ) async {
+  final today = await loadSiteToday() ?? DateTime.now();
+  if (!context.mounted) return;
   String selectedMonth = controller.selectedDuesMonth;
-  if (selectedMonth.isEmpty)
-    selectedMonth = _formatTurkishMonth(DateTime.now());
+  if (selectedMonth.isEmpty) selectedMonth = _formatTurkishMonth(today);
   final initialPeriod = _parseTurkishMonth(selectedMonth);
   DateTime selectedDueDate = defaultAccrualDueDate(
     initialPeriod,
-    DateTime.now(),
+    today,
   );
   final isDark = AppColors.isDark(context);
   // An unreadable policy falls back to the rule without proration.
@@ -237,12 +239,11 @@ Future<void> showAccrueDuesDialog(
                               onPressed: isSubmitting
                                   ? null
                                   : () async {
-                                      final now = DateTime.now();
                                       final options = List<DateTime>.generate(
                                         13,
                                         (index) => DateTime(
-                                          now.year,
-                                          now.month - 6 + index,
+                                          today.year,
+                                          today.month - 6 + index,
                                         ),
                                       );
                                       final choice =
@@ -265,7 +266,7 @@ Future<void> showAccrueDuesDialog(
                                           selectedDueDate =
                                               defaultAccrualDueDate(
                                                 choice,
-                                                DateTime.now(),
+                                                today,
                                               );
                                         });
                                       }
@@ -356,7 +357,7 @@ Future<void> showAccrueDuesDialog(
                     ],
                   ),
                 ),
-                if (isPastDueDate(selectedDueDate, DateTime.now())) ...[
+                if (isPastDueDate(selectedDueDate, today)) ...[
                   const SizedBox(height: 12),
                   testId(
                     'accrual_dialog_past_due',

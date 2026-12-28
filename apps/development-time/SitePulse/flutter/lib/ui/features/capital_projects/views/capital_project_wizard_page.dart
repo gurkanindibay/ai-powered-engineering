@@ -1,3 +1,4 @@
+import '../../../components/site_today.dart';
 import '../../../../testing/test_id.dart';
 
 import 'package:decimal/decimal.dart';
@@ -80,6 +81,10 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
   final _decisionController = TextEditingController();
   DateTime? _pickedStartDate;
 
+  /// The server's date once loaded, the device date until then.
+  late DateTime _today;
+  bool _firstDuePicked = false;
+
   /// The first due date unless the manager chose a start date.
   DateTime get _startDate => _pickedStartDate ?? _firstDueDate;
 
@@ -108,7 +113,9 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
   void initState() {
     super.initState();
     final now = DateTime.now();
-    _firstDueDate = _addMonths(DateTime(now.year, now.month, now.day), 1);
+    _today = DateTime(now.year, now.month, now.day);
+    _firstDueDate = _addMonths(_today, 1);
+    _applySiteToday();
     _budgetController.addListener(_onBudgetChanged);
     final project = widget.existing;
     if (project == null) return;
@@ -132,6 +139,15 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
     }
   }
 
+  Future<void> _applySiteToday() async {
+    final today = await loadSiteToday();
+    if (today == null || !mounted) return;
+    setState(() {
+      _today = today;
+      if (!_isEdit && !_firstDuePicked) _firstDueDate = _addMonths(today, 1);
+    });
+  }
+
   void _onBudgetChanged() {
     if (mounted) setState(() {});
   }
@@ -145,15 +161,17 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
   }
 
   Future<void> _pickFirstDueDate() async {
-    final now = DateTime.now();
     final picked = await showDatePicker(
       context: context,
       initialDate: _firstDueDate,
-      firstDate: DateTime(now.year - 1, 1, 1),
-      lastDate: DateTime(now.year + 5, 12, 31),
+      firstDate: DateTime(_today.year - 1, 1, 1),
+      lastDate: DateTime(_today.year + 5, 12, 31),
     );
     if (picked != null && mounted) {
-      setState(() => _firstDueDate = picked);
+      setState(() {
+        _firstDuePicked = true;
+        _firstDueDate = picked;
+      });
     }
   }
 
@@ -304,7 +322,7 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
   }
 
   Widget _buildDates(BuildContext context) {
-    final latest = DateTime(DateTime.now().year + 10);
+    final latest = DateTime(_today.year + 10);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

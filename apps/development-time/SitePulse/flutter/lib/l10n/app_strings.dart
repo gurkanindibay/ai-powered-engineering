@@ -292,6 +292,11 @@ class AppStrings {
   static const sortByUnitAscendingShort = '↑ Daire';
   static const sortByUnitDescendingShort = '↓ Daire';
 
+  /// Google sign-in on an e-mail that already has a password account.
+  static const googleSignInPasswordAccount =
+      'Bu e-posta adresiyle şifreli bir hesap var. E-posta ve şifrenizle giriş '
+      'yapın. Google hesabı bağlama henüz uygulama içinden yapılamıyor.';
+
   /// Returns a user-friendly Turkish message for standard backend error codes.
   static String localizedErrorMessage(String? code, {String? fallback}) {
     final usableFallback = fallback?.trim().isNotEmpty == true
@@ -435,6 +440,11 @@ class AppStrings {
     final normalized = text.toLowerCase();
     if (normalized.startsWith('client id and client secret are required')) {
       return 'Bağlantı henüz yapılandırılmadı. Önce “Bağlantıyı yapılandır” ile istemci bilgilerini girin.';
+    }
+    if (normalized.startsWith(
+      'sign in with your existing method before linking a google identity',
+    )) {
+      return googleSignInPasswordAccount;
     }
     final fixedSecurityMessage = switch (normalized) {
       'security context missing' =>

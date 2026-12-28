@@ -733,4 +733,36 @@ void main() {
       expect(result?.optionalMessage, contains('Sayın Deniz Arslan,'));
     },
   );
+
+  // covers: SC-09-10-91
+  testWidgets('the batch approval list has no inner scroll box', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showReconciliationConfirmationPage(
+              context: context,
+              items: [for (var i = 0; i < 4; i++) _row()],
+              quoteFor: (_) async => null,
+              payerRoles: Future.value(const {}),
+              isBatch: true,
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    final rows = find.byIcon(Icons.apartment);
+    expect(rows, findsNWidgets(4));
+    expect(
+      find.ancestor(of: rows.last, matching: find.byType(Scrollable)),
+      findsOneWidget,
+    );
+  });
 }

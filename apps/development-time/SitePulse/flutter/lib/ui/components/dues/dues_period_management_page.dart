@@ -292,7 +292,8 @@ class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
     );
     final percent = accrued > Decimal.zero
         ? (collected * Decimal.fromInt(100) / accrued).toDecimal(
-            scaleOnInfinitePrecision: 1,
+            // Truncating here would disagree with the server's rounding.
+            scaleOnInfinitePrecision: 4,
           )
         : null;
     return Column(
