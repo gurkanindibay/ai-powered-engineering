@@ -1360,3 +1360,74 @@ async fn sole_manager_self_approves_correction_with_step_up_even_with_auditor_bu
         .await;
     assert!(matches!(blocked_by_acc, Err(FinanceError::Forbidden(_))));
 }
+
+#[tokio::test]
+async fn when_sole_manager_also_has_a_person_card_then_correction_self_approves_with_step_up() {
+    let state = fixture().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner
+            .users
+            .retain(|u| u.role != Role::SiteManager && u.role != Role::Accountant);
+        inner.users.push(User {
+            id: "solo-mgr".to_string(),
+            site_id: SITE.to_string(),
+            full_name: "Solo Manager".to_string(),
+            email: "solo-mgr@example.com".to_string(),
+            phone: String::new(),
+            password_hash: Some("h".to_string()),
+            role: Role::SiteManager,
+            must_change_password: false,
+            auth_provider: AuthProvider::Local,
+            google_sub: None,
+            avatar_url: None,
+            created_at: chrono::DateTime::UNIX_EPOCH,
+            person_id: Some(77),
+        });
+        inner.users.push(User {
+            id: "person-77".to_string(),
+            site_id: SITE.to_string(),
+            full_name: "Solo Manager".to_string(),
+            email: "solo-mgr@example.com".to_string(),
+            phone: String::new(),
+            password_hash: None,
+            role: Role::SiteManager,
+            must_change_password: false,
+            auth_provider: AuthProvider::Local,
+            google_sub: None,
+            avatar_url: None,
+            created_at: chrono::DateTime::UNIX_EPOCH,
+            person_id: Some(77),
+        });
+    }
+    push_due(&state, liability("sm5-pc-1", "1400.00", today())).await;
+    let solo = manager("solo-mgr");
+    let corrections = CorrectionService::new(&state);
+    let requested = corrections
+        .request(
+            &solo,
+            request("sm5-pc-1", "CANCEL", None, "duplicate accrual"),
+        )
+        .await
+        .unwrap();
+
+    let views = sitepulse_backend::services::approval_views::correction_views(
+        &state,
+        &solo,
+        vec![requested.clone()],
+    )
+    .await;
+    assert!(views[0].caller_can_approve);
+    assert!(matches!(
+        corrections
+            .decide_with_step_up(&solo, requested.id, approve(), false)
+            .await,
+        Err(FinanceError::StepUp(_))
+    ));
+    let approved = corrections
+        .decide_with_step_up(&solo, requested.id, approve(), true)
+        .await
+        .unwrap();
+    assert_eq!(approved.status, REQUEST_APPROVED);
+    assert!(approved.self_approved);
+}

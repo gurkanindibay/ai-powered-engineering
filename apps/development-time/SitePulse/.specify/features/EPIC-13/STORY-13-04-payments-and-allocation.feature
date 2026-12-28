@@ -114,7 +114,7 @@ Feature: Paying, allocation and advance across periods
 
   @SC-13-04-12 @J-11 @depth:1 @state:F5 @layer:backend @edge @role_manager @linked
   Scenario: The requester of a correction cannot approve it
-    Given the site is in state F5
+    Given the site is in state F5 with a second manager
     When the manager requests a credit note of 500.00 on a liability of unit "A-5"
     And the same manager tries to approve it
     Then the approval is refused
