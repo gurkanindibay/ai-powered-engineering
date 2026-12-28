@@ -48,21 +48,28 @@ pub fn viewer_units(
         })
         .map(|unit| {
             let viewer = caller_debtor_role(inner, claims, unit, viewer_person_id);
+            let statement =
+                build_statement_for_person(inner, unit, viewer, viewer_person_id, today);
             crate::models::MyUnitDto {
                 unit_id: unit.id.clone(),
                 block: inner.block_label(&unit.block_id),
                 unit_number: unit.unit_number,
-                outstanding: build_statement_for_person(
-                    inner,
-                    unit,
-                    viewer,
-                    viewer_person_id,
-                    today,
-                )
-                .debtors
-                .iter()
-                .map(|section| section.total_outstanding)
-                .sum(),
+                outstanding: statement
+                    .debtors
+                    .iter()
+                    .map(|section| section.total_outstanding)
+                    .sum(),
+                jointly_liable: statement
+                    .debtors
+                    .iter()
+                    .map(|section| section.jointly_liable_total)
+                    .sum(),
+                oldest_due_date: statement
+                    .debtors
+                    .iter()
+                    .flat_map(|section| &section.open_items)
+                    .map(|item| item.due_date)
+                    .min(),
                 virtual_iban: unit.virtual_iban.clone(),
             }
         })

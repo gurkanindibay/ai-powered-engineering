@@ -716,6 +716,13 @@ pub struct MyUnitDto {
     pub block: String,
     pub unit_number: i32,
     pub outstanding: Decimal,
+    /// Open tenant charges the resident is jointly liable for on this flat
+    /// (KMK 22); never part of `outstanding`.
+    #[serde(default)]
+    pub jointly_liable: Decimal,
+    /// Due date of the resident's oldest own open debt on this flat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oldest_due_date: Option<chrono::NaiveDate>,
     pub virtual_iban: Option<String>,
 }
 

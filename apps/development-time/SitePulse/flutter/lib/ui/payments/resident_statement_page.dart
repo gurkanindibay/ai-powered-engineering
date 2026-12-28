@@ -1,10 +1,14 @@
+import 'dart:async';
+
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
+import 'package:sitepulse/l10n/joint_liability_strings.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/opening_balance_models.dart';
@@ -16,7 +20,6 @@ import 'package:sitepulse_domain/domain/repositories/resident_year_statement_rep
 import '../../domain/logging/app_logger.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
-import '../design_system/sp_feedback.dart';
 import 'receipt_actions.dart';
 import 'resident_self_service.dart';
 import 'resident_year_statements.dart';
@@ -60,37 +63,51 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
       widget.repository ?? RepositoryRegistry.paymentsPhase2();
 
   late final AppLifecycleListener _lifecycle;
-  String? _awaitedIntent;
+  CardPaymentIntent? _checkout;
+  Timer? _poll;
 
   @override
   void initState() {
     super.initState();
     _future = _repo.statement(widget.unitId);
-    // The card is approved in another tab: reload when the resident returns.
+    // The card is approved in another tab, whose timers a browser may slow
+    // down: ask again as soon as the resident returns.
     _lifecycle = AppLifecycleListener(
       onResume: () {
-        final intentId = _awaitedIntent;
-        if (intentId == null) return;
+        final checkout = _checkout;
+        if (checkout == null || checkout.isFinished) return;
         _reload();
-        _reportRefusedPayment(intentId);
+        _refreshCheckout();
       },
     );
   }
 
-  /// A payment the provider or the ledger refused would otherwise pass without
-  /// a word: the debts simply stay as they were.
-  Future<void> _reportRefusedPayment(String intentId) async {
+  /// Follows the checkout until the provider reports it paid or refused.
+  void _followCheckout(CardPaymentIntent intent) {
+    if (!mounted) return;
+    setState(() => _checkout = intent);
+    _poll?.cancel();
+    _poll = Timer.periodic(
+      const Duration(seconds: 2),
+      (_) => _refreshCheckout(),
+    );
+  }
+
+  Future<void> _refreshCheckout() async {
+    final intentId = _checkout?.id;
+    if (intentId == null) return;
     try {
-      final intent = await _repo.cardPayment(widget.unitId, intentId);
-      if (!mounted || !intent.isFinished) return;
-      _awaitedIntent = null;
-      if (intent.isFailed) {
-        SpToast.error(
-          context,
-          'Ödeme tamamlanmadı: ${intent.failureReason ?? 'sağlayıcı reddetti'}',
-        );
+      final next = await _repo.cardPayment(widget.unitId, intentId);
+      // A slower answer must not undo a finished or a newer checkout.
+      final current = _checkout;
+      if (!mounted || current?.id != intentId || current!.isFinished) return;
+      setState(() => _checkout = next);
+      if (next.isFinished) {
+        _poll?.cancel();
+        _reload();
       }
     } catch (e) {
+      // Transient: the next tick retries.
       AppLogger.warn('card payment status unavailable', tag: 'Payments');
     }
   }
@@ -101,6 +118,7 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
 
   @override
   void dispose() {
+    _poll?.cancel();
     _lifecycle.dispose();
     super.dispose();
   }
@@ -235,7 +253,8 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                   unitId: widget.unitId,
                   statement: st,
                   onChanged: _reload,
-                  onCheckoutOpened: (intentId) => _awaitedIntent = intentId,
+                  onCheckoutOpened: _followCheckout,
+                  checkout: _checkout,
                   initialSelectedDueIds: widget.initialSelectedDueIds,
                 ),
               if (st.receipts.any(movesAdvance)) ...[
@@ -329,7 +348,21 @@ class _DebtorCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 10),
-            if (debtor.totalOutstanding <= Decimal.zero) ...[
+            if (debtor.totalOutstanding <= Decimal.zero &&
+                jointTotal > Decimal.zero) ...[
+              testId(
+                'statement_joint_only$idSuffix',
+                SpGuidanceCard(
+                  icon: Icons.group_outlined,
+                  title: JointLiabilityStrings.onlyBadge,
+                  message: JointLiabilityStrings.onlyDebt(
+                    formatTry(jointTotal),
+                  ),
+                  tone: SpTone.warning,
+                ),
+              ),
+              const SizedBox(height: 10),
+            ] else if (debtor.totalOutstanding <= Decimal.zero) ...[
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
@@ -420,6 +453,14 @@ class _DebtorCard extends StatelessWidget {
               bold: true,
               id: 'statement_total_$roleKey$idSuffix',
             ),
+            if (jointTotal > Decimal.zero)
+              Text(
+                JointLiabilityStrings.excludedFromTotal,
+                style: TextStyle(
+                  color: AppColors.textSecondary(context),
+                  fontSize: SpFontSize.caption,
+                ),
+              ),
             if (debtor.advanceBalance > Decimal.zero)
               _line(
                 context,

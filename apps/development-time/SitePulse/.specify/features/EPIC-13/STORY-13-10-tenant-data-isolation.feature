@@ -139,3 +139,17 @@ Feature: Tenant data isolation across sites and resident accounts
     When the owner and the tenant of one of them read their dashboards
     Then the owner is served both flats with the debt on each
     And the tenant is served no list of other flats
+
+  @SC-13-10-14 @layer:flutter @core @role_homeowner @linked
+  Scenario: A jointly liable owner is not told they are debt-free
+    Given an owner without own debt who is jointly liable for a tenant's debt
+    When the owner opens the home screen or the account statement
+    Then the joint amount is named as collectable from the owner
+    And every total says that it leaves the joint amount out
+
+  @SC-13-10-15 @layer:flutter @core @role_homeowner @linked
+  Scenario: An owner of several flats lands on the one with the oldest open debt
+    Given an owner of two flats who owes only on the second one
+    When the owner signs in
+    Then the home screen opens on the second flat
+    And the flat the owner picks afterwards stays selected

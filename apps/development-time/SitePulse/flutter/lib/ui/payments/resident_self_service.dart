@@ -8,6 +8,7 @@ import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/platform_env.dart';
+import 'card_payment_panel.dart';
 import 'resident_dispute_list.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
@@ -39,7 +40,10 @@ class StatementSelfService extends StatefulWidget {
   final VoidCallback onChanged;
 
   /// A card checkout was opened, so the debts shown may soon be paid.
-  final ValueChanged<String>? onCheckoutOpened;
+  final ValueChanged<CardPaymentIntent>? onCheckoutOpened;
+
+  /// The last checkout opened from here, shown until the next one.
+  final CardPaymentIntent? checkout;
   final PaymentsPhase3Repository? repository;
 
   /// Optional due ids preselected when the page opens (e.g. from capital project).
@@ -51,6 +55,7 @@ class StatementSelfService extends StatefulWidget {
     required this.statement,
     required this.onChanged,
     this.onCheckoutOpened,
+    this.checkout,
     this.repository,
     this.initialSelectedDueIds = const {},
   });
@@ -135,12 +140,7 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
       if (url != null) openUrlInNewTab(url);
       // Unticked, so the same debts cannot be sent to checkout twice.
       if (mounted) setState(_selected.clear);
-      widget.onCheckoutOpened?.call(intent.id);
-      if (mounted)
-        SpToast.info(
-          context,
-          'Ödeme sayfası açıldı. Ödeme onaylanınca seçtiğiniz borçlar kapanır.',
-        );
+      widget.onCheckoutOpened?.call(intent);
     } catch (e) {
       if (!mounted) return;
       SpToast.error(context, AppStrings.userErrorMessage(e));
@@ -206,6 +206,7 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
   @override
   Widget build(BuildContext context) {
     final total = designatedTotal(_items, _selected);
+    final checkout = widget.checkout;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -218,6 +219,10 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
+        if (checkout != null && checkout.isFinished) ...[
+          CardPaymentStatusNotice(intent: checkout),
+          const SizedBox(height: AppSpacing.sm),
+        ],
         if (_items.isEmpty)
           Text(
             'Açık borcunuz yok.',
@@ -309,6 +314,11 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
               onPressed: _selected.isEmpty || _busy ? null : _pay,
             ),
           ),
+        ],
+        // Beside the button that opened it, where the resident is looking.
+        if (checkout != null && !checkout.isFinished) ...[
+          const SizedBox(height: AppSpacing.sm),
+          CardPaymentStatusNotice(intent: checkout),
         ],
         for (final d in widget.statement.debtors.where(
           (d) => d.canRequestVirman,

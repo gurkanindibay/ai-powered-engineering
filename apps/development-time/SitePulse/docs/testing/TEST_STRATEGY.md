@@ -10,6 +10,8 @@ Block structure validation unit tests cover field order, limits, optional dues, 
 
 Reconciliation assignment tests cover a manager overriding an automatic flat match, the block name on a manually assigned unmatched line, and resolving a new unit's debtor role without reusing the previous unit's role. The PostgreSQL route test verifies the selected flat's payment and saved assignment while the original debt stays open. Flutter tests cover serialization of the selected flat.
 
+Resident debt visibility tests cover the waiting, captured and refused card payment on the statement, joint debt named beside own totals, the flat an owner of several flats opens on, and the refusal of an unknown Google account.
+
 Payment reassignment widget tests cover request validation, target selection, requester cancellation, review decisions and step-up handling for requests and decisions. Queue eligibility reads share the decision roster rules without taking the roster lock. PostgreSQL tests cover request durability, tenant isolation, current-roster approval, rollback after ledger writes, and concurrent approval decisions; memory-mode tests cover rollback and concurrent decisions.
 
 Reassignment widget tests also cover defaulting to the source debtor role on a target with both parties, preserving or clearing an explicit role selection when the target changes, and blocking submission with an unknown source role until a debtor is selected.

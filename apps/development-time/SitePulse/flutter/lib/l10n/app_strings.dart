@@ -50,6 +50,8 @@ class AppStrings {
 
   static const registrationIncompleteLink =
       'Davet bağlantısı eksik veya hatalı. Site yöneticinizden ya da ev sahibinizden yeni bir davet bağlantısı isteyin.';
+  static const googleAccountNotRegistered =
+      'Bu Google hesabının e-posta adresiyle kayıtlı bir hesap yok. Kayıt olmak için site yöneticinizden veya ev sahibinizden davet bağlantısı isteyin.';
   static const registrationNetworkError =
       'Sunucuya ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.';
   static const registrationInvalidUnitLink =
@@ -486,6 +488,9 @@ class AppStrings {
       'only a site manager or the accountant can withdraw a reopen request' => 'Yeniden açma isteğini yalnızca site yöneticisi veya muhasebeci geri çekebilir.',
       'only the requester can withdraw a reopen request' =>
         'Yeniden açma talebini yalnızca talebi oluşturan kişi geri çekebilir.',
+      'an invitation token is required' ||
+      'no account exists for this google identity. ask your site manager for an invitation link.' =>
+        googleAccountNotRegistered,
       'email and password are required.' => 'E-posta ve parola zorunludur.',
       'a site manager cannot also be the auditor of the same site.' =>
         'Aynı sitenin yöneticisi, o sitenin denetçisi olamaz.',

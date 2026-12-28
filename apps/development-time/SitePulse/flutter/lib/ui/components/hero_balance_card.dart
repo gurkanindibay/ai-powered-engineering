@@ -1,4 +1,5 @@
 import 'package:sitepulse/l10n/app_strings.dart';
+import 'package:sitepulse/l10n/joint_liability_strings.dart';
 import 'package:sitepulse/ui/components/sp_dialog_pages.dart';
 import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import '../../testing/test_id.dart';
@@ -57,13 +58,21 @@ class HeroBalanceCard extends StatelessWidget {
     this.onSwitchUnit,
   });
 
+  static Decimal _joint(MyUnit u) => u.jointlyLiable ?? Decimal.zero;
+
+  /// The own debt of a flat, or its joint debt when that is all there is.
+  static String _flatDebt(MyUnit u) =>
+      u.outstanding <= Decimal.zero && _joint(u) > Decimal.zero
+      ? JointLiabilityStrings.flatDebt(MoneyFormatter.format(_joint(u)))
+      : '${MoneyFormatter.format(u.outstanding)} borç';
+
   Future<void> _pickUnit(BuildContext context) async {
     final chosen = await showSpSelection<MyUnit>(
       context: context,
       title: 'Daire Seçin',
       options: myUnits,
       labelOf: (u) =>
-          '${unitLabel(u.block, u.unitNo)} · ${MoneyFormatter.format(u.outstanding)} borç',
+          '${unitLabel(u.block, u.unitNo)} · ${_flatDebt(u)}',
       idOf: (u) => 'hero_unit_option_${u.unitId}',
     );
     if (chosen != null) onSwitchUnit?.call(chosen);
@@ -97,13 +106,23 @@ class HeroBalanceCard extends StatelessWidget {
     final label = several && !hasAdvance ? 'Bu Dairenin Hesap Bakiyesi' : mainLabel;
     final others = several
         ? myUnits
-              .where((u) => u.unitId != unitId && u.outstanding > Decimal.zero)
+              .where(
+                (u) =>
+                    u.unitId != unitId &&
+                    (u.outstanding > Decimal.zero || _joint(u) > Decimal.zero),
+              )
               .toList()
         : const <MyUnit>[];
     final allFlatsTotal = others.fold<Decimal>(
       debt,
       (total, unit) => total + unit.outstanding,
     );
+    final joint = jointlyLiableTotal ?? Decimal.zero;
+    final allFlatsJoint = others.fold<Decimal>(
+      joint,
+      (total, unit) => total + _joint(unit),
+    );
+    final onlyJointDebt = debt <= Decimal.zero && joint > Decimal.zero;
 
     return Container(
       decoration: BoxDecoration(
@@ -199,6 +218,20 @@ class HeroBalanceCard extends StatelessWidget {
                 ),
               ),
             ),
+            if (allFlatsJoint > Decimal.zero)
+              testId(
+                'hero_all_flats_joint',
+                Text(
+                  JointLiabilityStrings.allFlats(
+                    MoneyFormatter.format(allFlatsJoint),
+                  ),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: AppColors.warningText(context),
+                    fontSize: 12,
+                  ),
+                ),
+              ),
             for (final unit in others)
               testId(
                 'hero_other_flat_${unit.unitId}',
@@ -207,7 +240,7 @@ class HeroBalanceCard extends StatelessWidget {
                       ? null
                       : () => onSwitchUnit!(unit),
                   child: Text(
-                    '${unitLabel(unit.block, unit.unitNo)}: ${MoneyFormatter.format(unit.outstanding)} borç',
+                    '${unitLabel(unit.block, unit.unitNo)}: ${_flatDebt(unit)}',
                   ),
                 ),
               ),
@@ -249,7 +282,7 @@ class HeroBalanceCard extends StatelessWidget {
               letterSpacing: -1.0,
             ),
           )),
-          if ((jointlyLiableTotal ?? Decimal.zero) > Decimal.zero) ...[
+          if (joint > Decimal.zero) ...[
             const SizedBox(height: 8),
             testId(
               'hero_joint_liability',
@@ -277,7 +310,7 @@ class HeroBalanceCard extends StatelessWidget {
                     Flexible(
                       child: Text(
                         AppStrings.jointLiabilityAmount(
-                          MoneyFormatter.format(jointlyLiableTotal!),
+                          MoneyFormatter.format(joint),
                         ),
                         style: TextStyle(
                           color: AppColors.warningText(context),
@@ -362,6 +395,14 @@ class HeroBalanceCard extends StatelessWidget {
                 ],
               ),
             ))
+          else if (onlyJointDebt)
+            testId(
+              'hero_joint_only_status',
+              const SpStatusBadge(
+                label: JointLiabilityStrings.onlyBadge,
+                tone: SpTone.warning,
+              ),
+            )
           else if (debt <= Decimal.zero)
             Container(
               padding:
@@ -416,7 +457,9 @@ class HeroBalanceCard extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Yönetim tarafından adınıza tahakkuk ettirilmiş aktif bir aidat borcu bulunmamaktadır. Gelecek dönemler için Sanal IBAN veya kredi kartınızla avans bakiye yükleyebilirsiniz.',
+                      onlyJointDebt
+                          ? JointLiabilityStrings.onlyGuidance
+                          : 'Yönetim tarafından adınıza tahakkuk ettirilmiş aktif bir aidat borcu bulunmamaktadır. Gelecek dönemler için Sanal IBAN veya kredi kartınızla avans bakiye yükleyebilirsiniz.',
                       style: TextStyle(
                         color: AppColors.textSecondary(context),
                         fontSize: 12,

@@ -75,6 +75,13 @@ class MyUnit {
   final String block;
   final int unitNo;
   final Decimal outstanding;
+
+  /// Open tenant charges the resident is jointly liable for on this flat
+  /// (KMK 22); never part of [outstanding].
+  final Decimal? jointlyLiable;
+
+  /// Due date of the resident's oldest own open debt on this flat.
+  final DateTime? oldestDueDate;
   final String? virtualIban;
 
   const MyUnit({
@@ -82,6 +89,8 @@ class MyUnit {
     required this.block,
     required this.unitNo,
     required this.outstanding,
+    this.jointlyLiable,
+    this.oldestDueDate,
     this.virtualIban,
   });
 
@@ -90,6 +99,8 @@ class MyUnit {
     block: json['block'] as String? ?? '',
     unitNo: (json['unit_number'] as num?)?.toInt() ?? 0,
     outstanding: readDecimal(json, 'outstanding'),
+    jointlyLiable: readDecimalOrNull(json, 'jointly_liable'),
+    oldestDueDate: DateTime.tryParse(json['oldest_due_date']?.toString() ?? ''),
     virtualIban: json['virtual_iban'] as String?,
   );
 }
