@@ -646,12 +646,12 @@ void main() {
       );
       await tester.tap(row);
       await tester.pumpAndSettle();
-      expect(find.text('2020-01-02'), findsOneWidget);
+      expect(find.text('02.01.2020'), findsOneWidget);
       await tester.tap(find.byKey(const Key('module_confirm_move_out_btn')));
       await tester.pumpAndSettle();
       expect(datedController.submittedDate, DateTime(2020, 1, 2));
       expect(
-        find.textContaining('Geçerlilik tarihi (2020-01-02)'),
+        find.textContaining('Geçerlilik tarihi (02.01.2020)'),
         findsWidgets,
       );
       await tester.tap(find.byKey(const Key('module_confirm_move_out_btn')));
@@ -737,7 +737,7 @@ void main() {
         expect(datedController.attempts, 1);
         expect(datedController.retryPayments.attempts, 2);
         expect(
-          find.textContaining('Geçerlilik tarihi: 2020-01-02'),
+          find.textContaining('Geçerlilik tarihi: 02.01.2020'),
           findsOneWidget,
         );
       },
@@ -794,9 +794,9 @@ void main() {
         );
         await tester.tap(row);
         await tester.pumpAndSettle();
-        expect(find.text('2020-01-02'), findsOneWidget);
+        expect(find.text('02.01.2020'), findsOneWidget);
         // covers: SC-08-04-05
-        await tester.tap(find.text('2020-01-02'));
+        await tester.tap(find.text('02.01.2020'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('1'));
         await tester.tap(find.text('OK'));

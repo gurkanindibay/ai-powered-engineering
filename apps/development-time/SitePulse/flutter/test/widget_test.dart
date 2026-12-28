@@ -1,5 +1,6 @@
 @Tags(['ui'])
 library;
+import 'package:sitepulse/ui/payments/resident_statement_page.dart';
 import 'package:decimal/decimal.dart';
 import 'package:sitepulse/ui/navigation/app_router.dart';
 import 'package:flutter/material.dart';
@@ -277,7 +278,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('Tapping Hesap Özeti button when debt is zero and advance is present opens dynamic account balance summary dialog', (WidgetTester tester) async {
+  testWidgets('Without a debt the balance card opens the account statement, not a second summary', (WidgetTester tester) async {
     final controller = _createTestController(startAuthenticated: true);
     // Pay off debt and load advance
     controller.recordHomeownerPayment(
@@ -289,29 +290,18 @@ void main() {
     await tester.pumpWidget(SitePulseApp(controller: controller));
     await tester.pumpAndSettle();
 
-    // Verify Avans Yükle and Hesap Özeti buttons appear
     expect(find.text('Avans Yükle'), findsOneWidget);
-    final accountSummaryButton = find.text('Hesap Özeti');
-    expect(accountSummaryButton, findsOneWidget);
+    expect(find.text('Hesap Özeti'), findsNothing);
+    // The balance card button comes before the statement card.
+    final detail = find.text('Hesap Ekstresi').first;
+    await tester.ensureVisible(detail);
+    await tester.pumpAndSettle();
+    await tester.tap(detail);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
 
-    // Tap Hesap Özeti
-    await tester.ensureVisible(accountSummaryButton);
-    await tester.pumpAndSettle();
-    await tester.tap(accountSummaryButton);
-    await tester.pumpAndSettle();
-
-    // Verify dynamic account and advance balance dialog is rendered
-    expect(find.text('Hesap & Bakiye Özeti'), findsOneWidget);
-    expect(find.text('Borç Durumu: Güncel'), findsOneWidget);
-    expect(find.text('Mevcut Avans Bakiyesi (Alacak)'), findsOneWidget);
-    expect(find.textContaining('Avans bakiyeniz, gelecek aylarda yeni aidatlar tahakkuk ettiğinde'), findsOneWidget);
-    expect(find.text('DÖNEMSEL AİDAT DURUMU'), findsOneWidget);
-
-    // Close dialog
-    await tester.ensureVisible(find.text('Kapat'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Kapat'));
-    await tester.pumpAndSettle();
+    expect(find.byType(ResidentStatementPage), findsOneWidget);
+    expect(find.text('Hesap & Bakiye Özeti'), findsNothing);
   });
 
   testWidgets('SitePulseApp switches to Site Manager view and displays collection cockpit', (WidgetTester tester) async {

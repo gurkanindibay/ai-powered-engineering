@@ -50,6 +50,32 @@ void main() {
       expect(julSummary.overdueUnitsCount, 1);
     });
 
+    testWidgets('a fully billed month says how the next one is billed', (
+      tester,
+    ) async {
+      controller.setDuesPeriodsForTesting([
+        DuesPeriodItem(
+          id: '1',
+          siteId: '1',
+          periodName: 'Eylül 2026',
+          dueDate: DateTime(2026, 9, 15),
+          totalUnitsCount: 2,
+          accruedUnitsCount: 2,
+        ),
+      ]);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: DuesManagementView(controller: controller),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.byKey(const Key('accrual_complete_hint')), findsOneWidget);
+    });
+
     test(
       'reconciliation queue identifies unmatched bank transactions in pool',
       () {

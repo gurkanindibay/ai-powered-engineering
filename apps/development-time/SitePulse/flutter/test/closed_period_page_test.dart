@@ -560,10 +560,10 @@ void main() {
       expect(find.text('Ocak 2026'), findsNothing);
       expect(find.text('Aralık 2025'), findsNothing);
 
-      // Hidden months needing attention (awaiting review + finding raised, not locked)
-      // are surfaced in the header badge.
+      // Months needing attention (awaiting review + finding raised, not locked),
+      // the visible one included, are counted in the header badge.
       expect(
-        find.text(AppStrings.auditorClosedPeriodsPending(2)),
+        find.text(AppStrings.auditorClosedPeriodsPending(3)),
         findsOneWidget,
       );
       expect(
@@ -586,7 +586,7 @@ void main() {
       expect(find.text('Aralık 2025'), findsOneWidget);
       expect(find.text(AppStrings.auditorClosedPeriodsShowLess), findsOneWidget);
       expect(
-        find.text(AppStrings.auditorClosedPeriodsPending(2)),
+        find.text(AppStrings.auditorClosedPeriodsPending(3)),
         findsNothing,
       );
 
@@ -610,7 +610,7 @@ class _ManyClosedPeriodsRepository extends _PeriodRepository {
       periodName: 'Mart 2026',
       dueDate: DateTime(2026, 3, 15),
       status: 'CLOSED',
-      reviewStatus: 'REVIEWED',
+      reviewStatus: 'AWAITING_REVIEW',
     ),
     DuesPeriodItem(
       id: 'p-feb',

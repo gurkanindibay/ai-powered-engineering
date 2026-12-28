@@ -254,7 +254,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('Oturan: Deniz Ak (kiracı)'), findsOneWidget);
-    expect(find.text('2026-12-20'), findsOneWidget);
+    expect(find.text('20.12.2026'), findsOneWidget);
     await tester.tap(find.byKey(const Key(TenantApprovalPage.confirmId)));
     await tester.pumpAndSettle();
     expect(confirmed, DateTime(2026, 12, 20));
@@ -267,7 +267,7 @@ void main() {
         null,
         fallback: 'The effective date 2026-12-24 is in the future',
       ),
-      contains('Geçerlilik tarihi (2026-12-24)'),
+      contains('Geçerlilik tarihi (24.12.2026)'),
     );
   });
 
@@ -280,7 +280,7 @@ void main() {
             'The effective date 2026-12-01 is before the unit became vacant '
             'on 2026-12-24',
       ),
-      contains('(2026-12-24) önce olamaz'),
+      contains('(24.12.2026) önce olamaz'),
     );
   });
 

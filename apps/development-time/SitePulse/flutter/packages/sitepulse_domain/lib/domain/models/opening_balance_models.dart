@@ -161,6 +161,9 @@ class OpeningCorrection {
   final DateTime effectiveDate;
   final String reason;
 
+  /// Who made the correction.
+  final String? createdBy;
+
   const OpeningCorrection({
     required this.target,
     this.unitId,
@@ -171,6 +174,7 @@ class OpeningCorrection {
     required this.newLateFee,
     required this.effectiveDate,
     required this.reason,
+    this.createdBy,
   });
 
   Decimal get oldTotal => oldAmount + oldLateFee;
@@ -191,6 +195,7 @@ class OpeningCorrection {
             DateTime.tryParse(json['effective_date']?.toString() ?? '') ??
             DateTime(1970),
         reason: json['reason']?.toString() ?? '',
+        createdBy: json['created_by']?.toString(),
       );
 }
 

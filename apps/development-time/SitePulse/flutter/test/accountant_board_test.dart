@@ -12,6 +12,7 @@ import 'package:sitepulse/ui/navigation/app_routes.dart';
 import 'package:sitepulse/ui/navigation/sub_view.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_screen.dart';
 import 'package:sitepulse/ui/components/saas_admin_view.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/accountant_models.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
@@ -116,6 +117,43 @@ class _FakePeriodRepository implements PaymentsPhase3Repository {
   @override
   Future<DuesPeriodCollection> billingPeriodCollection(String periodId) async =>
       DuesPeriodCollection.fromJson({'period_id': periodId});
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _BankBlockedRepository extends _FakePeriodRepository {
+  @override
+  Future<CloseEvaluation> billingPeriodCloseChecks(String periodId) async =>
+      CloseEvaluation(
+        periodId: periodId,
+        periodKey: '2026-11',
+        canClose: false,
+        checks: const [
+          CloseCheckResult(
+            checkId: 'C5',
+            severity: 'BLOCKING',
+            status: 'BLOCKED',
+            message: 'C5',
+            reasonRequired: false,
+          ),
+        ],
+      );
+}
+
+class _BankLines implements PaymentsRepository {
+  @override
+  Future<List<ReconciliationQueueItem>> openBankLines() async => [
+    ReconciliationQueueItem.fromJson({
+      'match_id': '1',
+      'transaction': {
+        'transaction_id': 't1',
+        'date': '2026-11-27',
+        'amount': '500.00',
+        'sender_name': 'Ali Veli',
+      },
+    }),
+  ];
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -242,6 +280,39 @@ void main() {
     expect(find.text('Kapanış paketi v1 (PDF)'), findsOneWidget);
     expect(find.text(monthCheckWording('C1').$2), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a bank line blocker names the line and who acts', (
+    tester,
+  ) async {
+    final repository = _FakeAccountantRepository()
+      ..sitePeriods = [
+        DuesPeriodItem(
+          id: 'nov',
+          siteId: '1',
+          periodName: 'Kasım 2026',
+          dueDate: DateTime(2026, 11, 28),
+          status: 'ACTIVE',
+        ),
+      ];
+    final site = (await repository.board()).first;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AccountantSitePage(
+          site: site,
+          repository: repository,
+          periodRepository: _BankBlockedRepository(),
+          paymentsRepository: _BankLines(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining('27.11.2026 · Ali Veli · ₺500,00'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Site yöneticisi eşleştirir'), findsOneWidget);
   });
 
   test('the server role ACCOUNTANT signs in as an accountant', () {

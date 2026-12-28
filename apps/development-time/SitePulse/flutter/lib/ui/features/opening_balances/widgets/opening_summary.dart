@@ -119,7 +119,8 @@ class OpeningSummary extends StatelessWidget {
                 subtitle: Text(
                   '${screenDate(item.effectiveDate)} · '
                   '${formatTry(item.oldTotal)} → ${formatTry(item.newTotal)} · '
-                  '${item.reason}',
+                  '${item.reason}'
+                  '${item.createdBy == null ? '' : ' · ${item.createdBy}'}',
                 ),
               ),
             ),

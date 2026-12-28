@@ -1,9 +1,13 @@
+import 'tr_formats.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_semantics.dart';
 
 /// Formats a date as `yyyy-MM-dd`, the wire format of every effective date.
 String formatEffectiveDate(DateTime date) =>
     '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+
+/// A date as users read it, `dd.MM.yyyy`.
+String formatDisplayDate(DateTime date) => trDay(formatEffectiveDate(date));
 
 /// A read-only date field that opens a picker. The latest selectable date is
 /// today: an effective date is never in the future (EPIC-08 STORY-08-10).
@@ -26,7 +30,7 @@ class SpEffectiveDateField extends StatelessWidget {
     this.label = 'Geçerlilik Tarihi',
     this.lastDate,
     this.errorText,
-    this.format = formatEffectiveDate,
+    this.format = formatDisplayDate,
   });
 
   @override

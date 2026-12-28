@@ -16,6 +16,8 @@ class GovernanceStrings {
       'Karar defterinden kayıt (uygulamada oylanmadı)';
   static String decisionDecidedOn(String date) => 'Karar tarihi: $date';
   static String decisionFiscalYear(int year) => 'Mali yıl: $year';
+  static const decisionNoFiscalYear =
+      'Bu karar bir mali yılın yıl sonu onayı değildir.';
   static String decisionRule(String rule) => 'Karar kuralı: $rule';
   static String decisionVotes(int yes, int no) => 'Oylar: kabul $yes / ret $no';
   static String decisionMeeting(String detail) => 'Toplantı: $detail';
