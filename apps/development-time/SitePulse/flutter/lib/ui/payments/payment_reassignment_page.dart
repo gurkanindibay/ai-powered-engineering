@@ -58,6 +58,7 @@ class _PaymentReassignmentRequestPageState
   HomeOwnerItem? _target;
   String? _role;
   bool _roleChosen = false;
+
   /// Open debt of the target flat by debtor; null while unknown (#2080).
   Map<String, Decimal>? _openDebt;
   bool _busy = false;
@@ -303,11 +304,14 @@ class _PaymentReassignmentRequestPageState
             ),
             const SizedBox(height: 12),
             if (_openDebt != null && _role != null)
-              Text(
-                (_openDebt![_role] ?? Decimal.zero) > Decimal.zero
-                    ? 'Hedef borçlunun açık borcu: ${formatTry(_openDebt![_role]!)}'
-                    : 'Hedef borçlunun açık borcu yok; tutar avansa aktarılır.',
-                key: const Key('reassignment_target_debt'),
+              testId(
+                'reassignment_target_debt',
+                Text(
+                  (_openDebt![_role] ?? Decimal.zero) > Decimal.zero
+                      ? 'Hedef borçlunun açık borcu: ${formatTry(_openDebt![_role]!)}'
+                      : 'Hedef borçlunun açık borcu yok; tutar avansa aktarılır.',
+                  key: const Key('reassignment_target_debt'),
+                ),
               ),
             TextFormField(
               controller: _name,
@@ -378,8 +382,10 @@ class _PaymentReassignmentQueuePageState
       try {
         final residents = widget.residents ?? RepositoryRegistry.residents();
         for (final unit in await residents.homeOwners(siteId)) {
-          _unitLabels['$siteId/${unit.unitId}'] =
-              unitLabel(unit.block, unit.unitNo);
+          _unitLabels['$siteId/${unit.unitId}'] = unitLabel(
+            unit.block,
+            unit.unitNo,
+          );
         }
       } catch (error, stackTrace) {
         // The queue stays usable; flats fall back to their ids.

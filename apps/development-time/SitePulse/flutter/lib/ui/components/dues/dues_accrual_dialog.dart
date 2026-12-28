@@ -49,10 +49,7 @@ DateTime _parseTurkishMonth(String period) {
 /// `accrue_monthly_dues` (`backend/src/handlers/dues.rs`) and `scheduler.rs`:
 /// a unit needs an owner, or (when `prorationEnabled` is false) an occupying
 /// tenant.
-bool isUnitChargeable(
-  HomeOwnerItem unit, {
-  bool prorationEnabled = false,
-}) {
+bool isUnitChargeable(HomeOwnerItem unit, {bool prorationEnabled = false}) {
   final hasOwner =
       unit.ownerPersonId != null || unit.ownerFullName.trim().isNotEmpty;
   if (hasOwner) return true;
@@ -70,15 +67,15 @@ String accrualTariffSummary(
   bool prorationEnabled = false,
 }) {
   final chargeableUnits = units
-      .where((unit) => isUnitChargeable(unit, prorationEnabled: prorationEnabled))
+      .where(
+        (unit) => isUnitChargeable(unit, prorationEnabled: prorationEnabled),
+      )
       .toList();
   final counts = <(String, Decimal), int>{};
   var overrideCount = 0;
   for (final unit in chargeableUnits) {
     final type = houseTypes
-        .where(
-          (t) => t.typeName.toLowerCase() == unit.houseType?.toLowerCase(),
-        )
+        .where((t) => t.typeName.toLowerCase() == unit.houseType?.toLowerCase())
         .firstOrNull;
     if (type != null &&
         unit.monthlyDues > Decimal.zero &&
@@ -154,8 +151,8 @@ DateTime firstBillableMonth(DateTime openingDate) => DateTime(
 /// (the server still refuses an earlier month).
 Future<DateTime?> _firstBillable(OpeningBalanceRepository? openings) async {
   try {
-    final opening = await (openings ?? RepositoryRegistry.openingBalancesOrNull())
-        ?.load();
+    final opening =
+        await (openings ?? RepositoryRegistry.openingBalancesOrNull())?.load();
     final date = opening?.draft?.openingDate;
     if (opening == null || !opening.confirmed || date == null) return null;
     return firstBillableMonth(date);
@@ -239,13 +236,16 @@ Future<void> showAccrueDuesDialog(
                   ),
                 ),
                 if (firstMonth != null)
-                  Text(
-                    'Açılış tarihinden önceki aylar tahakkuk ettirilemez; '
-                    'ilk ay ${_formatTurkishMonth(firstMonth)}.',
-                    key: const Key('accrual_dialog_first_month'),
-                    style: TextStyle(
-                      color: AppColors.textSecondary(context),
-                      fontSize: 12,
+                  testId(
+                    'accrual_dialog_first_month',
+                    Text(
+                      'Açılış tarihinden önceki aylar tahakkuk ettirilemez; '
+                      'ilk ay ${_formatTurkishMonth(firstMonth)}.',
+                      key: const Key('accrual_dialog_first_month'),
+                      style: TextStyle(
+                        color: AppColors.textSecondary(context),
+                        fontSize: 12,
+                      ),
                     ),
                   ),
                 const SizedBox(height: 16),
@@ -279,13 +279,22 @@ Future<void> showAccrueDuesDialog(
                                   ? null
                                   : () async {
                                       final now = DateTime.now();
-                                      final options = [
-                                        for (var i = -6; i <= 6; i++)
-                                          DateTime(now.year, now.month + i),
-                                      ].where(
-                                        (month) => !(firstMonth != null &&
-                                            month.isBefore(firstMonth)),
-                                      ).toList();
+                                      final options =
+                                          [
+                                                for (var i = -6; i <= 6; i++)
+                                                  DateTime(
+                                                    now.year,
+                                                    now.month + i,
+                                                  ),
+                                              ]
+                                              .where(
+                                                (month) =>
+                                                    !(firstMonth != null &&
+                                                        month.isBefore(
+                                                          firstMonth,
+                                                        )),
+                                              )
+                                              .toList();
                                       final choice =
                                           await showSpSelection<DateTime>(
                                             context: dialogCtx,
@@ -422,19 +431,19 @@ Future<void> showAccrueDuesDialog(
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                  const SizedBox(height: 12),
-                  testId(
-                    'accrual_dialog_ownerless',
-                    Text(
-                      warning,
-                      style: TextStyle(
-                        color: AppColors.textPrimary(context),
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
+                        const SizedBox(height: 12),
+                        testId(
+                          'accrual_dialog_ownerless',
+                          Text(
+                            warning,
+                            style: TextStyle(
+                              color: AppColors.textPrimary(context),
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
                     );
                   },
                 ),
