@@ -140,6 +140,12 @@ class CapitalProjectsController extends ChangeNotifier {
     }
   }
 
+  /// A reload keeps the project on screen; the first one only when it is gone.
+  CapitalProjectItem _keptSelection() => _capitalProjects.firstWhere(
+    (project) => project.id == _activeCapitalProject?.id,
+    orElse: () => _capitalProjects.first,
+  );
+
   Future<List<CapitalProjectItem>> fetchCapitalProjects({
     String? siteId,
   }) async {
@@ -153,7 +159,7 @@ class CapitalProjectsController extends ChangeNotifier {
       try {
         _capitalProjects = await _repository.projects(siteId: effectiveSiteId);
         if (_capitalProjects.isNotEmpty) {
-          _activeCapitalProject = _capitalProjects.first;
+          _activeCapitalProject = _keptSelection();
           await selectCapitalProject(_activeCapitalProject!);
         } else {
           _activeCapitalProject = null;
@@ -183,7 +189,7 @@ class CapitalProjectsController extends ChangeNotifier {
 
     _capitalProjects = _getTestFixtureCapitalProjects();
     if (_capitalProjects.isNotEmpty) {
-      _activeCapitalProject = _capitalProjects.first;
+      _activeCapitalProject = _keptSelection();
       _capitalInstallments = _getTestFixtureCapitalInstallments(
         _activeCapitalProject!.id,
       );

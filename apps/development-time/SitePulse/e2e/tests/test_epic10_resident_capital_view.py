@@ -104,8 +104,8 @@ def test_tenant_sees_capital_project_responsibility_guidance(
         guidance = by_id(page, "tenant_capital_guidance")
         guidance.wait_for(timeout=10_000)
         assert (
-            "Demirbaş giderleri yasal olarak ev sahibinize aittir. "
-            "Ödemeniz halinde kiradan düşebilirsiniz."
+            "Sizin yapmanız gereken bir ödeme yok: "
+            "demirbaş giderleri yasal olarak ev sahibinize aittir."
         ) in text_of(guidance)
     finally:
         person_sql = "NULL" if not original_person else str(int(original_person))

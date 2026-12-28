@@ -57,6 +57,11 @@ pub struct FiscalYearUnitStatementView {
     pub snapshot_status: FiscalYearSnapshotStatus,
     pub is_final: bool,
     pub statement: FiscalYearUnitBalance,
+    /// The flat's owner and tenant today, so a row says whose statement it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tenant_name: Option<String>,
 }
 
 /// Part 5: prior-period adjustment, responsibility transfer, or reopen event (SM-5, EC-12).

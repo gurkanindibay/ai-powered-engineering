@@ -47,6 +47,7 @@ class _FakeRepository implements OpeningBalanceRepository {
           newLateFee: request.lateFee,
           effectiveDate: _today,
           reason: request.reason,
+          createdBy: 'Ayşe Yılmaz',
         ),
     ],
   );
@@ -381,7 +382,9 @@ void main() {
       await tester.pumpAndSettle();
       await _enter(tester, 'opening_correction_reason', 'Defter yanlış okundu');
       await _tap(tester, 'opening_correction_save');
+      expect(find.textContaining('₺990,00 → ₺790,00'), findsOneWidget);
       await _tap(tester, 'opening_correction_accept');
+      expect(find.textContaining('Ayşe Yılmaz'), findsOneWidget);
 
       final request = repository.corrections.single;
       expect(request.target, OpeningTarget.debt);

@@ -213,6 +213,21 @@ class TestPmSeederSqlBuilders(unittest.TestCase):
         # Owners open their own receipts, so every seeded receipt names its payer (#1672).
         self.assertEqual(sql.count("INSERT INTO payment_receipts"), sql.count("payer_role, payer_person_id"))
 
+    def test_seeded_receipts_snapshot_their_allocations(self) -> None:
+        # The year-end statement reads allocation_breakdown; an empty snapshot counts seeded payments twice (T4-05).
+        units = tuple(str(i) for i in range(1, 8))
+        for sql in (build_f4_sql(35, units), build_f5_sql(35, units)):
+            snapshot = sql.index("UPDATE payment_receipts r SET allocation_breakdown")
+            last_allocation = sql.rindex("INSERT INTO payment_allocations")
+            self.assertGreater(snapshot, last_allocation)
+            self.assertLess(snapshot, sql.index("COMMIT;"))
+            self.assertIn("'principal_paid', pa.principal_amount", sql)
+            self.assertIn("WHERE r.site_id = 35;", sql)
+            # payment_receipts is append-only: the update is bracketed by the ledger bypass.
+            bypass_on = sql.index("SET LOCAL sitepulse.allow_ledger_purge = 'on';")
+            bypass_off = sql.index("SET LOCAL sitepulse.allow_ledger_purge = 'off';")
+            self.assertTrue(sql.index("BEGIN;") < bypass_on < snapshot < bypass_off)
+
     def test_close_september_sql(self) -> None:
         sql = close_september_sql(40)
         self.assertIn("UPDATE dues_periods SET status = 'CLOSED' WHERE site_id = 40 AND period_name = 'Eylül 2026';", sql)

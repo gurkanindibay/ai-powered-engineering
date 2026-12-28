@@ -230,7 +230,7 @@ void main() {
     // A reader sees the value as text, not as unusable choice chips (#1737).
     expect(find.byKey(const Key('management_term_years_2')), findsNothing);
     expect(find.text(AppStrings.managementTermOneYear), findsOneWidget);
-    expect(find.text('Son tarih: 2027-01-31'), findsOneWidget);
+    expect(find.text('Son tarih: 31.01.2027'), findsOneWidget);
   });
 
   testWidgets(

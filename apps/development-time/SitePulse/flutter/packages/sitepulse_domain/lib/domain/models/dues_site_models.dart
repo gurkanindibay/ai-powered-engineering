@@ -72,6 +72,37 @@ class TenantSiteItem {
   TenantSiteStatus get siteStatus => TenantSiteStatus.fromCode(status);
   TenantPlanType get plan => TenantPlanType.fromCode(planType);
 
+  factory TenantSiteItem.fromJson(Map<String, dynamic> item) {
+    final addr = item['address']?.toString() ?? '';
+    final rawCity = item['city']?.toString().trim() ?? '';
+    final city = rawCity.isNotEmpty
+        ? rawCity
+        : (addr.contains(',') ? addr.split(',').last.trim() : '');
+    final blocksJson = item['blocks'] as List<dynamic>?;
+    final blocks = blocksJson != null && blocksJson.isNotEmpty
+        ? blocksJson.map((e) => e.toString()).toList()
+        : const <String>[];
+    final totalUnits = (item['total_units'] as num?)?.toInt() ?? 0;
+    return TenantSiteItem(
+      id: item['site_id'] as String? ?? '',
+      name: item['site_name'] as String? ?? '',
+      city: city,
+      address: addr,
+      status: item['status'] as String? ?? 'ACTIVE',
+      planType: item['plan_type'] as String? ?? 'STANDARD',
+      totalUnits: totalUnits,
+      monthlyCollectionVolume: readDecimal(item, 'monthly_dues_volume'),
+      collectedAmount: readDecimal(item, 'collected_amount'),
+      overdueAmount: readDecimal(item, 'overdue_amount'),
+      adminName: item['primary_manager_name'] as String? ?? '',
+      adminEmail: item['primary_manager_email'] as String? ?? '',
+      adminPhone: item['primary_manager_phone'] as String? ?? '',
+      adminCredential: ManagerCredential.fromSiteJson(item),
+      actionCount: totalUnits,
+      blocks: blocks,
+    );
+  }
+
   /// Invariant: A site has actions if it has registered units, financial collection volume,
   /// or logged operational actions. Sites with hasActions == false are eligible for deletion.
   bool get hasActions =>

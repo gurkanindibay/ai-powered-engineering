@@ -78,6 +78,8 @@ class _LoginScreenState extends State<LoginScreen> {
     });
   }
 
+  int _formGeneration = 0;
+
   void _clearError() {
     if (_localError != null || widget.controller.authMessage != null) {
       setState(() => _localError = null);
@@ -91,6 +93,9 @@ class _LoginScreenState extends State<LoginScreen> {
     widget.controller.clearAllLoginCache();
     _emailController.clear();
     _passwordController.clear();
+    // New field states: a cleared field that was already typed in would
+    // otherwise report itself as missing at once.
+    setState(() => _formGeneration++);
     SpToast.info(context, 'Giriş önbelleği ve form alanları temizlendi.');
   }
 
@@ -196,7 +201,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       const SizedBox(height: 16),
                     ],
-                    _buildSignInForm(context),
+                    KeyedSubtree(
+                      key: ValueKey(_formGeneration),
+                      child: _buildSignInForm(context),
+                    ),
                     if (DevQuickLoginPanel.isAvailable(widget.controller)) ...[
                       const SizedBox(height: 16),
                       DevQuickLoginPanel(

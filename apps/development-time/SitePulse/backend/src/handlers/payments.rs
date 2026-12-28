@@ -840,19 +840,23 @@ pub async fn list_payment_reassignments(
         &ctx.claims.site_id,
     )
     .map_err(|e| (StatusCode::FORBIDDEN, e.to_string()))?;
+    let shared = state.clone();
     let service = crate::services::PaymentTrackingService::new(state);
     let (items, may_self_approve) = service
         .list_payment_reassignments_with_eligibility(&ctx.claims.site_id, Some(&ctx))
         .await
         .map_err(payment_error_status)?;
+    let inner = shared.inner.read().await;
     Ok(Json(
         items
             .into_iter()
-            .map(|item| {
+            .map(|mut item| {
                 let own = crate::services::finance_common::same_actor(
                     &item.requested_by,
                     &ctx.claims.sub,
                 );
+                item.requested_by =
+                    crate::services::finance_common::actor_display_name(&inner, &item.requested_by);
                 ReassignmentQueueItem {
                     caller_can_approve: !own || may_self_approve,
                     item,

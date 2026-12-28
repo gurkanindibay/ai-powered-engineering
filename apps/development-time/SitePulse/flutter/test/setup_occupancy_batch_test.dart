@@ -141,8 +141,39 @@ void main() {
       await tester.pumpAndSettle();
       expect(prompted, isTrue);
       expect(queue.decideCalls, 2);
+      expect(
+        AppStrings.userErrorMessage(queue.firstError),
+        AppStrings.soleManagerStepUpReason,
+      );
       expect(find.text('Bekleyen çıkış avans talebi yok'), findsOneWidget);
       expect(find.text('Çıkış avans talebi onaylandı.'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    '#1975 exit-advance queue default step-up prompt shows AppStrings.soleManagerStepUpReason',
+    (tester) async {
+      final queue = _Queue()
+        ..firstError = ApiException(
+          statusCode: 403,
+          code: 'STEP_UP_REQUIRED',
+          message:
+              'Recent password verification is required for sole-manager self-approval',
+        );
+      await tester.pumpWidget(
+        MaterialApp(home: AdvanceExitSettlementQueuePage(repository: queue)),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('advance_exit_payment_reference_9')),
+        'REF-37750',
+      );
+      await tester.tap(find.byKey(const Key('advance_exit_approve_9')));
+      await tester.pumpAndSettle();
+      expect(find.text(AppStrings.soleManagerStepUpReason), findsOneWidget);
+      Navigator.of(tester.element(find.byKey(const Key('step_up_password')))).pop(false);
+      await tester.pumpAndSettle();
+      expect(queue.decideCalls, 1);
     },
   );
 
@@ -254,7 +285,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('Oturan: Deniz Ak (kiracı)'), findsOneWidget);
-    expect(find.text('2026-12-20'), findsOneWidget);
+    expect(find.text('20.12.2026'), findsOneWidget);
     await tester.tap(find.byKey(const Key(TenantApprovalPage.confirmId)));
     await tester.pumpAndSettle();
     expect(confirmed, DateTime(2026, 12, 20));
@@ -267,7 +298,7 @@ void main() {
         null,
         fallback: 'The effective date 2026-12-24 is in the future',
       ),
-      contains('Geçerlilik tarihi (2026-12-24)'),
+      contains('Geçerlilik tarihi (24.12.2026)'),
     );
   });
 
@@ -280,7 +311,7 @@ void main() {
             'The effective date 2026-12-01 is before the unit became vacant '
             'on 2026-12-24',
       ),
-      contains('(2026-12-24) önce olamaz'),
+      contains('(24.12.2026) önce olamaz'),
     );
   });
 

@@ -9,6 +9,7 @@ import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
+import '../../../components/tr_formats.dart';
 
 part 'residents_controller_occupancy.dart';
 part 'residents_controller_registration.dart';
@@ -122,7 +123,7 @@ class ResidentsController extends ChangeNotifier {
 
   static String? _expiryLabel(DateTime? expiresAt) => expiresAt == null
       ? null
-      : 'Geçerlilik: ${expiresAt.day}.${expiresAt.month}.${expiresAt.year}';
+      : 'Geçerlilik: ${trDay(expiresAt.toLocal().toIso8601String())}';
 
   /// Creates a site registration invitation for the caller to display directly.
   Future<UnitInviteInfo?> createSiteInviteInfo({String? siteId}) async {

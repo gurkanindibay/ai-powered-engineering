@@ -513,6 +513,17 @@ async fn monthly_board_votes_persist_and_reload_until_the_round_is_applied() {
         Some(2),
         "both members' votes stay in the audit trail"
     );
+    // #2002: the deciding vote is one action, so it writes one record.
+    let vote_events: i64 = client
+        .query_one(
+            "SELECT COUNT(*) FROM audit_events
+              WHERE action='DUES_PERIOD_REVIEW_VOTED' AND request_id=$1",
+            &[&"board-vote-b"],
+        )
+        .await
+        .expect("count deciding vote events")
+        .get(0);
+    assert_eq!(vote_events, 0);
     db.drop_db().await;
 }
 

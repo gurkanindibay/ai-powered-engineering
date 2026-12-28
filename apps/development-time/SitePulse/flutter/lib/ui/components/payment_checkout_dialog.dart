@@ -151,7 +151,7 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
                     children: [
                       Expanded(
                         child: Text(
-                          '${DuesPeriodLifecycle.monthTitle(widget.dues.period, widget.dues.periodStatus)} Aidat Ana Parası',
+                          '${DuesPeriodLifecycle.residentMonthTitle(widget.dues.period, widget.dues.periodStatus)} Aidat Ana Parası',
                           style: TextStyle(
                             color: AppColors.textSecondary(context),
                             fontSize: 12,
