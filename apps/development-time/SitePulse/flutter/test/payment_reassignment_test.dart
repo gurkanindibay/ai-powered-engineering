@@ -16,6 +16,8 @@ import 'package:sitepulse/ui/components/step_up_prompt.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/payment_reassignment_models.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
+import 'package:sitepulse_domain/domain/repositories/accrual_correction_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 
@@ -65,6 +67,18 @@ class _Residents extends Fake implements ResidentsRepository {
       _unit('3'),
     ];
   }
+}
+
+class _Statements extends Fake implements AccrualCorrectionRepository {
+  @override
+  Future<ResidentStatement> unitStatement(String unitId) async =>
+      ResidentStatement.fromJson({
+        'unit_id': unitId,
+        'debtors': [
+          {'debtor_type': 'OWNER', 'total_outstanding': '0.00'},
+          {'debtor_type': 'TENANT', 'total_outstanding': '1522.50'},
+        ],
+      });
 }
 
 class _Payments extends Fake implements PaymentsPhase3Repository {
@@ -272,6 +286,37 @@ void main() {
     await tester.tap(find.byKey(const Key('reassignment_request_submit')));
     await tester.pumpAndSettle();
     expect(repo.requests, 0);
+  });
+
+  // covers: SC-09-09-09
+  testWidgets('an owner-paid receipt defaults to the target flat debtor', (
+    tester,
+  ) async {
+    final receipt = PaymentReceiptDto.fromJson({
+      'site_id': 'site-1',
+      'unit_id': '1',
+      'receipt_number': 'TAH-1',
+      'payer_role': 'OWNER',
+      'total_amount': '1522.50',
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PaymentReassignmentRequestPage(
+          receipt: receipt,
+          repository: _Payments(),
+          residents: _Residents(tenant: true),
+          statements: _Statements(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reassignment_target_unit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reassignment_unit_2')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kiracı'), findsOneWidget);
+    expect(find.text('Hedef borçlunun açık borcu: ₺1.522,50'), findsOneWidget);
   });
 
   // covers: SC-09-09-08

@@ -509,6 +509,15 @@ impl StatementReceipt {
     }
 }
 
+/// An approved exit refund: advance paid back out of the site's cash.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct StatementAdvancePayout {
+    pub debtor_type: String,
+    pub amount: Decimal,
+    pub paid_at: Option<DateTime<Utc>>,
+    pub payment_reference: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ResidentStatement {
     pub unit_id: String,
@@ -516,6 +525,9 @@ pub struct ResidentStatement {
     pub as_of: NaiveDate,
     pub debtors: Vec<StatementDebtor>,
     pub receipts: Vec<StatementReceipt>,
+    /// Exit refunds paid from this unit's advance.
+    #[serde(default)]
+    pub advance_payouts: Vec<StatementAdvancePayout>,
     /// Older receipts were left out of `receipts`. Read by the PDF only.
     #[serde(skip)]
     pub receipts_truncated: bool,

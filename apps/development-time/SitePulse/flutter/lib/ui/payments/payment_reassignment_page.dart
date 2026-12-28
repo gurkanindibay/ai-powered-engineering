@@ -1,3 +1,4 @@
+import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
@@ -7,6 +8,7 @@ import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/payment_reassignment_models.dart';
+import 'package:sitepulse_domain/domain/repositories/accrual_correction_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 
@@ -24,6 +26,7 @@ class PaymentReassignmentRequestPage extends StatefulWidget {
   final PaymentReceiptDto receipt;
   final PaymentsPhase3Repository? repository;
   final ResidentsRepository? residents;
+  final AccrualCorrectionRepository? statements;
   final Future<bool> Function(BuildContext)? verifyStepUp;
 
   const PaymentReassignmentRequestPage({
@@ -31,6 +34,7 @@ class PaymentReassignmentRequestPage extends StatefulWidget {
     required this.receipt,
     this.repository,
     this.residents,
+    this.statements,
     this.verifyStepUp,
   });
 
@@ -53,6 +57,8 @@ class _PaymentReassignmentRequestPageState
   HomeOwnerItem? _target;
   String? _role;
   bool _roleChosen = false;
+  /// Open debt of the target flat by debtor; null while unknown (#2080).
+  Map<String, Decimal>? _openDebt;
   bool _busy = false;
   String? _error;
 
@@ -85,7 +91,36 @@ class _PaymentReassignmentRequestPageState
     };
   }
 
+  Future<Map<String, Decimal>?> _openDebtOf(HomeOwnerItem unit) async {
+    try {
+      final statement =
+          await (widget.statements ?? RepositoryRegistry.accrualCorrections())
+              .unitStatement(unit.unitId);
+      final debt = <String, Decimal>{};
+      for (final debtor in statement.debtors.where((d) => !d.isFormer)) {
+        debt[debtor.debtorType] =
+            (debt[debtor.debtorType] ?? Decimal.zero) + debtor.totalOutstanding;
+      }
+      return debt;
+    } catch (error, stackTrace) {
+      // The request stays possible; only the debt-based default is lost.
+      AppLogger.warn(
+        'Could not load the target flat debt for reassignment',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return null;
+    }
+  }
+
   String? _defaultRole(HomeOwnerItem unit) {
+    final debtors = [
+      for (final role in const ['OWNER', 'TENANT'])
+        if (_hasRole(unit, role) &&
+            (_openDebt?[role] ?? Decimal.zero) > Decimal.zero)
+          role,
+    ];
+    if (debtors.length == 1) return debtors.single;
     final hasOwner = unit.ownerFullName.trim().isNotEmpty;
     final hasTenant = unit.tenantFullName?.trim().isNotEmpty ?? false;
     final sourceRole = widget.receipt.payerRole;
@@ -113,7 +148,10 @@ class _PaymentReassignmentRequestPageState
       searchable: true,
     );
     if (!mounted || selected == null) return;
+    final openDebt = await _openDebtOf(selected);
+    if (!mounted) return;
     setState(() {
+      _openDebt = openDebt;
       _target = selected;
       if (_roleChosen && !_hasRole(selected, _role)) _roleChosen = false;
       if (!_roleChosen) _role = _defaultRole(selected);
@@ -263,6 +301,13 @@ class _PaymentReassignmentRequestPageState
               ),
             ),
             const SizedBox(height: 12),
+            if (_openDebt != null && _role != null)
+              Text(
+                (_openDebt![_role] ?? Decimal.zero) > Decimal.zero
+                    ? 'Hedef borçlunun açık borcu: ${formatTry(_openDebt![_role]!)}'
+                    : 'Hedef borçlunun açık borcu yok; tutar avansa aktarılır.',
+                key: const Key('reassignment_target_debt'),
+              ),
             TextFormField(
               controller: _name,
               decoration: const InputDecoration(labelText: 'Hedef ödeyen adı'),

@@ -18,6 +18,7 @@ use crate::services::finance_common::period_status_of;
 use crate::services::resident_statement_joint::{
     joint_items_for_owner, joint_paid_items_for_owner,
 };
+use crate::services::resident_statement_payouts::advance_payouts;
 use crate::services::resident_statement_timeline::period_timeline;
 use crate::state::AppStateInner;
 
@@ -784,6 +785,7 @@ pub fn build_statement_for_access(
 
     ResidentStatement {
         corrections,
+        advance_payouts: advance_payouts(inner, unit, viewer, viewer_person_id),
         unit_id: unit.id.clone(),
         unit_label: inner.unit_label(&unit.block_id, unit.unit_number),
         as_of: today,

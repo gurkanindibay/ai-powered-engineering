@@ -14,3 +14,21 @@ Feature: Advance payment allocation, surplus balance and auto-offset
     Given a resident has an advance payment balance
     When a new dues period is accrued
     Then the new dues are automatically offset against the advance balance
+
+  @SC-07-05-03 @layer:flutter @linked @core
+  Scenario: A flat collection above the open debt is kept as advance
+    Given the manager opened "Tahsilat Gir" for a flat with an open debt
+    When the typed amount is above that debt
+    Then the collection is recorded and the rest goes to the advance balance
+
+  @SC-07-05-04 @layer:flutter @linked @core
+  Scenario: Cash is taken as advance for a flat with no open debt
+    Given a flat owes nothing
+    When the manager opens the cash collection from the other cash actions
+    Then that flat can be chosen
+
+  @SC-07-05-05 @layer:flutter @linked @core
+  Scenario: The prefilled amount follows the collection date
+    Given the collection form prefilled the debtor's balance of today
+    When the manager picks an earlier collection date
+    Then the prefilled amount becomes the balance on that date

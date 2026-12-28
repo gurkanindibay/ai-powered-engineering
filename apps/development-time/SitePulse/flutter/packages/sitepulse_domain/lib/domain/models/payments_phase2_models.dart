@@ -254,12 +254,36 @@ class StatementReceipt {
   );
 }
 
+/// An approved exit refund paid back out of the unit's advance.
+class StatementAdvancePayout {
+  final String debtorType;
+  final Decimal amount;
+  final DateTime? paidAt;
+  final String? paymentReference;
+
+  const StatementAdvancePayout({
+    required this.debtorType,
+    required this.amount,
+    this.paidAt,
+    this.paymentReference,
+  });
+
+  factory StatementAdvancePayout.fromJson(Map<String, dynamic> j) =>
+      StatementAdvancePayout(
+        debtorType: j['debtor_type']?.toString() ?? 'OWNER',
+        amount: _dec(j['amount']),
+        paidAt: _date(j['paid_at']),
+        paymentReference: j['payment_reference']?.toString(),
+      );
+}
+
 class ResidentStatement {
   final String unitId;
   final String unitLabel;
   final DateTime? asOf;
   final List<StatementDebtor> debtors;
   final List<StatementReceipt> receipts;
+  final List<StatementAdvancePayout> advancePayouts;
 
   const ResidentStatement({
     required this.unitId,
@@ -267,6 +291,7 @@ class ResidentStatement {
     required this.asOf,
     required this.debtors,
     required this.receipts,
+    this.advancePayouts = const [],
   });
 
   factory ResidentStatement.fromJson(Map<String, dynamic> j) =>
@@ -276,6 +301,9 @@ class ResidentStatement {
         asOf: _date(j['as_of']),
         debtors: _list(j['debtors']).map(StatementDebtor.fromJson).toList(),
         receipts: _list(j['receipts']).map(StatementReceipt.fromJson).toList(),
+        advancePayouts: _list(j['advance_payouts'])
+            .map(StatementAdvancePayout.fromJson)
+            .toList(),
       );
 }
 

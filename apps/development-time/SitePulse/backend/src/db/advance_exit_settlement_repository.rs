@@ -342,6 +342,25 @@ where
     Ok(from_row(&updated))
 }
 
+/// Every paid-out exit refund, for the finance book.
+pub(super) async fn load_approved_payouts(
+    tx: &Transaction<'_>,
+) -> Result<Vec<AdvanceExitSettlement>, tokio_postgres::Error> {
+    let rows = tx
+        .query(
+            "SELECT id, site_id, unit_id, request_key, kind, source_debtor, target_debtor, amount,
+                    beneficiary_name, beneficiary_person_id, note, requested_by, status,
+                    decided_by, decided_at, decision_note, payment_reference, created_at,
+                    self_approved
+               FROM advance_exit_settlements
+              WHERE status = 'APPROVED' AND kind = 'PAYOUT'
+              ORDER BY id",
+            &[],
+        )
+        .await?;
+    Ok(rows.iter().map(from_row).collect())
+}
+
 async fn find_by_request_key(
     tx: &Transaction<'_>,
     site: i64,

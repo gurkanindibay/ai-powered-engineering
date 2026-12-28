@@ -125,3 +125,9 @@ Feature: Selecting debts, disputes and virman requests
     And "açık borç bulunmamaktadır" appears only when nothing is owed
     And the cut-off note appears only when older receipts were left out
     And a statement whose site name is unknown still names an issuer
+
+  @SC-11-05-99 @layer:flutter @linked @core
+  Scenario: The unit statement lists a paid exit refund
+    Given an exit refund of the unit's advance was approved
+    When the unit statement is opened
+    Then the refund is listed with the advance movements

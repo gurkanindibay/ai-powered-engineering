@@ -38,8 +38,7 @@ class PaymentTrackingActions {
         for (final flat in eligibleFlats) flat.id: flat.flatDesc
       else
         for (final unit in controller.homeOwners)
-          unit.unitId:
-              unitLabel(unit.block, unit.unitNo),
+          unit.unitId: unitLabel(unit.block, unit.unitNo),
     };
     if (initialDueIds.isNotEmpty &&
         (initialUnitId == null || !units.containsKey(initialUnitId))) {
@@ -89,6 +88,12 @@ class PaymentTrackingActions {
     // The amount this form filled in itself; a typed amount is never replaced.
     var prefill = '';
     var autoAmount = '';
+    // A flat row's "Tahsilat Gir" names that debtor's debts (#2080).
+    final flatDebts = _FlatDebts(
+      active:
+          !targeted && targetExpenseType == null && initialDueIds.isNotEmpty,
+      owed: initialAmount,
+    );
 
     void selectDebtor() {
       final flat = flatsById[unitId];
@@ -101,7 +106,7 @@ class PaymentTrackingActions {
       if (flat != null) {
         amountCtrl.text = role == null
             ? ''
-            : flat.amountDue.toStringAsFixed(2).replaceAll('.', ',');
+            : _amountInput(flat.amountDue);
         prefill = autoAmount = amountCtrl.text;
       }
     }
@@ -110,13 +115,15 @@ class PaymentTrackingActions {
     if (!targeted) {
       role = initialRole ?? role;
       if (initialAmount != null) {
-        amountCtrl.text = initialAmount.toStringAsFixed(2).replaceAll('.', ',');
+        amountCtrl.text = _amountInput(initialAmount);
         prefill = autoAmount = amountCtrl.text;
       }
     }
 
     List<String> selectedDueIds() =>
-        unitId == initialUnitId && role == initialRole && initialDueIds.isNotEmpty
+        flatDebts.collectsGenerally(amountCtrl.text, autoAmount, paymentDate)
+        ? const []
+        : unitId == initialUnitId && role == initialRole && initialDueIds.isNotEmpty
             ? initialDueIds
             : targeted
             ? flatsById[unitId]?.collectableDueIds[role] ?? const []
@@ -127,12 +134,7 @@ class PaymentTrackingActions {
 
     /// The `payment_date` sent to the server; null books on today.
     DateTime? bookedOn() {
-      final now = siteToday;
-      final isToday =
-          paymentDate.year == now.year &&
-          paymentDate.month == now.month &&
-          paymentDate.day == now.day;
-      return offerAlternative || isToday
+      return offerAlternative || DateUtils.isSameDay(paymentDate, siteToday)
           ? null
           : DateTime(paymentDate.year, paymentDate.month, paymentDate.day, 12);
     }
@@ -262,28 +264,24 @@ class PaymentTrackingActions {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (targetPeriod != null &&
-                        closedMonthNotice(
-                              controller.duesPeriods,
-                              targetPeriod,
-                              offerAlternative ? siteToday : paymentDate,
-                            ) !=
-                            null) ...[
-                      testId(
-                        'payment_manual_closed_month',
-                        SpGuidanceCard(
-                          icon: Icons.lock_outline,
-                          tone: SpTone.warning,
-                          title: 'Kapalı dönem',
-                          message: closedMonthNotice(
+                    if (targetPeriod != null)
+                      if (closedMonthNotice(
                             controller.duesPeriods,
                             targetPeriod,
                             offerAlternative ? siteToday : paymentDate,
-                          )!,
+                          )
+                          case final monthNotice?) ...[
+                        testId(
+                          'payment_manual_closed_month',
+                          SpGuidanceCard(
+                            icon: Icons.lock_outline,
+                            tone: SpTone.warning,
+                            title: 'Kapalı dönem',
+                            message: monthNotice,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 16),
-                    ],
+                        const SizedBox(height: 16),
+                      ],
                     if ((!targeted && initialDueIds.isEmpty) || initialUnitId == null) ...[
                       const Text(
                         'Daire Seçimi',
@@ -518,6 +516,7 @@ class PaymentTrackingActions {
                         offerAlternative,
                         settlesOwnerCapitalDues,
                         targetExpenseType,
+                        flatDebts.beyond,
                       ].join('|'),
                       load: () {
                         final amount = MoneyInput.parse(amountCtrl.text).amount;
@@ -546,15 +545,17 @@ class PaymentTrackingActions {
                       // amount follows what was owed on that day.
                       onExcess: (excess) {
                         final amount = MoneyInput.parse(amountCtrl.text).amount;
-                        if (!targeted ||
-                            amountCtrl.text != autoAmount ||
-                            amount == null ||
-                            amount <= excess) {
-                          return;
+                        if (amount == null) return;
+                        if (amountCtrl.text != autoAmount) {
+                          if (!flatDebts.active) return;
+                          setDialogState(() => flatDebts.beyond =
+                              '${amountCtrl.text}|$paymentDate');
+                        } else if ((targeted || flatDebts.active) &&
+                            amount > excess) {
+                          amountCtrl.text = autoAmount = _amountInput(
+                            amount - excess,
+                          );
                         }
-                        amountCtrl.text = autoAmount = (amount - excess)
-                            .toStringAsFixed(2)
-                            .replaceAll('.', ',');
                       },
                       onClosedMonth: () {
                         if (!ctx.mounted || offerAlternative) return;

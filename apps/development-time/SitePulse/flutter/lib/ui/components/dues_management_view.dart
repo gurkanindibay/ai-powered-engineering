@@ -401,8 +401,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                     PaymentTrackingActions.openRecordManualPayment(
                       context,
                       controller: widget.controller,
-                      targetPeriod: _activeSegment == 0 ? selectedMonth : null,
-                      periodFlats: widget.controller.currentMonthFlats,
+                      // Cash for any flat: what no debt takes is advance (#2080).
                       onSaved: () => setState(() {}),
                     );
                   } else if (val == 'virman') {

@@ -423,6 +423,7 @@ pub async fn get_unit_open_dues(
         );
         statement.receipts.clear();
         statement.corrections.clear();
+        statement.advance_payouts.clear();
         statement.debtors.retain(|d| !d.open_items.is_empty());
         for debtor in &mut statement.debtors {
             debtor.timeline.clear();
@@ -1693,6 +1694,7 @@ pub async fn list_correction_debts(
         );
         statement.receipts.clear();
         statement.corrections.clear();
+        statement.advance_payouts.clear();
         statement
     };
     log(

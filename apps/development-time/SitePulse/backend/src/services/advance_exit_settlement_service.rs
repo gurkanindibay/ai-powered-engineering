@@ -241,6 +241,9 @@ impl AdvanceExitSettlementService {
             if let Some(target) = decided.target_debtor.as_deref() {
                 inner.adjust_advance(&decided.unit_id, target, decided.amount);
             }
+            if decided.kind == "PAYOUT" {
+                inner.finance.exit_payouts.push(decided.clone());
+            }
         }
         Ok(decided)
     }

@@ -447,6 +447,19 @@ async fn exit_settlement_payout_transfer_and_stale_balance_are_atomic() {
         .expect("approve payout");
     assert_eq!(paid.status, "APPROVED");
     assert_eq!(paid.beneficiary_name, "Departing Resident");
+    // The approved refund survives a reload, so the statement can show it.
+    state
+        .reload_from_db()
+        .await
+        .expect("reload the finance book");
+    assert!(state
+        .inner
+        .read()
+        .await
+        .finance
+        .exit_payouts
+        .iter()
+        .any(|s| s.id == paid.id && s.amount == paid.amount));
     let client = db.owner.get().await.expect("test connection");
     let disbursement_count: i64 = client
         .query_one(

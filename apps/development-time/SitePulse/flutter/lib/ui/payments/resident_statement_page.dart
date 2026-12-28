@@ -263,9 +263,13 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                   checkout: _checkout,
                   initialSelectedDueIds: widget.initialSelectedDueIds,
                 ),
-              if (st.receipts.any(movesAdvance)) ...[
+              if (st.receipts.any(movesAdvance) ||
+                  st.advancePayouts.isNotEmpty) ...[
                 const SizedBox(height: 14),
-                StatementAdvanceMovements(receipts: st.receipts),
+                StatementAdvanceMovements(
+                  receipts: st.receipts,
+                  payouts: st.advancePayouts,
+                ),
               ],
               const SizedBox(height: 14),
               Text(
