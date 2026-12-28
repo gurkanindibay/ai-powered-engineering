@@ -72,7 +72,7 @@ Feature: SaaS super admin management dashboard
     Then the overdue amount is emphasised and the collection rate is shown
     And the administrator can renew the manager password or edit the site from there
 
-  @SC-03-02-97 @layer:flutter @linked @edge @role_saas_admin
+  @SC-03-02-97 @layer:flutter @linked @edge @role_saas
   Scenario: The selected site sort label is shown in full
     Given the site directory
     When the admin sorts by overdue receivable
