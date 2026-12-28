@@ -5,6 +5,7 @@
 /// (`flutter gen-l10n`) without touching every screen. Screen-specific copy
 /// still lives with its screen.
 import '../ui/components/tr_formats.dart';
+
 import 'package:sitepulse/l10n/handoff_strings.dart';
 import 'package:sitepulse/l10n/opening_refusals.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
@@ -419,6 +420,7 @@ class AppStrings {
   /// Shown for a server or runtime message with no Turkish wording.
   static const unknownErrorMessage =
       'İşlem gerçekleştirilemedi. Bilgileri kontrol edip tekrar deneyin.';
+
   /// The Turkish wording of a server message. Text that is not English passes
   /// through and unknown English becomes [unknownErrorMessage].
   static String localizeBackendMessage(String message) {
@@ -512,6 +514,11 @@ class AppStrings {
         'Bu kişinin kaldırılacak giriş hesabı yok.',
       'person not found' => 'Kişi bulunamadı.',
       'not your mandate' => 'Bu ödeme talimatı size ait değil.',
+      'you can only dispute your own liabilities' =>
+        'Yalnızca kendi borçlarınıza itiraz edebilirsiniz.',
+      'you are not a member of this company' => 'Bu şirketin üyesi değilsiniz.',
+      'you can only change your own password' =>
+        'Yalnızca kendi parolanızı değiştirebilirsiniz.',
       _ => null,
     };
     if (fixedSecurityMessage != null) return fixedSecurityMessage;
@@ -619,11 +626,6 @@ class AppStrings {
       return 'Bu kart dairenin diğer borçlusuna ait.';
     }
     const containsRefusals = <String, String>{
-      'you can only dispute your own liabilities':
-          'Yalnızca kendi borçlarınıza itiraz edebilirsiniz.',
-      'you are not a member of this company': 'Bu şirketin üyesi değilsiniz.',
-      'you can only change your own password':
-          'Yalnızca kendi parolanızı değiştirebilirsiniz.',
       'the requester cannot approve their own reopen request':
           'Yeniden açma talebini gönderen kişi talebi onaylayamaz.',
       'only a site manager can change the billing period lifecycle':
