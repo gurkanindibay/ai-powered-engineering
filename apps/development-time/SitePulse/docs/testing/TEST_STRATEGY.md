@@ -89,6 +89,8 @@ Capital share collection tests cover project and current-owner liability selecti
 
 Bank reconciliation coverage checks former-tenant transfers against the current tenant's debt, including advance posting, explicit redirection, and the authenticated PostgreSQL preview and confirmation routes. Flutter coverage checks the same-role warning and redirect action. Same-role partial eligibility tests compare the sender's value-date principal and penalty with the posted allocation and verify both preview panels use the eligible amount.
 
+An XLSX regression checks that an explicit sender followed by a unit number survives parsing and queue serialization. Parser tests cover alternate unit delimiters and existing comma-separated sender fields.
+
 ## Executive summary
 
 This is SitePulse's single test strategy and its current-state report. It replaces 15 separate testing documents (see Governance). The strategy sections come first; the assessment that justifies them follows.

@@ -124,3 +124,9 @@ Feature: Reconciliation queue manual assign and reject
     When the manager previews a transfer from the former tenant
     Then only the former tenant's principal and value-date penalty are eligible for settlement
     And posting credits the excess to advance and leaves the current tenant's debt open
+
+  @SC-09-10-29 @layer:flutter @core @role_manager @linked
+  Scenario: An XLSX sender field followed by a unit number is preserved
+    Given a bank XLSX row names a former tenant in the sender field followed by a unit number
+    When the manager imports the statement
+    Then the reconciliation request identifies the named sender

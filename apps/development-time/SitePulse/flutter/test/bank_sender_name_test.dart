@@ -21,4 +21,15 @@ void main() {
       'AHMET YILMAZ',
     );
   });
+
+  test('a unit designation ends the explicit sender field', () {
+    for (final description in [
+      'HAVALE - Gönderen: SELİN DEMİR D:2',
+      'HAVALE - Gönderen: SELİN DEMİR A D:2 aidat',
+      'HAVALE - Gönderen: SELİN DEMİR Daire 2',
+      'HAVALE - Gönderen: SELİN DEMİR, Alıcı: Yönetim',
+    ]) {
+      expect(BankFileParser.senderOf(description), 'SELİN DEMİR');
+    }
+  });
 }

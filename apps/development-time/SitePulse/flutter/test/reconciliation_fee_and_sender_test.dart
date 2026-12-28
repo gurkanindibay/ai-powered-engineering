@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:archive/archive.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +15,7 @@ import 'package:sitepulse/ui/features/reconciliation/view_models/reconciliation_
 import 'package:sitepulse/ui/features/reconciliation/widgets/reconciliation_confirmation_dialog.dart';
 import 'package:sitepulse/ui/features/reconciliation/widgets/reconciliation_debt_view.dart';
 import 'package:sitepulse/ui/features/reconciliation/widgets/reconciliation_queue_item_card.dart';
+import 'package:sitepulse_data/data/services/bank_file_parser.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'test_fixtures.dart';
@@ -46,6 +48,30 @@ ReconciliationQueueItem _row() => ReconciliationController.buildQueueFromRows(
 ).single;
 
 void main() {
+  // covers: SC-09-10-29
+  test('an XLSX sender followed by a unit number reaches the reconciliation API', () {
+    String cell(String ref, String value) =>
+        '<c r="$ref" t="inlineStr"><is><t>$value</t></is></c>';
+    final sheet = '<worksheet><sheetData><row r="17">'
+        '${cell('B17', '19.11.2026')}${cell('C17', 'SP2078-FORMER')}'
+        '${cell('D17', 'HAVALE - Gönderen: SELİN DEMİR D:2')}'
+        '${cell('E17', '1.500,00')}</row></sheetData></worksheet>';
+    final bytes = utf8.encode(sheet);
+    final archive = Archive()
+      ..addFile(ArchiveFile('xl/worksheets/sheet1.xml', bytes.length, bytes));
+    final rows = BankFileParser.parseXlsxBytes(ZipEncoder().encodeBytes(archive));
+    final queue = ReconciliationController.buildQueueFromRows(
+      rows.map((row) => row.match).toList(),
+      fallbackPrefix: 'TXN-ROW',
+      existingQueue: const [],
+      flatsList: [_flat()],
+      processedTransactionIds: {},
+    );
+
+    expect(rows.single.senderName, 'SELİN DEMİR');
+    expect(queue.single.toJson('1')['transaction']['sender_name'], 'SELİN DEMİR');
+  });
+
   // covers: SC-09-04-15
   test('the statement sender travels with the row to the server', () {
     final row = _row();
