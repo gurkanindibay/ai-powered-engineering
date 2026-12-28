@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:sitepulse/ui/components/dues/dues_accrual_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/components/dues/dues_flats_section.dart';
+import 'package:sitepulse/ui/components/dues/flat_reminders.dart';
 import 'package:sitepulse/ui/components/dues_management_view.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_screen.dart';
@@ -18,6 +19,47 @@ import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'test_fixtures.dart';
 
 void main() {
+  for (final size in [const Size(1280, 800), const Size(375, 812)]) {
+    // covers: SC-11-15-16
+    testWidgets('flat collection offers all periods for the selected debtor at $size', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final controller = DashboardController(startAuthenticated: true);
+      controller.loadTestFixtures();
+      controller.switchSessionRole(UserRole.siteManager);
+      controller.residentsController.homeOwners = [
+        HomeOwnerItem.fromJson({'unit_id': 'u-1989', 'block': 'A', 'unit_no': 5}),
+      ];
+      final flat = FlatPaymentStatus(
+        id: 'u-1989', block: 'A Blok', unitNo: 5,
+        residentName: 'Current Owner', amountDue: Decimal.zero,
+        olderDebt: Decimal.parse('3797.50'), daysOverdue: 0, isPaid: true,
+        openDebtsByRole: {'OWNER': Decimal.parse('3797.50')},
+        openDebtorNames: const ['Former Owner'],
+        openDebtors: [
+          OpenFlatDebtor(debtorType: 'OWNER', personId: 9001, name: 'Former Owner',
+            amount: Decimal.parse('3797.50'), dueIds: const ['old-1', 'old-2']),
+        ],
+      );
+      controller.setFlatsForTesting([flat]);
+      await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) =>
+        Scaffold(body: TextButton(
+          onPressed: () => openFlatCollection(context, controller, flat, () {}),
+          child: const Text('Collect'),
+        )),
+      )));
+      await tester.tap(find.text('Collect'));
+      await tester.pumpAndSettle();
+      expect(find.text('3797,50'), findsWidgets);
+      expect(find.text('Former Owner'), findsWidgets);
+      expect(flat.hasOpenDebt, isTrue);
+      expect(flat.debtorLabel, 'Former Owner');
+      expect(listedFlatAmount(flat), Decimal.parse('3797.50'));
+      controller.dispose();
+    });
+  }
   _tariffSummaryTest();
   group('Dues Management Dedicated Tab & Unmatched Bank Pool Tests', () {
     late DashboardController controller;

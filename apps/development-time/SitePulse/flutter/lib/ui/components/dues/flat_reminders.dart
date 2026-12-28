@@ -42,13 +42,20 @@ Future<bool> confirmAndSendFlatReminder(
   FlatPaymentStatus flat, [
   PaymentsPhase3Repository? repository,
 ]) async {
+  final overdueDebtors = flat.openDebtors
+      .where((d) => (d.overdueAmount ?? Decimal.zero) > Decimal.zero)
+      .toList();
+  final reminderNames = overdueDebtors.map((d) => d.name).toSet().join(' · ');
+  final reminderAmount = overdueDebtors.fold<Decimal>(
+    Decimal.zero, (sum, debtor) => sum + (debtor.overdueAmount ?? Decimal.zero),
+  );
   final confirmed = await showSpConfirmDialog(
     context,
     title: AppStrings.singleReminderTitle,
     message: AppStrings.singleReminderConfirmMessage(
       unitLabel: flat.flatDesc,
-      residentLabel: flat.residentLabel,
-      formattedTotal: formatTry(flat.amountDue + flat.olderDebt),
+      residentLabel: reminderNames.isEmpty ? flat.debtorLabel : reminderNames,
+      formattedTotal: formatTry(reminderAmount > Decimal.zero ? reminderAmount : listedFlatAmount(flat)),
       channel: AppStrings.reminderChannelEmail,
     ),
     confirmLabel: AppStrings.reminderActionLabel,
@@ -96,6 +103,9 @@ Widget remindedTodayBadge(FlatPaymentStatus flat) => testId(
 );
 
 /// The whole open debt of a unit: this period's open amount plus arrears.
-Decimal listedFlatAmount(FlatPaymentStatus flat) => flat.hasOlderDebt
+Decimal listedFlatAmount(FlatPaymentStatus flat) =>
+    flat.openDebtsByRole.isNotEmpty
+    ? flat.totalOpenDebt
+    : flat.hasOlderDebt
     ? (flat.isPaid ? Decimal.zero : flat.amountDue) + flat.olderDebt
     : flat.amountDue;

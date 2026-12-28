@@ -16,7 +16,7 @@ use crate::models::*;
 use crate::services::dues_ledger;
 use crate::services::finance_common::*;
 use crate::services::finance_store::FinanceStore;
-use crate::services::notification_service::{Message, NotificationService};
+use crate::services::notification_service::{Message, NotificationService, Recipient};
 use crate::state::{AppState, AppStateInner};
 
 pub const BUCKET_CURRENT: &str = "current";
@@ -103,15 +103,21 @@ pub fn build_workspace(
                 && c.debtor_type == debtor.as_str()
                 && !matches!(c.status.as_str(), "COLLECTED" | "WRITTEN_OFF")
         });
-        let recipient_ref = debtor_user(inner, unit, debtor.as_str())
-            .map(|user| user.id.as_str().to_owned())
+        let recipient_ref = dues
+            .first()
+            .and_then(|due| liability_user(inner, unit, due))
+            .map(|user| user.id.clone())
             .unwrap_or_else(|| format!("unit:{}:{}", unit.id, debtor.as_str()));
+        let debtor_names: std::collections::BTreeSet<_> = dues
+            .iter()
+            .map(|due| liability_name(inner, unit, due))
+            .collect();
         rows.push(CollectionsWorkspaceRow {
             unit_label: unit_label(inner, unit),
             debtor_type: debtor.as_str().to_string(),
             block_id: unit.block_id.clone(),
             block_label: inner.block_label(&unit.block_id),
-            resident_name: debtor_name(inner, unit, debtor.as_str()),
+            resident_name: debtor_names.into_iter().collect::<Vec<_>>().join(" · "),
             periods: chronological(per_period)
                 .into_iter()
                 .map(|(period, outstanding)| WorkspacePeriodAmount {
@@ -320,13 +326,15 @@ impl CollectionsWorkspaceService {
         req: SendReminderRequest,
     ) -> FinanceResult<ReminderResult> {
         let debtor = parse_debtor(Some(&req.debtor_type))?;
-        let (unit, label, total, oldest, today) = self
+        let (unit, label, recipients, today) = self
             .store
             .read(|inner| {
                 let today = site_today(inner, &caller.site_id);
                 let unit = find_unit(inner, &caller.site_id, &req.unit_id)?;
                 let calc = crate::services::DuesCalculationService::new();
-                let overdue: Vec<DuesLiability> = site_dues(inner, &caller.site_id)
+                let mut recipients: BTreeMap<String, (Recipient, Decimal, NaiveDate, String)> =
+                    BTreeMap::new();
+                for due in site_dues(inner, &caller.site_id)
                     .filter(|d| {
                         crate::auth::same_id(&d.unit_id, &unit.id)
                             && is_open(d)
@@ -336,42 +344,85 @@ impl CollectionsWorkspaceService {
                     .filter(|d| {
                         d.fee_due_date() < today && dues_ledger::outstanding(d) > Decimal::ZERO
                     })
-                    .collect();
-                let Some(oldest) = overdue.iter().min_by_key(|d| d.fee_due_date()) else {
+                {
+                    let recipient = if let Some(user) = liability_user(inner, &unit, &due) {
+                        Recipient {
+                            reference: user.id.clone(),
+                            name: user.full_name.clone(),
+                            email: Some(user.email.clone()).filter(|v| !v.trim().is_empty()),
+                            phone: Some(user.phone.clone()).filter(|v| !v.trim().is_empty()),
+                            has_app: !user.is_person_card(),
+                        }
+                    } else {
+                        let person = due.liable_person_id;
+                        let history = person.and_then(|id| {
+                            inner
+                                .unit_occupancies
+                                .get(&unit.id)?
+                                .iter()
+                                .find(|entry| entry.person_id == id)
+                        });
+                        Recipient {
+                            reference: person
+                                .map(|id| format!("person-{id}"))
+                                .unwrap_or_else(|| format!("unit:{}:{debtor}", unit.id)),
+                            name: liability_name(inner, &unit, &due),
+                            email: history.and_then(|entry| entry.person_email.clone()),
+                            phone: history.and_then(|entry| entry.person_phone.clone()),
+                            has_app: false,
+                        }
+                    };
+                    let entry = recipients.entry(recipient.reference.clone()).or_insert((
+                        recipient,
+                        Decimal::ZERO,
+                        due.fee_due_date(),
+                        due.period.clone(),
+                    ));
+                    entry.1 += dues_ledger::outstanding(&due);
+                    if due.fee_due_date() < entry.2 {
+                        entry.2 = due.fee_due_date();
+                        entry.3 = due.period.clone();
+                    }
+                }
+                if recipients.is_empty() {
                     return Err(invalid("The debtor has no overdue debt"));
-                };
-                let total: Decimal = overdue.iter().map(dues_ledger::outstanding).sum();
+                }
                 let label = unit_label(inner, &unit);
-                Ok((unit.clone(), label, total, oldest.clone(), today))
+                Ok((unit, label, recipients, today))
             })
             .await?;
         let notifier = NotificationService::new(&self.state);
-        let to = notifier
-            .debtor_recipient(&unit, oldest.debtor_type.as_str())
-            .await;
-        let (notification, is_new) = notifier
-            .deliver_once(
+        let mut result = None;
+        let mut all_already_sent = true;
+        for (recipient, total, _, oldest_period) in recipients.into_values() {
+            let (notification, is_new) = notifier.deliver_once(
                 Message {
                     site_id: caller.site_id.clone(),
                     unit_id: Some(unit.id.clone()),
                     channel: DeliveryChannel::Email,
                     category: "DEBT_REMINDER",
-                    subject: format!("Ödeme hatırlatması: {}", oldest.period),
+                    subject: format!("Ödeme hatırlatması: {oldest_period}"),
                     body: format!(
                         "{} için en eski {} dönemi dahil ₺{} tutarında ödenmemiş borcunuz bulunmaktadır. Ödemenizi uygulamadan veya sanal IBAN'ınıza havale ile yapabilirsiniz.",
-                        label,
-                        oldest.period,
-                        crate::services::receipt_document::format_try(total)
+                        label, oldest_period, crate::services::receipt_document::format_try(total)
                     ),
-                    dedupe_key: format!("manual-reminder:{}:{}:{}", unit.id, debtor, today),
+                    dedupe_key: format!("manual-reminder:{}:{}:{}:{}", unit.id, debtor, recipient.reference, today),
                     mandatory: false,
                 },
-                &to,
-            )
-            .await?;
+                &recipient,
+            ).await?;
+            all_already_sent &= !is_new && notification.status == NOTIFY_SENT;
+            if result
+                .as_ref()
+                .is_none_or(|previous: &Notification| previous.status == NOTIFY_SENT)
+            {
+                result = Some(notification);
+            }
+        }
+        let notification = result.ok_or_else(|| invalid("The debtor has no overdue debt"))?;
         Ok(ReminderResult {
-            already_sent: !is_new && notification.status == NOTIFY_SENT,
             notification,
+            already_sent: all_already_sent,
         })
     }
 }

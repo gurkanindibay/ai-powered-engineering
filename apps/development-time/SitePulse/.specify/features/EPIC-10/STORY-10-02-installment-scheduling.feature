@@ -24,3 +24,9 @@ Feature: Installment scheduling and accrual
     Given an accrued installment with a partial payment from one owner
     When the manager opens the owner table and exports the audit report
     Then the paid amount is shown for that owner in both
+
+  @SC-10-02-92 @layer:backend @linked @role_manager
+  Scenario: Accrual reports automatically applied advances
+    Given an owner has an advance and an older open charge
+    When the manager accrues an installment
+    Then the result lists the unit and amount of each automatically offset advance

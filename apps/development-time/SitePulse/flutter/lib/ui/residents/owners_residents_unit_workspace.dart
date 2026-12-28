@@ -117,13 +117,15 @@ extension _UnitWorkspace on _OwnersResidentsModulePageState {
 
   List<_WorkspaceAction> _workspaceActionsFor(HomeOwnerItem ho) {
     final session = widget.controller.userSession;
-    final flat = widget.controller.flatsList
+    final flat = widget.controller.monthFlats
         .where((f) => f.id == ho.unitId)
         .firstOrNull;
-    final owes = flat != null && (!flat.isPaid || flat.hasOlderDebt);
+    final owes = flat != null && flat.hasOpenDebt;
     final overdue =
         flat != null &&
-        ((!flat.isPaid && flat.daysOverdue > 0) || flat.hasOlderDebt);
+        (flat.overdueDebtorTypes.isNotEmpty ||
+            (!flat.isPaid && flat.daysOverdue > 0) ||
+            flat.hasOlderDebt);
     return _workspaceActions(
       ho,
       collect: owes && session.hasPermission('PAYMENT_RECORD_MANUAL')
