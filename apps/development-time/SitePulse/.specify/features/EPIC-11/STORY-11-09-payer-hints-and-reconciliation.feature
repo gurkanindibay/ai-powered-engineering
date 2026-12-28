@@ -43,3 +43,21 @@ Feature: Payer hints and daily bank reconciliation
   Scenario: A pending line assigned by hand does not read as unmatched
     Given an unmatched bank line assigned to a flat and not yet approved
     Then its queue card says "Elle eşleştirildi" instead of "Daire Bulunamadı"
+
+  @SC-11-09-90 @layer:flutter @linked @core
+  Scenario: An earlier error message does not stay over a later step
+    Given a refused step left an error message
+    When the user succeeds or opens another page
+    Then the old message is gone
+
+  @SC-11-09-91 @layer:flutter @linked @core
+  Scenario: Changing the width keeps the open screen
+    Given a user is working on a wide screen
+    When the window becomes narrow
+    Then the content keeps its place
+
+  @SC-11-09-92 @layer:flutter @linked @core
+  Scenario: An auditor does not request the reconciliation queue
+    Given an auditor is signed in
+    When a screen refreshes its data
+    Then the reconciliation queue is not requested

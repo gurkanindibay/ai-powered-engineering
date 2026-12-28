@@ -1,6 +1,7 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sitepulse/ui/navigation/sub_view.dart';
 import 'package:sitepulse/ui/components/accountant/accountant_board_view.dart';
 import 'package:sitepulse/ui/components/accountant/accountant_board_widgets.dart';
 import 'package:sitepulse/ui/components/accountant/accountant_site_page.dart';
@@ -159,6 +160,15 @@ class _BankLines implements PaymentsRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _PushCounter extends NavigatorObserver {
+  _PushCounter(this.onPush);
+
+  final VoidCallback onPush;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) => onPush();
+}
+
 void main() {
   // covers: SC-07-18-08
   testWidgets('accountant opens the board without unrelated navigation', (
@@ -201,6 +211,35 @@ void main() {
     expect(find.text('Finans Masası'), findsOneWidget);
     expect(find.byType(SaasAdminView), findsNothing);
     expect(find.text('Sakinler & Malikler'), findsNothing);
+  });
+
+  // covers: SC-07-21-92
+  testWidgets('a width change does not open the year page a second time', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 900);
+    addTearDown(tester.view.reset);
+    final repository = _FakeAccountantRepository();
+    final site = (await repository.board()).first;
+    final view = ValueNotifier<String?>(null);
+    var opened = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorObservers: [_PushCounter(() => opened++)],
+        builder: (context, child) => SubViewScope(view: view, child: child!),
+        home: AccountantSitePage(site: site, repository: repository),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('fiscal_year_open')));
+    await tester.pumpAndSettle();
+    opened = 0;
+
+    tester.view.physicalSize = const Size(375, 812);
+    await tester.pumpAndSettle();
+
+    expect(opened, 0);
   });
 
   testWidgets('site periods appear newest first across years', (tester) async {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/repositories/public_registration_repository.dart';
 
+import '../design_system/sp_feedback.dart';
 import '../../l10n/app_strings.dart';
 import '../auth/account_link_screen.dart';
 import '../auth/dev_quick_login.dart';
@@ -146,11 +147,15 @@ class AppRouterDelegate extends RouterDelegate<Uri>
     }
   }
 
+  final _staleFeedbackObserver = StaleFeedbackObserver();
+
   void selectTab(int index) {
     if (_tab == index) return;
     final context = navigatorKey.currentContext;
     if (context != null) {
-      ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
+      ScaffoldMessenger.maybeOf(context)
+        ?..clearSnackBars()
+        ..clearMaterialBanners();
     }
     _tab = index;
     notifyListeners();
@@ -364,7 +369,7 @@ class AppRouterDelegate extends RouterDelegate<Uri>
         : AppRoutes.parsePublicRegistration(_publicRegistrationUri!);
     return Navigator(
       key: navigatorKey,
-      observers: [reloadRouteObserver],
+      observers: [reloadRouteObserver, _staleFeedbackObserver],
       pages: [
         if (signedIn && controller.requiresPasswordChange)
           MaterialPage<void>(

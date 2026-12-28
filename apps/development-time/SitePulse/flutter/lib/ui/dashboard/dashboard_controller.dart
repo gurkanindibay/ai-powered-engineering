@@ -1520,6 +1520,8 @@ class DashboardController extends ChangeNotifier {
   }
 
   Future<void> fetchReconciliationQueue([String? siteId, int? requestGeneration]) async {
+    // The auditor may not read the queue; asking would only get a 403 (#2090).
+    if (userRole == UserRole.auditor) return;
     String? effectiveSiteId = siteId ?? (_currentManagedSite?.id ?? (_activeUnit.siteId.isNotEmpty ? _activeUnit.siteId : (_saasSites.isNotEmpty ? _saasSites.first.id : null)));
     if (effectiveSiteId == null || effectiveSiteId.isEmpty) {
       if (!isTestMode) {

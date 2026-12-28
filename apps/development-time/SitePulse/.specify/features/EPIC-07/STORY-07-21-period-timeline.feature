@@ -70,3 +70,9 @@ Feature: Period timeline
     When the resident opens the balance card, the debt details and the payment dialog
     Then the month is shown with the label KAPALI
     And a draft month or one with no record is shown without a label
+
+  @SC-07-21-92 @layer:flutter @linked @core
+  Scenario: A width change keeps the accountant's open year page
+    Given the accountant opened the year page of a site
+    When the window becomes phone narrow
+    Then no second page is opened over it

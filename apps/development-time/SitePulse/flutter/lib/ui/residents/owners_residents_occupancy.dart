@@ -11,7 +11,13 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
     required String title,
     required String detail,
     Widget? action,
-  }) => AppFullscreenPage(
+  }) {
+    // A refused first try must not stay over the success screen (#2090).
+    final messenger = ScaffoldMessenger.of(ctx);
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => dismissStaleErrorToast(messenger),
+    );
+    return AppFullscreenPage(
     title: title,
     bottomBar: AppFullscreenPage.buildBottomBar(
       context: ctx,
@@ -33,7 +39,8 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
         if (action != null) ...[const SizedBox(height: 16), action],
       ],
     ),
-  );
+    );
+  }
 
   Future<void> _inviteTenant(BuildContext ctx, HomeOwnerItem ho) async {
     if (ho.siteId.isEmpty) {

@@ -133,8 +133,14 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
     }
   }
 
+  /// The actions move between the app bar and the body with the width; the
+  /// keys keep their open pages from being opened a second time (#2090).
+  final _yearKey = GlobalKey();
+  final _financeKey = GlobalKey();
+
   List<Widget> _actions(BuildContext context) => [
     SubViewPage(
+      key: _yearKey,
       path: 'sites/${widget.site.siteId}/year',
       fallback: 'sites/${widget.site.siteId}',
       open: () => AppFullscreenPage.push<void>(
@@ -154,6 +160,7 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
       ),
     ),
     SubViewPage(
+      key: _financeKey,
       path: 'sites/${widget.site.siteId}/finance',
       fallback: 'sites/${widget.site.siteId}',
       open: _openFinanceDesk,
