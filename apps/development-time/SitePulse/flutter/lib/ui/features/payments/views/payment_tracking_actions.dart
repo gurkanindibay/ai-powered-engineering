@@ -17,7 +17,7 @@ class PaymentTrackingActions {
   }) async {
     final siteId = controller.currentManagedSite?.id;
     final targeted = targetPeriod != null;
-    final fixedFlat = initialDueIds.isNotEmpty;
+    final fixedFlat = initialDueIds.isNotEmpty && periodFlats.isNotEmpty;
     if (!targeted && !fixedFlat) await controller.fetchHomeOwners(siteId: siteId);
     if (!context.mounted) return;
     final eligibleFlats = periodFlats.where(
@@ -41,6 +41,11 @@ class PaymentTrackingActions {
           unit.unitId:
               unitLabel(unit.block, unit.unitNo),
     };
+    if (initialDueIds.isNotEmpty &&
+        (initialUnitId == null || !units.containsKey(initialUnitId))) {
+      SpToast.error(context, 'Daire bilgisi güncellendi. Lütfen yenileyip tekrar deneyin.');
+      return;
+    }
     if (units.isEmpty ||
         (targeted &&
             initialUnitId != null &&

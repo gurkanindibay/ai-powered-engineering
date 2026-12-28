@@ -412,6 +412,7 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                           ),
                         ),
                         if (share.currentOwnerAccruedDebt > Decimal.zero &&
+                            share.currentOwnerDueIds.isNotEmpty &&
                             onCollectShare != null) ...[
                           const SizedBox(height: 4),
                           testId(

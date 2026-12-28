@@ -242,6 +242,7 @@ class UnitCapitalShareItem {
   final Decimal totalPaid;
   final Decimal remainingDebt;
   final Decimal currentOwnerRemainingDebt;
+  final List<String> currentOwnerDueIds;
   final bool isSettled;
 
   const UnitCapitalShareItem({
@@ -259,6 +260,7 @@ class UnitCapitalShareItem {
     required this.totalPaid,
     required this.remainingDebt,
     Decimal? currentOwnerRemainingDebt,
+    this.currentOwnerDueIds = const [],
     required this.isSettled,
   }) : currentOwnerRemainingDebt = currentOwnerRemainingDebt ?? remainingDebt;
 
@@ -321,6 +323,9 @@ class UnitCapitalShareItem {
       totalPaid: totalPaid,
       remainingDebt: remaining,
       currentOwnerRemainingDebt: currentRemaining,
+      currentOwnerDueIds: (json['current_owner_due_ids'] as List? ?? const [])
+          .map((id) => id.toString())
+          .toList(),
       isSettled: json['is_settled'] == true,
     );
   }

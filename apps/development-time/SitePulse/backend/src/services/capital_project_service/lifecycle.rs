@@ -5,8 +5,8 @@ use tracing::info;
 
 use super::{map_repo_err, repo, CapitalProjectError, CapitalProjectService};
 use crate::models::{
-    CapitalProject, CapitalProjectInstallment, CapitalProjectStatus, DebtStatus, DuesLiability,
-    UpdateCapitalProjectRequest,
+    CapitalProject, CapitalProjectInstallment, CapitalProjectStatus, DebtStatus, DebtorType,
+    DuesLiability, ExpenseType, UpdateCapitalProjectRequest,
 };
 use crate::state::AppStateInner;
 
@@ -349,4 +349,38 @@ impl CapitalProjectService {
         }
         Ok(project)
     }
+}
+
+/// Select only this project's collectable liabilities attributable to the current owner.
+pub(super) fn current_owner_due_ids(
+    project_dues: &[DuesLiability],
+    unit_id: &str,
+    owner_person_id: Option<i64>,
+) -> Vec<String> {
+    let Some(owner_person_id) = owner_person_id else {
+        return Vec::new();
+    };
+    project_dues
+        .iter()
+        .filter(|due| {
+            crate::domain::same_id(&due.unit_id, unit_id)
+                && due.debtor_type == DebtorType::Owner
+                && due.expense_type == ExpenseType::CapitalDues
+                && due.liable_person_id == Some(owner_person_id)
+                && due.status.is_collectable()
+        })
+        .map(|due| due.id.clone())
+        .collect()
+}
+
+pub(super) fn owner_person_id(
+    users: &[crate::models::User],
+    owner_user_id: Option<&str>,
+) -> Option<i64> {
+    let id = owner_user_id?;
+    users
+        .iter()
+        .find(|u| u.id == id)
+        .and_then(|u| u.person_id)
+        .or_else(|| id.strip_prefix("person-").and_then(|s| s.parse().ok()))
 }

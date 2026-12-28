@@ -268,6 +268,19 @@ impl PaymentTrackingService {
             } else if on_behalf_of_tenant {
                 candidates.retain(|&i| eligible_joint_due_ids.contains(&dues[i].id));
             }
+            // An exact capital designation must belong to the payer, including
+            // when the payer is a former owner. A stale row must not settle
+            // another person's liability.
+            if !on_behalf_of_owner
+                && !on_behalf_of_tenant
+                && designation.as_ref().is_some_and(|target| target.exact)
+            {
+                candidates.retain(|&i| {
+                    dues[i].expense_type != ExpenseType::CapitalDues
+                        || (resolved_payer_person_id.is_some()
+                            && dues[i].liable_person_id == resolved_payer_person_id)
+                });
+            }
             let designated = dues_ledger::designated_dues(
                 dues,
                 &candidates,

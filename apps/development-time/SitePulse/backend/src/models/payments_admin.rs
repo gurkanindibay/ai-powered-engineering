@@ -648,6 +648,9 @@ pub struct UnitCapitalShareSummary {
     pub remaining_debt: Decimal,
     #[serde(default)]
     pub current_owner_remaining_debt: Decimal,
+    /// Collectable liabilities for this project and the current owner only.
+    #[serde(default)]
+    pub current_owner_due_ids: Vec<String>,
     pub is_settled: bool,
 }
 

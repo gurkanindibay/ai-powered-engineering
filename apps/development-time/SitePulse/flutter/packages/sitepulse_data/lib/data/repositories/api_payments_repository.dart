@@ -230,6 +230,7 @@ class ApiPaymentsRepository implements PaymentsRepository {
       'designation': {
         'periods': [if (targetPeriod != null) targetPeriod],
         'due_ids': targetDueIds,
+        'expense_type': ?targetExpenseType,
         'exact': true,
       }
     else if (targetExpenseType != null || targetDueIds.isNotEmpty)
