@@ -186,8 +186,8 @@ Two practical execution modes work without a local PC:
 To keep the existing local harness intact without ever double-dispatching reviews, both sides read a **single flag**: `REVIEW_MODE` (`local` or `cloud`).
 
 - **Shared source of truth:** GitHub repository variable `vars.REVIEW_MODE` (`gh variable set REVIEW_MODE --body local` or `cloud`).
-- **Local override (optional):** `REVIEW_MODE` environment variable or `--review-mode local|cloud` CLI flag on `review_dispatcher.py` / `harness_stack.py` for testing or temporary local runs.
-- **Precedence:** explicit local CLI flag → local `REVIEW_MODE` env var → GitHub `vars.REVIEW_MODE` → safe default (`local` for the local harness; disabled in GitHub Actions so missing configuration never causes double-dispatch).
+- **Local override (optional):** `REVIEW_MODE` environment variable or `--review-mode local|cloud` CLI flag on `review_dispatcher.py` / `harness_stack.py` for testing or temporary local runs. A local override may only force the local dispatcher **idle** (`cloud`); if a local override requests `local` while `vars.REVIEW_MODE == 'cloud'`, the dispatcher logs a loud warning and refuses to activate so both dispatchers can never run simultaneously.
+- **Precedence:** GitHub `vars.REVIEW_MODE` is authoritative for preventing double-dispatch; an explicit local CLI flag or `REVIEW_MODE` env var may only downgrade local dispatch to `cloud` (idle), never override `cloud` back to `local`. If `vars.REVIEW_MODE` is unset, safe defaults apply (`local` for the local harness; disabled in GitHub Actions so missing configuration never causes double-dispatch).
 
 | `REVIEW_MODE` | Local `review_dispatcher.py` (`review-serve`) | Cloud `pr-review.yml` (GitHub Actions) | Recommended reviewer pool |
 |---|---|---|---|
@@ -203,7 +203,7 @@ gh variable set REVIEW_MODE --body cloud
 gh variable set REVIEW_MODE --body local
 ```
 
-> **Fail-safe rule:** On startup and on each event, the local dispatcher checks the effective `REVIEW_MODE`. If `gh` cannot reach GitHub to read `vars.REVIEW_MODE`, the local dispatcher honors the last explicit local flag/env override or pauses dispatch rather than assuming `cloud` is off.
+> **Fail-safe rule:** On startup and on each event, the local dispatcher checks the effective `REVIEW_MODE`. When no local `cloud` override is set and `gh` cannot reach GitHub to read `vars.REVIEW_MODE`, the local dispatcher pauses dispatch (fails closed) rather than assuming `cloud` is off.
 
 ---
 
@@ -214,7 +214,7 @@ gh variable set REVIEW_MODE --body local
 | Bot credentials in cloud | Store `REVIEW_BOT_APP_ID`, `REVIEW_BOT_INSTALLATION_ID`, `REVIEW_BOT_KEY` in GitHub Actions Secrets; write key to `$RUNNER_TEMP` with `chmod 600` |
 | CI triggering on bot pushes | Use fine-grained PAT `AGENT_RELAUNCH_TOKEN` (same pattern as `agent-relaunch.yml`) |
 | Untrusted issue/PR protection | Enforce `OWNER` / `MEMBER` / `COLLABORATOR` check before invoking any paid model or bot secret. `pull_request` / `check_suite` triggers on fork PRs do not receive secrets; if `pull_request_target` is ever used, never check out or run PR-head code with `REVIEW_BOT_KEY` present. |
-| No duplicate reviewers/mergers | Single `REVIEW_MODE=local|cloud` gate (`vars.REVIEW_MODE` + local env/CLI override): cloud workflow runs only when `vars.REVIEW_MODE == 'cloud'`; local `review_dispatcher.py` idles when effective mode is `cloud` |
+| No duplicate reviewers/mergers | Single `REVIEW_MODE` (`local` / `cloud`) gate (`vars.REVIEW_MODE` + local idle-only override): cloud workflows (`pr-review.yml`, and unless split into a separate `MERGE_MODE` variable, `pr-merge.yml` / `pr-fix-loop.yml`) run only when `vars.REVIEW_MODE == 'cloud'`; local `review_dispatcher.py` and the local `pr-merge` coordinator idle when effective mode is `cloud` |
 | Concurrency control | Use GitHub Actions `concurrency:` groups keyed by issue/PR number (`cancel-in-progress: false`) |
 | Cost & loop runaway protection | Bound `--max-turns`, workflow `timeout-minutes`, and max repair rounds (2 attempts before escalating to `blocked`) |
 | Visibility without loopback UI | Use GitHub Actions job summaries, PR labels, and existing Pages reporting (`engineering-harness-pages.yml`) |
@@ -243,9 +243,9 @@ gh variable set REVIEW_MODE --body local
    - Verify issue claim, branch creation, draft PR creation, and `issue_claim.py sync`.
    - *Outcome*: End-to-end issue development works from a phone or browser.
 3. **Phase 3 — Cloud Fix Loop & Auto-Merge (`pr-fix-loop.yml`, `pr-merge.yml`)**
-   - Add one-shot `pr_merge_coordinator.py once --pr <n> --apply` workflow on approval + green CI (with a separate `issue_claim.py release` step after merge succeeds).
+   - Add one-shot `harness_coordinator.py pr-merge once --pr <n> --apply` workflow on approval + green CI (with a separate `issue_claim.py release` step after merge succeeds).
    - Add bounded `REQUEST_CHANGES` auto-fix dispatch and `review:skip` minor-notes handling.
-   - Gate auto-merge/fix jobs cleanly so local and cloud never conflict.
+   - Gate `pr-merge.yml` and `pr-fix-loop.yml` on `vars.REVIEW_MODE == 'cloud'` (or a dedicated `vars.MERGE_MODE` flag if decoupled later), with the local `pr-merge` coordinator idling in `cloud` mode so local and cloud never conflict.
    - *Outcome*: Full PC-independent lifecycle from issue to merged PR while keeping the local harness available on demand.
 4. **Phase 4 — Antigravity Headless Integration (Optional)**
    - Wire Antigravity into `agent-work.yml` and `pr-review.yml` once non-interactive cloud auth is available.
