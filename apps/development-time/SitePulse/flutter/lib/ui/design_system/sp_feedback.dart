@@ -142,7 +142,7 @@ ToastKind inferToastKind(String message) {
 class SpToast {
   const SpToast._();
 
-  static void show(
+  static ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? show(
     BuildContext context,
     String message,
     ToastKind kind, {
@@ -150,18 +150,21 @@ class SpToast {
   }) => showOn(ScaffoldMessenger.of(context), message, kind, action: action);
 
   /// Same as [show] for a messenger captured before an async gap.
-  static void showOn(
+  ///
+  /// Uses [ScaffoldMessengerState.removeCurrentSnackBar] rather than
+  /// `hideCurrentSnackBar` so persistent error snackbars do not block or delay
+  /// replacement toasts.
+  static ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? showOn(
     ScaffoldMessengerState messenger,
     String message,
     ToastKind kind, {
     SnackBarAction? action,
   }) {
-    if (!messenger.mounted) return;
-    messenger
-      ..removeCurrentSnackBar()
-      ..showSnackBar(
-        spSnackBar(kind: kind, content: Text(message), action: action),
-      );
+    if (!messenger.mounted) return null;
+    messenger.removeCurrentSnackBar();
+    return messenger.showSnackBar(
+      spSnackBar(kind: kind, content: Text(message), action: action),
+    );
   }
 
   static void success(BuildContext context, String message) =>
