@@ -435,6 +435,111 @@ async fn exact_owner_payment_finishes_the_selected_november_debt() {
     assert_eq!(inner.dues[2].paid_principal, Decimal::ZERO);
 }
 
+// covers: SC-10-01-12
+#[tokio::test]
+async fn capital_row_collection_excludes_former_owners_and_other_projects() {
+    let date = today() + Days::new(1);
+    let mut dues = vec![
+        liability(
+            "former",
+            "First installment",
+            "476.19",
+            date,
+            "OWNER",
+            "CAPITAL_DUES",
+        ),
+        liability(
+            "other-project",
+            "First installment",
+            "476.19",
+            date,
+            "OWNER",
+            "CAPITAL_DUES",
+        ),
+        liability(
+            "current",
+            "First installment",
+            "476.19",
+            date,
+            "OWNER",
+            "CAPITAL_DUES",
+        ),
+    ];
+    dues[0].liable_person_id = Some(999);
+    dues[1].liable_person_id = Some(1);
+    dues[2].liable_person_id = Some(1);
+    let state = state_with(dues).await;
+    let projects = CapitalProjectService::new(state.clone());
+    let project_request = || {
+        serde_json::from_value::<CreateCapitalProjectRequest>(serde_json::json!({
+            "site_id": "site-1", "title": "Insulation", "total_budget": "1000.00"
+        }))
+        .expect("project request")
+    };
+    let selected = projects
+        .create_project(project_request())
+        .await
+        .expect("selected project");
+    let other = projects
+        .create_project(project_request())
+        .await
+        .expect("other project");
+    {
+        let mut inner = state.inner.write().await;
+        inner
+            .capital_due_links
+            .insert("former".into(), selected.id.clone());
+        inner
+            .capital_due_links
+            .insert("other-project".into(), other.id);
+        inner
+            .capital_due_links
+            .insert("current".into(), selected.id.clone());
+    }
+    let shares = projects
+        .get_unit_capital_shares(&selected.id)
+        .await
+        .expect("project shares");
+    let share = shares
+        .iter()
+        .find(|share| share.unit_id == UNIT)
+        .expect("unit share");
+    assert_eq!(share.current_owner_due_ids, vec!["current"]);
+
+    let request = |ids: Vec<String>| RecordManualPaymentRequest {
+        payer_role: DebtorType::Owner,
+        payer_name: "Ahmet Yılmaz".into(),
+        designation: Some(PaymentDesignation {
+            due_ids: ids,
+            expense_type: Some("CAPITAL_DUES".into()),
+            exact: true,
+            ..Default::default()
+        }),
+        ..manual("476.19")
+    };
+    let service = PaymentTrackingService::new(state.clone());
+    assert!(matches!(
+        service
+            .record_and_allocate_payment(request(vec!["former".into()]))
+            .await,
+        Err(PaymentError::Conflict(_))
+    ));
+    let receipt = service
+        .record_and_allocate_payment(request(share.current_owner_due_ids.clone()))
+        .await
+        .expect("collect current owner's project debt");
+    assert_eq!(receipt.allocated_principal, d("476.19"));
+    assert_eq!(receipt.allocation_breakdown.len(), 1);
+    assert_eq!(
+        receipt.allocation_breakdown[0].due_id.as_deref(),
+        Some("current")
+    );
+    let inner = state.inner.read().await;
+    assert_eq!(inner.dues[0].paid_principal, Decimal::ZERO);
+    assert_eq!(inner.dues[1].paid_principal, Decimal::ZERO);
+    assert_eq!(inner.dues[2].paid_principal, d("476.19"));
+}
+
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn exact_collection_persists_only_the_selected_november_allocation() {

@@ -76,3 +76,11 @@ Feature: Capital project creation and budget allocation
     Given a capital project exists
     When the manager sends a decision reference or cancel reason over the limit
     Then it is refused and the project is unchanged
+
+  @SC-10-01-12 @linked @layer:backend @core @role_manager
+  Scenario: Collecting a capital share respects both project and ownership
+    Given a former owner owes an installment on the selected project
+    And the current owner owes installments on the selected and another project
+    When the manager collects 476.19 on the selected project's unit row
+    Then only the current owner's liability on the selected project is paid
+    And a stale selection of the former owner's liability is refused

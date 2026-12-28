@@ -78,6 +78,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
       controller: widget.controller,
       initialUnitId: share.unitId,
       initialRole: 'OWNER',
+      initialDueIds: share.currentOwnerDueIds,
       initialAmount: accruedDebt > Decimal.zero ? accruedDebt : null,
       targetExpenseType: ExpenseType.capitalDues.code,
       targetProjectTitle: projectTitle,

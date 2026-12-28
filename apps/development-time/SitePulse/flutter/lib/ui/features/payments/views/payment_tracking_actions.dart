@@ -17,7 +17,7 @@ class PaymentTrackingActions {
   }) async {
     final siteId = controller.currentManagedSite?.id;
     final targeted = targetPeriod != null;
-    final fixedFlat = initialDueIds.isNotEmpty;
+    final fixedFlat = initialDueIds.isNotEmpty && periodFlats.isNotEmpty;
     if (!targeted && !fixedFlat) await controller.fetchHomeOwners(siteId: siteId);
     if (!context.mounted) return;
     final eligibleFlats = periodFlats.where(

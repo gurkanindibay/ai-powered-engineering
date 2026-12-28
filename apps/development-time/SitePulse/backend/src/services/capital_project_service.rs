@@ -34,6 +34,7 @@ fn map_repo_err(err: repo::CapitalProjectDbError) -> CapitalProjectError {
 
 mod audit;
 mod lifecycle;
+use lifecycle::owner_person_id;
 pub use lifecycle::ProjectEdit;
 
 #[derive(Clone)]
@@ -779,19 +780,15 @@ impl CapitalProjectService {
                 total_paid: totals.total_paid,
                 remaining_debt,
                 current_owner_remaining_debt,
+                current_owner_due_ids: lifecycle::current_owner_due_ids(
+                    &dues,
+                    &unit.id,
+                    current_owner_person_id,
+                ),
                 is_settled: remaining_debt == Decimal::ZERO,
             });
         }
 
         Ok(summaries)
     }
-}
-
-fn owner_person_id(users: &[crate::models::User], owner_user_id: Option<&str>) -> Option<i64> {
-    let id = owner_user_id?;
-    users
-        .iter()
-        .find(|u| u.id == id)
-        .and_then(|u| u.person_id)
-        .or_else(|| id.strip_prefix("person-").and_then(|s| s.parse().ok()))
 }

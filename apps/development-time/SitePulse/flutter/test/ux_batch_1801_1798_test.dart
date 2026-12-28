@@ -213,6 +213,7 @@ void main() {
       );
       final share = UnitCapitalShareItem(
         unitId: 'u1',
+        currentOwnerDueIds: const ['current-due'],
         block: 'A',
         unitNumber: 1,
         ownerName: 'Yeni Malik',

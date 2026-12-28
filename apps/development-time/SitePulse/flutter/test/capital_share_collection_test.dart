@@ -259,6 +259,7 @@ void main() {
                 'total_paid': '0.00',
                 'remaining_debt': '15000.00',
                 'current_owner_remaining_debt': '15000.00',
+                'current_owner_due_ids': ['current-project-current-owner'],
                 'is_settled': false,
               },
               {
@@ -445,7 +446,12 @@ void main() {
         expect(previewRequests.single['payer_role'], 'OWNER');
         expect(
           previewRequests.single['designation'],
-          {'expense_type': 'CAPITAL_DUES'},
+          {
+            'periods': [],
+            'due_ids': ['current-project-current-owner'],
+            'expense_type': 'CAPITAL_DUES',
+            'exact': true,
+          },
         );
         expect(find.textContaining('Ödenecek: ₺5.000,00'), findsOneWidget);
         expect(find.textContaining('Avansa aktarılacak'), findsNothing);
@@ -459,7 +465,12 @@ void main() {
         expect(recordRequests.single['payer_role'], 'OWNER');
         expect(
           recordRequests.single['designation'],
-          {'expense_type': 'CAPITAL_DUES'},
+          {
+            'periods': [],
+            'due_ids': ['current-project-current-owner'],
+            'expense_type': 'CAPITAL_DUES',
+            'exact': true,
+          },
         );
       },
     );

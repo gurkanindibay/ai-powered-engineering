@@ -268,6 +268,23 @@ impl PaymentTrackingService {
             } else if on_behalf_of_tenant {
                 candidates.retain(|&i| eligible_joint_due_ids.contains(&dues[i].id));
             }
+            // A capital-row collection belongs to the current owner. A stale
+            // selection must never settle a former owner's liability.
+            if !on_behalf_of_owner
+                && !on_behalf_of_tenant
+                && designation.as_ref().is_some_and(|target| {
+                    target.exact
+                        && target.expense_type.as_deref().is_some_and(|kind| {
+                            kind.eq_ignore_ascii_case(ExpenseType::CapitalDues.as_str())
+                        })
+                })
+            {
+                candidates.retain(|&i| {
+                    owner_person_id.is_some()
+                        && resolved_payer_person_id == owner_person_id
+                        && dues[i].liable_person_id == owner_person_id
+                });
+            }
             let designated = dues_ledger::designated_dues(
                 dues,
                 &candidates,

@@ -83,6 +83,8 @@ Role visibility tests cover household request permissions, bulk tariff actions, 
 
 Collection regressions cover all-period flat balances and exact multi-period allocation, former-owner reminder recipients, partial delivery, primary-recipient and due-date ordering, and installment advance-offset disclosure. An authenticated PostgreSQL route test covers multiple liable people across periods. Flutter coverage checks collection at desktop and phone widths.
 
+Capital share collection tests cover project and current-owner liability selection, rejection of stale former-owner selections, and exact IDs in Flutter preview and recording requests.
+
 ## Executive summary
 
 This is SitePulse's single test strategy and its current-state report. It replaces 15 separate testing documents (see Governance). The strategy sections come first; the assessment that justifies them follows.
