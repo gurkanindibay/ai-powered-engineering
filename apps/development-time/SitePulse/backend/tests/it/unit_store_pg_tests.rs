@@ -21,7 +21,7 @@ async fn when_instance_a_creates_a_tariff_then_instance_b_reads_it_without_reloa
     let site_id = "1";
     let type_name = format!("Store Test {}", uuid::Uuid::new_v4().simple());
     let created = SiteAdminService::new(state_a.clone())
-        .create_or_update_house_type(
+        .create_house_type(
             site_id,
             CreateHouseTypeRequest {
                 type_name: type_name.clone(),
@@ -31,6 +31,22 @@ async fn when_instance_a_creates_a_tariff_then_instance_b_reads_it_without_reloa
         )
         .await
         .expect("instance A creates tariff");
+
+    let duplicate = SiteAdminService::new(state_a.clone())
+        .create_house_type(
+            site_id,
+            CreateHouseTypeRequest {
+                type_name: type_name.clone(),
+                dues_amount: Decimal::new(90_000, 2),
+                description: None,
+            },
+        )
+        .await
+        .expect_err("duplicate house type name must be refused");
+    assert!(matches!(
+        duplicate,
+        sitepulse_backend::services::SiteAdminError::Conflict(_)
+    ));
 
     let rows = SiteAdminService::new(state_b.clone())
         .get_house_types_for_site(site_id)

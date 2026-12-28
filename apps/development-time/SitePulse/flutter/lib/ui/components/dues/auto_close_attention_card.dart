@@ -29,7 +29,8 @@ class AutoCloseAttentionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final reason = switch (attention) {
       AutoCloseAttention.reminderPending =>
-        'Kapanış hatırlatması gönderildikten sonra 3 gün geçmelidir.',
+        'Kapanış hatırlatması gönderildikten 3 gün sonra otomatik kapanış '
+            'yeniden denenir. Beklemeden dönemi elle kapatabilirsiniz.',
       AutoCloseAttention.reopenedPeriod =>
         'Yeniden açılan dönem düzeltildikten sonra elle kapatılmalıdır.',
       AutoCloseAttention.earlierPeriodStillOpen =>
@@ -45,7 +46,7 @@ class AutoCloseAttentionCard extends StatelessWidget {
       'billing_period_auto_close_attention',
       SpGuidanceCard(
         icon: Icons.info_outline,
-        title: 'Otomatik kapanış tamamlanmadı',
+        title: 'Otomatik kapanış tamamlanmadı · ${period.periodName}',
         message: message,
         tone: SpTone.warning,
         action: period.accountantCloses || viewerIsAccountant

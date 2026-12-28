@@ -2158,6 +2158,9 @@ pub struct ReminderResult {
     #[serde(flatten)]
     pub notification: Notification,
     pub already_sent: bool,
+    /// Recipients whose delivery was blocked, failed, or could not be recorded.
+    #[serde(default)]
+    pub failed_recipients: usize,
 }
 
 /// One period's open amount for a debtor row of the collections workspace.

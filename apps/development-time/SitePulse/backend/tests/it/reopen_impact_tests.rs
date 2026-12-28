@@ -275,7 +275,12 @@ async fn rejecting_needs_a_reason_and_the_list_names_the_requester() {
         user.full_name = "Ayşe Yılmaz".to_string();
         user.role = Role::SiteManager;
         inner.users.retain(|u| u.id != requester.user_id);
+        let mut decider = user.clone();
+        decider.id = "usr-site-manager-2".to_string();
+        decider.full_name = "Second Manager".to_string();
+        inner.users.retain(|u| u.id != decider.id);
         inner.users.push(user);
+        inner.users.push(decider);
     }
     let svc = BillingPeriodService::new(&state);
     let request = svc
@@ -320,6 +325,7 @@ async fn rejecting_needs_a_reason_and_the_list_names_the_requester() {
     );
     let listed = svc.list_reopen_requests(&requester, None).await.unwrap();
     assert_eq!(listed[0].status, "REJECTED");
+    assert_eq!(listed[0].decided_by.as_deref(), Some("Second Manager"));
     assert_eq!(listed[0].requested_by_name.as_deref(), Some("Ayşe Yılmaz"));
     assert_eq!(listed[0].requested_by_role.as_deref(), Some("SITE_MANAGER"));
 }

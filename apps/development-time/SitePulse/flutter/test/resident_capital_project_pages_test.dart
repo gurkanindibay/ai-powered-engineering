@@ -216,7 +216,10 @@ void main() {
       );
 
       expect(find.text('Dairenizin Toplam Payı'), findsOneWidget);
-      expect(find.text('₺10.000,00'), findsOneWidget);
+      // #1999: what is still to come is not hidden behind the accrued balance.
+      expect(find.text('Kalan Payınız'), findsOneWidget);
+      expect(find.text('Tahakkuk Eden Borç'), findsOneWidget);
+      expect(find.text('₺10.000,00'), findsNWidgets(2));
       expect(find.text('Tahmini ₺5.000,00'), findsOneWidget);
 
       final pay = find.byKey(const Key('resident_capital_project_pay'));
@@ -293,7 +296,7 @@ void main() {
       );
 
       expect(find.text('Dairenizin Toplam Payı'), findsOneWidget);
-      expect(find.text('₺15.000,00'), findsOneWidget);
+      expect(find.text('₺15.000,00'), findsNWidgets(2));
       expect(find.text('Tahmini ₺10.000,00'), findsOneWidget);
     },
   );
@@ -373,7 +376,7 @@ void main() {
         ),
       );
 
-      expect(find.text('₺15.000,00'), findsOneWidget);
+      expect(find.text('₺15.000,00'), findsNWidgets(2));
       expect(find.text('Tahmini ₺5.000,00'), findsNWidgets(2));
     },
   );

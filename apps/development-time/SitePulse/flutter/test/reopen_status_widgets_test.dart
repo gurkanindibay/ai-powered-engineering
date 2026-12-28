@@ -92,7 +92,7 @@ void main() {
       ),
     );
 
-    expect(find.text('Otomatik kapanış tamamlanmadı'), findsOneWidget);
+    expect(find.text('Otomatik kapanış tamamlanmadı · Ekim 2026'), findsOneWidget);
     expect(find.textContaining('Daha eski bir dönem açık'), findsOneWidget);
     expect(find.textContaining('atanmış muhasebeci'), findsNothing);
     expect(find.text('Kapanış kontrollerini gör'), findsNothing);

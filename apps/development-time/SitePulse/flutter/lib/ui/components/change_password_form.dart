@@ -107,7 +107,7 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
     } else {
       setState(() {
         _submitting = false;
-        _error = widget.controller.authMessage ?? 'Şifre güncellenemedi.';
+        _error = widget.controller.passwordChangeError ?? 'Şifre güncellenemedi.';
         // Mirrors the server's WRONG_CURRENT_PASSWORD message.
         if (_error!.contains('Mevcut şifre yanlış')) _refusedCurrent = _current.text.trim();
       });

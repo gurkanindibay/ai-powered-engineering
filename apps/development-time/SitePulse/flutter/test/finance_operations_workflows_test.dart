@@ -66,9 +66,15 @@ class _FinanceRepository implements FinanceOperationsRepository {
     ],
   };
 
+  String? floorArea;
+
   @override
   Future<List<FinanceRecord>> unitFloorAreas() async => [
-    {'unit_id': 'unit-1', 'unit_label': 'A Blok D:1', 'floor_area_m2': null},
+    {
+      'unit_id': 'unit-1',
+      'unit_label': 'A Blok D:1',
+      'floor_area_m2': floorArea,
+    },
   ];
 
   @override
@@ -222,6 +228,9 @@ class _FinanceRepository implements FinanceOperationsRepository {
       },
     ];
   }
+
+  @override
+  Future<FinanceRecord> bankStatus() async => {'client_id_configured': false};
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -390,7 +399,7 @@ void main() {
   testWidgets('heating form rejects a share above 100 and previews the split', (
     tester,
   ) async {
-    final repo = _FinanceRepository();
+    final repo = _FinanceRepository()..floorArea = '80.00';
     await _open(tester, (context) => showHeatPeriods(context, repo));
     await _tap(tester, 'finance_ops_new_heat');
     await _enter(tester, 'total_cost', '1000,00');
@@ -410,6 +419,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(_key('finance_ops_preview_unit-1'), findsOneWidget);
     expect(find.text('Daire payları toplamı ₺1.000,00'), findsOneWidget);
+  });
+
+  testWidgets('heating form names flats without m² instead of previewing', (
+    tester,
+  ) async {
+    final repo = _FinanceRepository();
+    await _open(tester, (context) => showHeatPeriods(context, repo));
+    await _tap(tester, 'finance_ops_new_heat');
+    await _enter(tester, 'total_cost', '1000,00');
+    await tester.pumpAndSettle();
+    // The per-unit split follows after a typing pause.
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(_key('finance_ops_preview_missing_areas'), findsOneWidget);
+    expect(_key('finance_ops_preview_unit-1'), findsNothing);
   });
 
   // covers: SC-11-11-05
@@ -512,6 +536,8 @@ void main() {
     await _tap(tester, 'finance_ops_period_$month');
     await _tap(tester, 'finance_ops_save');
     expect(repo.saved, {'id': 44, 'period': month, 'preview': true});
+    expect(find.textContaining('Dönem: '), findsOneWidget);
+    expect(find.textContaining('Genel toplam: ₺6.000,00'), findsOneWidget);
 
     await _tap(tester, 'btn_confirm_ok');
     expect(repo.saved, {'id': 44, 'period': month});
@@ -656,6 +682,37 @@ void main() {
     );
   });
 
+  testWidgets('a refusal toast leaves with the form that raised it', (
+    tester,
+  ) async {
+    final repo = _FinanceRepository();
+    await _open(tester, (context) => showCompanies(context, repo, const []));
+    await _tap(tester, 'finance_ops_create_company');
+    await _enter(tester, 'name', 'Yeni Yönetim');
+    await _enter(tester, 'tax_id', '1234567890');
+    await _enter(tester, 'tax_office', 'Kadıköy');
+    await _tap(tester, 'finance_ops_save');
+    expect(find.byType(SnackBar), findsOneWidget);
+    await _tap(tester, 'finance_ops_cancel');
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets('the bank screen says whether the connection is configured', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      (context) => showBankConfiguration(context, _FinanceRepository()),
+    );
+    expect(find.textContaining('yapılandırılmadı'), findsOneWidget);
+    expect(
+      AppStrings.localizeBackendMessage(
+        'Client ID and Client Secret are required to test connection with Kuveyt Türk Sandbox.',
+      ),
+      contains('henüz yapılandırılmadı'),
+    );
+  });
+
   // covers: SC-11-13-92
   testWidgets('an invoiced company says why it cannot be deleted', (
     tester,
@@ -683,7 +740,9 @@ void main() {
   });
 
   // covers: SC-11-13-98
-  testWidgets('members are listed and an addition is confirmed', (tester) async {
+  testWidgets('members are listed and an addition is confirmed', (
+    tester,
+  ) async {
     final repo = _FinanceRepository();
     await _open(tester, (context) => showCompanies(context, repo, const []));
     await _tap(tester, 'finance_ops_company_44');

@@ -160,7 +160,7 @@ void main() {
             'id': 7,
             'unit_id': '4',
             'reason': 'Sözleşme gereği',
-            'requested_by': 'user:2 <yonetici@example.com>',
+            'requested_by': 'Yönetici Örnek',
             'status': 'PENDING',
             'caller_can_approve': false,
           }),
@@ -171,7 +171,7 @@ void main() {
     expect(find.byKey(const Key('seller_pays_own_request_7')), findsOneWidget);
     expect(find.byKey(const Key('seller_pays_approve_7')), findsNothing);
     expect(find.byKey(const Key('seller_pays_reject_7')), findsNothing);
-    expect(find.text('Talep eden: yonetici@example.com'), findsOneWidget);
+    expect(find.text('Talep eden: Yönetici Örnek'), findsOneWidget);
   });
 
   testWidgets('a new transfer day reads the statement again and shows dd.MM.yyyy dates', (tester) async {

@@ -268,17 +268,21 @@ impl BillingPeriodRepository {
                 "The period review changed before the update completed",
             ));
         }
-        tx.execute(
-            "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) VALUES ($1,'USER',$2,$3,$4,'DUES_PERIOD_REVIEW_VOTED','dues_period',$5,'SUCCESS',jsonb_build_object('target_status',$6::text,'note',$7::text,'voted_at',$8::timestamptz))",
-            &[&request_id, &caller.user_id, &caller.role_str, &site, &period_id, &target.as_str(), &note, &voted_at],
-        )
-        .await
-        .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
         if let Some(applied) = &plan.applied {
             let votes = json(&round_votes_json(&plan.votes))?;
+            // `reviewed_at` is the deciding vote's time: that vote has no entry of its own.
             tx.execute(
                 "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) VALUES ($1,'USER',$2,$3,$4,'DUES_PERIOD_REVIEWED','dues_period',$5,'SUCCESS',jsonb_build_object('review_status',$6::text,'comment',$7::text,'reviewed_at',$8::timestamptz,'votes',$9::jsonb))",
                 &[&request_id, &caller.user_id, &caller.role_str, &site, &period_id, &applied.status.as_str(), &applied.note, &voted_at, &votes],
+            )
+            .await
+            .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        } else {
+            // A deciding vote is listed by the REVIEWED entry, so one action
+            // writes one record.
+            tx.execute(
+                "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) VALUES ($1,'USER',$2,$3,$4,'DUES_PERIOD_REVIEW_VOTED','dues_period',$5,'SUCCESS',jsonb_build_object('target_status',$6::text,'note',$7::text,'voted_at',$8::timestamptz))",
+                &[&request_id, &caller.user_id, &caller.role_str, &site, &period_id, &target.as_str(), &note, &voted_at],
             )
             .await
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;

@@ -148,7 +148,7 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                                         c['kind'] == 'RESPONSIBILITY_TRANSFER',
                                   );
                                   transferMessage += hasTransfer
-                                      ? ' Sorumluluk devri ikinci yetkili onayına gönderildi.'
+                                      ? ' ${AppStrings.responsibilityTransferAwaitingApproval}'
                                       : ' Satış ayının aidat bölüşümü ikinci yetkili onayına gönderildi.';
                                 }
                                 final warnings =

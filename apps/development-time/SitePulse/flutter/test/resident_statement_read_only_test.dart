@@ -34,7 +34,7 @@ class _Statements implements PaymentsPhase2Repository {
 
 void main() {
   // covers: SC-07-16-07
-  testWidgets('the read-only statement offers no receipt download', (
+  testWidgets('the read-only statement offers receipt PDFs but no statement export', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -52,13 +52,14 @@ void main() {
 
     expect(find.text('Salt okunur görünüm'), findsOneWidget);
     expect(find.textContaining('R-1'), findsOneWidget);
-    expect(find.byIcon(Icons.picture_as_pdf_outlined), findsNothing);
+    // #2003: the receipt route allows FinanceRead; the statement export is
+    // the resident's own.
+    expect(find.byIcon(Icons.picture_as_pdf_outlined), findsOneWidget);
     expect(find.byKey(const Key('statement_export_button')), findsNothing);
     expect(find.text('Ekstreyi indir (PDF)'), findsNothing);
 
-    // The receipt's detail page offers no download either.
     await tester.tap(find.byIcon(Icons.receipt_long_outlined));
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.picture_as_pdf_outlined), findsNothing);
+    expect(find.text('Makbuz PDF indir'), findsOneWidget);
   });
 }

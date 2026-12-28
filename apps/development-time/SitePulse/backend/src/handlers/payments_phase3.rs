@@ -634,9 +634,19 @@ pub async fn list_advance_exit_settlements(
     State(state): State<AppState>,
     ctx: AuthzContext,
 ) -> ApiResult<Vec<AdvanceExitSettlement>> {
-    ok(AdvanceExitSettlementService::new(&state)
+    let mut listed = AdvanceExitSettlementService::new(&state)
         .list(&caller(&ctx))
-        .await)
+        .await;
+    if let Ok(settlements) = &mut listed {
+        let inner = state.inner.read().await;
+        for settlement in settlements {
+            settlement.requested_by = crate::services::finance_common::actor_display_name(
+                &inner,
+                &settlement.requested_by,
+            );
+        }
+    }
+    ok(listed)
 }
 
 pub async fn decide_advance_exit_settlement(

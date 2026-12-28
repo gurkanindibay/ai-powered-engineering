@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/accountant_models.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
 import 'package:sitepulse_domain/domain/repositories/accountant_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 
 import '../../../l10n/app_strings.dart';
@@ -36,12 +39,14 @@ class AccountantSitePage extends StatefulWidget {
     required this.repository,
     this.periodRepository,
     this.residentsRepository,
+    this.paymentsRepository,
   });
 
   final AccountantBoardRow site;
   final AccountantRepository repository;
   final PaymentsPhase3Repository? periodRepository;
   final ResidentsRepository? residentsRepository;
+  final PaymentsRepository? paymentsRepository;
 
   @override
   State<AccountantSitePage> createState() => _AccountantSitePageState();
@@ -52,6 +57,9 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
   bool _loading = true;
   bool _failed = false;
   String? _selectedId;
+  late final Future<List<ReconciliationQueueItem>> _bankLines =
+      (widget.paymentsRepository ?? RepositoryRegistry.payments())
+          .openBankLines();
   final _checks = <String, Future<CloseEvaluation?>>{};
   late final _closeController = BillingPeriodCloseController(
     repository: widget.periodRepository,
@@ -148,16 +156,7 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
     SubViewPage(
       path: 'sites/${widget.site.siteId}/finance',
       fallback: 'sites/${widget.site.siteId}',
-      open: () => AppFullscreenPage.push<void>(
-        context: context,
-        builder: (_) => FinanceHubPage(
-          siteName: widget.site.siteName,
-          repository: widget.periodRepository,
-          initialSection: FinanceSection.collections,
-          accountant: true,
-          siteId: widget.site.siteId,
-        ),
-      ),
+      open: _openFinanceDesk,
       builder: (context, open) => testId(
         'accountant_finance_hub',
         TextButton.icon(
@@ -286,6 +285,43 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
     );
   }
 
+  /// Names the waiting bank lines and who has to act on them.
+  Widget _bankLinesBlocker(String checkId) => FutureBuilder(
+    future: _bankLines,
+    builder: (context, snapshot) => testId(
+      'accountant_bank_lines_blocker',
+      ListTile(
+        key: const Key('accountant_bank_lines_blocker'),
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.error_outline),
+        title: Text(monthCheckWording(checkId).$2),
+        subtitle: Text(
+          [
+            'Engel · Site yöneticisi eşleştirir veya beklemeye alır.',
+            for (final line
+                in snapshot.data ?? const <ReconciliationQueueItem>[])
+              '${DateFormat('dd.MM.yyyy').format(line.transaction.date)} · '
+                  '${line.transaction.senderName ?? line.transaction.description}'
+                  ' · ${formatTry(line.transaction.amount)}',
+          ].join('\n'),
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: _openFinanceDesk,
+      ),
+    ),
+  );
+
+  Future<void> _openFinanceDesk() => AppFullscreenPage.push<void>(
+    context: context,
+    builder: (_) => FinanceHubPage(
+      siteName: widget.site.siteName,
+      repository: widget.periodRepository,
+      initialSection: FinanceSection.collections,
+      accountant: true,
+      siteId: widget.site.siteId,
+    ),
+  );
+
   Widget _details(DuesPeriodItem period) {
     if (period.status == 'CLOSED' || period.status == 'LOCKED') {
       return ClosedPeriodDetails(
@@ -357,6 +393,8 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
                     ),
                   ),
                 )
+              else if (check.checkId == 'C5' && check.isBlocked)
+                _bankLinesBlocker(check.checkId)
               else
                 ListTile(
                   contentPadding: EdgeInsets.zero,

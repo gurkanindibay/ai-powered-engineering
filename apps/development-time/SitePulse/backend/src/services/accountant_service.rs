@@ -55,9 +55,10 @@ pub async fn site_has_accountant(state: &AppState, site_id: &str) -> Result<bool
 /// Note: in-memory `models::dues::User` has no `is_active` field; DB mode filters `u.is_active`.
 pub fn site_has_accountant_in_memory(inner: &crate::state::AppStateInner, site_id: &str) -> bool {
     inner.users.iter().any(|user| {
-        assigned_sites_in_memory(inner, user)
-            .iter()
-            .any(|site| same_site(site, site_id))
+        !user.is_person_card()
+            && assigned_sites_in_memory(inner, user)
+                .iter()
+                .any(|site| same_site(site, site_id))
     })
 }
 

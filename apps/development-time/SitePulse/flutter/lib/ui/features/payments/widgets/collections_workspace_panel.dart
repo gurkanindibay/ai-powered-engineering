@@ -2,6 +2,7 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
+import 'package:sitepulse/l10n/reminder_strings.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/ui/components/sp_dialog_pages.dart';
 import 'package:sitepulse/ui/design_system/sp_error_state.dart';
@@ -20,6 +21,7 @@ import '../../../../testing/test_id.dart';
 import 'payment_plan_page.dart';
 
 import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
+import '../../../components/tr_formats.dart';
 
 /// Aging buckets of the workspace, in the order the filter shows them.
 const _buckets = <String, String>{
@@ -178,6 +180,7 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
       if (!mounted) return;
       final (message, kind) = switch (status) {
         'SENT' => ('Hatırlatma gönderildi.', ToastKind.success),
+        'PARTIAL' => (ReminderStrings.partial, ToastKind.warning),
         'ALREADY_SENT' => (AppStrings.reminderAlreadySentToday, ToastKind.info),
         _ => (
           'Hatırlatma gönderilemedi ($status). Sakinin iletişim izni olmayabilir.',
@@ -590,7 +593,7 @@ class _PromisePageState extends State<_PromisePage> {
               OutlinedButton.icon(
                 icon: const Icon(Icons.event_outlined, size: 18),
                 label: Text(
-                  'Ödeme tarihi: ${_date.toIso8601String().substring(0, 10)}',
+                  'Ödeme tarihi: ${trDay(_date.toIso8601String())}',
                 ),
                 onPressed: () async {
                   final picked = await showDatePicker(

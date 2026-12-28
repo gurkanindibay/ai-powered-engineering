@@ -459,23 +459,28 @@ impl CapitalProjectService {
             installment_budget,
             charged_units_count
         );
-        // Owners' advances settle the new installment dues of this site only.
-        if let Err(e) = crate::services::advance_offset_service::settle_advances(
-            &self.state,
-            crate::services::advance_offset_service::OffsetScope::Site(&project.site_id),
-        )
-        .await
-        {
-            tracing::error!("Advance offset after installment accrual: {}", e);
-        }
+        let (advance_offset_amount, advance_offsets, offset_warning) =
+            crate::services::advance_offset_service::settle_capital_advances(
+                &self.state,
+                &project.site_id,
+            )
+            .await;
+        let mut message = format!(
+            "{} tutarındaki {}. taksit tüm kat maliklerine başarıyla tahakkuk ettirildi.",
+            crate::services::receipt_document::format_try(installment_budget),
+            installment_number
+        );
+        crate::services::advance_offset_service::append_capital_offset_message(
+            &mut message,
+            advance_offset_amount,
+            offset_warning,
+        );
 
         Ok(AccrueInstallmentResponse {
             success: true,
-            message: format!(
-                "{} tutarındaki {}. taksit tüm kat maliklerine başarıyla tahakkuk ettirildi.",
-                crate::services::receipt_document::format_try(installment_budget),
-                installment_number
-            ),
+            message,
+            advance_offset_amount,
+            advance_offsets,
             project_id: project_id.to_string(),
             installment_number,
             total_accrued_amount: installment_budget,

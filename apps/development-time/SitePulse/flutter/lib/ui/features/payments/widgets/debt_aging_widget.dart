@@ -440,6 +440,7 @@ class _DebtAgingWidgetState extends State<DebtAgingWidget> {
           '${bracket.unitLabel} için ödeme hatırlatması gönderildi.',
           ToastKind.success,
         ),
+        'PARTIAL' => (ReminderStrings.partial, ToastKind.warning),
         'ALREADY_SENT' => (
           '${bracket.unitLabel}: ${AppStrings.reminderAlreadySentToday}',
           ToastKind.info,
@@ -451,7 +452,7 @@ class _DebtAgingWidgetState extends State<DebtAgingWidget> {
         ),
       };
       SpToast.showOn(messenger, message, kind);
-      if (mounted && (status == 'SENT' || status == 'ALREADY_SENT')) {
+      if (mounted && (status == 'SENT' || status == 'ALREADY_SENT' || status == 'PARTIAL')) {
         widget.onRemindersSent?.call();
       }
     } catch (error) {
@@ -480,6 +481,7 @@ class _DebtAgingWidgetState extends State<DebtAgingWidget> {
     setState(() => _batchSending = true);
     var sent = 0;
     var alreadySent = 0;
+    var partial = 0;
     var notSent = 0;
     var failed = 0;
     Object? firstError;
@@ -492,6 +494,8 @@ class _DebtAgingWidgetState extends State<DebtAgingWidget> {
           );
           if (status == 'SENT') {
             sent++;
+          } else if (status == 'PARTIAL') {
+            partial++;
           } else if (status == 'ALREADY_SENT') {
             alreadySent++;
           } else {
@@ -505,7 +509,7 @@ class _DebtAgingWidgetState extends State<DebtAgingWidget> {
     } finally {
       if (mounted) setState(() => _batchSending = false);
     }
-    if (mounted && sent + alreadySent > 0) widget.onRemindersSent?.call();
+    if (mounted && sent + alreadySent + partial > 0) widget.onRemindersSent?.call();
     if (failed == report.brackets.length && firstError != null) {
       SpToast.showOn(
         messenger,
@@ -514,11 +518,12 @@ class _DebtAgingWidgetState extends State<DebtAgingWidget> {
       );
       return;
     }
-    final problems = notSent + failed;
+    final problems = notSent + failed + partial;
     final summary = [
       if (sent > 0 || alreadySent == 0) '$sent hatırlatma gönderildi',
       if (alreadySent > 0) '$alreadySent daireye bugün zaten gönderilmişti',
-      if (problems > 0) '$problems daire için gönderilemedi',
+      if (partial > 0) '$partial daireye kısmen gönderildi',
+      if (notSent + failed > 0) '${notSent + failed} daire için gönderilemedi',
     ].join(', ');
     SpToast.showOn(
       messenger,

@@ -4,6 +4,8 @@
 /// locale can be added by moving this class to ARB files
 /// (`flutter gen-l10n`) without touching every screen. Screen-specific copy
 /// still lives with its screen.
+import '../ui/components/tr_formats.dart';
+
 import 'package:sitepulse/l10n/handoff_strings.dart';
 import 'package:sitepulse/l10n/opening_refusals.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
@@ -56,6 +58,8 @@ class AppStrings {
       'Bu daire davet bağlantısı geçersiz, kullanılmış veya süresi dolmuş. Ev sahibinizden yeni bir davet bağlantısı isteyin.';
   static const registrationInvalidSiteLink =
       'Bu davet bağlantısı geçersiz, kullanılmış veya süresi dolmuş. Site yöneticinizden yeni bir davet bağlantısı isteyin.';
+  static const responsibilityTransferAwaitingApproval =
+      'Sorumluluk devri ikinci yetkili onayına gönderildi.';
   static const registrationPending =
       'Bu daire için başvurunuz zaten onay bekliyor.';
   static const registrationConflict =
@@ -192,7 +196,7 @@ class AppStrings {
   static const accountantContactsNoMatchesMessage =
       'Arama metnini veya filtreyi değiştirerek tekrar deneyin.';
   static const accountantContactsOpenDebtFilter = 'Açık borcu olanlar';
-  static const accountantContactsOpenDebtLabel = 'Açık borç';
+  static const accountantContactsOpenDebtLabel = 'Daire borcu';
   static const managementTermLength = 'Görev süresi';
   static const managementTermOneYear = '1 yıl';
   static const managementTermTwoYears = '2 yıl (yönetim planında yazıyorsa)';
@@ -427,6 +431,9 @@ class AppStrings {
     final refusal = PeriodRefusalCatalogue.resolve(text);
     if (refusal != null) return refusal.messageTr;
     final normalized = text.toLowerCase();
+    if (normalized.startsWith('client id and client secret are required')) {
+      return 'Bağlantı henüz yapılandırılmadı. Önce “Bağlantıyı yapılandır” ile istemci bilgilerini girin.';
+    }
     final fixedSecurityMessage = switch (normalized) {
       'security context missing' =>
         'Güvenlik yapılandırması eksik. Sistem yöneticisine bildirildi.',
@@ -511,6 +518,12 @@ class AppStrings {
       'the person has no login to remove' =>
         'Bu kişinin kaldırılacak giriş hesabı yok.',
       'person not found' => 'Kişi bulunamadı.',
+      'not your mandate' => 'Bu ödeme talimatı size ait değil.',
+      'you can only dispute your own liabilities' =>
+        'Yalnızca kendi borçlarınıza itiraz edebilirsiniz.',
+      'you are not a member of this company' => 'Bu şirketin üyesi değilsiniz.',
+      'you can only change your own password' =>
+        'Yalnızca kendi parolanızı değiştirebilirsiniz.',
       _ => null,
     };
     if (fixedSecurityMessage != null) return fixedSecurityMessage;
@@ -523,7 +536,7 @@ class AppStrings {
       r'^the effective date (\d{4}-\d{2}-\d{2}) is in the future$',
     ).firstMatch(normalized);
     if (futureDate != null) {
-      return 'Geçerlilik tarihi (${futureDate.group(1)}) sunucunun bugününden '
+      return 'Geçerlilik tarihi (${trDay(futureDate.group(1)!)}) sunucunun bugününden '
           'sonra olamaz. Daha erken bir tarih seçin.';
     }
     final beforeVacancy = RegExp(
@@ -531,8 +544,8 @@ class AppStrings {
       r'vacant on (\d{4}-\d{2}-\d{2})$',
     ).firstMatch(normalized);
     if (beforeVacancy != null) {
-      return 'Geçerlilik tarihi (${beforeVacancy.group(1)}) dairenin boşaldığı '
-          'tarihten (${beforeVacancy.group(2)}) önce olamaz.';
+      return 'Geçerlilik tarihi (${trDay(beforeVacancy.group(1)!)}) dairenin boşaldığı '
+          'tarihten (${trDay(beforeVacancy.group(2)!)}) önce olamaz.';
     }
     final ownAdvance = _ownAdvanceMessagePattern.firstMatch(text);
     if (ownAdvance != null) {
@@ -617,38 +630,23 @@ class AppStrings {
     )) {
       return 'Bu kart dairenin diğer borçlusuna ait.';
     }
-    if (normalized == 'not your mandate') return 'Bu ödeme talimatı size ait değil.';
-    if (normalized.contains('you can only dispute your own liabilities')) return 'Yalnızca kendi borçlarınıza itiraz edebilirsiniz.';
-    if (normalized.contains('you are not a member of this company')) return 'Bu şirketin üyesi değilsiniz.';
-    if (normalized.contains('you can only change your own password')) return 'Yalnızca kendi parolanızı değiştirebilirsiniz.';
-    if (normalized.contains(
-      'the requester cannot approve their own reopen request',
-    )) {
-      return 'Yeniden açma talebini gönderen kişi talebi onaylayamaz.';
-    }
-    if (normalized.contains(
-      'only a site manager can change the billing period lifecycle',
-    )) {
-      return 'Fatura döneminin durumunu yalnızca site yöneticisi değiştirebilir.';
-    }
-    if (normalized.contains(
-      'only a site manager or auditor can view reopen requests',
-    )) {
-      return 'Yeniden açma taleplerini yalnızca site yöneticisi veya denetçi görebilir.';
-    }
-    if (normalized.contains(
-      'a reason is required to reject a reopen request',
-    )) {
-      return 'Yeniden açma talebini reddetmek için gerekçe yazın.';
-    }
-    if (normalized.contains('only the site auditor may approve this reopen')) {
-      return 'Yeniden açma talebini yalnızca site denetçisi onaylayabilir.';
-    }
-    if (normalized.contains('the requester cannot approve this reopen')) {
-      return 'Talebi gönderen kişi yeniden açmayı onaylayamaz.';
-    }
-    if (normalized.contains('only a site manager may approve this reopen')) {
-      return 'Yeniden açma talebini yalnızca site yöneticisi onaylayabilir.';
+    const containsRefusals = <String, String>{
+      'the requester cannot approve their own reopen request':
+          'Yeniden açma talebini gönderen kişi talebi onaylayamaz.',
+      'only a site manager can change the billing period lifecycle':
+          'Fatura döneminin durumunu yalnızca site yöneticisi değiştirebilir.',
+      'only a site manager or auditor can view reopen requests': 'Yeniden açma taleplerini yalnızca site yöneticisi veya denetçi görebilir.',
+      'a reason is required to reject a reopen request':
+          'Yeniden açma talebini reddetmek için gerekçe yazın.',
+      'only the site auditor may approve this reopen':
+          'Yeniden açma talebini yalnızca site denetçisi onaylayabilir.',
+      'the requester cannot approve this reopen':
+          'Talebi gönderen kişi yeniden açmayı onaylayamaz.',
+      'only a site manager may approve this reopen':
+          'Yeniden açma talebini yalnızca site yöneticisi onaylayabilir.',
+    };
+    for (final entry in containsRefusals.entries) {
+      if (normalized.contains(entry.key)) return entry.value;
     }
     if (normalized.contains('recent password verification is required')) {
       return 'Devam etmek için parolanızı yeniden doğrulayın.';

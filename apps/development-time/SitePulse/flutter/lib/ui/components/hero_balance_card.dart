@@ -330,7 +330,7 @@ class HeroBalanceCard extends StatelessWidget {
             testId('hero_debt_month', Text(
               dues.period.contains('–')
                   ? dues.period
-                  : DuesPeriodLifecycle.monthTitle(dues.period, dues.periodStatus),
+                  : DuesPeriodLifecycle.residentMonthTitle(dues.period, dues.periodStatus),
               style: TextStyle(
                 color: AppColors.textSecondary(context),
                 fontSize: 12,
@@ -611,7 +611,7 @@ class HeroBalanceCard extends StatelessWidget {
               // Detay / Hesap Özeti — ghost outline (secondary)
               Expanded(
                 child: testId('hero_detail_button', _ActionButton(
-                  label: hasAdvance || debt <= Decimal.zero ? 'Hesap Özeti' : 'Borç Detayı',
+                  label: hasAdvance || debt <= Decimal.zero ? 'Hesap Ekstresi' : 'Borç Detayı',
                   icon: hasAdvance || debt <= Decimal.zero ? Icons.account_balance_wallet_outlined : Icons.receipt_long_outlined,
                   filled: false,
                   color: AppColors.textPrimary(context),

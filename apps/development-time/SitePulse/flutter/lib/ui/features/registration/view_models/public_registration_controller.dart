@@ -242,16 +242,15 @@ class PublicRegistrationViewModel extends ChangeNotifier {
         return;
       }
       if (error.isConflict) {
-        _errorMessage = error.code == 'REGISTRATION_PENDING'
-            ? AppStrings.registrationPending
-            : error.code == 'ACCOUNT_EXISTS' || target.isUnitInvite
-            ? AppStrings.registrationConflict
-            : AppStrings.localizedErrorMessage(
-                error.code,
-                fallback: error.message.trim().isEmpty
-                    ? AppStrings.registrationFailure
-                    : error.message.trim(),
-              );
+        final fallback = error.message.trim().isEmpty
+            ? AppStrings.registrationFailure
+            : error.message.trim();
+        _errorMessage = switch (error.code) {
+          'REGISTRATION_PENDING' => AppStrings.registrationPending,
+          'ACCOUNT_EXISTS' => AppStrings.registrationConflict,
+          _ when target.isUnitInvite => AppStrings.registrationConflict,
+          _ => AppStrings.localizedErrorMessage(error.code, fallback: fallback),
+        };
         _notifyIfActive();
         return;
       }

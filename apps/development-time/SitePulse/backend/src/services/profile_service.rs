@@ -19,8 +19,11 @@ fn is_professional(role: Role) -> bool {
 }
 
 /// Whether `user` holds `role` on the site: the stored role there, or a role row
-/// (an owner chosen as auditor has only the row).
+/// (an owner chosen as auditor has only the row). Person cards cannot sign in or hold a role.
 pub fn holds_site_role(inner: &AppStateInner, user: &User, site_id: &str, role: Role) -> bool {
+    if user.is_person_card() {
+        return false;
+    }
     (same_site(&user.site_id, site_id) && user.role == role)
         || inner.user_site_roles.iter().any(|row| {
             row.role == role

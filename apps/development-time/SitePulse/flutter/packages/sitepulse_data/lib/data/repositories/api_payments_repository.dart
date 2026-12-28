@@ -226,9 +226,9 @@ class ApiPaymentsRepository implements PaymentsRepository {
       'value_date':
           '${valueDate.year.toString().padLeft(4, '0')}-${valueDate.month.toString().padLeft(2, '0')}-${valueDate.day.toString().padLeft(2, '0')}',
     'settles_owner_capital_dues': settlesOwnerCapitalDues,
-    if (targetPeriod != null)
+    if (targetPeriod != null || targetDueIds.isNotEmpty)
       'designation': {
-        'periods': [targetPeriod],
+        'periods': [if (targetPeriod != null) targetPeriod],
         'due_ids': targetDueIds,
         'exact': true,
       }

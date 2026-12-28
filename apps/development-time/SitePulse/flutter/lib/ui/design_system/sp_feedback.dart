@@ -130,6 +130,7 @@ ToastKind inferToastKind(String message) {
       text.contains('gönderildi') ||
       text.contains('eklendi') ||
       text.contains('güncellendi') ||
+      text.contains('yayınlandı') ||
       text.contains('silindi') ||
       text.contains('onaylandı')) {
     return ToastKind.success;

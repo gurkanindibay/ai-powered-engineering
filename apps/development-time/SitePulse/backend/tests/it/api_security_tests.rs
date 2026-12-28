@@ -28,6 +28,7 @@ const PROTECTED_ROUTES: &[(&str, &str)] = &[
     ("GET", "/api/v1/site-admin/units/d-14/occupancy-history"),
     ("GET", "/api/v1/site-admin/house-types"),
     ("POST", "/api/v1/site-admin/house-types"),
+    ("PUT", "/api/v1/site-admin/house-types/ht-1"),
     ("DELETE", "/api/v1/site-admin/house-types/ht-1"),
     ("GET", "/api/v1/site-admin/blocks"),
     ("POST", "/api/v1/site-admin/blocks"),
@@ -236,6 +237,21 @@ async fn public_routes_stay_reachable() {
         "GET",
         "/api/v1/site-admin/banks",
         None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn saas_admin_reads_the_bank_connection_status_it_configures() {
+    let state = AppState::new_with_test_fixtures();
+    let admin = support::token(&state, "usr-test", Role::SaasAdmin, "", None).await;
+    let (status, _) = call(
+        build_router(state),
+        "GET",
+        "/api/v1/bank/kuveyt-turk/status",
+        Some(&admin),
         None,
     )
     .await;

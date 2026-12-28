@@ -159,7 +159,7 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
       title: 'Borca itiraz et',
       label: 'İtiraz gerekçesi',
       message:
-          '${DuesPeriodLifecycle.monthTitle(item.period, item.periodStatus)} · ${formatTry(item.totalOutstanding)}. İtiraz sonuçlanana kadar bu borç için hatırlatma gönderilmez.',
+          '${DuesPeriodLifecycle.residentMonthTitle(item.period, item.periodStatus)} · ${formatTry(item.totalOutstanding)}. İtiraz sonuçlanana kadar bu borç için hatırlatma gönderilmez.',
       minLength: 5,
     );
     if (reason == null) return;
@@ -231,13 +231,14 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
               fontSize: SpFontSize.body,
             ),
           ),
-        for (final i in _items)
+        for (final i in _items) ...[
           testId(
             'designate_${i.dueId}',
             CheckboxListTile(
               key: Key('designate_${i.dueId}'),
               contentPadding: EdgeInsets.zero,
               dense: true,
+              controlAffinity: ListTileControlAffinity.leading,
               value: _selected.contains(i.dueId),
               onChanged: (v) => setState(() {
                 if (v != true) {
@@ -252,25 +253,30 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
                 _selected.add(i.dueId);
               }),
               title: Text(
-                '${DuesPeriodLifecycle.monthTitle(i.period, i.periodStatus)} · ${formatTry(i.totalOutstanding)}${_jointDueIds.contains(i.dueId) ? ' · müşterek sorumluluk' : ''}${i.openingBalance ? ' · $openingDebtLabel' : ''}',
+                '${DuesPeriodLifecycle.residentMonthTitle(i.period, i.periodStatus)} · ${formatTry(i.totalOutstanding)}${_jointDueIds.contains(i.dueId) ? ' · müşterek sorumluluk' : ''}${i.openingBalance ? ' · $openingDebtLabel' : ''}',
                 style: TextStyle(
                   color: AppColors.textPrimary(context),
                   fontSize: SpFontSize.body,
                 ),
               ),
-              secondary: _jointDueIds.contains(i.dueId)
-                  ? null
-                  : testId(
-                      'dispute_${i.dueId}',
-                      TextButton.icon(
-                        key: Key('dispute_${i.dueId}'),
-                        icon: const Icon(Icons.report_problem_outlined),
-                        label: const Text('İtiraz et'),
-                        onPressed: () => _dispute(i),
-                      ),
-                    ),
             ),
           ),
+          if (!_jointDueIds.contains(i.dueId))
+            Align(
+              alignment: Alignment.centerRight,
+              child: testId(
+                'dispute_${i.dueId}',
+                TextButton(
+                  key: Key('dispute_${i.dueId}'),
+                  onPressed: () => _dispute(i),
+                  child: const Text(
+                    'İtiraz et',
+                    style: TextStyle(fontSize: SpFontSize.caption),
+                  ),
+                ),
+              ),
+            ),
+        ],
         if (_items.isNotEmpty) ...[
           testId(
             'designate_save_card',

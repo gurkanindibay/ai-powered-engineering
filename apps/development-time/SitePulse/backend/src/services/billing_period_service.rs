@@ -301,6 +301,10 @@ impl<'a> BillingPeriodService<'a> {
             });
             request.requested_by_name = requester.map(|user| user.full_name.clone());
             request.requested_by_role = requester.map(|user| user.role.as_str().to_string());
+            request.decided_by = request
+                .decided_by
+                .as_deref()
+                .map(|actor| super::finance_common::actor_display_name(&inner, actor));
             request.caller_can_decide = Some(
                 request.status == "PENDING"
                     && authorize_reopen(caller, &inner, today, own, true).is_ok(),
@@ -668,7 +672,9 @@ fn authorize_reopen(
                 .iter()
                 .filter(|user| {
                     if role == crate::models::Role::SiteManager {
-                        user.role == role && crate::auth::same_id(&user.site_id, &caller.site_id)
+                        !user.is_person_card()
+                            && user.role == role
+                            && crate::auth::same_id(&user.site_id, &caller.site_id)
                     } else {
                         crate::services::profile_service::holds_site_role(
                             inner,
