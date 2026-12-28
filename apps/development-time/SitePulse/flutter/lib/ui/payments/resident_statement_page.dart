@@ -87,10 +87,16 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
     if (!mounted) return;
     setState(() => _checkout = intent);
     _poll?.cancel();
-    _poll = Timer.periodic(
-      const Duration(seconds: 2),
-      (_) => _refreshCheckout(),
-    );
+    // Polls for five minutes at most; a resume refreshes after that. A tick is
+    // skipped while the last request is still running.
+    var asking = false;
+    _poll = Timer.periodic(const Duration(seconds: 2), (timer) async {
+      if (timer.tick >= 150) timer.cancel();
+      if (asking) return;
+      asking = true;
+      await _refreshCheckout();
+      asking = false;
+    });
   }
 
   Future<void> _refreshCheckout() async {

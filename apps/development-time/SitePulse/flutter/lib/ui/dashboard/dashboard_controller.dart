@@ -1442,9 +1442,10 @@ class DashboardController extends ChangeNotifier {
         if (_activeUnit.id != requestedActiveUnitId) return;
         final data = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
         final snapshot = ResidentDashboardSnapshot.fromJson(data, effectiveUnitId);
-        if (_activeUnit.id == effectiveUnitId &&
+        final switched = _activeUnit.id == effectiveUnitId &&
             await residentDashboardLoad.openIndebtedFlat(snapshot.myUnits,
-                () => _activeUnit, (u) => _activeUnit = u, fetchResidentDashboard)) return;
+                () => _activeUnit, (u) => _activeUnit = u, fetchResidentDashboard);
+        if (switched) return;
         // Set before applying: the snapshot notifies listeners.
         residentDashboardLoad.markAnswered(effectiveUnitId);
         _applySnapshot(snapshot, updateUnit: _activeUnit.id == effectiveUnitId);
