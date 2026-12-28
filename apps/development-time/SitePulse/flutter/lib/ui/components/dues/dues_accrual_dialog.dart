@@ -5,9 +5,11 @@ import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/repositories/opening_balance_repository.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
+import '../../../domain/logging/app_logger.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 import '../../dashboard/dashboard_controller.dart';
@@ -141,14 +143,43 @@ DateTime defaultAccrualDueDate(DateTime period, DateTime now) {
 bool isPastDueDate(DateTime dueDate, DateTime now) =>
     dueDate.isBefore(DateTime(now.year, now.month, now.day));
 
+/// The first month a site that opened on [openingDate] can bill: the month must
+/// start on or after that day (SPEC-010).
+DateTime firstBillableMonth(DateTime openingDate) => DateTime(
+  openingDate.year,
+  openingDate.month + (openingDate.day == 1 ? 0 : 1),
+);
+
+/// Null when there are no confirmed opening balances, or they cannot be read
+/// (the server still refuses an earlier month).
+Future<DateTime?> _firstBillable(OpeningBalanceRepository? openings) async {
+  try {
+    final opening = await (openings ?? RepositoryRegistry.openingBalancesOrNull())
+        ?.load();
+    final date = opening?.draft?.openingDate;
+    if (opening == null || !opening.confirmed || date == null) return null;
+    return firstBillableMonth(date);
+  } catch (error) {
+    AppLogger.warn('opening date unreadable', tag: 'Dues', error: error);
+    return null;
+  }
+}
+
 Future<void> showAccrueDuesDialog(
   BuildContext context,
-  DashboardController controller,
-) async {
+  DashboardController controller, {
+  OpeningBalanceRepository? openings,
+}) async {
   String selectedMonth = controller.selectedDuesMonth;
   if (selectedMonth.isEmpty)
     selectedMonth = _formatTurkishMonth(DateTime.now());
-  final initialPeriod = _parseTurkishMonth(selectedMonth);
+  final firstMonth = await _firstBillable(openings);
+  if (!context.mounted) return;
+  var initialPeriod = _parseTurkishMonth(selectedMonth);
+  if (firstMonth != null && initialPeriod.isBefore(firstMonth)) {
+    initialPeriod = firstMonth;
+    selectedMonth = _formatTurkishMonth(firstMonth);
+  }
   DateTime selectedDueDate = defaultAccrualDueDate(
     initialPeriod,
     DateTime.now(),
@@ -207,6 +238,16 @@ Future<void> showAccrueDuesDialog(
                     fontSize: 13,
                   ),
                 ),
+                if (firstMonth != null)
+                  Text(
+                    'Açılış tarihinden önceki aylar tahakkuk ettirilemez; '
+                    'ilk ay ${_formatTurkishMonth(firstMonth)}.',
+                    key: const Key('accrual_dialog_first_month'),
+                    style: TextStyle(
+                      color: AppColors.textSecondary(context),
+                      fontSize: 12,
+                    ),
+                  ),
                 const SizedBox(height: 16),
                 Container(
                   padding: const EdgeInsets.all(12),
@@ -238,13 +279,13 @@ Future<void> showAccrueDuesDialog(
                                   ? null
                                   : () async {
                                       final now = DateTime.now();
-                                      final options = List<DateTime>.generate(
-                                        13,
-                                        (index) => DateTime(
-                                          now.year,
-                                          now.month - 6 + index,
-                                        ),
-                                      );
+                                      final options = [
+                                        for (var i = -6; i <= 6; i++)
+                                          DateTime(now.year, now.month + i),
+                                      ].where(
+                                        (month) => !(firstMonth != null &&
+                                            month.isBefore(firstMonth)),
+                                      ).toList();
                                       final choice =
                                           await showSpSelection<DateTime>(
                                             context: dialogCtx,

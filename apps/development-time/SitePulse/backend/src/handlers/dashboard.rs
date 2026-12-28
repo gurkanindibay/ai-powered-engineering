@@ -470,12 +470,7 @@ pub async fn get_resident_dashboard(
             transactions.push(AccountTransactionDto {
                 id: due.id.clone(),
                 title: format!("{} Aidatı", due.period),
-                subtitle: if is_overdue {
-                    "Gecikmeli Aidat Borcu"
-                } else {
-                    "Ödeme Bekleniyor"
-                }
-                .to_string(),
+                subtitle: due_subtitle(due.fee_due_date(), today),
                 amount: due.principal_amount,
                 date: due.due_date.format("%d.%m.%Y").to_string(),
                 is_credit: false,
@@ -497,12 +492,7 @@ pub async fn get_resident_dashboard(
             transactions.push(AccountTransactionDto {
                 id: due.id.clone(),
                 title: format!("{} Aidatı", due.period),
-                subtitle: if is_overdue {
-                    "Gecikmeli Aidat Borcu"
-                } else {
-                    "Ödeme Bekleniyor"
-                }
-                .to_string(),
+                subtitle: due_subtitle(due.fee_due_date(), today),
                 amount: due.total_amount,
                 date: due.due_date.format("%d.%m.%Y").to_string(),
                 is_credit: false,
@@ -1097,11 +1087,22 @@ fn resolve_overview_block_code(
     }
 }
 
+/// The history wording of one open charge: only its own due day makes it late,
+/// never another charge of the flat (#2084).
+fn due_subtitle(due_day: chrono::NaiveDate, today: chrono::NaiveDate) -> String {
+    if due_day < today {
+        "Gecikmeli Aidat Borcu"
+    } else {
+        "Ödeme Bekleniyor"
+    }
+    .to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        collection_amounts, is_flat_overdue, overdue_days, resolve_overview_block_code,
-        site_ids_match,
+        collection_amounts, due_subtitle, is_flat_overdue, overdue_days,
+        resolve_overview_block_code, site_ids_match,
     };
     use chrono::NaiveDate;
     use rust_decimal::Decimal;

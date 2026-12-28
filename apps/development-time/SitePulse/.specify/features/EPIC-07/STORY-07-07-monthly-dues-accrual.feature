@@ -57,3 +57,9 @@ Feature: Monthly dues periodic accrual and duplicate prevention
     When the site manager opens the accrual dialog
     Then the due date is the 15th of the following month
     And a past due date is shown with a warning
+
+  @SC-07-07-10 @layer:flutter @linked @core
+  Scenario: Bulk accrual starts after the opening date
+    Given the opening balances are confirmed for a date
+    When the manager opens the bulk accrual
+    Then earlier months are not offered and the screen says why

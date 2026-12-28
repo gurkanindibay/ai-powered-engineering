@@ -806,3 +806,29 @@ async fn when_a_tenant_leaves_then_their_advance_does_not_pass_to_the_next_tenan
     );
     assert_eq!(inner.advance_of(UNIT, "OWNER"), d("70.00"));
 }
+
+// covers: SC-09-03-91
+#[tokio::test]
+async fn only_a_charge_past_its_due_day_is_labelled_late() {
+    let state = let_unit().await;
+    {
+        let mut inner = state.inner.write().await;
+        let today = crate::support::site_today();
+        inner.dues[0].due_date = today - chrono::Days::new(20);
+        inner.dues[0].status = DebtStatus::Overdue;
+        inner.dues[1].due_date = today + chrono::Days::new(20);
+    }
+
+    let body = dashboard(&state, "usr-site-manager-1", Role::SiteManager).await;
+    let subtitle = |id: &str| {
+        body["transactions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == id)
+            .map(|row| row["subtitle"].clone())
+    };
+
+    assert_eq!(subtitle("own-1448"), Some("Gecikmeli Aidat Borcu".into()));
+    assert_eq!(subtitle("ten-1448"), Some("Ödeme Bekleniyor".into()));
+}

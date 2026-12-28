@@ -53,3 +53,9 @@ Feature: Debt aging, delinquency tracking and sub-ledger statement
     When the resident opens the checkout
     Then it is titled as an advance top-up with no paid-month breakdown
     And the amount field uses the Turkish number format
+
+  @SC-09-03-91 @layer:backend @linked @core
+  Scenario: A charge not yet due is not labelled late
+    Given a flat has an overdue charge and one not yet due
+    When the resident reads the account history
+    Then only the overdue charge is labelled late

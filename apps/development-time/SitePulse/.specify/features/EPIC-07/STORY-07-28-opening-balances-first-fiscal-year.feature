@@ -119,3 +119,21 @@ Feature: Opening balances and first fiscal year of a site that joins mid-year
     Given confirmed opening balances with a flat debt
     When the server refuses a correction
     Then the reason is shown in Turkish
+
+  @SC-07-28-20 @layer:backend @linked @core
+  Scenario: An opening debt for a flat without an owner names the flat
+    Given a flat has no owner on record
+    When the opening balances with its debt are confirmed
+    Then the refusal names that flat and what is missing
+
+  @SC-07-28-21 @layer:flutter @linked @core
+  Scenario: The setup checklist stays until the first accrual
+    Given opening debts are confirmed and no month was billed
+    When the manager opens the home screen
+    Then the checklist still offers the first accrual
+
+  @SC-07-28-22 @layer:flutter @linked @core
+  Scenario: A never billed site does not read as having no debt
+    Given no month was ever billed
+    When the manager opens the dues screen
+    Then it says nothing has been billed yet

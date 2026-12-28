@@ -20,6 +20,7 @@ import 'dues/dues_period_management_page.dart';
 import 'dues/dues_period_matrix.dart';
 import 'dues/dues_statement_import.dart';
 import 'dues/dues_unmatched_section.dart';
+import 'setup_steps_card.dart';
 
 class DuesManagementView extends StatefulWidget {
   final DashboardController controller;
@@ -288,7 +289,15 @@ class _DuesManagementViewState extends State<DuesManagementView> {
         ),
       ],
       const SizedBox(height: 16),
-      DuesMonthSummaryCard(summary: summary, selectedMonth: selectedMonth),
+      DuesMonthSummaryCard(
+        summary: summary,
+        selectedMonth: selectedMonth,
+        nothingBilled: hasNothingBilled(
+          summary,
+          widget.controller.duesPeriods,
+          periodsKnown: widget.controller.duesPeriodsKnown,
+        ),
+      ),
     ];
 
     return Column(

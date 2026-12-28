@@ -28,3 +28,30 @@ const openingRefusals = <String, String>{
   'a debt line needs its original month, due date and liable person':
       'Borç satırı için ay, vade tarihi ve sorumlu kişi gerekir.',
 };
+
+/// The Turkish wording of an opening balance refusal, or null when [message]
+/// is not one.
+String? openingRefusal(String message) {
+  final normalized = message.toLowerCase();
+  final fixed = openingRefusals[normalized];
+  if (fixed != null) return fixed;
+  final noPerson = RegExp(
+    r'^flat (.+) has no matching (owner|tenant) on record\.?$',
+    caseSensitive: false,
+  ).firstMatch(message);
+  if (noPerson != null) {
+    final role = noPerson.group(2)!.toLowerCase() == 'tenant'
+        ? 'kiracı'
+        : 'kat maliki';
+    return '${noPerson.group(1)} dairesinde kayıtlı $role yok. '
+        'Önce malik ve sakinleri ekleyin.';
+  }
+  final startsOn = RegExp(
+    r'^the site starts on (\d{4})-(\d{2})-(\d{2}); no earlier month',
+  ).firstMatch(normalized);
+  if (startsOn != null) {
+    return 'Site ${startsOn.group(3)}.${startsOn.group(2)}.${startsOn.group(1)} '
+        'tarihinde başlıyor; daha önceki bir ay tahakkuk ettirilemez.';
+  }
+  return null;
+}

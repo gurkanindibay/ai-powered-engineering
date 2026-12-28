@@ -157,12 +157,23 @@ pub(super) async fn liable_person(
             .map_err(storage)?
             .get::<_, Option<i64>>(0),
     };
-    person.ok_or_else(|| {
-        FinanceError::Invalid(format!(
-            "Flat {unit} has no matching {} on record",
-            debtor.as_str().to_ascii_lowercase()
-        ))
-    })
+    if let Some(person) = person {
+        return Ok(person);
+    }
+    // Name the flat as the manager knows it, not by its row id.
+    let label: String = tx
+        .query_one(
+            "SELECT CONCAT_WS(' ', b.block_name, 'D:' || u.unit_number)
+               FROM units u LEFT JOIN blocks b ON b.id = u.block_id WHERE u.id=$1",
+            &[&unit],
+        )
+        .await
+        .map_err(storage)?
+        .get(0);
+    Err(FinanceError::Invalid(format!(
+        "Flat {label} has no matching {} on record",
+        debtor.as_str().to_ascii_lowercase()
+    )))
 }
 
 /// Stores the draft; without a database only the in-memory mirror keeps it.

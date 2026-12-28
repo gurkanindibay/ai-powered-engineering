@@ -18,7 +18,11 @@ class DuesMonthSummaryCard extends StatelessWidget {
     super.key,
     required this.summary,
     required this.selectedMonth,
+    this.nothingBilled = false,
   });
+
+  /// No month was ever billed, so "no debt" would not mean "up to date".
+  final bool nothingBilled;
 
   @override
   Widget build(BuildContext context) {
@@ -64,7 +68,9 @@ class DuesMonthSummaryCard extends StatelessWidget {
                 ),
                 child: Text(
                   summary.totalExpected == Decimal.zero
-                      ? '₺0 Borç — Güncel'
+                      ? (nothingBilled
+                            ? 'Henüz tahakkuk yok'
+                            : '₺0 Borç — Güncel')
                       : AppStrings.principalCollectedRate(
                           summary.collectionPercentage,
                         ),

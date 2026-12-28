@@ -527,8 +527,8 @@ class AppStrings {
       _ => null,
     };
     if (fixedSecurityMessage != null) return fixedSecurityMessage;
-    final openingRefusal = openingRefusals[normalized];
-    if (openingRefusal != null) return openingRefusal;
+    final refusedOpening = openingRefusal(text);
+    if (refusedOpening != null) return refusedOpening;
     if (normalized.contains('server rejected login input')) {
       return 'Girilen bilgiler geçersiz veya eksik.';
     }
