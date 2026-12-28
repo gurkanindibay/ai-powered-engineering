@@ -303,17 +303,19 @@ class CaseItem {
   final int id;
   final String unitLabel;
   final String debtorType;
+  final String debtorName;
   final String status;
   final Decimal outstanding;
   final bool evidenceReady;
   final bool kmk25;
   final int limitationWarnings;
   final String? lawyerName;
-  const CaseItem({required this.id, required this.unitLabel, required this.debtorType, required this.status, required this.outstanding, required this.evidenceReady, required this.kmk25, required this.limitationWarnings, this.lawyerName});
+  const CaseItem({required this.id, required this.unitLabel, required this.debtorType, this.debtorName = '', required this.status, required this.outstanding, required this.evidenceReady, required this.kmk25, required this.limitationWarnings, this.lawyerName});
   factory CaseItem.fromJson(Map<String, dynamic> j) => CaseItem(
         id: _i(j, 'id'),
         unitLabel: _s(j, 'unit_label'),
         debtorType: _s(j, 'debtor_type'),
+        debtorName: _s(j, 'debtor_name'),
         status: _s(j, 'status'),
         outstanding: readDecimal(j, 'outstanding'),
         evidenceReady: j['evidence_ready'] == true,
@@ -354,6 +356,7 @@ class PlanInstallmentItem {
 class PlanItem {
   final int id;
   final String unitLabel, debtorType, status;
+  final String debtorName;
   final Decimal total, paid;
   final Decimal? requiredToDate;
   final DateTime? openedOn, closedOn;
@@ -365,11 +368,12 @@ class PlanItem {
   /// The signed-in person may approve or reject this pending request.
   final bool canDecide;
   final String? decisionNote;
-  const PlanItem({this.canDecide = false, this.decisionNote, required this.id, required this.unitLabel, this.debtorType = '', required this.status, required this.total, required this.paid, this.requiredToDate, this.openedOn, this.closedOn, this.createdBy, this.approvedBy, this.graceDays = 0, this.waivePenaltyOnCompletion = false, this.note, required this.installments});
+  const PlanItem({this.canDecide = false, this.decisionNote, required this.id, required this.unitLabel, this.debtorType = '', this.debtorName = '', required this.status, required this.total, required this.paid, this.requiredToDate, this.openedOn, this.closedOn, this.createdBy, this.approvedBy, this.graceDays = 0, this.waivePenaltyOnCompletion = false, this.note, required this.installments});
   factory PlanItem.fromJson(Map<String, dynamic> j) => PlanItem(
         id: _i(j, 'id'),
         unitLabel: _s(j, 'unit_label'),
         debtorType: _s(j, 'debtor_type'),
+        debtorName: _s(j, 'debtor_name'),
         status: _s(j, 'status'),
         total: readDecimal(j, 'total_amount'),
         paid: readDecimal(j, 'paid'),

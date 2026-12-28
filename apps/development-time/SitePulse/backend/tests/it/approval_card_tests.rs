@@ -9,7 +9,8 @@ use sitepulse_backend::services::accounting_service::AccountingService;
 use sitepulse_backend::services::approval_views;
 use sitepulse_backend::services::capital_project_service::CapitalProjectService;
 use sitepulse_backend::services::finance_common::Caller;
-use sitepulse_backend::services::plan_service::PlanService;
+use sitepulse_backend::services::party_names::owing_names;
+use sitepulse_backend::services::plan_service::{plan_view, PlanService};
 use sitepulse_backend::state::AppState;
 
 const SITE: &str = "site-1";
@@ -299,4 +300,64 @@ async fn when_a_seller_pays_request_is_pending_then_it_shows_the_installments_an
         views[0].request.decided_by.as_deref(),
         Some("Second Manager")
     );
+}
+
+#[tokio::test]
+async fn when_a_system_transfer_is_listed_then_it_reads_in_turkish_with_names() {
+    let state = fixture_with_unwritten_fee().await;
+    {
+        let mut inner = state.inner.write().await;
+        let mut buyer = inner.users[0].clone();
+        buyer.id = "person-11".into();
+        buyer.person_id = Some(11);
+        buyer.full_name = "Deniz Alıcı".into();
+        inner.users.push(buyer);
+        inner.dues[0].liable_person_id = Some(11);
+    }
+    let correction: AccrualCorrection = serde_json::from_value(serde_json::json!({
+        "id": 2, "site_id": SITE, "unit_id": "d-14", "due_id": "late-1",
+        "period": "Kasım 2026", "debtor_type": "OWNER",
+        "kind": "RESPONSIBILITY_TRANSFER", "amount": "200.00",
+        "reason": "Capital installment responsibility transfer after sale effective 2026-11-19",
+        "requested_by": manager("usr-site-manager-1").actor(),
+        "requested_at": DateTime::UNIX_EPOCH, "status": "PENDING",
+        "replacement_shares": [
+            {"debtor_type": "OWNER", "amount": "200.00", "liable_person_id": 11}
+        ],
+    }))
+    .unwrap();
+
+    let views =
+        approval_views::correction_views(&state, &manager("usr-site-manager-2"), vec![correction])
+            .await;
+
+    assert_eq!(views[0].share_names, vec!["Deniz Alıcı".to_string()]);
+    assert_eq!(
+        views[0].correction.reason,
+        "Satış sonrası demirbaş taksiti sorumluluk devri (geçerlilik: 19.11.2026)"
+    );
+    let inner = state.inner.read().await;
+    assert_eq!(
+        owing_names(&inner, "d-14", &["late-1".into()], "OWNER"),
+        "Deniz Alıcı"
+    );
+}
+
+#[tokio::test]
+async fn when_a_plan_is_shown_then_its_creator_is_named() {
+    let state = fixture_with_unwritten_fee().await;
+    let plan: PaymentPlan = serde_json::from_value(serde_json::json!({
+        "id": 1, "site_id": SITE, "unit_id": "d-14", "debtor_type": "OWNER",
+        "due_ids": ["late-1"], "total_amount": "1000.00", "installment_count": 1,
+        "first_due_date": "2026-12-01", "grace_days": 0,
+        "waive_penalty_on_completion": false, "status": "PENDING",
+        "opened_on": "2026-11-01",
+        "created_by": manager("usr-site-manager-2").actor(),
+    }))
+    .unwrap();
+
+    let inner = state.inner.read().await;
+    let view = plan_view(&inner, &plan, crate::support::site_today());
+
+    assert_eq!(view.plan.created_by, "Second Manager");
 }

@@ -277,7 +277,7 @@ class _RequestAccrualCorrectionPageState
     final lookupEpoch = ++draft.personLookupEpoch;
     setState(() {
       draft.liablePersonId = pickedId;
-      draft.personLabel = 'Kişi #$pickedId';
+      draft.personLabel = 'Seçilen kişi';
     });
     try {
       final person = await repo.getById(pickedId);
@@ -293,7 +293,7 @@ class _RequestAccrualCorrectionPageState
         });
       }
     } catch (_) {
-      // Keep the immediate ID fallback label if the detail lookup fails.
+      // Keep the picker's label if the detail lookup fails.
     }
   }
 

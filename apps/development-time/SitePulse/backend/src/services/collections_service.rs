@@ -127,6 +127,12 @@ pub fn case_view(inner: &AppStateInner, case: &CollectionCase, as_of: NaiveDate)
     events.sort_by_key(|e| (e.occurred_on, e.id));
     CaseView {
         unit_label: label_of(inner, &case.unit_id),
+        debtor_name: crate::services::party_names::owing_names(
+            inner,
+            &case.unit_id,
+            &case.due_ids,
+            &case.debtor_type,
+        ),
         outstanding: dues.iter().map(|d| dues_ledger::outstanding(d)).sum(),
         evidence_ready: !dues.is_empty() && dues.iter().all(|d| legal_basis(inner, d).is_some()),
         kmk25_enforcements_in_two_years: kmk25,

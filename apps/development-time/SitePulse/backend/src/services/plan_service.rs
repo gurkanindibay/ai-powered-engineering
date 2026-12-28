@@ -20,6 +20,7 @@ use crate::services::finance_common::*;
 use crate::services::finance_store::FinanceStore;
 use crate::services::late_fee_service::LateFeeService;
 use crate::services::notification_service::{Message, NotificationService};
+use crate::services::party_names::owing_names;
 use crate::services::DuesCalculationService;
 use crate::state::{AppState, AppStateInner};
 
@@ -78,9 +79,16 @@ pub fn plan_view(inner: &AppStateInner, plan: &PaymentPlan, as_of: NaiveDate) ->
         as_of,
         u32::try_from(plan.grace_days).unwrap_or(0),
     );
+    let mut shown = plan.clone();
+    shown.created_by = actor_display_name(inner, &shown.created_by);
+    shown.approved_by = shown
+        .approved_by
+        .as_deref()
+        .map(|actor| actor_display_name(inner, actor));
     PaymentPlanView {
-        plan: plan.clone(),
+        plan: shown,
         unit_label: label_of(inner, &plan.unit_id),
+        debtor_name: String::new(),
         paid,
         required_to_date: progress.required_to_date,
         installments: progress
@@ -562,11 +570,26 @@ impl PlanService {
             })
             .await;
         let mut views = self.plans(&caller.site_id, unit_id).await;
-        for view in &mut views {
-            view.can_decide = eligible
-                && view.plan.status == PLAN_PENDING
-                && !same_actor(&view.plan.created_by, &caller.actor());
-        }
+        self.store
+            .read(|inner| {
+                for view in &mut views {
+                    // The stored row: the view shows the creator by name.
+                    let own = inner
+                        .finance
+                        .plans
+                        .iter()
+                        .find(|p| p.id == view.plan.id)
+                        .is_some_and(|p| same_actor(&p.created_by, &caller.actor()));
+                    view.can_decide = eligible && view.plan.status == PLAN_PENDING && !own;
+                    view.debtor_name = owing_names(
+                        inner,
+                        &view.plan.unit_id,
+                        &view.plan.due_ids,
+                        &view.plan.debtor_type,
+                    );
+                }
+            })
+            .await;
         views
     }
 

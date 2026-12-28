@@ -30,6 +30,8 @@ pub struct AccrualCorrectionView {
     pub correction: AccrualCorrection,
     pub unit_label: String,
     pub debtor_name: String,
+    /// The person behind each replacement share, in the same order; empty when unknown.
+    pub share_names: Vec<String>,
     /// False on the caller's own request unless the sole-manager exception applies.
     pub caller_can_approve: bool,
 }
