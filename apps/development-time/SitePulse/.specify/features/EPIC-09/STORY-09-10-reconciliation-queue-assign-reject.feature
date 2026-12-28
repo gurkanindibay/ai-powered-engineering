@@ -110,3 +110,23 @@ Feature: Reconciliation queue manual assign and reject
     Then the new transfer is offered as pending approval regardless of the selected dues month
     And re-uploading the earlier transaction reference is flagged as already uploaded
 
+
+  @SC-09-10-27 @layer:api @core @role_manager @linked
+  Scenario: A former tenant's transfer cannot silently settle the current tenant's debt
+    Given a former tenant sends money to a flat whose current tenant owes dues
+    When the manager previews and approves the transfer without redirecting it
+    Then the preview warns that the money goes to advance and the current tenant's debt remains open
+    And the manager can explicitly redirect the transfer to the current tenant's debt
+
+  @SC-09-10-28 @layer:api @core @role_manager @linked
+  Scenario: A sender's preview excludes another tenant's debt on the same flat
+    Given a former and current tenant both owe dues on the same flat
+    When the manager previews a transfer from the former tenant
+    Then only the former tenant's principal and value-date penalty are eligible for settlement
+    And posting credits the excess to advance and leaves the current tenant's debt open
+
+  @SC-09-10-29 @layer:flutter @core @role_manager @linked
+  Scenario: An XLSX sender field followed by a unit number is preserved
+    Given a bank XLSX row names a former tenant in the sender field followed by a unit number
+    When the manager imports the statement
+    Then the reconciliation request identifies the named sender

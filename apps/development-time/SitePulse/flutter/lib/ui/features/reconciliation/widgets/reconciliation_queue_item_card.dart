@@ -36,7 +36,7 @@ class ReconciliationQueueItemCard extends StatelessWidget {
   final Future<ReconciliationDebtQuote?>? quote;
 
   /// Whose debt posting each line settles, by match id.
-  final Future<Map<String, String>>? payerRoles;
+  final Future<Map<String, ReconciliationPayer>>? payerRoles;
 
   /// The debtor role the manager chose instead of the sender's.
   final String? movedTo;

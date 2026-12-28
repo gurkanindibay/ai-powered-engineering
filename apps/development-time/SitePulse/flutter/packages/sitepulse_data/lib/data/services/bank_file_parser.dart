@@ -220,7 +220,7 @@ class BankFileParser {
   }
 
   static final _senderMarker = RegExp(
-    r'Gönderen:\s*([A-ZÇĞİÖŞÜa-zçğıöşü\s]+?)(?:,|\*|Alıcı:|$)',
+    r'Gönderen:\s*([A-ZÇĞİÖŞÜa-zçğıöşü\s]+?)(?=,|\*|Alıcı:|\s+(?:[A-ZÇĞİÖŞÜ]\s+(?:BLOK\s+)?)?(?:D|Da[iİıI]re)\s*[:.]?\s*\d|$)',
     caseSensitive: false,
   );
   static final _nameWord = RegExp(r'^[A-Za-zÇĞİÖŞÜçğıöşü]{2,}$');

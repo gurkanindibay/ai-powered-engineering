@@ -108,6 +108,15 @@ pub(crate) fn resolve_payer_with_assignment(
 
     let sender = sender_name.map(str::trim).filter(|s| !s.is_empty());
     let sender_or = |name: &str| sender.unwrap_or(name).to_string();
+    let has_open_person = |role: DebtorType, person: Option<i64>| {
+        person.is_some()
+            && inner.dues.iter().any(|due| {
+                crate::auth::same_id(&due.unit_id, &unit.id)
+                    && due.debtor_type == role
+                    && due.liable_person_id == person
+                    && crate::services::finance_common::is_open(due)
+            })
+    };
 
     let match_tenant = |sender_str: &str| -> Option<(String, Option<i64>)> {
         let folded_s = crate::services::dues_ledger::fold_turkish(sender_str);
@@ -294,20 +303,28 @@ pub(crate) fn resolve_payer_with_assignment(
             }
             crate::models::DebtorAssignment::Role(role) => match role {
                 DebtorType::Tenant => {
-                    let (name, pid) = sender
+                    let person = sender
                         .and_then(match_tenant)
-                        .or_else(|| sender.map(|s| (s.to_string(), tenant_person_id)))
-                        .or_else(|| tenant_name.clone().map(|n| (n, tenant_person_id)))
-                        .unwrap_or_else(|| ("Bilinmeyen Kiracı".to_string(), tenant_person_id));
-                    return Ok((DebtorType::Tenant, name, pid));
+                        .and_then(|(_, person)| person)
+                        .filter(|person| has_open_person(DebtorType::Tenant, Some(*person)))
+                        .or(tenant_person_id);
+                    let name = sender
+                        .map(str::to_string)
+                        .or(tenant_name)
+                        .unwrap_or_else(|| "Bilinmeyen Kiracı".to_string());
+                    return Ok((DebtorType::Tenant, name, person));
                 }
                 DebtorType::Owner => {
-                    let (name, pid) = sender
+                    let person = sender
                         .and_then(match_owner)
-                        .or_else(|| sender.map(|s| (s.to_string(), owner_person_id)))
-                        .or_else(|| owner_name.clone().map(|n| (n, owner_person_id)))
-                        .unwrap_or_else(|| ("Bilinmeyen Kat Maliki".to_string(), owner_person_id));
-                    return Ok((DebtorType::Owner, name, pid));
+                        .and_then(|(_, person)| person)
+                        .filter(|person| has_open_person(DebtorType::Owner, Some(*person)))
+                        .or(owner_person_id);
+                    let name = sender
+                        .map(str::to_string)
+                        .or(owner_name)
+                        .unwrap_or_else(|| "Bilinmeyen Kat Maliki".to_string());
+                    return Ok((DebtorType::Owner, name, person));
                 }
             },
         }
@@ -365,6 +382,22 @@ pub(crate) fn resolve_payer_with_assignment(
         } else {
             owner_person_id
         },
+    ))
+}
+
+/// Resolve a statement payer exactly as confirmation does, including the
+/// debtor-on-record fallback for an unrecognized sender.
+pub(crate) fn statement_payer(
+    inner: &crate::state::AppStateInner,
+    unit: &crate::models::IndependentUnit,
+    sender: Option<&str>,
+    assignment: Option<&crate::models::DebtorAssignment>,
+) -> Result<(DebtorType, String, Option<i64>), (StatusCode, String)> {
+    let (role, name, person) = resolve_payer_with_assignment(inner, unit, sender, assignment)?;
+    Ok((
+        role,
+        name,
+        person.or_else(|| debtor_on_record(inner, unit, role)),
     ))
 }
 

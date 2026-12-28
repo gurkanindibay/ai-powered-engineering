@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:sitepulse_data/data/datasources/sitepulse_api_client.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/formatting/json_decimal.dart';
 import 'package:sitepulse_domain/domain/repositories/reconciliation_repository.dart';
 
 /// HTTP implementation for bank catalogue and site bank-account settings.
@@ -175,7 +176,7 @@ class ApiReconciliationRepository implements ReconciliationRepository {
   }
 
   @override
-  Future<Map<String, String>> payerRoles({
+  Future<Map<String, ReconciliationPayer>> payerRoles({
     required String siteId,
     required List<ReconciliationQueueItem> items,
   }) async {
@@ -186,11 +187,12 @@ class ApiReconciliationRepository implements ReconciliationRepository {
         'site_id': siteId,
         'lines': [
           for (final item in items)
-            if (item.matchedUnitId != null)
+            if ((item.assignedUnitId ?? item.matchedUnitId) != null)
               {
                 'match_id': item.matchId,
-                'unit_id': item.matchedUnitId,
+                'unit_id': item.assignedUnitId ?? item.matchedUnitId,
                 'sender_name': item.transaction.senderName,
+                'value_date': item.transaction.date.toIso8601String().split('T').first,
               },
         ],
       }),
@@ -199,7 +201,17 @@ class ApiReconciliationRepository implements ReconciliationRepository {
     return {
       for (final line in (body['items'] as List? ?? const []))
         (line as Map<String, dynamic>)['match_id'].toString():
-            line['payer_role'].toString(),
+            ReconciliationPayer(
+              line['payer_role'].toString(),
+              hasPayableDebt: line['has_payable_debt'] as bool? ?? true,
+              payableDebt: readDecimalOrNull(line, 'payable_debt'),
+              assignmentDebts: line['assignment_debts'] is Map
+                  ? {
+                      for (final key in (line['assignment_debts'] as Map).keys)
+                        key.toString(): readDecimal(line['assignment_debts'], key.toString()),
+                    }
+                  : null,
+            ),
     };
   }
 }
