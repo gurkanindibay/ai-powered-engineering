@@ -495,6 +495,7 @@ fn from_row(row: &tokio_postgres::Row) -> AdvanceExitSettlement {
         id: row.get(0),
         site_id: row.get::<_, i64>(1).to_string(),
         unit_id: row.get::<_, i64>(2).to_string(),
+        unit_label: String::new(),
         request_key: row.get(3),
         kind: row.get(4),
         source_debtor: row.get(5),

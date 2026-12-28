@@ -51,6 +51,7 @@ mod tests {
             id: 1,
             site_id: unit.site_id.clone(),
             unit_id: unit.id.clone(),
+            unit_label: String::new(),
             request_key: "refund-1".into(),
             kind: "PAYOUT".into(),
             source_debtor: "TENANT".into(),

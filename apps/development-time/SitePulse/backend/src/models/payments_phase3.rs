@@ -439,6 +439,9 @@ pub struct AdvanceExitSettlement {
     pub id: i64,
     pub site_id: String,
     pub unit_id: String,
+    /// "A Blok D:6", filled in when the queue is listed.
+    #[serde(default)]
+    pub unit_label: String,
     pub request_key: String,
     pub kind: String,
     pub source_debtor: String,

@@ -88,6 +88,7 @@ class AdvanceExitSettlement {
   final int id;
   final String siteId;
   final String unitId;
+  final String unitLabel;
   final String kind;
   final String beneficiaryName;
   final String? beneficiaryPersonId;
@@ -108,6 +109,7 @@ class AdvanceExitSettlement {
     required this.id,
     required this.siteId,
     required this.unitId,
+    this.unitLabel = '',
     required this.kind,
     required this.beneficiaryName,
     this.beneficiaryPersonId,
@@ -130,6 +132,7 @@ class AdvanceExitSettlement {
         id: _i(j, 'id'),
         siteId: _s(j, 'site_id'),
         unitId: _s(j, 'unit_id'),
+        unitLabel: _s(j, 'unit_label'),
         kind: _s(j, 'kind'),
         beneficiaryName: _s(j, 'beneficiary_name'),
         beneficiaryPersonId: _so(j, 'beneficiary_person_id'),

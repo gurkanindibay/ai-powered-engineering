@@ -140,3 +140,9 @@ Feature: Reconciliation queue manual assign and reject
     Given unmatched bank lines block the month close
     When the blocker is read
     Then it offers matching or rejecting the line
+
+  @SC-09-10-98 @layer:flutter @linked @core
+  Scenario: A resident reads debt months without bookkeeping states
+    Given a debt month is closed or locked
+    When the resident reads the debt
+    Then only the month name is shown

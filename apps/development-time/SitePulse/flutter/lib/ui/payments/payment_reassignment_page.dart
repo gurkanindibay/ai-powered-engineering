@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
+import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
@@ -142,7 +143,7 @@ class _PaymentReassignmentRequestPageState
       context: context,
       title: 'Hedef daire',
       options: units.where((u) => u.unitId != widget.receipt.unitId).toList(),
-      labelOf: (u) => '${u.block} D:${u.unitNo}',
+      labelOf: (u) => unitLabel(u.block, u.unitNo),
       idOf: (u) => 'reassignment_unit_${u.unitId}',
       selected: _target,
       searchable: true,
@@ -266,7 +267,7 @@ class _PaymentReassignmentRequestPageState
                 child: Text(
                   _target == null
                       ? 'Hedef daireyi seç'
-                      : '${_target!.block} D:${_target!.unitNo}',
+                      : unitLabel(_target!.block, _target!.unitNo),
                 ),
               ),
             ),
@@ -378,7 +379,7 @@ class _PaymentReassignmentQueuePageState
         final residents = widget.residents ?? RepositoryRegistry.residents();
         for (final unit in await residents.homeOwners(siteId)) {
           _unitLabels['$siteId/${unit.unitId}'] =
-              '${unit.block} D:${unit.unitNo}';
+              unitLabel(unit.block, unit.unitNo);
         }
       } catch (error, stackTrace) {
         // The queue stays usable; flats fall back to their ids.

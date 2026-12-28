@@ -663,11 +663,7 @@ impl AppStateInner {
             .find(|b| crate::auth::same_id(&b.id, block_id))
             .map(|b| b.block_name.clone())
             .unwrap_or_else(|| block_id.to_string());
-        if name.to_lowercase().contains("blok") {
-            name
-        } else {
-            format!("{} Blok", name)
-        }
+        crate::domain::block_title(&name)
     }
 
     /// "A Blok D:14" for a unit.

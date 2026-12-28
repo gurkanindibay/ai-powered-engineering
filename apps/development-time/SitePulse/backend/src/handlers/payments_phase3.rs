@@ -641,6 +641,8 @@ pub async fn list_advance_exit_settlements(
     if let Ok(settlements) = &mut listed {
         let inner = state.inner.read().await;
         for settlement in settlements {
+            settlement.unit_label =
+                crate::services::finance_common::label_of(&inner, &settlement.unit_id);
             settlement.requested_by = crate::services::finance_common::actor_display_name(
                 &inner,
                 &settlement.requested_by,

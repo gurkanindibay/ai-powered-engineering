@@ -29,7 +29,7 @@ Future<void> _pump(WidgetTester tester, Widget child) async {
 
 void main() {
   // covers: SC-07-21-11
-  testWidgets('the balance card writes the debt month with its state', (
+  testWidgets('the balance card writes the plain debt month', (
     tester,
   ) async {
     await _pump(
@@ -46,7 +46,7 @@ void main() {
       ),
     );
 
-    expect(find.text('2026-11 · KAPALI'), findsOneWidget);
+    expect(find.text('2026-11'), findsOneWidget);
   });
 
   // covers: SC-07-21-11
@@ -97,14 +97,15 @@ void main() {
       ),
     );
 
-    expect(find.text('2026-11 · KAPALI Aidat Ana Parası'), findsOneWidget);
+    expect(find.text('2026-11 Aidat Ana Parası'), findsOneWidget);
   });
 
-  test('resident screens leave the open state off the month (#2003)', () {
+  // covers: SC-09-10-98
+  test('resident screens print the month without its bookkeeping state', () {
     expect(DuesPeriodLifecycle.residentMonthTitle('2026-11', 'OPEN'), '2026-11');
     expect(
       DuesPeriodLifecycle.residentMonthTitle('2026-11', 'CLOSED'),
-      '2026-11 · KAPALI',
+      '2026-11',
     );
   });
 

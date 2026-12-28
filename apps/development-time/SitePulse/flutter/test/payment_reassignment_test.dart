@@ -577,10 +577,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('A D:1 → A D:2'), findsOneWidget);
+    expect(find.text('A Blok D:1 → A Blok D:2'), findsOneWidget);
     await tester.tap(find.byKey(const Key('reassignment_approve_PRG-1')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('(A D:2)'), findsOneWidget);
+    expect(find.textContaining('(A Blok D:2)'), findsOneWidget);
     await tester.tap(find.byKey(const Key('btn_confirmation_confirm')));
     await tester.pumpAndSettle();
     expect(verified, 1);
