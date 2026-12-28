@@ -148,7 +148,7 @@ const Map<String, String> auditFieldLabels = {
   'review_status': 'İnceleme durumu',
   'role': 'Rol',
   'target_status': 'Hedef durum',
-  'comment': 'Açıklama',
+  'comment': 'Yorum',
   'note': 'Not',
   'reason': 'Gerekçe',
   'reviewed_at': 'İnceleme zamanı',
@@ -269,8 +269,10 @@ String auditEnumLabel(String code) =>
 String auditFieldLabel(String field) => auditFieldLabels[field] ?? 'Diğer alan';
 
 /// Internal identifiers and authentication bookkeeping do not describe a
-/// change to the person reading the audit record.
+/// change to the person reading the audit record. Unlabelled fields are also
+/// omitted until a safe display label is available.
 bool auditFieldVisible(String field) =>
+    auditFieldLabels.containsKey(field) &&
     !field.endsWith('_id') &&
     field != 'id' &&
     field != 'auth_version' &&
@@ -523,7 +525,8 @@ const Set<String> _auditEnumFields = {
 final RegExp _isoTimestamp = RegExp(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}');
 final RegExp _isoDate = RegExp(r'^\d{4}-\d{2}-\d{2}$');
 
-/// Display text for a changed value; structured values are hidden except votes.
+/// Display text for a changed value. Structured values, including non-sensitive
+/// ones, are hidden except for the count of votes.
 String auditValueText(Object? value, {String? field}) {
   if (value == null) return auditDetailEmptyValue;
   if (field != null && !auditFieldLabels.containsKey(field)) {

@@ -51,6 +51,10 @@ void main() {
       expect(auditFieldVisible('person_id'), isFalse);
       expect(auditFieldVisible('site_id'), isFalse);
       expect(auditFieldVisible('auth_version'), isFalse);
+      expect(auditFieldVisible('unexpected_field'), isFalse);
+      expect(auditFieldVisible('comment'), isTrue);
+      expect(auditFieldLabel('comment'), 'Yorum');
+      expect(auditFieldLabel('description'), 'Açıklama');
       expect(auditFieldLabel('unexpected_field'), 'Diğer alan');
       expect(
         auditValueText('raw value', field: 'unexpected_field'),

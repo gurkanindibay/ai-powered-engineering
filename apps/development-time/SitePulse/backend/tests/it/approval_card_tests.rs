@@ -63,6 +63,7 @@ async fn fixture_with_unwritten_fee() -> AppState {
             .unwrap();
         second.id = "usr-site-manager-2".into();
         second.email = "second@example.com".into();
+        second.full_name = "Second Manager".into();
         inner.users.push(second);
     }
     state
@@ -133,6 +134,16 @@ async fn when_the_fee_is_not_written_yet_then_it_can_still_be_waived() {
         )
         .await
         .unwrap();
+    let decided_views = approval_views::adjustment_views(
+        &state,
+        &manager("usr-site-manager-1"),
+        plans.adjustments(SITE).await,
+    )
+    .await;
+    assert_eq!(
+        decided_views[0].adjustment.decided_by.as_deref(),
+        Some("Second Manager")
+    );
     let inner = state.inner.read().await;
     let due = inner.dues.iter().find(|d| d.id == "late-1").unwrap();
     assert_eq!(due.delay_penalty, Decimal::ZERO);
@@ -190,6 +201,18 @@ async fn when_a_correction_is_listed_then_only_another_manager_may_approve_it() 
         approval_views::correction_views(&state, &manager("usr-site-manager-2"), vec![correction])
             .await;
     assert!(other[0].caller_can_approve);
+
+    let mut decided = other[0].correction.clone();
+    decided.requested_by = manager("usr-site-manager-1").actor();
+    decided.status = "APPROVED".into();
+    decided.decided_by = Some(manager("usr-site-manager-2").actor());
+    let views =
+        approval_views::correction_views(&state, &manager("usr-site-manager-1"), vec![decided])
+            .await;
+    assert_eq!(
+        views[0].correction.decided_by.as_deref(),
+        Some("Second Manager")
+    );
 }
 
 #[tokio::test]
@@ -266,4 +289,14 @@ async fn when_a_seller_pays_request_is_pending_then_it_shows_the_installments_an
     assert!(view.installments_total > Decimal::ZERO);
     assert_eq!(view.installments_total, view.installments[0].amount);
     assert!(view.caller_can_approve);
+
+    let mut decided = view.request.clone();
+    decided.requested_by = requester.actor();
+    decided.status = "APPROVED".into();
+    decided.decided_by = Some(manager("usr-site-manager-2").actor());
+    let views = approval_views::seller_pays_views(&state, &requester, vec![decided]).await;
+    assert_eq!(
+        views[0].request.decided_by.as_deref(),
+        Some("Second Manager")
+    );
 }
