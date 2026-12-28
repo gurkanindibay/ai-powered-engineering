@@ -8,6 +8,14 @@ import { LoginPage } from '../pages/login_page';
 
 setDefaultTimeout(60 * 1000);
 
+// Same fallback as e2e/support/browser.py.
+const PREINSTALLED_CHROMIUM = '/opt/pw-browsers/chromium';
+
+function chromiumFallback(): { executablePath?: string } {
+  if (fs.existsSync(chromium.executablePath()) || !fs.existsSync(PREINSTALLED_CHROMIUM)) return {};
+  return { executablePath: PREINSTALLED_CHROMIUM };
+}
+
 export class CustomWorld extends World {
   browser?: Browser;
   context?: BrowserContext;
@@ -57,6 +65,7 @@ Before(async function (this: CustomWorld) {
   if (!globalBrowser) {
     globalBrowser = await chromium.launch({
       headless: true,
+      ...chromiumFallback(),
     });
   }
   this.browser = globalBrowser;
