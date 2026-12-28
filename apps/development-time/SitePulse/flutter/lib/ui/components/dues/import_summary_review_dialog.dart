@@ -304,6 +304,15 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
                                   child: ImportRowDebt(
                                     quote: _quoteFor(item.transaction.date),
                                     unitId: item.matchedUnitId,
+                                    earlier: earlierLines(
+                                      _matchedItems.where(
+                                        (line) => _selectedIds.contains(
+                                          line.matchId,
+                                        ),
+                                      ),
+                                      item,
+                                      _movedTo,
+                                    ),
                                     paying: item.transaction.amount,
                                     matchId: item.matchId,
                                     payerRoles: _payerRoles,

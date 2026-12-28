@@ -181,7 +181,7 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
                       const Icon(Icons.person_outline, size: 14, color: AppColors.accentCyan),
                       const SizedBox(width: 4),
                       Text(
-                        'Gönderen: ${txn.senderName}',
+                        'Gönderen: ${txn.senderName ?? 'Bilinmiyor'}',
                         style: TextStyle(
                           color: AppColors.primaryText(context),
                           fontSize: 12,
@@ -528,7 +528,7 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
                                   if (txn.senderName != null) ...[
                                     const SizedBox(height: 4),
                                     Text(
-                                      'Gönderen: ${txn.senderName}',
+                                      'Gönderen: ${txn.senderName ?? 'Bilinmiyor'}',
                                       style: TextStyle(fontSize: 12, color: AppColors.textSecondary(dialogCtx)),
                                     ),
                                   ],

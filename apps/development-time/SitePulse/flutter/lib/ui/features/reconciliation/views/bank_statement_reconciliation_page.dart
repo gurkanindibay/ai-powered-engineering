@@ -1,4 +1,5 @@
 import 'package:decimal/decimal.dart';
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import '../../../dashboard/dashboard_controller.dart';
@@ -72,6 +73,8 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
     _movedTo.removeWhere(
       (matchId, _) => nextRowKeys[matchId] != _pendingRowKeys[matchId],
     );
+    // A posted or newly parsed line changes what the flats owe (#2081).
+    if (!mapEquals(nextRowKeys, _pendingRowKeys)) _quotes.clear();
     _pendingRowKeys
       ..clear()
       ..addAll(nextRowKeys);

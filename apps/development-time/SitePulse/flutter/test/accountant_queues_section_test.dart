@@ -1,3 +1,4 @@
+import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/payments/accountant_queues_section.dart';
@@ -28,6 +29,32 @@ class _Payments implements PaymentsRepository {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _NoSender extends _Payments {
+  @override
+  Future<List<ReconciliationQueueItem>> openBankLines() async => [
+    ReconciliationQueueItem(
+      matchId: 'm-1',
+      transaction: BankStatementParsedItem(
+        transactionId: 'TX-1',
+        date: DateTime(2026, 11, 18),
+        amount: Decimal.parse('777.77'),
+        currency: 'TRY',
+        description: 'EFT',
+      ),
+      matchedUnitId: null,
+      matchedBlock: null,
+      matchedUnitNumber: null,
+      matchedResidentName: null,
+      confidenceScore: 0,
+      matchedDueId: null,
+      outstandingBalance: null,
+      amountMatchesBalance: false,
+      status: 'ESLESTIRILEMEDI',
+      notes: null,
+    ),
+  ];
 }
 
 class _Collections implements PaymentsPhase3Repository {
@@ -101,6 +128,29 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  // covers: SC-09-10-96
+  testWidgets('a bank exception with no sender does not print null', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: AccountantQueuesSection(
+              payments: _NoSender(),
+              collections: _Collections(),
+              today: DateTime(2026, 11, 18, 15),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Bilinmiyor · ₺777,77'), findsOneWidget);
+    expect(find.textContaining('null'), findsNothing);
+  });
 
   // covers: SC-11-07-07
   testWidgets('shows bank exceptions and overdue flats', (tester) async {

@@ -297,7 +297,7 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
         title: Text(monthCheckWording(checkId).$2),
         subtitle: Text(
           [
-            'Engel · Site yöneticisi eşleştirir veya beklemeye alır.',
+            'Engel · Site yöneticisi eşleştirir veya reddeder.',
             for (final line
                 in snapshot.data ?? const <ReconciliationQueueItem>[])
               '${DateFormat('dd.MM.yyyy').format(line.transaction.date)} · '
