@@ -60,6 +60,10 @@ void main() {
         'Aidat tanımlamak için konut tipi girin.',
       );
       expect(
+        validate(type: '  ', dues: Decimal.one),
+        'Aidat tanımlamak için konut tipi girin.',
+      );
+      expect(
         validate(type: 'Flat', dues: Decimal.zero),
         'Aylık aidat sıfırdan büyük olmalıdır.',
       );
