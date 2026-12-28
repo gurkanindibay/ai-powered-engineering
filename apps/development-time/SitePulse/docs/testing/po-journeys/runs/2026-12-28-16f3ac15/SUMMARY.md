@@ -63,7 +63,7 @@ All new findings are grouped, with a working order, in #2095.
 - Tester 3: Year-end wizard itself (only who is offered it)
 - Tester 3: #1727 'no IBAN' UI state (server always fills one)
 - Tester 3: Seller-pays and reassignment queues' requester label (only exit-advance queue checked)
-- Tester 4: T3-12 (#1982): tenant Google sign-in not available on the local stack
+- Tester 4: T3-12 (#1982): tenant Google sign-in not available on the local stack. J-RES-09 confirmed with the Google stub that the linked tenant reaches home without a 403, so #1982 counts as fixed; real Google sign-in is still unverified.
 - Tester 5: T1-17 (#2002): exit-advance requester label, manager "Borç yok" wording and tenant date field not reached on screen
 - Tester 5: T3-09 (#2002): tenant application approval "Taşınma Tarihi" format
 - Tester 5: T6-09 (#2005): error text for an unconfigured bank connection
