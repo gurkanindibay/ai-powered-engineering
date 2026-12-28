@@ -1393,3 +1393,240 @@ async fn pre_system_quarters_do_not_trigger_yc5_warning() {
     let yc5 = year_check_of(&state, "YC5").await;
     assert_eq!(yc5.status, CloseCheckStatus::Passed);
 }
+
+fn test_receipt(
+    id: i64,
+    payer_person_id: Option<i64>,
+    payer_role: DebtorType,
+    issued_at: &str,
+    allocated_advance: Decimal,
+) -> PaymentReceipt {
+    PaymentReceipt {
+        id,
+        site_id: SITE.to_string(),
+        unit_id: UNIT.to_string(),
+        unit_label: Some("A Blok D:1".to_string()),
+        payer_person_id,
+        on_behalf_of_person_id: None,
+        receipt_number: format!("TAH-2026-{id:06}"),
+        sequence_number: id,
+        payer_name: "Resident".to_string(),
+        payer_role,
+        on_behalf_of_name: None,
+        on_behalf_of_role: None,
+        total_amount: allocated_advance,
+        payment_channel: PaymentChannel::BankTransfer,
+        channel_reference: None,
+        allocated_principal: Decimal::ZERO,
+        allocated_penalty: Decimal::ZERO,
+        allocated_advance,
+        allocation_breakdown: Vec::new(),
+        is_rent_offset_eligible: false,
+        legal_statutory_note: None,
+        verification_hash: format!("hash-{id}"),
+        issued_at: chrono::DateTime::parse_from_rfc3339(issued_at)
+            .unwrap()
+            .with_timezone(&chrono::Utc),
+        value_date: None,
+        receipt_type: LEDGER_KIND_COLLECTION.to_string(),
+        reverses_receipt_id: None,
+        advance_debtor_type: Some(payer_role.as_str().to_string()),
+        issuer_name: None,
+        issuer_address: None,
+        issuer_tax_id: None,
+        issuer_tax_office: None,
+    }
+}
+
+#[tokio::test]
+async fn december_due_with_january_due_date_appears_in_debtors_with_zero_overdue_days() {
+    let state = closing_year().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues.clear();
+        let mut dec_due = liability("due-2026-12-jan-due", "250.00", "0.00");
+        dec_due.period = "2026-12".to_string();
+        dec_due.due_date = date(2027, 1, 20);
+        dec_due.liable_person_id = Some(777);
+        inner.dues.push(dec_due);
+    }
+
+    let request = reasons_for_warnings(&state, 2026).await;
+    let snapshot = FiscalYearCloseService::new(&state)
+        .close(
+            &manager("manager-close"),
+            2026,
+            &request,
+            "close-dec-jan-debtors",
+        )
+        .await
+        .unwrap();
+
+    let debtor = snapshot
+        .debtors
+        .iter()
+        .find(|row| row.unit_id == UNIT)
+        .expect("December due with January due date appears in debtors");
+    assert_eq!(debtor.balance, d("250.00"));
+    assert_eq!(debtor.oldest_due_date, Some(date(2027, 1, 20)));
+    assert_eq!(debtor.days_overdue, 0);
+}
+
+#[tokio::test]
+async fn person_balances_unexplained_offset_resolves_liable_holder_and_unit_role_advance() {
+    let state = closing_year().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues.clear();
+        inner.payment_receipts.clear();
+
+        // Owner advance credited under payer_person_id = 9002 (e.g. a co-payer),
+        // plus an isolated TENANT advance under 9003 that must not be touched.
+        inner.payment_receipts.push(test_receipt(
+            1,
+            Some(9002),
+            DebtorType::Owner,
+            "2026-11-10T10:00:00Z",
+            d("100.00"),
+        ));
+        inner.payment_receipts.push(test_receipt(
+            2,
+            Some(9003),
+            DebtorType::Tenant,
+            "2026-11-10T10:00:00Z",
+            d("80.00"),
+        ));
+
+        // Due #1 has liable_person_id = 9001 (differs from advance holder 9002)
+        // and an unexplained payment of 40.00 (no matching receipt allocation).
+        let mut owner_due = liability("due-owner-offset", "100.00", "40.00");
+        owner_due.period = "2026-12".to_string();
+        owner_due.due_date = date(2026, 12, 15);
+        owner_due.debtor_type = DebtorType::Owner;
+        owner_due.liable_person_id = Some(9001);
+        inner.dues.push(owner_due);
+
+        // Due #2 has no liable_person_id and no due_debtors entry, so it falls
+        // back to the unit holder (9004) / unit+role pool for its 25.00 offset.
+        if let Some(unit) = inner.units.iter_mut().find(|u| u.id == UNIT) {
+            unit.owner_user_id = Some("person-9004".to_string());
+        }
+        let mut fallback_due = liability("due-owner-fallback", "50.00", "25.00");
+        fallback_due.period = "2026-12".to_string();
+        fallback_due.due_date = date(2026, 12, 15);
+        fallback_due.debtor_type = DebtorType::Owner;
+        fallback_due.liable_person_id = None;
+        inner.dues.push(fallback_due);
+    }
+
+    let request = reasons_for_warnings(&state, 2026).await;
+    let snapshot = FiscalYearCloseService::new(&state)
+        .close(
+            &manager("manager-close"),
+            2026,
+            &request,
+            "close-offset-keys",
+        )
+        .await
+        .unwrap();
+
+    let owner_advance = snapshot
+        .person_balances
+        .iter()
+        .find(|p| p.person_id == 9002 && p.debtor_type == "OWNER")
+        .expect("payer advance row");
+    assert_eq!(owner_advance.advance_balance, d("35.00"));
+
+    let tenant_advance = snapshot
+        .person_balances
+        .iter()
+        .find(|p| p.person_id == 9003 && p.debtor_type == "TENANT")
+        .expect("tenant advance row");
+    assert_eq!(tenant_advance.advance_balance, d("80.00"));
+}
+
+#[tokio::test]
+async fn receipt_with_issued_at_and_value_date_across_year_end_causes_no_phantom_offset() {
+    let state = closing_year().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues.clear();
+        inner.payment_receipts.clear();
+
+        // Due 1 settled by a receipt whose value_date is Dec 29 2026 (in-year)
+        // while issued_at is Jan 3 2027 (after year end).
+        let mut due_jan_issued = liability("due-jan-issued", "100.00", "100.00");
+        due_jan_issued.period = "2026-12".to_string();
+        due_jan_issued.due_date = date(2026, 12, 15);
+        due_jan_issued.status = DebtStatus::Paid;
+        due_jan_issued.liable_person_id = Some(9101);
+        inner.dues.push(due_jan_issued);
+
+        // Due 2 settled by a receipt whose issued_at is Dec 29 2026 (in-year)
+        // while value_date is Jan 3 2027 (after year end), plus 200.00 advance.
+        let mut due_dec_issued = liability("due-dec-issued", "50.00", "50.00");
+        due_dec_issued.period = "2026-12".to_string();
+        due_dec_issued.due_date = date(2026, 12, 15);
+        due_dec_issued.status = DebtStatus::Paid;
+        due_dec_issued.liable_person_id = Some(9101);
+        inner.dues.push(due_dec_issued);
+
+        let mut jan_receipt = test_receipt(
+            10,
+            Some(9101),
+            DebtorType::Owner,
+            "2027-01-03T10:00:00Z",
+            Decimal::ZERO,
+        );
+        jan_receipt.value_date = Some(date(2026, 12, 29));
+        jan_receipt.allocated_principal = d("100.00");
+        jan_receipt.total_amount = d("100.00");
+        jan_receipt.allocation_breakdown = vec![AllocationBreakdownItem {
+            due_id: Some("due-jan-issued".to_string()),
+            period: "2026-12".to_string(),
+            expense_type: ExpenseType::OperationalDues,
+            principal_paid: d("100.00"),
+            penalty_paid: Decimal::ZERO,
+        }];
+        inner.payment_receipts.push(jan_receipt);
+
+        let mut dec_receipt = test_receipt(
+            11,
+            Some(9101),
+            DebtorType::Owner,
+            "2026-12-29T10:00:00Z",
+            d("200.00"),
+        );
+        dec_receipt.value_date = Some(date(2027, 1, 3));
+        dec_receipt.allocated_principal = d("50.00");
+        dec_receipt.total_amount = d("250.00");
+        dec_receipt.allocation_breakdown = vec![AllocationBreakdownItem {
+            due_id: Some("due-dec-issued".to_string()),
+            period: "2026-12".to_string(),
+            expense_type: ExpenseType::OperationalDues,
+            principal_paid: d("50.00"),
+            penalty_paid: Decimal::ZERO,
+        }];
+        inner.payment_receipts.push(dec_receipt);
+    }
+
+    let request = reasons_for_warnings(&state, 2026).await;
+    let snapshot = FiscalYearCloseService::new(&state)
+        .close(
+            &manager("manager-close"),
+            2026,
+            &request,
+            "close-value-date-straddle",
+        )
+        .await
+        .unwrap();
+
+    let person = snapshot
+        .person_balances
+        .iter()
+        .find(|p| p.person_id == 9101)
+        .expect("person balance row");
+    assert_eq!(person.paid, d("50.00"));
+    assert_eq!(person.closing_balance, d("100.00"));
+    assert_eq!(person.advance_balance, d("200.00"));
+}
