@@ -374,6 +374,7 @@ class ApiResidentsRepository implements ResidentsRepository {
 
   @override
   Future<UnitTenant?> unitTenant(String unitId) async {
+    // Prevents malformed `/residents//tenant` HTTP URLs from any caller.
     if (unitId.trim().isEmpty) return null;
     final response = await _client
         .get(_client.uri('/api/v1/residents/$unitId/tenant'))

@@ -495,6 +495,104 @@ void main() {
     );
   });
 
+  testWidgets('backing out of transfer form keeps an unrelated replacement toast', (
+    tester,
+  ) async {
+    ensureDataRepositoriesRegistered();
+    ApiClient.transport = MockClient((request) async {
+      if (request.url.path.endsWith('/occupancy-state')) {
+        return http.Response(
+          jsonEncode({
+            'today': '2026-11-19',
+            'ownership': 'OWNED',
+            'occupancy': 'OWNER_OCCUPIED',
+            'owners': const [],
+            'allowed_commands': const [],
+          }),
+          200,
+        );
+      }
+      return http.Response('{}', 200);
+    });
+    final unit = HomeOwnerItem(
+      unitId: 'u2',
+      siteId: 's1',
+      block: 'A',
+      unitNo: 2,
+      floor: 1,
+      ownerFullName: 'Eski Malik',
+      email: 'eski@example.test',
+      phone: '05320000001',
+      occupancyStatus: 'OWNER_OCCUPIED',
+      landShare: '1/10',
+      monthlyDues: Decimal.parse('1000.00'),
+      isResident: true,
+      mustChangePassword: false,
+      createdAt: DateTime(2026, 1, 1),
+    );
+    final controller = DashboardController(startAuthenticated: true);
+    addTearDown(controller.dispose);
+    controller.setManagedSitesForTesting(
+      TenantSiteItem(
+        id: 's1',
+        name: 'Site',
+        city: 'İstanbul',
+        address: 'Kadıköy',
+        status: 'ACTIVE',
+        planType: 'STANDARD',
+        totalUnits: 1,
+        monthlyCollectionVolume: Decimal.zero,
+        adminName: 'Manager',
+        adminEmail: 'manager@example.com',
+        adminPhone: '',
+        actionCount: 0,
+      ),
+      const [],
+    );
+    controller.residentsController.homeOwners = [unit];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: OwnersResidentsModulePage(
+              controller: controller,
+              personRepository: FakePersonRepository({}),
+              initialUnitId: 'u2',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final transferAction = find.byKey(
+      const Key('module_transfer_ownership_u2'),
+    );
+    await tester.ensureVisible(transferAction);
+    await tester.tap(transferAction);
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const Key('module_confirm_transfer_ownership_btn')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Yeni kat malikini seçin veya oluşturun.'),
+      findsOneWidget,
+    );
+
+    SpToast.info(
+      tester.element(find.text('Vazgeç')),
+      'Başka bildirim',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Başka bildirim'), findsWidgets);
+
+    await tester.tap(find.text('Vazgeç'));
+    await tester.pumpAndSettle();
+    expect(find.text('Başka bildirim'), findsOneWidget);
+  });
+
   testWidgets('SpPersonField ignores a null person lookup without throwing', (
     tester,
   ) async {

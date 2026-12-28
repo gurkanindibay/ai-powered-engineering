@@ -25,18 +25,28 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
     Decimal? settlementAmount;
     var transferCompleted = false;
     var transferMessage = '';
-    var errorToastShown = false;
+    ScaffoldFeatureController<SnackBar, SnackBarClosedReason>?
+    formToastController;
     var popped = false;
 
     void showFormToast(BuildContext target, String message, ToastKind kind) {
-      errorToastShown = true;
-      SpToast.show(target, message, kind);
+      final controller = SpToast.show(target, message, kind);
+      formToastController = controller;
+      if (controller != null) {
+        unawaited(
+          controller.closed.whenComplete(() {
+            if (identical(formToastController, controller)) {
+              formToastController = null;
+            }
+          }),
+        );
+      }
     }
 
-    void dismissFormToast(BuildContext target) {
-      if (!errorToastShown) return;
-      errorToastShown = false;
-      ScaffoldMessenger.maybeOf(target)?.removeCurrentSnackBar();
+    void dismissFormToast() {
+      final controller = formToastController;
+      formToastController = null;
+      controller?.close();
     }
 
     await AppFullscreenPage.push<Object?>(
@@ -46,7 +56,7 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
           return PopScope(
             canPop: !isSubmitting,
             onPopInvokedWithResult: (didPop, _) {
-              if (didPop) dismissFormToast(ctx);
+              if (didPop) dismissFormToast();
             },
             child: AppFullscreenPage(
             title: 'Mülk Tapu Devri & Satış İşlemi',
@@ -97,7 +107,7 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                               );
                               return;
                             }
-                            dismissFormToast(ctx);
+                            dismissFormToast();
                             setDlgState(() => isSubmitting = true);
                             try {
                               final messenger = ScaffoldMessenger.maybeOf(
@@ -223,7 +233,7 @@ extension _OwnershipActions on _OwnersResidentsModulePageState {
                                 transferMessage += ' Avans talebi onay kuyruğuna gönderildi.';
                               }
                               if (!ctx.mounted) return;
-                              errorToastShown = false;
+                              formToastController = null;
                               popped = true;
                               Navigator.pop(ctx);
                               if (messenger != null) {

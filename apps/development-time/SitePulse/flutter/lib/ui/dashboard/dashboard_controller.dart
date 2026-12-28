@@ -73,10 +73,7 @@ class DashboardController extends ChangeNotifier {
   /// parsing the standard `{"error": {"code": "...", "message": "..."}}` envelope.
   String extractErrorMessage(http.Response response, {String? fallback}) =>
       extractErrorMessageFromBody(
-        response.statusCode,
-        response.bodyBytes,
-        fallback: fallback,
-      );
+        response.statusCode, response.bodyBytes, fallback: fallback);
 
   final AuthSessionStore authSessionStore = AuthSessionStore();
   final residentDashboardLoad = ResidentDashboardLoad();
@@ -552,8 +549,10 @@ class DashboardController extends ChangeNotifier {
   Future<DuesPeriodSummary?> fetchDuesPeriodSummary(String periodId) =>
       PaymentsPhase3Api.billingPeriodSummaryOrNull(periodId);
 
-  Future<DuesPeriodCollection?> fetchDuesPeriodCollection(String periodId) async =>
-      !isAuthenticated || periodId.trim().isEmpty ? null : PaymentsPhase3Api.billingPeriodCollectionOrNull(periodId);
+  Future<DuesPeriodCollection?> fetchDuesPeriodCollection(String periodId) async {
+    if (!isAuthenticated || periodId.trim().isEmpty) return null;
+    return PaymentsPhase3Api.billingPeriodCollectionOrNull(periodId);
+  }
 
   // period-refusal: shown by dues_reopen_refusal.dart
   Future<RefusableResult> requestDuesPeriodReopen(

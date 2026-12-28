@@ -43,6 +43,8 @@ class ResidentsController extends ChangeNotifier {
 
   final ResidentsRepository _repository;
 
+  // Short-circuits empty IDs for live UI calls while still letting test-mode
+  // callers hit their fake repository; ApiResidentsRepository guards HTTP URLs.
   Future<UnitTenant?> unitTenant(String unitId) async =>
       unitId.trim().isEmpty && !isTestModeProvider()
       ? null
