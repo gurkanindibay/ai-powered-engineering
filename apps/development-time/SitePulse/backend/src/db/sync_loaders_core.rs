@@ -17,31 +17,33 @@ pub(crate) async fn load_core_tables(
 ) -> DbResult<()> {
     // 1. Load Sites
     {
-        let rows = client.query("SELECT id, name, address, slug, status, plan_type, license_end_date, timezone, tax_id, tax_office, proration_enabled, auto_close_enabled, auto_close_day, max_open_periods, fiscal_year_start_month, fiscal_year_start_effective_on, audit_board_unanimity_required, auditor_review_interval_months FROM sites WHERE deleted_at IS NULL",
+        let rows = client.query("SELECT id, name, COALESCE(city, ''), address, slug, status, plan_type, license_end_date, timezone, tax_id, tax_office, proration_enabled, auto_close_enabled, auto_close_day, max_open_periods, fiscal_year_start_month, fiscal_year_start_effective_on, audit_board_unanimity_required, auditor_review_interval_months FROM sites WHERE deleted_at IS NULL",
             &[],).await?;
         for row in rows {
             let id: i64 = row.get(0);
             out.auditor_review_intervals
-                .insert(id.to_string(), u8::try_from(row.get::<_, i16>(17))?);
+                .insert(id.to_string(), u8::try_from(row.get::<_, i16>(18))?);
             let name: String = row.get(1);
-            let address: String = row.get::<_, Option<String>>(2).unwrap_or_default();
+            let city: String = row.get(2);
+            let address: String = row.get::<_, Option<String>>(3).unwrap_or_default();
             let slug: String = row
-                .get::<_, Option<String>>(3)
+                .get::<_, Option<String>>(4)
                 .unwrap_or_else(|| id.to_string());
             let status = row
-                .get::<_, Option<SiteStatus>>(4)
+                .get::<_, Option<SiteStatus>>(5)
                 .unwrap_or(SiteStatus::Active);
             let plan_type = row
-                .get::<_, Option<PlanType>>(5)
+                .get::<_, Option<PlanType>>(6)
                 .unwrap_or(PlanType::Standard);
-            let license_end_date: Option<NaiveDate> = row.get(6);
+            let license_end_date: Option<NaiveDate> = row.get(7);
             let timezone = row
-                .get::<_, Option<String>>(7)
+                .get::<_, Option<String>>(8)
                 .unwrap_or_else(crate::models::default_site_timezone);
 
             let s = Site {
                 id: id.to_string(),
                 name,
+                city,
                 address,
                 slug,
                 status,
@@ -53,17 +55,17 @@ pub(crate) async fn load_core_tables(
                     )
                 }),
                 timezone,
-                tax_id: row.get(8),
-                tax_office: row.get(9),
-                proration_enabled: row.get(10),
-                auto_close_enabled: row.get(11),
-                auto_close_day: u8::try_from(row.get::<_, i16>(12)).unwrap_or(10),
-                max_open_periods: u8::try_from(row.get::<_, i16>(13)).unwrap_or(2),
-                fiscal_year_start_month: sitepulse_domain::domain::parse_start_month(row.get(14))?,
-                fiscal_year_start_effective_on: row.get(15),
+                tax_id: row.get(9),
+                tax_office: row.get(10),
+                proration_enabled: row.get(11),
+                auto_close_enabled: row.get(12),
+                auto_close_day: u8::try_from(row.get::<_, i16>(13)).unwrap_or(10),
+                max_open_periods: u8::try_from(row.get::<_, i16>(14)).unwrap_or(2),
+                fiscal_year_start_month: sitepulse_domain::domain::parse_start_month(row.get(15))?,
+                fiscal_year_start_effective_on: row.get(16),
             };
 
-            if row.get::<_, bool>(16) {
+            if row.get::<_, bool>(17) {
                 out.audit_board_unanimity_sites.insert(id.to_string());
             }
             upsert_by_id(&mut out.sites, s, |x| &x.id);

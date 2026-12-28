@@ -519,6 +519,8 @@ impl User {
 pub struct Site {
     pub id: String,
     pub name: String,
+    #[serde(default)]
+    pub city: String,
     pub address: String,
     pub slug: String,
     pub status: SiteStatus,
@@ -812,6 +814,8 @@ pub struct UserProfileResponse {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RegisterSiteRequest {
     pub site_name: String,
+    #[serde(default)]
+    pub city: Option<String>,
     pub address: String,
     pub site_admin_full_name: String,
     pub site_admin_email: String,
@@ -824,6 +828,8 @@ pub struct RegisterSiteRequest {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct UpdateSiteRequest {
     pub site_name: Option<String>,
+    #[serde(default)]
+    pub city: Option<String>,
     pub address: Option<String>,
     pub status: Option<String>,
     pub plan_type: Option<String>,
@@ -843,6 +849,8 @@ pub struct UpdateSiteRequest {
 pub struct SiteRegistrationResponse {
     pub site_id: String,
     pub site_name: String,
+    #[serde(default)]
+    pub city: String,
     pub slug: String,
     pub status: SiteStatus,
     pub plan_type: PlanType,
@@ -879,6 +887,8 @@ pub struct SaasSiteSummaryDto {
     pub site_id: String,
     pub site_name: String,
     pub slug: String,
+    #[serde(default)]
+    pub city: String,
     pub address: String,
     pub status: SiteStatus,
     pub plan_type: PlanType,

@@ -696,6 +696,7 @@ async fn automatic_close_is_disabled_by_default_and_closes_on_the_configured_day
         inner.sites.push(Site {
             id: SITE.to_string(),
             name: "Begonya".to_string(),
+            city: String::new(),
             address: String::new(),
             slug: "begonya".to_string(),
             status: SiteStatus::Active,
@@ -803,6 +804,7 @@ async fn automatic_close_waits_three_local_days_after_a_late_successful_reminder
         inner.sites.push(Site {
             id: SITE.to_string(),
             name: "Begonya".to_string(),
+            city: String::new(),
             address: String::new(),
             slug: "begonya".to_string(),
             status: SiteStatus::Active,
@@ -860,6 +862,7 @@ async fn automatic_close_does_not_reclose_a_period_after_an_approved_reopen() {
         inner.sites.push(Site {
             id: SITE.to_string(),
             name: "Begonya".to_string(),
+            city: String::new(),
             address: String::new(),
             slug: "begonya".to_string(),
             status: SiteStatus::Active,
@@ -1906,6 +1909,7 @@ async fn automatic_close_catches_up_earlier_open_periods_before_target() {
         inner.sites.push(Site {
             id: SITE.to_string(),
             name: "Begonya".to_string(),
+            city: String::new(),
             address: String::new(),
             slug: "begonya".to_string(),
             status: SiteStatus::Active,
@@ -2841,6 +2845,7 @@ fn fiscal_year_site() -> Site {
     Site {
         id: SITE.to_string(),
         name: "Begonya".to_string(),
+        city: String::new(),
         address: String::new(),
         slug: "begonya".to_string(),
         status: SiteStatus::Active,

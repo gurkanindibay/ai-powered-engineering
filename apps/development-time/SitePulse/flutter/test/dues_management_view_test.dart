@@ -619,7 +619,7 @@ void _tariffSummaryTest() {
           block: 'A',
           unitNo: no,
           floor: 1,
-          ownerFullName: '',
+          ownerFullName: 'Malik $no',
           email: '',
           phone: '',
           landShare: '10',

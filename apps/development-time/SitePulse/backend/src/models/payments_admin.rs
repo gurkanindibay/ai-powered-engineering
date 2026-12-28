@@ -47,6 +47,8 @@ pub struct SiteOverviewQuery {
 pub struct SiteSummaryBriefDto {
     pub id: String,
     pub name: String,
+    #[serde(default)]
+    pub city: String,
     pub address: String,
     pub total_units: usize,
 }
@@ -67,6 +69,8 @@ pub struct SiteCollectionSummaryDto {
 pub struct SiteOverviewResponse {
     pub site_id: String,
     pub site_name: String,
+    #[serde(default)]
+    pub city: String,
     pub address: String,
     pub manager_name: String,
     pub manager_email: String,

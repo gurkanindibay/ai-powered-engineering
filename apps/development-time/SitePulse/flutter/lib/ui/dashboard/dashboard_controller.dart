@@ -994,6 +994,7 @@ class DashboardController extends ChangeNotifier {
         blockName: trimmedName,
         startUnit: startUnit,
         unitCount: unitCount,
+        totalFloors: totalFloors,
         houseType: resolvedHouseType,
         monthlyDues: monthlyDues,
         createTariff: createsTariff,
@@ -1079,6 +1080,7 @@ class DashboardController extends ChangeNotifier {
     required String blockName,
     required int startUnit,
     required int unitCount,
+    required int totalFloors,
     required String? houseType,
     required Decimal? monthlyDues,
     required bool createTariff,
@@ -1109,7 +1111,7 @@ class DashboardController extends ChangeNotifier {
         siteId: siteId,
         block: blockName,
         unitNo: unitNo,
-        floor: ((unitNo - 1) ~/ 4) + 1,
+        floor: assignBatchUnitFloor(offset, unitCount, totalFloors),
         ownerFullName: '',
         email: '',
         phone: '',
@@ -1665,32 +1667,11 @@ class DashboardController extends ChangeNotifier {
 
       if (response.statusCode == 200) {
         final List<dynamic> data = json.decode(utf8.decode(response.bodyBytes));
-        _saasSites = data.map<TenantSiteItem>((item) {
-          final addr = item['address']?.toString() ?? '';
-          final city = addr.contains(',') ? addr.split(',').last.trim() : '';
-          final blocksJson = item['blocks'] as List<dynamic>?;
-          final blocks = blocksJson != null && blocksJson.isNotEmpty
-              ? blocksJson.map((e) => e.toString()).toList()
-              : const <String>[];
-          return TenantSiteItem(
-            id: item['site_id'] as String? ?? '',
-            name: item['site_name'] as String? ?? '',
-            city: city,
-            address: addr,
-            status: item['status'] as String? ?? 'ACTIVE',
-            planType: item['plan_type'] as String? ?? 'STANDARD',
-            totalUnits: (item['total_units'] as num?)?.toInt() ?? 0,
-            monthlyCollectionVolume: readDecimal(item, 'monthly_dues_volume'),
-            collectedAmount: readDecimal(item, 'collected_amount'),
-            overdueAmount: readDecimal(item, 'overdue_amount'),
-            adminName: item['primary_manager_name'] as String? ?? '',
-            adminEmail: item['primary_manager_email'] as String? ?? '',
-            adminPhone: item['primary_manager_phone'] as String? ?? '',
-            adminCredential: ManagerCredential.fromSiteJson(item),
-            actionCount: (item['total_units'] as num?)?.toInt() ?? 0,
-            blocks: blocks,
-          );
-        }).toList();
+        _saasSites = data
+            .map<TenantSiteItem>(
+              (item) => TenantSiteItem.fromJson(item as Map<String, dynamic>),
+            )
+            .toList();
         _managedSitesList = List.from(_saasSites);
         if (_currentManagedSite == null && _saasSites.isNotEmpty) {
           _currentManagedSite = _saasSites.first;

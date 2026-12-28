@@ -40,15 +40,36 @@ DateTime _parseTurkishMonth(String period) {
   return DateTime(year, monthIndex + 1);
 }
 
+/// Whether [unit] will be billed during bulk monthly accrual.
+///
+/// Matches the backend rule: a unit needs an owner, or (when proration is off)
+/// an occupying tenant.
+bool isUnitChargeable(
+  HomeOwnerItem unit, {
+  bool prorationEnabled = false,
+}) {
+  final hasOwner =
+      unit.ownerPersonId != null || unit.ownerFullName.trim().isNotEmpty;
+  if (hasOwner) return true;
+  if (prorationEnabled) return false;
+  return unit.tenantPersonId != null ||
+      (unit.tenantFullName ?? '').trim().isNotEmpty ||
+      unit.occupancy == OccupancyStatus.tenantOccupied;
+}
+
 /// Unit counts per tariff, and how many units [period] still has to accrue.
 String accrualTariffSummary(
   List<HomeOwnerItem> units,
   List<HouseTypeTariff> houseTypes,
-  DuesPeriodItem? period,
-) {
+  DuesPeriodItem? period, {
+  bool prorationEnabled = false,
+}) {
+  final chargeableUnits = units
+      .where((unit) => isUnitChargeable(unit, prorationEnabled: prorationEnabled))
+      .toList();
   final counts = <(String, Decimal), int>{};
   var overrideCount = 0;
-  for (final unit in units) {
+  for (final unit in chargeableUnits) {
     final type = houseTypes
         .where(
           (t) => t.typeName.toLowerCase() == unit.houseType?.toLowerCase(),
@@ -262,23 +283,29 @@ Future<void> showAccrueDuesDialog(
                         ],
                       ),
                       const SizedBox(height: 8),
-                      testId(
-                        'accrual_dialog_tariffs',
-                        Text(
-                          accrualTariffSummary(
-                            controller.homeOwners,
-                            controller.houseTypes,
-                            findDuesPeriod(
-                              controller.duesPeriods,
-                              selectedMonth,
+                      FutureBuilder<bool>(
+                        future: proration,
+                        builder: (context, snapshot) {
+                          return testId(
+                            'accrual_dialog_tariffs',
+                            Text(
+                              accrualTariffSummary(
+                                controller.homeOwners,
+                                controller.houseTypes,
+                                findDuesPeriod(
+                                  controller.duesPeriods,
+                                  selectedMonth,
+                                ),
+                                prorationEnabled: snapshot.data ?? false,
+                              ),
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.textPrimary(context),
+                                fontSize: 13,
+                              ),
                             ),
-                          ),
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.textPrimary(context),
-                            fontSize: 13,
-                          ),
-                        ),
+                          );
+                        },
                       ),
                       const SizedBox(height: 8),
                       Row(

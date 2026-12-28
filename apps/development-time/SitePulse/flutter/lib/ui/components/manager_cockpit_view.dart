@@ -33,6 +33,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import '../../l10n/app_strings.dart';
 import '../design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
+import '../residents/block_units_create_page.dart';
 import '../residents/person_import_page.dart';
 import 'manager_setup_checklist.dart';
 
@@ -44,6 +45,7 @@ class ManagerCockpitView extends StatelessWidget {
   final VoidCallback? onCreateAnnouncementTap;
   final VoidCallback? onManageAnnouncementsTap;
   final VoidCallback? onManageHouseTypesTap;
+  final VoidCallback? onManageUnitsTap;
   final VoidCallback? onManageHomeOwnersTap;
   final VoidCallback? onImportResidentsTap;
   final VoidCallback? onNavigateToDuesTab;
@@ -60,6 +62,7 @@ class ManagerCockpitView extends StatelessWidget {
     this.onCreateAnnouncementTap,
     this.onManageAnnouncementsTap,
     this.onManageHouseTypesTap,
+    this.onManageUnitsTap,
     this.onManageHomeOwnersTap,
     this.onImportResidentsTap,
     this.onNavigateToDuesTab,
@@ -167,7 +170,9 @@ class ManagerCockpitView extends StatelessWidget {
             hasResidents: hasResidents,
             hasFirstAccrual: hasFirstAccrual,
             onManageHouseTypesTap: onManageHouseTypesTap,
-            onManageUnitsTap: onManageHomeOwnersTap,
+            onManageUnitsTap:
+                onManageUnitsTap ??
+                () => showBlockUnitsCreatePage(context, controller),
             onImportResidentsTap:
                 onImportResidentsTap ??
                 () async {
@@ -176,7 +181,17 @@ class ManagerCockpitView extends StatelessWidget {
                     builder: (_) => const PersonImportPage(),
                   );
                   if (imported != true) return;
-                  await controller.fetchHomeOwners();
+                  final siteId = controller.currentManagedSite?.id;
+                  await Future.wait([
+                    controller.fetchBlocks(siteId: siteId),
+                    controller.fetchHomeOwners(siteId: siteId),
+                    controller.fetchDuesPeriods(),
+                    controller.fetchSiteManagerOverview(
+                      siteId: siteId,
+                      period: controller.selectedDuesMonth,
+                      includeAncillaryData: false,
+                    ),
+                  ]);
                   if (!context.mounted) return;
                   // The import page promises the person list, not the home page.
                   await Navigator.push<void>(

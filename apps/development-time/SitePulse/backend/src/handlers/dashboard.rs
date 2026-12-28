@@ -695,6 +695,23 @@ pub async fn get_site_overview(
 
     let site_id = site.as_ref().map(|s| s.id.clone()).unwrap_or_default();
     let site_name = site.as_ref().map(|s| s.name.clone()).unwrap_or_default();
+    let city = site
+        .as_ref()
+        .map(|s| {
+            if !s.city.trim().is_empty() {
+                s.city.trim().to_string()
+            } else if s.address.contains(',') {
+                s.address
+                    .rsplit(',')
+                    .next()
+                    .unwrap_or("")
+                    .trim()
+                    .to_string()
+            } else {
+                String::new()
+            }
+        })
+        .unwrap_or_default();
     let address = site.as_ref().map(|s| s.address.clone()).unwrap_or_default();
 
     // 2. Resolve manager name & email
@@ -767,9 +784,22 @@ pub async fn get_site_overview(
                 .iter()
                 .filter(|u| site_ids_match(&u.site_id, &s.id))
                 .count();
+            let s_city = if !s.city.trim().is_empty() {
+                s.city.trim().to_string()
+            } else if s.address.contains(',') {
+                s.address
+                    .rsplit(',')
+                    .next()
+                    .unwrap_or("")
+                    .trim()
+                    .to_string()
+            } else {
+                String::new()
+            };
             available_sites.push(crate::models::SiteSummaryBriefDto {
                 id: s.id.clone(),
                 name: s.name.clone(),
+                city: s_city,
                 address: s.address.clone(),
                 total_units: count,
             });
@@ -1036,6 +1066,7 @@ pub async fn get_site_overview(
     let response = crate::models::SiteOverviewResponse {
         site_id,
         site_name,
+        city,
         address,
         manager_name,
         manager_email,
@@ -1196,6 +1227,7 @@ mod tests {
             inner.sites.push(crate::models::Site {
                 id: "4".to_string(),
                 name: "F7 Test Site".to_string(),
+                city: String::new(),
                 address: "Test Addr".to_string(),
                 slug: "f7-test-site".to_string(),
                 status: crate::models::SiteStatus::Active,

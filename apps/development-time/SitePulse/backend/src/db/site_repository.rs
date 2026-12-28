@@ -16,10 +16,11 @@ pub async fn save_site(
             let tx = super::tenant_guard::begin_tenant_tx(&mut client, id).await?;
             tx.execute(
                 r#"
-                    INSERT INTO sites (id, name, address, slug, status, plan_type, license_end_date, tax_id, tax_office, proration_enabled)
-                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                    INSERT INTO sites (id, name, city, address, slug, status, plan_type, license_end_date, tax_id, tax_office, proration_enabled)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
                     ON CONFLICT (id) DO UPDATE SET
                         name = EXCLUDED.name,
+                        city = EXCLUDED.city,
                         address = EXCLUDED.address,
                         slug = EXCLUDED.slug,
                         status = EXCLUDED.status,
@@ -32,6 +33,7 @@ pub async fn save_site(
                 &[
                     &id,
                     &site.name,
+                    &site.city,
                     &site.address,
                     &site.slug,
                     &site.status,
@@ -52,10 +54,11 @@ pub async fn save_site(
             let row = tx
                 .query_one(
                     r#"
-                    INSERT INTO sites (name, address, slug, status, plan_type, license_end_date, tax_id, tax_office, proration_enabled)
-                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                    INSERT INTO sites (name, city, address, slug, status, plan_type, license_end_date, tax_id, tax_office, proration_enabled)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
                     ON CONFLICT (slug) WHERE deleted_at IS NULL DO UPDATE SET
                         name = EXCLUDED.name,
+                        city = EXCLUDED.city,
                         address = EXCLUDED.address,
                         status = EXCLUDED.status,
                         plan_type = EXCLUDED.plan_type,
@@ -67,6 +70,7 @@ pub async fn save_site(
                     "#,
                     &[
                         &site.name,
+                        &site.city,
                         &site.address,
                         &site.slug,
                         &site.status,
@@ -212,6 +216,7 @@ pub struct CreatedSiteRegistration {
 pub async fn create_site_with_manager_and_blocks(
     pool: &Pool,
     site_name: &str,
+    city: &str,
     address: &str,
     slug: &str,
     plan: &str,
@@ -243,11 +248,11 @@ pub async fn create_site_with_manager_and_blocks(
     let site_row = tx
         .query_one(
             r#"
-            INSERT INTO sites (name, address, slug, status, plan_type, license_end_date)
-            VALUES ($1, $2, $3, 'ACTIVE', $4, $5)
+            INSERT INTO sites (name, city, address, slug, status, plan_type, license_end_date)
+            VALUES ($1, $2, $3, $4, 'ACTIVE', $5, $6)
             RETURNING id
             "#,
-            &[&site_name, &address, &slug, &plan, &license_end],
+            &[&site_name, &city, &address, &slug, &plan, &license_end],
         )
         .await?;
     let numeric_site: i64 = site_row.get(0);
@@ -324,7 +329,7 @@ pub async fn fetch_all_saas_site_summaries(pool: &Pool) -> DbResult<Vec<SaasSite
     let client = super::tenant_guard::begin_platform_read(&mut conn).await?;
     let rows = client
         .query(
-            "SELECT s.id, s.name, s.slug, s.address, s.status, s.plan_type, s.license_end_date, s.timezone FROM sites s WHERE s.deleted_at IS NULL ORDER BY s.id ASC",
+            "SELECT s.id, s.name, s.slug, COALESCE(s.city, ''), s.address, s.status, s.plan_type, s.license_end_date, s.timezone FROM sites s WHERE s.deleted_at IS NULL ORDER BY s.id ASC",
             &[],
         )
         .await?;
@@ -336,18 +341,26 @@ pub async fn fetch_all_saas_site_summaries(pool: &Pool) -> DbResult<Vec<SaasSite
         let slug: String = row
             .get::<_, Option<String>>(2)
             .unwrap_or_else(|| id.to_string());
-        let address: String = row.get::<_, Option<String>>(3).unwrap_or_default();
+        let raw_city: String = row.get(3);
+        let address: String = row.get::<_, Option<String>>(4).unwrap_or_default();
+        let city = if !raw_city.trim().is_empty() {
+            raw_city.trim().to_string()
+        } else if address.contains(',') {
+            address.rsplit(',').next().unwrap_or("").trim().to_string()
+        } else {
+            String::new()
+        };
         let status: SiteStatus = row
-            .get::<_, Option<String>>(4)
+            .get::<_, Option<String>>(5)
             .as_deref()
             .map(SiteStatus::from_str_loose)
             .unwrap_or(SiteStatus::Active);
         let plan_type: PlanType = row
-            .get::<_, Option<String>>(5)
+            .get::<_, Option<String>>(6)
             .as_deref()
             .map(PlanType::from_str_loose)
             .unwrap_or(PlanType::Standard);
-        let license_end_date: Option<NaiveDate> = row.get(6);
+        let license_end_date: Option<NaiveDate> = row.get(7);
 
         // As `role_holders`: a site with manager terms but none in force has no
         // manager, rather than falling back to the stored role.
@@ -420,12 +433,13 @@ pub async fn fetch_all_saas_site_summaries(pool: &Pool) -> DbResult<Vec<SaasSite
             site_id: id.to_string(),
             site_name: name,
             slug,
+            city,
             address,
             status,
             plan_type,
             license_end_date: license_end_date.unwrap_or_else(|| {
                 let timezone = row
-                    .get::<_, Option<String>>(7)
+                    .get::<_, Option<String>>(8)
                     .unwrap_or_else(crate::models::default_site_timezone);
                 crate::domain::clock::default_license_end(&timezone, crate::e2e_clock::now_utc())
             }),

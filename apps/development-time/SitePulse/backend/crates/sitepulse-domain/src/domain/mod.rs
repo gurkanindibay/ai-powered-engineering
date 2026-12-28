@@ -66,5 +66,8 @@ pub mod occupancy_proration;
 pub mod payer_match;
 pub mod sale_clearance;
 pub mod tax_id;
+pub mod unit_floor;
 // EPIC-08 unit ownership & occupancy state machine.
 pub mod unit_state;
+
+pub use unit_floor::assign_batch_unit_floor;

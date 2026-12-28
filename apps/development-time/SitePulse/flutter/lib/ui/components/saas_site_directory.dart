@@ -199,6 +199,7 @@ void showSiteDetail(
   final rows = <(String, String)>[
     ('Durum', _statusLabel(site.status)),
     ('Paket', TenantPlanType.labelFor(site.planType)),
+    ('Şehir', site.city.isEmpty ? '—' : site.city),
     ('Adres', site.address.isEmpty ? '—' : site.address),
     ('Bloklar', site.blocks.join(', ')),
     ('Daire sayısı', '${site.totalUnits}'),

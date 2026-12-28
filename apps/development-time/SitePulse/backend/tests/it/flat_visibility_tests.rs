@@ -32,6 +32,7 @@ fn site(id: &str) -> Site {
     Site {
         id: id.to_string(),
         name: format!("Site {id}"),
+        city: String::new(),
         address: "Istanbul".to_string(),
         slug: format!("site-{id}"),
         status: SiteStatus::Active,

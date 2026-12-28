@@ -1099,6 +1099,7 @@ mod tests {
         Site {
             id: id.to_string(),
             name: "Site".to_string(),
+            city: "İstanbul".to_string(),
             address: "Kadıköy, İstanbul".to_string(),
             slug: format!("site-{id}"),
             status: SiteStatus::Active,

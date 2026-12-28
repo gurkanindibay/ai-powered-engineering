@@ -56,6 +56,7 @@ async fn state_with(proration_enabled: bool, periods: Vec<DuesPeriod>) -> AppSta
     inner.sites.push(Site {
         id: SITE.to_string(),
         name: "Supplementary fixture".to_string(),
+        city: String::new(),
         address: String::new(),
         slug: "supplementary-fixture".to_string(),
         status: SiteStatus::Active,
