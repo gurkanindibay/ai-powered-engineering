@@ -507,7 +507,8 @@ impl HeatShareService {
         let p = self.find(site_id, id).await?;
         let units = self.units_of(site_id).await?;
         let mut shown = self.store.read(|inner| view(inner, &p, &units)).await?;
-        // Flagged on the share list, not only when approval is refused.
+        // Flagged on the share list, not only when approval is refused. This adds two
+        // queries to a draft read; revisit if period views get polled.
         if p.status == "DRAFT" && shown.warning.is_none() {
             shown.warning = self
                 .ownerless_refusal(site_id, &shown.shares, &units)
