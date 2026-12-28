@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'package:decimal/decimal.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import '../../l10n/app_strings.dart';
 
 /// Pure helpers extracted from the dashboard controller (no controller state).
 
@@ -116,4 +118,36 @@ TenantSiteItem? findSiteByAdminEmail(List<TenantSiteItem> sites, String email) {
     if (s.adminEmail.toLowerCase() == needle) return s;
   }
   return null;
+}
+
+/// Extracts a user-friendly, localized error message from an HTTP response
+/// body, parsing the standard `{"error": {"code": "...", "message": "..."}}` envelope.
+String extractErrorMessageFromBody(
+  int statusCode,
+  List<int> bodyBytes, {
+  String? fallback,
+}) {
+  final bodyText = utf8.decode(bodyBytes);
+  try {
+    final decoded = json.decode(bodyText);
+    if (decoded is Map<String, dynamic>) {
+      if (decoded['error'] is Map<String, dynamic>) {
+        final err = decoded['error'] as Map<String, dynamic>;
+        final code = err['code']?.toString();
+        final serverMsg = err['message']?.toString();
+        return AppStrings.localizedErrorMessage(code, fallback: serverMsg ?? fallback);
+      } else if (decoded['error'] is String) {
+        return AppStrings.localizeBackendMessage(decoded['error'] as String);
+      } else if (decoded['message'] != null) {
+        return AppStrings.localizeBackendMessage(decoded['message'].toString());
+      }
+    }
+  } catch (_) {
+    // Not a valid JSON envelope, fallback below.
+  }
+  final trimmed = bodyText.trim();
+  if (trimmed.isNotEmpty && !trimmed.startsWith('{') && !trimmed.startsWith('[')) {
+    return AppStrings.localizeBackendMessage(trimmed);
+  }
+  return fallback ?? 'İşlem başarısız oldu (HTTP $statusCode)';
 }

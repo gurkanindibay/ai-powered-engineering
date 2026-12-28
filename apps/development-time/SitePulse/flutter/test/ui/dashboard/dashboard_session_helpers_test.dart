@@ -1,6 +1,7 @@
 @Tags(['ui', 'core'])
 library;
 
+import 'dart:convert';
 import 'package:decimal/decimal.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_session_helpers.dart';
@@ -230,6 +231,27 @@ void main() {
 
     test('false when decode throws an unrelated error', () {
       expect(isStepUpRequired(() => throw StateError('boom')), isFalse);
+    });
+  });
+
+  group('extractErrorMessageFromBody', () {
+    test('extracts nested error envelope code and message', () {
+      final msg = extractErrorMessageFromBody(
+        400,
+        utf8.encode('{"error":{"code":"BAD","message":"Sunucu hatası"}}'),
+      );
+      expect(msg, 'Sunucu hatası');
+    });
+
+    test('extracts plain-text body or falls back with HTTP status', () {
+      expect(
+        extractErrorMessageFromBody(422, utf8.encode('Geçersiz istek')),
+        'Geçersiz istek',
+      );
+      expect(
+        extractErrorMessageFromBody(500, utf8.encode('{}')),
+        'İşlem başarısız oldu (HTTP 500)',
+      );
     });
   });
 }
