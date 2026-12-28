@@ -288,20 +288,21 @@ void _showEditHouseTypeDialog(BuildContext context, DashboardController controll
                     return;
                   }
 
-                  final success = await controller.saveHouseType(
+                  final saveError = await controller.saveHouseType(
+                    id: item?.id,
                     typeName: typeName,
                     duesAmount: parsedDues,
                     description: descCtrl.text.trim().isNotEmpty ? descCtrl.text.trim() : null,
                   );
 
-                  if (success) {
+                  if (saveError == null) {
                     parentSetState(() {});
                     if (ctx.mounted) {
                       Navigator.pop(ctx);
                     }
                   } else {
                     setDialogState(() {
-                      errorText = 'Konut tipi kaydedilemedi. Lütfen tekrar deneyiniz.';
+                      errorText = saveError;
                     });
                   }
                 },

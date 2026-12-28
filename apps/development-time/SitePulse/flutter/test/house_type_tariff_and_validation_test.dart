@@ -2,10 +2,14 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
@@ -56,22 +60,36 @@ void main() {
       final initialCount = controller.houseTypes.length;
 
       // Add Villa tariff
-      final added = await controller.saveHouseType(
+      final addError = await controller.saveHouseType(
         typeName: 'Villa',
         duesAmount: Decimal.parse('3500.00'),
         description: 'Müstakil Bahçeli Villa',
       );
-      expect(added, isTrue);
+      expect(addError, isNull);
       expect(controller.houseTypes.length, equals(initialCount + 1));
       final villa = controller.houseTypes.firstWhere((h) => h.typeName == 'Villa');
       expect(villa.duesAmount, equals(Decimal.parse('3500.00')));
 
-      // Update Villa tariff
-      await controller.saveHouseType(
+      // Adding a duplicate name without an id is refused and preserves the existing amount.
+      final duplicateError = await controller.saveHouseType(
+        typeName: ' villa ',
+        duesAmount: Decimal.parse('900.00'),
+      );
+      expect(duplicateError, isNotNull);
+      expect(duplicateError, contains('Villa'));
+      expect(
+        controller.houseTypes.firstWhere((h) => h.typeName == 'Villa').duesAmount,
+        equals(Decimal.parse('3500.00')),
+      );
+
+      // Update Villa tariff by id
+      final updateError = await controller.saveHouseType(
+        id: villa.id,
         typeName: 'Villa',
         duesAmount: Decimal.parse('4000.00'),
         description: 'Müstakil Villa (Güncellendi)',
       );
+      expect(updateError, isNull);
       final updatedVilla = controller.houseTypes.firstWhere((h) => h.typeName == 'Villa');
       expect(updatedVilla.duesAmount, equals(Decimal.parse('4000.00')));
       expect(updatedVilla.description, equals('Müstakil Villa (Güncellendi)'));
@@ -80,6 +98,87 @@ void main() {
       final deleted = await controller.deleteHouseType(updatedVilla.id);
       expect(deleted, isTrue);
       expect(controller.houseTypes.any((h) => h.typeName == 'Villa'), isFalse);
+    });
+
+    test('saveHouseType refuses 409 conflict without mutating local state and uses PUT for edits', () async {
+      final originalTransport = ApiClient.transport;
+      addTearDown(() {
+        ApiClient.transport = originalTransport;
+      });
+      final requests = <http.Request>[];
+      ApiClient.transport = MockClient((request) async {
+        requests.add(request);
+        if (request.method == 'POST' && request.url.path == '/api/v1/site-admin/house-types') {
+          return http.Response(
+            jsonEncode({
+              'error': {
+                'code': 'CONFLICT',
+                'message': "'2+1' konut tipi zaten ₺1750.75 tutarıyla tanımlı.",
+              },
+            }),
+            409,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        if (request.method == 'PUT' && request.url.path == '/api/v1/site-admin/house-types/2') {
+          return http.Response(
+            jsonEncode({
+              'id': '2',
+              'site_id': 'site-1',
+              'type_name': '2+1',
+              'dues_amount': '900.00',
+              'description': null,
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        if (request.method == 'GET' && request.url.path == '/api/v1/site-admin/house-types') {
+          return http.Response(
+            jsonEncode([
+              {
+                'id': '2',
+                'site_id': 'site-1',
+                'type_name': '2+1',
+                'dues_amount': '900.00',
+                'description': null,
+              },
+            ]),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return http.Response('{}', 404);
+      });
+
+      final controller = DashboardController();
+      addTearDown(controller.dispose);
+      controller.setHouseTypesForTesting([
+        HouseTypeTariff(
+          id: '2',
+          siteId: 'site-1',
+          typeName: '2+1',
+          duesAmount: Decimal.parse('1750.75'),
+        ),
+      ]);
+
+      final dupError = await controller.saveHouseType(
+        typeName: '2+1',
+        duesAmount: Decimal.parse('900.00'),
+        siteId: 'site-1',
+      );
+      expect(dupError, contains("'2+1' konut tipi zaten"));
+      expect(controller.houseTypes.single.duesAmount, equals(Decimal.parse('1750.75')));
+
+      final editError = await controller.saveHouseType(
+        id: '2',
+        typeName: '2+1',
+        duesAmount: Decimal.parse('900.00'),
+        siteId: 'site-1',
+      );
+      expect(editError, isNull);
+      expect(requests.any((r) => r.method == 'PUT' && r.url.path == '/api/v1/site-admin/house-types/2'), isTrue);
+      expect(controller.houseTypes.single.duesAmount, equals(Decimal.parse('900.00')));
     });
   });
 
@@ -319,6 +418,38 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.houseTypes.any((item) => item.typeName == 'Penthouse'), isFalse);
       expect(find.text('Penthouse'), findsNothing);
+    });
+
+    testWidgets('adding a duplicate house type name in the UI refuses overwrite and shows error', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1024, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: DashboardScreen(controller: controller))));
+      await tester.pumpAndSettle();
+      final tariffsButton = find.text('Konut Tipleri & Tarifeler').first;
+      await tester.ensureVisible(tariffsButton);
+      await tester.pumpAndSettle();
+      await tester.tap(tariffsButton);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Yeni Konut Tipi Ekle').first);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byWidgetPredicate((widget) => widget is TextField && widget.decoration?.labelText == 'Konut Tipi Adı (örn: 1+1, 2+1, 3+1, Dubleks)'),
+        '2+1',
+      );
+      await tester.enterText(
+        find.byWidgetPredicate((widget) => widget is TextField && widget.decoration?.labelText == 'Aylık Aidat Tutarı (₺)'),
+        '900',
+      );
+      await tester.tap(find.text('Kaydet'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining("'2+1' konut tipi zaten"), findsOneWidget);
+      expect(
+        controller.houseTypes.firstWhere((item) => item.typeName == '2+1').duesAmount,
+        equals(Decimal.parse('1400.00')),
+      );
     });
 
     testWidgets('Manuel Sakin Ekle registration presents blocks in a dropdown', (tester) async {

@@ -66,9 +66,15 @@ class _FinanceRepository implements FinanceOperationsRepository {
     ],
   };
 
+  String? floorArea;
+
   @override
   Future<List<FinanceRecord>> unitFloorAreas() async => [
-    {'unit_id': 'unit-1', 'unit_label': 'A Blok D:1', 'floor_area_m2': null},
+    {
+      'unit_id': 'unit-1',
+      'unit_label': 'A Blok D:1',
+      'floor_area_m2': floorArea,
+    },
   ];
 
   @override
@@ -393,7 +399,7 @@ void main() {
   testWidgets('heating form rejects a share above 100 and previews the split', (
     tester,
   ) async {
-    final repo = _FinanceRepository();
+    final repo = _FinanceRepository()..floorArea = '80.00';
     await _open(tester, (context) => showHeatPeriods(context, repo));
     await _tap(tester, 'finance_ops_new_heat');
     await _enter(tester, 'total_cost', '1000,00');
@@ -413,6 +419,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(_key('finance_ops_preview_unit-1'), findsOneWidget);
     expect(find.text('Daire payları toplamı ₺1.000,00'), findsOneWidget);
+  });
+
+  testWidgets('heating form names flats without m² instead of previewing', (
+    tester,
+  ) async {
+    final repo = _FinanceRepository();
+    await _open(tester, (context) => showHeatPeriods(context, repo));
+    await _tap(tester, 'finance_ops_new_heat');
+    await _enter(tester, 'total_cost', '1000,00');
+    await tester.pumpAndSettle();
+    // The per-unit split follows after a typing pause.
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(_key('finance_ops_preview_missing_areas'), findsOneWidget);
+    expect(_key('finance_ops_preview_unit-1'), findsNothing);
   });
 
   // covers: SC-11-11-05
@@ -719,7 +740,9 @@ void main() {
   });
 
   // covers: SC-11-13-98
-  testWidgets('members are listed and an addition is confirmed', (tester) async {
+  testWidgets('members are listed and an addition is confirmed', (
+    tester,
+  ) async {
     final repo = _FinanceRepository();
     await _open(tester, (context) => showCompanies(context, repo, const []));
     await _tap(tester, 'finance_ops_company_44');
