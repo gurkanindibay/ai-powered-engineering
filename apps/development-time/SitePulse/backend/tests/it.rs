@@ -157,6 +157,9 @@ mod db_tenant_isolation_tests;
 #[path = "it/db_unit_person_action_cycles_tests.rs"]
 mod db_unit_person_action_cycles_tests;
 
+#[path = "it/db_saas_site_update_tests.rs"]
+mod db_saas_site_update_tests;
+
 #[path = "it/db_site_mode_tests.rs"]
 mod db_site_mode_tests;
 #[path = "it/site_mode_tests.rs"]

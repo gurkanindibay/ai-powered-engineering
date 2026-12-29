@@ -466,6 +466,17 @@ pub async fn replace_site_blocks(pool: &Pool, site_id: &str, blocks: &[String]) 
     let mut client = pool.get().await?;
     let tx = client.transaction().await?;
     super::tx_bind_tenant(&tx, numeric_site).await?;
+    replace_site_blocks_in_tx(&tx, numeric_site, blocks).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Reconcile blocks without replacing the ids of blocks still in use.
+async fn replace_site_blocks_in_tx(
+    tx: &deadpool_postgres::Transaction<'_>,
+    numeric_site: i64,
+    blocks: &[String],
+) -> DbResult<()> {
     let existing: Vec<String> = tx
         .query(
             "SELECT block_name FROM blocks WHERE site_id = $1",
@@ -492,6 +503,59 @@ pub async fn replace_site_blocks(pool: &Pool, site_id: &str, blocks: &[String]) 
             &[&numeric_site, bname],
         )
         .await?;
+    }
+    Ok(())
+}
+
+/// Commit a SaaS site edit and its manager identity together. The login row is
+/// selected by its existing id and email, so an email edit cannot insert a user.
+pub async fn save_saas_site_update(
+    pool: &Pool,
+    site: &Site,
+    previous_admin: Option<&crate::models::User>,
+    admin: Option<&crate::models::User>,
+    blocks: Option<&[String]>,
+) -> DbResult<()> {
+    let site_id = require_id("site", &site.id)?;
+    let mut client = pool.get().await?;
+    let tx = super::tenant_guard::begin_tenant_tx(&mut client, site_id).await?;
+    let updated = tx.execute(
+        "UPDATE sites SET name=$2, city=$3, address=$4, slug=$5, status=$6, plan_type=$7,          license_end_date=$8, tax_id=$9, tax_office=$10, proration_enabled=$11 WHERE id=$1 AND deleted_at IS NULL",
+        &[&site_id, &site.name, &site.city, &site.address, &site.slug, &site.status,
+          &site.plan_type, &site.license_end_date, &site.tax_id, &site.tax_office, &site.proration_enabled],
+    ).await?;
+    if updated != 1 {
+        return Err(super::RepositoryError::InvalidInput("Site no longer exists".into()).into());
+    }
+    if let (Some(previous), Some(admin)) = (previous_admin, admin) {
+        let user_id = require_id("user", &previous.id)?;
+        let row = tx.query_opt(
+            "UPDATE users SET email=$4 WHERE id=$1 AND site_id=$2 AND lower(email)=lower($3)              AND role='SITE_MANAGER' AND is_active RETURNING person_id",
+            &[&user_id, &site_id, &previous.email, &admin.email],
+        ).await?;
+        let Some(row) = row else {
+            return Err(super::RepositoryError::InvalidInput(
+                "Manager account changed during update".into(),
+            )
+            .into());
+        };
+        if let Some(person_id) = row.get::<_, Option<i64>>(0) {
+            // person-scope: identity — person id was returned by the scoped manager update.
+            tx.execute(
+                "UPDATE persons SET full_name=$2, phone=$3, email=$4 WHERE id=$1 AND site_id=$5",
+                &[
+                    &person_id,
+                    &admin.full_name,
+                    &admin.phone,
+                    &admin.email,
+                    &site_id,
+                ],
+            )
+            .await?;
+        }
+    }
+    if let Some(blocks) = blocks {
+        replace_site_blocks_in_tx(&tx, site_id, blocks).await?;
     }
     tx.commit().await?;
     Ok(())
