@@ -40,6 +40,8 @@ The 10 issues behind #2150 (20 items) were rechecked: 17 items fixed, 3 partly. 
 - Ambiguities are in [AMBIGUITIES.md](AMBIGUITIES.md).
 
 ## Not tested
+
+### By journey
 - J-MGR-01: Microsoft-Excel-saved file, activation e-mail, second-site registration, opening balances
 - J-MGR-02: WhatsApp hand-off, clipboard content
 - J-MGR-03: e-mail delivery
@@ -47,13 +49,15 @@ The 10 issues behind #2150 (20 items) were rechecked: 17 items fixed, 3 partly. 
 - J-MGR-06: PDF downloads, e-mail/WhatsApp, approving the A-5 split
 - J-MGR-07: 'Avansı kiracı hesabına aktar' option on an owner-occupied flat was not submitted
 - J-MGR-08: D:3 allocation preview at a back-dated 01.11.2026
+- J-ACC-05 year-end start without scripted setup (2026 year row inserted as CLOSING in the test DB, auditor password set in DB)
+
+### Across journeys
 - Real Google sign-in (test stub only)
 - Card 3-D Secure page itself (approved by HTTP)
 - ledger_application.rs Turkish note on screen
 - Resident virman request submission
 - Desktop layout of resident screens
 - #2166 virman success message and partial advance offset reconciliation note on screen
-- J-ACC-05 year-end start without scripted setup (2026 year row inserted as CLOSING in the test DB, auditor password set in DB)
 - Contacts of a second existing site (stack has one site)
 - #2166 F2 messages on screen (not reachable)
 - Production scheduler loop
