@@ -618,6 +618,8 @@ void main() {
         final previous = ApiClient.transport;
         addTearDown(() => ApiClient.transport = previous);
         var accrued = false;
+        var agingRequests = 0;
+        var collectionsRequests = 0;
         ApiClient.transport = MockClient((request) async {
           if (request.url.path == '/api/v1/dues/accrue-period') {
             accrued = true;
@@ -631,6 +633,7 @@ void main() {
             );
           }
           if (request.url.path == '/api/v1/payments/debt-aging') {
+            agingRequests++;
             final total = accrued ? '6252.50' : '525.88';
             return http.Response(
               jsonEncode({
@@ -648,6 +651,7 @@ void main() {
             );
           }
           if (request.url.path == '/api/v1/collections/workspace') {
+            collectionsRequests++;
             return http.Response(
               jsonEncode({
                 'summary': {
@@ -696,6 +700,8 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('₺525,88'), findsWidgets);
+        final agingBeforeAccrual = agingRequests;
+        final collectionsBeforeAccrual = collectionsRequests;
 
         await liveController.accrueMonthlyDues(
           period: 'Kasım 2026',
@@ -705,6 +711,8 @@ void main() {
 
         expect(find.text('₺6.252,50'), findsWidgets);
         expect(find.text('₺525,88'), findsNothing);
+        expect(agingRequests, agingBeforeAccrual + 1);
+        expect(collectionsRequests, collectionsBeforeAccrual + 1);
       },
     );
   });

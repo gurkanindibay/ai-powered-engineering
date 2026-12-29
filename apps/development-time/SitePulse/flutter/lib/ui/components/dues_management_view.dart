@@ -119,12 +119,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.controller,
-    builder: (context, _) => _buildBody(context),
-  );
-
-  Widget _buildBody(BuildContext context) {
+  Widget build(BuildContext context) {
     final isDark = AppColors.isDark(context);
     final summary = widget.controller.currentMonthSummary;
     final selectedMonth = widget.controller.selectedDuesMonth;
@@ -256,19 +251,22 @@ class _DuesManagementViewState extends State<DuesManagementView> {
             onRemindersSent: () => setState(() => _reminderRevision++),
           ),
           const SizedBox(height: 16),
-          CollectionsWorkspacePanel(
-            // Rebuilds the panel when a period link changes its filter; not an automation target.
-            // testid-lint: ignore
-            key: ValueKey('collections_workspace_$_workspacePeriod'),
-            initialPeriod: _workspacePeriod,
-            revision:
-                _reminderRevision +
-                widget.controller.paymentsController.ledgerRevision,
-            onLegalCaseSelected: () => AppFullscreenPage.push<Object?>(
-              context: context,
-              builder: (ctx) => FinanceHubPage(
-                siteName: widget.controller.currentManagedSite?.name ?? '',
-                initialSection: FinanceSection.collections,
+          ListenableBuilder(
+            listenable: widget.controller.paymentsController,
+            builder: (context, _) => CollectionsWorkspacePanel(
+              // Rebuilds the panel when a period link changes its filter; not an automation target.
+              // testid-lint: ignore
+              key: ValueKey('collections_workspace_$_workspacePeriod'),
+              initialPeriod: _workspacePeriod,
+              revision:
+                  _reminderRevision +
+                  widget.controller.paymentsController.ledgerRevision,
+              onLegalCaseSelected: () => AppFullscreenPage.push<Object?>(
+                context: context,
+                builder: (ctx) => FinanceHubPage(
+                  siteName: widget.controller.currentManagedSite?.name ?? '',
+                  initialSection: FinanceSection.collections,
+                ),
               ),
             ),
           ),

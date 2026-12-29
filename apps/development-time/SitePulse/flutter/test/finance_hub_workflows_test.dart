@@ -638,6 +638,7 @@ void main() {
           body: SingleChildScrollView(
             child: ReceiptDrillDown(
               receiptNumber: 'TAH-2026-000009',
+              canReadBankLines: true,
               repository: ApiPaymentsRepository(
                 client: client,
                 paymentsPhase3Repository: ApiPaymentsPhase3Repository(client: client),
@@ -652,6 +653,60 @@ void main() {
     expect(find.textContaining('A6 AIDAT EKIM'), findsOneWidget);
     expect(find.textContaining('2026-10 · ana para ₺1.200,00 · gecikme ₺50,00'), findsOneWidget);
     expect(find.textContaining('abc123'), findsOneWidget);
+  });
+
+  testWidgets('ReceiptDrillDown defaults canReadBankLines to false', (
+    tester,
+  ) async {
+    final asked = <String>[];
+    final client = SitePulseApiClient(
+      baseUrlOverride: 'https://example.test',
+      transport: MockClient((request) async {
+        asked.add(request.url.path);
+        if (request.url.path.endsWith('/reconciliation-queue')) {
+          return _json({'error': 'Forbidden'}, 403);
+        }
+        return _json({
+          'id': 9,
+          'site_id': 13,
+          'unit_id': 4,
+          'receipt_number': 'TAH-2026-000009',
+          'sequence_number': 9,
+          'payer_name': 'Elif Aydın',
+          'payer_role': 'OWNER',
+          'total_amount': '1250.00',
+          'payment_channel': 'BANK_STATEMENT',
+          'channel_reference': 'EKSTRE-77',
+          'allocated_principal': '1250.00',
+          'allocated_penalty': '0',
+          'allocated_advance': '0',
+          'allocation_breakdown': <Object>[],
+          'verification_hash': 'abc123',
+          'issued_at': '2026-11-01T10:00:00Z',
+        });
+      }),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ReceiptDrillDown(
+              receiptNumber: 'TAH-2026-000009',
+              repository: ApiPaymentsRepository(
+                client: client,
+                paymentsPhase3Repository: ApiPaymentsPhase3Repository(client: client),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('EKSTRE-77'), findsOneWidget);
+    expect(
+      asked.where((path) => path.endsWith('/reconciliation-queue')),
+      isEmpty,
+    );
   });
 }
 

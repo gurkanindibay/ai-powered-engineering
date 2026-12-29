@@ -27,7 +27,7 @@ class LedgerWorkflowActions extends StatelessWidget {
     required this.repository,
     this.paymentsRepository,
     required this.canManage,
-    this.canReadBankLines = true,
+    this.canReadBankLines = false,
     required this.refreshLedger,
   });
 
@@ -225,7 +225,7 @@ Future<void> openUnitJournal(
   PaymentsRepository? paymentsRepository,
   required String unitId,
   required String unitLabel,
-  bool canReadBankLines = true,
+  bool canReadBankLines = false,
 }) => openFinancePage<void>(
   context,
   '$unitLabel yevmiye kayıtları',
@@ -246,7 +246,7 @@ Future<void> openAccountJournal(
   PaymentsRepository? paymentsRepository,
   required String code,
   required String name,
-  bool canReadBankLines = true,
+  bool canReadBankLines = false,
 }) => openFinancePage<void>(
   context,
   '$code $name muavin',
@@ -265,7 +265,7 @@ class _JournalPage extends StatefulWidget {
     required this.repository,
     this.paymentsRepository,
     required this.canManage,
-    this.canReadBankLines = true,
+    this.canReadBankLines = false,
     required this.onChanged,
     this.unitId,
     this.accountCode,

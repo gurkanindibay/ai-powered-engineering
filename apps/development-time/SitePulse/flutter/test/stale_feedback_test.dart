@@ -183,4 +183,41 @@ void main() {
 
     expect(find.text('Kasım 2026 tahakkuk ettirildi.'), findsNothing);
   });
+
+  testWidgets(
+    'a fresh toast raised in the same frame survives a programmatic tab switch on DashboardScreen',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1280, 900);
+      addTearDown(tester.view.reset);
+      final controller = DashboardController(startAuthenticated: true)
+        ..loadTestFixtures()
+        ..switchSessionRole(UserRole.siteManager);
+      addTearDown(controller.dispose);
+      var tab = 0;
+      late StateSetter setHostState;
+      await tester.pumpWidget(
+        StatefulBuilder(
+          builder: (context, setState) {
+            setHostState = setState;
+            return MaterialApp(
+              home: DashboardScreen(
+                controller: controller,
+                selectedTab: tab,
+                onTabSelected: (next) => setHostState(() => tab = next),
+              ),
+            );
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final homeContext = tester.element(find.byType(DashboardScreen));
+      SpToast.success(homeContext, 'Aidat kaydedildi.');
+      await tester.tap(find.text('Aidat Yönetimi'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Aidat kaydedildi.'), findsOneWidget);
+    },
+  );
 }

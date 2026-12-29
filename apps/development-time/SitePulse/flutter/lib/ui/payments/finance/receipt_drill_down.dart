@@ -22,7 +22,7 @@ class ReceiptDrillDown extends StatelessWidget {
     required this.receiptNumber,
     this.repository,
     this.canManage = false,
-    this.canReadBankLines = true,
+    this.canReadBankLines = false,
   });
 
   final String receiptNumber;
