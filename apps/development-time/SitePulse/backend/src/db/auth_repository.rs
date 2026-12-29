@@ -9,6 +9,8 @@ use crate::models::User;
 pub enum AuthInviteDbError {
     Invalid(String),
     Conflict(String),
+    NoActiveHousehold,
+    AccountExists,
     Unavailable(String),
 }
 
@@ -145,6 +147,20 @@ pub async fn accept_unit_invite(
     let unit: i64 = row.get(0);
     let site: i64 = row.get(1);
     let relationship: Option<String> = row.get(2);
+    // The invitation has been validated. Check the global login identity while
+    // still platform-bound, before switching to the invitation's tenant.
+    let account_exists = tx
+        .query_opt(
+            // person-scope: identity — a valid invitation must not create a duplicate global login.
+            "SELECT 1 FROM users WHERE lower(email)=lower($1) AND is_active",
+            &[&user.email],
+        )
+        .await
+        .map_err(|_| AuthInviteDbError::Unavailable("Identity storage unavailable".to_string()))?
+        .is_some();
+    if account_exists {
+        return Err(AuthInviteDbError::AccountExists);
+    }
     crate::db::tx_bind_tenant(&tx, site)
         .await
         .map_err(|_| AuthInviteDbError::Unavailable("Identity storage unavailable".to_string()))?;
@@ -161,6 +177,17 @@ pub async fn accept_unit_invite(
     .await
     .map_err(|_| AuthInviteDbError::Unavailable("Household storage unavailable".to_string()))?
     .ok_or_else(|| AuthInviteDbError::Unavailable("The invited unit is unavailable".to_string()))?;
+    let occupancy = tx
+        .query_opt(
+            "SELECT id FROM unit_occupancies WHERE unit_id=$1 AND is_active AND end_date IS NULL ORDER BY start_date DESC,id DESC LIMIT 1 FOR UPDATE",
+            &[&unit],
+        )
+        .await
+        .map_err(|_| AuthInviteDbError::Unavailable("Household storage unavailable".to_string()))?;
+    // Invariant 6 (EPIC-08 §3.4): joining a household never opens a session.
+    let occupancy: i64 = occupancy
+        .map(|row| row.get(0))
+        .ok_or(AuthInviteDbError::NoActiveHousehold)?;
     let person = crate::db::person_repository::resolve_new_site_person(
         &tx,
         &user.full_name,
@@ -196,19 +223,6 @@ pub async fn accept_unit_invite(
             AuthInviteDbError::Conflict("This identity cannot be registered".to_string())
         })?
         .get(0);
-    let occupancy = tx
-        .query_opt(
-            "SELECT id FROM unit_occupancies WHERE unit_id=$1 AND is_active AND end_date IS NULL ORDER BY start_date DESC,id DESC LIMIT 1 FOR UPDATE",
-            &[&unit],
-        )
-        .await
-        .map_err(|_| AuthInviteDbError::Unavailable("Household storage unavailable".to_string()))?;
-    // Invariant 6 (EPIC-08 §3.4): joining a household never opens a session.
-    let occupancy: i64 = occupancy.map(|row| row.get(0)).ok_or_else(|| {
-        AuthInviteDbError::Conflict(
-            "The unit has no active household; contact your site manager".to_string(),
-        )
-    })?;
     tx.execute(
         "INSERT INTO occupancy_members(occupancy_id,person_id,resident_user_id,full_name,email,phone,relationship) VALUES ($1,$2,$3,$4,$5,$6,$7)",
         &[

@@ -27,6 +27,8 @@ rows, excluding access events and matching period-trigger duplicates. The
 browser fixture verifies that the semantic event and an unmatched trigger
 remain visible across the complete paginated list.
 
+Registration regression tests cover applications from person cards without logins, approval linking the existing card, and empty-household invite errors without token consumption. Flutter tests distinguish coded account conflicts from household and other conflicts.
+
 **Status:** Active, single source of truth for SitePulse testing · **Last assessed:** 2026-12-20 at `8364ead3f3` · **Coverage update:** 2026-12-23 at `1f9b361f06` · **Owner:** SitePulse maintainers
 
 Annual statement access tests verify that resident owners and tenants cannot read aggregate unit snapshots or PDFs.

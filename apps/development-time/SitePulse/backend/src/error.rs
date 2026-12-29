@@ -353,6 +353,14 @@ impl From<crate::services::home_resident_invitation_service::InvitationError> fo
             InvitationError::InvalidInvitation(msg) => AppError::InvalidInvitation(msg),
             InvitationError::Invalid(msg) => AppError::Validation(msg, None),
             InvitationError::Conflict(msg) => AppError::Conflict(msg),
+            InvitationError::AccountExists => {
+                AppError::coded_conflict("ACCOUNT_EXISTS", err.to_string(), serde_json::Value::Null)
+            }
+            InvitationError::NoActiveHousehold => AppError::coded_conflict(
+                "NO_ACTIVE_HOUSEHOLD",
+                err.to_string(),
+                serde_json::Value::Null,
+            ),
             InvitationError::Unavailable(msg) => AppError::Unavailable(sanitized(
                 "Invitation storage is temporarily unavailable",
                 &msg,
@@ -439,6 +447,10 @@ impl From<crate::services::auth_service::IdentityError> for AppError {
             IdentityError::Invalid(msg) => AppError::Validation(msg, None),
             IdentityError::NotFound(msg) => AppError::NotFound(msg),
             IdentityError::Conflict(msg) => AppError::Conflict(msg),
+            IdentityError::AccountExists => {
+                AppError::coded_conflict("ACCOUNT_EXISTS", err.to_string(), serde_json::Value::Null)
+            }
+            IdentityError::NoActiveHousehold => AppError::Conflict(err.to_string()),
             IdentityError::Forbidden(msg) => AppError::Forbidden(msg),
             IdentityError::Unavailable(msg) => AppError::Unavailable(sanitized(
                 "Identity storage is temporarily unavailable",

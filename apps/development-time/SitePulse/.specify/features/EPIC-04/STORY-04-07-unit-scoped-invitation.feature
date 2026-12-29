@@ -30,3 +30,10 @@ Feature: Unit-scoped co-resident invitation link and home permissions
     Given a home resident signs in with Google or a password
     When the household data is requested
     Then no owner-only household request is sent
+
+  @SC-04-07-05 @layer:backend @linked @edge
+  Scenario: An empty flat cannot accept a household invitation
+    Given a unit invitation for a flat with no active household
+    When a visitor submits the invitation
+    Then the response explains that the visitor should contact the site manager
+    And the invitation is not consumed

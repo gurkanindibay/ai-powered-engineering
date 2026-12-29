@@ -314,7 +314,7 @@ impl RegistrationApprovalService {
         if inner
             .users
             .iter()
-            .any(|u| crate::domain::email::same_email(&u.email, &email_norm))
+            .any(|u| !u.is_person_card() && crate::domain::email::same_email(&u.email, &email_norm))
         {
             return Err(RegistrationError::Conflict(format!(
                 "An account with this email address already exists (zaten mevcut): {}",
