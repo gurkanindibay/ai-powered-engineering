@@ -46,6 +46,15 @@ def _arrange_events(stack, site: int, manager: int, bulk: int = 0) -> str:
             + f"SELECT 'e2e-bulk-' || n, 'USER', '{manager}', {site}, 'DUES_PERIOD_REVIEWED', 'dues_period', "
             f"'SUCCESS', now() - (n || ' minutes')::interval, '{{}}'::jsonb FROM generate_series(1, {bulk}) n;"
         )
+        # A period operation can also produce a generic table-trigger event.
+        # Include a lone trigger event as well, so the paging oracle exercises
+        # the same-request deduplication boundary.
+        stack.sql(
+            insert
+            + f"VALUES ('e2e-paired-{run}', 'USER', '{manager}', {site}, 'DUES_PERIOD_REVIEWED', 'dues_period', 'SUCCESS', now(), '{{}}'::jsonb),"
+            f"('e2e-paired-{run}', 'USER', '{manager}', {site}, 'dues_periods.UPDATE', 'dues_periods', 'SUCCESS', now(), '{{}}'::jsonb),"
+            f"('e2e-lone-{run}', 'USER', '{manager}', {site}, 'dues_periods.UPDATE', 'dues_periods', 'SUCCESS', now(), '{{}}'::jsonb);"
+        )
     stack.sql(
         insert
         + f"VALUES ('e2e-denied-1-{run}', 'USER', '{run}-a', {site}, 'PAYMENT_REVERSED', 'payment_receipts', 'DENIED', now() - interval '2 minutes', '{{}}'::jsonb),"
@@ -95,9 +104,21 @@ def _open_center(login_as, page, stack, actors, bulk: int = 0, api=None):
 @pytest.mark.covers("SC-06-08-04")
 @pytest.mark.covers("SC-06-08-10")
 def test_audit_list_pages_through_the_sites_events(login_as, page, stack, actors):
-    center, site, _ = _open_center(login_as, page, stack, actors, bulk=BULK)
+    center, site, run = _open_center(login_as, page, stack, actors, bulk=BULK)
     expected = _db_ids(stack, site)
     assert len(expected) > PAGE_SIZE
+    paired = stack.sql(
+        f"SELECT event_id || ',' || action FROM audit_events WHERE site_id = {site} "
+        f"AND request_id = 'e2e-paired-{run}' ORDER BY event_id;"
+    ).splitlines()
+    assert len(paired) == 2
+    paired_ids = {action: int(event_id) for event_id, action in (row.split(",") for row in paired)}
+    lone_id = int(stack.sql(
+        f"SELECT event_id FROM audit_events WHERE site_id = {site} AND request_id = 'e2e-lone-{run}';"
+    ))
+    assert paired_ids["DUES_PERIOD_REVIEWED"] in expected
+    assert paired_ids["dues_periods.UPDATE"] not in expected
+    assert lone_id in expected
 
     assert center.event_ids() == expected[:PAGE_SIZE], "the first page is the newest 100 events of the site"
     assert center.has_more()

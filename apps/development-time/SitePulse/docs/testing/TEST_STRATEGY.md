@@ -22,6 +22,12 @@ Move-in and move-out widget tests cover server-day defaults, inline date refusal
 
 Audit detail widget tests cover distinct Turkish field labels and status transitions, hidden internal and unlabelled fields, and narrow and wide layouts. Approval-card and reopen integration tests cover resolving requester and decider actor references to names without changing approval eligibility.
 
+Security-center pagination compares every displayed event with the site audit
+rows, excluding access events and matching period-trigger duplicates. The
+browser fixture verifies that the semantic event and an unmatched trigger
+remain visible across the complete paginated list.
+
+
 **Status:** Active, single source of truth for SitePulse testing · **Last assessed:** 2026-12-20 at `8364ead3f3` · **Coverage update:** 2026-12-23 at `1f9b361f06` · **Owner:** SitePulse maintainers
 
 Annual statement access tests verify that resident owners and tenants cannot read aggregate unit snapshots or PDFs.
