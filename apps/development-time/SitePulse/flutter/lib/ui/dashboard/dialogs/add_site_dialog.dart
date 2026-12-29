@@ -392,9 +392,7 @@ Future<void> showAddSiteDialog(BuildContext context, DashboardController control
                   if (effective == takenEmail) {
                     return HandoffStrings.emailTaken;
                   }
-                  return email.isEmpty || email.contains('@')
-                      ? null
-                      : 'Geçerli bir e-posta adresi giriniz.';
+                  return validatePersonEmail(email, required: false);
                 },
                 autovalidateMode: AutovalidateMode.onUserInteraction,
                 keyboardType: TextInputType.emailAddress,

@@ -138,6 +138,8 @@ impl Default for AppSettings {
 pub struct AppState {
     pub security: Arc<tokio::sync::Mutex<crate::security::MemorySecurity>>,
     pub registration_submit_lock: Arc<tokio::sync::Mutex<()>>,
+    /// Serializes SaaS site updates with their persisted mirrors.
+    pub saas_update_lock: Arc<tokio::sync::Mutex<()>>,
     /// Serializes this process's ledger commits and their in-memory mirrors.
     pub ledger_write_lock: Arc<tokio::sync::Mutex<()>>,
     pub inner: Arc<RwLock<AppStateInner>>,
@@ -1044,6 +1046,7 @@ impl AppState {
         Self {
             security: Arc::default(),
             registration_submit_lock: Arc::default(),
+            saas_update_lock: Arc::default(),
             ledger_write_lock: Arc::default(),
             inner: Arc::new(RwLock::new(inner)),
             pool,

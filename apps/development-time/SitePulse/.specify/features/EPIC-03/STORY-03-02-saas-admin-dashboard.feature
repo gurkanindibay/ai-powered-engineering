@@ -77,3 +77,17 @@ Feature: SaaS super admin management dashboard
     Given the site directory
     When the admin sorts by overdue receivable
     Then the whole label is visible
+
+  @SC-03-02-98 @layer:backend @linked @core @role_saas
+  Scenario: A manager email change preserves the login account
+    Given a registered site with a manager
+    When the platform administrator changes the manager email
+    Then the new email signs in and permits a password change after reload
+    And a failed update leaves the site and login unchanged
+
+  @SC-03-02-99 @layer:backend @linked @core @role_saas
+  Scenario: A site address change is visible in the audit
+    Given a registered site with an address
+    When the platform administrator changes its address
+    Then the site audit contains the previous and new addresses
+    And unrelated personal addresses remain excluded

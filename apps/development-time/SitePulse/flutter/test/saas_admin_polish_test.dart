@@ -124,13 +124,13 @@ void main() {
     ));
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextField, 'Yönetici E-posta (isteğe bağlı)'), 'x');
+    await tester.enterText(find.widgetWithText(TextField, 'Yönetici E-posta (isteğe bağlı)'), 'kotu@');
     await tester.tap(find.byKey(const Key('btn_save_new_site')));
     await tester.pumpAndSettle();
 
     expect(find.text('Site adı zorunludur.'), findsOneWidget);
     expect(find.text('Yönetici ad soyad zorunludur.'), findsOneWidget);
-    expect(find.text('Geçerli bir e-posta adresi giriniz.'), findsOneWidget);
+    expect(find.text('Geçerli bir e-posta adresi girin (ör. ad@ornek.com).'), findsOneWidget);
   });
 
   // covers: SC-03-03-04
