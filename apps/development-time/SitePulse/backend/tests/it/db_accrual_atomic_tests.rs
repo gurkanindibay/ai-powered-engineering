@@ -554,7 +554,6 @@ async fn a_tenant_inside_the_month_stores_rows_that_sum_to_the_tariff() {
             source: "MANUAL",
             dues: &dues,
             skipped: &[],
-            has_unowned_units: false,
         },
     )
     .await
@@ -601,7 +600,6 @@ async fn empty_accrual_with_skipped_units_still_records_a_run() {
         source: "SCHEDULER",
         dues: &[],
         skipped: &skipped,
-        has_unowned_units: false,
     };
 
     db::commit_accrual_batch(&env.pool, &batch)
@@ -812,7 +810,6 @@ async fn a_first_accrual_batch_keeps_both_debtor_shares_and_blocks_a_rerun() {
         source: "SCHEDULER",
         dues: &dues,
         skipped: &[],
-        has_unowned_units: false,
     };
 
     let first = db::commit_accrual_batch(&env.pool, &batch)
@@ -884,7 +881,6 @@ async fn concurrent_accruals_for_one_unit_commit_once_and_leave_no_duplicate_bal
         source: "SCHEDULER",
         dues: &dues,
         skipped: &[],
-        has_unowned_units: false,
     };
     let (first, second) = tokio::join!(
         db::commit_accrual_batch(&env.pool, &batch),
@@ -1045,7 +1041,6 @@ async fn joint_liability_owner_intervals_do_not_overlap_on_transfer_day_and_excl
         source: "SCHEDULER",
         dues: &dues,
         skipped: &[],
-        has_unowned_units: false,
     };
 
     let result = db::commit_accrual_batch(&env.pool, &batch)
