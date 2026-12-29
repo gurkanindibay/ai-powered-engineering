@@ -12,6 +12,7 @@ import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 import '../../repository_registry.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
+import '../components/tr_formats.dart';
 import 'accountant_overdue_unit_page.dart';
 import 'payment_trace_section.dart';
 
@@ -218,7 +219,7 @@ class _AccountantQueuesSectionState extends State<AccountantQueuesSection> {
     '${row.oldestDaysOverdue} gün gecikme',
     row.lastReminderOn == null
         ? 'hatırlatma yok'
-        : 'son hatırlatma ${row.lastReminderOn}',
+        : 'son hatırlatma ${trDay(row.lastReminderOn!)}',
     if (row.caseId != null) 'takip dosyası açık',
     if (row.planId != null) 'ödeme planı var',
   ].join(' · ');

@@ -31,6 +31,7 @@ import '../dialogs/receipt_dialogs.dart';
 import '../dialogs/resident_dues_dialogs.dart';
 import 'account_activity_section.dart';
 import 'unit_household_card.dart';
+import 'past_units_card.dart';
 
 /// Resident / owner home: balance and how to pay first, then activity and household.
 class ResidentHomeView extends StatefulWidget {
@@ -134,6 +135,7 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
           ),
           const SizedBox(height: AppSpacing.lg),
           _buildNoHomeownerGuidanceCard(),
+          const PastUnitsCard(),
           const SizedBox(height: 18),
           AccountActivitySection(controller: controller),
         ],

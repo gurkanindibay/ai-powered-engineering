@@ -54,6 +54,7 @@ pub(super) fn joint_items_for_owner(
                 effective_due_date,
                 charge_created_late: effective_due_date != due.due_date,
                 days_overdue,
+                principal_amount: due.principal_amount,
                 principal_outstanding: principal,
                 penalty_outstanding: penalty,
                 total_outstanding: principal + penalty,

@@ -1713,12 +1713,12 @@ pub async fn request_correction(
     State(state): State<AppState>,
     ctx: AuthzContext,
     Json(req): Json<RequestCorrectionRequest>,
-) -> Result<(StatusCode, Json<AccrualCorrection>), ApiError> {
-    created(
-        CorrectionService::new(&state)
-            .request(&caller(&ctx), req)
-            .await,
-    )
+) -> Result<(StatusCode, Json<AccrualCorrectionView>), ApiError> {
+    let caller = caller(&ctx);
+    let (status, Json(correction)) =
+        created(CorrectionService::new(&state).request(&caller, req).await)?;
+    let view = approval_views::correction_view(&state, &caller, correction).await;
+    Ok((status, Json(view)))
 }
 
 pub async fn decide_correction(
@@ -1726,10 +1726,14 @@ pub async fn decide_correction(
     ctx: AuthzContext,
     Path(id): Path<i64>,
     Json(req): Json<DecideRequest>,
-) -> ApiResult<AccrualCorrection> {
-    ok(CorrectionService::new(&state)
-        .decide_with_step_up(&caller(&ctx), id, req, ctx.stepped_up)
-        .await)
+) -> ApiResult<AccrualCorrectionView> {
+    let caller = caller(&ctx);
+    let Json(correction) = ok(CorrectionService::new(&state)
+        .decide_with_step_up(&caller, id, req, ctx.stepped_up)
+        .await)?;
+    Ok(Json(
+        approval_views::correction_view(&state, &caller, correction).await,
+    ))
 }
 
 pub async fn request_bulk_tariff_correction(

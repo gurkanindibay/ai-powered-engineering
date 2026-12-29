@@ -543,6 +543,16 @@ pub struct AccrualBatch<'a> {
     pub source: &'a str,
     pub dues: &'a [(DuesLiability, Option<String>)],
     pub skipped: &'a [String],
+    /// Flats with nobody to bill. The month is still recorded for them (F3).
+    pub has_unowned_units: bool,
+}
+
+impl AccrualBatch<'_> {
+    /// Nothing was billed only because of skips the manager can fix, so no period
+    /// is recorded and the month can be accrued again (#2118).
+    fn leaves_month_unrecorded(&self) -> bool {
+        self.dues.is_empty() && !self.skipped.is_empty() && !self.has_unowned_units
+    }
 }
 
 /// The committed result of an accrual batch.
@@ -580,6 +590,18 @@ pub async fn commit_accrual_batch(
         .get(0);
     if later_closed {
         return Err(Box::new(AccrualConflict::EarlierPeriodAfterClosed));
+    }
+    // The run report alone records why.
+    if batch.leaves_month_unrecorded() {
+        record_accrual_run(&tx, site, batch, 0).await?;
+        tx.commit().await?;
+        return Ok(CommittedAccrual {
+            period_id: None,
+            period_opened: false,
+            due_ids: Vec::new(),
+            joint_owners: Default::default(),
+            liable_person_ids: Vec::new(),
+        });
     }
     let mut batch_units = Vec::new();
     for (due, _) in batch.dues {
@@ -798,20 +820,7 @@ pub async fn commit_accrual_batch(
     // true no-op. Keep its transaction from creating a second run record, while
     // retaining reports for empty batches that explicitly skipped units.
     if accrued > 0 || !batch.skipped.is_empty() {
-        tx.execute(
-            r#"
-            INSERT INTO dues_accrual_runs (site_id, period_key, source, accrued_count, skipped_units)
-            VALUES ($1, $2, $3, $4, $5)
-            "#,
-            &[
-                &site,
-                &batch.period_key,
-                &batch.source,
-                &accrued,
-                &batch.skipped,
-            ],
-        )
-        .await?;
+        record_accrual_run(&tx, site, batch, accrued).await?;
     }
     tx.commit().await?;
     Ok(CommittedAccrual {
@@ -821,6 +830,29 @@ pub async fn commit_accrual_batch(
         joint_owners,
         liable_person_ids,
     })
+}
+
+async fn record_accrual_run(
+    tx: &tokio_postgres::Transaction<'_>,
+    site: i64,
+    batch: &AccrualBatch<'_>,
+    accrued: i32,
+) -> DbResult<()> {
+    tx.execute(
+        r#"
+        INSERT INTO dues_accrual_runs (site_id, period_key, source, accrued_count, skipped_units)
+        VALUES ($1, $2, $3, $4, $5)
+        "#,
+        &[
+            &site,
+            &batch.period_key,
+            &batch.source,
+            &accrued,
+            &batch.skipped,
+        ],
+    )
+    .await?;
+    Ok(())
 }
 
 /// One accrual run as the manager sees it.

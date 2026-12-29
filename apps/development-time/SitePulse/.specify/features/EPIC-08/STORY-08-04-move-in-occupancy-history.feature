@@ -52,3 +52,10 @@ Feature: Move-in and historical occupancy audit trail
     When the manager creates an application invitation
     Then only the site invitation dialog opens
     And no error toast appears
+
+  @SC-08-04-09 @layer:backend @layer:flutter @linked @core
+  Scenario: A moved-out tenant keeps their own receipts and refunds
+    Given a tenant moved out with nothing open
+    When they sign in
+    Then their past flat is offered
+    And they read only their own receipts and refunds

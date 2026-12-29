@@ -1431,3 +1431,179 @@ async fn when_sole_manager_also_has_a_person_card_then_correction_self_approves_
     assert_eq!(approved.status, REQUEST_APPROVED);
     assert!(approved.self_approved);
 }
+
+// covers: SC-07-09-12
+#[tokio::test]
+async fn a_same_day_move_in_replaces_the_move_outs_pending_split_with_the_new_tenants_share() {
+    let state = fixture().await;
+    let mut due = liability("nov", "1500.00", today());
+    due.period = "2026-11".to_string();
+    due.debtor_type = DebtorType::Tenant;
+    due.liable_person_id = Some(12);
+    let moved_on = NaiveDate::from_ymd_opt(2026, 11, 19).expect("fixture date");
+    let tenant = |id, person_id, start: &str, end: Option<&str>| OccupancyHistoryItem {
+        id,
+        unit_id: 14,
+        person_id,
+        person_name: format!("Tenant {person_id}"),
+        person_phone: None,
+        person_email: None,
+        role: DebtorType::Tenant,
+        start_date: start.to_string(),
+        end_date: end.map(str::to_string),
+        is_active: end.is_none(),
+        exit_balance: Decimal::ZERO,
+        notes: None,
+        created_at: chrono::DateTime::UNIX_EPOCH,
+    };
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues.push(due);
+        inner
+            .sites
+            .iter_mut()
+            .find(|site| site.id == SITE)
+            .expect("fixture site")
+            .proration_enabled = true;
+        inner.dues_periods.push(DuesPeriod {
+            id: "period-nov".to_string(),
+            site_id: SITE.to_string(),
+            period_name: "2026-11".to_string(),
+            due_date: today(),
+            status: DuesPeriodStatus::Active,
+            review_status: Default::default(),
+            created_at: None,
+        });
+        inner.unit_occupancies.insert(
+            UNIT.to_string(),
+            vec![tenant(1, 12, "2026-01-01", Some("2026-11-19"))],
+        );
+    }
+    let occupancy = OccupancyService::new(state.clone());
+    let after_move_out = occupancy
+        .request_occupancy_corrections(&first_manager(), UNIT, moved_on)
+        .await
+        .unwrap();
+    assert_eq!(after_move_out.len(), 1);
+
+    state
+        .inner
+        .write()
+        .await
+        .unit_occupancies
+        .get_mut(UNIT)
+        .expect("history")
+        .push(tenant(2, 33, "2026-11-19", None));
+    let after_move_in = occupancy
+        .request_occupancy_corrections(&first_manager(), UNIT, moved_on)
+        .await
+        .unwrap();
+
+    let shares: Vec<_> = after_move_in[0]
+        .replacement_shares
+        .iter()
+        .map(|share| (share.debtor_type, share.liable_person_id, share.amount))
+        .collect();
+    assert_eq!(
+        shares,
+        vec![
+            (DebtorType::Tenant, Some(12), d("900.00")),
+            (DebtorType::Tenant, Some(33), d("600.00")),
+        ]
+    );
+    let listed = CorrectionService::new(&state).list(SITE).await;
+    let pending: Vec<_> = listed.iter().filter(|c| c.status == "PENDING").collect();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].id, after_move_in[0].id);
+}
+
+fn person(id: i64, name: &str) -> User {
+    User {
+        id: format!("person-{id}"),
+        site_id: SITE.to_string(),
+        full_name: name.to_string(),
+        email: format!("person-{id}@example.com"),
+        phone: String::new(),
+        password_hash: None,
+        role: Role::HomeResident,
+        must_change_password: false,
+        auth_provider: AuthProvider::Local,
+        google_sub: None,
+        avatar_url: None,
+        created_at: chrono::DateTime::UNIX_EPOCH,
+        person_id: Some(id),
+    }
+}
+
+// An approved card keeps the names, the Turkish reason and shows debts, not ids (#2115).
+// covers: SC-07-11-98
+#[tokio::test]
+async fn an_approved_split_card_names_the_people_and_its_new_debts() {
+    let state = fixture().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.users.push(person(501, "Eski Malik"));
+        inner.users.push(person(502, "Yeni Kiraci"));
+        let unit = inner.units.iter_mut().find(|u| u.id == UNIT).unwrap();
+        unit.tenant_user_id = Some("person-502".to_string());
+    }
+    push_due(&state, liability("card-1", "1000.00", today())).await;
+    let mut split = request(
+        "card-1",
+        CORRECTION_SPLIT_REISSUE,
+        None,
+        "Title transfer effective 2026-11-19 splits period 2026-11",
+    );
+    split.replacement_shares = vec![
+        CorrectionReplacementShare {
+            debtor_type: DebtorType::Owner,
+            amount: d("400.00"),
+            liable_person_id: Some(501),
+            due_date: None,
+        },
+        CorrectionReplacementShare {
+            debtor_type: DebtorType::Tenant,
+            amount: d("600.00"),
+            liable_person_id: None,
+            due_date: None,
+        },
+    ];
+    let service = CorrectionService::new(&state);
+    let requested = service.request(&first_manager(), split).await.unwrap();
+    let pending = sitepulse_backend::services::approval_views::correction_view(
+        &state,
+        &first_manager(),
+        requested.clone(),
+    )
+    .await;
+    assert_eq!(pending.share_names, ["Eski Malik", "Yeni Kiraci"]);
+
+    let approved = service
+        .decide(&second_manager(), requested.id, approve())
+        .await
+        .unwrap();
+    let card = sitepulse_backend::services::approval_views::correction_view(
+        &state,
+        &second_manager(),
+        approved,
+    )
+    .await;
+
+    assert!(card.correction.reason.starts_with("Tapu devri"));
+    assert!(card.correction.reason.contains("19.11.2026"));
+    assert_ne!(card.correction.requested_by, first_manager().actor());
+    assert_eq!(card.share_names[0], "Eski Malik");
+    let debts: Vec<(DebtorType, Decimal)> = card
+        .new_debts
+        .iter()
+        .map(|debt| (debt.debtor_type, debt.amount))
+        .collect();
+    assert_eq!(
+        debts,
+        [
+            (DebtorType::Owner, d("400.00")),
+            (DebtorType::Tenant, d("600.00"))
+        ]
+    );
+    assert_eq!(card.new_debts[0].debtor_name, "Eski Malik");
+}

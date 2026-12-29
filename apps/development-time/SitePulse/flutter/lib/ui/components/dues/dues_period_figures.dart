@@ -5,6 +5,7 @@ import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 import '../../../testing/test_id.dart';
+import '../tr_formats.dart';
 
 Widget buildPeriodFigures(
   BuildContext context,
@@ -63,7 +64,7 @@ Widget buildPeriodFigures(
       figure(
         'collected_percent',
         '% tahsil',
-        Text('%${figures.collectedPercent.toStringAsFixed(1).replaceAll('.', ',')}'),
+        Text(trRate(figures.collectedPercent)),
       ),
       ConstrainedBox(
         constraints: const BoxConstraints(minWidth: 120),

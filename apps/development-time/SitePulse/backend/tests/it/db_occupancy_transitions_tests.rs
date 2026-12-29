@@ -1310,3 +1310,31 @@ async fn when_a_block_name_has_a_dotted_capital_i_then_both_spellings_are_one_bl
     assert_eq!(first, second);
     t.drop_db().await;
 }
+
+// A person created by a move is named on the cards without a reload (#2115).
+// covers: SC-13-03-23
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn when_a_move_creates_a_tenant_then_the_read_model_names_them_at_once() {
+    let t = TestDb::create("moved_name").await;
+    let site = t.site().await;
+    let (unit, _) = t.unit_and_owner().await;
+    let state = AppState::with_pool(Some(t.pool.clone()));
+    state.reload_from_db().await.expect("load state");
+    let app = build_router(state.clone());
+    let token = login(&app).await;
+    vacate(&app, &token, site, unit).await;
+
+    let opened = tenant_move_in(&app, &token, site, unit, "Yeni Kiraci", "yeni@x.test").await;
+
+    let key = format!("person-{}", opened["person_id"].as_i64().expect("person"));
+    let inner = state.inner.read().await;
+    let name = inner
+        .users
+        .iter()
+        .find(|u| u.id == key)
+        .map(|u| u.full_name.clone());
+    assert_eq!(name.as_deref(), Some("Yeni Kiraci"));
+    drop(inner);
+    t.drop_db().await;
+}

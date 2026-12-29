@@ -332,6 +332,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Kiracı'), findsOneWidget);
     expect(submit().onPressed, isNotNull);
+    // The floating label of the next field stays clear of the debt line.
+    final debtLine = find.byKey(const Key('reassignment_target_debt'));
+    final name = find.ancestor(
+      of: find.text('Hedef ödeyen adı'),
+      matching: find.byType(TextFormField),
+    );
+    expect(
+      tester.getTopLeft(name).dy - tester.getBottomLeft(debtLine).dy,
+      greaterThanOrEqualTo(12),
+    );
   });
 
   // covers: SC-09-09-09

@@ -46,6 +46,7 @@ struct SiteBatch {
     due_date: NaiveDate,
     dues: Vec<(DuesLiability, Option<String>)>,
     skipped: Vec<String>,
+    has_unowned_units: bool,
 }
 
 struct CommittedSiteBatch {
@@ -288,6 +289,7 @@ pub async fn run_accrual_with_report(
                     due_date,
                     dues: Vec::new(),
                     skipped: Vec::new(),
+                    has_unowned_units: false,
                 };
                 for unit in &units_in_site {
                     let already = inner.dues.iter().any(|d| {
@@ -321,6 +323,7 @@ pub async fn run_accrual_with_report(
                         } else {
                             "no owner or tenant"
                         };
+                        batch.has_unowned_units = true;
                         batch.skipped.push(format!(
                             "{}: {reason}",
                             inner.unit_label(&unit.block_id, unit.unit_number)
@@ -448,6 +451,7 @@ pub async fn run_accrual_with_report(
                     source: "SCHEDULER",
                     dues: &batch.dues,
                     skipped: &batch.skipped,
+                    has_unowned_units: batch.has_unowned_units,
                 },
             )
             .await;

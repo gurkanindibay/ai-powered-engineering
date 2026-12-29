@@ -217,10 +217,10 @@ pub enum StatementAccess {
 /// Authorize the resident statement of a unit, which is a historical record.
 ///
 /// A current owner, tenant or household member may read it, and so may a former
-/// owner or tenant whose only remaining tie to the unit is a charge they still
-/// owe (after a move-out or a sale), or whose advance is held after the change,
-/// because the statement then returns only that person's own section. Every other unit endpoint keeps the
-/// current-relationship rule of [`unit`] through the response for this one.
+/// owner or tenant who still owes a charge, has an advance held, or has a
+/// receipt or a paid refund of their own on the unit (after a move-out or a
+/// sale), because the statement then returns only that person's own lines.
+/// Every other unit endpoint keeps the current-relationship rule of [`unit`].
 ///
 /// # Errors
 /// Returns a scoped 404 or dependency failure. Never falls back from DB to memory.
@@ -261,7 +261,12 @@ pub async fn statement_unit(
                     AND j.owner_person_id=actor.person_id \
                     AND d.status IN ('PENDING','OVERDUE')) OR EXISTS ( \
                     SELECT 1 FROM person_advance_holds h WHERE h.unit_id=u.id \
-                    AND h.person_id=actor.person_id AND h.balance > 0))",
+                    AND h.person_id=actor.person_id AND h.balance > 0) OR EXISTS ( \
+                    SELECT 1 FROM payment_receipts r WHERE r.unit_id=u.id AND r.site_id=$2 \
+                    AND actor.person_id IN (r.payer_person_id, r.on_behalf_of_person_id)) \
+                    OR EXISTS ( \
+                    SELECT 1 FROM advance_exit_disbursements x WHERE x.unit_id=u.id \
+                    AND x.site_id=$2 AND x.beneficiary_person_id=actor.person_id))",
                 &[&unit_id.0, &site.0, &user],
             )
             .await
@@ -289,6 +294,7 @@ pub async fn statement_unit(
         }) || !inner
             .held_advances_for(&target.id, Some(pid), None)
             .is_empty()
+            || inner.has_paid_history(&target.id, pid)
     });
     if has_history_on_unit {
         Ok(StatementAccess::Historical)
@@ -429,7 +435,8 @@ pub async fn resource(
                 }
                 drop(client);
                 drop(conn);
-                unit(state, claims, &unit_id.to_string()).await?;
+                // A former resident keeps their own receipts; ownership is checked below.
+                statement_unit(state, claims, &unit_id.to_string()).await?;
                 if actor_role != "SITE_MANAGER" && !claims.is_saas_admin() {
                     let allowed = match actor_role.as_str() {
                         "HOME_OWNER" => {
@@ -509,7 +516,7 @@ pub async fn resource(
         let payer_role = r.payer_role;
         let on_behalf_of_role = r.on_behalf_of_role;
         drop(inner);
-        unit(state, claims, &unit_id).await?;
+        statement_unit(state, claims, &unit_id).await?;
         if !claims.is_site_staff() && !claims.is_saas_admin() {
             let inner = state.inner.read().await;
             let user = crate::auth::find_account(&inner.users, &claims.sub)

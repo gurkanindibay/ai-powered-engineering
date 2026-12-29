@@ -1734,6 +1734,7 @@ async fn period_close_and_reopen_approval_serialize_on_the_site_lifecycle_guard(
             source: "SCHEDULER",
             dues: &empty_dues,
             skipped: &skipped,
+            has_unowned_units: false,
         },
     )
     .await;
@@ -1812,6 +1813,7 @@ async fn same_month_accrual_waiting_ahead_of_close_is_included_in_the_snapshot()
                 source: "SCHEDULER",
                 dues: &dues,
                 skipped: &skipped,
+                has_unowned_units: false,
             },
         )
         .await

@@ -72,3 +72,9 @@ Feature: Person import from Excel
     Given a file lists the same owner name and e-mail on two flats
     When the file is imported
     Then one person owns both flats and warnings read as Turkish sentences
+
+  @SC-12-09-12 @layer:backend @linked @core @role_manager
+  Scenario: The preview names an own amount for a new flat
+    Given an import row for a new flat whose amount differs from the flat type tariff
+    When the manager previews the import
+    Then the note names it as the flat's own amount next to the type tariff

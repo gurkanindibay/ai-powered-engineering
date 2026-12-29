@@ -137,3 +137,9 @@ Feature: Vendors, invoices, ledger and yearly account report
     Given an approved invoice whose manager signature is marked as self-approved
     When the expense audit lines are rendered
     Then the approval line shows "(Yönetici, tek yönetici onayı)"
+
+  @SC-11-07-13 @layer:flutter @linked @core @role_manager
+  Scenario: The last reminder date reads dd.MM.yyyy
+    Given an overdue flat that was reminded
+    When the accountant views the overdue list
+    Then the reminder date reads dd.MM.yyyy

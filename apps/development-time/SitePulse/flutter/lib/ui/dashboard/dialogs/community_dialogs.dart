@@ -403,7 +403,6 @@ Widget _buildAnnouncementItem(
                   color: AppColors.textSecondary(context),
                   fontSize: 12,
                 ),
-                overflow: TextOverflow.ellipsis,
               ),
             ),
           ],

@@ -447,7 +447,8 @@ async fn the_board_shows_the_money_of_assigned_sites_only() {
 
     assert!(board.iter().all(|row| row.site_id != "73"));
     let akasya = row(&board, "71");
-    assert_eq!(akasya.outstanding, Decimal::new(161_020, 2));
+    // 1,610.20 principal and the 97.12 late fee accrued up to 20 November (#2112).
+    assert_eq!(akasya.outstanding, Decimal::new(170_732, 2));
     assert_eq!(akasya.units_in_debt, 2);
     assert_eq!(akasya.month_accrued, Some(Decimal::new(300_030, 2)));
     assert_eq!(akasya.month_collected, Some(Decimal::new(140_010, 2)));
@@ -520,4 +521,22 @@ async fn a_reopened_month_is_offered_for_closing_again() {
         akasya.blocked_checks
     );
     assert!(akasya.close_available);
+}
+
+// covers: SC-07-18-23
+#[tokio::test]
+async fn the_open_total_includes_the_late_fee_evaluated_up_to_today() {
+    let (state, accountant) = board_state().await;
+    {
+        let mut inner = state.inner.write().await;
+        let flat = unit("71", 1);
+        // 100.00 due on 15 October, 36 days before the board's 20 November:
+        // the 5% monthly fee is 6.00 although no accrual row is stored yet.
+        inner.dues.push(due(&flat, 10, 10_000, 0));
+        inner.units.push(flat);
+    }
+
+    let board = rows(&state, &accountant).await;
+
+    assert_eq!(row(&board, "71").outstanding, Decimal::new(10_600, 2));
 }

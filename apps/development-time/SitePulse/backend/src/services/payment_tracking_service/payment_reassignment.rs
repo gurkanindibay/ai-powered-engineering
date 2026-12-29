@@ -18,6 +18,24 @@ pub(super) struct ReassignmentApproval {
 pub(super) const VIRMAN_REASSIGNMENT_REFUSAL: &str =
     "Avans mahsup makbuzları başka daireye aktarılamaz. Bunun yerine mahsup işlemini ters kaydedin.";
 
+/// Refuses a reassignment whose reversal can never post: the advance the receipt
+/// credited has since been used, so it can no longer be taken back (#2116).
+pub(super) fn check_reassignable_advance(
+    original: &PaymentReceipt,
+    spendable: Decimal,
+) -> PaymentResult<()> {
+    if spendable >= original.allocated_advance {
+        return Ok(());
+    }
+    Err(PaymentError::Conflict(format!(
+        "{} makbuzunun avansa aktardığı ₺{:.2} kullanılmış (kalan avans ₺{:.2}); \
+         ödeme aktarılamaz. Önce sonraki mahsupları ters kaydedin.",
+        original.receipt_number,
+        original.allocated_advance,
+        spendable.max(Decimal::ZERO)
+    )))
+}
+
 /// Exact RC-6 refusal message from PERIOD_AND_YEAR_CLOSE_ANALYSIS.md.
 pub const RC_6_CLOSED_MONTH_PAYMENT_EDIT: &str =
     "RC-6: Bu ödeme kapalı bir aya ait. Ters kayıt ve bugünün tarihiyle yeni ödeme oluşturulabilir.";
@@ -106,6 +124,10 @@ impl PaymentTrackingService {
                     ))
                 })?;
             check_reversible(&original, entry.settlement_status)?;
+            check_reassignable_advance(
+                &original,
+                inner.available_advance_of(&original.unit_id, &advance_debtor_of(&original)),
+            )?;
         }
 
         let target_unit = inner
@@ -224,6 +246,21 @@ impl PaymentTrackingService {
                 ));
             }
             check_reversible(&target.receipt, target.settlement_status)?;
+            if target.receipt.allocated_advance > Decimal::ZERO {
+                let debtor = advance_debtor_of(&target.receipt);
+                let have = crate::db::tx_lock_advance(&tx, target.unit_id, &debtor)
+                    .await
+                    .map_err(|e| PaymentError::Unavailable(e.to_string()))?;
+                let reserved = crate::db::payment_ops_repository::tx_pending_exit_advance_reserved(
+                    &tx,
+                    site_num,
+                    target.unit_id,
+                    &debtor,
+                )
+                .await
+                .map_err(|e| PaymentError::Unavailable(e.to_string()))?;
+                check_reassignable_advance(&target.receipt, have - reserved)?;
+            }
             if crate::auth::same_id(&target.receipt.unit_id, &reassignment.target_unit_id) {
                 return Err(PaymentError::Invalid(
                     "The target unit must differ from the original unit".to_string(),

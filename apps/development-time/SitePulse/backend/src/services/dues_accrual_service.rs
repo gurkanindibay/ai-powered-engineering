@@ -54,16 +54,43 @@ pub async fn list_accrual_runs(
     db::list_accrual_runs(pool, site_id, limit).await
 }
 
+/// Skipped units that are not already counted as vacant without an accrual, so a
+/// period names each flat once. A skip line reads `<unit label>: <reason>`.
+pub fn skipped_besides(skipped: &[String], vacant_labels: &[String]) -> usize {
+    skipped
+        .iter()
+        .filter(|line| {
+            !vacant_labels.iter().any(|label| {
+                line.strip_prefix(label.as_str())
+                    .is_some_and(|rest| rest.starts_with(':'))
+            })
+        })
+        .count()
+}
+
+/// [`skipped_besides`] for the vacant units of `inner` without an accrual.
+pub(crate) fn skipped_besides_vacant(
+    inner: &crate::state::AppStateInner,
+    skipped: &[String],
+    vacant_unit_ids: &[&str],
+) -> usize {
+    let labels: Vec<String> = inner
+        .units
+        .iter()
+        .filter(|unit| vacant_unit_ids.contains(&unit.id.as_str()))
+        .map(|unit| inner.unit_label(&unit.block_id, unit.unit_number))
+        .collect();
+    skipped_besides(skipped, &labels)
+}
+
 /// Units skipped by the latest accrual run of each billing period of a site.
 pub async fn skipped_units_by_period(
     pool: &Pool,
     site_id: &str,
-) -> DbResult<std::collections::HashMap<String, usize>> {
-    let mut counts = std::collections::HashMap::new();
+) -> DbResult<std::collections::HashMap<String, Vec<String>>> {
+    let mut latest = std::collections::HashMap::new();
     for run in db::list_accrual_runs(pool, site_id, 1000).await? {
-        counts
-            .entry(run.period_key)
-            .or_insert(run.skipped_units.len());
+        latest.entry(run.period_key).or_insert(run.skipped_units);
     }
-    Ok(counts)
+    Ok(latest)
 }

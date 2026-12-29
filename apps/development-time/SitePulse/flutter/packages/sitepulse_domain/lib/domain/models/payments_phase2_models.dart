@@ -23,6 +23,8 @@ class StatementOpenItem {
   final DateTime? effectiveDueDate;
   final bool chargeCreatedLate;
   final int daysOverdue;
+  /// The billed principal, or null from a server that does not send it.
+  final Decimal? principalAmount;
   final Decimal principalOutstanding;
   final Decimal penaltyOutstanding;
   final Decimal totalOutstanding;
@@ -42,6 +44,7 @@ class StatementOpenItem {
     this.effectiveDueDate,
     this.chargeCreatedLate = false,
     required this.daysOverdue,
+    this.principalAmount,
     required this.principalOutstanding,
     required this.penaltyOutstanding,
     required this.totalOutstanding,
@@ -61,6 +64,9 @@ class StatementOpenItem {
         effectiveDueDate: _date(j['effective_due_date']),
         chargeCreatedLate: j['charge_created_late'] == true,
         daysOverdue: (j['days_overdue'] as num?)?.toInt() ?? 0,
+        principalAmount: j['principal_amount'] == null
+            ? null
+            : _dec(j['principal_amount']),
         principalOutstanding: _dec(j['principal_outstanding']),
         penaltyOutstanding: _dec(j['penalty_outstanding']),
         totalOutstanding: _dec(j['total_outstanding']),

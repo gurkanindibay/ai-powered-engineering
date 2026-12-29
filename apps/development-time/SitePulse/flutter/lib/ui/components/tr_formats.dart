@@ -39,6 +39,12 @@ String trPercent(Decimal? value) => value == null
     ? '—'
     : '%${value.toStringAsFixed(1).replaceAll('.', ',')}';
 
+/// A collection rate as every screen writes it: `%17,6`, and `%80` when whole.
+String trRate(Decimal value) {
+  final text = value.toStringAsFixed(1).replaceAll('.', ',');
+  return '%${text.endsWith(',0') ? text.substring(0, text.length - 2) : text}';
+}
+
 /// The liability type code of a debt as the word shown to users.
 String expenseTypeLabel(String code) => switch (code) {
   'CAPITAL_DUES' => 'Demirbaş aidatı',

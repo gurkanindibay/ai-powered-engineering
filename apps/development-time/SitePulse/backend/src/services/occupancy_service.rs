@@ -36,6 +36,31 @@ fn is_period_closed(inner: &AppStateInner, site_id: &str, period: BillingPeriod)
     })
 }
 
+/// Reasons of the corrections an occupancy change requests on its own.
+const OPEN_PERIOD_REASON: &str = "Occupancy changed during open period";
+const CLOSED_PERIOD_REASON: &str = "Responsibility transfer for closed period";
+
+fn asks_for_the_same(
+    pending: &crate::models::AccrualCorrection,
+    request: &crate::models::RequestCorrectionRequest,
+) -> bool {
+    pending.kind == request.kind
+        && request.amount.is_none_or(|amount| amount == pending.amount)
+        && request
+            .debtor_type
+            .as_ref()
+            .is_none_or(|role| pending.new_debtor_type.as_ref() == Some(role))
+        && pending.replacement_shares.len() == request.replacement_shares.len()
+        && pending
+            .replacement_shares
+            .iter()
+            .zip(&request.replacement_shares)
+            .all(|(a, b)| {
+                (a.debtor_type, a.amount, a.liable_person_id)
+                    == (b.debtor_type, b.amount, b.liable_person_id)
+            })
+}
+
 pub struct OccupancyService {
     state: AppState,
 }
@@ -264,7 +289,7 @@ impl OccupancyService {
                 );
                 continue;
             }
-            let reason = format!("Occupancy changed during open period {}", period.key());
+            let reason = format!("{OPEN_PERIOD_REASON} {}", period.key());
             // Accept the rows the month's split already describes, then reconcile the tail:
             // an occupancy change cuts the person of the last row, and every new share
             // follows theirs.
@@ -275,6 +300,11 @@ impl OccupancyService {
                         || target.1 != dues[i].principal_amount
                 })
             }) else {
+                // The rows already match who occupied the unit: nothing is left to move.
+                for due in &dues {
+                    self.withdraw_stale_corrections(&correction_service, caller, due, None)
+                        .await?;
+                }
                 continue;
             };
             let last = dues.len() - 1;
@@ -348,9 +378,13 @@ impl OccupancyService {
             })
             .collect();
         if reductions.is_empty() || added_shares.is_empty() {
+            for due in dues {
+                self.withdraw_stale_corrections(service, caller, due, None)
+                    .await?;
+            }
             return Ok(Vec::new());
         }
-        let reason = format!("Responsibility transfer for closed period {}", period.key());
+        let reason = format!("{CLOSED_PERIOD_REASON} {}", period.key());
         let mut results = Vec::new();
         let mut share_idx = 0;
         let mut share_rem = added_shares[0].amount;
@@ -384,6 +418,8 @@ impl OccupancyService {
                 replacement_shares: shares,
                 reason: reason.clone(),
             };
+            self.withdraw_stale_corrections(service, caller, due, Some(&request))
+                .await?;
             match service.request(caller, request).await {
                 Ok(correction) => results.push(correction),
                 Err(error) => {
@@ -407,6 +443,51 @@ impl OccupancyService {
         Ok(results)
     }
 
+    /// Rejects a pending correction an earlier occupancy change requested for this
+    /// liability when a later change asks for something else: a move-out followed
+    /// by a move-in must not leave the move-out's split waiting (#2114). Corrections
+    /// a person requested are left alone.
+    async fn withdraw_stale_corrections(
+        &self,
+        service: &CorrectionService,
+        caller: &Caller,
+        due: &crate::models::DuesLiability,
+        wanted: Option<&crate::models::RequestCorrectionRequest>,
+    ) -> FinanceResult<()> {
+        let stale: Vec<i64> = {
+            let inner = self.state.inner.read().await;
+            inner
+                .finance
+                .corrections
+                .iter()
+                .filter(|c| {
+                    c.status == crate::models::REQUEST_PENDING
+                        && crate::auth::same_id(&c.site_id, &caller.site_id)
+                        && crate::auth::same_id(&c.due_id, &due.id)
+                        && (c.reason.starts_with(OPEN_PERIOD_REASON)
+                            || c.reason.starts_with(CLOSED_PERIOD_REASON))
+                        && !wanted.is_some_and(|request| asks_for_the_same(c, request))
+                })
+                .map(|c| c.id)
+                .collect()
+        };
+        for id in stale {
+            service
+                .decide(
+                    caller,
+                    id,
+                    crate::models::DecideRequest {
+                        approve: false,
+                        note: Some(
+                            "Sonraki doluluk değişikliği bu talebin yerini aldı".to_string(),
+                        ),
+                    },
+                )
+                .await?;
+        }
+        Ok(())
+    }
+
     /// Requests the four-eyes correction that turns one liability into `shares`: a split when
     /// several people owe the days, a re-issue when one does, a cancellation when nobody does.
     /// A pending correction of the same liability is returned instead of a second request.
@@ -423,6 +504,8 @@ impl OccupancyService {
             && shares[0].1 == due.principal_amount
             && (shares[0].2.is_none() || shares[0].2 == due.liable_person_id);
         if unchanged {
+            self.withdraw_stale_corrections(service, caller, due, None)
+                .await?;
             return Ok(Vec::new());
         }
         let request = match shares {
@@ -476,6 +559,8 @@ impl OccupancyService {
                 }
             }
         };
+        self.withdraw_stale_corrections(service, caller, due, Some(&request))
+            .await?;
         match service.request(caller, request).await {
             Ok(correction) => Ok(vec![correction]),
             Err(error) => {
@@ -675,8 +760,25 @@ impl OccupancyService {
             None => None,
         };
         tx.commit().await?;
+        // The unit's people, so a person created by this move is named right away.
+        // The move is committed: a failed read is logged, not returned.
+        let persons = crate::db::unit_mirror::load_unit_mirror(pool, site, unit)
+            .await
+            .inspect_err(
+                |error| tracing::error!(%error, unit_id = unit, "Unit people re-read failed"),
+            )
+            .ok()
+            .flatten()
+            .map(|mirror| mirror.persons)
+            .unwrap_or_default();
         {
             let mut inner = self.state.inner.write().await;
+            for person in persons {
+                match inner.users.iter().position(|u| u.id == person.id) {
+                    Some(pos) => inner.users[pos] = person,
+                    None => inner.users.push(person),
+                }
+            }
             if let Some(leaver) = closed
                 .as_ref()
                 .filter(|item| item.role == DebtorType::Tenant)
