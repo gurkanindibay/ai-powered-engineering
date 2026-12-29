@@ -75,3 +75,10 @@ Feature: Monthly dues periodic accrual and duplicate prevention
     Given flats that are vacant and also skipped by the accrual
     When the period card is built
     Then each flat is counted only as vacant
+
+  @SC-07-07-12 @layer:backend @linked @core
+  Scenario: Scheduled accrual applies an existing advance under the scheduler identity
+    Given a unit with an existing owner advance balance
+    When the monthly accrual runs under the dues-scheduler service identity
+    Then the existing advance is applied to the newly accrued liability
+    And non-offset writes remain rejected by the scheduler audit trigger guard
