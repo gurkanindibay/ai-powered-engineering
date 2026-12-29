@@ -553,9 +553,10 @@ pub async fn accrue_monthly_dues(
     //    Memory follows from the committed result only.
     let mut period_db_id: Option<String> = None;
     let mut joint_owners = std::collections::HashMap::new();
-    // A run that accrues nothing opens no period, so it can be repeated after a fix.
-    let has_dues = !accrued.is_empty();
-    let mut period_opened = has_dues && state.pool.is_none() && !period_was_open;
+    // A run that bills nothing only because of fixable skips records no period.
+    let records_period =
+        !accrued.is_empty() || skipped.is_empty() || !units_without_owner.is_empty();
+    let mut period_opened = records_period && state.pool.is_none() && !period_was_open;
     if let Some(ref pool) = state.pool {
         if !accrued.is_empty() || !skipped.is_empty() || !units_without_owner.is_empty() {
             let committed = crate::services::dues_accrual_service::commit_accrual_batch(
@@ -568,6 +569,7 @@ pub async fn accrue_monthly_dues(
                     source: "MANUAL",
                     dues: &accrued,
                     skipped: &skipped,
+                    has_unowned_units: !units_without_owner.is_empty(),
                 },
             )
             .await
@@ -599,7 +601,7 @@ pub async fn accrue_monthly_dues(
             crate::auth::same_id(&p.site_id, &payload.site_id)
                 && BillingPeriod::parse(&p.period_name).ok() == Some(billing_period)
         });
-        if !has_dues {
+        if !records_period {
         } else if !known {
             let id = period_db_id.unwrap_or_else(|| {
                 (inner
@@ -664,7 +666,7 @@ pub async fn accrue_monthly_dues(
     });
 
     if newly_accrued_units_count == 0 {
-        let already_accrued = period_already_exists && !existing_units.is_empty();
+        let already_accrued = period_already_exists;
         return Ok((
             StatusCode::OK,
             Json(AccrueDuesPeriodResponse {

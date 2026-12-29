@@ -543,6 +543,16 @@ pub struct AccrualBatch<'a> {
     pub source: &'a str,
     pub dues: &'a [(DuesLiability, Option<String>)],
     pub skipped: &'a [String],
+    /// Flats with nobody to bill. The month is still recorded for them (F3).
+    pub has_unowned_units: bool,
+}
+
+impl AccrualBatch<'_> {
+    /// Nothing was billed only because of skips the manager can fix, so no period
+    /// is recorded and the month can be accrued again (#2118).
+    fn leaves_month_unrecorded(&self) -> bool {
+        self.dues.is_empty() && !self.skipped.is_empty() && !self.has_unowned_units
+    }
 }
 
 /// The committed result of an accrual batch.
@@ -581,12 +591,9 @@ pub async fn commit_accrual_batch(
     if later_closed {
         return Err(Box::new(AccrualConflict::EarlierPeriodAfterClosed));
     }
-    // Nothing to accrue: no period row, so the month can still be accrued once the
-    // skipped units are fixed. The run report alone records why.
-    if batch.dues.is_empty() {
-        if !batch.skipped.is_empty() {
-            record_accrual_run(&tx, site, batch, 0).await?;
-        }
+    // The run report alone records why.
+    if batch.leaves_month_unrecorded() {
+        record_accrual_run(&tx, site, batch, 0).await?;
         tx.commit().await?;
         return Ok(CommittedAccrual {
             period_id: None,
