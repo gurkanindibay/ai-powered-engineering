@@ -115,8 +115,9 @@ INVARIANTS: tuple[Invariant, ...] = (
         title="Debt components add up to the booked payment",
         explanation=(
             "A liability's paid amount is its paid principal plus its paid fee, each component stays "
-            "inside what was owed, a cancelled charge carries no money, and the payment allocations "
-            "reconcile to what the liability records as paid."
+            "inside what was owed, a cancelled charge keeps paid money only when an approved "
+            "cancelling correction moved that exact amount to advance (leaving allocations intact), "
+            "and the payment allocations reconcile to what the liability records as paid."
         ),
         remediation="Reset the preset; if it persists, attach the failing liability ids to the bug bundle.",
         checks=(
@@ -140,7 +141,24 @@ INVARIANTS: tuple[Invariant, ...] = (
                       OR d.paid_principal < 0 OR d.paid_principal > d.principal_amount
                       OR d.paid_penalty < 0 OR d.paid_penalty > d.delay_penalty
                       OR (d.status = 'CANCELLED'
-                          AND (d.paid_principal <> 0 OR d.paid_penalty <> 0 OR d.paid_amount <> 0))
+                          AND (d.paid_principal <> 0 OR d.paid_penalty <> 0 OR d.paid_amount <> 0)
+                          AND NOT EXISTS (
+                              SELECT 1
+                              FROM accrual_corrections ac
+                              WHERE ac.due_id = d.id
+                                AND ac.site_id = u.site_id
+                                AND ac.status = 'APPROVED'
+                                AND ac.kind IN (
+                                    'CANCEL',
+                                    'REISSUE',
+                                    'SPLIT_REISSUE',
+                                    'RESPONSIBILITY_TRANSFER'
+                                )
+                                AND (ac.kind <> 'RESPONSIBILITY_TRANSFER'
+                                     OR ac.amount = ac.principal_before)
+                                AND ac.paid_before = d.paid_amount
+                                AND ac.advance_credited = d.paid_amount
+                          ))
                   )
                 """,
             ),

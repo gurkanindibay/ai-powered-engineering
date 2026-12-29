@@ -931,7 +931,7 @@ pub struct JournalEntryView {
     #[serde(default)]
     pub id: String,
     pub date: NaiveDate,
-    /// `ACCRUAL`, `PENALTY`, `RECEIPT`, `REVERSAL`, `ADVANCE_USE`, `WAIVER`,
+    /// `ACCRUAL`, `PENALTY`, `RECEIPT`, `REVERSAL`, `ADVANCE_USE`, `EXIT_PAYOUT`, `WAIVER`,
     /// `WRITE_OFF`, `EXPENSE`, `EXPENSE_PAYMENT`, `CAPITAL_DISBURSEMENT` or a manual kind.
     pub source: String,
     pub reference: String,

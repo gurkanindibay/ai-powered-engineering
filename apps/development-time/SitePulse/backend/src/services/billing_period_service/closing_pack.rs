@@ -458,6 +458,7 @@ fn source_label(source: &str) -> &'static str {
         "RECEIPT" => "Tahsilat",
         "REVERSAL" => "Ters kayıt",
         "ADVANCE_USE" => "Avans mahsubu",
+        "EXIT_PAYOUT" => "Avans iadesi",
         "WAIVER" => "Af",
         "WRITE_OFF" => "Alacak silme",
         "EXPENSE" => "Gider",

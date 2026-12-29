@@ -1171,7 +1171,8 @@ async fn corrections_round_trip_through_postgresql() {
         .get(0);
     assert_eq!(replacements, 2);
 
-    // A reload brings the corrections back; the cancelled liability stays out of memory.
+    // A reload brings back both the corrections and the cancelled liability,
+    // so closed-year books keep its original accrual date and late fees (#2172).
     let reloaded = AppState::with_pool(Some(pool.clone()));
     {
         let mut inner = reloaded.inner.write().await;
@@ -1186,16 +1187,33 @@ async fn corrections_round_trip_through_postgresql() {
     assert!(listed
         .iter()
         .any(|c| c.id == credited.id && c.penalty_reversed == Some(Decimal::ZERO)));
-    assert!(
-        reloaded
-            .inner
-            .read()
-            .await
-            .dues
-            .iter()
-            .all(|due| due.id != to_cancel.id),
-        "a cancelled liability is not loaded"
-    );
+    let reloaded_cancelled = reloaded
+        .inner
+        .read()
+        .await
+        .dues
+        .iter()
+        .find(|due| due.id == to_cancel.id)
+        .cloned()
+        .expect("a cancelled liability must be preserved on reload");
+    assert_eq!(reloaded_cancelled.status, DebtStatus::Cancelled);
+    assert_eq!(reloaded_cancelled.total_amount, Decimal::ZERO);
+    let expected_accrual_date = match sitepulse_domain::domain::billing_period::BillingPeriod::parse(
+        &reloaded_cancelled.period,
+    ) {
+        Ok(period) => reloaded_cancelled
+            .due_date
+            .clamp(period.first_day(), period.last_day()),
+        Err(_) => reloaded_cancelled.due_date,
+    };
+    let reloaded_journal = AccountingService::new(&reloaded)
+        .journal(&site, None, None)
+        .await;
+    let accrual_entry = reloaded_journal
+        .iter()
+        .find(|entry| entry.source == "ACCRUAL" && entry.reference == to_cancel.id)
+        .expect("cancelled liability retains its original ACCRUAL journal entry");
+    assert_eq!(accrual_entry.date, expected_accrual_date);
     assert_eq!(
         reloaded
             .inner
