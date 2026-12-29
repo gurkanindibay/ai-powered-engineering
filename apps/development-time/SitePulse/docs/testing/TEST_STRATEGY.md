@@ -1,5 +1,10 @@
 # SitePulse Test Strategy and Report (single source)
 
+Security-center pagination compares every displayed event with the site audit
+rows, excluding access events and matching period-trigger duplicates. The
+browser fixture verifies that the semantic event and an unmatched trigger
+remain visible across the complete paginated list.
+
 Receipt snapshot tests verify exact decimal allocation amounts and reject invalid stored snapshots. Seeder tests check that preset receipts write decimal amounts as strings.
 
 Ownership and tenant regression coverage includes a real title transfer followed by capital audit CSV liability attribution, pending application conflict messages, and direct site invitation delivery without dashboard notification. The site-date defaults and transfer approval messaging browser journeys remain pending.

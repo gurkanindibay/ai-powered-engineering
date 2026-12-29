@@ -30,6 +30,7 @@ Feature: Multi-site and multi-profile switching, step-up auth, refresh cookies, 
     When the manager loads older events
     Then the request carries the last event id as its before cursor
     And the older rows are appended and a short page ends the list
+    And a matching period trigger is hidden while an unmatched trigger remains visible
 
   @SC-06-08-05 @layer:flutter @linked @core @role_manager
   Scenario: Audit export is offered by permission and handles step-up and failures
