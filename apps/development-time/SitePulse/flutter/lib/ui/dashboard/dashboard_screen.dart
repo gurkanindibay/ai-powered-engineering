@@ -32,7 +32,6 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'dashboard_controller.dart';
 
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
-import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 
 import 'dialogs/community_dialogs.dart';
 import 'dialogs/provisioning_dialogs.dart';

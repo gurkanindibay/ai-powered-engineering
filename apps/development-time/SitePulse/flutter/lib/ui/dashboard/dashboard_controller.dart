@@ -441,6 +441,7 @@ class DashboardController extends ChangeNotifier {
   List<CapitalDuesSummary> _capitalDues = [];
   List<CapitalDuesSummary> get capitalDues => List.unmodifiable(_capitalDues);
   List<MyUnit> get myUnits => residentDashboardLoad.myUnits;
+  bool get activeUnitIsHistorical => residentDashboardLoad.isHistoricalUnit;
 
   /// Shows another of the resident's flats on every resident screen (#1711).
   Future<void> switchUnit(MyUnit unit) async {
@@ -1430,23 +1431,21 @@ class DashboardController extends ChangeNotifier {
     final effectiveUnitId =
         unitId ?? (_activeUnit.id.isNotEmpty ? _activeUnit.id : null);
     if (effectiveUnitId == null || effectiveUnitId.isEmpty) return;
-    fetchUnitMatchingCriteria(effectiveUnitId);
-    if (isTestMode || canManageHousehold) {
-      fetchHouseholdMembers(effectiveUnitId);
-    }
     try {
       final url = ApiClient.uri('/api/v1/residents/$effectiveUnitId/dashboard');
       final response = await ApiClient.get(url)
           .timeout(ResidentDashboardLoad.requestTimeout);
       if (response.statusCode == 200) {
         if (_activeUnit.id != requestedActiveUnitId) return;
+        residentDashboardLoad.isHistoricalUnit = false;
+        fetchUnitMatchingCriteria(effectiveUnitId);
+        if (isTestMode || canManageHousehold) fetchHouseholdMembers(effectiveUnitId);
         final data = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
         final snapshot = ResidentDashboardSnapshot.fromJson(data, effectiveUnitId);
         final switched = _activeUnit.id == effectiveUnitId &&
             await residentDashboardLoad.openIndebtedFlat(snapshot.myUnits,
                 () => _activeUnit, (u) => _activeUnit = u, fetchResidentDashboard);
         if (switched) return;
-        // Set before applying: the snapshot notifies listeners.
         residentDashboardLoad.markAnswered(effectiveUnitId);
         _applySnapshot(snapshot, updateUnit: _activeUnit.id == effectiveUnitId);
         if (_activeUnit.id == effectiveUnitId) {
@@ -1455,7 +1454,16 @@ class DashboardController extends ChangeNotifier {
       } else if (response.statusCode >= 500 &&
           _activeUnit.id == effectiveUnitId) {
         _restoreResidentDashboardCache(effectiveUnitId);
-      } else if (response.statusCode < 500) {
+      } else if (response.statusCode < 500 && _activeUnit.id == effectiveUnitId) {
+        final fb = await residentDashboardLoad.fetchHistoricalFallback(_activeUnit, (id) async {
+          final r = await ApiClient.get(ApiClient.uri('/api/v1/residents/$id/statement')).timeout(ResidentDashboardLoad.requestTimeout);
+          return r.statusCode == 200 ? json.decode(utf8.decode(r.bodyBytes)) as Map<String, dynamic> : null;
+        });
+        if (_activeUnit.id != requestedActiveUnitId) return;
+        _activeUnit = fb?.unit ?? ApartmentUnit.empty;
+        _duesList = fb?.dues ?? [];
+        _accountTransactions = fb?.transactions ?? [];
+        if (fb != null) _capitalDues = [];
         residentDashboardLoad.markAnswered(effectiveUnitId);
         notifyListeners();
       }

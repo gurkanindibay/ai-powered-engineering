@@ -16,7 +16,6 @@ import 'resident_receipt_detail_page.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/sp_semantics.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
-import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 
 import '../dashboard_controller.dart';
 
@@ -31,13 +30,15 @@ void showReceiptsDialog(
       .where((t) => t.isCredit && t.receiptNumber != null)
       .toList();
 
+  final unitDesc = controller.activeUnit.displayLabel;
+  final siteName = controller.activeUnit.siteName.isNotEmpty
+      ? controller.activeUnit.siteName
+      : controller.userSession.siteName;
   AppFullscreenPage.push<Object?>(
     context: context,
     builder: (ctx) => AppFullscreenPage(
       title: 'Ödeme Makbuzları & Dekontlar',
-      subtitle: controller.activeUnit.id.isEmpty
-          ? controller.userSession.siteName
-          : '${controller.activeUnit.siteName} • ${unitLabel(controller.activeUnit.block, controller.activeUnit.unitNo)}',
+      subtitle: unitDesc.isEmpty ? siteName : '$siteName • $unitDesc',
       icon: Container(
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
@@ -362,6 +363,7 @@ void showSingleReceiptDetailDialog(
   final siteName = activeUnit.siteName.isNotEmpty
       ? activeUnit.siteName
       : controller.siteName;
+  final unitDesc = activeUnit.displayLabel;
   AppFullscreenPage.push<Object?>(
     context: context,
     builder: (ctx) => ResidentReceiptDetailPage(
@@ -373,9 +375,7 @@ void showSingleReceiptDetailDialog(
       transactionAmount: tx.amount,
       transactionDate: tx.date,
       transactionSubtitle: tx.subtitle,
-      siteAndUnitLabel: activeUnit.id.isEmpty
-          ? siteName
-          : '$siteName • ${unitLabel(activeUnit.block, activeUnit.unitNo)}',
+      siteAndUnitLabel: unitDesc.isEmpty ? siteName : '$siteName • $unitDesc',
     ),
   );
 }

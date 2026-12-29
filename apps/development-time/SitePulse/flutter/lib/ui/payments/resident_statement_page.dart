@@ -69,11 +69,12 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
   late final AppLifecycleListener _lifecycle;
   CardPaymentIntent? _checkout;
   Timer? _poll;
+  String? _loadedUnitLabel;
 
   @override
   void initState() {
     super.initState();
-    _future = _repo.statement(widget.unitId);
+    _future = _loadStatement();
     // The card is approved in another tab, whose timers a browser may slow
     // down: ask again as soon as the resident returns.
     _lifecycle = AppLifecycleListener(
@@ -84,6 +85,22 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
         _refreshCheckout();
       },
     );
+  }
+
+  Future<ResidentStatement> _loadStatement() async {
+    final st = await _repo.statement(widget.unitId);
+    if (mounted && st.unitLabel.trim().isNotEmpty && _loadedUnitLabel != st.unitLabel) {
+      setState(() => _loadedUnitLabel = st.unitLabel);
+    }
+    return st;
+  }
+
+  String get _effectiveSubtitle {
+    final raw = widget.subtitle.trim();
+    if (raw.isEmpty || raw.endsWith('D:0')) {
+      return _loadedUnitLabel ?? (raw.endsWith('D:0') ? '' : raw);
+    }
+    return raw;
   }
 
   /// Follows the checkout until the provider reports it paid or refused.
@@ -123,7 +140,7 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
   }
 
   void _reload() => setState(() {
-    _future = _repo.statement(widget.unitId);
+    _future = _loadStatement();
   });
 
   @override
@@ -180,7 +197,7 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
   Widget build(BuildContext context) {
     return AppFullscreenPage(
       title: 'Hesap Ekstresi',
-      subtitle: widget.subtitle,
+      subtitle: _effectiveSubtitle,
       icon: const Icon(
         Icons.account_balance_wallet_outlined,
         color: AppColors.accentCyan,
@@ -258,7 +275,8 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                         'Yönetimi ekranındaki "Tahsilat Gir" ile kaydedin.',
                   ),
                 )
-              else if (!widget.historyOnly)
+              else if (!widget.historyOnly ||
+                  st.debtors.any((d) => d.openItems.isNotEmpty))
                 StatementSelfService(
                   unitId: widget.unitId,
                   statement: st,

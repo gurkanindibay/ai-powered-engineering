@@ -1058,3 +1058,253 @@ async fn when_a_debt_list_is_read_then_each_debt_reports_the_state_of_its_month(
         .iter()
         .all(|month| month["period_status"] == "CLOSED"));
 }
+
+#[tokio::test]
+async fn when_moved_out_tenant_with_open_debt_pays_own_debt_then_intent_and_capture_succeed_without_touching_current_tenant(
+) {
+    let state = state_after_tenant_replacement().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.finance.virman_requests.push(VirmanRequest {
+            id: 7001,
+            site_id: SITE.to_string(),
+            unit_id: UNIT.to_string(),
+            source_debtor: "TENANT".to_string(),
+            target_debtor: "OWNER".to_string(),
+            amount: d("100.00"),
+            note: Some("Mert virman".to_string()),
+            requested_by: "user:person-202 <person-202@sitepulse.local>".to_string(),
+            status: REQUEST_PENDING.to_string(),
+            decided_by: None,
+            decided_at: None,
+            decision_note: None,
+            receipt_number: None,
+            created_at: chrono::DateTime::from_timestamp(1_760_000_000, 0).unwrap_or_default(),
+        });
+        inner.finance.disputes.push(LedgerDispute {
+            id: 8001,
+            site_id: SITE.to_string(),
+            unit_id: UNIT.to_string(),
+            due_id: "due-mert-nov".to_string(),
+            debtor_type: "TENANT".to_string(),
+            reason: "Mert private dispute".to_string(),
+            raised_by: "user:person-202 <person-202@sitepulse.local>".to_string(),
+            status: DISPUTE_OPEN.to_string(),
+            resolution_note: None,
+            resolved_by: None,
+            resolved_at: None,
+            created_at: chrono::DateTime::from_timestamp(1_760_000_000, 0).unwrap_or_default(),
+        });
+    }
+    let dan = support::token(&state, "person-201", Role::HomeResident, SITE, None).await;
+    let mert = support::token(&state, "person-202", Role::HomeResident, SITE, None).await;
+
+    // Dashboard stays 404 for former tenant (SC-13-10-05).
+    let (dash_status, _) = call(
+        build_router(state.clone()),
+        "GET",
+        "/api/v1/residents/d-14/dashboard",
+        Some(&dan),
+        None,
+    )
+    .await;
+    assert_eq!(dash_status, StatusCode::NOT_FOUND);
+
+    // Past-units includes unit with unpaid debt even before any payment.
+    let (past_status, past_body) = call(
+        build_router(state.clone()),
+        "GET",
+        "/api/v1/auth/past-units",
+        Some(&dan),
+        None,
+    )
+    .await;
+    assert_eq!(past_status, StatusCode::OK, "past units: {past_body}");
+    assert!(past_body.contains(UNIT), "expected {UNIT} in {past_body}");
+
+    // Virman-requests and disputes succeed (200) without leaking Mert's records.
+    for path in [
+        "/api/v1/residents/d-14/virman-requests",
+        "/api/v1/residents/d-14/disputes",
+    ] {
+        let (status, body) = call(build_router(state.clone()), "GET", path, Some(&dan), None).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {body}");
+        assert_eq!(
+            body.trim(),
+            "[]",
+            "{path} must not leak current tenant items: {body}"
+        );
+    }
+
+    // Cannot create virman request on the flat after moving out.
+    let (virman_post_status, _) = call(
+        build_router(state.clone()),
+        "POST",
+        "/api/v1/residents/d-14/virman-requests",
+        Some(&dan),
+        Some(serde_json::json!({ "amount": "50.00" })),
+    )
+    .await;
+    assert_eq!(virman_post_status, StatusCode::NOT_FOUND);
+
+    // Cannot dispute Mert's liability, can dispute own liability.
+    let (bad_dispute_status, _) = call(
+        build_router(state.clone()),
+        "POST",
+        "/api/v1/residents/d-14/disputes",
+        Some(&dan),
+        Some(serde_json::json!({ "due_id": "due-mert-nov", "reason": "Not mine" })),
+    )
+    .await;
+    assert_eq!(bad_dispute_status, StatusCode::FORBIDDEN);
+
+    let (own_dispute_status, own_dispute_body) = call(
+        build_router(state.clone()),
+        "POST",
+        "/api/v1/residents/d-14/disputes",
+        Some(&dan),
+        Some(serde_json::json!({ "due_id": "due-dan-oct", "reason": "Fatura hatalı" })),
+    )
+    .await;
+    assert_eq!(
+        own_dispute_status,
+        StatusCode::CREATED,
+        "{own_dispute_body}"
+    );
+    let (dan_disputes_status, dan_disputes_body) = call(
+        build_router(state.clone()),
+        "GET",
+        "/api/v1/residents/d-14/disputes",
+        Some(&dan),
+        None,
+    )
+    .await;
+    assert_eq!(dan_disputes_status, StatusCode::OK);
+    assert!(
+        dan_disputes_body.contains("due-dan-oct"),
+        "{dan_disputes_body}"
+    );
+    assert!(
+        !dan_disputes_body.contains("due-mert-nov"),
+        "{dan_disputes_body}"
+    );
+
+    // Cannot pay Mert's liability or pay jointly liable tenant balance.
+    let (bad_intent_status, _) = call(
+        build_router(state.clone()),
+        "POST",
+        "/api/v1/residents/d-14/payment-intents",
+        Some(&dan),
+        Some(serde_json::json!({
+            "amount": "800.00",
+            "designation": { "due_ids": ["due-mert-nov"], "exact": true }
+        })),
+    )
+    .await;
+    assert_eq!(bad_intent_status, StatusCode::BAD_REQUEST);
+
+    // Can create payment intent for own open liability ("due-dan-oct").
+    let (intent_status, intent_body) = call(
+        build_router(state.clone()),
+        "POST",
+        "/api/v1/residents/d-14/payment-intents",
+        Some(&dan),
+        Some(serde_json::json!({
+            "amount": "1016.13",
+            "designation": { "due_ids": ["due-dan-oct"], "exact": true }
+        })),
+    )
+    .await;
+    assert_eq!(
+        intent_status,
+        StatusCode::CREATED,
+        "create intent: {intent_body}"
+    );
+    let intent: PaymentIntent = serde_json::from_str(&intent_body).expect("intent JSON");
+    assert_eq!(intent.payer_name, "Dan Yılmaz");
+    assert_eq!(intent.debtor_type, "TENANT");
+
+    // Mert cannot read Dan's historical payment intent.
+    let (mert_get_intent, _) = call(
+        build_router(state.clone()),
+        "GET",
+        &format!("/api/v1/residents/d-14/payment-intents/{}", intent.id),
+        Some(&mert),
+        None,
+    )
+    .await;
+    assert_eq!(mert_get_intent, StatusCode::NOT_FOUND);
+
+    // Capture the payment and verify isolation.
+    let captured = sitepulse_backend::services::CardPaymentService::new(state.clone())
+        .apply_provider_event(ProviderWebhookEvent {
+            provider: intent.provider.clone(),
+            provider_ref: intent.provider_ref.clone(),
+            status: "CAPTURED".into(),
+            amount: intent.amount,
+            fee_amount: None,
+            three_ds_status: None,
+            failure_reason: None,
+        })
+        .await
+        .expect("capture Dan's payment");
+    let receipt_no = captured.receipt_number.expect("receipt number");
+
+    let inner = state.inner.read().await;
+    let dan_due = inner
+        .dues
+        .iter()
+        .find(|d| d.id == "due-dan-oct")
+        .expect("dan due");
+    let mert_due = inner
+        .dues
+        .iter()
+        .find(|d| d.id == "due-mert-nov")
+        .expect("mert due");
+    assert_eq!(dan_due.status, DebtStatus::Paid);
+    assert_eq!(mert_due.status, DebtStatus::Pending);
+    let receipt = inner
+        .payment_receipts
+        .iter()
+        .find(|r| r.receipt_number == receipt_no)
+        .expect("receipt");
+    assert_eq!(receipt.payer_name, "Dan Yılmaz");
+    assert_eq!(receipt.payer_person_id, Some(201));
+    drop(inner);
+
+    // Once Dan's debt is settled, creating a new payment intent returns 404.
+    let (after_paid_status, _) = call(
+        build_router(state.clone()),
+        "POST",
+        "/api/v1/residents/d-14/payment-intents",
+        Some(&dan),
+        Some(serde_json::json!({
+            "amount": "100.00",
+            "designation": { "due_ids": ["due-dan-oct"], "exact": true }
+        })),
+    )
+    .await;
+    assert_eq!(after_paid_status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn when_unit_is_vacant_after_move_out_then_former_tenant_can_still_pay_open_debt() {
+    let state = state_after_move_out().await;
+    let dan = support::token(&state, "person-201", Role::HomeResident, SITE, None).await;
+    let (status, body) = call(
+        build_router(state),
+        "POST",
+        "/api/v1/residents/d-14/payment-intents",
+        Some(&dan),
+        Some(serde_json::json!({
+            "amount": "1016.13",
+            "designation": { "due_ids": ["due-dan-oct"], "exact": true }
+        })),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "vacant past unit payment: {body}"
+    );
+}

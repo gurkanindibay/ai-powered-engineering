@@ -190,7 +190,7 @@ extension _DashboardTabs on _DashboardScreenState {
 
   Widget _buildMyFlatTabContent() {
     final activeUnit = widget.controller.activeUnit;
-    if (activeUnit.id.isEmpty) {
+    if (activeUnit.id.isEmpty || widget.controller.activeUnitIsHistorical) {
       final siteName = widget.controller.userSession.siteName;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -218,7 +218,7 @@ extension _DashboardTabs on _DashboardScreenState {
         const SizedBox(height: AppSpacing.lg),
         VirtualIbanCard(
           iban: activeUnit.virtualIban ?? '',
-          unitDesc: unitLabel(activeUnit.block, activeUnit.unitNo),
+          unitDesc: activeUnit.displayLabel,
         ),
         const SizedBox(height: AppSpacing.lg),
         UnitMatchingCriteriaCard(controller: widget.controller),

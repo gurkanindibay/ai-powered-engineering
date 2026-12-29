@@ -15,13 +15,14 @@ import '../../components/unit_matching_criteria_card.dart';
 import '../../design_system/sp_feedback.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
 
 import '../../payments/resident_statement_page.dart';
 
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
-import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 
 import '../dashboard_controller.dart';
 import '../dialogs/community_dialogs.dart';
@@ -109,7 +110,7 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
       context: context,
       builder: (_) => ResidentStatementPage(
         unitId: unit.id,
-        subtitle: unitLabel(unit.block, unit.unitNo),
+        subtitle: unit.displayLabel,
         initialSelectedDueIds: preselectedDueIds,
       ),
     );
@@ -121,8 +122,11 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
   Widget build(BuildContext context) {
     final controller = widget.controller;
     final isOwner = widget.isOwner;
-    final hasNoUnit = controller.activeUnit.id.isEmpty;
-    if (hasNoUnit) {
+    final dues = controller.primaryDues;
+    final isHistorical = controller.activeUnitIsHistorical;
+    final hasNoActiveView = controller.activeUnit.id.isEmpty ||
+        (isHistorical && dues.totalAmount <= Decimal.zero);
+    if (hasNoActiveView) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -139,31 +143,49 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
         ],
       );
     }
-    final dues = controller.primaryDues;
     final unit = controller.activeUnit;
+    final statementSubtitle = unit.displayLabel.isEmpty
+        ? unit.siteName
+        : '${unit.siteName} • ${unit.displayLabel}';
     final primary = <Widget>[
+      if (isHistorical) ...[
+        SpGuidanceCard(
+          icon: Icons.history,
+          tone: SpTone.warning,
+          tonedBorder: true,
+          title: unit.displayLabel.isEmpty
+              ? 'Geçmiş Dönem Borcu'
+              : 'Geçmiş Daire Borcu (${unit.displayLabel})',
+          message:
+              'Bu dairedeki ikametiniz sona ermiş olsa da adınıza tahakkuk eden ödenmemiş borçlar bulunmaktadır. Hesap Ekstresi üzerinden borçlarınızı seçip ödeyebilirsiniz.',
+        ),
+        const SizedBox(height: 12),
+      ],
       HeroBalanceCard(
         dues: dues,
-        showOwnerBadge: isOwner,
-        jointlyLiableTotal: isOwner ? unit.jointlyLiableTotal : null,
-        myUnits: controller.myUnits,
+        showOwnerBadge: isOwner && !isHistorical,
+        jointlyLiableTotal: isOwner && !isHistorical ? unit.jointlyLiableTotal : null,
+        myUnits: isHistorical ? const [] : controller.myUnits,
         unitId: unit.id,
         onSwitchUnit: _switchUnit,
         siteName: unit.siteName,
-        unitName: unitLabel(unit.block, unit.unitNo),
+        unitName: unit.displayLabel,
         isOffline: controller.isOffline,
-        advancePayment: unit.advancePayment,
-        virtualIban: unit.virtualIban,
-        capitalDues: isOwner ? controller.capitalDues : const [],
-        onCapitalProjectPressed: isOwner ? _openCapitalProjectDetails : null,
+        advancePayment: isHistorical ? Decimal.zero : unit.advancePayment,
+        virtualIban: isHistorical ? null : unit.virtualIban,
+        isHistoricalUnit: isHistorical,
+        capitalDues: isOwner && !isHistorical ? controller.capitalDues : const [],
+        onCapitalProjectPressed: isOwner && !isHistorical ? _openCapitalProjectDetails : null,
         isLoadingCapitalProjectDetails: _isLoadingCapitalProjectDetails,
-        onPayPressed: () => showPaymentDialog(context, controller, dues),
+        onPayPressed: isHistorical
+            ? () => _openStatementToPay()
+            : () => showPaymentDialog(context, controller, dues),
         // Without a debt there is one account screen: the statement.
-        onDetailPressed: () => dues.totalAmount <= Decimal.zero
-            ? _openStatementToPay()
-            : showDuesDetailDialog(context, controller, dues),
+        onDetailPressed: isHistorical || dues.totalAmount <= Decimal.zero
+            ? _openStatementToPay
+            : () => showDuesDetailDialog(context, controller, dues),
       ),
-      if (controller.isHomeResident) ...[
+      if (controller.isHomeResident && !isHistorical) ...[
         const SizedBox(height: 12),
         TenantCapitalProjectsGuidance(
           projects: controller.residentCapitalProjects,
@@ -172,6 +194,7 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
       const SizedBox(height: 16),
       ResidentActionsRow(
         isOwner: isOwner,
+        isHistoricalUnit: isHistorical,
         onReceiptsTap: () => showReceiptsDialog(context, controller),
         onInviteTap: controller.generateUnitInviteLink,
         onRequestsTap: () => showIssueReportDialog(context, controller),
@@ -187,14 +210,17 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
       _buildStatementEntryCard(
         context,
         unit.id,
-        '${unit.siteName} • ${unitLabel(unit.block, unit.unitNo)}',
+        statementSubtitle,
       ),
       const SizedBox(height: 16),
       AccountActivitySection(controller: controller),
-      const SizedBox(height: 16),
-      UnitHouseholdCard(controller: controller),
-      const SizedBox(height: 16),
-      UnitMatchingCriteriaCard(controller: controller),
+      if (!isHistorical) ...[
+        const SizedBox(height: 16),
+        UnitHouseholdCard(controller: controller),
+        const SizedBox(height: 16),
+        UnitMatchingCriteriaCard(controller: controller),
+      ] else
+        const PastUnitsCard(),
     ];
     return LayoutBuilder(
       builder: (context, constraints) {
