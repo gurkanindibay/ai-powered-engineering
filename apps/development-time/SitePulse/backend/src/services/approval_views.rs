@@ -293,10 +293,11 @@ pub async fn advance_exit_settlement_views(
         .into_iter()
         .map(|mut settlement| {
             let own = same_actor(&settlement.requested_by, &actor);
+            let is_pending = settlement.status == REQUEST_PENDING;
             settlement.unit_label = flat_of(&inner, &settlement.unit_id);
             settlement.requested_by = actor_display_name(&inner, &settlement.requested_by);
             AdvanceExitSettlementView {
-                caller_can_approve: !own || can_self_approve,
+                caller_can_approve: is_pending && (!own || can_self_approve),
                 settlement,
             }
         })
