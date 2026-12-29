@@ -60,7 +60,12 @@ void main() {
       tester.getTopLeft(rejected).dy,
       greaterThan(tester.getTopLeft(first).dy),
     );
-    expect(tester.getRect(rejected).right, lessThanOrEqualTo(940));
+    expect(
+      tester.getRect(rejected).right,
+      lessThanOrEqualTo(
+        tester.getRect(find.byType(ReconciliationReportSection)).right,
+      ),
+    );
     await tester.tap(rejected);
     await tester.pumpAndSettle();
     expect(selected, 'REJECTED');
