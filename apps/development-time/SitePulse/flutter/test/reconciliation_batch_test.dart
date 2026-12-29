@@ -8,33 +8,40 @@ import 'package:sitepulse/ui/components/dues/import_summary_review_dialog.dart';
 import 'package:sitepulse/ui/components/dues/month_check_labels.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/features/reconciliation/views/bank_statement_reconciliation_page.dart';
+import 'package:sitepulse/ui/features/reconciliation/widgets/reconciliation_queue_item_card.dart';
 import 'package:sitepulse_data/data/services/bank_file_parser.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
 import 'test_fixtures.dart';
 
-ReconciliationQueueItem _line(String id, String amount) =>
-    ReconciliationQueueItem(
-      matchId: id,
-      transaction: BankStatementParsedItem(
-        transactionId: id,
-        date: DateTime(2026, 11, 18),
-        amount: Decimal.parse(amount),
-        currency: 'TRY',
-        description: 'Aidat daire 1',
-      ),
-      matchedUnitId: '1',
-      matchedBlock: 'A',
-      matchedUnitNumber: 1,
-      matchedResidentName: 'Ayşe',
-      confidenceScore: 90,
-      matchedDueId: 'due-1',
-      outstandingBalance: Decimal.parse('1520.00'),
-      amountMatchesBalance: false,
-      status: 'ONAY_BEKLIYOR',
-      notes: null,
-    );
+ReconciliationQueueItem _line(
+  String id,
+  String amount, {
+  String unitId = '1',
+  String block = 'A',
+  int unitNumber = 1,
+  String outstanding = '1520.00',
+}) => ReconciliationQueueItem(
+  matchId: id,
+  transaction: BankStatementParsedItem(
+    transactionId: id,
+    date: DateTime(2026, 11, 18),
+    amount: Decimal.parse(amount),
+    currency: 'TRY',
+    description: 'Aidat $block-$unitNumber',
+  ),
+  matchedUnitId: unitId,
+  matchedBlock: block,
+  matchedUnitNumber: unitNumber,
+  matchedResidentName: 'Ayşe',
+  confidenceScore: 90,
+  matchedDueId: 'due-$unitId',
+  outstandingBalance: Decimal.parse(outstanding),
+  amountMatchesBalance: false,
+  status: 'ONAY_BEKLIYOR',
+  notes: null,
+);
 
 void main() {
   // covers: SC-09-10-93
@@ -83,6 +90,33 @@ void main() {
 
     expect(row.rawId, 'REF-AUD5-001');
     expect(row.description, 'Ayşe Kaya daire 1');
+
+    final shortRef = BankFileParser.parseText(
+      '18.11.2026;Ayşe Kaya daire 1;1500,00;REF-XYZ-9',
+    ).single;
+    expect(shortRef.rawId, 'REF-XYZ-9');
+    expect(shortRef.description, 'Ayşe Kaya daire 1');
+
+    final refBeforeDesc = BankFileParser.parseText(
+      '18.11.2026;REF-XYZ-9;D:3;500,00',
+    ).single;
+    expect(refBeforeDesc.rawId, 'REF-XYZ-9');
+    expect(refBeforeDesc.description, 'D:3');
+
+    final fiveCharRef = BankFileParser.parseText(
+      '18.11.2026\tAyşe Kaya daire 1\t1500,00\tREF-9',
+    ).single;
+    expect(fiveCharRef.rawId, 'REF-9');
+
+    final flatCodeRow = BankFileParser.parseText(
+      '18.11.2026;B-102;Ayşe Kaya;1500,00',
+    ).single;
+    expect(flatCodeRow.rawId, startsWith('AUTO-'));
+
+    final unitWordRow = BankFileParser.parseText(
+      '18.11.2026;Daire-1;Ayşe Kaya;1500,00',
+    ).single;
+    expect(unitWordRow.rawId, startsWith('AUTO-'));
   });
 
   // covers: SC-09-10-95

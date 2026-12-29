@@ -44,12 +44,16 @@ class ReconciliationQueueItemCard extends StatelessWidget {
   /// Called when the manager moves or resets this row's debtor role.
   final ValueChanged<String?>? onMoveDebtor;
 
+  /// Lines of the same batch that post before this one on the same flat.
+  final List<EarlierLine> earlier;
+
   const ReconciliationQueueItemCard({
     super.key,
     this.quote,
     this.payerRoles,
     this.movedTo,
     this.onMoveDebtor,
+    this.earlier = const [],
     required this.controller,
     required this.item,
     required this.selectedMatchIds,
@@ -95,7 +99,7 @@ class ReconciliationQueueItemCard extends StatelessWidget {
     final quotedUnitId =
         isApproved || isRejected || isExpense || isUnmatched || isAlreadyUploaded
         ? null
-        : item.matchedUnitId;
+        : (item.assignedUnitId ?? item.matchedUnitId);
     final debtQuote = quotedUnitId == null ? null : quote;
 
     return Container(
@@ -374,6 +378,7 @@ class ReconciliationQueueItemCard extends StatelessWidget {
                     if (debtQuote != null)
                       MatchedDebtPanel(
                         quote: debtQuote,
+                        earlier: earlier,
                         unitId: quotedUnitId!,
                         paying: txn.amount,
                         matchId: item.matchId,
