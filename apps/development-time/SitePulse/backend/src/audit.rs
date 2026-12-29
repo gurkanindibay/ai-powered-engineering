@@ -292,6 +292,18 @@ impl AuditContext {
     }
 }
 
+/// Ensures an internal worker future runs under a `SERVICE` audit context rather
+/// than an enclosing `ANONYMOUS` HTTP trace (e.g. an E2E clock tick).
+pub(crate) async fn scope_service_if_needed<F, T>(name: &str, job: F) -> T
+where
+    F: std::future::Future<Output = T>,
+{
+    if current_context().is_some_and(|c| c.actor_kind == "SERVICE") {
+        return job.await;
+    }
+    CONTEXT.scope(AuditContext::service(name), job).await
+}
+
 /// Addresses of reverse proxies whose `X-Forwarded-For` header is believed
 /// (`SITEPULSE_TRUSTED_PROXIES`, comma separated).
 fn trusted_proxies() -> Vec<std::net::IpAddr> {
@@ -361,5 +373,39 @@ mod client_ip_tests {
             ),
             ip("198.51.100.7")
         );
+    }
+}
+
+#[cfg(test)]
+mod service_scope_tests {
+    use super::{current_context, scope_service_if_needed, AuditContext, TRACE};
+    use std::sync::{Arc, Mutex};
+
+    #[tokio::test]
+    async fn scope_service_if_needed_overrides_anonymous_http_trace() {
+        let anonymous = AuditContext {
+            permissions: Vec::new(),
+            support_grant_id: None,
+            source_ip: None,
+            user_agent: None,
+            site_id: None,
+            platform: false,
+            development: false,
+            request_id: "req-e2e-tick".to_string(),
+            actor_kind: "ANONYMOUS".to_string(),
+            actor_id: None,
+            actor_role: None,
+            session_id: None,
+        };
+        let trace = Arc::new(Mutex::new(anonymous));
+        let inner_ctx = TRACE
+            .scope(trace, async {
+                scope_service_if_needed("dues-scheduler", async { current_context() }).await
+            })
+            .await
+            .expect("service context");
+        assert_eq!(inner_ctx.actor_kind, "SERVICE");
+        assert_eq!(inner_ctx.actor_id.as_deref(), Some("dues-scheduler"));
+        assert_eq!(inner_ctx.request_id, "req-e2e-tick");
     }
 }

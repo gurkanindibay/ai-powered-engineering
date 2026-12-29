@@ -88,7 +88,7 @@ pub(super) fn part6_audit_report(
     if stored.is_none() {
         for w in &snapshot.accepted_warnings {
             paragraphs.push(format!(
-                "{} [Uyarı] · Gerekçe: {}",
+                "{} · Gerekçe: {}",
                 accepted_warning_label(&w.check_id),
                 w.reason
             ));
@@ -146,7 +146,11 @@ fn finding_severity_label(severity: &str) -> &'static str {
 }
 
 pub(crate) fn format_audit_finding(finding: &crate::models::YearAuditFindingSnapshot) -> String {
-    let severity = finding_severity_label(&finding.severity);
+    let severity_tag = if finding.severity.eq_ignore_ascii_case("WARNING") {
+        String::new()
+    } else {
+        format!(" [{}]", finding_severity_label(&finding.severity))
+    };
     let reason = finding
         .reason
         .as_deref()
@@ -163,7 +167,7 @@ pub(crate) fn format_audit_finding(finding: &crate::models::YearAuditFindingSnap
 
     if is_year_check_id(&finding.check_id) {
         let label = accepted_warning_label(&finding.check_id);
-        return format!("{label}{period} [{severity}]{reason}");
+        return format!("{label}{period}{severity_tag}{reason}");
     }
 
     let message = finding.message.trim();
@@ -173,9 +177,9 @@ pub(crate) fn format_audit_finding(finding: &crate::models::YearAuditFindingSnap
         "Denetim bulgusu"
     };
     if message.is_empty() {
-        format!("{label}{period} [{severity}]{reason}")
+        format!("{label}{period}{severity_tag}{reason}")
     } else {
-        format!("{label}{period} [{severity}]: {message}{reason}")
+        format!("{label}{period}{severity_tag}: {message}{reason}")
     }
 }
 

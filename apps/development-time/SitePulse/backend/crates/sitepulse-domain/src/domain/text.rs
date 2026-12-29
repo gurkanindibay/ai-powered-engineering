@@ -73,9 +73,39 @@ pub fn site_city_or_fallback(city: &str, address: &str) -> String {
     String::new()
 }
 
+/// Natural sort key for flat labels (`A Blok D:2` before `A Blok D:10`, block then flat number).
+#[must_use]
+pub fn flat_key(label: &str) -> Vec<(&str, u64)> {
+    let mut key = Vec::new();
+    let mut rest = label;
+    while !rest.is_empty() {
+        let start = rest
+            .find(|c: char| c.is_ascii_digit())
+            .unwrap_or(rest.len());
+        let (text, tail) = rest.split_at(start);
+        let end = tail
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(tail.len());
+        let (digits, next) = tail.split_at(end);
+        key.push((text, digits.parse().unwrap_or(0)));
+        rest = next;
+    }
+    key
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{fold_turkish, site_city_or_fallback};
+    use super::{flat_key, fold_turkish, site_city_or_fallback};
+
+    #[test]
+    fn flat_key_orders_blocks_and_unit_numbers_naturally() {
+        let mut labels = ["A Blok D:10", "B Blok D:1", "A Blok D:2", "A Blok D:1"];
+        labels.sort_by(|a, b| flat_key(a).cmp(&flat_key(b)));
+        assert_eq!(
+            labels,
+            ["A Blok D:1", "A Blok D:2", "A Blok D:10", "B Blok D:1"]
+        );
+    }
 
     #[test]
     fn folds_turkish_letters_in_both_cases() {

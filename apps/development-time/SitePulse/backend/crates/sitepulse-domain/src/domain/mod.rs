@@ -50,7 +50,7 @@ pub use person_matching::{
     DuplicateMatch, DuplicateReason, PersonApiError, PersonKeys,
 };
 pub use phone::validate_tr_phone;
-pub use text::{fold_turkish, site_city_or_fallback};
+pub use text::{flat_key, fold_turkish, site_city_or_fallback};
 pub use virtual_iban::VirtualIbanService;
 // SPEC-009 (payments phase 3) rules.
 pub mod assembly_vote;

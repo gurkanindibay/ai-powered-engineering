@@ -139,25 +139,7 @@ fn readings_of(inner: &AppStateInner, period_id: i64) -> Vec<HeatMeterReading> {
     r
 }
 
-/// Flat order as people count: `A D:2` before `A D:10`.
-#[must_use]
-pub fn flat_key(label: &str) -> Vec<(&str, u64)> {
-    let mut key = Vec::new();
-    let mut rest = label;
-    while !rest.is_empty() {
-        let start = rest
-            .find(|c: char| c.is_ascii_digit())
-            .unwrap_or(rest.len());
-        let (text, tail) = rest.split_at(start);
-        let end = tail
-            .find(|c: char| !c.is_ascii_digit())
-            .unwrap_or(tail.len());
-        let (digits, next) = tail.split_at(end);
-        key.push((text, digits.parse().unwrap_or(0)));
-        rest = next;
-    }
-    key
-}
+pub use sitepulse_domain::domain::flat_key;
 
 /// Draft shares for every unit of the site. A unit without a reading carries
 /// its share of the remaining (fixed) part, consumes nothing and is flagged.

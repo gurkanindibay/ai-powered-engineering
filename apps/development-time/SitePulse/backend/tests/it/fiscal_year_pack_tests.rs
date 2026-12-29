@@ -951,3 +951,146 @@ async fn part8_month_history_lists_only_periods_from_first_billing_month() {
         vec!["Eylül 2026", "Ekim 2026", "Kasım 2026", "Aralık 2026"]
     );
 }
+
+#[tokio::test]
+async fn year_end_pack_omits_warning_bracket_tags_and_includes_unit_advances() {
+    let state = year_fixture().await;
+    let issued_at = state.now();
+    {
+        let mut inner = state.inner.write().await;
+        inner.fiscal_years[0].state = FiscalYearState::Closed;
+        let template_unit = inner.units.iter().find(|u| u.id == UNIT).unwrap().clone();
+        let mut unit10 = template_unit.clone();
+        unit10.id = "unit-10".to_string();
+        unit10.unit_number = 10;
+        let mut unit2 = template_unit.clone();
+        unit2.id = "unit-2".to_string();
+        unit2.unit_number = 2;
+        inner.units.push(unit10);
+        inner.units.push(unit2);
+
+        let owner_id = template_unit.owner_user_id.clone().unwrap();
+        let owner_pid = inner
+            .users
+            .iter()
+            .find(|u| u.id == owner_id)
+            .and_then(|u| u.person_id);
+        inner.payment_receipts.push(PaymentReceipt {
+            id: 901,
+            site_id: SITE.to_string(),
+            unit_id: UNIT.to_string(),
+            unit_label: Some("A Blok D:14".to_string()),
+            payer_person_id: owner_pid,
+            on_behalf_of_person_id: None,
+            receipt_number: "MAK-ADV-1".to_string(),
+            sequence_number: 901,
+            payer_name: "Ali Kaya".to_string(),
+            payer_role: DebtorType::Owner,
+            on_behalf_of_name: None,
+            on_behalf_of_role: None,
+            total_amount: Decimal::new(50000, 2),
+            payment_channel: PaymentChannel::BankTransfer,
+            channel_reference: Some("REF-ADV".to_string()),
+            allocated_principal: Decimal::ZERO,
+            allocated_penalty: Decimal::ZERO,
+            allocated_advance: Decimal::new(50000, 2),
+            advance_debtor_type: Some("OWNER".to_string()),
+            allocation_breakdown: Vec::new(),
+            is_rent_offset_eligible: false,
+            issued_at,
+            value_date: Some(NaiveDate::from_ymd_opt(2026, 12, 15).unwrap()),
+            receipt_type: LEDGER_KIND_COLLECTION.to_string(),
+            reverses_receipt_id: None,
+            issuer_name: None,
+            issuer_address: None,
+            issuer_tax_id: None,
+            issuer_tax_office: None,
+            legal_statutory_note: None,
+            verification_hash: "h-adv-1".to_string(),
+        });
+    }
+    let mut snap = capture_year_snapshot(
+        &state,
+        SITE,
+        2026,
+        "mgr@begonya.com",
+        state.now(),
+        FiscalYearSnapshotStatus::Draft,
+    )
+    .await
+    .unwrap();
+    if let Some(ref mut report) = snap.audit_report {
+        report.findings.push(YearAuditFindingSnapshot {
+            check_id: "YC6".to_string(),
+            period_key: None,
+            severity: "WARNING".to_string(),
+            message: "YC6".to_string(),
+            reason: Some("Bütçe toplantıda görüşülecek.".to_string()),
+        });
+    }
+    {
+        let mut inner = state.inner.write().await;
+        inner.fiscal_year_snapshots.clear();
+        inner.fiscal_year_snapshots.push(snap);
+    }
+
+    let pack = year_end_pack(&state, SITE, 2026, None).await.unwrap();
+    let part2 = pack
+        .document
+        .sections
+        .iter()
+        .find(|s| s.heading.as_deref() == Some("2. Daire bazında yıl sonu hesap özeti"))
+        .expect("part 2");
+    let table = part2.table.as_ref().expect("part 2 has table");
+    assert_eq!(
+        table.headers,
+        [
+            "Daire",
+            "Açılış",
+            "Tahakkuk",
+            "Ödenen",
+            "Gecikme",
+            "Düzeltme",
+            "Kapanış",
+            "Avans",
+        ]
+    );
+    let unit_labels: Vec<&str> = table.rows[..3].iter().map(|r| r[0].as_str()).collect();
+    assert_eq!(
+        unit_labels,
+        vec!["A Blok D:2", "A Blok D:10", "A Blok D:14"]
+    );
+    assert_eq!(table.rows[0].last().map(String::as_str), Some("₺0,00"));
+    assert_eq!(table.rows[1].last().map(String::as_str), Some("₺0,00"));
+    // year_fixture has ₺50,00 paid on due-oct without a receipt, which counts as an advance offset.
+    assert_eq!(table.rows[2].last().map(String::as_str), Some("₺450,00"));
+    assert_eq!(table.rows.last().unwrap()[0], "Toplam");
+    assert_eq!(
+        table.rows.last().unwrap().last().map(String::as_str),
+        Some("₺450,00")
+    );
+    assert!(!render_text_document(&pack.document).unwrap().is_empty());
+
+    let part6 = pack
+        .document
+        .sections
+        .iter()
+        .find(|s| s.heading.as_deref() == Some("6. Denetim raporu ve bulgular"))
+        .expect("part 6");
+    assert!(
+        part6
+            .paragraphs
+            .iter()
+            .any(|p| p.contains("Gelecek yılın işletme projesi hazır olmalı.")),
+        "{:?}",
+        part6.paragraphs
+    );
+    assert!(
+        part6
+            .paragraphs
+            .iter()
+            .all(|p| !p.contains("[Uyarı]") && !p.contains("[Uyari]")),
+        "{:?}",
+        part6.paragraphs
+    );
+}

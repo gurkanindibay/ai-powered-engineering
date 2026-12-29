@@ -437,3 +437,67 @@ async fn the_pack_splits_late_fees_lists_uncharged_flats_and_signs_findings_by_n
     assert!(findings[1].ends_with("Durum: Açık"), "{findings:?}");
     assert!(!findings[0].contains('@'));
 }
+
+#[tokio::test]
+async fn closing_pack_orders_flats_naturally_by_block_and_unit_number() {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    {
+        let mut inner = state.inner.write().await;
+        let template_unit = inner.units.iter().find(|u| u.id == UNIT).unwrap().clone();
+        let mut template_due = inner
+            .dues
+            .iter()
+            .find(|d| d.id == "due-oct")
+            .unwrap()
+            .clone();
+        template_due.delay_penalty = Decimal::ZERO;
+        inner.units.retain(|u| u.site_id != SITE);
+        inner.dues.clear();
+        // Add units in shuffled ID/insertion order that previously caused D:3..D:6, D:1, D:2, D:7.
+        for (unit_id, unit_number) in [
+            ("id-a", 3),
+            ("id-b", 4),
+            ("id-c", 5),
+            ("id-d", 6),
+            ("id-e", 1),
+            ("id-f", 2),
+            ("id-g", 7),
+            ("id-h", 10),
+        ] {
+            let mut unit = template_unit.clone();
+            unit.id = unit_id.to_string();
+            unit.unit_number = unit_number;
+            inner.units.push(unit);
+
+            let mut due = template_due.clone();
+            due.id = format!("due-{unit_id}");
+            due.unit_id = unit_id.to_string();
+            inner.dues.push(due);
+        }
+    }
+    let service = BillingPeriodService::new(&state);
+    service
+        .close(&manager("manager-close"), PERIOD_ID, "close-order")
+        .await
+        .unwrap();
+
+    let pack = service.closing_pack(SITE, PERIOD_ID, None).await.unwrap();
+    let units = section(&pack.document, "Daire bazında")
+        .table
+        .as_ref()
+        .unwrap();
+    let labels: Vec<&str> = units.rows.iter().map(|row| row[0].as_str()).collect();
+    assert_eq!(
+        labels,
+        vec![
+            "A Blok D:1",
+            "A Blok D:2",
+            "A Blok D:3",
+            "A Blok D:4",
+            "A Blok D:5",
+            "A Blok D:6",
+            "A Blok D:7",
+            "A Blok D:10",
+        ]
+    );
+}

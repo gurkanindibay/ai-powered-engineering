@@ -63,6 +63,14 @@ pub async fn emit_open_period_warning(state: &AppState, site_id: &str, period: B
 /// Applies each opted-in site's close policy once per local calendar day.
 /// Successful persisted notifications provide the durable three-day notice.
 pub async fn run_automatic_period_closes(state: &AppState, now: chrono::DateTime<Utc>) -> usize {
+    crate::audit::scope_service_if_needed(
+        "dues-scheduler",
+        run_automatic_period_closes_inner(state, now),
+    )
+    .await
+}
+
+async fn run_automatic_period_closes_inner(state: &AppState, now: chrono::DateTime<Utc>) -> usize {
     let configured = {
         let inner = state.inner.read().await;
         inner
