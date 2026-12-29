@@ -128,7 +128,7 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
     _decisionDateController = TextEditingController(text: deviceDate);
     loadSiteToday().then((today) {
       if (today == null || !mounted) return;
-      _siteToday = today;
+      setState(() => _siteToday = today);
       // A typed date is never replaced.
       if (_decisionDateController.text == deviceDate) {
         _decisionDateController.text = financeDateText(today);
