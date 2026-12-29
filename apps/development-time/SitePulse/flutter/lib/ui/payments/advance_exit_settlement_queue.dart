@@ -265,7 +265,7 @@ class _AdvanceExitSettlementCardState
           Text('Talep eden: ${accessActorLabel(item.requestedBy)}'),
           if (item.note?.isNotEmpty == true) Text('Not: ${item.note}'),
           const SizedBox(height: AppSpacing.sm),
-          if (_isPayout) ...[
+          if (_isPayout && item.callerCanApprove) ...[
             testId('advance_exit_payment_reference_${item.id}', TextFormField(
               textInputAction: TextInputAction.next,
               key: Key('advance_exit_payment_reference_${item.id}'),
@@ -288,17 +288,29 @@ class _AdvanceExitSettlementCardState
             ),
           )),
           const SizedBox(height: AppSpacing.sm),
+          if (!item.callerCanApprove)
+            testId(
+              'advance_exit_own_request_${item.id}',
+              Padding(
+                key: Key('advance_exit_own_request_${item.id}'),
+                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                child: const Text(
+                  'Bu talebi başka bir yönetici veya yetkili muhasebeci onaylamalıdır.',
+                ),
+              ),
+            ),
           Wrap(
             spacing: AppSpacing.sm,
             children: [
-              testId(
-                'advance_exit_approve_${item.id}',
-                ElevatedButton(
-                  key: Key('advance_exit_approve_${item.id}'),
-                  onPressed: widget.working ? null : _approve,
-                  child: const Text('Onayla'),
+              if (item.callerCanApprove)
+                testId(
+                  'advance_exit_approve_${item.id}',
+                  ElevatedButton(
+                    key: Key('advance_exit_approve_${item.id}'),
+                    onPressed: widget.working ? null : _approve,
+                    child: const Text('Onayla'),
+                  ),
                 ),
-              ),
               testId(
                 'advance_exit_reject_${item.id}',
                 OutlinedButton(

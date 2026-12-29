@@ -24668,7 +24668,7 @@
     },
     "/api/v1/site-admin/advance-exit-settlements": {
       "get": {
-        "description": "GET site-admin advance-exit-settlements\n\n**Authorization Policy**: Requires explicit permission `FinanceManage`.",
+        "description": "GET site-admin advance-exit-settlements\n\n**Authorization Policy**: Requires any of the permissions: `FinanceManage, AdjustmentApprove`.",
         "parameters": [],
         "responses": {
           "200": {
@@ -24735,7 +24735,7 @@
     },
     "/api/v1/site-admin/advance-exit-settlements/{id}/decide": {
       "post": {
-        "description": "POST site-admin advance-exit-settlements {id} decide\n\n**Authorization Policy**: Requires explicit permission `FinanceManage`.",
+        "description": "POST site-admin advance-exit-settlements {id} decide\n\n**Authorization Policy**: Requires any of the permissions: `FinanceManage, AdjustmentApprove`.",
         "parameters": [
           {
             "description": "Identifier parameter `id`",

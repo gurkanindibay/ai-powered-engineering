@@ -58,6 +58,50 @@ class _Queue implements PaymentsPhase3Repository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _QueueWithEligibility extends _Queue {
+  _QueueWithEligibility({required this.callerCanApprove});
+
+  final bool callerCanApprove;
+  bool? lastApprove;
+  String? lastPaymentReference;
+
+  @override
+  Future<List<AdvanceExitSettlement>> advanceExitSettlements() async => approved
+      ? const []
+      : [
+          AdvanceExitSettlement(
+            id: 9,
+            siteId: '1',
+            unitId: '4',
+            kind: 'PAYOUT',
+            beneficiaryName: 'Selin Demir',
+            beneficiaryPersonId: '20',
+            sourceDebtor: 'TENANT',
+            amount: Decimal.parse('377.50'),
+            requestedBy: 'manager',
+            status: 'PENDING',
+            callerCanApprove: callerCanApprove,
+          ),
+        ];
+
+  @override
+  Future<void> decideAdvanceExitSettlement(
+    int id, {
+    required bool approve,
+    String? paymentReference,
+    String? note,
+  }) async {
+    lastApprove = approve;
+    lastPaymentReference = paymentReference;
+    await super.decideAdvanceExitSettlement(
+      id,
+      approve: approve,
+      paymentReference: paymentReference,
+      note: note,
+    );
+  }
+}
+
 HomeOwnerItem _flat(int unitNo, String landShare, {String? tenant}) =>
     HomeOwnerItem(
       unitId: '$unitNo',
@@ -215,6 +259,54 @@ void main() {
         find.text('Talebi gönderen kişiden farklı bir yönetici onay vermelidir.'),
         findsOneWidget,
       );
+    },
+  );
+
+  testWidgets(
+    '#2113 exit-advance queue hides Onayla with note for requester while keeping Reddet',
+    (tester) async {
+      final queue = _QueueWithEligibility(callerCanApprove: false);
+      await tester.pumpWidget(
+        MaterialApp(home: AdvanceExitSettlementQueuePage(repository: queue)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('advance_exit_approve_9')), findsNothing);
+      expect(
+        find.byKey(const Key('advance_exit_payment_reference_9')),
+        findsNothing,
+      );
+      expect(
+        find.text(
+          'Bu talebi başka bir yönetici veya yetkili muhasebeci onaylamalıdır.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('advance_exit_reject_9')));
+      await tester.pumpAndSettle();
+      expect(queue.decideCalls, 1);
+      expect(queue.lastApprove, isFalse);
+      expect(find.text('Çıkış avans talebi reddedildi.'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    '#2113 second approver sees Onayla and approves exit payout with reference',
+    (tester) async {
+      final queue = _QueueWithEligibility(callerCanApprove: true);
+      await tester.pumpWidget(
+        MaterialApp(home: AdvanceExitSettlementQueuePage(repository: queue)),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('advance_exit_payment_reference_9')),
+        'REF-1250',
+      );
+      await tester.tap(find.byKey(const Key('advance_exit_approve_9')));
+      await tester.pumpAndSettle();
+      expect(queue.decideCalls, 1);
+      expect(queue.lastApprove, isTrue);
+      expect(queue.lastPaymentReference, 'REF-1250');
+      expect(find.text('Çıkış avans talebi onaylandı.'), findsOneWidget);
     },
   );
 
