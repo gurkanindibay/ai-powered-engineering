@@ -74,29 +74,10 @@ class PaymentsController extends ChangeNotifier {
     if (notify) notifyListeners();
   }
 
-  /// Clears cached aging data and prefetches the updated report after an accrual.
+  /// Bumps the ledger revision and reloads aging data after an accrual.
   Future<void> refreshAfterAccrual(String siteId) async {
-    _debtAgingReport = null;
-    _debtAgingError = null;
     _ledgerRevision++;
-    notifyListeners();
-    if (isTestMode) {
-      await fetchDebtAgingReport(siteId: siteId);
-      return;
-    }
-    try {
-      final result = await _repository.debtAgingReport(siteId);
-      if (result != null) {
-        _debtAgingReport = result;
-        notifyListeners();
-      }
-    } catch (e) {
-      AppLogger.warn(
-        'refreshAfterAccrual debtAgingReport failed',
-        tag: 'PaymentsController',
-        error: e,
-      );
-    }
+    await fetchDebtAgingReport(siteId: siteId);
   }
 
   Future<String?> requestAdvanceExitSettlement({
