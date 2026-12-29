@@ -188,7 +188,35 @@ class ReconciliationController extends ChangeNotifier {
   }) {
     final merged = List<ReconciliationQueueItem>.from(liveItems);
     final seenMatchIds = liveItems.map((item) => item.matchId).toSet();
+    final representedApprovedRows = <int>{};
     for (final item in localItems) {
+      // A re-upload gets a new local match ID. Show the imported row's
+      // already-uploaded status in place of its stored approval.
+      if (item.isAlreadyUploaded) {
+        final index = merged.indexed
+            .where((entry) {
+              final (index, live) = entry;
+              return live.isApproved &&
+                  !representedApprovedRows.contains(index) &&
+                  live.transaction.transactionId.isNotEmpty &&
+                  live.transaction.transactionId ==
+                      item.transaction.transactionId &&
+                  live.transaction.amount == item.transaction.amount &&
+                  DateUtils.isSameDay(
+                    live.transaction.date,
+                    item.transaction.date,
+                  );
+            })
+            .firstOrNull
+            ?.$1;
+        if (index != null) {
+          representedApprovedRows.add(index);
+          seenMatchIds.remove(merged[index].matchId);
+          merged[index] = item;
+          seenMatchIds.add(item.matchId);
+          continue;
+        }
+      }
       // A waiting line that the latest upload could match (same row, no
       // duplicate) keeps that match over the stored unmatched one.
       final index = merged.indexWhere((live) => live.matchId == item.matchId);
