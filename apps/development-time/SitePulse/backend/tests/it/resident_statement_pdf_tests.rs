@@ -19,6 +19,8 @@ fn statement(owed: Decimal) -> ResidentStatement {
     ResidentStatement {
         unit_id: "1".into(),
         unit_label: "A-1".into(),
+        block: Some("A Blok".into()),
+        unit_number: Some(1),
         as_of: NaiveDate::from_ymd_opt(2026, 10, 10).unwrap(),
         debtors: vec![debtor],
         receipts: vec![StatementReceipt {

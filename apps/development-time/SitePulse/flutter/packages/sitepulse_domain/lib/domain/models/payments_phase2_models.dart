@@ -286,6 +286,8 @@ class StatementAdvancePayout {
 class ResidentStatement {
   final String unitId;
   final String unitLabel;
+  final String? block;
+  final int? unitNumber;
   final DateTime? asOf;
   final List<StatementDebtor> debtors;
   final List<StatementReceipt> receipts;
@@ -294,6 +296,8 @@ class ResidentStatement {
   const ResidentStatement({
     required this.unitId,
     required this.unitLabel,
+    this.block,
+    this.unitNumber,
     required this.asOf,
     required this.debtors,
     required this.receipts,
@@ -304,6 +308,10 @@ class ResidentStatement {
       ResidentStatement(
         unitId: j['unit_id']?.toString() ?? '',
         unitLabel: j['unit_label']?.toString() ?? '',
+        block: j['block']?.toString(),
+        unitNumber: j['unit_number'] is int
+            ? j['unit_number'] as int
+            : int.tryParse(j['unit_number']?.toString() ?? ''),
         asOf: _date(j['as_of']),
         debtors: _list(j['debtors']).map(StatementDebtor.fromJson).toList(),
         receipts: _list(j['receipts']).map(StatementReceipt.fromJson).toList(),

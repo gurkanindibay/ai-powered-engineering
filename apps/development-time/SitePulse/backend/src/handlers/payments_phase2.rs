@@ -435,11 +435,14 @@ pub async fn get_payment_intent(
         claims.role,
         crate::models::Role::SiteManager | crate::models::Role::SaasAdmin
     );
+    let expected_actor = format!("user:{}", claims.sub);
     CardPaymentService::new(state)
         .get_intent(&unit_id, &intent_id)
         .await
         .and_then(|mut intent| {
-            if !is_staff && intent.created_by != actor(&claims) {
+            if !is_staff
+                && intent.created_by.split_whitespace().next() != Some(expected_actor.as_str())
+            {
                 return Err(
                     crate::services::card_payment_service::CardPaymentError::NotFound(format!(
                         "Payment intent {} not found",

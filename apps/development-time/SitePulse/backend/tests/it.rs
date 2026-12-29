@@ -80,6 +80,9 @@ mod db_advance_exit_settlements_tests;
 #[path = "it/db_unit_iban_tests.rs"]
 mod db_unit_iban_tests;
 
+#[path = "it/db_payable_unit_tests.rs"]
+mod db_payable_unit_tests;
+
 #[path = "it/db_payment_reassignment_repository_tests.rs"]
 mod db_payment_reassignment_repository_tests;
 #[path = "it/db_payment_reassignment_service_tests.rs"]
