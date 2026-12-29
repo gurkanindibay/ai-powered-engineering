@@ -305,29 +305,44 @@ pub async fn statement_unit(
     }
 }
 
+/// True when the given user currently holds `target` (owner, tenant, or active
+/// household member), or holds a staff role.
+pub(crate) fn is_current_unit_holder_for(
+    inner: &crate::state::AppStateInner,
+    target: &crate::models::IndependentUnit,
+    role: Role,
+    user_id: &str,
+    email: &str,
+) -> bool {
+    if matches!(role, Role::SiteManager | Role::SaasAdmin) {
+        return true;
+    }
+    let person_ref = crate::auth::find_account(&inner.users, user_id)
+        .and_then(|u| u.person_id)
+        .map(|pid| format!("person-{pid}"));
+    let matches_holder = |holder: Option<&str>| {
+        holder.is_some_and(|h| {
+            h == user_id
+                || (h.starts_with("person-") == user_id.starts_with("person-")
+                    && crate::auth::same_id(h, user_id))
+                || person_ref.as_deref() == Some(h)
+        })
+    };
+    matches_holder(target.owner_user_id.as_deref())
+        || matches_holder(target.tenant_user_id.as_deref())
+        || inner
+            .unit_members
+            .get(&target.id)
+            .is_some_and(|members| members.iter().any(|m| m.email.eq_ignore_ascii_case(email)))
+}
+
 /// True when `claims` currently holds `target` (owner, tenant, or active household member).
 pub(crate) fn is_current_unit_holder(
     inner: &crate::state::AppStateInner,
     target: &crate::models::IndependentUnit,
     claims: &Claims,
 ) -> bool {
-    if claims.role == Role::SiteManager || claims.is_saas_admin() {
-        return true;
-    }
-    let person_ref = crate::auth::find_account(&inner.users, &claims.sub)
-        .and_then(|u| u.person_id)
-        .map(|pid| format!("person-{pid}"));
-    let matches_holder = |holder: Option<&str>| {
-        holder == Some(claims.sub.as_str())
-            || (person_ref.is_some() && holder == person_ref.as_deref())
-    };
-    matches_holder(target.owner_user_id.as_deref())
-        || matches_holder(target.tenant_user_id.as_deref())
-        || inner.unit_members.get(&target.id).is_some_and(|members| {
-            members
-                .iter()
-                .any(|m| m.email.eq_ignore_ascii_case(&claims.email))
-        })
+    is_current_unit_holder_for(inner, target, claims.role, &claims.sub, &claims.email)
 }
 
 /// Authorize paying or disputing an open liability on a unit.

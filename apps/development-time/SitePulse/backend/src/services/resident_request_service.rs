@@ -73,25 +73,13 @@ fn is_current_resident_of(
     unit: &IndependentUnit,
     caller: &Caller,
 ) -> bool {
-    if caller.is_staff() {
-        return true;
-    }
-    let person_ref = crate::auth::find_account(&inner.users, &caller.user_id)
-        .and_then(|u| u.person_id)
-        .map(|pid| format!("person-{pid}"));
-    let matches_holder = |holder: Option<&str>| {
-        holder.is_some_and(|h| {
-            crate::auth::same_id(h, &caller.user_id)
-                || person_ref.as_deref().is_some_and(|p| h == p)
-        })
-    };
-    matches_holder(unit.owner_user_id.as_deref())
-        || matches_holder(unit.tenant_user_id.as_deref())
-        || inner.unit_members.get(&unit.id).is_some_and(|members| {
-            members
-                .iter()
-                .any(|m| m.email.eq_ignore_ascii_case(&caller.email))
-        })
+    crate::authorization::is_current_unit_holder_for(
+        inner,
+        unit,
+        caller.role,
+        &caller.user_id,
+        &caller.email,
+    )
 }
 
 pub struct ResidentRequestService {

@@ -13,6 +13,7 @@ import 'package:sitepulse/register_data_repositories.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_screen.dart';
+import 'package:sitepulse/ui/features/residents/view_models/resident_dashboard_load.dart';
 import 'package:sitepulse/ui/payments/resident_self_service.dart';
 import 'package:sitepulse/ui/payments/resident_statement_page.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
@@ -446,6 +447,127 @@ void main() {
       expect(controller.activeUnit.displayLabel, 'A Blok D:14');
       expect(controller.duesList, hasLength(1));
       expect(controller.primaryDues.totalAmount, Decimal.parse('1400.00'));
+    },
+  );
+
+  test(
+    'buildHistoricalFallback prefers structured block and unit_number over unit_label',
+    () {
+      final load = ResidentDashboardLoad();
+      final structured = ResidentStatement.fromJson({
+        'unit_id': '7',
+        'unit_label': 'Custom Display Label',
+        'block': 'B Blok',
+        'unit_number': 7,
+        'as_of': '2026-12-29',
+        'debtors': [
+          {
+            'debtor_type': 'TENANT',
+            'name': 'Selin Demir',
+            'current_due': '0.00',
+            'overdue_1_30_days': '0.00',
+            'overdue_31_60_days': '0.00',
+            'overdue_61_90_days': '0.00',
+            'overdue_90_plus_days': '0.00',
+            'principal_outstanding': '100.00',
+            'penalty_outstanding': '0.00',
+            'total_outstanding': '100.00',
+            'advance_balance': '0.00',
+            'open_items': <dynamic>[],
+          },
+        ],
+        'receipts': <dynamic>[],
+      });
+
+      final fb = load.buildHistoricalFallback(ApartmentUnit.empty, structured);
+
+      expect(fb, isNotNull);
+      expect(fb!.unit.block, 'B Blok');
+      expect(fb.unit.unitNo, 7);
+      expect(fb.unit.displayLabel, 'B Blok D:7');
+    },
+  );
+
+  test(
+    'fetchHistoricalFallback logs a warning without PII on parse failure',
+    () async {
+      AppLogger.reset();
+      AppLogger.minLevel = LogLevel.warning;
+      final load = ResidentDashboardLoad();
+      const currentUnit = ApartmentUnit(
+        id: '2',
+        siteId: '1',
+        siteName: 'Güneş Sitesi',
+        block: '',
+        unitNo: 0,
+        floor: 0,
+        landShare: 1,
+        ownerName: 'Selin Demir',
+        tenantName: '',
+      );
+
+      final result = await load.fetchHistoricalFallback(
+        currentUnit,
+        (_) async => {'debtors': 'not-a-list', 'email': 'selin@example.com'},
+      );
+
+      expect(result, isNull);
+      final warnings = AppLogger.inMemory.history
+          .where((r) => r.level == LogLevel.warning)
+          .toList();
+      expect(warnings, hasLength(1));
+      expect(warnings.single.tag, 'ResidentDashboard');
+      expect(warnings.single.message, isNot(contains('selin@example.com')));
+      expect(warnings.single.context?['unit_id'], '2');
+      expect(warnings.single.context?['error_type'], isNotNull);
+    },
+  );
+
+  testWidgets(
+    '4xx dashboard response for non-active unit marks that unit answered without clearing active unit',
+    (tester) async {
+      final previousTransport = ApiClient.transport;
+      addTearDown(() {
+        ApiClient.transport = previousTransport;
+        ApiClient.clearSession();
+      });
+      ApiClient.transport = MockClient(
+        (_) async => http.Response('{"error":"not found"}', 404),
+      );
+
+      final controller = DashboardController(startAuthenticated: false);
+      addTearDown(controller.dispose);
+      controller.setActiveUnitForTesting(
+        const ApartmentUnit(
+          id: 'active-1',
+          siteId: 'site-1',
+          siteName: 'Güneş Sitesi',
+          block: 'A',
+          unitNo: 1,
+          floor: 1,
+          landShare: 10,
+          ownerName: 'Active Owner',
+          tenantName: '',
+        ),
+      );
+      controller.setDuesForTesting([
+        DuesLiability(
+          id: 'due-active',
+          unitId: 'active-1',
+          period: 'Ekim 2026',
+          principalAmount: Decimal.parse('500.00'),
+          delayPenalty: Decimal.zero,
+          totalAmount: Decimal.parse('500.00'),
+          dueDate: DateTime(2026, 10, 15),
+          status: DebtStatus.pending,
+        ),
+      ]);
+
+      await controller.fetchResidentDashboard('other-2');
+
+      expect(controller.residentDashboardLoad.isAnswered('other-2'), isTrue);
+      expect(controller.activeUnit.id, 'active-1');
+      expect(controller.duesList, hasLength(1));
     },
   );
 }

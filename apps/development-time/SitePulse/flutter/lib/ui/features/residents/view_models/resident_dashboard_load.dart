@@ -1,5 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:intl/intl.dart';
+import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 
@@ -115,11 +116,24 @@ class ResidentDashboardLoad {
         statement.advancePayouts.isNotEmpty;
     if (!hasAnyHistory) return null;
 
-    final match = RegExp(r'^(.*) D:(\d+)$').firstMatch(statement.unitLabel.trim());
+    final hasStructuredBlock =
+        statement.block != null && statement.block!.trim().isNotEmpty;
+    final hasStructuredUnitNo = statement.unitNumber != null;
+    final RegExpMatch? fallbackMatch =
+        (!hasStructuredBlock || !hasStructuredUnitNo)
+            ? RegExp(r'^(.*) D:(\d+)$').firstMatch(statement.unitLabel.trim())
+            : null;
+    final resolvedBlock =
+        hasStructuredBlock ? statement.block!.trim() : fallbackMatch?.group(1);
+    final resolvedUnitNo = hasStructuredUnitNo
+        ? statement.unitNumber
+        : (fallbackMatch == null
+            ? null
+            : int.tryParse(fallbackMatch.group(2)!));
     final updatedUnit = currentUnit.copyWith(
       id: statement.unitId.isNotEmpty ? statement.unitId : currentUnit.id,
-      block: match?.group(1),
-      unitNo: match == null ? null : int.tryParse(match.group(2)!),
+      block: resolvedBlock,
+      unitNo: resolvedUnitNo,
       virtualIban: '',
       advancePayment: Decimal.zero,
       jointlyLiableTotal: Decimal.zero,
@@ -203,7 +217,16 @@ class ResidentDashboardLoad {
       final json = await fetchStatementJson(currentUnit.id);
       if (json == null) return null;
       return buildHistoricalFallback(currentUnit, ResidentStatement.fromJson(json));
-    } catch (_) {
+    } catch (error, stackTrace) {
+      AppLogger.warn(
+        'Failed to load historical statement fallback',
+        tag: 'ResidentDashboard',
+        context: {
+          'unit_id': currentUnit.id,
+          'error_type': error.runtimeType.toString(),
+        },
+        stackTrace: stackTrace,
+      );
       return null;
     }
   }

@@ -1454,26 +1454,28 @@ class DashboardController extends ChangeNotifier {
       } else if (response.statusCode >= 500 &&
           _activeUnit.id == effectiveUnitId) {
         _restoreResidentDashboardCache(effectiveUnitId);
-      } else if (response.statusCode < 500 && _activeUnit.id == effectiveUnitId) {
-        final fb = await residentDashboardLoad.fetchHistoricalFallback(_activeUnit, (id) async {
-          final r = await ApiClient.get(ApiClient.uri('/api/v1/residents/$id/statement')).timeout(ResidentDashboardLoad.requestTimeout);
-          return r.statusCode == 200 ? json.decode(utf8.decode(r.bodyBytes)) as Map<String, dynamic> : null;
-        });
-        if (_activeUnit.id != requestedActiveUnitId) return;
-        if (fb != null) {
-          _activeUnit = fb.unit;
-          _duesList = fb.dues;
-          _accountTransactions = fb.transactions;
-          _capitalDues = [];
-          if ((_userSession.role == UserRole.homeOwner || isHomeResident) &&
-              _activeUnit.displayLabel.isNotEmpty) {
-            _userSession = _userSession.copyWith(unitName: _activeUnit.displayLabel);
+      } else if (response.statusCode < 500) {
+        if (_activeUnit.id == effectiveUnitId) {
+          final fb = await residentDashboardLoad.fetchHistoricalFallback(_activeUnit, (id) async {
+            final r = await ApiClient.get(ApiClient.uri('/api/v1/residents/$id/statement')).timeout(ResidentDashboardLoad.requestTimeout);
+            return r.statusCode == 200 ? json.decode(utf8.decode(r.bodyBytes)) as Map<String, dynamic> : null;
+          });
+          if (_activeUnit.id != requestedActiveUnitId) return;
+          if (fb != null) {
+            _activeUnit = fb.unit;
+            _duesList = fb.dues;
+            _accountTransactions = fb.transactions;
+            _capitalDues = [];
+            if ((_userSession.role == UserRole.homeOwner || isHomeResident) &&
+                _activeUnit.displayLabel.isNotEmpty) {
+              _userSession = _userSession.copyWith(unitName: _activeUnit.displayLabel);
+            }
+          } else if (!isTestMode && (response.statusCode == 404 || response.statusCode == 403)) {
+            _activeUnit = ApartmentUnit.empty;
+            _duesList = [];
+            _accountTransactions = [];
+            _capitalDues = [];
           }
-        } else if (!isTestMode && (response.statusCode == 404 || response.statusCode == 403)) {
-          _activeUnit = ApartmentUnit.empty;
-          _duesList = [];
-          _accountTransactions = [];
-          _capitalDues = [];
         }
         residentDashboardLoad.markAnswered(effectiveUnitId);
         notifyListeners();

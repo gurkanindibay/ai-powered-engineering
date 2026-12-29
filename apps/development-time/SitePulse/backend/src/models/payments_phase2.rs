@@ -525,6 +525,10 @@ pub struct StatementAdvancePayout {
 pub struct ResidentStatement {
     pub unit_id: String,
     pub unit_label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub block: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit_number: Option<i32>,
     pub as_of: NaiveDate,
     pub debtors: Vec<StatementDebtor>,
     pub receipts: Vec<StatementReceipt>,

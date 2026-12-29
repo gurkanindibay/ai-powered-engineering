@@ -789,6 +789,8 @@ pub fn build_statement_for_access(
         advance_payouts: advance_payouts(inner, unit, viewer, viewer_person_id),
         unit_id: unit.id.clone(),
         unit_label: inner.unit_label(&unit.block_id, unit.unit_number),
+        block: Some(inner.block_label(&unit.block_id)),
+        unit_number: Some(unit.unit_number),
         as_of: today,
         debtors,
         receipts,

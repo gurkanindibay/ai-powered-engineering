@@ -447,6 +447,8 @@ async fn former_tenant_reads_only_their_own_section_after_move_out() {
     .await;
     assert_eq!(status, StatusCode::OK, "former tenant statement: {body}");
     let statement: serde_json::Value = serde_json::from_str(&body).expect("statement JSON");
+    assert_eq!(statement["block"], "A Blok", "{body}");
+    assert_eq!(statement["unit_number"], 14, "{body}");
     let debtors = statement["debtors"].as_array().expect("debtors");
     assert_eq!(debtors.len(), 1, "only Dan's own section: {body}");
     assert_eq!(debtors[0]["name"], "Dan Yılmaz", "{body}");
@@ -1234,6 +1236,26 @@ async fn when_moved_out_tenant_with_open_debt_pays_own_debt_then_intent_and_capt
     )
     .await;
     assert_eq!(mert_get_intent, StatusCode::NOT_FOUND);
+
+    // Dan can still read his own intent even if his email changed after creation.
+    {
+        let mut inner = state.inner.write().await;
+        let stored = inner
+            .payment_intents
+            .iter_mut()
+            .find(|i| i.id == intent.id)
+            .expect("stored payment intent");
+        stored.created_by = "user:person-201 <old-email@sitepulse.local>".to_string();
+    }
+    let (dan_get_intent, _) = call(
+        build_router(state.clone()),
+        "GET",
+        &format!("/api/v1/residents/d-14/payment-intents/{}", intent.id),
+        Some(&dan),
+        None,
+    )
+    .await;
+    assert_eq!(dan_get_intent, StatusCode::OK);
 
     // Capture the payment and verify isolation.
     let captured = sitepulse_backend::services::CardPaymentService::new(state.clone())
