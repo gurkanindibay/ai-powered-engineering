@@ -192,3 +192,9 @@ Feature: Accrual corrections with cancel, re-issue and credit note
     Given an approved correction with replacement debts
     When the manager views the corrections list
     Then each new debt is shown by debtor and amount without database ids
+
+  @SC-07-11-20 @layer:backend @linked
+  Scenario: Cancelling a credit-noted liability takes the credit note off the books once
+    Given a liability with an approved credit note
+    When the liability is cancelled
+    Then the receivable, dues revenue and penalty revenue accounts are zero

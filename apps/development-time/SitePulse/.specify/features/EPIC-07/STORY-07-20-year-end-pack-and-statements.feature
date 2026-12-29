@@ -130,3 +130,16 @@ Feature: Year-end pack PDF and final per-unit year statements
     When the year is closed
     Then the staff and resident lines show the payment made within the year
     And both close the year with what was owed on the last day
+
+  @SC-07-20-21 @layer:backend @linked
+  Scenario: A payment returned by a cancellation is on the resident's advance line
+    Given a part-paid debt cancelled within the fiscal year
+    When the year is closed
+    Then the resident's year line holds the payment as advance balance
+
+  @SC-07-20-22 @layer:backend @linked
+  Scenario: A cancelled debt keeps its earlier credit note and write-off on the year lines
+    Given a debt with a credit note and a write-off that was later cancelled
+    When the year is closed
+    Then the unit row and the resident's line show the original charge taken off once
+    And the year reports only the written-off amount as income and expense, and no receivable

@@ -705,7 +705,16 @@ fn push_correction_entries(inner: &AppStateInner, site_id: &str, out: &mut Vec<E
         };
         let label = label_of(inner, &c.unit_id);
         if cancels {
-            // The liability itself is skipped above, so post what it accrued.
+            // The liability itself is skipped above, so post what it accrued,
+            // including what credit notes and adjustments took off before: each
+            // of those has its own reversing entry.
+            let (credited, fee_reversed) = credited_total(inner, &c.due_id);
+            let principal =
+                principal + credited + adjusted_total(inner, &c.due_id, ADJUSTMENT_WRITE_OFF);
+            let fee = fee
+                + fee_reversed
+                + adjusted_total(inner, &c.due_id, ADJUSTMENT_PENALTY_WAIVER)
+                + adjusted_total(inner, &c.due_id, ADJUSTMENT_PENALTY_REEVALUATION);
             if principal > Decimal::ZERO {
                 out.push(Entry {
                     date: original.map_or(date, accrual_date),

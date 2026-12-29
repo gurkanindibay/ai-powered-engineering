@@ -2167,3 +2167,135 @@ async fn a_residents_lines_match_the_staff_lines_for_a_part_paid_debt_cancelled_
     assert_eq!(person.paid, staff.paid);
     assert_eq!(person.closing_balance, staff.closing_balance);
 }
+
+// covers: SC-07-20-21
+#[tokio::test]
+async fn a_residents_advance_includes_the_payment_of_a_debt_cancelled_within_the_year() {
+    let state = closing_year().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues.clear();
+        let mut cancelled = liability("due-cancelled-within", "50.00", "0.00");
+        cancelled.period = "2026-11".to_string();
+        cancelled.due_date = date(2026, 11, 15);
+        cancelled.status = DebtStatus::Cancelled;
+        cancelled.paid_principal = d("20.00");
+        cancelled.liable_person_id = Some(777);
+        inner.dues.push(cancelled);
+
+        let mut receipt = test_receipt(
+            1,
+            Some(777),
+            DebtorType::Owner,
+            "2026-11-20T09:00:00Z",
+            Decimal::ZERO,
+        );
+        receipt.total_amount = d("20.00");
+        receipt.allocated_principal = d("20.00");
+        receipt.allocation_breakdown = vec![serde_json::from_value(serde_json::json!({
+            "due_id": "due-cancelled-within", "period": "2026-11",
+            "expense_type": ExpenseType::OperationalDues,
+            "principal_paid": "20.00", "penalty_paid": "0.00", "total_paid": "20.00",
+        }))
+        .unwrap()];
+        inner.payment_receipts.push(receipt);
+
+        let correction = serde_json::from_value(serde_json::json!({
+            "id": 1, "site_id": SITE, "unit_id": UNIT, "due_id": "due-cancelled-within",
+            "period": "2026-11", "debtor_type": "OWNER", "kind": CORRECTION_CANCEL,
+            "amount": "50.00", "reason": "Billing error", "requested_by": "manager",
+            "requested_at": "2026-12-01T09:00:00Z", "status": REQUEST_APPROVED,
+            "decided_at": "2026-12-01T10:00:00Z", "principal_before": "50.00",
+            "penalty_before": "0.00", "penalty_reversed": "0.00", "advance_credited": "20.00",
+        }))
+        .unwrap();
+        inner.finance.corrections.push(correction);
+    }
+
+    let request = reasons_for_warnings(&state, 2026).await;
+    let snapshot = FiscalYearCloseService::new(&state)
+        .close(
+            &manager("manager-close"),
+            2026,
+            &request,
+            "close-cancelled-within",
+        )
+        .await
+        .unwrap();
+
+    let person = snapshot
+        .person_balances
+        .iter()
+        .find(|p| p.person_id == 777)
+        .expect("the liable person has a year line");
+    assert_eq!(person.paid, Decimal::ZERO);
+    assert_eq!(person.closing_balance, Decimal::ZERO);
+    assert_eq!(person.advance_balance, d("20.00"));
+}
+
+// covers: SC-07-20-22
+#[tokio::test]
+async fn the_year_lines_of_a_cancelled_debt_keep_its_earlier_credit_note_and_write_off() {
+    let state = closing_year().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues.clear();
+        // 250.00 accrued, 10.00 credited, 40.00 written off, then cancelled.
+        let mut cancelled = liability("due-reduced-cancelled", "200.00", "0.00");
+        cancelled.period = "2026-11".to_string();
+        cancelled.due_date = date(2026, 11, 15);
+        cancelled.status = DebtStatus::Cancelled;
+        cancelled.liable_person_id = Some(777);
+        inner.dues.push(cancelled);
+        for (id, kind, amount, before) in [
+            (1, CORRECTION_CREDIT_NOTE, "10.00", "250.00"),
+            (2, CORRECTION_CANCEL, "200.00", "200.00"),
+        ] {
+            let correction = serde_json::from_value(serde_json::json!({
+                "id": id, "site_id": SITE, "unit_id": UNIT, "due_id": "due-reduced-cancelled",
+                "period": "2026-11", "debtor_type": "OWNER", "kind": kind,
+                "amount": amount, "reason": "Billing error", "requested_by": "manager",
+                "requested_at": "2026-12-01T09:00:00Z", "status": REQUEST_APPROVED,
+                "decided_at": "2026-12-01T10:00:00Z", "principal_before": before,
+                "penalty_before": "0.00", "penalty_reversed": "0.00",
+            }))
+            .unwrap();
+            inner.finance.corrections.push(correction);
+        }
+        let write_off = serde_json::from_value(serde_json::json!({
+            "id": 1, "site_id": SITE, "unit_id": UNIT, "due_id": "due-reduced-cancelled",
+            "kind": "PRINCIPAL_WRITE_OFF", "amount": "40.00", "reason": "Waived by the board",
+            "source": "MANUAL", "requested_by": "manager",
+            "requested_at": "2026-11-20T09:00:00Z", "status": REQUEST_APPROVED,
+            "decided_at": "2026-11-20T10:00:00Z",
+        }))
+        .unwrap();
+        inner.finance.adjustments.push(write_off);
+    }
+
+    let request = reasons_for_warnings(&state, 2026).await;
+    let snapshot = FiscalYearCloseService::new(&state)
+        .close(&manager("manager-close"), 2026, &request, "close-reduced")
+        .await
+        .unwrap();
+
+    let staff = unit_row(&snapshot);
+    let person = snapshot
+        .person_balances
+        .iter()
+        .find(|p| p.person_id == 777)
+        .expect("the liable person has a year line");
+    // The write-off stays as revenue against its expense; nothing else does.
+    assert_eq!(
+        (snapshot.total_income, snapshot.total_expense),
+        (d("40.00"), d("40.00"))
+    );
+    assert_eq!(snapshot.unassigned_receivables, Decimal::ZERO);
+    assert_eq!(staff.accrued, d("250.00"));
+    assert_eq!(staff.adjustments, d("-250.00"));
+    assert_eq!(staff.closing_balance, Decimal::ZERO);
+    assert_eq!(
+        (person.charges, person.adjustments, person.closing_balance),
+        (staff.accrued, staff.adjustments, staff.closing_balance)
+    );
+}

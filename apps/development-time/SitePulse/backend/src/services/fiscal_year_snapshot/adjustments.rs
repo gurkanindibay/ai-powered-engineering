@@ -86,8 +86,8 @@ pub(super) fn as_of<'a>(
     Cow::Owned(live)
 }
 
-/// The approved adjustments of `due`; a cancelled debt carries only the
-/// correction that cancelled it.
+/// The approved adjustments of `due`; a cancelled debt also carries the
+/// correction that cancelled it, on top of what was taken off before.
 pub(super) fn of_due(
     inner: &AppStateInner,
     site_id: &str,
@@ -101,12 +101,12 @@ pub(super) fn of_due(
     for c in inner.finance.corrections.iter().filter(|c| {
         c.status == REQUEST_APPROVED
             && crate::auth::same_id(&c.due_id, &due.id)
-            && is_partial(c) != cancelled
+            && (cancelled || is_partial(c))
     }) {
         let day = c
             .decided_at
             .map_or_else(today, |at| local_date(inner, site_id, at));
-        let (principal, fee) = if cancelled {
+        let (principal, fee) = if !is_partial(c) {
             (c.principal_before, c.penalty_before)
         } else {
             (Some(c.amount), c.penalty_reversed)
@@ -118,9 +118,6 @@ pub(super) fn of_due(
             start,
             end,
         );
-    }
-    if cancelled {
-        return total;
     }
     for a in inner
         .finance
