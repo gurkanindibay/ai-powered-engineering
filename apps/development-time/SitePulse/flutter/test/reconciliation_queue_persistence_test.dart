@@ -153,6 +153,22 @@ void main() {
     expect(merged.every((item) => item.isAlreadyUploaded), isTrue);
   });
 
+  test('re-upload consumes each matching approval at most once', () {
+    final approved = _item('approved', 'ONAYLANDI', '1500');
+    ReconciliationQueueItem duplicate(String id) => ReconciliationQueueItem(
+      matchId: id,
+      transaction: approved.transaction,
+      confidenceScore: 100,
+      amountMatchesBalance: true,
+      status: 'ZATEN_YUKLENDI',
+    );
+    final merged = ReconciliationController.mergeQueue(
+      liveItems: [approved],
+      localItems: [duplicate('first'), duplicate('second')],
+    );
+    expect(merged.map((item) => item.matchId), ['first', 'second']);
+  });
+
   test('confirmation sends the manager selected flat alongside the automatic match', () {
     final item = _item(
       'p1',
