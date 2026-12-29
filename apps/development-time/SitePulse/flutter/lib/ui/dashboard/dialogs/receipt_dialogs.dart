@@ -88,10 +88,7 @@ void showReceiptsDialog(
 }
 
 class _PastUnitReceiptsGroup {
-  const _PastUnitReceiptsGroup({
-    required this.unit,
-    required this.receipts,
-  });
+  const _PastUnitReceiptsGroup({required this.unit, required this.receipts});
 
   final PastUnit unit;
   final List<StatementReceipt> receipts;
@@ -132,24 +129,25 @@ class _PastUnitsReceiptsFallbackState
         widget.statementRepository ?? RepositoryRegistry.paymentsPhase2OrNull();
     try {
       final units = await pastRepo.pastUnits();
-      final groups = <_PastUnitReceiptsGroup>[];
-      for (final unit in units) {
-        var receipts = const <StatementReceipt>[];
-        if (statementRepo != null) {
-          try {
-            final statement = await statementRepo.statement(unit.unitId);
-            receipts = statement.receipts;
-          } catch (e, stack) {
-            AppLogger.warn(
-              'Past unit statement unavailable',
-              tag: 'Receipts',
-              error: e,
-              stackTrace: stack,
-            );
+      final groups = await Future.wait(
+        units.map((unit) async {
+          var receipts = const <StatementReceipt>[];
+          if (statementRepo != null) {
+            try {
+              final statement = await statementRepo.statement(unit.unitId);
+              receipts = statement.receipts;
+            } catch (e, stack) {
+              AppLogger.warn(
+                'Past unit statement unavailable',
+                tag: 'Receipts',
+                error: e,
+                stackTrace: stack,
+              );
+            }
           }
-        }
-        groups.add(_PastUnitReceiptsGroup(unit: unit, receipts: receipts));
-      }
+          return _PastUnitReceiptsGroup(unit: unit, receipts: receipts);
+        }),
+      );
       if (mounted) {
         setState(() {
           _groups = groups;
@@ -212,7 +210,7 @@ class _PastUnitsReceiptsFallbackState
         Padding(
           padding: const EdgeInsets.only(bottom: AppSpacing.sm),
           child: Text(
-            'Geçmiş dairelerim',
+            AppStrings.pastUnitsTitle,
             style: Theme.of(context).textTheme.titleMedium,
           ),
         ),
@@ -228,7 +226,7 @@ class _PastUnitsReceiptsFallbackState
                     key: Key('receipts_past_unit_${group.unit.unitId}'),
                     leading: const Icon(Icons.history),
                     title: Text(group.unit.unitLabel),
-                    subtitle: const Text('Makbuzlar ve iadeler'),
+                    subtitle: const Text(AppStrings.pastUnitsReceiptsSubtitle),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => AppFullscreenPage.push<Object?>(
                       context: context,
@@ -360,22 +358,24 @@ void showSingleReceiptDetailDialog(
   DashboardController controller,
   AccountTransactionItem tx,
 ) {
+  final activeUnit = controller.activeUnit;
+  final siteName = activeUnit.siteName.isNotEmpty
+      ? activeUnit.siteName
+      : controller.siteName;
   AppFullscreenPage.push<Object?>(
     context: context,
     builder: (ctx) => ResidentReceiptDetailPage(
       loadReceipt: () => controller.fetchReceipt(
         tx.receiptNumber ?? tx.id,
-        siteId: controller.activeUnit.siteId,
+        siteId: activeUnit.siteId,
       ),
       transactionTitle: tx.title,
       transactionAmount: tx.amount,
       transactionDate: tx.date,
       transactionSubtitle: tx.subtitle,
-      siteAndUnitLabel: controller.activeUnit.id.isEmpty
-          ? (controller.activeUnit.siteName.isNotEmpty
-                ? controller.activeUnit.siteName
-                : controller.siteName)
-          : '${controller.activeUnit.siteName.isNotEmpty ? controller.activeUnit.siteName : controller.siteName} • ${unitLabel(controller.activeUnit.block, controller.activeUnit.unitNo)}',
+      siteAndUnitLabel: activeUnit.id.isEmpty
+          ? siteName
+          : '$siteName • ${unitLabel(activeUnit.block, activeUnit.unitNo)}',
     ),
   );
 }

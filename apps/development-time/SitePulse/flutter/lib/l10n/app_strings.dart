@@ -14,6 +14,7 @@ import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 
 import 'email_refusal.dart';
 import 'english_detection.dart';
+import 'backend_error_code_messages.dart';
 import 'backend_prefix_messages.dart';
 
 class AppStrings {
@@ -160,6 +161,13 @@ class AppStrings {
   static const householdResidents = 'Hane Sakini';
   static const residentSummaryTitle = 'Sakin & Mülkiyet Durum Özeti';
   static const noManagedSiteTitle = 'Yönetilen Site Bulunmuyor';
+  static const pastUnitsTitle = 'Geçmiş dairelerim';
+  static const pastUnitsReceiptsSubtitle = 'Makbuzlar ve iadeler';
+  static const noActiveUnitTitle = 'Tanımlı Daireniz Bulunmuyor';
+  static const noActiveUnitMessage =
+      'SitePulse hesabınıza henüz bir daire kaydı atanmamıştır. Site yöneticinizden WhatsApp/SMS davet bağlantısı alarak veya bina yönetiminizle iletişime geçerek dairenizi tanımlatabilirsiniz.';
+  static const noActiveUnitTip =
+      'Daireniz tanımlandığında adınıza tahakkuk eden aidatlar, Sanal IBAN ve hesap hareketleriniz burada listelenir.';
   static const directoryLoadFailed = 'Daire dizini yüklenemedi';
   static const directoryDetailsUnavailable =
       'Daire bilgileri alınamadı. Site verileriniz değişmedi.';
@@ -316,37 +324,7 @@ class AppStrings {
     if (code == null || code.isEmpty) {
       return usableFallback == null ? 'Bir hata oluştu.' : unknownErrorMessage;
     }
-    return switch (code) {
-      'HTTP_400' ||
-      'VALIDATION_FAILED' ||
-      'INVALID_REQUEST' => 'Girilen bilgiler geçersiz veya eksik.',
-      'HTTP_401' || 'AUTHENTICATION_REQUIRED' =>
-        'Oturum açmanız gerekiyor. Lütfen tekrar giriş yapın.',
-      'HTTP_403' || 'PERMISSION_DENIED' => 'Bu işlem için yetkiniz bulunmuyor.',
-      'HTTP_404' ||
-      'RESOURCE_NOT_FOUND' ||
-      'NOT_FOUND' => 'İstenen kayıt veya kaynak bulunamadı.',
-      'HTTP_409' ||
-      'CONFLICT' => 'Bu işlem mevcut kayıtla veya durumla çakışıyor.',
-      'HTTP_422' || 'BUSINESS_RULE_VIOLATION' =>
-        'İşlem bina yönetim kurallarına uygun değil.',
-      'STEP_UP_REQUIRED' =>
-        'Güvenli işlem için şifrenizi yeniden doğrulamanız gerekiyor.',
-      'PASSWORD_CHANGE_REQUIRED' =>
-        'Devam etmek için şifrenizi değiştirmeniz gerekiyor.',
-      'HTTP_429' =>
-        'Çok fazla deneme yapıldı. Lütfen biraz bekleyip tekrar deneyin.',
-      'HTTP_502' ||
-      'HTTP_503' ||
-      'SERVICE_UNAVAILABLE' ||
-      'SECURITY_UNAVAILABLE' => 'Hizmet geçici olarak kullanılamıyor. Lütfen daha sonra tekrar deneyin.',
-      'HTTP_500' =>
-        'Sunucuda bir hata meydana geldi. Sistem yöneticisine bildirildi.',
-      'NETWORK_ERROR' =>
-        'İnternet bağlantısı kurulamadı. Lütfen bağlantınızı kontrol edin.',
-      'TIMEOUT' => 'İşlem zaman aşımına uğradı. Lütfen tekrar deneyin.',
-      _ => unknownErrorMessage,
-    };
+    return localizeErrorCode(code) ?? unknownErrorMessage;
   }
 
   /// Converts an exception into a localized, non-empty message for UI display.
@@ -436,7 +414,8 @@ class AppStrings {
     final prefixed = localizePrefixedBackendMessage(normalized);
     if (prefixed != null) return prefixed;
     final fixedSecurityMessage = switch (normalized) {
-      AuthStrings.passwordAccountRefusal => AuthStrings.googleSignInPasswordAccount,
+      AuthStrings.passwordAccountRefusal =>
+        AuthStrings.googleSignInPasswordAccount,
       'security context missing' =>
         'Güvenlik yapılandırması eksik. Sistem yöneticisine bildirildi.',
       'the payment exceeds the selected outstanding balance' =>

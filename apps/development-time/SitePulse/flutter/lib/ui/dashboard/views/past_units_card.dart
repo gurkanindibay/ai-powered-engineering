@@ -5,6 +5,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/repositories/past_unit_repository.dart';
 
+import '../../../l10n/app_strings.dart';
 import '../../../repository_registry.dart';
 import '../../../testing/test_id.dart';
 import '../../components/app_fullscreen_page.dart';
@@ -21,11 +22,9 @@ class NoActiveUnitGuidanceCard extends StatelessWidget {
       tone: SpTone.warning,
       prominent: true,
       tonedBorder: true,
-      title: 'Tanımlı Daireniz Bulunmuyor',
-      message:
-          'SitePulse hesabınıza henüz bir daire kaydı atanmamıştır. Site yöneticinizden WhatsApp/SMS davet bağlantısı alarak veya bina yönetiminizle iletişime geçerek dairenizi tanımlatabilirsiniz.',
-      tip:
-          'Daireniz tanımlandığında adınıza tahakkuk eden aidatlar, Sanal IBAN ve hesap hareketleriniz burada listelenir.',
+      title: AppStrings.noActiveUnitTitle,
+      message: AppStrings.noActiveUnitMessage,
+      tip: AppStrings.noActiveUnitTip,
     );
   }
 }
@@ -75,7 +74,7 @@ class _PastUnitsCardState extends State<PastUnitsCard> {
             Padding(
               padding: const EdgeInsets.all(AppSpacing.md),
               child: Text(
-                'Geçmiş dairelerim',
+                AppStrings.pastUnitsTitle,
                 style: Theme.of(context).textTheme.titleMedium,
               ),
             ),
@@ -86,7 +85,7 @@ class _PastUnitsCardState extends State<PastUnitsCard> {
                   key: Key('past_unit_${unit.unitId}'),
                   leading: const Icon(Icons.history),
                   title: Text(unit.unitLabel),
-                  subtitle: const Text('Makbuzlar ve iadeler'),
+                  subtitle: const Text(AppStrings.pastUnitsReceiptsSubtitle),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => AppFullscreenPage.push<Object?>(
                     context: context,
