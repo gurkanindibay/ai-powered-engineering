@@ -281,6 +281,28 @@ pub async fn seller_pays_views(
         .collect()
 }
 
+pub async fn advance_exit_settlement_views(
+    state: &AppState,
+    caller: &Caller,
+    settlements: Vec<AdvanceExitSettlement>,
+    can_self_approve: bool,
+) -> Vec<AdvanceExitSettlementView> {
+    let inner = state.inner.read().await;
+    let actor = caller.actor();
+    settlements
+        .into_iter()
+        .map(|mut settlement| {
+            let own = same_actor(&settlement.requested_by, &actor);
+            settlement.unit_label = flat_of(&inner, &settlement.unit_id);
+            settlement.requested_by = actor_display_name(&inner, &settlement.requested_by);
+            AdvanceExitSettlementView {
+                caller_can_approve: !own || can_self_approve,
+                settlement,
+            }
+        })
+        .collect()
+}
+
 pub async fn dispute_views(state: &AppState, disputes: Vec<LedgerDispute>) -> Vec<DisputeView> {
     let inner = state.inner.read().await;
     let calc = DuesCalculationService::new();

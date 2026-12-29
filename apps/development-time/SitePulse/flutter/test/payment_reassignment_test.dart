@@ -481,7 +481,7 @@ void main() {
   });
 
   // covers: SC-09-09-07
-  testWidgets('accountant finance operations exposes reassignment queue', (
+  testWidgets('accountant finance operations exposes reassignment and exit queues', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -498,9 +498,15 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(
+      find.byKey(const Key('finance_advance_exit_queue')),
+      findsOneWidget,
+    );
+    expect(
       find.byKey(const Key('finance_payment_reassignment_queue')),
       findsOneWidget,
     );
+    expect(find.byKey(const Key('finance_ops_heat')), findsOneWidget);
+    expect(find.byKey(const Key('finance_seller_pays_queue')), findsNothing);
   });
 
   // covers: SC-09-09-06

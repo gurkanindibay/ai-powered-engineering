@@ -815,3 +815,178 @@ async fn when_accountant_files_a_waiver_then_the_debt_picker_reads_open_dues() {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn when_accountant_accesses_exit_settlements_then_only_manager_and_accountant_pass_authz() {
+    let state = AppState::new();
+    let accountant = user_record(
+        "usr-acc-exit",
+        "acc.exit@example.test",
+        Role::Accountant,
+        "10",
+    );
+    let auditor = user_record("usr-aud-exit", "aud.exit@example.test", Role::Auditor, "10");
+    let owner = user_record(
+        "usr-own-exit",
+        "own.exit@example.test",
+        Role::HomeOwner,
+        "10",
+    );
+    {
+        let mut inner = state.inner.write().await;
+        inner.sites.push(site("10", "Site Ten"));
+        inner.users.push(accountant.clone());
+        inner.users.push(auditor.clone());
+        inner.users.push(owner.clone());
+    }
+    crate::accountant_fixtures::record_agreements(&state).await;
+    let acc_creds = security::create(&state, &accountant, None).await.unwrap();
+    let aud_creds = security::create(&state, &auditor, None).await.unwrap();
+    let own_creds = security::create(&state, &owner, None).await.unwrap();
+    let app = build_router(state);
+
+    // Without a PostgreSQL pool the service returns 503 after authorization succeeds,
+    // whereas unauthorized roles are rejected with 403 before reaching the service.
+    let (acc_list, _) = send_json(
+        &app,
+        Method::GET,
+        "/api/v1/site-admin/advance-exit-settlements",
+        &acc_creds.access_token,
+        None,
+    )
+    .await;
+    assert_eq!(acc_list, StatusCode::SERVICE_UNAVAILABLE);
+
+    let (acc_decide, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/site-admin/advance-exit-settlements/1/decide",
+        &acc_creds.access_token,
+        Some(json!({ "approve": true, "payment_reference": "REF-1" })),
+    )
+    .await;
+    assert_eq!(acc_decide, StatusCode::SERVICE_UNAVAILABLE);
+
+    for token in [&aud_creds.access_token, &own_creds.access_token] {
+        let (list_status, _) = send_json(
+            &app,
+            Method::GET,
+            "/api/v1/site-admin/advance-exit-settlements",
+            token,
+            None,
+        )
+        .await;
+        assert_eq!(list_status, StatusCode::FORBIDDEN);
+
+        let (decide_status, _) = send_json(
+            &app,
+            Method::POST,
+            "/api/v1/site-admin/advance-exit-settlements/1/decide",
+            token,
+            Some(json!({ "approve": true, "payment_reference": "REF-1" })),
+        )
+        .await;
+        assert_eq!(decide_status, StatusCode::FORBIDDEN);
+    }
+}
+
+#[tokio::test]
+async fn when_exit_settlement_views_are_built_then_caller_can_approve_reflects_four_eyes() {
+    let state = AppState::new();
+    let mut manager = user_record("41", "mgr@example.test", Role::SiteManager, "10");
+    manager.full_name = "Tek Yonetici".to_string();
+    let mut accountant = user_record("42", "acc@example.test", Role::Accountant, "10");
+    accountant.full_name = "Yetkili Muhasebeci".to_string();
+    {
+        let mut inner = state.inner.write().await;
+        inner.sites.push(site("10", "Site Ten"));
+        inner.blocks.push(BlockDto {
+            id: "blk-1".to_string(),
+            site_id: "10".to_string(),
+            block_name: "A Blok".to_string(),
+            total_floors: 5,
+        });
+        inner.units.push(IndependentUnit {
+            id: "6".to_string(),
+            site_id: "10".to_string(),
+            block_id: "blk-1".to_string(),
+            unit_number: 6,
+            floor: 2,
+            land_share: 10,
+            owner_user_id: None,
+            tenant_user_id: None,
+            virtual_iban: None,
+            house_type: None,
+            monthly_tariff_override: None,
+            created_on: None,
+        });
+        inner.users.push(manager);
+        inner.users.push(accountant);
+    }
+
+    let manager_caller = Caller {
+        user_id: "41".to_string(),
+        email: "mgr@example.test".to_string(),
+        site_id: "10".to_string(),
+        role: Role::SiteManager,
+        unit_id: None,
+    };
+    let accountant_caller = Caller {
+        user_id: "42".to_string(),
+        email: "acc@example.test".to_string(),
+        site_id: "10".to_string(),
+        role: Role::Accountant,
+        unit_id: None,
+    };
+    let row = AdvanceExitSettlement {
+        id: 10,
+        site_id: "10".to_string(),
+        unit_id: "6".to_string(),
+        unit_label: String::new(),
+        request_key: "req-1".to_string(),
+        kind: "PAYOUT".to_string(),
+        source_debtor: "TENANT".to_string(),
+        target_debtor: None,
+        amount: Decimal::new(125000, 2),
+        beneficiary_name: "Kiraci".to_string(),
+        beneficiary_person_id: Some("99".to_string()),
+        note: None,
+        requested_by: manager_caller.actor(),
+        status: "PENDING".to_string(),
+        decided_by: None,
+        decided_at: None,
+        decision_note: None,
+        payment_reference: None,
+        self_approved: false,
+        created_at: fixed_now(),
+    };
+
+    let mgr_blocked = sitepulse_backend::services::approval_views::advance_exit_settlement_views(
+        &state,
+        &manager_caller,
+        vec![row.clone()],
+        false,
+    )
+    .await;
+    assert!(!mgr_blocked[0].caller_can_approve);
+    assert_eq!(mgr_blocked[0].settlement.requested_by, "Tek Yonetici");
+    assert_eq!(mgr_blocked[0].settlement.unit_label, "A Blok D:6");
+
+    let mgr_sole = sitepulse_backend::services::approval_views::advance_exit_settlement_views(
+        &state,
+        &manager_caller,
+        vec![row.clone()],
+        true,
+    )
+    .await;
+    assert!(mgr_sole[0].caller_can_approve);
+
+    let acc_view = sitepulse_backend::services::approval_views::advance_exit_settlement_views(
+        &state,
+        &accountant_caller,
+        vec![row],
+        false,
+    )
+    .await;
+    assert!(acc_view[0].caller_can_approve);
+}

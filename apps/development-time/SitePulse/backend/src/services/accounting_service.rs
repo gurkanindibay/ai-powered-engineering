@@ -194,6 +194,21 @@ pub(crate) fn accrual_date(due: &DuesLiability) -> NaiveDate {
     }
 }
 
+/// Booking date for the part of a liability's stored late fee that is not
+/// explained by daily accrual rows. Pinning it to the earliest accrual row
+/// keeps posted rows on their original date as later daily runs advance
+/// `penalty_accrued_through`.
+pub(crate) fn penalty_rest_date(
+    due: &DuesLiability,
+    first_booked: Option<NaiveDate>,
+    fallback_today: impl FnOnce() -> NaiveDate,
+) -> NaiveDate {
+    first_booked
+        .or(due.penalty_accrued_through)
+        .unwrap_or_else(fallback_today)
+        .max(due.due_date)
+}
+
 /// Every journal entry of the site, in date order.
 fn derive_entries(inner: &AppStateInner, site_id: &str) -> Vec<Entry> {
     let mut out = Vec::new();
@@ -236,30 +251,34 @@ fn derive_entries(inner: &AppStateInner, site_id: &str) -> Vec<Entry> {
             });
         }
         // STORY-07-13: each day's accrued late fee is booked on that day (the daily
-        // job's rows); what is stored beyond them (payment-day segments, fees from
-        // before the job existed) is booked on the accrual date, and what the
-        // evaluation for today adds beyond the stored fee is booked today, so the
+        // job's rows); what is stored beyond them (fees from before the first daily
+        // row, payment-day segments) stays pinned to the first accrual row's booking
+        // date (or `penalty_accrued_through` when no daily rows exist yet), and what
+        // the evaluation for today adds beyond the stored fee is booked today, so the
         // receivable agrees with the dashboard before the day's job has run.
         let reevaluated = adjusted_total(inner, &d.id, ADJUSTMENT_PENALTY_REEVALUATION);
         // One row per day: separate parts of one day's fee are not explained.
         let mut fees: std::collections::BTreeMap<NaiveDate, Decimal> = Default::default();
         let mut booked = Decimal::ZERO;
+        let mut first_booked: Option<NaiveDate> = None;
         for a in inner
             .finance
             .late_fee_accruals
             .iter()
-            .filter(|a| a.due_id == d.id && a.daily_amount > Decimal::ZERO)
+            .filter(|a| a.due_id == d.id)
         {
-            booked += a.daily_amount;
-            *fees
-                .entry(a.booked_on.unwrap_or(a.accrual_date))
-                .or_default() += a.daily_amount;
+            let day = a.booked_on.unwrap_or(a.accrual_date);
+            first_booked = Some(first_booked.map_or(day, |first| first.min(day)));
+            if a.daily_amount > Decimal::ZERO {
+                booked += a.daily_amount;
+                *fees.entry(day).or_default() += a.daily_amount;
+            }
         }
         let stored_rest = d.delay_penalty + waived + fee_reversed + reevaluated
             - booked
             - opening_fee.unwrap_or_default();
         if stored_rest > Decimal::ZERO {
-            let date = d.penalty_accrued_through.unwrap_or(today).max(d.due_date);
+            let date = penalty_rest_date(d, first_booked, || today);
             *fees.entry(date).or_default() += stored_rest;
         }
         let live_rest = DuesCalculationService::new()

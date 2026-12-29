@@ -57,3 +57,11 @@ Feature: Capital segment in the site manager cockpit
     Given a budget split into three equal installments
     When the manager reads the installment plan
     Then the percentage shown matches the amount shown
+
+  @SC-10-07-09 @layer:backend @linked @role_manager
+  Scenario: Unit capital shares are restricted to the site manager
+    Given a capital project with multiple unit owners
+    When an owner or tenant requests the unit share table
+    Then access is denied without disclosing other owners or balances
+    And the site manager can read the table
+    And a manager of another site cannot read the project

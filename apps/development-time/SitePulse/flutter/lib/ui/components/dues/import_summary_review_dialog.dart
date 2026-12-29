@@ -305,13 +305,11 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
                                     quote: _quoteFor(item.transaction.date),
                                     unitId: item.matchedUnitId,
                                     earlier: earlierLines(
-                                      _matchedItems.where(
-                                        (line) => _selectedIds.contains(
-                                          line.matchId,
-                                        ),
-                                      ),
+                                      _matchedItems,
                                       item,
                                       _movedTo,
+                                      include: (line) =>
+                                          _selectedIds.contains(line.matchId),
                                     ),
                                     paying: item.transaction.amount,
                                     matchId: item.matchId,

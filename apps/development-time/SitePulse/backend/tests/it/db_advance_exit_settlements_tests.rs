@@ -1300,5 +1300,79 @@ async fn sole_manager_self_approves_exit_settlement_with_step_up_while_two_manag
         "accountant presence must enforce four-eyes: {blocked_by_acc}"
     );
 
+    let (status, solo_queue_with_acc) = http_send(
+        &app,
+        "GET",
+        "/api/v1/site-admin/advance-exit-settlements",
+        Some(&solo_token),
+        None,
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::OK, "{solo_queue_with_acc}");
+    let solo_third = solo_queue_with_acc
+        .as_array()
+        .and_then(|rows| rows.iter().find(|row| row["id"].as_i64() == Some(third_id)))
+        .expect("third settlement visible to manager");
+    assert_eq!(solo_third["caller_can_approve"], false);
+
+    let acc_token = http_login(&app, "acc-exit@sitepulse.test", &password).await;
+    let (status, acc_inbox) = http_send(
+        &app,
+        "GET",
+        "/api/v1/approvals/waiting",
+        Some(&acc_token),
+        None,
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::OK, "{acc_inbox}");
+    assert!(
+        acc_inbox
+            .as_array()
+            .expect("acc inbox array")
+            .iter()
+            .any(|row| row["queue"] == "ADVANCE_EXIT_SETTLEMENTS" && row["count"] == 1),
+        "accountant must see pending exit settlement in waiting approvals: {acc_inbox}"
+    );
+
+    let (status, acc_queue) = http_send(
+        &app,
+        "GET",
+        "/api/v1/site-admin/advance-exit-settlements",
+        Some(&acc_token),
+        None,
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::OK, "{acc_queue}");
+    let acc_third = acc_queue
+        .as_array()
+        .and_then(|rows| rows.iter().find(|row| row["id"].as_i64() == Some(third_id)))
+        .expect("third settlement visible to accountant");
+    assert_eq!(acc_third["caller_can_approve"], true);
+
+    let (status, approved_by_acc) = http_send(
+        &app,
+        "POST",
+        &format!("/api/v1/site-admin/advance-exit-settlements/{third_id}/decide"),
+        Some(&acc_token),
+        Some(serde_json::json!({
+            "approve": true,
+            "payment_reference": "REF-ACC-1",
+            "note": "Approved by accountant on one-manager site",
+        })),
+    )
+    .await;
+    assert_eq!(status, axum::http::StatusCode::OK, "{approved_by_acc}");
+    assert_eq!(approved_by_acc["status"], "APPROVED");
+    assert_eq!(approved_by_acc["self_approved"], false);
+
+    let owner = db.owner.get().await.expect("owner connection");
+    let violations: i64 = owner
+        .query_one("SELECT COUNT(*) FROM v_integrity_violations", &[])
+        .await
+        .expect("integrity views")
+        .get(0);
+    assert_eq!(violations, 0);
+    drop(owner);
+
     db.drop_db().await;
 }

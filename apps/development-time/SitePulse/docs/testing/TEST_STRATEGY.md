@@ -22,6 +22,12 @@ Move-in and move-out widget tests cover server-day defaults, inline date refusal
 
 Audit detail widget tests cover distinct Turkish field labels and status transitions, hidden internal and unlabelled fields, and narrow and wide layouts. Approval-card and reopen integration tests cover resolving requester and decider actor references to names without changing approval eligibility.
 
+Security-center pagination compares every displayed event with the site audit
+rows, excluding access events and matching period-trigger duplicates. The
+browser fixture verifies that the semantic event and an unmatched trigger
+remain visible across the complete paginated list.
+
+
 **Status:** Active, single source of truth for SitePulse testing · **Last assessed:** 2026-12-20 at `8364ead3f3` · **Coverage update:** 2026-12-23 at `1f9b361f06` · **Owner:** SitePulse maintainers
 
 Annual statement access tests verify that resident owners and tenants cannot read aggregate unit snapshots or PDFs.
@@ -84,6 +90,8 @@ Password recovery is covered by backend token, pending account and identity-chan
 Role visibility tests cover household request permissions, bulk tariff actions, assigned-accountant year close and retrying unavailable close authority. An HTTP security test checks that resident matching criteria excludes owner identities.
 
 Collection regressions cover all-period flat balances and exact multi-period allocation, former-owner reminder recipients, partial delivery, primary-recipient and due-date ordering, and installment advance-offset disclosure. An authenticated PostgreSQL route test covers multiple liable people across periods. Flutter coverage checks collection at desktop and phone widths.
+
+An authenticated HTTP security test checks that capital unit-share tables reject owners, tenants, auditors and accountants, allow the site's manager, and hide projects from other sites.
 
 Capital share collection tests cover project and current-owner liability selection, rejection of stale former-owner selections, explicit payments by former owners, exact IDs in Flutter preview and recording requests, omitted expense types, and missing selected units.
 

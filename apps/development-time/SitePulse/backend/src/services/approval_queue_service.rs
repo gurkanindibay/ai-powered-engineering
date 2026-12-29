@@ -101,6 +101,8 @@ pub async fn waiting_approvals(
                     .count(),
             ));
         }
+    }
+    if may(Permission::FinanceManage) || may(Permission::AdjustmentApprove) {
         if let Some((settlements, can_self_approve)) = stored(
             AdvanceExitSettlementService::new(state)
                 .list_with_self_approval(caller)

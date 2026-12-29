@@ -478,10 +478,12 @@ class BankFileParser {
     ].where((part) => part.isNotEmpty).join(' ');
   }
 
-  /// A bank reference such as `REF-AUD5-001`: one token with letters and at
-  /// least three digits in a row.
+  /// A bank reference such as `REF-AUD5-001` or `REF-XYZ-9`: one token of at
+  /// least five characters containing both letters and digits, excluding short
+  /// flat designations such as `B-102`.
   static final _referenceColumn = RegExp(
-    r'^(?=.{6,}$)(?=.*[A-Za-z])(?=.*\d{3})[A-Za-z0-9./_-]+$',
+    r'^(?=.{5,}$)(?![A-Za-z]-?\d{1,3}$)(?!(?:daire|blok|aidat)[./_-]?\d+$)(?=.*[A-Za-z])(?=.*\d)[A-Za-z0-9./_-]+$',
+    caseSensitive: false,
   );
 
   /// A delimited line without a header. Null when no column holds an amount.
