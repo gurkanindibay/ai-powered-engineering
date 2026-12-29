@@ -1460,10 +1460,21 @@ class DashboardController extends ChangeNotifier {
           return r.statusCode == 200 ? json.decode(utf8.decode(r.bodyBytes)) as Map<String, dynamic> : null;
         });
         if (_activeUnit.id != requestedActiveUnitId) return;
-        _activeUnit = fb?.unit ?? ApartmentUnit.empty;
-        _duesList = fb?.dues ?? [];
-        _accountTransactions = fb?.transactions ?? [];
-        if (fb != null) _capitalDues = [];
+        if (fb != null) {
+          _activeUnit = fb.unit;
+          _duesList = fb.dues;
+          _accountTransactions = fb.transactions;
+          _capitalDues = [];
+          if ((_userSession.role == UserRole.homeOwner || isHomeResident) &&
+              _activeUnit.displayLabel.isNotEmpty) {
+            _userSession = _userSession.copyWith(unitName: _activeUnit.displayLabel);
+          }
+        } else if (!isTestMode && (response.statusCode == 404 || response.statusCode == 403)) {
+          _activeUnit = ApartmentUnit.empty;
+          _duesList = [];
+          _accountTransactions = [];
+          _capitalDues = [];
+        }
         residentDashboardLoad.markAnswered(effectiveUnitId);
         notifyListeners();
       }

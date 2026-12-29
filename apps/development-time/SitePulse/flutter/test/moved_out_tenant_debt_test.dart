@@ -15,6 +15,7 @@ import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_screen.dart';
 import 'package:sitepulse/ui/payments/resident_self_service.dart';
 import 'package:sitepulse/ui/payments/resident_statement_page.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse_domain/domain/repositories/past_unit_repository.dart';
@@ -362,6 +363,89 @@ void main() {
       expect(phase3.paidUnitId, '2');
       expect(phase3.paidAmount, Decimal.parse('1600.00'));
       expect(phase3.paidDueIds, ['due-oct']);
+    },
+  );
+
+  testWidgets(
+    'live 404 without statement history clears placeholder Blok D:0 unit',
+    (tester) async {
+      final previousTransport = ApiClient.transport;
+      addTearDown(() {
+        ApiClient.transport = previousTransport;
+        ApiClient.clearSession();
+      });
+      ApiClient.transport = MockClient((request) async {
+        return http.Response(
+          jsonEncode({'error': {'code': 'NOT_FOUND', 'message': 'Resource not found'}}),
+          404,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+
+      final controller = DashboardController(startAuthenticated: false);
+      addTearDown(controller.dispose);
+      controller.setActiveUnitForTesting(
+        ApartmentUnit.empty.copyWith(id: '2', siteName: 'Güneş Sitesi'),
+      );
+
+      await controller.fetchResidentDashboard('2');
+
+      expect(controller.activeUnit.id, isEmpty);
+      expect(controller.duesList, isEmpty);
+      expect(controller.activeUnitIsHistorical, isFalse);
+      expect(controller.residentDashboardLoad.isAnswered('2'), isTrue);
+    },
+  );
+
+  testWidgets(
+    'test mode 400 on dashboard preserves loaded active unit and dues',
+    (tester) async {
+      final previousTransport = ApiClient.transport;
+      addTearDown(() {
+        ApiClient.transport = previousTransport;
+        ApiClient.clearSession();
+      });
+      ApiClient.transport = MockClient(
+        (_) async => http.Response('{"error":"bad request"}', 400),
+      );
+
+      final controller = DashboardController(
+        startAuthenticated: true,
+        isTestMode: true,
+      );
+      addTearDown(controller.dispose);
+      controller.setActiveUnitForTesting(
+        const ApartmentUnit(
+          id: 'd-14',
+          siteId: 'site-1',
+          siteName: 'Begonya Sitesi',
+          block: 'A',
+          unitNo: 14,
+          floor: 4,
+          landShare: 24,
+          ownerName: 'Ahmet Yılmaz',
+          tenantName: '',
+        ),
+      );
+      controller.setDuesForTesting([
+        DuesLiability(
+          id: 'due-1',
+          unitId: 'd-14',
+          period: 'Eylül 2026',
+          principalAmount: Decimal.parse('1400.00'),
+          delayPenalty: Decimal.zero,
+          totalAmount: Decimal.parse('1400.00'),
+          dueDate: DateTime(2026, 9, 15),
+          status: DebtStatus.pending,
+        ),
+      ]);
+
+      await controller.fetchResidentDashboard('d-14');
+
+      expect(controller.activeUnit.id, 'd-14');
+      expect(controller.activeUnit.displayLabel, 'A Blok D:14');
+      expect(controller.duesList, hasLength(1));
+      expect(controller.primaryDues.totalAmount, Decimal.parse('1400.00'));
     },
   );
 }
