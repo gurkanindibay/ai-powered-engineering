@@ -554,7 +554,6 @@ pub async fn accrue_monthly_dues(
                     source: "MANUAL",
                     dues: &accrued,
                     skipped: &skipped,
-                    has_unowned_units: !units_without_owner.is_empty(),
                 },
             )
             .await

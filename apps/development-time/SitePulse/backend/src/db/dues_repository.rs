@@ -543,8 +543,6 @@ pub struct AccrualBatch<'a> {
     pub source: &'a str,
     pub dues: &'a [(DuesLiability, Option<String>)],
     pub skipped: &'a [String],
-    /// Flats with nobody to bill. The month is still recorded for them (F3).
-    pub has_unowned_units: bool,
 }
 
 impl AccrualBatch<'_> {
