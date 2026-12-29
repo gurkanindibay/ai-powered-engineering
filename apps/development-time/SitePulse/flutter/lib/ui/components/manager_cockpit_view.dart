@@ -5,6 +5,7 @@ import 'open_issue_reports_card.dart';
 import '../residents/approve_registration_button.dart';
 import 'waiting_approvals_card.dart';
 import '../../testing/test_id.dart';
+import 'tr_formats.dart';
 import 'package:flutter/material.dart';
 import 'package:decimal/decimal.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
@@ -170,6 +171,9 @@ class ManagerCockpitView extends StatelessWidget {
             hasUnits: hasUnits,
             hasResidents: hasResidents,
             hasFirstAccrual: hasFirstAccrual,
+            onOpeningBalancesClosed: () => controller.fetchSiteManagerOverview(
+              siteId: controller.currentManagedSite?.id,
+            ),
             onManageHouseTypesTap: onManageHouseTypesTap,
             onManageUnitsTap:
                 onManageUnitsTap ??
@@ -317,7 +321,7 @@ class ManagerCockpitView extends StatelessWidget {
                           ? (summary.totalAdvanceBalance > Decimal.zero
                               ? '${formatTry(summary.totalAdvanceBalance)} Avans Mevcut'
                               : (nothingBilled ? 'Henüz tahakkuk yok' : '₺0 Borç — Güncel'))
-                          : '%${summary.collectionPercentage} Tahsil Edildi',
+                          : '${trRate(summary.collectionRate)} Tahsil Edildi',
                       style: TextStyle(
                         color: summary.totalExpected == Decimal.zero && summary.totalAdvanceBalance > Decimal.zero
                             ? AppColors.primaryText(context)

@@ -1556,6 +1556,7 @@ async fn when_unit_has_former_and_current_debtors_then_each_receives_distinct_st
     assert_eq!(ada.total_outstanding, d("878.67"));
     assert_eq!(ada.open_items.len(), 1);
     assert_eq!(ada.open_items[0].due_id, "due-ada-feb");
+    assert_eq!(ada.open_items[0].principal_amount, d("800.00"));
 
     let eli = &statement.debtors[2];
     assert_eq!(eli.debtor_type, "TENANT");
@@ -2014,4 +2015,76 @@ async fn when_a_flat_has_no_owner_or_tenant_then_accrual_reports_it_and_charges_
     let inner = state.inner.read().await;
     assert!(inner.dues.iter().all(|due| due.unit_id != vacant));
     assert!(!inner.dues.is_empty(), "the other flats are still charged");
+}
+
+/// An exit refund of person 201 from unit d-14 in the given decision status.
+fn exit_refund(status: &str) -> sitepulse_backend::models::AdvanceExitSettlement {
+    sitepulse_backend::models::AdvanceExitSettlement {
+        id: 1,
+        site_id: SITE.to_string(),
+        unit_id: "d-14".to_string(),
+        unit_label: String::new(),
+        request_key: "refund-1".into(),
+        kind: "PAYOUT".into(),
+        source_debtor: "TENANT".into(),
+        target_debtor: None,
+        amount: d("377.50"),
+        beneficiary_name: "Dan".into(),
+        beneficiary_person_id: Some("201".into()),
+        note: None,
+        requested_by: "manager".into(),
+        status: status.into(),
+        decided_by: Some("accountant".into()),
+        decided_at: Some(chrono::DateTime::UNIX_EPOCH),
+        decision_note: None,
+        payment_reference: Some("bank-1".into()),
+        self_approved: false,
+        created_at: chrono::DateTime::UNIX_EPOCH,
+    }
+}
+
+// covers: SC-08-04-09
+#[tokio::test]
+async fn a_moved_out_tenant_with_nothing_open_still_reads_only_their_own_receipts() {
+    let state = site_with_two_units().await;
+    {
+        let mut inner = state.inner.write().await;
+        let unit = inner.units.iter_mut().find(|u| u.id == "d-14").unwrap();
+        unit.tenant_user_id = Some("person-202".to_string());
+    }
+    let inner = state.inner.read().await;
+    assert!(!inner.has_paid_history("d-14", 201));
+    drop(inner);
+    for status in ["PENDING", "REJECTED"] {
+        let mut inner = state.inner.write().await;
+        inner.finance.exit_payouts.push(exit_refund(status));
+        assert!(!inner.has_paid_history("d-14", 201), "{status} payout");
+        inner.finance.exit_payouts.clear();
+    }
+    {
+        let mut inner = state.inner.write().await;
+        inner.finance.exit_payouts.push(exit_refund("APPROVED"));
+    }
+
+    let inner = state.inner.read().await;
+    assert!(inner.has_paid_history("d-14", 201));
+    let past = sitepulse_backend::services::resident_units::past_units(&inner, SITE, 201);
+    assert_eq!(
+        past.iter().map(|u| u.unit_id.as_str()).collect::<Vec<_>>(),
+        vec!["d-14"]
+    );
+    let unit = inner.units.iter().find(|u| u.id == "d-14").unwrap();
+    let statement = resident_statement::build_statement_for_access(
+        &inner,
+        unit,
+        Some("TENANT"),
+        Some(201),
+        sitepulse_backend::authorization::StatementAccess::Historical,
+        today(),
+    );
+    assert!(statement.debtors.is_empty(), "never the current tenant's");
+    assert_eq!(statement.advance_payouts.len(), 1);
+    assert_eq!(statement.advance_payouts[0].amount, d("377.50"));
+    // Someone with no history on the unit gets nothing.
+    assert!(sitepulse_backend::services::resident_units::past_units(&inner, SITE, 999).is_empty());
 }

@@ -22,8 +22,9 @@ void showReceiptsDialog(BuildContext context, DashboardController controller) {
     context: context,
     builder: (ctx) => AppFullscreenPage(
       title: 'Ödeme Makbuzları & Dekontlar',
-      subtitle:
-          '${controller.activeUnit.siteName} • ${unitLabel(controller.activeUnit.block, controller.activeUnit.unitNo)}',
+      subtitle: controller.activeUnit.id.isEmpty
+          ? controller.userSession.siteName
+          : '${controller.activeUnit.siteName} • ${unitLabel(controller.activeUnit.block, controller.activeUnit.unitNo)}',
       icon: Container(
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(

@@ -262,6 +262,7 @@ void main() {
     },
   );
 
+  // covers: SC-09-05-08
   testWidgets(
     '#2113 exit-advance queue hides Onayla with note for requester while keeping Reddet',
     (tester) async {
@@ -289,6 +290,7 @@ void main() {
     },
   );
 
+  // covers: SC-09-05-08
   testWidgets(
     '#2113 second approver sees Onayla and approves exit payout with reference',
     (tester) async {

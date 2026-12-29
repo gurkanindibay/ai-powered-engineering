@@ -877,3 +877,59 @@ async fn concurrent_reassignment_approvals_commit_only_once() {
         REQUEST_APPROVED
     );
 }
+
+// covers: SC-09-09-10
+#[tokio::test]
+async fn a_reassignment_whose_advance_was_already_used_is_refused_at_request() {
+    let now = Utc.with_ymd_and_hms(2026, 12, 15, 10, 0, 0).unwrap();
+    let state = setup_two_period_fixture(now).await;
+    let payments = PaymentTrackingService::new(state.clone());
+    // 4000.00 pays the unit's debt and leaves an advance.
+    let original = payments
+        .record_and_allocate_payment(RecordManualPaymentRequest {
+            site_id: Some(SITE.to_string()),
+            unit_id: UNIT_A.to_string(),
+            amount: d("4000.00"),
+            payer_name: "Owner B mistakenly posted to A".to_string(),
+            payer_role: DebtorType::Owner,
+            payment_channel: PaymentChannel::BankTransfer,
+            payment_date: Some(now),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert!(original.allocated_advance > Decimal::ZERO);
+    state
+        .inner
+        .write()
+        .await
+        .adjust_advance(UNIT_A, "OWNER", -original.allocated_advance);
+
+    let refused = payments
+        .request_payment_reassignment(
+            RequestPaymentReassignmentRequest {
+                site_id: Some(SITE.to_string()),
+                receipt: original.receipt_number.clone(),
+                target_unit_id: UNIT_B.to_string(),
+                target_payer_role: DebtorType::Owner,
+                target_payer_name: Some("Owner B".to_string()),
+                target_due_ids: vec![],
+                reason: "Bank payment belonged to unit B".to_string(),
+            },
+            &manager_authz("usr-site-manager-1"),
+        )
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(&refused, PaymentError::Conflict(message) if message.contains("aktarılamaz")),
+        "{refused:?}"
+    );
+    assert!(state
+        .inner
+        .read()
+        .await
+        .finance
+        .payment_reassignments
+        .is_empty());
+}

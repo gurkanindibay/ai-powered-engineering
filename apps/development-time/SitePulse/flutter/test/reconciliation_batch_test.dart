@@ -8,40 +8,33 @@ import 'package:sitepulse/ui/components/dues/import_summary_review_dialog.dart';
 import 'package:sitepulse/ui/components/dues/month_check_labels.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/features/reconciliation/views/bank_statement_reconciliation_page.dart';
-import 'package:sitepulse/ui/features/reconciliation/widgets/reconciliation_queue_item_card.dart';
 import 'package:sitepulse_data/data/services/bank_file_parser.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
 import 'test_fixtures.dart';
 
-ReconciliationQueueItem _line(
-  String id,
-  String amount, {
-  String unitId = '1',
-  String block = 'A',
-  int unitNumber = 1,
-  String outstanding = '1520.00',
-}) => ReconciliationQueueItem(
-  matchId: id,
-  transaction: BankStatementParsedItem(
-    transactionId: id,
-    date: DateTime(2026, 11, 18),
-    amount: Decimal.parse(amount),
-    currency: 'TRY',
-    description: 'Aidat $block-$unitNumber',
-  ),
-  matchedUnitId: unitId,
-  matchedBlock: block,
-  matchedUnitNumber: unitNumber,
-  matchedResidentName: 'Ayşe',
-  confidenceScore: 90,
-  matchedDueId: 'due-$unitId',
-  outstandingBalance: Decimal.parse(outstanding),
-  amountMatchesBalance: false,
-  status: 'ONAY_BEKLIYOR',
-  notes: null,
-);
+ReconciliationQueueItem _line(String id, String amount) =>
+    ReconciliationQueueItem(
+      matchId: id,
+      transaction: BankStatementParsedItem(
+        transactionId: id,
+        date: DateTime(2026, 11, 18),
+        amount: Decimal.parse(amount),
+        currency: 'TRY',
+        description: 'Aidat A-1',
+      ),
+      matchedUnitId: '1',
+      matchedBlock: 'A',
+      matchedUnitNumber: 1,
+      matchedResidentName: 'Ayşe',
+      confidenceScore: 90,
+      matchedDueId: 'due-1',
+      outstandingBalance: Decimal.parse('1520.00'),
+      amountMatchesBalance: false,
+      status: 'ONAY_BEKLIYOR',
+      notes: null,
+    );
 
 void main() {
   // covers: SC-09-10-93
@@ -118,6 +111,30 @@ void main() {
     ).single;
     expect(unitWordRow.rawId, startsWith('AUTO-'));
   });
+
+  // covers: SC-09-10-94
+  test(
+    'a month/period token next to a real description becomes the reference',
+    () {
+      final kasimRow = BankFileParser.parseText(
+        '18.11.2026;Kasim-25;Ayşe Kaya daire 1;1500,00',
+      ).single;
+      expect(kasimRow.rawId, 'Kasim-25');
+      expect(kasimRow.description, 'Ayşe Kaya daire 1');
+
+      final ekimRow = BankFileParser.parseText(
+        '18.11.2026;Ayşe Kaya daire 1;Ekim25;1500,00',
+      ).single;
+      expect(ekimRow.rawId, 'Ekim25');
+      expect(ekimRow.description, 'Ayşe Kaya daire 1');
+
+      final loneTokenRow = BankFileParser.parseText(
+        '18.11.2026;Kasim-25;1500,00',
+      ).single;
+      expect(loneTokenRow.rawId, startsWith('AUTO-'));
+      expect(loneTokenRow.description, 'Kasim-25');
+    },
+  );
 
   // covers: SC-09-10-95
   testWidgets('the debt is quoted again after the queue changes', (

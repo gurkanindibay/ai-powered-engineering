@@ -106,6 +106,9 @@ pub(super) async fn tx_reverse_payment(
         .await
         .map_err(|error| db_err(Box::new(error)))?;
         let spendable = have - reserved;
+        if target_unit.is_some() {
+            super::payment_reassignment::check_reassignable_advance(&original, spendable)?;
+        }
         if spendable < original.allocated_advance {
             return Err(PaymentError::Conflict(format!(
                         "The ₺{:.2} advance credited by {} has already been used (₺{:.2} left); reverse the later offsets first",

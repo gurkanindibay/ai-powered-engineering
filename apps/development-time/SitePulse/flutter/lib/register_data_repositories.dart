@@ -6,6 +6,7 @@ import 'package:sitepulse_data/data/datasources/sitepulse_api_client.dart';
 import 'package:sitepulse_data/data/repositories/api_accountant_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_accrual_correction_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_accrual_settings_repository.dart';
+import 'package:sitepulse_data/data/repositories/api_past_unit_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_professional_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_auth_security_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_capital_projects_repository.dart';
@@ -57,6 +58,7 @@ void registerDataRepositories({SitePulseApiClient? client}) {
     client: resolvedClient,
   );
   final accountantRepo = ApiAccountantRepository(client: resolvedClient);
+  final pastUnitRepo = ApiPastUnitRepository(client: resolvedClient);
   final professionalRepo = ApiProfessionalRepository(client: resolvedClient);
   final publicRegistrationRepo = ApiPublicRegistrationRepository(
     client: resolvedClient,
@@ -83,6 +85,7 @@ void registerDataRepositories({SitePulseApiClient? client}) {
     openingBalances: () => openingBalanceRepo,
     managementTerms: () => managementTermRepo,
     accountant: () => accountantRepo,
+    pastUnits: () => pastUnitRepo,
     professionals: () => professionalRepo,
     publicRegistration: () => publicRegistrationRepo,
     accrualSettings: () => accrualSettingsRepo,

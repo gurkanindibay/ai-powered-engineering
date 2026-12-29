@@ -929,15 +929,13 @@ pub async fn get_payment_receipt(
     let site = q.site_id.unwrap_or_else(|| ctx.claims.site_id.clone());
     let own_units_only = ctx.receipt_access(&site)?;
     if own_units_only {
+        // Unit access (current, or the caller's own history) is part of this rule.
         crate::authorization::resource(&state, &ctx.claims, "receipt", &id).await?;
     }
     let receipt = crate::services::PaymentTrackingService::new(state.clone())
         .get_receipt(&site, &id)
         .await
         .map_err(|_| crate::authorization::SecurityError::NotFound)?;
-    if own_units_only {
-        crate::authorization::unit(&state, &ctx.claims, &receipt.unit_id).await?;
-    }
     Ok(Json(receipt_view(&state, receipt).await))
 }
 

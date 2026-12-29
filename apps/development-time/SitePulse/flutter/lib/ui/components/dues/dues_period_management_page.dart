@@ -10,6 +10,7 @@ import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
 
 import '../../../l10n/app_strings.dart';
+import '../tr_formats.dart';
 import '../../../testing/test_id.dart';
 
 /// Billing period card shown under the dues month selector.
@@ -253,7 +254,7 @@ class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
                 _figure(
                   context,
                   AppStrings.periodCollectedRate,
-                  '%${figures.collectedPercent.toStringAsFixed(1).replaceAll('.', ',')}',
+                  trRate(figures.collectedPercent),
                 ),
                 _figure(context, 'Borçlu daire', '${figures.unitsOwing}'),
               ],
@@ -387,7 +388,7 @@ class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
                   _figure(
                     context,
                     AppStrings.allPeriodsCollectedRate,
-                    '%${percent.toStringAsFixed(1).replaceAll('.', ',')}',
+                    trRate(percent),
                   ),
               ],
             ),

@@ -78,6 +78,28 @@ class CorrectionReplacementShare {
   };
 }
 
+/// One debt an approved correction created.
+class CorrectionNewDebt {
+  final String debtorType;
+
+  /// Empty when no person is on record.
+  final String debtorName;
+  final Decimal amount;
+
+  const CorrectionNewDebt({
+    required this.debtorType,
+    required this.debtorName,
+    required this.amount,
+  });
+
+  factory CorrectionNewDebt.fromJson(Map<String, dynamic> json) =>
+      CorrectionNewDebt(
+        debtorType: json['debtor_type']?.toString() ?? 'OWNER',
+        debtorName: json['debtor_name']?.toString() ?? '',
+        amount: readDecimal(json, 'amount'),
+      );
+}
+
 /// Recorded accrual correction request and decision outcome.
 class AccrualCorrection {
   final int id;
@@ -108,6 +130,7 @@ class AccrualCorrection {
 
   /// The person behind each replacement share, in the same order.
   final List<String> shareNames;
+  final List<CorrectionNewDebt> newDebts;
   final bool selfApproved;
   final String unitLabel;
   final String debtorName;
@@ -142,6 +165,7 @@ class AccrualCorrection {
     this.replacementShares = const [],
     this.replacementDueIds = const [],
     this.shareNames = const [],
+    this.newDebts = const [],
     this.selfApproved = false,
     this.unitLabel = '',
     this.debtorName = '',
@@ -199,6 +223,10 @@ class AccrualCorrection {
       replacementDueIds: replacementIdsRaw.map((e) => e.toString()).toList(),
       shareNames: (json['share_names'] as List<dynamic>? ?? const <dynamic>[])
           .map((e) => e.toString())
+          .toList(),
+      newDebts: (json['new_debts'] as List<dynamic>? ?? const <dynamic>[])
+          .whereType<Map<String, dynamic>>()
+          .map(CorrectionNewDebt.fromJson)
           .toList(),
       selfApproved: json['self_approved'] == true,
       unitLabel: json['unit_label']?.toString() ?? '',

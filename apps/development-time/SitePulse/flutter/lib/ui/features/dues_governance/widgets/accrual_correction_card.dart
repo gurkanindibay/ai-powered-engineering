@@ -48,6 +48,12 @@ class AccrualCorrectionCard extends StatelessWidget {
     _ => debtorType,
   };
 
+  static String _debtLabel(CorrectionNewDebt debt) => [
+    _debtorLabel(debt.debtorType),
+    if (debt.debtorName.isNotEmpty) debt.debtorName,
+    formatTry(debt.amount),
+  ].join(' ');
+
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
@@ -203,7 +209,7 @@ class AccrualCorrectionCard extends StatelessWidget {
               if (correction.isApproved &&
                   (correction.penaltyReversed != null ||
                       correction.advanceCredited != null ||
-                      correction.replacementDueIds.isNotEmpty)) ...[
+                      correction.newDebts.isNotEmpty)) ...[
                 const SizedBox(height: AppSpacing.xs),
                 Text(
                   [
@@ -211,8 +217,8 @@ class AccrualCorrectionCard extends StatelessWidget {
                       'İptal gecikme: ${formatTry(correction.penaltyReversed!)}',
                     if (correction.advanceCredited != null)
                       'Avansa aktarılan: ${formatTry(correction.advanceCredited!)}',
-                    if (correction.replacementDueIds.isNotEmpty)
-                      'Yeni borç: ${correction.replacementDueIds.join(', ')}',
+                    if (correction.newDebts.isNotEmpty)
+                      'Yeni borç: ${correction.newDebts.map(_debtLabel).join(', ')}',
                   ].join(' · '),
                   style: textTheme.labelSmall?.copyWith(
                     color: SpTone.success.foreground(context),

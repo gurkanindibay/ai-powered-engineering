@@ -363,20 +363,21 @@ pub fn validate_password_for_account(
     full_name: &str,
 ) -> Result<(), String> {
     validate_new_password(password)?;
-    let lower = password.trim().to_lowercase();
-    let email = crate::domain::email::NormalizedEmail::normalize(email);
+    let folded = crate::domain::fold_turkish(password.trim());
+    let email =
+        crate::domain::fold_turkish(&crate::domain::email::NormalizedEmail::normalize(email));
     let local = email.split('@').next().unwrap_or_default();
-    let name = full_name.trim().to_lowercase();
-    if lower == email
-        || (!local.is_empty() && lower == local)
-        || (!name.is_empty() && lower == name)
+    let name = crate::domain::fold_turkish(full_name.trim());
+    if folded == email
+        || (!local.is_empty() && folded == local)
+        || (!name.is_empty() && folded == name)
     {
         return Err("Şifre e-posta adresiniz veya adınızla aynı olamaz.".to_string());
     }
-    if COMMON_PASSWORDS.contains(&lower.as_str()) {
+    if COMMON_PASSWORDS.contains(&folded.as_str()) {
         return Err("Şifre çok yaygın. Tahmin edilmesi daha zor bir şifre seçin.".to_string());
     }
-    if is_predictable_pattern(&lower) {
+    if is_predictable_pattern(&folded) {
         return Err(
             "Şifre çok kolay tahmin edilebilir. Tekrar eden veya sıralı karakterler kullanmayın."
                 .to_string(),
@@ -1204,6 +1205,71 @@ mod password_policy_tests {
         assert!(validate_password_for_account("short", "a@x.com", "A").is_err());
         let strong = format!("Valid-{}", uuid::Uuid::new_v4());
         assert!(validate_password_for_account(&strong, "a@x.com", "A").is_ok());
+    }
+
+    #[test]
+    fn rejects_turkish_and_ascii_folded_account_names() {
+        let cases = [
+            (
+                "Ece Yıldız",
+                &[
+                    "Ece Yıldız",
+                    "Ece Yildiz",
+                    "ece yildiz",
+                    "ECE YİLDİZ",
+                    "ECE YILDIZ",
+                ][..],
+            ),
+            ("Ece Yildiz", &["Ece Yıldız", "ece yıldız"][..]),
+            (
+                "Çağrı Şahin",
+                &["Çağrı Şahin", "Cagri Sahin", "cagri sahin", "ÇAĞRI ŞAHİN"][..],
+            ),
+            (
+                "Özgür Ünal",
+                &["Özgür Ünal", "Ozgur Unal", "ozgur unal", "ÖZGÜR ÜNAL"][..],
+            ),
+            (
+                "İsmail Işık",
+                &[
+                    "İsmail Işık",
+                    "Ismail Isik",
+                    "ismail ısık",
+                    "İSMAİL IŞIK",
+                    "ISMAIL ISIK",
+                    "I\u{0307}smail Is\u{0327}ik",
+                ][..],
+            ),
+            (
+                "Işık İpekci",
+                &["Işık İpekci", "isik ipekci", "İSİK İPEKCİ", "ISIK İPEKCİ"][..],
+            ),
+        ];
+        for (full_name, passwords) in cases {
+            for password in passwords {
+                let result = validate_password_for_account(password, "a@x.com", full_name);
+                assert!(
+                    matches!(&result, Err(msg) if msg.contains("adınızla")),
+                    "expected refusal for name={full_name:?} password={password:?}, got {result:?}"
+                );
+            }
+        }
+        assert!(
+            validate_password_for_account("Ece Yildiz 2026!", "a@x.com", "Ece Yıldız").is_ok(),
+            "strong password containing folded name with extra entropy must still be allowed"
+        );
+    }
+
+    #[test]
+    fn rejects_turkish_folded_email_local_and_common_passwords() {
+        assert!(
+            validate_password_for_account("Ece.Yıldız", "ece.yildiz@x.com", "Other").is_err(),
+            "folded password matching email local part must be rejected"
+        );
+        assert!(
+            validate_password_for_account("ADMİNİSTRATOR", "a@x.com", "Other").is_err(),
+            "common password spelled with Turkish dotted İ must be rejected"
+        );
     }
 }
 

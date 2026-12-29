@@ -63,3 +63,10 @@ Feature: Payment reversals, reassignments, edit validation, and value date
     Given an owner-paid receipt and a target flat where only the tenant owes
     When the requester picks that flat
     Then the tenant is the default debtor and the open debt is shown
+
+  @SC-09-09-10 @layer:backend @linked @core
+  Scenario: A reassignment of used advance is refused when requested
+    Given a receipt whose advance was already used
+    When the manager requests its reassignment
+    Then the request is refused with the reason
+    And nothing waits for approval

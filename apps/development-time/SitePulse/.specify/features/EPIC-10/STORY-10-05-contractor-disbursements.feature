@@ -42,3 +42,9 @@ Feature: Contractor milestone disbursements and capital reserve
     Given an invoice above the manager limit
     When it is signed and later rejected
     Then the card lists the signatures given and missing, offers approval only to who may sign, and shows the rejection actor and reason
+
+  @SC-10-05-06 @layer:flutter @linked @core @role_manager
+  Scenario: A contractor payment is dated with the site date
+    Given a device date later than the site date
+    When the manager records a contractor payment
+    Then the payment date field defaults to the site date and is sent

@@ -4,6 +4,7 @@ library;
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sitepulse/ui/features/capital_projects/views/record_disbursement_page.dart';
 import 'package:sitepulse/register_data_repositories.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/ui/components/site_today.dart';
@@ -94,6 +95,51 @@ void main() {
     await _pump(tester, const DataAgreementPage(accountant: 'Ada Er'));
 
     expect(find.text('05.03.2024'), findsOneWidget);
+  });
+
+  // covers: SC-10-05-06
+  testWidgets('a contractor payment is dated with the site date', (tester) async {
+    _serveSiteDate();
+    DateTime? sent;
+    await _pump(
+      tester,
+      Scaffold(
+        body: RecordDisbursementModal(
+          activeProject: null,
+          projectId: '1',
+          recordCapitalDisbursement:
+              (
+                projectId, {
+                required milestoneName,
+                invoiceNumber,
+                required amount,
+                disbursementDate,
+                required recipientName,
+                required recipientIban,
+                paymentReference,
+                disbursementMethod,
+                notes,
+              }) async {
+                sent = disbursementDate;
+                return null;
+              },
+        ),
+      ),
+    );
+
+    expect(find.text('05.03.2024'), findsOneWidget);
+    for (final (field, value) in [
+      ('input_disbursement_milestone', 'Hakediş 1'),
+      ('input_disbursement_amount', '100'),
+      ('input_disbursement_recipient', 'Usta'),
+      ('input_disbursement_iban', 'TR33 0006 1005 1978 6457 8413 26'),
+    ]) {
+      await tester.enterText(find.byKey(Key(field)), value);
+    }
+    await tester.tap(find.byKey(const Key('btn_submit_disbursement')));
+    await tester.pumpAndSettle();
+
+    expect(sent, DateTime(2024, 3, 5));
   });
 
   test('the site date is read once while it is fresh', () async {

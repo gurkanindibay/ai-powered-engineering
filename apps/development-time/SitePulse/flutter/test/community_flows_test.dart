@@ -95,6 +95,44 @@ void main() {
     expect(controller.announcementCount, 2);
   });
 
+  // covers: SC-02-05-08
+  testWidgets('an edited date is shown in full on a phone', (tester) async {
+    tester.view.physicalSize = const Size(375, 812);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final controller = _controller();
+    ApiClient.transport = MockClient(
+      (_) async => http.Response(
+        jsonEncode({
+          'count': 1,
+          'items': [
+            {
+              'id': 1,
+              'title': 'Genel kurul',
+              'body': 'Pazar 14:00',
+              'created_at': '2026-12-29T10:00:00',
+              'edited_at': '2026-12-29T11:05:00',
+            },
+          ],
+        }),
+        200,
+        headers: {'content-type': 'application/json'},
+      ),
+    );
+    await tester.pumpWidget(_host((c) {
+      showAnnouncementsDialog(c, controller);
+      return const SizedBox();
+    }));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    final date = tester.widget<Text>(
+      find.textContaining('Düzenlendi 29.12.2026 11:05'),
+    );
+    expect(date.overflow, isNull);
+    expect(date.maxLines, isNull);
+  });
+
   testWidgets('announcements dialog shows an empty state when the server returns none', (tester) async {
     final controller = _controller();
     ApiClient.transport = MockClient(

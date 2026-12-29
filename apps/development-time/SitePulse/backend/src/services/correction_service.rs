@@ -169,6 +169,25 @@ impl CorrectionService {
         caller: &Caller,
         req: RequestCorrectionRequest,
     ) -> FinanceResult<AccrualCorrection> {
+        self.request_with_origin(caller, req, false).await
+    }
+
+    /// [`Self::request`] for the corrections an occupancy change raises on its own,
+    /// marked so a later change may withdraw them.
+    pub(crate) async fn request_for_occupancy(
+        &self,
+        caller: &Caller,
+        req: RequestCorrectionRequest,
+    ) -> FinanceResult<AccrualCorrection> {
+        self.request_with_origin(caller, req, true).await
+    }
+
+    async fn request_with_origin(
+        &self,
+        caller: &Caller,
+        req: RequestCorrectionRequest,
+        occupancy_origin: bool,
+    ) -> FinanceResult<AccrualCorrection> {
         let reason = non_empty(&req.reason, 5, "reason")?;
         let kind = match req.kind.trim().to_ascii_uppercase().as_str() {
             CORRECTION_CANCEL => CORRECTION_CANCEL,
@@ -335,6 +354,7 @@ impl CorrectionService {
             replacement_shares: req.replacement_shares,
             replacement_due_ids: Vec::new(),
             self_approved: false,
+            occupancy_origin,
         };
         Ok(self.store.insert(correction, col::corrections).await?)
     }

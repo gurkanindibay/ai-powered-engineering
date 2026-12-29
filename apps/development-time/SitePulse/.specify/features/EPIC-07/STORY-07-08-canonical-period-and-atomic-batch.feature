@@ -46,3 +46,10 @@ Feature: Canonical billing period and atomic accrual batch
     When the manager accrues the month
     Then the response lists that flat as without owner and no liability is created for it
     And the other flats are charged
+
+  @SC-07-08-07 @layer:backend @linked @core @role_manager
+  Scenario: An accrual that skips every flat does not record the month
+    Given a site whose flats have no tariff
+    When the manager accrues a month
+    Then no billing period is stored
+    And after the tariffs are set the same month is accrued

@@ -25,6 +25,15 @@ pub struct AdjustmentView {
     pub caller_can_approve: bool,
 }
 
+/// One debt an approved correction created.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CorrectionNewDebt {
+    pub debtor_type: super::DebtorType,
+    /// Empty when no person is on record.
+    pub debtor_name: String,
+    pub amount: Decimal,
+}
+
 /// An accrual correction with its flat and debtor.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AccrualCorrectionView {
@@ -34,6 +43,8 @@ pub struct AccrualCorrectionView {
     pub debtor_name: String,
     /// The person behind each replacement share, in the same order; empty when unknown.
     pub share_names: Vec<String>,
+    /// The debts an approval created, so the card never shows their ids.
+    pub new_debts: Vec<CorrectionNewDebt>,
     /// False on the caller's own request unless the sole-manager exception applies.
     pub caller_can_approve: bool,
 }

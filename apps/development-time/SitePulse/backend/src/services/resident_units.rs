@@ -5,6 +5,36 @@ use chrono::NaiveDate;
 use crate::services::resident_statement::{build_statement_for_person, caller_debtor_role};
 use crate::state::AppStateInner;
 
+/// The flats of `site_id` the resident no longer holds but has a payment or a
+/// refund of their own on, so their history stays reachable (#2114).
+pub fn past_units(
+    inner: &AppStateInner,
+    site_id: &str,
+    person_id: i64,
+) -> Vec<crate::models::PastUnitDto> {
+    let person_ref = format!("person-{person_id}");
+    let holds = |holder: &Option<String>| {
+        holder.as_deref().is_some_and(|id| {
+            id == person_ref
+                || crate::auth::find_account(&inner.users, id)
+                    .is_some_and(|u| u.person_id == Some(person_id))
+        })
+    };
+    let mut units: Vec<crate::models::PastUnitDto> = inner
+        .units
+        .iter()
+        .filter(|unit| crate::auth::same_id(&unit.site_id, site_id))
+        .filter(|unit| !holds(&unit.owner_user_id) && !holds(&unit.tenant_user_id))
+        .filter(|unit| inner.has_paid_history(&unit.id, person_id))
+        .map(|unit| crate::models::PastUnitDto {
+            unit_id: unit.id.clone(),
+            unit_label: inner.unit_label(&unit.block_id, unit.unit_number),
+        })
+        .collect();
+    units.sort_by(|a, b| a.unit_label.cmp(&b.unit_label));
+    units
+}
+
 /// The flats of `site_id` the resident owns, rents or still owes on, each with
 /// what they owe there. Empty for site staff and for a single flat.
 pub fn viewer_units(

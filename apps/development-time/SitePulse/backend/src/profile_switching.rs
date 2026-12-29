@@ -121,6 +121,25 @@ pub async fn switch_site(
     }))
 }
 
+/// Units of the active site where a resident account keeps a paid history but
+/// may no longer live; empty for every other role.
+pub async fn list_past_units(
+    State(state): State<AppState>,
+    Extension(claims): Extension<Claims>,
+) -> Result<Json<Vec<crate::models::PastUnitDto>>, SecurityError> {
+    if !matches!(
+        claims.role,
+        crate::models::Role::HomeOwner | crate::models::Role::HomeResident
+    ) {
+        return Ok(Json(Vec::new()));
+    }
+    let person_id = user(&state, &claims.sub).await?.person_id;
+    let inner = state.inner.read().await;
+    Ok(Json(person_id.map_or_else(Vec::new, |person_id| {
+        crate::services::resident_units::past_units(&inner, &claims.site_id, person_id)
+    })))
+}
+
 /// Every (site, role) the signed-in account can act as.
 pub async fn list_profiles(
     State(state): State<AppState>,

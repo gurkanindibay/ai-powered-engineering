@@ -314,7 +314,7 @@ void main() {
     expect(repo.decision!.decidedOn, '2026-12-17');
   });
 
-  // covers: SC-07-26-16
+  // covers: SC-07-26-16, SC-07-26-90
   testWidgets(
     'shows recorded release names and falls back for missing people',
     (tester) async {
@@ -341,6 +341,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(find.text('Karar #2 · 17.12.2026 · Onaylandı'), findsOneWidget);
       expect(find.text('Former Manager · İbra edildi'), findsOneWidget);
       expect(find.text('Former Auditor · İbra edildi'), findsOneWidget);
       expect(find.text('missing · İbra edilmedi'), findsOneWidget);

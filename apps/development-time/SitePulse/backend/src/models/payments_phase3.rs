@@ -1425,6 +1425,10 @@ pub struct AccrualCorrection {
     pub replacement_due_ids: Vec<String>,
     #[serde(default)]
     pub self_approved: bool,
+    /// Requested by an occupancy change, which may withdraw it again (#2114).
+    /// Set only server-side and never serialised.
+    #[serde(skip)]
+    pub occupancy_origin: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]

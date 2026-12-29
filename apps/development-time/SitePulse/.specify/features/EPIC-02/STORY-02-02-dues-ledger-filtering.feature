@@ -56,6 +56,7 @@ Feature: Flat-by-flat dues ledger and filtering
     When the Site Manager switches between the "Tümü", "Borcu Kalmayan" and "Geciken" chips
     Then the "Tümü" count stays the number of flats in the month
     And each chip's count equals the number of rows listed under it
+    And "Borcu Kalmayan" lists every row marked "BORÇ YOK", a vacant flat included
 
   @SC-02-02-09 @layer:flutter @linked @core @role_manager
   Scenario: The two collection rates of a month name their basis
