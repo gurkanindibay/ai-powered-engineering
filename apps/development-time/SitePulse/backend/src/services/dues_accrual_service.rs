@@ -96,3 +96,68 @@ pub async fn skipped_units_by_period(
     }
     Ok(latest)
 }
+
+/// Builds the Turkish manager-facing result message for a manual monthly dues accrual.
+pub fn format_accrual_result_message(
+    period_label: &str,
+    already_accrued: bool,
+    newly_accrued_units_count: usize,
+    auto_settled_count: usize,
+    proration_enabled: bool,
+    units_without_owner: &[String],
+    skipped: &[String],
+) -> String {
+    if newly_accrued_units_count == 0 {
+        if already_accrued {
+            return format!(
+                "'{period_label}' dönemi için aidat tahakkuku bu sitede daha önce yapılmış. Mükerrer tahakkuk engellendi."
+            );
+        }
+        let mut reasons = Vec::new();
+        if !skipped.is_empty() {
+            reasons.push(skipped.join("; "));
+        }
+        if !units_without_owner.is_empty() {
+            let missing = if proration_enabled {
+                "kat maliki"
+            } else {
+                "malik veya sakin"
+            };
+            reasons.push(format!(
+                "{} dairede kayıtlı {} bulunmuyor ({})",
+                units_without_owner.len(),
+                missing,
+                units_without_owner.join(", ")
+            ));
+        }
+        if reasons.is_empty() {
+            return format!(
+                "'{period_label}' dönemi için tahakkuk yapılabilecek uygun daire bulunamadı."
+            );
+        }
+        return format!(
+            "'{period_label}' dönemi için tahakkuk yapılamadı: {}",
+            reasons.join("; ")
+        );
+    }
+
+    let mut message = format!(
+        "'{period_label}' dönemi için {newly_accrued_units_count} daireye başarıyla aidat tahakkuk ettirildi. {auto_settled_count} daire avanstan otomatik kapatıldı."
+    );
+    if !units_without_owner.is_empty() {
+        let missing = if proration_enabled {
+            "Kayıtlı kat maliki bulunmayan daireler"
+        } else {
+            "Kayıtlı malik veya sakin bulunmayan daireler"
+        };
+        message.push_str(&format!(" {missing}: {}", units_without_owner.join(", ")));
+    }
+    if !skipped.is_empty() {
+        message.push_str(&format!(
+            " {} daire atlandı: {}",
+            skipped.len(),
+            skipped.join("; ")
+        ));
+    }
+    message
+}

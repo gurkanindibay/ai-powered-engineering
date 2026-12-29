@@ -249,11 +249,106 @@ async fn when_a_unit_has_no_tariff_then_it_is_listed_as_skipped_with_the_reason(
     assert_eq!(resp.total_amount_accrued, d("3200.00"));
     assert_eq!(resp.skipped_units.len(), 1, "{:?}", resp.skipped_units);
     assert!(
-        resp.skipped_units[0].contains("no house-type tariff"),
+        resp.skipped_units[0].contains("daire tipi tarifesi tanımlı değil"),
+        "{:?}",
+        resp.skipped_units
+    );
+    assert!(
+        !resp.skipped_units[0].contains("d-16"),
+        "{:?}",
+        resp.skipped_units
+    );
+    assert!(
+        !resp.skipped_units[0].contains("Unit"),
         "{:?}",
         resp.skipped_units
     );
     assert!(resp.message.contains("1 daire atlandı"), "{}", resp.message);
+    assert!(!resp.message.contains("d-16"), "{}", resp.message);
+    assert!(!resp.message.contains("Unit"), "{}", resp.message);
+}
+
+#[tokio::test]
+async fn when_no_unit_has_a_tariff_then_accrual_creates_nothing_and_reports_turkish_reasons_without_unit_ids(
+) {
+    let state = site_with_two_units().await;
+    {
+        let mut inner = state.inner.write().await;
+        for unit in inner.units.iter_mut().filter(|u| u.site_id == SITE) {
+            unit.house_type = None;
+        }
+    }
+    let resp = accrue(&state, "2026-11", day(2026, 11, 15)).await.unwrap();
+    assert_eq!(resp.newly_accrued_units_count, 0);
+    assert!(!resp.already_accrued);
+    assert_eq!(resp.skipped_units.len(), 2, "{:?}", resp.skipped_units);
+    assert!(
+        resp.message
+            .starts_with("'Kasım 2026' dönemi için tahakkuk yapılamadı:"),
+        "{}",
+        resp.message
+    );
+    assert!(
+        resp.message.contains(
+            "A Blok D:14: Daireye özel aidat tutarı veya daire tipi tarifesi tanımlı değil"
+        ),
+        "{}",
+        resp.message
+    );
+    assert!(
+        resp.message.contains(
+            "A Blok D:15: Daireye özel aidat tutarı veya daire tipi tarifesi tanımlı değil"
+        ),
+        "{}",
+        resp.message
+    );
+    assert!(!resp.message.contains("d-14"), "{}", resp.message);
+    assert!(!resp.message.contains("d-15"), "{}", resp.message);
+    assert!(!resp.message.contains("Unit"), "{}", resp.message);
+    assert!(!resp.message.contains("has no"), "{}", resp.message);
+    let inner = state.inner.read().await;
+    assert!(inner.dues.is_empty());
+    assert!(inner.dues_periods.is_empty());
+}
+
+#[tokio::test]
+async fn when_ownerless_units_also_lack_a_tariff_then_accrual_reports_them_as_unowned_not_skipped()
+{
+    let state = site_with_two_units().await;
+    {
+        let mut inner = state.inner.write().await;
+        let mut unowned = inner
+            .units
+            .iter()
+            .find(|u| u.id == "d-14")
+            .cloned()
+            .unwrap();
+        unowned.id = "d-16".to_string();
+        unowned.unit_number = 3;
+        unowned.owner_user_id = None;
+        unowned.tenant_user_id = None;
+        unowned.house_type = None;
+        inner.units.push(unowned);
+    }
+    let resp = accrue(&state, "2026-10", day(2026, 10, 15)).await.unwrap();
+    assert_eq!(resp.newly_accrued_units_count, 2);
+    assert!(resp.skipped_units.is_empty(), "{:?}", resp.skipped_units);
+    assert_eq!(
+        resp.units_without_owner,
+        vec!["A Blok D:3".to_string()],
+        "{:?}",
+        resp.units_without_owner
+    );
+    assert!(
+        resp.message
+            .contains("Kayıtlı malik veya sakin bulunmayan daireler: A Blok D:3"),
+        "{}",
+        resp.message
+    );
+    assert!(!resp.message.contains("atlandı"), "{}", resp.message);
+    assert!(!resp.message.contains("d-16"), "{}", resp.message);
+    assert!(!resp.message.contains("Unit"), "{}", resp.message);
+    assert!(!resp.message.contains("has no"), "{}", resp.message);
 }
 
 // covers: SC-13-05-01

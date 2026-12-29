@@ -438,7 +438,21 @@ async fn when_a_unit_has_no_tariff_then_manual_accrual_skips_it_instead_of_charg
     assert_eq!(resp.newly_accrued_units_count, 2);
     assert_eq!(resp.total_amount_accrued, d("3200.00")); // 1.800 + 1.400 tariffs
     assert_eq!(resp.skipped_units.len(), 1, "{:?}", resp.skipped_units);
-    assert!(resp.skipped_units[0].contains("no house-type tariff"));
+    assert!(
+        resp.skipped_units[0].contains("daire tipi tarifesi tanımlı değil"),
+        "{:?}",
+        resp.skipped_units
+    );
+    assert!(
+        !resp.skipped_units[0].contains("d-16"),
+        "{:?}",
+        resp.skipped_units
+    );
+    assert!(
+        !resp.skipped_units[0].contains("Unit"),
+        "{:?}",
+        resp.skipped_units
+    );
     assert!(resp.message.contains("1 daire atlandı"), "{}", resp.message);
     let inner = state.inner.read().await;
     let charged = |unit: &str| {
