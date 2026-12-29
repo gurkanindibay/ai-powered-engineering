@@ -1,5 +1,7 @@
 //! PDF rendering for the 8-part year-end pack (FY-3) and unit year statements (FY-4).
 
+use std::collections::HashMap;
+
 use crate::models::{FiscalYearSnapshot, FiscalYearSnapshotStatus};
 use crate::services::finance_common::{actor_display_name, local_date, site_name, FinanceResult};
 use crate::services::receipt_document::{try_amount, DocSection, DocTable, TextDocument};
@@ -256,13 +258,17 @@ fn part2_unit_statements(snapshot: &FiscalYearSnapshot) -> DocSection {
         sitepulse_domain::domain::flat_key(&a.unit_label)
             .cmp(&sitepulse_domain::domain::flat_key(&b.unit_label))
     });
-    let unit_advance = |unit_id: &str| -> Decimal {
-        snapshot
-            .person_balances
-            .iter()
-            .filter(|row| row.unit_id == unit_id)
-            .map(|row| row.advance_balance)
-            .sum()
+    let mut advance_by_unit: HashMap<&str, Decimal> = HashMap::with_capacity(units.len());
+    for row in &snapshot.person_balances {
+        *advance_by_unit
+            .entry(row.unit_id.as_str())
+            .or_insert(Decimal::ZERO) += row.advance_balance;
+    }
+    let unit_advance = |unit_id: &str| {
+        advance_by_unit
+            .get(unit_id)
+            .copied()
+            .unwrap_or(Decimal::ZERO)
     };
     let rows = units
         .iter()
