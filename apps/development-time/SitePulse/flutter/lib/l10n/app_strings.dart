@@ -294,6 +294,13 @@ class AppStrings {
   static const auditorReviewIntervalSemiAnnual = '6 ayda bir';
   static const auditorReviewIntervalAnnual = 'Yılda bir';
   static const retry = 'Tekrar Dene';
+  static const reconciliationPreviewLoading =
+      'Borçlu ataması doğrulanıyor…';
+  static const reconciliationPreviewFailedTitle =
+      'Borçlu ataması doğrulanamadı';
+  static const reconciliationPreviewFailedMessage =
+      'Seçilen borçlu ataması sunucudan doğrulanamadığı için onay bekletildi. Tekrar deneyebilir veya atamayı kaldırabilirsiniz.';
+  static const reconciliationPreviewClearAssignment = 'Atamayı Kaldır';
   static const unitSwitchFailed =
       'Daire bilgileri yüklenemedi. Lütfen tekrar deneyin.';
   static const reloadDirectory = 'Dizini Yeniden Yükle';

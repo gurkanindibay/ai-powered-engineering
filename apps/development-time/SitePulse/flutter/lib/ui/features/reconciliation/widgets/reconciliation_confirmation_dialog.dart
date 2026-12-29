@@ -125,6 +125,9 @@ class _ReconciliationConfirmationBodyState
   bool get _canConfirm =>
       _movedTo.isEmpty || (!_previewLoading && !_previewError);
 
+  bool _hasMissingMovedRole(Map<String, ReconciliationPayer> roles) =>
+      _movedTo.keys.any((matchId) => !roles.containsKey(matchId));
+
   Future<Map<String, ReconciliationPayer>> _trackRoles(
     Future<Map<String, ReconciliationPayer>> future,
   ) {
@@ -138,7 +141,7 @@ class _ReconciliationConfirmationBodyState
         void apply() {
           _resolvedRoles = roles;
           _previewLoading = false;
-          _previewError = false;
+          _previewError = _hasMissingMovedRole(roles);
           _syncDefaultMessage();
         }
 
@@ -406,7 +409,7 @@ class _ReconciliationConfirmationBodyState
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: Text(
-                        'Borçlu ataması doğrulanıyor…',
+                        AppStrings.reconciliationPreviewLoading,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: AppColors.textSecondary(context),
                         ),
@@ -420,9 +423,8 @@ class _ReconciliationConfirmationBodyState
                   icon: Icons.warning_amber_rounded,
                   tone: SpTone.danger,
                   tonedBorder: true,
-                  title: 'Borçlu ataması doğrulanamadı',
-                  message:
-                      'Seçilen borçlu ataması sunucudan doğrulanamadığı için onay bekletildi. Tekrar deneyebilir veya atamayı kaldırabilirsiniz.',
+                  title: AppStrings.reconciliationPreviewFailedTitle,
+                  message: AppStrings.reconciliationPreviewFailedMessage,
                   action: Wrap(
                     spacing: AppSpacing.sm,
                     runSpacing: AppSpacing.sm,
@@ -431,14 +433,14 @@ class _ReconciliationConfirmationBodyState
                       if (widget.reloadPayerRoles != null)
                         SpTonalButton(
                           id: 'reconciliation_preview_retry',
-                          label: 'Tekrar Dene',
+                          label: AppStrings.retry,
                           icon: Icons.refresh,
                           tone: SpTone.info,
                           onPressed: _retryPreview,
                         ),
                       SpTonalButton(
                         id: 'reconciliation_preview_clear_assignment',
-                        label: 'Atamayı Kaldır',
+                        label: AppStrings.reconciliationPreviewClearAssignment,
                         icon: Icons.close,
                         tone: SpTone.warning,
                         onPressed: _clearAssignments,

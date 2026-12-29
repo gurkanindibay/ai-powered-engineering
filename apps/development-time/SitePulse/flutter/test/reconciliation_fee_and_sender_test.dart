@@ -1190,4 +1190,121 @@ void main() {
     expect(result?.settlesOwnerCapitalDues, isTrue);
     expect(result?.debtorAssignments, {'m-ooo': 'OWNER'});
   });
+
+  // covers: SC-09-10-24
+  testWidgets(
+    'preview refresh missing moved matchId entry blocks confirmation until retried or removed',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final ownerDebt = UnitDebtQuote(
+        unitId: '5',
+        debtorType: 'OWNER',
+        principal: Decimal.parse('1520.00'),
+        delayFee: Decimal.zero,
+        total: Decimal.parse('1520.00'),
+      );
+      final quote = ReconciliationDebtQuote(items: [ownerDebt]);
+      final tenantSender = ReconciliationPayer(
+        'TENANT',
+        hasPayableDebt: false,
+        debtors: [ownerDebt],
+      );
+      final item = ReconciliationQueueItem(
+        matchId: 'm-missing',
+        transaction: BankStatementParsedItem(
+          transactionId: 'TX-MISSING',
+          date: DateTime(2026, 11, 18),
+          amount: Decimal.parse('1800.00'),
+          currency: 'TRY',
+          description: 'SEVGİ ŞAHİN D:5',
+          senderName: 'SEVGİ ŞAHİN',
+        ),
+        matchedUnitId: '5',
+        matchedBlock: 'A',
+        matchedUnitNumber: 5,
+        matchedResidentName: 'SEVGİ ŞAHİN',
+        confidenceScore: 95,
+        outstandingBalance: Decimal.parse('1520.00'),
+        amountMatchesBalance: false,
+        status: 'ONAY_BEKLIYOR',
+      );
+
+      final completers = <Completer<Map<String, ReconciliationPayer>>>[];
+      ReconciliationConfirmationResult? result;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: ElevatedButton(
+                onPressed: () async {
+                  result = await showReconciliationConfirmationPage(
+                    context: context,
+                    items: [item],
+                    quoteFor: (_) async => quote,
+                    payerRoles: Future.value({'m-missing': tenantSender}),
+                    reloadPayerRoles: (_, _, _) {
+                      final c = Completer<Map<String, ReconciliationPayer>>();
+                      completers.add(c);
+                      return c.future;
+                    },
+                    isBatch: true,
+                  );
+                },
+                child: const Text('Open Missing'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open Missing'));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(
+        find.byKey(const Key('confirm_apply_other_m-missing')),
+      );
+      await tester.tap(find.byKey(const Key('confirm_apply_other_m-missing')));
+      await tester.pump();
+      expect(completers, hasLength(1));
+
+      // Refresh succeeds, but returned map omits the moved matchId.
+      completers[0].complete(const {});
+      await tester.pumpAndSettle();
+
+      expect(find.text('Borçlu ataması doğrulanamadı'), findsOneWidget);
+      final confirmFinder = find.widgetWithText(
+        ElevatedButton,
+        'Onayla ve Kaydet',
+      );
+      expect(tester.widget<ElevatedButton>(confirmFinder).onPressed, isNull);
+      await tester.ensureVisible(confirmFinder);
+      await tester.tap(confirmFinder, warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(result, isNull);
+
+      // Retrying with a map containing the moved matchId restores confirm and keeps the override.
+      await tester.ensureVisible(
+        find.byKey(const Key('reconciliation_preview_retry')),
+      );
+      await tester.tap(find.byKey(const Key('reconciliation_preview_retry')));
+      await tester.pump();
+      expect(completers, hasLength(2));
+      expect(find.text('Borçlu ataması doğrulanıyor…'), findsOneWidget);
+
+      completers[1].complete({'m-missing': tenantSender});
+      await tester.pumpAndSettle();
+
+      expect(find.text('Borçlu ataması doğrulanamadı'), findsNothing);
+      expect(tester.widget<ElevatedButton>(confirmFinder).onPressed, isNotNull);
+      await tester.ensureVisible(confirmFinder);
+      await tester.tap(confirmFinder);
+      await tester.pumpAndSettle();
+
+      expect(result?.debtorAssignments, {'m-missing': 'OWNER'});
+    },
+  );
 }
