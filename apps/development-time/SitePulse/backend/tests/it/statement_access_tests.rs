@@ -110,7 +110,7 @@ fn correction(
 
 /// Unit A-14 after Dan Yılmaz moved out: the unit is vacant, Ben Kaya owns it,
 /// and Dan still owes his October tenant share.
-async fn state_after_move_out() -> AppState {
+pub(crate) async fn state_after_move_out() -> AppState {
     let state = AppState::new_with_test_fixtures();
     {
         let mut inner = state.inner.write().await;
@@ -1329,4 +1329,16 @@ async fn when_unit_is_vacant_after_move_out_then_former_tenant_can_still_pay_ope
         StatusCode::CREATED,
         "vacant past unit payment: {body}"
     );
+}
+
+/// The staff view of the unit's statement, for the journey guards.
+pub(crate) async fn staff_statement(state: &AppState) -> ResidentStatement {
+    let inner = state.inner.read().await;
+    let unit = inner
+        .units
+        .iter()
+        .find(|unit| unit.id == UNIT)
+        .expect("fixture unit");
+    let today = site_today(&inner, SITE);
+    sitepulse_backend::services::resident_statement::build_statement(&inner, unit, None, today)
 }
