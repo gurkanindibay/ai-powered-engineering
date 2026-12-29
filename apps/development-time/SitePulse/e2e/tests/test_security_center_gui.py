@@ -57,9 +57,17 @@ def _arrange_events(stack, site: int, manager: int, bulk: int = 0) -> str:
 
 
 def _db_ids(stack, site: int, where: str = "TRUE", include_access: bool = False) -> list[int]:
-    access = "" if include_access else "AND action NOT IN ('AUDIT_LOG_READ','AUDIT_LOG_EXPORTED')"
+    access = "" if include_access else "AND e.action NOT IN ('AUDIT_LOG_READ','AUDIT_LOG_EXPORTED')"
+    dedup = (
+        "AND NOT (e.action = 'dues_periods.UPDATE' AND EXISTS ("
+        "SELECT 1 FROM audit_events x "
+        "WHERE x.request_id = e.request_id "
+        "AND x.site_id IS NOT DISTINCT FROM e.site_id "
+        "AND starts_with(x.action, 'DUES_PERIOD_')"
+        "))"
+    )
     out = stack.sql(
-        f"SELECT event_id FROM audit_events WHERE site_id = {site} {access} AND ({where}) ORDER BY event_id DESC;"
+        f"SELECT e.event_id FROM audit_events e WHERE e.site_id = {site} {access} {dedup} AND ({where}) ORDER BY e.event_id DESC;"
     )
     return [int(x) for x in out.split("\n") if x.strip()]
 
