@@ -116,8 +116,10 @@ impl PaymentTrackingService {
         };
         let insufficient = |have: Decimal| {
             format!(
-                "Yetersiz avans bakiyesi ({}). Mevcut: ₺{:.2}, Talep Edilen: ₺{:.2}",
-                source, have, transfer_amount
+                "Yetersiz avans bakiyesi ({}). Mevcut: ₺{}, Talep Edilen: ₺{}",
+                source,
+                crate::money_format::format_try(have),
+                crate::money_format::format_try(transfer_amount)
             )
         };
         let note = req.note.clone().unwrap_or_else(|| {
@@ -317,8 +319,8 @@ impl PaymentTrackingService {
         Ok(InterLedgerTransferResponse {
             success: true,
             message: format!(
-                "₺{:.2} tutarındaki avans bakiyesi başarıyla borca mahsup edildi.",
-                receipt.total_amount
+                "₺{} tutarındaki avans bakiyesi başarıyla borca mahsup edildi.",
+                crate::money_format::format_try(receipt.total_amount)
             ),
             receipt_number: receipt.receipt_number.clone(),
             transferred_amount: receipt.total_amount,

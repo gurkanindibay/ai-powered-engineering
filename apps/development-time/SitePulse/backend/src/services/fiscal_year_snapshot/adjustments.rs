@@ -2,12 +2,14 @@
 //! split the way the books post them, so a resident's year statement shows the
 //! same accrual, late fee and correction lines as the staff statement (#2147).
 
+use std::borrow::Cow;
+
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
 
 use crate::{
     models::{
-        AccrualCorrection, DuesLiability, ADJUSTMENT_PENALTY_REEVALUATION,
+        AccrualCorrection, DebtStatus, DuesLiability, ADJUSTMENT_PENALTY_REEVALUATION,
         ADJUSTMENT_PENALTY_WAIVER, ADJUSTMENT_WRITE_OFF, CORRECTION_CREDIT_NOTE,
         CORRECTION_RESPONSIBILITY_TRANSFER, REQUEST_APPROVED,
     },
@@ -51,6 +53,35 @@ fn is_partial(correction: &AccrualCorrection) -> bool {
     correction.kind == CORRECTION_CREDIT_NOTE
         || (correction.kind == CORRECTION_RESPONSIBILITY_TRANSFER
             && correction.amount < correction.principal_before.unwrap_or_default())
+}
+
+/// `due` as it stood on `end`: a cancellation decided later is not yet in
+/// effect, so the debt still counts, with what was paid on it (#2165).
+pub(super) fn as_of<'a>(
+    inner: &AppStateInner,
+    site_id: &str,
+    due: &'a DuesLiability,
+    end: NaiveDate,
+) -> Cow<'a, DuesLiability> {
+    let cancelled_later = due.status == DebtStatus::Cancelled
+        && inner.finance.corrections.iter().any(|c| {
+            c.status == REQUEST_APPROVED
+                && crate::auth::same_id(&c.due_id, &due.id)
+                && !is_partial(c)
+                && c.decided_at
+                    .is_some_and(|at| local_date(inner, site_id, at) > end)
+        });
+    if !cancelled_later {
+        return Cow::Borrowed(due);
+    }
+    let mut live = due.clone();
+    live.status =
+        if live.paid_principal + live.paid_penalty >= live.principal_amount + live.delay_penalty {
+            DebtStatus::Paid
+        } else {
+            DebtStatus::Overdue
+        };
+    Cow::Owned(live)
 }
 
 /// The approved adjustments of `due`; a cancelled debt carries only the

@@ -297,7 +297,7 @@ impl ReconciliationService {
                         let surplus = txn.amount - scoped_balance;
                         Some(format!(
                             "Sanal IBAN ile %100 eşleşti. Artan ₺{} avans bakiyesine aktarılacak.",
-                            surplus
+                            crate::money_format::format_try(surplus)
                         ))
                     } else {
                         Some("Daireye özel Sanal IBAN ile %100 eşleşti.".to_string())
@@ -311,7 +311,8 @@ impl ReconciliationService {
                     let surplus = txn.amount - scoped_balance;
                     Some(format!(
                         "₺{} aidat borcu kapatılacak, artan ₺{} avans bakiyesine aktarılacak.",
-                        scoped_balance, surplus
+                        crate::money_format::format_try(scoped_balance),
+                        crate::money_format::format_try(surplus)
                     ))
                 } else {
                     Some("Açıklamadan daire tespit edildi.".to_string())

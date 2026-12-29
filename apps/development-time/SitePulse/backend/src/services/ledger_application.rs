@@ -98,8 +98,9 @@ pub fn record_offset_match(
             )
         } else {
             format!(
-                "₺{:.2} tutarındaki avans {} aidatından mahsup edildi",
-                amount, period
+                "₺{} tutarındaki avans {} aidatından mahsup edildi",
+                crate::money_format::format_try(amount),
+                period
             )
         }),
         assigned_unit_id: None,

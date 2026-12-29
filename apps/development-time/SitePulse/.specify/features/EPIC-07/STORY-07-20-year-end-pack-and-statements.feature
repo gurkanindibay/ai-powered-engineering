@@ -123,3 +123,10 @@ Feature: Year-end pack PDF and final per-unit year statements
     Given the year-end audit report is open
     When the auditor reads its figures
     Then the receivable is labelled "Daire borçları"
+
+  @SC-07-20-20 @layer:backend @linked @edge
+  Scenario: A cancellation decided after year end does not change the closed year
+    Given a flat's part paid debt was cancelled after the year ended
+    When the year is closed
+    Then the staff and resident lines show the payment made within the year
+    And both close the year with what was owed on the last day

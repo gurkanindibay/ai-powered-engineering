@@ -1930,6 +1930,100 @@ async fn year_end_advance_balance_clears_co_payer_receipt_on_exit_payout() {
     assert_eq!(view.advance_balance, Decimal::ZERO);
 }
 
+// covers: SC-07-20-20
+#[tokio::test]
+async fn a_cancellation_decided_after_year_end_keeps_the_years_payment_and_balance() {
+    let state = closing_year().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues.clear();
+        // 50.00 with a 5.00 late fee booked in the year; 20.00 of it paid before year end.
+        let mut part_paid = liability("due-part-paid", "50.00", "0.00");
+        part_paid.period = "2026-11".to_string();
+        part_paid.due_date = date(2026, 11, 15);
+        part_paid.delay_penalty = d("5.00");
+        part_paid.penalty_accrued_through = Some(date(2026, 12, 15));
+        part_paid.paid_principal = d("15.00");
+        part_paid.paid_penalty = d("5.00");
+        // An unpaid debt of the year before, cancelled at the same time.
+        let mut carried = liability("due-carried", "40.00", "0.00");
+        carried.period = "2025-11".to_string();
+        carried.due_date = date(2025, 11, 15);
+        for mut due in [part_paid, carried] {
+            due.status = DebtStatus::Cancelled;
+            due.liable_person_id = Some(777);
+            inner.dues.push(due);
+        }
+        let mut receipt = test_receipt(
+            1,
+            Some(777),
+            DebtorType::Owner,
+            "2026-12-20T09:00:00Z",
+            Decimal::ZERO,
+        );
+        receipt.total_amount = d("20.00");
+        receipt.allocated_principal = d("15.00");
+        receipt.allocated_penalty = d("5.00");
+        receipt.allocation_breakdown = vec![serde_json::from_value(serde_json::json!({
+            "due_id": "due-part-paid", "period": "2026-11",
+            "expense_type": ExpenseType::OperationalDues,
+            "principal_paid": "15.00", "penalty_paid": "5.00", "total_paid": "20.00",
+        }))
+        .unwrap()];
+        inner.payment_receipts.push(receipt);
+        for (id, due_id, before, fee) in [
+            (1, "due-part-paid", "50.00", "5.00"),
+            (2, "due-carried", "40.00", "0.00"),
+        ] {
+            let correction = serde_json::from_value(serde_json::json!({
+                "id": id, "site_id": SITE, "unit_id": UNIT, "due_id": due_id,
+                "period": "2026-11", "debtor_type": "OWNER", "kind": CORRECTION_CANCEL,
+                "amount": before, "reason": "Billing error", "requested_by": "manager",
+                "requested_at": "2027-01-10T09:00:00Z", "status": REQUEST_APPROVED,
+                "decided_at": "2027-01-10T10:00:00Z", "principal_before": before,
+                "penalty_before": fee, "penalty_reversed": fee,
+            }))
+            .unwrap();
+            inner.finance.corrections.push(correction);
+        }
+    }
+
+    let request = reasons_for_warnings(&state, 2026).await;
+    let snapshot = FiscalYearCloseService::new(&state)
+        .close(&manager("manager-close"), 2026, &request, "close-later")
+        .await
+        .unwrap();
+
+    let staff = unit_row(&snapshot);
+    assert_eq!(
+        (staff.opening_balance, staff.accrued, staff.late_fees),
+        (d("40.00"), d("50.00"), d("5.00"))
+    );
+    assert_eq!(staff.adjustments, Decimal::ZERO);
+    assert_eq!(staff.paid, d("20.00"));
+    assert_eq!(staff.closing_balance, d("75.00"));
+    assert_eq!(staff.carried_forward_debts.len(), 1);
+    assert_eq!(staff.carried_forward_debts[0].remaining_amount, d("40.00"));
+    let person = snapshot
+        .person_balances
+        .iter()
+        .find(|p| p.person_id == 777)
+        .expect("the liable person has a year line");
+    assert_eq!(
+        (person.opening_balance, person.charges, person.late_fees),
+        (staff.opening_balance, staff.accrued, staff.late_fees)
+    );
+    assert_eq!(person.adjustments, staff.adjustments);
+    assert_eq!(person.paid, staff.paid);
+    assert_eq!(person.closing_balance, staff.closing_balance);
+    assert_eq!(person.advance_balance, Decimal::ZERO);
+    assert_eq!(snapshot.debtors[0].balance, d("75.00"));
+    assert_eq!(
+        snapshot.debtors[0].oldest_due_date,
+        Some(date(2025, 11, 15))
+    );
+}
+
 // covers: SC-07-20-18
 #[tokio::test]
 async fn a_residents_year_lines_match_the_staff_lines_after_a_credit_note_and_a_cancellation() {

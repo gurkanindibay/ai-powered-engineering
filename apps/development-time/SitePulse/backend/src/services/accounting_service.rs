@@ -718,17 +718,8 @@ fn push_correction_entries(inner: &AppStateInner, site_id: &str, out: &mut Vec<E
                     ],
                 });
             }
-            if fee > Decimal::ZERO {
-                out.push(Entry {
-                    date,
-                    source: "PENALTY",
-                    reference: c.due_id.clone(),
-                    description: format!("KMK 20 gecikme tazminatı · {}", c.period),
-                    lines: vec![
-                        Posting::debit(de::DUES_RECEIVABLE, fee),
-                        Posting::credit(de::PENALTY_REVENUE, fee),
-                    ],
-                });
+            if let Some(d) = original {
+                push_cancelled_late_fees(inner, d, fee, date, out);
             }
         }
         let mut lines = Vec::new();
@@ -753,6 +744,37 @@ fn push_correction_entries(inner: &AppStateInner, site_id: &str, out: &mut Vec<E
             description: format!("{} · {} · {}", c.period, label, c.reason),
             lines,
         });
+    }
+}
+
+/// The late fee of a cancelled liability, on the days it was booked, so a
+/// cancellation decided after a year end leaves that year's fees in place (#2165).
+fn push_cancelled_late_fees(
+    inner: &AppStateInner,
+    due: &DuesLiability,
+    fee: Decimal,
+    cancelled_on: NaiveDate,
+    out: &mut Vec<Entry>,
+) {
+    let mut rest = fee;
+    let mut first_booked: Option<NaiveDate> = None;
+    for a in inner
+        .finance
+        .late_fee_accruals
+        .iter()
+        .filter(|a| a.due_id == due.id)
+    {
+        let day = a.booked_on.unwrap_or(a.accrual_date);
+        first_booked = Some(first_booked.map_or(day, |first| first.min(day)));
+        let amount = a.daily_amount.min(rest);
+        if amount > Decimal::ZERO {
+            rest -= amount;
+            out.push(penalty_entry(due, day.min(cancelled_on), amount));
+        }
+    }
+    if rest > Decimal::ZERO {
+        let day = penalty_rest_date(due, first_booked, || cancelled_on);
+        out.push(penalty_entry(due, day.min(cancelled_on), rest));
     }
 }
 
