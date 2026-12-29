@@ -1,8 +1,10 @@
 import 'dart:convert';
+
 import 'package:decimal/decimal.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+
 import '../../l10n/app_strings.dart';
 
 /// Pure helpers extracted from the dashboard controller (no controller state).
@@ -14,8 +16,12 @@ List<FlatPaymentStatus> filterFlats(
   String filter,
 ) => switch (filter) {
   'OVERDUE' => list.where((f) => f.isOverdue).toList(),
-  // Every row marked "BORÇ YOK", a vacant or unbilled flat included.
-  'PAID' => list.where((f) => f.isDebtFree).toList(),
+  // Every row marked "BORÇ YOK", a vacant or unbilled flat included. Before
+  // anything is billed nobody has settled a charge, so the list is empty.
+  'PAID' =>
+    list.any((f) => f.billedAmount > Decimal.zero)
+        ? list.where((f) => f.isDebtFree).toList()
+        : const [],
   _ => list,
 };
 
@@ -42,7 +48,9 @@ ComplexCollectionSummary summarizeFlats(List<FlatPaymentStatus> list) {
       unpaid++;
       remaining += flat.amountDue;
     }
-    if (owesThisPeriod || flat.hasOlderDebt || flat.otherOpenDebt > Decimal.zero) {
+    if (owesThisPeriod ||
+        flat.hasOlderDebt ||
+        flat.otherOpenDebt > Decimal.zero) {
       totalDebtUnits++;
     }
   }
@@ -130,7 +138,10 @@ String extractErrorMessageFromBody(
         final err = decoded['error'] as Map<String, dynamic>;
         final code = err['code']?.toString();
         final serverMsg = err['message']?.toString();
-        return AppStrings.localizedErrorMessage(code, fallback: serverMsg ?? fallback);
+        return AppStrings.localizedErrorMessage(
+          code,
+          fallback: serverMsg ?? fallback,
+        );
       } else if (decoded['error'] is String) {
         return AppStrings.localizeBackendMessage(decoded['error'] as String);
       } else if (decoded['message'] != null) {
@@ -141,7 +152,9 @@ String extractErrorMessageFromBody(
     // Not a valid JSON envelope, fallback below.
   }
   final trimmed = bodyText.trim();
-  if (trimmed.isNotEmpty && !trimmed.startsWith('{') && !trimmed.startsWith('[')) {
+  if (trimmed.isNotEmpty &&
+      !trimmed.startsWith('{') &&
+      !trimmed.startsWith('[')) {
     return AppStrings.localizeBackendMessage(trimmed);
   }
   return fallback ?? 'İşlem başarısız oldu (HTTP $statusCode)';

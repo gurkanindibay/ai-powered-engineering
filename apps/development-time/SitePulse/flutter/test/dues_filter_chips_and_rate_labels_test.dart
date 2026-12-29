@@ -6,11 +6,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/components/dues_management_view.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
+import 'package:sitepulse/ui/dashboard/dashboard_session_helpers.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
 import 'test_fixtures.dart';
+
 
 FlatPaymentStatus _flat(
   int unitNo, {
@@ -82,6 +84,15 @@ void main() {
   }
 
   // covers: SC-02-02-08
+  test('when nothing has been billed then no flat counts as settled', () {
+    final flats = [
+      _flat(1, billed: '0', isPaid: true),
+      _flat(2, billed: '0', isPaid: true),
+    ];
+
+    expect(filterFlats(flats, 'PAID'), isEmpty);
+  });
+
   testWidgets('when the status filter changes then every chip keeps the count '
       'of the rows it lists', (tester) async {
     await pumpView(tester);
