@@ -550,8 +550,10 @@ pub(crate) fn person_balances(
         unit_holder_person_id,
     );
 
-    for due in &adjustments::accrued_by(inner, site_id, end) {
-        let due: &crate::models::DuesLiability = due;
+    for due in adjustments::accrued_by(inner, site_id, end)
+        .iter()
+        .map(|due| &**due)
+    {
         let Some((&unit_key, label)) = units.get_key_value(due.unit_id.as_str()) else {
             continue;
         };

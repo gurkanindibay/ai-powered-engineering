@@ -8,6 +8,7 @@ use sitepulse_backend::services::accounting_service::AccountingService;
 use sitepulse_backend::services::correction_service::{plan_correction, CorrectionService};
 use sitepulse_backend::services::finance_common::{Caller, FinanceError};
 use sitepulse_backend::services::occupancy_service::OccupancyService;
+use sitepulse_backend::services::plan_service::PlanService;
 use sitepulse_backend::services::resident_statement::build_statement;
 use sitepulse_backend::services::PaymentTrackingService;
 use sitepulse_backend::state::AppState;
@@ -1724,5 +1725,73 @@ async fn when_a_credit_noted_liability_is_cancelled_then_the_books_take_the_cred
             .map(|r| r.balance)
             .sum();
         assert_eq!(balance, Decimal::ZERO, "account {code}");
+    }
+}
+
+// covers: SC-07-11-21
+#[tokio::test]
+async fn when_a_written_off_and_waived_liability_is_cancelled_then_the_books_keep_only_the_expense()
+{
+    let state = fixture().await;
+    let mut due = liability("n-w", "1400.00", today() - Days::new(10));
+    due.delay_penalty = d("23.33");
+    due.total_amount = d("1423.33");
+    push_due(&state, due).await;
+    let plans = PlanService::new(&state);
+    for (kind, amount) in [
+        ("PRINCIPAL_WRITE_OFF", "500.00"),
+        ("PENALTY_WAIVER", "10.00"),
+    ] {
+        let requested = plans
+            .request_adjustment(
+                &first_manager(),
+                RequestAdjustmentRequest {
+                    due_id: "n-w".into(),
+                    kind: kind.into(),
+                    amount: Some(d(amount)),
+                    reason: "board decision".into(),
+                },
+                "MANUAL",
+            )
+            .await
+            .unwrap();
+        plans
+            .decide_adjustment(&second_manager(), requested.id, approve())
+            .await
+            .unwrap();
+    }
+    let corrections = CorrectionService::new(&state);
+    let requested = corrections
+        .request(
+            &first_manager(),
+            request("n-w", "CANCEL", None, "duplicate charge"),
+        )
+        .await
+        .unwrap();
+    corrections
+        .decide(&second_manager(), requested.id, approve())
+        .await
+        .unwrap();
+
+    let tb = AccountingService::new(&state)
+        .trial_balance(SITE, None, None)
+        .await;
+    assert!(tb.balanced);
+    // The write-off and the waiver stay as expenses, matched by the revenue
+    // they forgave; the receivable is closed.
+    for (code, expected) in [
+        ("120", "0"),
+        ("600", "500.00"),
+        ("642", "10.00"),
+        ("653", "10.00"),
+        ("689", "500.00"),
+    ] {
+        let balance: Decimal = tb
+            .rows
+            .iter()
+            .filter(|r| r.account_code == code)
+            .map(|r| r.balance)
+            .sum();
+        assert_eq!(balance, d(expected), "account {code}");
     }
 }

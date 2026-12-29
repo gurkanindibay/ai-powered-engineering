@@ -198,3 +198,10 @@ Feature: Accrual corrections with cancel, re-issue and credit note
     Given a liability with an approved credit note
     When the liability is cancelled
     Then the receivable, dues revenue and penalty revenue accounts are zero
+
+  @SC-07-11-21 @layer:backend @linked
+  Scenario: Cancelling a written-off and waived liability keeps only the forgiven amounts
+    Given a liability with an approved write-off and an approved penalty waiver
+    When the liability is cancelled
+    Then the receivable is zero
+    And the write-off and waiver expenses match the revenue they forgave
