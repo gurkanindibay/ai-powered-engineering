@@ -120,9 +120,8 @@ void main() {
         capitalProjects: _CapitalProjects.new,
         reconciliation: _Reconciliation.new,
         residents: _Residents.new,
-        pastUnits: () => _PastUnits(const [
-          PastUnit(unitId: '4', unitLabel: 'A Blok D:4'),
-        ]),
+        pastUnits: () =>
+            _PastUnits(const [PastUnit(unitId: '4', unitLabel: 'A Blok D:4')]),
       );
       addTearDown(resetDataRepositoriesForTest);
 
@@ -236,6 +235,54 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Geçmiş dairelerim'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'showSingleReceiptDetailDialog omits Blok D:0 when activeUnit.id is empty',
+    (tester) async {
+      final controller = DashboardController(
+        startAuthenticated: false,
+        isTestMode: true,
+      );
+      addTearDown(controller.dispose);
+      controller.loginAs(role: UserRole.homeResident);
+      controller.setActiveUnitForTesting(
+        const ApartmentUnit(
+          id: '',
+          siteId: 'site-1',
+          siteName: 'Çınar Sitesi',
+          block: '',
+          unitNo: 0,
+          floor: 0,
+          landShare: 0,
+          ownerName: '',
+          tenantName: '',
+        ),
+      );
+
+      final tx = _paid(
+        'TAH-2026-000001',
+        'Kart ile Aidat Ödemesi',
+        'TAH-2026-000001',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () =>
+                  showSingleReceiptDetailDialog(context, controller, tx),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Çınar Sitesi'), findsOneWidget);
+      expect(find.textContaining('D:0'), findsNothing);
     },
   );
 }
