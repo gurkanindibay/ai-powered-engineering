@@ -391,6 +391,7 @@ void main() {
         ),
         isFalse,
       );
+      expect(vm.stage, PublicRegistrationStage.form);
       expect(vm.errorMessage, contains('zaten kayıtlı'));
     });
 

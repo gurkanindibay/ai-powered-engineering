@@ -212,6 +212,7 @@ pub enum RegistrationDbError {
     InvalidUnit,
     NotFound,
     Conflict,
+    PersonNameMismatch,
     OwnerRequired,
     /// The tenant's move-in date precedes the flat's vacancy.
     BeforeVacancy {
@@ -370,7 +371,7 @@ pub async fn approve_registration_in_db(
             if crate::domain::fold_turkish(existing_name.trim())
                 != crate::domain::fold_turkish(name.trim())
             {
-                return Err(RegistrationDbError::Conflict);
+                return Err(RegistrationDbError::PersonNameMismatch);
             }
             Some(card.get::<_, i64>(0))
         }

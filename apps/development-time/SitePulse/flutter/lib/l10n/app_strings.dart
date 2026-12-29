@@ -388,6 +388,10 @@ class AppStrings {
         return 'Başvurudaki adres tek bir mevcut daireyle eşleşmiyor. '
             'Daire kayıtlarını düzeltin veya başvuruyu reddedin.';
       }
+      if (error.code == 'REGISTRATION_PERSON_NAME_MISMATCH') {
+        return 'Bu e-posta ile kayıtlı kişinin adı başvurudaki adla eşleşmiyor. '
+            'Kişi kaydını ve başvuruyu kontrol edip adı düzeltin veya başvuruyu reddedin.';
+      }
       if (error.code == 'REGISTRATION_OWNER_REQUIRED') {
         return 'Bu dairede kayıtlı malik bulunmuyor. Başvurudaki blok ve daire '
             'numarasını kontrol edin. Bilgiler doğruysa önce maliki kaydedin.';
