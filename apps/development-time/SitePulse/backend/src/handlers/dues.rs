@@ -387,10 +387,8 @@ pub async fn accrue_monthly_dues(
         None => (None, None),
     };
 
-    // With PostgreSQL the in-memory unit list can hold stale rows (their ids may
-    // not exist, or belong to another site, in the database). Accrue only against
-    // the canonical tenant-scoped inventory so every insert satisfies row-level
-    // security instead of failing the whole batch.
+    // The in-memory unit list can hold stale rows (unknown or another site's ids);
+    // accrue only the canonical tenant-scoped units so row-level security holds.
     let canonical = crate::services::dues_accrual_service::canonical_unit_ids(
         state.db_pool(),
         &payload.site_id,
@@ -548,12 +546,11 @@ pub async fn accrue_monthly_dues(
         }
     }
 
-    // 3. One transaction per site batch: the period row, every liability (linked to it,
-    //    with its budget basis) and the run report commit together or not at all.
-    //    Memory follows from the committed result only.
+    // 3. One transaction per site batch: period row, liabilities and run report commit
+    //    together or not at all. Memory follows from the committed result only.
     let mut period_db_id: Option<String> = None;
     let mut joint_owners = std::collections::HashMap::new();
-    // A run that bills nothing only because of fixable skips records no period.
+    // Nothing billed only because of fixable skips: no period is recorded.
     let records_period =
         !accrued.is_empty() || skipped.is_empty() || !units_without_owner.is_empty();
     let mut period_opened = records_period && state.pool.is_none() && !period_was_open;
