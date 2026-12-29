@@ -56,6 +56,12 @@ pub const SCOPE_SITE_SQL: &str = "COALESCE(e.site_id, \
     CASE WHEN COALESCE(e.changes->>'site_id', e.changes->'after'->>'site_id', e.changes->'before'->>'site_id') ~ '^[0-9]{1,18}$' \
     THEN COALESCE(e.changes->>'site_id', e.changes->'after'->>'site_id', e.changes->'before'->>'site_id')::bigint END)";
 
+/// Hides the table trigger's generic "period updated" row when the same request
+/// already recorded what was done to the period (#2088).
+pub const ONE_ROW_PER_ACTION_SQL: &str = " AND NOT (e.action='dues_periods.UPDATE' AND EXISTS \
+    (SELECT 1 FROM audit_events x WHERE x.request_id=e.request_id \
+     AND x.site_id IS NOT DISTINCT FROM e.site_id AND starts_with(x.action,'DUES_PERIOD_')))";
+
 fn clean(value: &Option<String>, name: &str) -> Result<Option<String>, InvalidAuditFilter> {
     let Some(raw) = value else {
         return Ok(None);
@@ -198,7 +204,14 @@ impl AuditFilter {
             add("outcome = $#", Box::new(outcome.clone()));
         }
         if let Some(resource_type) = &self.resource_type {
-            add("resource_type = $#", Box::new(resource_type.clone()));
+            // Both spellings are one record type to a reader (#2088).
+            let types = match resource_type.as_str() {
+                "dues_period" | "dues_periods" => {
+                    vec!["dues_period".to_string(), "dues_periods".to_string()]
+                }
+                other => vec![other.to_string()],
+            };
+            add("resource_type = ANY($#)", Box::new(types));
         }
         if let Some(resource_id) = &self.resource_id {
             add("resource_id = $#", Box::new(resource_id.clone()));
@@ -301,7 +314,7 @@ mod tests {
         let (sql, values) = filter.predicates(5);
         assert_eq!(
             sql,
-            " AND action = $5 AND actor_id = $6 AND resource_type = $7"
+            " AND action = $5 AND actor_id = $6 AND resource_type = ANY($7)"
         );
         assert_eq!(values.len(), 3);
         assert_eq!(

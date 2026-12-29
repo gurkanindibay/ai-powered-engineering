@@ -478,6 +478,12 @@ class BankFileParser {
     ].where((part) => part.isNotEmpty).join(' ');
   }
 
+  /// A bank reference such as `REF-AUD5-001`: one token with letters and at
+  /// least three digits in a row.
+  static final _referenceColumn = RegExp(
+    r'^(?=.{6,}$)(?=.*[A-Za-z])(?=.*\d{3})[A-Za-z0-9./_-]+$',
+  );
+
   /// A delimited line without a header. Null when no column holds an amount.
   static ParsedBankRow? _parseUnlabelledColumns(
     List<String> cols,
@@ -511,11 +517,18 @@ class BankFileParser {
     for (var i = 0; i < cols.length; i++) {
       final col = cols[i];
       if (i == amountIndex || _tryParseDate(col) != null) continue;
-      if (ref.isEmpty && col.length > 10 && RegExp(r'^\d+$').hasMatch(col)) {
+      if (ref.isEmpty &&
+          (col.length > 10 && RegExp(r'^\d+$').hasMatch(col) ||
+              _referenceColumn.hasMatch(col) && !_ibanColumn.hasMatch(col))) {
         ref = col;
       } else if (col.length > desc.length && !col.startsWith('TR')) {
         desc = col;
       }
+    }
+    // A lone code-like column is the description, not a reference.
+    if (desc.isEmpty && !RegExp(r'^\d+$').hasMatch(ref)) {
+      desc = ref;
+      ref = '';
     }
     if (desc.isEmpty) return null;
     final description = _includeIbanColumns(desc, cols);

@@ -57,3 +57,9 @@ Feature: Payment reversals, reassignments, edit validation, and value date
     Then the target payer defaults to the same debtor role and its name
     And an explicit role selection is preserved when the new target has that party
     And an explicit choice is cleared and the default recalculated when the new target lacks that party
+
+  @SC-09-09-09 @layer:flutter @linked @core
+  Scenario: Reassignment defaults to the debtor who owes on the target flat
+    Given an owner-paid receipt and a target flat where only the tenant owes
+    When the requester picks that flat
+    Then the tenant is the default debtor and the open debt is shown

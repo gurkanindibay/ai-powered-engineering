@@ -18,6 +18,7 @@ class FiscalYearUnitStatement {
     required this.paid,
     required this.closingBalance,
     required this.carriedForwardDebts,
+    this.advanceBalance,
     this.ownerName,
     this.tenantName,
   });
@@ -27,6 +28,9 @@ class FiscalYearUnitStatement {
     return FiscalYearUnitStatement(
       unitId: statement['unit_id'] as String,
       unitLabel: statement['unit_label'] as String,
+      advanceBalance: json['advance_balance'] == null
+          ? null
+          : readDecimal(json, 'advance_balance'),
       ownerName: json['owner_name'] as String?,
       tenantName: json['tenant_name'] as String?,
       periodStart: json['period_start'] as String,
@@ -68,6 +72,8 @@ class FiscalYearUnitStatement {
   final Decimal lateFees;
   final Decimal adjustments;
   final Decimal openingCredit;
+  /// Advance held for the flat on the last day of the year.
+  final Decimal? advanceBalance;
   final Decimal paid;
   final Decimal closingBalance;
   final List<({String period, String dueDate, Decimal remaining})>

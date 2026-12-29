@@ -76,3 +76,9 @@ Feature: Period timeline
     Given a fiscal year of twelve months
     When its header is shown
     Then January comes first and December last
+
+  @SC-07-21-92 @layer:flutter @linked @core
+  Scenario: A width change keeps the accountant's open year page
+    Given the accountant opened the year page of a site
+    When the window becomes phone narrow
+    Then no second page is opened over it

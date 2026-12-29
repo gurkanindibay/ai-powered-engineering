@@ -35,6 +35,50 @@ extension ToastKindStyle on ToastKind {
   };
 }
 
+/// The newest snackbar is an error, which stays until it is dismissed.
+bool _errorShown = false;
+
+/// That error was built in this frame, so it belongs to the current step.
+bool _errorIsFresh = false;
+
+/// Whether an error toast from an earlier step may still be on screen.
+bool get hasStaleErrorToast => _errorShown && !_errorIsFresh;
+
+/// Removes an earlier step's error toast once that step has succeeded or the
+/// user has left its screen (#2090). A message raised just now is kept.
+void dismissStaleErrorToast(ScaffoldMessengerState messenger) {
+  if (!hasStaleErrorToast || !messenger.mounted) return;
+  _errorShown = false;
+  messenger.removeCurrentSnackBar();
+}
+
+/// Clears stale error toasts and banners when a page is opened or closed. The
+/// app's own declarative pages (sign-in, home) are left alone, so a notice
+/// raised while entering them survives.
+class StaleFeedbackObserver extends NavigatorObserver {
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _clear(route, previousRoute);
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _clear(route, previousRoute);
+
+  void _clear(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (previousRoute == null || route.settings is Page) return;
+    final stale = hasStaleErrorToast;
+    // Navigator updates can run during a build; change the messenger after it.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final context = navigator?.context;
+      if (context == null || !context.mounted) return;
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      if (messenger == null) return;
+      messenger.clearMaterialBanners();
+      if (stale) dismissStaleErrorToast(messenger);
+    });
+  }
+}
+
 /// Builds a snackbar in the house style.
 ///
 /// Success and info messages close after 4 seconds; warnings after 6; errors
@@ -53,6 +97,11 @@ SnackBar spSnackBar({
         ToastKind.warning => const Duration(seconds: 6),
         ToastKind.error => const Duration(days: 1),
       };
+  _errorShown = kind == ToastKind.error;
+  if (_errorShown) {
+    _errorIsFresh = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _errorIsFresh = false);
+  }
   final rawMessage = content is Text ? content.data : null;
   final message = kind == ToastKind.error && rawMessage != null
       ? AppStrings.localizeBackendMessage(rawMessage)

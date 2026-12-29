@@ -6,6 +6,9 @@ import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/validation/turkish_fold.dart';
 
 import '../../../../testing/test_id.dart';
+import 'reconciliation_batch_debt.dart';
+
+export 'reconciliation_batch_debt.dart';
 
 String _debtorRoleLabel(String debtorType) =>
     debtorType == 'TENANT' ? 'kiracı' : 'kat maliki';
@@ -71,13 +74,24 @@ bool hasSenderDebtorMismatch({
 Decimal? reconciliationPayableDebt(
   ReconciliationPayer? sender,
   String? movedTo,
-  List<UnitDebtQuote> debtors,
-) {
+  List<UnitDebtQuote> debtors, {
+  bool afterEarlierLines = false,
+}) {
+  // Earlier lines of the batch are not in the server's figure, so it cannot
+  // exceed what [debtors] still owe after them.
+  Decimal capped(Decimal amount, String? role) {
+    if (!afterEarlierLines) return amount;
+    final left = debtors
+        .where((debt) => debt.debtorType == role)
+        .fold<Decimal>(Decimal.zero, (sum, debt) => sum + debt.total);
+    return amount < left ? amount : left;
+  }
+
   if (movedTo != null) {
     final amount = sender?.assignmentDebts?[movedTo];
-    if (amount != null) return amount;
+    if (amount != null) return capped(amount, movedTo);
   } else if (sender?.payableDebt case final amount?) {
-    return amount;
+    return capped(amount, sender?.role);
   } else if (sender?.hasPayableDebt == false) {
     return Decimal.zero;
   }
@@ -285,7 +299,11 @@ class MatchedDebtPanel extends StatefulWidget {
     this.listedFallback,
     this.topPadding = AppSpacing.sm,
     this.actionIdPrefix = 'reconciliation_apply_other_',
+    this.earlier = const [],
   });
+
+  /// Lines of the same batch that post before this one.
+  final List<EarlierLine> earlier;
 
   final Future<ReconciliationDebtQuote?> quote;
   final String unitId;
@@ -361,17 +379,26 @@ class _MatchedDebtPanelState extends State<MatchedDebtPanel> {
           }
           return const SizedBox.shrink();
         }
-        final debtors = data.forUnit(widget.unitId);
+        final debtors = debtorsAfter(
+          data.forUnit(widget.unitId),
+          widget.earlier,
+          roles,
+        );
         final matchId = widget.matchId;
         final sender = matchId == null ? null : roles[matchId];
         final movedTo = widget.movedTo;
-        final payable = reconciliationPayableDebt(sender, movedTo, debtors);
+        final payable = reconciliationPayableDebt(
+          sender,
+          movedTo,
+          debtors,
+          afterEarlierLines: widget.earlier.isNotEmpty,
+        );
         final others = [
           for (final d in debtors)
             if (sender != null && d.debtorType != sender.role) d,
         ];
         final showWarning = hasSenderDebtorMismatch(
-          quote: data,
+          quote: ReconciliationDebtQuote(items: debtors),
           payerRoles: roles,
           unitId: widget.unitId,
           matchId: matchId,
@@ -425,8 +452,11 @@ class ImportRowDebt extends StatefulWidget {
     required this.payerRoles,
     required this.onMove,
     this.movedTo,
+    this.earlier = const [],
   });
 
+  /// Lines of the same batch that post before this one.
+  final List<EarlierLine> earlier;
   final Future<ReconciliationDebtQuote?> quote;
   final String? unitId;
   final Decimal paying;
@@ -484,9 +514,16 @@ class _ImportRowDebtState extends State<ImportRowDebt> {
         final id = widget.unitId;
         final (data, roles) = snapshot.data!;
         if (data == null || id == null) return estimate(null);
-        final debtors = data.forUnit(id);
+        final debtors = debtorsAfter(data.forUnit(id), widget.earlier, roles);
+        // The same debtor rule as posting: a transfer settles only its
+        // payer's role, so the estimate is made against that debt.
         final sender = roles[matchId];
-        final payable = reconciliationPayableDebt(sender, movedTo, debtors);
+        final payable = reconciliationPayableDebt(
+          sender,
+          movedTo,
+          debtors,
+          afterEarlierLines: widget.earlier.isNotEmpty,
+        );
         final others = [
           for (final d in debtors)
             if (sender != null && d.debtorType != sender.role) d,

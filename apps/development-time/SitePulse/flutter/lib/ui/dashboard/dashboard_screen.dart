@@ -536,12 +536,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     return Scaffold(
       appBar: _buildAppBar(context),
+      // One tree for both widths: the content keeps its state, so an open
+      // sub-screen survives a rotation or window resize (#2090).
       body: SafeArea(
-        child: wide && destinations.length > 1
-            ? Row(
-                // Without this a short tab is centered vertically.
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
+        child: Row(
+          // Without this a short tab is centered vertically.
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (wide && destinations.length > 1) ...[
                   NavigationRail(
                     selectedIndex: safeIndex,
                     onDestinationSelected: _selectTab,
@@ -564,10 +566,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     thickness: 1,
                     color: AppColors.border(context),
                   ),
-                  Expanded(child: content),
-                ],
-              )
-            : content,
+            ],
+            Expanded(child: content),
+          ],
+        ),
       ),
       bottomNavigationBar: wide || destinations.length < 2
           ? null

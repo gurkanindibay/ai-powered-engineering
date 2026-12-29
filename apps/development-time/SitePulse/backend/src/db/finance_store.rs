@@ -68,6 +68,8 @@ pub async fn load_finance_book_in_transaction(tx: &Transaction<'_>) -> DbResult<
         fee_invoices: rec::load_all(c).await?,
         ..FinanceBook::default()
     };
+    book.exit_payouts =
+        super::advance_exit_settlement_repository::load_approved_payouts(tx).await?;
     book.budget_transitions = rec::load_site_budget_transitions(c)
         .await?
         .into_iter()

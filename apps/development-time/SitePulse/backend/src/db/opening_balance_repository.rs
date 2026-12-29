@@ -157,12 +157,32 @@ pub(super) async fn liable_person(
             .map_err(storage)?
             .get::<_, Option<i64>>(0),
     };
-    person.ok_or_else(|| {
-        FinanceError::Invalid(format!(
-            "Flat {unit} has no matching {} on record",
-            debtor.as_str().to_ascii_lowercase()
-        ))
-    })
+    if let Some(person) = person {
+        return Ok(person);
+    }
+    // Name the flat as the manager knows it, not by its row id.
+    let Some(row) = tx
+        .query_opt(
+            "SELECT b.block_name, u.unit_number::text
+               FROM units u LEFT JOIN blocks b ON b.id = u.block_id WHERE u.id=$1",
+            &[&unit],
+        )
+        .await
+        .map_err(storage)?
+    else {
+        return Err(FinanceError::Invalid(
+            "The flat of this line no longer exists".to_string(),
+        ));
+    };
+    let number: String = row.get(1);
+    let label = match row.get::<_, Option<String>>(0) {
+        Some(block) => format!("{} D:{number}", crate::domain::block_title(&block)),
+        None => format!("D:{number}"),
+    };
+    Err(FinanceError::Invalid(format!(
+        "Flat {label} has no matching {} on record",
+        debtor.as_str().to_ascii_lowercase()
+    )))
 }
 
 /// Stores the draft; without a database only the in-memory mirror keeps it.

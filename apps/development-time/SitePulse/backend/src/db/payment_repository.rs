@@ -1025,7 +1025,7 @@ pub async fn fetch_payment_entries_from_db(
         let settled_periods = receipt_settled_periods(breakdown.as_deref(), id);
 
         let unit_label = match (block_name, unit_number) {
-            (Some(b), Some(num)) => Some(format!("{} D:{}", b, num)),
+            (Some(b), Some(num)) => Some(format!("{} D:{}", crate::domain::block_title(&b), num)),
             _ => None,
         };
 
@@ -1271,7 +1271,7 @@ pub async fn fetch_site_payments_from_db(
         total_collected += amount;
 
         let flat_label = match (&matched_block, matched_unit_number) {
-            (Some(b), Some(u)) => format!("{} D:{}", b, u),
+            (Some(b), Some(u)) => format!("{} D:{}", crate::domain::block_title(b), u),
             _ => "Daire Belirlenemedi".to_string(),
         };
 
@@ -1387,7 +1387,11 @@ pub async fn fetch_site_payments_from_db(
 
         if !already_included {
             total_collected += amount;
-            let flat_label = format!("{} D:{}", block_name, unit_number);
+            let flat_label = format!(
+                "{} D:{}",
+                crate::domain::block_title(&block_name),
+                unit_number
+            );
             let channel_label = match channel_str.as_str() {
                 "CREDIT_CARD" => "Kredi Kartı (Online)",
                 "VIRTUAL_IBAN" => "Sanal IBAN (Virtual Account)",

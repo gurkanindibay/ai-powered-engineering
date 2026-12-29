@@ -31,6 +31,7 @@ class _Documents extends Fake implements FiscalYearDocumentRepository {
     'period_end': '2025-12-31',
     'snapshot_version': 2,
     'snapshot_status': 'FINAL',
+    'advance_balance': '1335.95',
     'statement': {
       'unit_id': 'unit-8',
       'unit_label': 'A Blok 8',
@@ -190,6 +191,9 @@ void main() {
       // SC-07-20-12: dates read as dd.MM.yyyy, not ISO.
       expect(find.textContaining('31.12.2025'), findsOneWidget);
       expect(find.text('Kapanış bakiyesi'), findsOneWidget);
+      // SC-07-20-16: the advance held at year end, as residents see it.
+      expect(find.text('Avans bakiyesi'), findsOneWidget);
+      expect(find.text('₺1.335,95'), findsOneWidget);
 
       final download = find.byKey(
         const Key('fiscal_year_unit_statement_download'),

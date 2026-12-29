@@ -672,6 +672,7 @@ class _BatchItemsSummary extends StatelessWidget {
               if (item.matchedUnitId case final unitId?)
                 MatchedDebtPanel(
                   quote: quoteFor(item.transaction.date),
+                  earlier: earlierLines(items, item, movedTo),
                   unitId: unitId,
                   paying: item.transaction.amount,
                   matchId: item.matchId,

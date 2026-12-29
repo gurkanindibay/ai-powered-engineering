@@ -131,3 +131,9 @@ Feature: Accountant board across sites
     When the accountant opens a draft heating period
     Then dates are shown the Turkish way
     And no action that changes the period is offered
+
+  @SC-07-18-22 @layer:backend @linked @core
+  Scenario: The board advance matches the manager's figure
+    Given a site holds advance for a departed resident
+    When the accountant reads the board
+    Then the advance balance includes the held amount

@@ -130,7 +130,12 @@ bool movesAdvance(StatementReceipt receipt) =>
 /// Top-ups and offsets behind the advance balance shown above (#1751).
 class StatementAdvanceMovements extends StatelessWidget {
   final List<StatementReceipt> receipts;
-  const StatementAdvanceMovements({super.key, required this.receipts});
+  final List<StatementAdvancePayout> payouts;
+  const StatementAdvanceMovements({
+    super.key,
+    required this.receipts,
+    this.payouts = const [],
+  });
 
   @override
   Widget build(BuildContext context) => testId(
@@ -170,6 +175,21 @@ class StatementAdvanceMovements extends StatelessWidget {
               '${receipt.advanceChange! > Decimal.zero ? '+' : '-'}'
               '${formatTry(receipt.advanceChange!.abs())}',
             ),
+          ),
+        for (final payout in payouts)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            title: const Text('Avans iadesi'),
+            subtitle: Text(
+              [
+                if (payout.paidAt != null)
+                  DateFormat('dd.MM.yyyy').format(payout.paidAt!.toLocal()),
+                payout.debtorType == 'TENANT' ? 'Kiracı' : 'Kat maliki',
+                ?payout.paymentReference,
+              ].join(' · '),
+            ),
+            trailing: Text('-${formatTry(payout.amount)}'),
           ),
       ],
     ),

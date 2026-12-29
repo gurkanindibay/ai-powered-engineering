@@ -11,3 +11,9 @@ Feature: Change of ownership and title deed financial handover
     And the new owner is assigned as current property owner from 2026-10-28 with 0.00 initial balance
     And all future capital dues and vacant period charges are billed to the new owner
     And active tenant records and operational dues remain unaffected
+
+  @SC-09-07-02 @layer:flutter @linked @core
+  Scenario: The exit advance queue names the flat by block and door
+    Given a refund request waits for a second approval
+    When the manager opens the queue
+    Then the flat reads as block and door

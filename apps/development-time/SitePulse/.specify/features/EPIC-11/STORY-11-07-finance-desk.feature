@@ -104,10 +104,10 @@ Feature: Vendors, invoices, ledger and yearly account report
     Then its debts by month and visible contacts are shown
 
   @SC-11-07-98 @layer:backend @linked
-  Scenario: Journal rows that share a liability and a day have distinct ids
-    Given a liability with two late-fee postings on the same day
+  Scenario: A liability's late fee for one day is one journal row
+    Given a liability whose fee for one day has several parts
     When the journal is listed
-    Then every entry has its own id
+    Then they read as one row with its own id
 
   @SC-11-07-99 @layer:flutter @linked
   Scenario: General collection names a closed month before saving

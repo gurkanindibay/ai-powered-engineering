@@ -120,6 +120,9 @@ class _StatementUploadSectionState extends State<StatementUploadSection> {
                       }
                       return;
                     }
+                    if (context.mounted) {
+                      dismissStaleErrorToast(ScaffoldMessenger.of(context));
+                    }
                     final persisted = await widget
                         .controller
                         .reconciliationController
@@ -230,6 +233,9 @@ class _StatementUploadSectionState extends State<StatementUploadSection> {
                   SpToast.error(context, widget.controller.bankStatementError!);
                 }
                 return;
+              }
+              if (context.mounted) {
+                dismissStaleErrorToast(ScaffoldMessenger.of(context));
               }
               final persisted = await widget
                   .controller

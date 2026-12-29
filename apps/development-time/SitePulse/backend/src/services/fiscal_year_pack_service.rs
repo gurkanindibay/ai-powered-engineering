@@ -6,8 +6,10 @@
 //! remaining balances appear in `opening_balance` and `carried_forward_debts`.
 
 mod pdf;
+mod review_warnings;
 pub(crate) use pdf::{format_audit_finding, same_finding};
 pub use pdf::{unit_year_statement_pdf, year_end_pack, YearEndPack};
+use review_warnings::merge_review_warnings;
 
 use std::collections::HashMap;
 
@@ -292,6 +294,12 @@ fn to_statement_view(
         snapshot_version: snapshot.snapshot_version,
         snapshot_status,
         is_final: snapshot_status == FiscalYearSnapshotStatus::Final,
+        advance_balance: snapshot
+            .person_balances
+            .iter()
+            .filter(|row| row.unit_id == statement.unit_id)
+            .map(|row| row.advance_balance)
+            .sum(),
         statement,
         owner_name: None,
         tenant_name: None,
@@ -506,6 +514,7 @@ pub(crate) fn build_audit_report(
             reason: None,
         });
     }
+    merge_review_warnings(&mut findings);
     let audited = matches!(
         year_state,
         FiscalYearState::Audited | FiscalYearState::Locked

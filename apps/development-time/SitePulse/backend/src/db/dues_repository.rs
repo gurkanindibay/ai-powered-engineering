@@ -1107,11 +1107,7 @@ pub async fn fetch_debt_aging_report_from_db(
         };
 
         let due = calc.calculate_delay_penalty(stored, today);
-        let block_label = if block_name.to_lowercase().contains("blok") {
-            block_name
-        } else {
-            format!("{} Blok", block_name)
-        };
+        let block_label = crate::domain::block_title(&block_name);
         let unit_label = format!("{} D:{}", block_label, unit_number);
         let key = (unit_id.clone(), debtor_type);
 

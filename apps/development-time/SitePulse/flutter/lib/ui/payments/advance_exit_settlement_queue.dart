@@ -250,7 +250,7 @@ class _AdvanceExitSettlementCardState
             children: [
               Expanded(
                 child: Text(
-                  'Daire ${item.unitId} · $kindLabel',
+                  '${item.unitLabel.isEmpty ? 'Daire ${item.unitId}' : item.unitLabel} · $kindLabel',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),

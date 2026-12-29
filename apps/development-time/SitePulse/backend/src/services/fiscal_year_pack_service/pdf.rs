@@ -129,6 +129,12 @@ pub async fn unit_year_statement_pdf(
         paragraphs: Vec::new(),
         table: None,
     }];
+    if !view.advance_balance.is_zero() {
+        sections[0].rows.push((
+            "Avans bakiyesi".to_string(),
+            try_amount(view.advance_balance),
+        ));
+    }
     if !s.opening_credit.is_zero() {
         // OB-15: the opening credit is its own line, after the opening debt.
         sections[0].rows.insert(

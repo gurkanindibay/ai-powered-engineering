@@ -27,3 +27,9 @@ Feature: Flat-specific virtual IBAN allocation
     Given a flat with a virtual IBAN
     When the card is shown at 375px
     Then no digit is clipped
+
+  @SC-07-01-92 @layer:backend @linked @core
+  Scenario: A flat with no stored IBAN has none
+    Given a flat has no IBAN stored
+    When the site data is loaded
+    Then no IBAN is generated for it

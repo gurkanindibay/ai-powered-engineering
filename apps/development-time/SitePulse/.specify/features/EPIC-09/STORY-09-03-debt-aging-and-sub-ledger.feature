@@ -59,3 +59,9 @@ Feature: Debt aging, delinquency tracking and sub-ledger statement
     Given the device date differs from the site date
     When the manager opens a payment plan
     Then the first installment date follows the site date
+
+  @SC-09-03-91 @layer:backend @linked @core
+  Scenario: A charge not yet due is not labelled late
+    Given a flat has an overdue charge and one not yet due
+    When the resident reads the account history
+    Then only the overdue charge is labelled late

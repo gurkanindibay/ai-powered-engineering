@@ -886,3 +886,63 @@ async fn confirming_opening_credit_and_offsetting_keeps_integrity_view_clean() {
         .await
         .expect("drop test database");
 }
+
+// covers: SC-07-28-20
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn confirming_a_debt_for_an_unowned_flat_names_the_flat() {
+    use sitepulse_backend::db::opening_balance_repository as repo;
+
+    let db = crate::test_db::create("opening_unowned").await;
+    let client = db.owner.get().await.expect("test connection");
+    client
+        .batch_execute("TRUNCATE dues_periods, dues_liabilities, fiscal_years CASCADE")
+        .await
+        .expect("a site with no billing yet");
+    let row = client
+        .query_one(
+            "SELECT u.site_id, u.id, CONCAT_WS(' ',
+                    CASE WHEN LOWER(b.block_name) LIKE '%blok%' THEN b.block_name
+                         ELSE b.block_name || ' Blok' END,
+                    'D:' || u.unit_number)
+               FROM units u LEFT JOIN blocks b ON b.id = u.block_id
+              WHERE u.deleted_at IS NULL ORDER BY u.id LIMIT 1",
+            &[],
+        )
+        .await
+        .expect("seeded flat");
+    let (site, unit, label): (i64, i64, String) = (row.get(0), row.get(1), row.get(2));
+    client
+        .execute(
+            "UPDATE units SET owner_person_id = NULL WHERE id = $1",
+            &[&unit],
+        )
+        .await
+        .expect("remove the owner");
+    let draft = SiteOpening {
+        site_id: site.to_string(),
+        opening_date: day(2026, 5, 1),
+        status: OpeningStatus::Draft,
+        cash: Decimal::ZERO,
+        bank: Decimal::ZERO,
+        reserve: Decimal::ZERO,
+        vendor_payables: Decimal::ZERO,
+        lines: vec![debt(&unit.to_string())],
+        confirmed_by: None,
+        confirmed_at: None,
+        corrections: Vec::new(),
+    };
+    repo::save_draft(Some(&db.pool), &draft)
+        .await
+        .expect("draft");
+
+    let refused = repo::confirm(Some(&db.pool), &site.to_string(), "manager@example.test").await;
+
+    let Some(FinanceError::Invalid(message)) = refused.err() else {
+        panic!("expected an invalid-input refusal");
+    };
+    assert_eq!(
+        message,
+        format!("Flat {label} has no matching owner on record")
+    );
+}

@@ -571,6 +571,8 @@ async fn signed_audit_report_and_pdf_keep_close_warnings_and_accepted_reasons() 
         view.open_findings
     );
 
+    assert!(!view.open_findings.iter().any(|f| f.contains("[Uyarı]")));
+
     let pdf_doc = audit_report_pdf(&state, SITE, 2026).await.unwrap();
     let findings_section = pdf_doc
         .document

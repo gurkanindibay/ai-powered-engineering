@@ -86,8 +86,9 @@ class ManagerCockpitView extends StatelessWidget {
     final hasResidents = controller.homeOwners.any(
       (h) => h.ownerFullName.isNotEmpty || h.isTenantOccupied,
     );
+    // Opening debts are not an accrual, so the money figures cannot say (#2084).
     final hasFirstAccrual =
-        !nothingBilled ||
+        !controller.duesPeriodsKnown ||
         controller.duesPeriods.any((p) => p.accruedUnitsCount > 0);
     final setupIncomplete =
         !hasHouseTypes || !hasUnits || !hasResidents || !hasFirstAccrual;

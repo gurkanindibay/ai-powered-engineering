@@ -629,7 +629,8 @@ pub async fn audit_events(
            AND d.id = CASE WHEN e.resource_id ~ '^[0-9]{{1,18}}$' THEN e.resource_id::bigint END) END, \
          'site_name', (SELECT s.name FROM sites s WHERE s.id = {scope_site}), \
          'site_deleted', (SELECT s.deleted_at IS NOT NULL FROM sites s WHERE s.id = {scope_site})))::text \
-         FROM audit_events e WHERE site_id IS NOT DISTINCT FROM $1 AND event_id<$2 AND ($4 OR action NOT IN ('AUDIT_LOG_READ','AUDIT_LOG_EXPORTED')){predicates} ORDER BY event_id DESC LIMIT $3"
+         FROM audit_events e WHERE site_id IS NOT DISTINCT FROM $1 AND event_id<$2 AND ($4 OR action NOT IN ('AUDIT_LOG_READ','AUDIT_LOG_EXPORTED')){predicates}{once} ORDER BY event_id DESC LIMIT $3",
+        once = crate::audit_filter::ONE_ROW_PER_ACTION_SQL
     );
     let mut params: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> =
         vec![&site, &before, &limit, &include_access];

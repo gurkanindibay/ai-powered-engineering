@@ -32,6 +32,7 @@ fn statement(owed: Decimal) -> ResidentStatement {
             advance_change: Decimal::ZERO,
             periods: vec!["2026-10".into()],
         }],
+        advance_payouts: Vec::new(),
         receipts_truncated: false,
         corrections: Vec::new(),
     }

@@ -8,7 +8,6 @@ use tracing::info;
 
 use super::base::DbResult;
 use super::sync_snapshot::{upsert_by_id, DbLoadedSnapshot};
-use crate::domain::VirtualIbanService;
 use crate::models::*;
 
 pub(crate) async fn load_core_tables(
@@ -186,17 +185,6 @@ pub(crate) async fn load_core_tables(
             let created_on: Option<NaiveDate> = row.get(10);
             let monthly_tariff_override: Option<Decimal> = row.get(11);
 
-            let block_label = if block_id == 1 { "blok-A" } else { "blok-B" };
-            let resolved_viban = virtual_iban.or_else(|| {
-                VirtualIbanService::generate_virtual_iban(
-                    VirtualIbanService::KUVEYT_TURK_BANK_CODE,
-                    &site_id.map(|s| s.to_string()).unwrap_or_default(),
-                    block_label,
-                    unit_number,
-                )
-                .ok()
-            });
-
             let unit = IndependentUnit {
                 id: id.to_string(),
                 site_id: site_id.map(|s| s.to_string()).unwrap_or_default(),
@@ -206,7 +194,7 @@ pub(crate) async fn load_core_tables(
                 land_share,
                 owner_user_id: owner_person_id.map(|p| format!("person-{}", p)),
                 tenant_user_id: tenant_person_id.map(|p| format!("person-{}", p)),
-                virtual_iban: resolved_viban,
+                virtual_iban,
                 house_type,
                 monthly_tariff_override,
                 created_on,

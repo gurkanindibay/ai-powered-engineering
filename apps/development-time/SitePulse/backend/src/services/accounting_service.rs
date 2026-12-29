@@ -241,6 +241,8 @@ fn derive_entries(inner: &AppStateInner, site_id: &str) -> Vec<Entry> {
         // evaluation for today adds beyond the stored fee is booked today, so the
         // receivable agrees with the dashboard before the day's job has run.
         let reevaluated = adjusted_total(inner, &d.id, ADJUSTMENT_PENALTY_REEVALUATION);
+        // One row per day: separate parts of one day's fee are not explained.
+        let mut fees: std::collections::BTreeMap<NaiveDate, Decimal> = Default::default();
         let mut booked = Decimal::ZERO;
         for a in inner
             .finance
@@ -249,26 +251,28 @@ fn derive_entries(inner: &AppStateInner, site_id: &str) -> Vec<Entry> {
             .filter(|a| a.due_id == d.id && a.daily_amount > Decimal::ZERO)
         {
             booked += a.daily_amount;
-            out.push(penalty_entry(
-                d,
-                a.booked_on.unwrap_or(a.accrual_date),
-                a.daily_amount,
-            ));
+            *fees
+                .entry(a.booked_on.unwrap_or(a.accrual_date))
+                .or_default() += a.daily_amount;
         }
         let stored_rest = d.delay_penalty + waived + fee_reversed + reevaluated
             - booked
             - opening_fee.unwrap_or_default();
         if stored_rest > Decimal::ZERO {
             let date = d.penalty_accrued_through.unwrap_or(today).max(d.due_date);
-            out.push(penalty_entry(d, date, stored_rest));
+            *fees.entry(date).or_default() += stored_rest;
         }
         let live_rest = DuesCalculationService::new()
             .calculate_delay_penalty((*d).clone(), today)
             .delay_penalty
             - d.delay_penalty;
         if live_rest > Decimal::ZERO {
-            out.push(penalty_entry(d, today.max(d.due_date), live_rest));
+            *fees.entry(today.max(d.due_date)).or_default() += live_rest;
         }
+        out.extend(
+            fees.into_iter()
+                .map(|(date, amount)| penalty_entry(d, date, amount)),
+        );
         paid_on_dues += d.paid_principal + d.paid_penalty;
     }
     for a in inner

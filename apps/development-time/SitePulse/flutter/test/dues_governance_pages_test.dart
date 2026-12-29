@@ -448,6 +448,18 @@ class _DeferredPersonRepo extends _FakePersonRepo {
   Future<PersonSummary?> getById(int personId) => lookupCompleter.future;
 }
 
+Future<void> _pickDue(WidgetTester tester, {String unit = 'u1'}) async {
+  final button = find.byKey(const Key('btn_pick_correction_due'));
+  await tester.ensureVisible(button);
+  await tester.tap(button);
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(Key('correction_unit_$unit')));
+  await tester.pumpAndSettle();
+  final due = unit == 'u1' ? 'due-picked-1' : 'due-picked-2';
+  await tester.tap(find.byKey(Key('correction_due_option_$due')));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   // covers: SC-07-11-95
   testWidgets('accountants can request corrections without the bulk tariff action', (tester) async {
@@ -661,7 +673,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('btn_submit_correction')));
       await tester.pumpAndSettle();
-      expect(find.text('Borç no zorunludur.'), findsOneWidget);
+      expect(find.text('Daire ve borç seçin.'), findsOneWidget);
       expect(find.text('Tutar zorunludur'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('btn_pick_correction_due')));
@@ -678,8 +690,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Borç no zorunludur.'), findsNothing);
+      expect(find.text('Daire ve borç seçin.'), findsNothing);
       expect(find.text('Tutar zorunludur'), findsNothing);
+      // covers: SC-07-11-97
+      expect(find.textContaining('Malik: Ayşe Yılmaz'), findsOneWidget);
+      expect(find.textContaining('due-picked'), findsNothing);
+      expect(find.text('Borç No'), findsNothing);
     });
 
     testWidgets('requests RESPONSIBILITY_TRANSFER with replacement shares and runs bulk tariff correction', (
@@ -703,10 +719,7 @@ void main() {
       await tester.tap(find.byKey(const Key('btn_new_accrual_correction')));
       await tester.pumpAndSettle();
 
-      await tester.enterText(
-        find.byKey(const Key('correction_due_id_field')),
-        'due-transfer-1',
-      );
+      await _pickDue(tester);
       await tester.tap(find.byKey(const Key('correction_kind_picker')));
       await tester.pumpAndSettle();
       await tester.tap(
@@ -930,10 +943,7 @@ void main() {
           findsOneWidget,
         );
 
-        await tester.enterText(
-          find.byKey(const Key('correction_due_id_field')),
-          'due-sale-1',
-        );
+        await _pickDue(tester);
 
         await tester.ensureVisible(
           find.byKey(const Key('btn_add_replacement_share')),
@@ -1169,11 +1179,11 @@ void main() {
       await tester.tap(find.byKey(const Key('correction_due_option_due-paid')));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Eylül 2026 · Ödendi'), findsOneWidget);
+      expect(find.textContaining(RegExp('Eylül 2026 · .* · Ödendi')), findsOneWidget);
     });
 
     testWidgets(
-      'clears selected people and liability summary when switching units or editing due ID',
+      'clears selected people and liability summary when switching the picked debt',
       (tester) async {
         final repo = _FakeCorrectionRepo();
         await tester.pumpWidget(
@@ -1237,7 +1247,7 @@ void main() {
         expect(find.text('Mehmet Demir'), findsNothing);
         expect(find.text('Kişi seç (isteğe bağlı)'), findsOneWidget);
 
-        // Select a person again, then edit due_id manually: summary and person reset.
+        // Select a person again, then pick the first debt again: the person resets.
         await tester.ensureVisible(
           find.byKey(const Key('correction_share_person_0')),
         );
@@ -1247,17 +1257,11 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Zeynep Kaya'), findsOneWidget);
 
-        await tester.ensureVisible(
-          find.byKey(const Key('correction_due_id_field')),
-        );
-        await tester.enterText(
-          find.byKey(const Key('correction_due_id_field')),
-          'due-manual-99',
-        );
-        await tester.pumpAndSettle();
+        await _pickDue(tester, unit: 'u1');
 
         expect(find.textContaining('A Blok D:2'), findsNothing);
         expect(find.text('Zeynep Kaya'), findsNothing);
+        expect(find.textContaining('due-picked'), findsNothing);
 
         await tester.ensureVisible(
           find.byKey(const Key('correction_share_amount_0')),
@@ -1276,7 +1280,7 @@ void main() {
         await tester.tap(find.byKey(const Key('btn_submit_correction')));
         await tester.pumpAndSettle();
 
-        expect(repo.requested.single.dueId, 'due-manual-99');
+        expect(repo.requested.single.dueId, 'due-picked-1');
         expect(
           repo.requested.single.replacementShares.single.liablePersonId,
           isNull,
@@ -1286,7 +1290,7 @@ void main() {
 
     // covers: SC-07-11-14
     testWidgets(
-      'ignores deferred person lookup that resolves after due ID changes',
+      'ignores deferred person lookup that resolves after the debt changes',
       (tester) async {
         final repo = _FakeCorrectionRepo();
         final personRepo = _DeferredPersonRepo();
@@ -1336,15 +1340,8 @@ void main() {
         expect(find.text('Seçilen kişi'), findsOneWidget);
         expect(find.text('Kişi #77'), findsNothing);
 
-        // User edits due_id before the slow getById call finishes.
-        await tester.ensureVisible(
-          find.byKey(const Key('correction_due_id_field')),
-        );
-        await tester.enterText(
-          find.byKey(const Key('correction_due_id_field')),
-          'due-b',
-        );
-        await tester.pumpAndSettle();
+        // User picks another debt before the slow getById call finishes.
+        await _pickDue(tester, unit: 'u2');
         expect(find.text('Kişi #77'), findsNothing);
         expect(find.text('Kişi seç (isteğe bağlı)'), findsOneWidget);
 
@@ -1384,7 +1381,7 @@ void main() {
         await tester.tap(find.byKey(const Key('btn_submit_correction')));
         await tester.pumpAndSettle();
 
-        expect(repo.requested.single.dueId, 'due-b');
+        expect(repo.requested.single.dueId, 'due-picked-2');
         expect(
           repo.requested.single.replacementShares.single.liablePersonId,
           isNull,

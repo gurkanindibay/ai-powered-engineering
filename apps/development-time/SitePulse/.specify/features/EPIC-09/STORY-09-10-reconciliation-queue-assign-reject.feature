@@ -142,3 +142,39 @@ Feature: Reconciliation queue manual assign and reject
     Given a flat with nothing open in the selected month
     When its transfer is matched
     Then the note says the current debt figure covers all periods
+
+  @SC-09-10-93 @layer:flutter @linked @core
+  Scenario: The batch preview counts an earlier line of the same flat
+    Given two statement lines of the same batch pay the same flat
+    When the import preview lists them
+    Then the second line is estimated against what the first one leaves
+
+  @SC-09-10-94 @layer:flutter @linked @core
+  Scenario: A pasted headerless line keeps its bank reference
+    Given a delimited line without a header ends in a lettered reference
+    When it is parsed
+    Then the reference is kept as the bank reference
+
+  @SC-09-10-95 @layer:flutter @linked @core
+  Scenario: The flat's debt is quoted again after the queue changes
+    Given a statement line waits for approval
+    When the pending lines change
+    Then the debt shown is asked from the server again
+
+  @SC-09-10-96 @layer:flutter @linked @core
+  Scenario: A bank exception without a sender reads as unknown
+    Given an unmatched bank line has no sender
+    When the accountant reads the bank exceptions
+    Then the sender reads as unknown
+
+  @SC-09-10-97 @layer:flutter @linked @core
+  Scenario: The month close blocker offers only existing actions
+    Given unmatched bank lines block the month close
+    When the blocker is read
+    Then it offers matching or rejecting the line
+
+  @SC-09-10-98 @layer:flutter @linked @core
+  Scenario: A resident reads debt months without bookkeeping states
+    Given a debt month is closed or locked
+    When the resident reads the debt
+    Then only the month name is shown

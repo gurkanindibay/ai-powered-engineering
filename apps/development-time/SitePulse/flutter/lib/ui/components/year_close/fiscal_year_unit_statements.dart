@@ -153,6 +153,11 @@ class _StatementDetail extends StatelessWidget {
         title: const Text('Kapanış bakiyesi'),
         subtitle: Text(formatTry(statement.closingBalance)),
       ),
+      if ((statement.advanceBalance ?? Decimal.zero) > Decimal.zero)
+        ListTile(
+          title: const Text('Avans bakiyesi'),
+          subtitle: Text(formatTry(statement.advanceBalance!)),
+        ),
       if (statement.carriedForwardDebts.isNotEmpty)
         Text(
           'Devreden borçlar',

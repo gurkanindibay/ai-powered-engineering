@@ -140,11 +140,13 @@ fn add_figures(inner: &AppStateInner, row: &mut AccountantBoardRow) -> FinanceRe
             owing.insert(due.unit_id.as_str());
         }
     }
+    // The same figure as the manager's home: money held for a former owner or
+    // tenant is still advance the site holds (#2082).
     row.advance_balance = inner
-        .advance_balances
+        .units
         .iter()
-        .filter(|(unit_id, _)| units.contains(&id_key(unit_id)))
-        .map(|(_, advance)| advance.total())
+        .filter(|unit| same_site(&unit.site_id, &row.site_id))
+        .map(|unit| inner.advance_total(&unit.id) + inner.held_advance_total(&unit.id))
         .sum();
     row.units_in_debt = u32::try_from(owing.len()).unwrap_or(u32::MAX);
     if let Some(period_id) = row.period_id.as_deref() {

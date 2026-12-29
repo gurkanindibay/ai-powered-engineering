@@ -53,6 +53,7 @@ import '../closed_month_notice.dart';
 import '../widgets/manual_payment_preview_panel.dart';
 
 part 'payment_tracking_page_content.dart';
+part 'manual_collection_debts.dart';
 part 'payment_tracking_actions.dart';
 part 'payment_tracking_receipt_actions.dart';
 part '../widgets/payment_stream_widget.dart';

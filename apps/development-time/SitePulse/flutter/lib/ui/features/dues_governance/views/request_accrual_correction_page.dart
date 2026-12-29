@@ -87,6 +87,7 @@ class _RequestAccrualCorrectionPageState
   void initState() {
     super.initState();
     _dueIdCtrl = TextEditingController(text: widget.initialDueId ?? '');
+    _describeInitialDue();
     _kind = widget.initialKind ?? AccrualCorrectionKind.creditNote;
     _maxOriginalPrincipal = widget.initialMaxPrincipal;
     _selectedUnitId = widget.initialUnitId;
@@ -175,7 +176,7 @@ class _RequestAccrualCorrectionPageState
         options: options,
         labelOf: (o) =>
             '${o.period} · ${o.debtorType == 'TENANT' ? 'Kiracı' : 'Malik'} '
-            '(${o.debtorName}) · ${o.outstanding == null ? 'Ödendi' : formatTry(o.outstanding!)} · #${o.dueId}'
+            '(${o.debtorName}) · ${o.outstanding == null ? 'Ödendi' : formatTry(o.outstanding!)}'
             '${o.periodStatus == null ? '' : ' · ${monthStateLabel(o.periodStatus)}'}',
         idOf: (o) => 'correction_due_option_${o.dueId}',
       );
@@ -185,15 +186,38 @@ class _RequestAccrualCorrectionPageState
         _dueIdCtrl.text = selected.dueId;
         _maxOriginalPrincipal = null;
         _selectedOutstanding = selected.outstanding;
-        _selectedDueSummary =
-            '${selected.unitLabel} · ${selected.period} · '
-            '${selected.outstanding == null ? 'Ödendi' : 'Kalan anapara ${formatTry(selected.outstanding!)}'}';
+        _selectedDueSummary = _summaryOf(selected);
         _clearSharePersonSelections();
       });
     } catch (error) {
       if (mounted) SpToast.error(context, AppStrings.userErrorMessage(error));
     } finally {
       if (mounted) setState(() => _loadingPicker = false);
+    }
+  }
+
+  String _summaryOf(DueOption due) =>
+      '${due.unitLabel} · ${due.period} · '
+      '${due.debtorType == 'TENANT' ? 'Kiracı' : 'Malik'}: ${due.debtorName} · '
+      '${due.outstanding == null ? 'Ödendi' : 'Kalan anapara ${formatTry(due.outstanding!)}'}';
+
+  /// Describes the debt a dispute opened this form with.
+  Future<void> _describeInitialDue() async {
+    final unitId = widget.initialUnitId;
+    final dueId = widget.initialDueId;
+    if (unitId == null || dueId == null) return;
+    try {
+      final statement = await widget.viewModel.loadUnitStatement(unitId);
+      final due = dueOptionsOf(
+        statement,
+      ).where((o) => o.dueId == dueId).firstOrNull;
+      if (!mounted || due == null || _dueIdCtrl.text != dueId) return;
+      setState(() {
+        _selectedOutstanding = due.outstanding;
+        _selectedDueSummary = _summaryOf(due);
+      });
+    } catch (error) {
+      if (mounted) SpToast.error(context, AppStrings.userErrorMessage(error));
     }
   }
 
@@ -243,22 +267,6 @@ class _RequestAccrualCorrectionPageState
       share.liablePersonId = null;
       share.personLabel = null;
     }
-  }
-
-  void _onManualDueIdChanged(String _) {
-    if (_selectedUnitId == null &&
-        _selectedDueSummary == null &&
-        _maxOriginalPrincipal == null &&
-        _shares.every((s) => s.liablePersonId == null)) {
-      return;
-    }
-    setState(() {
-      _selectedUnitId = null;
-      _selectedDueSummary = null;
-      _selectedOutstanding = null;
-      _maxOriginalPrincipal = null;
-      _clearSharePersonSelections();
-    });
   }
 
   Future<void> _pickSharePerson(_ShareDraft draft) async {
@@ -460,20 +468,18 @@ class _RequestAccrualCorrectionPageState
               ),
             ],
             const SizedBox(height: AppSpacing.md),
-            testId(
-              'correction_due_id_field',
-              TextFormField(
-                key: const Key('correction_due_id_field'),
-                controller: _dueIdCtrl,
-                enabled: !_submitting,
-                onChanged: _onManualDueIdChanged,
-                decoration: const InputDecoration(
-                  labelText: 'Borç No',
-                  hintText: 'Örn. 407 veya listeden seçin',
-                ),
-                validator: (v) =>
-                    v == null || v.trim().isEmpty ? 'Borç no zorunludur.' : null,
-              ),
+            // The debt is identified by what the picker shows, never by an id.
+            FormField<String>(
+              validator: (_) =>
+                  _dueIdCtrl.text.isEmpty ? 'Daire ve borç seçin.' : null,
+              builder: (field) => field.hasError && _dueIdCtrl.text.isEmpty
+                  ? Text(
+                      field.errorText ?? '',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: SpTone.danger.foreground(context),
+                      ),
+                    )
+                  : const SizedBox.shrink(),
             ),
             const SizedBox(height: AppSpacing.md),
             buttonSemantics(

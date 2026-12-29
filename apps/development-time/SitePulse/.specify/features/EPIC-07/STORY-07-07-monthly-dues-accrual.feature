@@ -63,3 +63,9 @@ Feature: Monthly dues periodic accrual and duplicate prevention
     Given the device date differs from the site date
     When the site manager opens the accrual dialog
     Then the period and past-due warning follow the site date
+
+  @SC-07-07-10 @layer:flutter @linked @core
+  Scenario: Bulk accrual starts after the opening date
+    Given the opening balances are confirmed for a date
+    When the manager opens the bulk accrual
+    Then earlier months are not offered and the screen says why

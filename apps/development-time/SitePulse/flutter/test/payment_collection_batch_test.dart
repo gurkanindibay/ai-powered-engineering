@@ -71,6 +71,41 @@ void main() {
     expect(find.textContaining('+₺4.500,00'), findsOneWidget);
   });
 
+  testWidgets('the statement lists a paid exit refund', (tester) async {
+    // covers: SC-11-05-99
+    ApiClient.transport = MockClient(
+      (request) async => _json({
+        'unit_id': '14',
+        'unit_label': 'A Blok D:14',
+        'as_of': '2026-11-19',
+        'debtors': <Object?>[],
+        'receipts': [_receipt('TAH-2026-000011', 'CREDIT_CARD', '377.50')],
+        'advance_payouts': [
+          {
+            'debtor_type': 'TENANT',
+            'amount': '377.50',
+            'paid_at': '2026-11-19T09:00:00Z',
+            'payment_reference': 'bank-1',
+          },
+        ],
+      }),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: const ResidentStatementPage(
+          unitId: '14',
+          subtitle: 'A Blok D:14',
+          staffView: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Avans iadesi'), findsOneWidget);
+    expect(find.textContaining('-₺377,50'), findsOneWidget);
+  });
+
   testWidgets('general collection names the closed month it would settle', (
     tester,
   ) async {

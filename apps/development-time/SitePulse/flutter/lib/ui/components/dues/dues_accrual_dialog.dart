@@ -5,9 +5,11 @@ import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/repositories/opening_balance_repository.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
+import '../../../domain/logging/app_logger.dart';
 import '../site_today.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
@@ -48,10 +50,7 @@ DateTime _parseTurkishMonth(String period) {
 /// `accrue_monthly_dues` (`backend/src/handlers/dues.rs`) and `scheduler.rs`:
 /// a unit needs an owner, or (when `prorationEnabled` is false) an occupying
 /// tenant.
-bool isUnitChargeable(
-  HomeOwnerItem unit, {
-  bool prorationEnabled = false,
-}) {
+bool isUnitChargeable(HomeOwnerItem unit, {bool prorationEnabled = false}) {
   final hasOwner =
       unit.ownerPersonId != null || unit.ownerFullName.trim().isNotEmpty;
   if (hasOwner) return true;
@@ -69,15 +68,15 @@ String accrualTariffSummary(
   bool prorationEnabled = false,
 }) {
   final chargeableUnits = units
-      .where((unit) => isUnitChargeable(unit, prorationEnabled: prorationEnabled))
+      .where(
+        (unit) => isUnitChargeable(unit, prorationEnabled: prorationEnabled),
+      )
       .toList();
   final counts = <(String, Decimal), int>{};
   var overrideCount = 0;
   for (final unit in chargeableUnits) {
     final type = houseTypes
-        .where(
-          (t) => t.typeName.toLowerCase() == unit.houseType?.toLowerCase(),
-        )
+        .where((t) => t.typeName.toLowerCase() == unit.houseType?.toLowerCase())
         .firstOrNull;
     if (type != null &&
         unit.monthlyDues > Decimal.zero &&
@@ -142,18 +141,47 @@ DateTime defaultAccrualDueDate(DateTime period, DateTime now) {
 bool isPastDueDate(DateTime dueDate, DateTime now) =>
     dueDate.isBefore(DateTime(now.year, now.month, now.day));
 
+/// The first month a site that opened on [openingDate] can bill: the month must
+/// start on or after that day (SPEC-010).
+DateTime firstBillableMonth(DateTime openingDate) => DateTime(
+  openingDate.year,
+  openingDate.month + (openingDate.day == 1 ? 0 : 1),
+);
+
+/// Null when there are no confirmed opening balances, or they cannot be read
+/// (the server still refuses an earlier month).
+Future<DateTime?> _firstBillable(OpeningBalanceRepository? openings) async {
+  try {
+    final opening =
+        await (openings ?? RepositoryRegistry.openingBalancesOrNull())?.load();
+    final date = opening?.draft?.openingDate;
+    if (opening == null || !opening.confirmed || date == null) return null;
+    return firstBillableMonth(date);
+  } catch (error) {
+    AppLogger.warn('opening date unreadable', tag: 'Dues', error: error);
+    return null;
+  }
+}
+
 Future<void> showAccrueDuesDialog(
   BuildContext context,
-  DashboardController controller,
-) async {
-  // The dialog opens at once and moves to the site date when it arrives.
+  DashboardController controller, {
+  OpeningBalanceRepository? openings,
+}) async {
+  // The dialog moves to the site date when it arrives.
   var today = cachedSiteToday() ?? DateTime.now();
   final siteToday = loadSiteToday();
   var awaitingSiteToday = true;
   var picked = false;
   String selectedMonth = controller.selectedDuesMonth;
   if (selectedMonth.isEmpty) selectedMonth = _formatTurkishMonth(today);
-  final initialPeriod = _parseTurkishMonth(selectedMonth);
+  final firstMonth = await _firstBillable(openings);
+  if (!context.mounted) return;
+  var initialPeriod = _parseTurkishMonth(selectedMonth);
+  if (firstMonth != null && initialPeriod.isBefore(firstMonth)) {
+    initialPeriod = firstMonth;
+    selectedMonth = _formatTurkishMonth(firstMonth);
+  }
   DateTime selectedDueDate = defaultAccrualDueDate(
     initialPeriod,
     today,
@@ -181,7 +209,11 @@ Future<void> showAccrueDuesDialog(
                 today = date;
                 if (picked) return;
                 if (controller.selectedDuesMonth.isEmpty) {
-                  selectedMonth = _formatTurkishMonth(date);
+                  selectedMonth = _formatTurkishMonth(
+                    firstMonth != null && date.isBefore(firstMonth)
+                        ? firstMonth
+                        : date,
+                  );
                 }
                 selectedDueDate = defaultAccrualDueDate(
                   _parseTurkishMonth(selectedMonth),
@@ -229,6 +261,19 @@ Future<void> showAccrueDuesDialog(
                     fontSize: 13,
                   ),
                 ),
+                if (firstMonth != null)
+                  testId(
+                    'accrual_dialog_first_month',
+                    Text(
+                      'Açılış tarihinden önceki aylar tahakkuk ettirilemez; '
+                      'ilk ay ${_formatTurkishMonth(firstMonth)}.',
+                      key: const Key('accrual_dialog_first_month'),
+                      style: TextStyle(
+                        color: AppColors.textSecondary(context),
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
                 const SizedBox(height: 16),
                 Container(
                   padding: const EdgeInsets.all(12),
@@ -259,13 +304,22 @@ Future<void> showAccrueDuesDialog(
                               onPressed: isSubmitting
                                   ? null
                                   : () async {
-                                      final options = List<DateTime>.generate(
-                                        13,
-                                        (index) => DateTime(
-                                          today.year,
-                                          today.month - 6 + index,
-                                        ),
-                                      );
+                                      final options =
+                                          List<DateTime>.generate(
+                                                13,
+                                                (index) => DateTime(
+                                                  today.year,
+                                                  today.month - 6 + index,
+                                                ),
+                                              )
+                                              .where(
+                                                (month) =>
+                                                    !(firstMonth != null &&
+                                                        month.isBefore(
+                                                          firstMonth,
+                                                        )),
+                                              )
+                                              .toList();
                                       final choice =
                                           await showSpSelection<DateTime>(
                                             context: dialogCtx,
@@ -404,19 +458,19 @@ Future<void> showAccrueDuesDialog(
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                  const SizedBox(height: 12),
-                  testId(
-                    'accrual_dialog_ownerless',
-                    Text(
-                      warning,
-                      style: TextStyle(
-                        color: AppColors.textPrimary(context),
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
+                        const SizedBox(height: 12),
+                        testId(
+                          'accrual_dialog_ownerless',
+                          Text(
+                            warning,
+                            style: TextStyle(
+                              color: AppColors.textPrimary(context),
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
                     );
                   },
                 ),

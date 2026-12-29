@@ -15,8 +15,8 @@
     'Önceki dönemlerde bekleyen yeniden açma isteği olmamalı.',
   ),
   'C5' => (
-    'Banka hareketleri eşleştirildi veya beklemeye alındı.',
-    'Banka hareketleri eşleştirilmeli veya beklemeye alınmalı.',
+    'Banka hareketleri eşleştirildi veya reddedildi.',
+    'Banka hareketleri eşleştirilmeli veya reddedilmeli.',
   ),
   'C6' => ('Bu ayın ödemeleri dağıtıldı.', 'Bu ayın ödemeleri dağıtılmalı.'),
   'C7' => (

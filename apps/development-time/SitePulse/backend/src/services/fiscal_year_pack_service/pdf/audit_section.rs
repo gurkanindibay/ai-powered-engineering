@@ -155,7 +155,10 @@ pub(crate) fn format_audit_finding(finding: &crate::models::YearAuditFindingSnap
     let period = finding
         .period_key
         .as_deref()
-        .map(|p| format!(" ({})", super::turkish_month(p)))
+        .map(|p| {
+            let months: Vec<String> = p.split(", ").map(super::turkish_month).collect();
+            format!(" ({})", months.join(", "))
+        })
         .unwrap_or_default();
 
     if is_year_check_id(&finding.check_id) {
@@ -188,6 +191,15 @@ mod tests {
             message: message.to_string(),
             reason: None,
         }
+    }
+
+    #[test]
+    fn a_grouped_finding_names_its_months() {
+        let finding = stored("T3", "2026-09, 2026-12", "Fark var");
+
+        let line = format_audit_finding(&finding);
+
+        assert!(line.contains("(Eylül 2026, Aralık 2026)"), "{line}");
     }
 
     #[test]

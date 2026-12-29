@@ -145,7 +145,7 @@ async fn when_the_debt_is_paid_before_the_capture_then_the_authorization_is_void
 
 // covers: SC-11-07-98
 #[tokio::test]
-async fn when_one_liability_has_two_late_fee_rows_on_a_day_then_their_ids_differ() {
+async fn one_liability_has_one_late_fee_row_per_day() {
     let state = owner_owing("1000.00", 60).await;
     state.inner.write().await.dues[0].delay_penalty = d("2.50");
 
@@ -154,9 +154,12 @@ async fn when_one_liability_has_two_late_fee_rows_on_a_day_then_their_ids_differ
         .await;
 
     let penalties: Vec<_> = journal.iter().filter(|e| e.source == "PENALTY").collect();
-    assert_eq!(penalties.len(), 2);
-    assert_eq!(penalties[0].reference, penalties[1].reference);
-    assert_eq!(penalties[0].date, penalties[1].date);
+    assert_eq!(penalties.len(), 1);
+    let booked: Decimal = penalties[0].lines.iter().map(|line| line.debit).sum();
+    assert!(
+        booked > d("2.50"),
+        "stored and accrued fee in one row: {booked}"
+    );
     let ids: std::collections::HashSet<_> = journal.iter().map(|e| &e.id).collect();
     assert_eq!(ids.len(), journal.len());
 }

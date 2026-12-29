@@ -147,7 +147,7 @@ class _AccountantQueuesSectionState extends State<AccountantQueuesSection> {
           return [
             for (final item in items)
               (
-                '${item.transaction.senderName} · '
+                '${item.transaction.senderName ?? 'Bilinmiyor'} · '
                     '${formatTry(item.transaction.amount)}',
                 '${item.matchedUnitDesc} · ${item.transaction.description}',
                 null,

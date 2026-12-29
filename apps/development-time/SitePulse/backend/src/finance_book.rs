@@ -42,6 +42,8 @@ pub struct FinanceBook {
     pub plan_installments: Vec<PaymentPlanInstallment>,
     pub adjustments: Vec<LedgerAdjustment>,
     pub corrections: Vec<AccrualCorrection>,
+    /// Approved exit refunds, shown with the unit's advance movements.
+    pub exit_payouts: Vec<AdvanceExitSettlement>,
     pub payment_reassignments: Vec<PaymentReassignment>,
     pub late_fee_accruals: Vec<LateFeeAccrual>,
     pub heat_periods: Vec<HeatCostPeriod>,
