@@ -349,6 +349,7 @@ class _RowResultState extends State<_RowResult> {
       ...row.warnings.map(registrationWarningMessage),
       if (_expanded) ...row.details,
     ];
+    // The label reads what the row shows, so expanding it adds the details.
     final label = '${row.line}. satır, $where, ${row.ownerName}, '
         '${[if (row.ok) 'hata yok', ...lines].join(', ')}';
     final visual = ExcludeSemantics(
