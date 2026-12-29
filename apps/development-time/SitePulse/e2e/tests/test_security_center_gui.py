@@ -58,6 +58,7 @@ def _arrange_events(stack, site: int, manager: int, bulk: int = 0) -> str:
 
 def _db_ids(stack, site: int, where: str = "TRUE", include_access: bool = False) -> list[int]:
     access = "" if include_access else "AND e.action NOT IN ('AUDIT_LOG_READ','AUDIT_LOG_EXPORTED')"
+    # Keep in sync with backend/src/audit_filter.rs::ONE_ROW_PER_ACTION_SQL.
     dedup = (
         "AND NOT (e.action = 'dues_periods.UPDATE' AND EXISTS ("
         "SELECT 1 FROM audit_events x "
