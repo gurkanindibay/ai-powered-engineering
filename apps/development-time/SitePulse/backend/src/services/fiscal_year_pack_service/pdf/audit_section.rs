@@ -56,7 +56,8 @@ pub(super) fn part6_audit_report(
         || stored.map_or(&[][..], |a| &a.signatures),
         |r| &r.signatures,
     );
-    // Same vote table and per-period grouping as the audit report PDF.
+    // Same vote table as the audit report PDF. Only the stored (signed) findings
+    // are grouped by period; unsigned live ones below stay one per period.
     let vote_rows: Vec<Vec<String>> = signatures
         .iter()
         .map(|sig| {
