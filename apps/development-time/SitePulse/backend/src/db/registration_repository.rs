@@ -484,6 +484,13 @@ async fn approve_registration_occupancy(
         let snapshot = repo::lock_unit_snapshot(tx, site, unit, today)
             .await
             .map_err(refuse)?;
+        if snapshot.state.occupancy == unit_state::Occupancy::TenantOccupied
+            && snapshot.session.as_ref().is_some_and(|session| {
+                session.role == unit_state::SessionRole::Tenant && session.person_id == person
+            })
+        {
+            return Ok(());
+        }
         let command = unit_state::tenant_entry_command(snapshot.state);
         repo::apply_occupancy_command(tx, site, unit, command, &input)
             .await

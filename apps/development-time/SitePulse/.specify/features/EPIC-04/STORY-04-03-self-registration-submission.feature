@@ -102,3 +102,10 @@ Feature: Resident public self-registration submission API
     When that person submits a valid site application with the same name and email
     Then the application is accepted for review
     And approval links the login to the existing person card
+
+  @SC-04-03-16 @layer:backend @linked @edge
+  Scenario: An existing tenant activates their own account
+    Given a tenant without a login has an active occupancy for the flat
+    When their valid application is approved
+    Then the login is linked to the tenant's existing person card
+    And the active occupancy remains unchanged
