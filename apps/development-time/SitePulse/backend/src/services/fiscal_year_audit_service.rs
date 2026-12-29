@@ -120,7 +120,7 @@ fn view_of(inner: &AppStateInner, report: FiscalYearAuditReport) -> FiscalYearAu
 
 /// Merges findings that differ only in their period, listing the periods.
 /// For display only: a merged `period_key` is a list, not a single period.
-fn group_by_period<'a>(
+pub(crate) fn group_by_period<'a>(
     findings: impl Iterator<Item = &'a YearAuditFindingSnapshot>,
 ) -> Vec<YearAuditFindingSnapshot> {
     let mut grouped: Vec<YearAuditFindingSnapshot> = Vec::new();

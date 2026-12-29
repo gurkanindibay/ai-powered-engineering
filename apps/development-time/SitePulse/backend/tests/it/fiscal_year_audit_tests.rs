@@ -334,10 +334,11 @@ async fn rl5_three_person_audit_board_majority_and_dissent_printed_in_pack() {
 
     let pack = year_end_pack(&state, SITE, 2026, None).await.unwrap();
     let part6 = &pack.document.sections[5];
-    assert!(part6
-        .paragraphs
+    let votes = part6.table.as_ref().expect("board vote table");
+    assert!(votes
+        .rows
         .iter()
-        .any(|p| p.contains("Kasa sayımı gecikmeli yapıldı.")));
+        .any(|row| row[1] == "Şerh" && row[2] == "Kasa sayımı gecikmeli yapıldı."));
 }
 
 // covers: SC-07-24-05

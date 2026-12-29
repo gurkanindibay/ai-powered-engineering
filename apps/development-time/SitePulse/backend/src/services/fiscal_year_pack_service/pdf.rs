@@ -676,6 +676,13 @@ mod tests {
                     reason: None,
                 },
                 YearAuditFindingSnapshot {
+                    check_id: "YC5".to_string(),
+                    period_key: Some("2026-12".to_string()),
+                    severity: "WARNING".to_string(),
+                    message: "Some future English wording".to_string(),
+                    reason: None,
+                },
+                YearAuditFindingSnapshot {
                     check_id: "YC4".to_string(),
                     period_key: None,
                     severity: "WARNING".to_string(),
@@ -710,14 +717,16 @@ mod tests {
             vec![
                 "Denetim raporu imzalandı.",
                 "Denetim raporu onaylandı.",
-                "Kurul üyesi board1@site.test [Onay]",
                 "Gelecek yılın işletme projesi hazır olmalı. · Gerekçe: Bütçe toplantı sonrası onaylanacak.",
-                "Her inceleme döneminin denetçi incelemesi tamamlanmalı. (Haziran 2026)",
+                "Her inceleme döneminin denetçi incelemesi tamamlanmalı. (Haziran 2026, Aralık 2026)",
                 "Yedek akçe ve proje bakiyeleri defterle tutmalı. · Gerekçe: Mutabakat bekleniyor.",
-                "Dönem inceleme bulgusu (Mart 2026) [Çözüldü]: Fatura eksikti · Gerekçe: Fatura eklendi",
-                "Denetim bulgusu (Eylül 2026) [Engelleyici]: Kasa farkı var",
+                "Dönem inceleme bulgusu (Mart 2026) · Çözüldü: Fatura eksikti · Gerekçe: Fatura eklendi",
+                "Denetim bulgusu (Eylül 2026) · Engelleyici: Kasa farkı var",
             ]
         );
+        let votes = section.table.expect("board vote table");
+        assert_eq!(votes.headers, ["Üye", "Oy", "Şerh notu"]);
+        assert_eq!(votes.rows, [["board1@site.test", "Onay", "—"]]);
     }
 
     #[test]

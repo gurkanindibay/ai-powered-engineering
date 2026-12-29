@@ -5,7 +5,8 @@ use crate::models::{
     YearAuditReportSnapshot,
 };
 use crate::services::finance_common::user_display_name;
-use crate::services::receipt_document::DocSection;
+use crate::services::fiscal_year_audit_service::group_by_period;
+use crate::services::receipt_document::{DocSection, DocTable};
 use crate::state::AppStateInner;
 
 /// The stored audit report of the snapshot's version, which may hold votes and a
@@ -55,21 +56,23 @@ pub(super) fn part6_audit_report(
         || stored.map_or(&[][..], |a| &a.signatures),
         |r| &r.signatures,
     );
-    for sig in signatures {
-        let vote = match sig.vote {
-            crate::models::AuditBoardVote::Approve => "Onay",
-            crate::models::AuditBoardVote::Dissent => "Şerh",
-        };
-        let note = sig
-            .dissent_note
-            .as_deref()
-            .map(|n| format!(" · Şerh notu: {n}"))
-            .unwrap_or_default();
-        let name = user_display_name(inner, &sig.user_id, &sig.email);
-        paragraphs.push(format!("Kurul üyesi {name} [{vote}]{note}"));
-    }
-    for f in stored.iter().flat_map(|a| &a.findings) {
-        paragraphs.push(format_audit_finding(f));
+    // Same vote table and per-period grouping as the audit report PDF.
+    let vote_rows: Vec<Vec<String>> = signatures
+        .iter()
+        .map(|sig| {
+            let vote = match sig.vote {
+                crate::models::AuditBoardVote::Approve => "Onay",
+                crate::models::AuditBoardVote::Dissent => "Şerh",
+            };
+            vec![
+                user_display_name(inner, &sig.user_id, &sig.email),
+                vote.to_string(),
+                sig.dissent_note.clone().unwrap_or_else(|| "—".to_string()),
+            ]
+        })
+        .collect();
+    for f in group_by_period(stored.iter().flat_map(|a| &a.findings)) {
+        paragraphs.push(format_audit_finding(&f));
     }
     // Findings recorded on a still unsigned report are not in the snapshot yet.
     for f in live.iter().flat_map(|r| &r.findings) {
@@ -98,7 +101,10 @@ pub(super) fn part6_audit_report(
         heading: Some("6. Denetim raporu ve bulgular".to_string()),
         rows: Vec::new(),
         paragraphs,
-        table: None,
+        table: (!vote_rows.is_empty()).then(|| DocTable {
+            headers: vec!["Üye".to_string(), "Oy".to_string(), "Şerh notu".to_string()],
+            rows: vote_rows,
+        }),
     }
 }
 
@@ -149,7 +155,7 @@ pub(crate) fn format_audit_finding(finding: &crate::models::YearAuditFindingSnap
     let severity_tag = if finding.severity.eq_ignore_ascii_case("WARNING") {
         String::new()
     } else {
-        format!(" [{}]", finding_severity_label(&finding.severity))
+        format!(" · {}", finding_severity_label(&finding.severity))
     };
     let reason = finding
         .reason

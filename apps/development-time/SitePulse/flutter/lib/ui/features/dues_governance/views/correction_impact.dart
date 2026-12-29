@@ -12,6 +12,9 @@ String? correctionImpactText({
 }) {
   if (before == null) return null;
   // A refused amount has no effect to preview.
+  if (kind.requiresScalarAmount && entered != null && entered <= Decimal.zero) {
+    return null;
+  }
   if (kind == AccrualCorrectionKind.creditNote &&
       creditLimit != null &&
       entered != null &&
