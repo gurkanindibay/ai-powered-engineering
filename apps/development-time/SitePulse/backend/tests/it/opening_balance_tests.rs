@@ -946,3 +946,55 @@ async fn confirming_a_debt_for_an_unowned_flat_names_the_flat() {
         format!("Flat {label} has no matching owner on record")
     );
 }
+
+// covers: SC-07-28-30
+#[tokio::test]
+async fn an_opening_debt_is_on_the_managers_overview_before_the_first_accrual() {
+    let (state, unit) = new_site().await;
+    confirmed(&state, vec![debt(&unit)]).await;
+    let manager = state
+        .inner
+        .read()
+        .await
+        .users
+        .iter()
+        .find(|user| user.id == "usr-site-manager-1")
+        .cloned()
+        .expect("seeded manager");
+    let token = sitepulse_backend::security::create(&state, &manager, None)
+        .await
+        .expect("session")
+        .access_token;
+    let response = tower::ServiceExt::oneshot(
+        sitepulse_backend::app::build_router(state),
+        axum::http::Request::get("/api/v1/site-admin/overview")
+            .header("authorization", format!("Bearer {token}"))
+            .body(axum::body::Body::empty())
+            .expect("request"),
+    )
+    .await
+    .expect("response");
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .expect("body");
+    let overview: serde_json::Value = serde_json::from_slice(&bytes).expect("overview");
+
+    let flat = overview["flats"]
+        .as_array()
+        .expect("flats")
+        .iter()
+        .find(|flat| flat["id"] == unit.as_str())
+        .expect("the debtor's flat");
+    let owed: Decimal = flat["open_debts_by_role"]["OWNER"]
+        .as_str()
+        .and_then(|amount| amount.parse().ok())
+        .expect("owner debt");
+    assert!(
+        owed >= d("990.00"),
+        "principal and opening late fee: {owed}"
+    );
+    assert!(!overview["available_periods"]
+        .as_array()
+        .expect("periods")
+        .is_empty());
+}

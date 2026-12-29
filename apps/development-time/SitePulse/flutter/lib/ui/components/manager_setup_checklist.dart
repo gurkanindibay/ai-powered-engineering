@@ -15,6 +15,7 @@ class ManagerSetupChecklist extends StatelessWidget {
   final VoidCallback? onManageUnitsTap;
   final VoidCallback? onImportResidentsTap;
   final VoidCallback? onFirstAccrualTap;
+  final VoidCallback? onOpeningBalancesClosed;
 
   const ManagerSetupChecklist({
     super.key,
@@ -26,6 +27,7 @@ class ManagerSetupChecklist extends StatelessWidget {
     this.onManageUnitsTap,
     this.onImportResidentsTap,
     this.onFirstAccrualTap,
+    this.onOpeningBalancesClosed,
   });
 
   @override
@@ -93,7 +95,7 @@ class ManagerSetupChecklist extends StatelessWidget {
                 for (final step in steps) ...[
                   // Offered before the first month is billed (SPEC-010 §4).
                   if (step.id == 'setup_step_first_accrual' && !hasFirstAccrual)
-                    const OpeningSetupTile(),
+                    OpeningSetupTile(onClosed: onOpeningBalancesClosed),
                   testId(
                     step.id,
                     ListTile(

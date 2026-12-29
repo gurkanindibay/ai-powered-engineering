@@ -7,6 +7,7 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
 import '../../../l10n/app_strings.dart';
+import '../tr_formats.dart';
 import 'open_receivable_banner.dart';
 
 /// Collection performance of the selected month on the dues screen.
@@ -72,7 +73,7 @@ class DuesMonthSummaryCard extends StatelessWidget {
                             ? 'Henüz tahakkuk yok'
                             : '₺0 Borç — Güncel')
                       : AppStrings.principalCollectedRate(
-                          summary.collectionPercentage,
+                          trRate(summary.collectionRate),
                         ),
                   style: TextStyle(
                     color: AppColors.successText(context),

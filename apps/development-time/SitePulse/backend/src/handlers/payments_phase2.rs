@@ -566,7 +566,8 @@ pub async fn get_payment_receipt_pdf(
         .await
         .map_err(|e| (StatusCode::NOT_FOUND, e.to_string()))?;
     if own_units_only {
-        crate::authorization::unit(&state, &claims, &receipt.unit_id)
+        // The resource rule also lets a former resident read their own receipt.
+        crate::authorization::resource(&state, &claims, "receipt", &id)
             .await
             .map_err(|_| (StatusCode::NOT_FOUND, "Receipt not found".to_string()))?;
     }

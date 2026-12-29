@@ -14,6 +14,7 @@ import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 
 import 'email_refusal.dart';
 import 'english_detection.dart';
+import 'backend_prefix_messages.dart';
 
 class AppStrings {
   const AppStrings._();
@@ -30,8 +31,8 @@ class AppStrings {
       'Tek yönetici onayı için şifrenizi doğrulayın.';
 
   // Two collection rates can show for one month, so each label names its basis.
-  static String principalCollectedRate(int percent) =>
-      '%$percent Anapara Tahsil Edildi';
+  static String principalCollectedRate(String rate) =>
+      '$rate Anapara Tahsil Edildi';
   static String principalTotal(String amount) =>
       '/ $amount Toplam anapara (kayıtlı zam hariç)';
   static const String periodCollectedRate = '% tahsil (kayıtlı zam dahil)';
@@ -432,9 +433,8 @@ class AppStrings {
     final refusal = PeriodRefusalCatalogue.resolve(text);
     if (refusal != null) return refusal.messageTr;
     final normalized = text.toLowerCase();
-    if (normalized.startsWith('client id and client secret are required')) {
-      return 'Bağlantı henüz yapılandırılmadı. Önce “Bağlantıyı yapılandır” ile istemci bilgilerini girin.';
-    }
+    final prefixed = localizePrefixedBackendMessage(normalized);
+    if (prefixed != null) return prefixed;
     final fixedSecurityMessage = switch (normalized) {
       AuthStrings.passwordAccountRefusal => AuthStrings.googleSignInPasswordAccount,
       'security context missing' =>

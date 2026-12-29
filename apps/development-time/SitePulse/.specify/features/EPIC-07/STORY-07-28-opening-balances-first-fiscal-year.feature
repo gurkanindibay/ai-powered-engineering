@@ -137,3 +137,10 @@ Feature: Opening balances and first fiscal year of a site that joins mid-year
     Given no month was ever billed
     When the manager opens the dues screen
     Then it says nothing has been billed yet
+
+  @SC-07-28-30 @layer:backend @layer:flutter @linked @core
+  Scenario: Opening debts show before the first accrual
+    Given opening balances with a flat debt are confirmed
+    And no month was accrued
+    When the manager returns to the home screen
+    Then the overview is reloaded and the flat shows the opening debt

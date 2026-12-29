@@ -9,9 +9,12 @@ import '../views/opening_balances_page.dart';
 
 /// The "Açılış bakiyeleri" setup step, shown until the balances are confirmed.
 class OpeningSetupTile extends StatefulWidget {
-  const OpeningSetupTile({super.key, this.repository});
+  const OpeningSetupTile({super.key, this.repository, this.onClosed});
 
   final OpeningBalanceRepository? repository;
+
+  /// Called after the page closes: the balances may have created debts.
+  final VoidCallback? onClosed;
 
   @override
   State<OpeningSetupTile> createState() => _OpeningSetupTileState();
@@ -47,7 +50,9 @@ class _OpeningSetupTileState extends State<OpeningSetupTile> {
 
   Future<void> _open() async {
     await OpeningBalancesPage.open(context, canManage: true);
-    if (mounted) await _load();
+    if (!mounted) return;
+    widget.onClosed?.call();
+    await _load();
   }
 
   @override

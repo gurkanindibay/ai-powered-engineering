@@ -1,6 +1,7 @@
 import 'package:meta/meta.dart';
 
 import 'package:sitepulse_domain/domain/repositories/opening_balance_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/past_unit_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/accountant_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/accrual_correction_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/accrual_settings_repository.dart';
@@ -40,6 +41,7 @@ class RepositoryRegistry {
   static ManagementTermRepository Function()? _managementTerms;
   static OpeningBalanceRepository Function()? _openingBalances;
   static AccountantRepository Function()? _accountant;
+  static PastUnitRepository Function()? _pastUnits;
   static ProfessionalRepository Function()? _professionals;
   static PublicRegistrationRepository Function()? _publicRegistration;
   static AccrualSettingsRepository Function()? _accrualSettings;
@@ -63,6 +65,7 @@ class RepositoryRegistry {
     ManagementTermRepository Function()? managementTerms,
     OpeningBalanceRepository Function()? openingBalances,
     AccountantRepository Function()? accountant,
+    PastUnitRepository Function()? pastUnits,
     ProfessionalRepository Function()? professionals,
     PublicRegistrationRepository Function()? publicRegistration,
     AccrualSettingsRepository Function()? accrualSettings,
@@ -83,6 +86,7 @@ class RepositoryRegistry {
     _managementTerms = managementTerms;
     _openingBalances = openingBalances;
     _accountant = accountant;
+    _pastUnits = pastUnits;
     _professionals = professionals;
     _publicRegistration = publicRegistration;
     _accrualSettings = accrualSettings;
@@ -106,6 +110,7 @@ class RepositoryRegistry {
     _managementTerms = null;
     _openingBalances = null;
     _accountant = null;
+    _pastUnits = null;
     _professionals = null;
     _publicRegistration = null;
     _accrualSettings = null;
@@ -188,6 +193,9 @@ class RepositoryRegistry {
   /// Null when none is registered, so the surrounding screen hides the entry.
   static OpeningBalanceRepository? openingBalancesOrNull() =>
       _openingBalances?.call();
+
+  /// Null when none is registered, so the surrounding screen hides the card.
+  static PastUnitRepository? pastUnitsOrNull() => _pastUnits?.call();
 
   static T _require<T>(T? value, String name) {
     if (value == null) {

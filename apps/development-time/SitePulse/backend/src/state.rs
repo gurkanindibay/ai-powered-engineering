@@ -741,6 +741,19 @@ impl AppStateInner {
             .unwrap_or(Decimal::ZERO)
     }
 
+    /// Whether `person_id` paid on the unit, was paid for, or got a refund from
+    /// it: the history a former resident keeps reading (#2114).
+    pub fn has_paid_history(&self, unit_id: &str, person_id: i64) -> bool {
+        self.payment_receipts.iter().any(|receipt| {
+            crate::auth::same_id(&receipt.unit_id, unit_id)
+                && (receipt.payer_person_id == Some(person_id)
+                    || receipt.on_behalf_of_person_id == Some(person_id))
+        }) || self.finance.exit_payouts.iter().any(|payout| {
+            crate::auth::same_id(&payout.unit_id, unit_id)
+                && payout.beneficiary_person_id.as_deref() == Some(person_id.to_string().as_str())
+        })
+    }
+
     /// Positive advance holds for a unit, optionally scoped to a person and role.
     /// Returns durable person ids so callers do not reimplement the string-key lookup.
     pub fn held_advances_for(

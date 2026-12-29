@@ -172,3 +172,10 @@ Feature: Accrual corrections with cancel, re-issue and credit note
     Given an accountant picks a flat and one of its debts
     When the form shows the picked debt
     Then it reads period, debtor and amount and has no debt number field
+
+  @SC-07-11-30 @layer:flutter @linked @core
+  Scenario: A credit note at or above the principal is refused inline
+    Given a charge with 1500.00 principal
+    When the manager enters a credit note of 1500.00
+    Then the field says the amount must be lower
+    And no effect preview is shown

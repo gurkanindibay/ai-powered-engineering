@@ -332,6 +332,7 @@ class _PaymentReassignmentRequestPageState
                   key: const Key('reassignment_target_debt'),
                 ),
               ),
+            const SizedBox(height: 12),
             TextFormField(
               controller: _name,
               decoration: const InputDecoration(labelText: 'Hedef ödeyen adı'),

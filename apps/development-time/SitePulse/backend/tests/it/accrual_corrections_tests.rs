@@ -1431,3 +1431,88 @@ async fn when_sole_manager_also_has_a_person_card_then_correction_self_approves_
     assert_eq!(approved.status, REQUEST_APPROVED);
     assert!(approved.self_approved);
 }
+
+// covers: SC-07-09-12
+#[tokio::test]
+async fn a_same_day_move_in_replaces_the_move_outs_pending_split_with_the_new_tenants_share() {
+    let state = fixture().await;
+    let mut due = liability("nov", "1500.00", today());
+    due.period = "2026-11".to_string();
+    due.debtor_type = DebtorType::Tenant;
+    due.liable_person_id = Some(12);
+    let moved_on = NaiveDate::from_ymd_opt(2026, 11, 19).expect("fixture date");
+    let tenant = |id, person_id, start: &str, end: Option<&str>| OccupancyHistoryItem {
+        id,
+        unit_id: 14,
+        person_id,
+        person_name: format!("Tenant {person_id}"),
+        person_phone: None,
+        person_email: None,
+        role: DebtorType::Tenant,
+        start_date: start.to_string(),
+        end_date: end.map(str::to_string),
+        is_active: end.is_none(),
+        exit_balance: Decimal::ZERO,
+        notes: None,
+        created_at: chrono::DateTime::UNIX_EPOCH,
+    };
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues.push(due);
+        inner
+            .sites
+            .iter_mut()
+            .find(|site| site.id == SITE)
+            .expect("fixture site")
+            .proration_enabled = true;
+        inner.dues_periods.push(DuesPeriod {
+            id: "period-nov".to_string(),
+            site_id: SITE.to_string(),
+            period_name: "2026-11".to_string(),
+            due_date: today(),
+            status: DuesPeriodStatus::Active,
+            review_status: Default::default(),
+            created_at: None,
+        });
+        inner.unit_occupancies.insert(
+            UNIT.to_string(),
+            vec![tenant(1, 12, "2026-01-01", Some("2026-11-19"))],
+        );
+    }
+    let occupancy = OccupancyService::new(state.clone());
+    let after_move_out = occupancy
+        .request_occupancy_corrections(&first_manager(), UNIT, moved_on)
+        .await
+        .unwrap();
+    assert_eq!(after_move_out.len(), 1);
+
+    state
+        .inner
+        .write()
+        .await
+        .unit_occupancies
+        .get_mut(UNIT)
+        .expect("history")
+        .push(tenant(2, 33, "2026-11-19", None));
+    let after_move_in = occupancy
+        .request_occupancy_corrections(&first_manager(), UNIT, moved_on)
+        .await
+        .unwrap();
+
+    let shares: Vec<_> = after_move_in[0]
+        .replacement_shares
+        .iter()
+        .map(|share| (share.debtor_type, share.liable_person_id, share.amount))
+        .collect();
+    assert_eq!(
+        shares,
+        vec![
+            (DebtorType::Tenant, Some(12), d("900.00")),
+            (DebtorType::Tenant, Some(33), d("600.00")),
+        ]
+    );
+    let listed = CorrectionService::new(&state).list(SITE).await;
+    let pending: Vec<_> = listed.iter().filter(|c| c.status == "PENDING").collect();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].id, after_move_in[0].id);
+}
