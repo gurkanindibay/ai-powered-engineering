@@ -695,7 +695,7 @@ async fn when_transfer_exceeds_named_period_balance_then_preview_notes_show_scop
     );
     let notes = matched.notes.as_deref().unwrap_or("");
     assert!(
-        notes.contains("500.00") && notes.contains("150.00"),
+        notes.contains("500,00") && notes.contains("150,00"),
         "expected named-period-scoped surplus hint, got: {notes}"
     );
 }
