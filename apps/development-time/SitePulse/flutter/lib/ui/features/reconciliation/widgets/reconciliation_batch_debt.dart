@@ -9,16 +9,22 @@ typedef EarlierLine = ({String matchId, Decimal amount, String? movedTo});
 List<EarlierLine> earlierLines(
   Iterable<ReconciliationQueueItem> batch,
   ReconciliationQueueItem item,
-  Map<String, String> movedTo,
-) => [
-  for (final line in batch.takeWhile((line) => line.matchId != item.matchId))
-    if (line.matchedUnitId == item.matchedUnitId)
-      (
-        matchId: line.matchId,
-        amount: line.transaction.amount,
-        movedTo: movedTo[line.matchId],
-      ),
-];
+  Map<String, String> movedTo, {
+  bool Function(ReconciliationQueueItem)? include,
+}) {
+  final targetUnitId = item.assignedUnitId ?? item.matchedUnitId;
+  if (targetUnitId == null || targetUnitId.isEmpty) return const [];
+  return [
+    for (final line in batch.takeWhile((line) => line.matchId != item.matchId))
+      if ((include == null || include(line)) &&
+          (line.assignedUnitId ?? line.matchedUnitId) == targetUnitId)
+        (
+          matchId: line.matchId,
+          amount: line.transaction.amount,
+          movedTo: movedTo[line.matchId],
+        ),
+  ];
+}
 
 /// What [debtors] still owe once [earlier] lines are posted. A line settles only
 /// its payer's role, late fee before principal (TBK 100).

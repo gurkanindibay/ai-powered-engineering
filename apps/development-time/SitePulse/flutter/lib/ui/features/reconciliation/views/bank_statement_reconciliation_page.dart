@@ -9,6 +9,7 @@ import '../../../components/app_fullscreen_page.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import '../widgets/reconciliation_account_section.dart';
 import '../widgets/reconciliation_approval_flows.dart';
+import '../widgets/reconciliation_batch_debt.dart';
 import '../widgets/reconciliation_queue_item_card.dart';
 import '../widgets/reconciliation_report_section.dart';
 import '../widgets/statement_upload_section.dart';
@@ -321,6 +322,16 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
               (item) => ReconciliationQueueItemCard(
                 controller: widget.controller,
                 item: item,
+                earlier: item.isApprovable
+                    ? earlierLines(
+                        queue,
+                        item,
+                        _movedTo,
+                        include: (line) =>
+                            line.isApprovable &&
+                            _selectedMatchIds.contains(line.matchId),
+                      )
+                    : const [],
                 quote: _quoteFor(item.transaction.date),
                 payerRoles: payerRolesFuture,
                 movedTo: _movedTo[item.matchId],
