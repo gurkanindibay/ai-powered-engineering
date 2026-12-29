@@ -188,56 +188,52 @@ extension _DashboardTabs on _DashboardScreenState {
     }
   }
 
-  Widget _buildSecondaryTabContent(bool isHomeRole) {
-    if (isHomeRole) {
+  Widget _buildMyFlatTabContent() {
+    final activeUnit = widget.controller.activeUnit;
+    if (activeUnit.id.isEmpty) {
+      final siteName = widget.controller.userSession.siteName;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SpPageHeader(
+          SpPageHeader(
             title: 'Dairem & Hane Bilgileri',
             icon: Icons.home_outlined,
+            subtitle: siteName.isEmpty ? null : siteName,
           ),
           const SizedBox(height: AppSpacing.lg),
-          UnitHouseholdCard(controller: widget.controller),
-          const SizedBox(height: 16),
-          VirtualIbanCard(
-            iban:
-                widget.controller.activeUnit.virtualIban ?? '',
-            unitDesc: unitLabel(
-              widget.controller.activeUnit.block,
-              widget.controller.activeUnit.unitNo,
-            ),
-          ),
-          const SizedBox(height: 16),
-          UnitMatchingCriteriaCard(controller: widget.controller),
+          const NoActiveUnitGuidanceCard(),
+          const PastUnitsCard(),
         ],
       );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SpPageHeader(
+          title: 'Dairem & Hane Bilgileri',
+          icon: Icons.home_outlined,
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        UnitHouseholdCard(controller: widget.controller),
+        const SizedBox(height: AppSpacing.lg),
+        VirtualIbanCard(
+          iban: activeUnit.virtualIban ?? '',
+          unitDesc: unitLabel(activeUnit.block, activeUnit.unitNo),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        UnitMatchingCriteriaCard(controller: widget.controller),
+      ],
+    );
+  }
+
+  Widget _buildSecondaryTabContent(bool isHomeRole) {
+    if (isHomeRole) {
+      return _buildMyFlatTabContent();
     } else if (widget.controller.userRole == UserRole.siteManager) {
       final currentPath = widget.controller.siteAdminPath;
       if (!_hasManagerAccess ||
           currentPath == SiteAdminActivePath.myFlatOwner) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SpPageHeader(
-              title: 'Dairem & Hane Bilgileri',
-              icon: Icons.home_outlined,
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            UnitHouseholdCard(controller: widget.controller),
-            const SizedBox(height: 16),
-            VirtualIbanCard(
-              iban:
-                  widget.controller.activeUnit.virtualIban ?? '',
-              unitDesc: unitLabel(
-                widget.controller.activeUnit.block,
-                widget.controller.activeUnit.unitNo,
-              ),
-            ),
-            const SizedBox(height: 16),
-            UnitMatchingCriteriaCard(controller: widget.controller),
-          ],
-        );
+        return _buildMyFlatTabContent();
       } else {
         return HomeOwnersManagementView(
           controller: widget.controller,

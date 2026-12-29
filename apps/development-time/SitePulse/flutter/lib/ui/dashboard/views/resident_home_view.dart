@@ -15,9 +15,7 @@ import '../../components/unit_matching_criteria_card.dart';
 import '../../design_system/sp_feedback.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
-import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
-import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
 
 import '../../payments/resident_statement_page.dart';
@@ -134,7 +132,7 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
             subtitle: controller.userSession.siteName,
           ),
           const SizedBox(height: AppSpacing.lg),
-          _buildNoHomeownerGuidanceCard(),
+          const NoActiveUnitGuidanceCard(),
           const PastUnitsCard(),
           const SizedBox(height: 18),
           AccountActivitySection(controller: controller),
@@ -246,18 +244,6 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
           ],
         );
       },
-    );
-  }
-
-  Widget _buildNoHomeownerGuidanceCard() {
-    return const SpGuidanceCard(
-      icon: Icons.home_work_outlined,
-      tone: SpTone.warning,
-      prominent: true,
-      tonedBorder: true,
-      title: 'Tanımlı Daireniz Bulunmuyor',
-      message: 'SitePulse hesabınıza henüz bir daire kaydı atanmamıştır. Site yöneticinizden WhatsApp/SMS davet bağlantısı alarak veya bina yönetiminizle iletişime geçerek dairenizi tanımlatabilirsiniz.',
-      tip: 'Daireniz tanımlandığında adınıza tahakkuk eden aidatlar, Sanal IBAN ve hesap hareketleriniz burada listelenir.',
     );
   }
 

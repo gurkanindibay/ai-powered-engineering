@@ -39,6 +39,7 @@ import 'dialogs/provisioning_dialogs.dart';
 import 'dialogs/add_site_dialog.dart';
 import 'dialogs/site_admin_dialogs.dart';
 import 'views/home_owners_management_view.dart';
+import 'views/past_units_card.dart';
 import 'views/resident_home_view.dart';
 import 'views/unit_household_card.dart';
 

@@ -1,9 +1,17 @@
 import 'package:flutter/material.dart';
 
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
+import 'package:sitepulse_domain/domain/repositories/past_unit_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_phase2_repository.dart';
 
+import '../../../domain/logging/app_logger.dart';
 import '../../../l10n/app_strings.dart';
+import '../../../repository_registry.dart';
+import '../../../testing/test_id.dart';
 import '../../components/app_fullscreen_page.dart';
+import '../../payments/resident_statement_page.dart';
+import '../../payments/statement_receipts.dart';
 import 'resident_receipt_detail_page.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/sp_semantics.dart';
@@ -12,7 +20,12 @@ import 'package:sitepulse_domain/domain/formatting/unit_label.dart';
 
 import '../dashboard_controller.dart';
 
-void showReceiptsDialog(BuildContext context, DashboardController controller) {
+void showReceiptsDialog(
+  BuildContext context,
+  DashboardController controller, {
+  PastUnitRepository? pastUnitRepository,
+  PaymentsPhase2Repository? statementRepository,
+}) {
   // An advance offset is a paid row too, but collects no money and has no receipt.
   final creditTransactions = controller.accountTransactions
       .where((t) => t.isCredit && t.receiptNumber != null)
@@ -57,39 +70,193 @@ void showReceiptsDialog(BuildContext context, DashboardController controller) {
           ),
         ],
       ),
-      child: creditTransactions.isEmpty
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 40),
-                child: Column(
-                  children: [
-                    Icon(
-                      Icons.receipt_outlined,
-                      size: 48,
-                      color: AppColors.textSecondary(context),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Henüz onaylanmış bir ödeme dekontu bulunmuyor.',
-                      style: TextStyle(
-                        color: AppColors.textSecondary(context),
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          : Column(
+      child: creditTransactions.isNotEmpty
+          ? Column(
               children: creditTransactions.map((tx) {
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 10),
                   child: _buildReceiptItem(context, controller, tx),
                 );
               }).toList(),
+            )
+          : _PastUnitsReceiptsFallback(
+              pastUnitRepository: pastUnitRepository,
+              statementRepository: statementRepository,
             ),
     ),
   );
+}
+
+class _PastUnitReceiptsGroup {
+  const _PastUnitReceiptsGroup({
+    required this.unit,
+    required this.receipts,
+  });
+
+  final PastUnit unit;
+  final List<StatementReceipt> receipts;
+}
+
+class _PastUnitsReceiptsFallback extends StatefulWidget {
+  const _PastUnitsReceiptsFallback({
+    this.pastUnitRepository,
+    this.statementRepository,
+  });
+
+  final PastUnitRepository? pastUnitRepository;
+  final PaymentsPhase2Repository? statementRepository;
+
+  @override
+  State<_PastUnitsReceiptsFallback> createState() =>
+      _PastUnitsReceiptsFallbackState();
+}
+
+class _PastUnitsReceiptsFallbackState
+    extends State<_PastUnitsReceiptsFallback> {
+  bool _loading = false;
+  List<_PastUnitReceiptsGroup> _groups = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    final pastRepo =
+        widget.pastUnitRepository ?? RepositoryRegistry.pastUnitsOrNull();
+    if (pastRepo != null) {
+      _loading = true;
+      _load(pastRepo);
+    }
+  }
+
+  Future<void> _load(PastUnitRepository pastRepo) async {
+    final statementRepo =
+        widget.statementRepository ?? RepositoryRegistry.paymentsPhase2OrNull();
+    try {
+      final units = await pastRepo.pastUnits();
+      final groups = <_PastUnitReceiptsGroup>[];
+      for (final unit in units) {
+        var receipts = const <StatementReceipt>[];
+        if (statementRepo != null) {
+          try {
+            final statement = await statementRepo.statement(unit.unitId);
+            receipts = statement.receipts;
+          } catch (e, stack) {
+            AppLogger.warn(
+              'Past unit statement unavailable',
+              tag: 'Receipts',
+              error: e,
+              stackTrace: stack,
+            );
+          }
+        }
+        groups.add(_PastUnitReceiptsGroup(unit: unit, receipts: receipts));
+      }
+      if (mounted) {
+        setState(() {
+          _groups = groups;
+          _loading = false;
+        });
+      }
+    } catch (e, stack) {
+      AppLogger.warn(
+        'Past units unavailable',
+        tag: 'Receipts',
+        error: e,
+        stackTrace: stack,
+      );
+      if (mounted) {
+        setState(() {
+          _groups = const [];
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
+    if (_groups.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 40),
+          child: Column(
+            children: [
+              Icon(
+                Icons.receipt_outlined,
+                size: 48,
+                color: AppColors.textSecondary(context),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Henüz onaylanmış bir ödeme dekontu bulunmuyor.',
+                style: TextStyle(
+                  color: AppColors.textSecondary(context),
+                  fontSize: 13,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+          child: Text(
+            'Geçmiş dairelerim',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        ),
+        for (final group in _groups)
+          Card(
+            margin: const EdgeInsets.only(bottom: AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                testId(
+                  'receipts_past_unit_${group.unit.unitId}',
+                  ListTile(
+                    key: Key('receipts_past_unit_${group.unit.unitId}'),
+                    leading: const Icon(Icons.history),
+                    title: Text(group.unit.unitLabel),
+                    subtitle: const Text('Makbuzlar ve iadeler'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => AppFullscreenPage.push<Object?>(
+                      context: context,
+                      builder: (_) => ResidentStatementPage(
+                        unitId: group.unit.unitId,
+                        subtitle: group.unit.unitLabel,
+                        historyOnly: true,
+                        repository: widget.statementRepository,
+                      ),
+                    ),
+                  ),
+                ),
+                if (group.receipts.isNotEmpty) ...[
+                  const Divider(height: 1),
+                  for (final receipt in group.receipts)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                      ),
+                      child: StatementReceiptRow(receipt: receipt),
+                    ),
+                ],
+              ],
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 Widget _buildReceiptItem(
@@ -204,8 +371,11 @@ void showSingleReceiptDetailDialog(
       transactionAmount: tx.amount,
       transactionDate: tx.date,
       transactionSubtitle: tx.subtitle,
-      siteAndUnitLabel:
-          '${controller.activeUnit.siteName.isNotEmpty ? controller.activeUnit.siteName : controller.siteName} • ${unitLabel(controller.activeUnit.block, controller.activeUnit.unitNo)}',
+      siteAndUnitLabel: controller.activeUnit.id.isEmpty
+          ? (controller.activeUnit.siteName.isNotEmpty
+                ? controller.activeUnit.siteName
+                : controller.siteName)
+          : '${controller.activeUnit.siteName.isNotEmpty ? controller.activeUnit.siteName : controller.siteName} • ${unitLabel(controller.activeUnit.block, controller.activeUnit.unitNo)}',
     ),
   );
 }

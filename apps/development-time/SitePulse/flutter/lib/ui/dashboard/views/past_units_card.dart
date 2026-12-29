@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/repositories/past_unit_repository.dart';
 
@@ -7,6 +9,26 @@ import '../../../repository_registry.dart';
 import '../../../testing/test_id.dart';
 import '../../components/app_fullscreen_page.dart';
 import '../../payments/resident_statement_page.dart';
+
+/// Empty-state guidance shown when the resident has no active unit assigned.
+class NoActiveUnitGuidanceCard extends StatelessWidget {
+  const NoActiveUnitGuidanceCard({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const SpGuidanceCard(
+      icon: Icons.home_work_outlined,
+      tone: SpTone.warning,
+      prominent: true,
+      tonedBorder: true,
+      title: 'Tanımlı Daireniz Bulunmuyor',
+      message:
+          'SitePulse hesabınıza henüz bir daire kaydı atanmamıştır. Site yöneticinizden WhatsApp/SMS davet bağlantısı alarak veya bina yönetiminizle iletişime geçerek dairenizi tanımlatabilirsiniz.',
+      tip:
+          'Daireniz tanımlandığında adınıza tahakkuk eden aidatlar, Sanal IBAN ve hesap hareketleriniz burada listelenir.',
+    );
+  }
+}
 
 /// The flats a moved-out resident can still read their receipts and refunds of.
 /// Shows nothing while there is no such flat.

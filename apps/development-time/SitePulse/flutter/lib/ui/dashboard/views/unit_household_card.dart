@@ -59,7 +59,10 @@ class UnitHouseholdCard extends StatelessWidget {
                   const SizedBox(width: 8),
                   Flexible(
                     child: Text(
-                      'Hane Sakinleri (${unitLabel(controller.activeUnit.block, controller.activeUnit.unitNo)})',
+                      controller.activeUnit.block.trim().isNotEmpty ||
+                              controller.activeUnit.unitNo > 0
+                          ? 'Hane Sakinleri (${unitLabel(controller.activeUnit.block, controller.activeUnit.unitNo)})'
+                          : 'Hane Sakinleri',
                       style: TextStyle(
                         color: AppColors.textPrimary(context),
                         fontSize: 14,

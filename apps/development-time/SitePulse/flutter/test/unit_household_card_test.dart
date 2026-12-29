@@ -6,12 +6,35 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sitepulse/register_data_repositories.dart';
+import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
+import 'package:sitepulse/ui/dashboard/dashboard_screen.dart';
 import 'package:sitepulse/ui/dashboard/views/unit_household_card.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/household_relationship.dart';
+import 'package:sitepulse_domain/domain/repositories/capital_projects_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/past_unit_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/reconciliation_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
+
+class _PastUnits extends Fake implements PastUnitRepository {
+  _PastUnits(this.units);
+  final List<PastUnit> units;
+
+  @override
+  Future<List<PastUnit>> pastUnits() async => units;
+}
+
+class _Reconciliation extends Fake implements ReconciliationRepository {}
+
+class _Payments extends Fake implements PaymentsRepository {}
+
+class _CapitalProjects extends Fake implements CapitalProjectsRepository {}
+
+Never _unused() => throw UnimplementedError();
 
 const _member = UnitResidentMember(
   id: 'm-1',
@@ -170,4 +193,61 @@ void main() {
     expect(_add, findsNothing);
     expect(_remove, findsNothing);
   });
+
+  // covers: SC-08-04-09
+  testWidgets(
+    'Dairem tab shows guidance and past units without Blok D:0 for a moved-out tenant',
+    (tester) async {
+      tester.view.physicalSize = const Size(375, 812);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      RepositoryRegistry.register(
+        person: _unused,
+        personDirectory: _unused,
+        paymentsPhase2: _unused,
+        paymentsPhase3: _unused,
+        payments: _Payments.new,
+        authSecurity: _unused,
+        capitalProjects: _CapitalProjects.new,
+        reconciliation: _Reconciliation.new,
+        residents: () => _Residents(null),
+        pastUnits: () => _PastUnits(const [
+          PastUnit(unitId: '4', unitLabel: 'A Blok D:4'),
+        ]),
+      );
+      addTearDown(resetDataRepositoriesForTest);
+
+      final controller = DashboardController(
+        startAuthenticated: false,
+        isTestMode: true,
+        residentsRepository: _Residents(null),
+      );
+      addTearDown(controller.dispose);
+      controller.loginAs(role: UserRole.homeResident);
+      controller.setActiveUnitForTesting(ApartmentUnit.empty);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DashboardScreen(controller: controller, selectedTab: 1),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('D:0'), findsNothing);
+      expect(find.textContaining('Hane Sakinleri'), findsNothing);
+      expect(find.text('Tanımlı Daireniz Bulunmuyor'), findsOneWidget);
+      expect(find.text('Geçmiş dairelerim'), findsOneWidget);
+      expect(find.text('A Blok D:4'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'UnitHouseholdCard omits Blok D:0 when activeUnit has no block or unit number',
+    (tester) async {
+      await _pumpCard(tester, UserRole.homeResident);
+      expect(find.text('Hane Sakinleri'), findsOneWidget);
+      expect(find.textContaining('D:0'), findsNothing);
+    },
+  );
 }
