@@ -550,7 +550,7 @@ Future<void> showAccrueDuesDialog(
                             final failed = result['success'] == false;
                             final msg = result['message'] as String? ?? '';
                             ScaffoldMessenger.of(context)
-                              ..hideCurrentSnackBar()
+                              ..removeCurrentSnackBar()
                               ..showSnackBar(
                                 spSnackBar(
                                   kind: failed

@@ -92,6 +92,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   void _selectTab(int index) {
+    if (index != _selectedTabIndex) {
+      clearFeedback(ScaffoldMessenger.maybeOf(context));
+    }
     _refreshAfterFinanceDesk(index);
     if (index != 2 && _focusedResidentUnitId != null) {
       setState(() => _focusedResidentUnitId = null);

@@ -1,8 +1,13 @@
 @Tags(['finance'])
 library;
 
+import 'dart:convert';
+
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse/ui/components/dues/dues_accrual_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/components/dues/dues_flats_section.dart';
@@ -604,6 +609,102 @@ void main() {
           find.byKey(const Key('dues_flat_resident_module_u-mobile-1')),
           findsOneWidget,
         );
+      },
+    );
+
+    testWidgets(
+      'aging refreshes with fresh data right after monthly dues accrual',
+      (tester) async {
+        final previous = ApiClient.transport;
+        addTearDown(() => ApiClient.transport = previous);
+        var accrued = false;
+        ApiClient.transport = MockClient((request) async {
+          if (request.url.path == '/api/v1/dues/accrue-period') {
+            accrued = true;
+            return http.Response(
+              jsonEncode({
+                'period': 'Kasım 2026',
+                'message': 'Tahakkuk tamamlandı.',
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          if (request.url.path == '/api/v1/payments/debt-aging') {
+            final total = accrued ? '6252.50' : '525.88';
+            return http.Response(
+              jsonEncode({
+                'as_of_date': '2026-11-19T00:00:00Z',
+                'total_current': total,
+                'total_1_30_days': '0',
+                'total_31_60_days': '0',
+                'total_60_plus_days': '0',
+                'total_penalty': '0',
+                'grand_total': total,
+                'brackets': <Object>[],
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          if (request.url.path == '/api/v1/collections/workspace') {
+            return http.Response(
+              jsonEncode({
+                'summary': {
+                  'total_open': accrued ? '6252.50' : '525.88',
+                  'debtor_count': 0,
+                },
+                'rows': <Object>[],
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          if (request.url.path.endsWith('/reconciliation-queue') ||
+              request.url.path.endsWith('/dues/periods')) {
+            return http.Response(
+              '[]',
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          return http.Response(
+            '{}',
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        });
+
+        final liveController = DashboardController(startAuthenticated: true)
+          ..loadTestFixtures()
+          ..switchSessionRole(UserRole.siteManager);
+        addTearDown(liveController.dispose);
+        liveController.isTestMode = false;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: DuesManagementView(
+                  controller: liveController,
+                  initialSegment: 2,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('₺525,88'), findsWidgets);
+
+        await liveController.accrueMonthlyDues(
+          period: 'Kasım 2026',
+          siteId: '1',
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('₺6.252,50'), findsWidgets);
+        expect(find.text('₺525,88'), findsNothing);
       },
     );
   });

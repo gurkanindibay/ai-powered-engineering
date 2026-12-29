@@ -41,15 +41,44 @@ bool _errorShown = false;
 /// That error was built in this frame, so it belongs to the current step.
 bool _errorIsFresh = false;
 
+/// Any toast built via [spSnackBar] may currently be visible.
+bool _toastShown = false;
+
+/// That toast was built in this frame, so it belongs to the current step.
+bool _toastIsFresh = false;
+
 /// Whether an error toast from an earlier step may still be on screen.
 bool get hasStaleErrorToast => _errorShown && !_errorIsFresh;
+
+/// Whether any toast from an earlier step may still be on screen.
+bool get hasStaleToast => _toastShown && !_toastIsFresh;
 
 /// Removes an earlier step's error toast once that step has succeeded or the
 /// user has left its screen (#2090). A message raised just now is kept.
 void dismissStaleErrorToast(ScaffoldMessengerState messenger) {
   if (!hasStaleErrorToast || !messenger.mounted) return;
   _errorShown = false;
+  _toastShown = false;
   messenger.removeCurrentSnackBar();
+}
+
+/// Removes any toast from an earlier step when navigating away or switching
+/// context. A message raised in the current frame is kept.
+void dismissStaleToast(ScaffoldMessengerState messenger) {
+  if (!hasStaleToast || !messenger.mounted) return;
+  _errorShown = false;
+  _toastShown = false;
+  messenger.removeCurrentSnackBar();
+}
+
+/// Clears all active snackbars and material banners on tab/screen switches.
+void clearFeedback(ScaffoldMessengerState? messenger) {
+  _errorShown = false;
+  _toastShown = false;
+  if (messenger == null || !messenger.mounted) return;
+  messenger
+    ..clearSnackBars()
+    ..clearMaterialBanners();
 }
 
 /// Clears stale error toasts and banners when a page is opened or closed. The
@@ -66,7 +95,8 @@ class StaleFeedbackObserver extends NavigatorObserver {
 
   void _clear(Route<dynamic> route, Route<dynamic>? previousRoute) {
     if (previousRoute == null || route.settings is Page) return;
-    final stale = hasStaleErrorToast;
+    final staleError = hasStaleErrorToast;
+    final staleToast = hasStaleToast;
     // Navigator updates can run during a build; change the messenger after it.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final context = navigator?.context;
@@ -74,7 +104,12 @@ class StaleFeedbackObserver extends NavigatorObserver {
       final messenger = ScaffoldMessenger.maybeOf(context);
       if (messenger == null) return;
       messenger.clearMaterialBanners();
-      if (stale) dismissStaleErrorToast(messenger);
+      if (_toastIsFresh) return;
+      if (staleError) {
+        dismissStaleErrorToast(messenger);
+      } else if (staleToast) {
+        dismissStaleToast(messenger);
+      }
     });
   }
 }
@@ -97,6 +132,9 @@ SnackBar spSnackBar({
         ToastKind.warning => const Duration(seconds: 6),
         ToastKind.error => const Duration(days: 1),
       };
+  _toastShown = true;
+  _toastIsFresh = true;
+  WidgetsBinding.instance.addPostFrameCallback((_) => _toastIsFresh = false);
   _errorShown = kind == ToastKind.error;
   if (_errorShown) {
     _errorIsFresh = true;

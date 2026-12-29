@@ -369,7 +369,13 @@ class _FinanceHubViewState extends State<FinanceHubView> {
           onPressed: () => _download(() => _repo.accountReportPdf(year), 'hesap-raporu-$year.pdf'),
         )),
         const SizedBox(height: AppSpacing.md),
-        LedgerWorkflowActions(repository: _repo, canManage: _manage, refreshLedger: _refresh),
+        LedgerWorkflowActions(
+          repository: _repo,
+          paymentsRepository: widget.payments,
+          canManage: _manage,
+          canReadBankLines: !widget.readOnly,
+          refreshLedger: _refresh,
+        ),
         OpeningDeskLink(canManage: _manage, onClosed: _refresh),
         const SizedBox(height: AppSpacing.md),
         const Text('Bütçe, yedek akçe ve KMK 35 hesap raporu genel kurulda numaralı bir karara bağlanır.'),
@@ -380,51 +386,25 @@ class _FinanceHubViewState extends State<FinanceHubView> {
           onPressed: () => _selectSection(FinanceSection.assembly),
         )),
         const SizedBox(height: AppSpacing.md),
-        _trialBalanceLine(context, '', 'Hesap', _trialColumns),
+        const TrialBalanceLine(code: '', name: 'Hesap', figures: TrialBalanceLine.columns),
         for (final r in tb.rows)
           testId('trial_balance_${r.code}', InkWell(
             key: Key('trial_balance_${r.code}'),
-            onTap: () => openAccountJournal(context, repository: _repo, code: r.code, name: r.name),
-            child: _trialBalanceLine(context, r.code, r.name, [
+            onTap: () => openAccountJournal(
+              context,
+              repository: _repo,
+              paymentsRepository: widget.payments,
+              code: r.code,
+              name: r.name,
+              canReadBankLines: !widget.readOnly,
+            ),
+            child: TrialBalanceLine(code: r.code, name: r.name, figures: [
               formatTry(r.debit),
               formatTry(r.credit),
               formatTry(r.balance),
             ]),
           )),
       ],
-    );
-  }
-
-  static const _trialColumns = ['Borç', 'Alacak', 'Bakiye'];
-
-  /// Money never wraps: narrow screens list each figure on its own line.
-  Widget _trialBalanceLine(BuildContext context, String code, String name, List<String> figures) {
-    final codeStyle = TextStyle(color: AppColors.textSecondary(context), fontSize: SpFontSize.caption);
-    final nameStyle = TextStyle(color: AppColors.textPrimary(context), fontSize: SpFontSize.body);
-    final figureStyle = TextStyle(color: AppColors.textPrimary(context), fontSize: SpFontSize.caption, fontWeight: FontWeight.w600);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-      child: LayoutBuilder(builder: (context, constraints) {
-        if (constraints.maxWidth >= AppBreakpoints.compactList) {
-          return Row(children: [
-            SizedBox(width: 40, child: Text(code, style: codeStyle)),
-            Expanded(flex: 2, child: Text(name, style: nameStyle)),
-            for (final figure in figures)
-              Expanded(child: Text(figure, textAlign: TextAlign.end, maxLines: 1, softWrap: false, style: figureStyle)),
-          ]);
-        }
-        // The column header row has no code and is not needed here.
-        if (code.isEmpty) return const SizedBox.shrink();
-        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('$code  $name', style: nameStyle),
-          for (var i = 0; i < figures.length; i++)
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Text(_trialColumns[i], style: codeStyle),
-              Text(figures[i], maxLines: 1, softWrap: false, style: figureStyle),
-            ]),
-          const Divider(height: AppSpacing.md),
-        ]);
-      }),
     );
   }
 
@@ -708,7 +688,14 @@ class _FinanceHubViewState extends State<FinanceHubView> {
             amount: r.overdue,
             onTap: r.unitId.isEmpty
                 ? null
-                : () => openUnitJournal(context, repository: _repo, unitId: r.unitId, unitLabel: r.unitLabel),
+                : () => openUnitJournal(
+                    context,
+                    repository: _repo,
+                    paymentsRepository: widget.payments,
+                    unitId: r.unitId,
+                    unitLabel: r.unitLabel,
+                    canReadBankLines: !widget.readOnly,
+                  ),
             badge: SpStatusBadge(label: riskTierLabel(r.tier), tone: r.tier == 'HIGH' ? SpTone.danger : r.tier == 'MEDIUM' ? SpTone.warning : SpTone.neutral),
           ),
       ],

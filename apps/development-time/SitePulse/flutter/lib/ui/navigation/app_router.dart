@@ -152,11 +152,7 @@ class AppRouterDelegate extends RouterDelegate<Uri>
   void selectTab(int index) {
     if (_tab == index) return;
     final context = navigatorKey.currentContext;
-    if (context != null) {
-      ScaffoldMessenger.maybeOf(context)
-        ?..clearSnackBars()
-        ..clearMaterialBanners();
-    }
+    clearFeedback(context == null ? null : ScaffoldMessenger.maybeOf(context));
     _tab = index;
     notifyListeners();
   }

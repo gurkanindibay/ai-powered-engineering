@@ -661,4 +661,135 @@ void _assemblyCta() {
     expect(_id('finance_decision_add'), findsOneWidget);
     expect(find.text('Karar defteri boş'), findsOneWidget);
   });
+
+  testWidgets(
+    'auditor opening a journal receipt never requests reconciliation-queue',
+    (tester) async {
+      final asked = <String>[];
+      tester.view.physicalSize = const Size(900, 1100);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final client = SitePulseApiClient(
+        baseUrlOverride: 'https://example.test',
+        transport: MockClient((request) async {
+          asked.add(request.url.path);
+          if (request.url.path == '/api/v1/accounting/trial-balance') {
+            return _json({
+              'total_debit': '1500.00',
+              'total_credit': '1500.00',
+              'balanced': true,
+              'rows': <Object>[],
+            });
+          }
+          if (request.url.path == '/api/v1/accounting/journal') {
+            return _json([
+              {
+                'id': 'j-1',
+                'date': '2026-11-19',
+                'source': 'RECEIPT',
+                'reference': 'TAH-2026-000001',
+                'description': 'Banka tahsilatı',
+                'unit_id': 'u-1',
+                'unit_label': 'A Blok D:1',
+                'lines': [
+                  {
+                    'account_code': '102',
+                    'account_name': 'Bankalar',
+                    'debit': '1500.00',
+                    'credit': '0.00',
+                  },
+                  {
+                    'account_code': '120',
+                    'account_name': 'Alacaklar',
+                    'debit': '0.00',
+                    'credit': '1500.00',
+                  },
+                ],
+              },
+              {
+                'id': 'j-2',
+                'date': '2026-11-18',
+                'source': 'ACCRUAL',
+                'reference': '2',
+                'description': 'Aidat tahakkuku',
+                'unit_id': 'u-1',
+                'unit_label': 'A Blok D:1',
+                'lines': [
+                  {
+                    'account_code': '120',
+                    'account_name': 'Alacaklar',
+                    'debit': '1500.00',
+                    'credit': '0.00',
+                  },
+                  {
+                    'account_code': '600',
+                    'account_name': 'Gelirler',
+                    'debit': '0.00',
+                    'credit': '1500.00',
+                  },
+                ],
+              },
+            ]);
+          }
+          if (request.url.path == '/api/v1/payments/receipts/TAH-2026-000001') {
+            return _json({
+              'id': 1,
+              'site_id': 1,
+              'unit_id': 1,
+              'receipt_number': 'TAH-2026-000001',
+              'sequence_number': 1,
+              'payer_name': 'Ali Veli',
+              'payer_role': 'OWNER',
+              'total_amount': '1500.00',
+              'payment_channel': 'BANK_STATEMENT',
+              'channel_reference': 'REF-AUD5-001',
+              'allocated_principal': '1500.00',
+              'allocated_penalty': '0.00',
+              'allocated_advance': '0.00',
+              'allocation_breakdown': <Object>[],
+              'verification_hash': 'hash123',
+              'issued_at': '2026-11-19T10:00:00Z',
+            });
+          }
+          if (request.url.path.endsWith('/reconciliation-queue')) {
+            return _json({'error': 'Forbidden'}, 403);
+          }
+          return _json({});
+        }),
+      );
+      final phase3 = ApiPaymentsPhase3Repository(client: client);
+      final payments = ApiPaymentsRepository(
+        client: client,
+        paymentsPhase3Repository: phase3,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: FinanceHubView(
+                repository: phase3,
+                payments: payments,
+                readOnly: true,
+                initialSection: FinanceSection.ledger,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await _tap(tester, _id('finance_journal'));
+      await _tap(tester, _id('finance_journal_type_RECEIPT'));
+      await _tap(tester, find.text('Banka tahsilatı'));
+      await _tap(tester, _id('finance_receipt_TAH-2026-000001'));
+
+      expect(find.textContaining('REF-AUD5-001'), findsOneWidget);
+      expect(find.textContaining('hash123'), findsOneWidget);
+      expect(
+        asked.where((path) => path.endsWith('/reconciliation-queue')),
+        isEmpty,
+      );
+    },
+  );
 }

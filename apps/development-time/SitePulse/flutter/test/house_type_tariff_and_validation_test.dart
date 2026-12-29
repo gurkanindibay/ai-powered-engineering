@@ -537,6 +537,69 @@ void main() {
         await tester.pumpAndSettle();
       }
     });
+
+    testWidgets(
+      'SaaS Add Site Dialog marks city hint as example and saves empty when untouched',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1024, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        controller.switchSessionRole(UserRole.saasAdmin);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(body: DashboardScreen(controller: controller)),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Yeni Site Kaydet'));
+        await tester.pumpAndSettle();
+
+        final cityWrapper = find.byKey(const Key('add_site_city_field'));
+        expect(cityWrapper, findsOneWidget);
+        final cityField = tester.widget<TextField>(
+          find.descendant(of: cityWrapper, matching: find.byType(TextField)),
+        );
+        expect(cityField.decoration?.labelText, 'Şehir');
+        expect(cityField.decoration?.hintText, 'ör. İstanbul');
+        expect(
+          cityField.decoration?.floatingLabelBehavior,
+          isNot(FloatingLabelBehavior.always),
+        );
+
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Site / Proje Adı *'),
+          'Şehirsiz Site',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Yönetici Ad Soyad *'),
+          'Deniz Kaya',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Yönetici E-posta (isteğe bağlı)'),
+          'deniz@sehirsiz.com',
+        );
+
+        final submitBtn = find.text('Siteyi Kaydet & Yetkilendir');
+        await tester.ensureVisible(submitBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(submitBtn);
+        await tester.pumpAndSettle();
+
+        final registered = controller.saasSites.firstWhere(
+          (s) => s.name == 'Şehirsiz Site',
+        );
+        expect(registered.city, isEmpty);
+
+        if (find.text('Tamam').evaluate().isNotEmpty) {
+          await tester.ensureVisible(find.text('Tamam'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Tamam'));
+          await tester.pumpAndSettle();
+        }
+      },
+    );
   });
 }
 

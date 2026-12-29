@@ -35,7 +35,12 @@ class _DebtAgingWidgetState extends State<DebtAgingWidget> {
       widget.repository ?? RepositoryRegistry.paymentsPhase3();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    builder: (context, _) => _buildContent(context),
+  );
+
+  Widget _buildContent(BuildContext context) {
     if (controller.isDebtAgingLoading) {
       return testId('debt_aging_loading', const SpSkeletonList());
     }
