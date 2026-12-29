@@ -88,3 +88,10 @@ Feature: Monthly dues periodic accrual and duplicate prevention
     When the manager runs the monthly accrual for the period
     Then the ownerless flats are reported as lacking an owner instead of a missing tariff
     And when all flats are ownerless an empty period is recorded so a rerun reports already accrued
+
+  @SC-07-07-14 @layer:backend @linked @core
+  Scenario: Scheduled accrual applies an existing advance under the scheduler identity
+    Given a unit with an existing owner advance balance
+    When the monthly accrual runs under the dues-scheduler service identity
+    Then the existing advance is applied to the newly accrued liability
+    And non-offset writes remain rejected by the scheduler audit trigger guard

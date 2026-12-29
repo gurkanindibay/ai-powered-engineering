@@ -1,5 +1,12 @@
 //! Regression tests for issue #2143: scheduled accrual must apply existing advances
 //! under the `dues-scheduler` service identity without hitting the audit trigger guard.
+//!
+//! Note on `V20261229161812__allow_dues_scheduler_advance_offset.sql` (`sp_audit_domain_change()`):
+//! The `payment_allocations` branch checks `pe.site_id = tenant` inside its `EXISTS` subquery.
+//! That check relies on `tenant` having already been resolved earlier in `sp_audit_domain_change()`
+//! from `value->>'site_id'` or from the referenced `payment_entries` row (`value->>'payment_entry_id'`)
+//! before the `dues-scheduler` guard executes. Keep that ordering intact in any future revisions
+//! (the merged migration file itself is immutable).
 
 use chrono::{TimeZone, Utc};
 use rust_decimal::Decimal;
@@ -14,6 +21,7 @@ fn dec(value: &str) -> Decimal {
     Decimal::from_str_exact(value).expect("valid decimal")
 }
 
+// covers: SC-07-07-14
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn scheduled_accrual_under_dues_scheduler_applies_existing_advance() {
