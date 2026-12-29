@@ -140,6 +140,10 @@ class RepositoryRegistry {
   static PaymentsPhase2Repository paymentsPhase2() =>
       _require(_paymentsPhase2, 'PaymentsPhase2Repository')();
 
+  /// Null when none is registered, so optional receipt lookups can fall back cleanly.
+  static PaymentsPhase2Repository? paymentsPhase2OrNull() =>
+      _paymentsPhase2?.call();
+
   static FinanceOperationsRepository financeOperations() =>
       _require(_financeOperations, 'FinanceOperationsRepository')();
 
