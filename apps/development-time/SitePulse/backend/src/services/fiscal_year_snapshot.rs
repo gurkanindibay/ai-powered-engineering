@@ -1,5 +1,7 @@
 //! Builds the figures a year close freezes, from the same books the account report reads.
 
+mod advances;
+
 use std::collections::{BTreeMap, HashMap};
 
 use chrono::NaiveDate;
@@ -253,23 +255,29 @@ fn late_fees_after(
 ) -> Decimal {
     let mut booked = Decimal::ZERO;
     let mut after = Decimal::ZERO;
+    let mut first_booked: Option<NaiveDate> = None;
     for accrual in inner
         .finance
         .late_fee_accruals
         .iter()
-        .filter(|a| a.due_id == due.id && a.daily_amount > Decimal::ZERO)
+        .filter(|a| a.due_id == due.id)
     {
-        booked += accrual.daily_amount;
-        if accrual.booked_on.unwrap_or(accrual.accrual_date) > end {
-            after += accrual.daily_amount;
+        let day = accrual.booked_on.unwrap_or(accrual.accrual_date);
+        first_booked = Some(first_booked.map_or(day, |first| first.min(day)));
+        if accrual.daily_amount > Decimal::ZERO {
+            booked += accrual.daily_amount;
+            if day > end {
+                after += accrual.daily_amount;
+            }
         }
     }
-    // What the daily rows do not explain is booked on the accrued-through date.
+    // What the daily rows do not explain stays on the first accrual row's
+    // booking date (or the accrued-through date when no daily rows exist yet).
     let rest = (due.delay_penalty - booked).max(Decimal::ZERO);
-    let rest_date = due
-        .penalty_accrued_through
-        .unwrap_or_else(|| crate::services::finance_common::site_today(inner, site_id))
-        .max(due.due_date);
+    let rest_date =
+        crate::services::accounting_service::penalty_rest_date(due, first_booked, || {
+            crate::services::finance_common::site_today(inner, site_id)
+        });
     if rest_date > end {
         after += rest;
     }
@@ -523,6 +531,15 @@ pub(crate) fn person_balances(
         }
     }
 
+    advances::apply_exit_payouts(
+        &mut advances,
+        inner,
+        site_id,
+        &units,
+        end,
+        unit_holder_person_id,
+    );
+
     for due in inner
         .dues
         .iter()
@@ -549,7 +566,14 @@ pub(crate) fn person_balances(
             .copied()
             .unwrap_or_default();
         let offset = paid_end - alloc_by_end;
-        charge_unexplained_offset(&mut advances, inner, unit_key, due, offset);
+        advances::charge_unexplained_offset(
+            &mut advances,
+            inner,
+            unit_key,
+            due,
+            offset,
+            unit_holder_person_id,
+        );
         for person_id in due_debtors(inner, &due.id) {
             let role = due.debtor_type.as_str();
             let row = rows.entry((unit_key, person_id, role)).or_insert_with(|| {
@@ -618,71 +642,6 @@ pub(crate) fn person_balances(
             .any(|amount| !amount.is_zero())
         })
         .collect()
-}
-
-/// Charges an unexplained due payment (`paid_end - alloc_by_end`) against the
-/// advance pool.
-///
-/// Key resolution tries `due.liable_person_id`, then the first `due_debtors`
-/// entry, then the current unit holder for `due.debtor_type`. When a positive
-/// offset exceeds what that person key holds (for instance, when an advance
-/// receipt was credited under a different `payer_person_id` or
-/// `on_behalf_of_person_id`), any remaining positive offset is deducted across
-/// other positive holders in the same `(unit_key, debtor_type)` pool because
-/// live advances are tracked per `(unit, role)`. Negative offsets adjust only
-/// the resolved due key, and all balances are clamped at zero afterwards.
-fn charge_unexplained_offset<'a>(
-    advances: &mut BTreeMap<(&'a str, i64, &'a str), Decimal>,
-    inner: &AppStateInner,
-    unit_key: &'a str,
-    due: &crate::models::DuesLiability,
-    offset: Decimal,
-) {
-    if offset.is_zero() {
-        return;
-    }
-    let role = due.debtor_type.as_str();
-    let preferred = due
-        .liable_person_id
-        .or_else(|| due_debtors(inner, &due.id).into_iter().next())
-        .or_else(|| unit_holder_person_id(inner, unit_key, role));
-
-    if offset < Decimal::ZERO {
-        if let Some(pid) = preferred {
-            *advances.entry((unit_key, pid, role)).or_default() -= offset;
-        }
-        return;
-    }
-
-    let mut remaining = offset;
-    if let Some(pid) = preferred {
-        if let Some(bal) = advances.get_mut(&(unit_key, pid, role)) {
-            if *bal > Decimal::ZERO {
-                let take = (*bal).min(remaining);
-                *bal -= take;
-                remaining -= take;
-            }
-        }
-    }
-    if remaining > Decimal::ZERO {
-        for ((u, p, r), bal) in advances.iter_mut() {
-            if *u == unit_key
-                && *r == role
-                && Some(*p) != preferred
-                && *bal > Decimal::ZERO
-                && remaining > Decimal::ZERO
-            {
-                let take = (*bal).min(remaining);
-                *bal -= take;
-                remaining -= take;
-            }
-        }
-    }
-    if remaining > Decimal::ZERO {
-        if let Some(pid) = preferred {
-            *advances.entry((unit_key, pid, role)).or_default() -= remaining;
-        }
-    }
 }
 
 fn debtors(

@@ -426,3 +426,132 @@ async fn when_the_job_runs_the_day_after_a_credit_note_then_the_fee_matches_the_
     let live = DuesCalculationService::new().calculate_delay_penalty(reduced, tomorrow);
     assert_eq!(next.delay_penalty, live.delay_penalty);
 }
+
+// covers: SC-07-13-03
+#[tokio::test]
+async fn when_daily_accruals_continue_after_preexisting_fee_then_first_journal_row_keeps_date_and_amount(
+) {
+    let end = today();
+    let first = end - Days::new(57);
+    let due_date = first - Days::new(70);
+    let mut due = liability("lf-f5-d3", "1500.00", due_date);
+    due.period = "Eylül 2026".to_string();
+    due.status = DebtStatus::Overdue;
+    due.delay_penalty = d("175.00");
+    due.total_amount = d("1675.00");
+    due.penalty_accrued_through = Some(first);
+    let first_row = LateFeeAccrual {
+        id: 1,
+        site_id: SITE.to_string(),
+        due_id: due.id.clone(),
+        accrual_date: first,
+        booked_on: None,
+        outstanding_principal: d("1500.00"),
+        segment_start: due_date,
+        segment_base: Decimal::ZERO,
+        cumulative_fee: d("175.00"),
+        daily_amount: d("2.50"),
+    };
+    let state = state_with(due.clone()).await;
+    state
+        .inner
+        .write()
+        .await
+        .finance
+        .late_fee_accruals
+        .push(first_row.clone());
+
+    let acc = AccountingService::new(&state);
+    let penalty_rows = |entries: Vec<JournalEntryView>| -> Vec<(NaiveDate, Decimal)> {
+        entries
+            .into_iter()
+            .filter(|e| e.source == "PENALTY" && e.reference == "lf-f5-d3")
+            .map(|e| (e.date, e.lines.iter().map(|l| l.debit).sum()))
+            .collect()
+    };
+
+    let before_first = penalty_rows(acc.journal(SITE, Some(first), Some(first)).await);
+    assert_eq!(before_first, vec![(first, d("175.00"))]);
+
+    let mut current = due;
+    let mut rows = vec![first_row];
+    let mut day = first;
+    let mut next_id = 2;
+    while day < end {
+        day = day.succ_opt().unwrap();
+        let (mut new_rows, updated) =
+            plan_accruals(SITE, &current, rows.last(), day).expect("daily accrual");
+        for row in &mut new_rows {
+            row.id = next_id;
+            next_id += 1;
+        }
+        rows.extend(new_rows);
+        current = updated;
+    }
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues[0] = current;
+        inner.finance.late_fee_accruals = rows;
+    }
+
+    let after = penalty_rows(acc.journal(SITE, None, None).await);
+    assert_eq!(after.first(), Some(&(first, d("175.00"))));
+    assert_eq!(after.last(), Some(&(end, d("2.50"))));
+    assert_eq!(after.len(), 58);
+    assert_eq!(
+        after.iter().map(|(_, amount)| *amount).sum::<Decimal>(),
+        d("317.50")
+    );
+}
+
+#[tokio::test]
+async fn when_first_accrual_row_is_zero_then_preexisting_fee_stays_pinned_to_first_row_date() {
+    let end = today();
+    let first = end - Days::new(1);
+    let due_date = first - Days::new(20);
+    let mut due = liability("lf-zero-first", "100.00", due_date);
+    due.status = DebtStatus::Overdue;
+    due.delay_penalty = d("11.00");
+    due.total_amount = d("111.00");
+    due.penalty_accrued_through = Some(end);
+    let state = state_with(due).await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.finance.late_fee_accruals.extend([
+            LateFeeAccrual {
+                id: 1,
+                site_id: SITE.to_string(),
+                due_id: "lf-zero-first".to_string(),
+                accrual_date: first,
+                booked_on: None,
+                outstanding_principal: d("100.00"),
+                segment_start: due_date,
+                segment_base: Decimal::ZERO,
+                cumulative_fee: d("10.00"),
+                daily_amount: Decimal::ZERO,
+            },
+            LateFeeAccrual {
+                id: 2,
+                site_id: SITE.to_string(),
+                due_id: "lf-zero-first".to_string(),
+                accrual_date: end,
+                booked_on: None,
+                outstanding_principal: d("100.00"),
+                segment_start: due_date,
+                segment_base: Decimal::ZERO,
+                cumulative_fee: d("11.00"),
+                daily_amount: d("1.00"),
+            },
+        ]);
+    }
+
+    let entries: Vec<(NaiveDate, Decimal)> = AccountingService::new(&state)
+        .journal(SITE, None, None)
+        .await
+        .into_iter()
+        .filter(|e| e.source == "PENALTY" && e.reference == "lf-zero-first")
+        .map(|e| (e.date, e.lines.iter().map(|l| l.debit).sum()))
+        .collect();
+    assert_eq!(entries.first(), Some(&(first, d("10.00"))));
+    assert_eq!(entries.get(1), Some(&(end, d("1.00"))));
+}
