@@ -36,3 +36,5 @@ Requirements that were unclear, with the decision the tester took. These are not
 | 6.2 | Is the year-end pack an acceptable answer to 'Tüm daireleri indir'? | Yes, it now has an Avans column |
 | 6.3 | 4-character bank reference AB-7 replaced by AUTO | Parser rule requires 5 characters; not filed |
 | 6.4 | 'tahakkuku tamam' line persists across visits | Status line, not a stale banner |
+
+The question on contractor tax number, IBAN and collected total visible to residents was filed as #2152 after review.

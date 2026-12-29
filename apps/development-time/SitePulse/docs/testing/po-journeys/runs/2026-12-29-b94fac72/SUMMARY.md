@@ -7,31 +7,35 @@ All 45 journeys on master `b94fac72`, local stack with test data, six parallel t
 ## Findings by category
 Tracker: #2150.
 
-## A. Dues accrual and advances
+### A. Dues accrual and advances
 - #2143 (A1, Critical): scheduled accrual no longer applies advances, so a resident with credit is charged late fees
 
-## B. Accrual feedback
+### B. Accrual feedback
 - #2144 (B1, Medium): accrual that skips flats shows a success message with English reasons and internal unit ids
 
-## C. Figures not refreshed
+### C. Figures not refreshed
 - #2145 (C1, Medium): regression: screens keep old figures after a waiver, a refund or a rejected bank line
 
-## D. Move-out
+### D. Move-out
 - #2146 (D1, Medium): regression: a moved-out tenant still sees "Blok D:0" and an empty receipts list
 
-## E. Money figures that disagree
+### E. Money figures that disagree
 - #2147 (E1, Medium): statements and totals show different figures for the same flat or period
 
-## F. Amounts and number format
+### F. Amounts and number format
 - #2148 (F1, Low): negative credit note is previewed, and some amounts use a decimal point
 
-## G. Screen and report text
+### G. Screen and report text
 - #2149 (G1, Low): year-end pack tags, truncated titles and a missing import warning label
+
+### H. Privacy decision
+- #2152 (H1, Low): decide whether residents may see contractor tax number, IBAN and collected total
 
 ## Closed issues from the last run
 42 items were rechecked on screen: 41 fixed, 1 partly. #2108 to #2113 and #2115 to #2121 are fixed. #2114 is partly fixed: item C2-1 continues in #2146.
 
 ## How to read this
+- Mean execution is not fully comparable with the previous run: J-ACC-05 needed scripted setup and was not deducted here (100). Under the previous run's convention it scores 80, and the mean would be 98, not 99.
 - A finding was checked against code only where its issue says so; the rest are tester observations on screen.
 - Some testers set up state through the API or directly in their own test databases (activation tokens, year status, clock tick); each journey report says where.
 - Ambiguities are in [AMBIGUITIES.md](AMBIGUITIES.md).
