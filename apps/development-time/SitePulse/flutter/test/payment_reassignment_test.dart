@@ -490,7 +490,7 @@ void main() {
     expect(repo.reason, 'Wrong flat');
   });
 
-  // covers: SC-09-09-07
+  // covers: SC-09-09-07, SC-09-05-08
   testWidgets('accountant finance operations exposes reassignment and exit queues', (
     tester,
   ) async {

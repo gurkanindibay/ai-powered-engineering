@@ -883,7 +883,7 @@ async fn http_login(app: &axum::Router, email: &str, password: &str) -> String {
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
-// covers: SC-09-05-07
+// covers: SC-09-05-07, SC-09-05-08
 async fn sole_manager_self_approves_exit_settlement_with_step_up_while_two_managers_keep_four_eyes()
 {
     let db = TestDb::create().await;
