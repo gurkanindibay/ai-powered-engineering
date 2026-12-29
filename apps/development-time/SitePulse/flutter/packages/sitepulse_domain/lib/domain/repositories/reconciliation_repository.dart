@@ -53,5 +53,8 @@ abstract interface class ReconciliationRepository {
   Future<Map<String, ReconciliationPayer>> payerRoles({
     required String siteId,
     required List<ReconciliationQueueItem> items,
+    Set<String>? selectedMatchIds,
+    Map<String, String> debtorAssignments = const {},
+    bool settlesOwnerCapitalDues = false,
   });
 }

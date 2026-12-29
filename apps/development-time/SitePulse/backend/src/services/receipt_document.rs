@@ -117,12 +117,28 @@ pub fn verification_page(check: &ReceiptVerification) -> String {
 
 /// Greedy word wrap to at most `width` characters per line.
 fn wrap(text: &str, width: usize) -> Vec<String> {
+    let width = width.max(1);
     let mut lines = Vec::new();
     for paragraph in text.split('\n') {
         let mut line = String::new();
         for word in paragraph.split_whitespace() {
             if !line.is_empty() && line.chars().count() + 1 + word.chars().count() > width {
                 lines.push(std::mem::take(&mut line));
+            }
+            if word.chars().count() > width {
+                if !line.is_empty() {
+                    lines.push(std::mem::take(&mut line));
+                }
+                let chars: Vec<char> = word.chars().collect();
+                for chunk in chars.chunks(width) {
+                    let s: String = chunk.iter().collect();
+                    if chunk.len() == width {
+                        lines.push(s);
+                    } else {
+                        line = s;
+                    }
+                }
+                continue;
             }
             if !line.is_empty() {
                 line.push(' ');
@@ -132,6 +148,18 @@ fn wrap(text: &str, width: usize) -> Vec<String> {
         lines.push(line);
     }
     lines
+}
+
+const DOC_ROW_LABEL_X: f32 = 18.0;
+const DOC_ROW_VALUE_X: f32 = 122.0;
+const DOC_ROW_LABEL_CHARS: usize = 50;
+const DOC_ROW_VALUE_CHARS: usize = 34;
+
+fn layout_document_row(label: &str, value: &str) -> (Vec<String>, Vec<String>) {
+    (
+        wrap(label, DOC_ROW_LABEL_CHARS),
+        wrap(value, DOC_ROW_VALUE_CHARS),
+    )
 }
 
 struct Pen<'a> {
@@ -155,6 +183,19 @@ impl Pen<'_> {
         self.text(label, 9.0, 18.0, false);
         self.text(value, 9.0, 70.0, true);
         self.y -= 5.5;
+    }
+    fn doc_row_lines(&mut self, label_lines: &[String], value_lines: &[String]) {
+        let count = label_lines.len().max(value_lines.len()).max(1);
+        for idx in 0..count {
+            if let Some(l) = label_lines.get(idx) {
+                self.text(l, 9.0, DOC_ROW_LABEL_X, false);
+            }
+            if let Some(v) = value_lines.get(idx) {
+                self.text(v, 9.0, DOC_ROW_VALUE_X, true);
+            }
+            self.y -= 4.6;
+        }
+        self.y -= 0.9;
     }
     fn rule(&mut self) {
         self.layer.add_line(Line {
@@ -485,8 +526,10 @@ pub fn render_text_document(document: &TextDocument) -> Result<Vec<u8>, Document
             pen.y -= 6.5;
         }
         for (label, value) in &section.rows {
-            ensure(&mut pen, 6.0);
-            pen.row(label, value);
+            let (label_lines, value_lines) = layout_document_row(label, value);
+            let line_count = label_lines.len().max(value_lines.len()).max(1);
+            ensure(&mut pen, 4.6 * line_count as f32 + 1.5);
+            pen.doc_row_lines(&label_lines, &value_lines);
         }
         for p in &section.paragraphs {
             for w in wrap(p, 105) {
@@ -530,4 +573,54 @@ pub fn render_text_document(document: &TextDocument) -> Result<Vec<u8>, Document
         pen.y -= 4.0;
     }
     doc.save_to_bytes().map_err(|e| err(&e))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn long_642_income_label_fits_in_label_column_without_crossing_value_column() {
+        let label = "Gelir · 642 Gecikme tazminatı gelirleri (KMK 20)";
+        let value = "₺1.150,00";
+        let (label_lines, value_lines) = layout_document_row(label, value);
+        assert_eq!(label_lines, vec![label]);
+        assert_eq!(value_lines, vec![value]);
+        assert!(label_lines[0].chars().count() <= DOC_ROW_LABEL_CHARS);
+        // Average 9pt DejaVuSans advance (~1.85mm) leaves a clear gap before DOC_ROW_VALUE_X (122mm).
+        const { assert!(DOC_ROW_VALUE_X - DOC_ROW_LABEL_X >= 100.0) };
+    }
+
+    #[test]
+    fn overlong_document_row_label_wraps_instead_of_overlapping_value() {
+        let label =
+            "Gider · 770 Çok uzun isimli genel yönetim ve dış cephe bakım onarım gider kalemi";
+        let value = "₺12.345,67";
+        let (label_lines, value_lines) = layout_document_row(label, value);
+        assert!(label_lines.len() >= 2);
+        assert!(label_lines
+            .iter()
+            .all(|line| line.chars().count() <= DOC_ROW_LABEL_CHARS));
+        assert_eq!(value_lines, vec![value]);
+
+        let doc = TextDocument {
+            issuer: "Site".to_string(),
+            title: "Test".to_string(),
+            sections: vec![DocSection {
+                heading: Some("1. Gelir ve gider raporu".to_string()),
+                rows: vec![
+                    (
+                        "Gelir · 642 Gecikme tazminatı gelirleri (KMK 20)".to_string(),
+                        "₺1.150,00".to_string(),
+                    ),
+                    (label.to_string(), value.to_string()),
+                ],
+                ..DocSection::default()
+            }],
+            footer: "Footer".to_string(),
+            ..TextDocument::default()
+        };
+        let bytes = render_text_document(&doc).expect("renders PDF");
+        assert!(bytes.starts_with(b"%PDF-"));
+    }
 }

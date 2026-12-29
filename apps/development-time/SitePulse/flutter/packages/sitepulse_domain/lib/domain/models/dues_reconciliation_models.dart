@@ -204,11 +204,16 @@ class ReconciliationPayer {
   final Decimal? payableDebt;
   final Map<String, Decimal>? assignmentDebts;
 
+  /// Remaining debtors for the line's unit after earlier selected lines in the
+  /// batch are simulated at their value dates; `null` when not simulated.
+  final List<UnitDebtQuote>? debtors;
+
   const ReconciliationPayer(
     this.role, {
     this.hasPayableDebt = true,
     this.payableDebt,
     this.assignmentDebts,
+    this.debtors,
   });
 }
 

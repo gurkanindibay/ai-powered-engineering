@@ -16,9 +16,9 @@ pub(crate) struct SettledDebtTarget {
 
 /// Site-scoped liabilities and principal histories used for date-specific quotes.
 pub(crate) struct OpenDuesSnapshot {
-    dues: Vec<DuesLiability>,
-    histories: crate::services::reconciliation_store::PrincipalHistories,
-    openings: super::OpeningFees,
+    pub(crate) dues: Vec<DuesLiability>,
+    pub(crate) histories: crate::services::reconciliation_store::PrincipalHistories,
+    pub(crate) openings: super::OpeningFees,
 }
 
 impl OpenDuesSnapshot {
@@ -32,6 +32,104 @@ impl OpenDuesSnapshot {
             .collect();
         rewind_penalties(&calc, &mut dues, &self.histories, as_of, &self.openings);
         dues
+    }
+}
+
+/// Evaluates one unit's open liabilities as of `as_of` and rewinds any
+/// penalties accrued past `as_of`, returning the rewind handles needed if a
+/// simulated payment settles any of them.
+pub(crate) fn prepare_unit_dues_for_date(
+    unit_dues: &mut [DuesLiability],
+    histories: &std::collections::HashMap<String, Vec<(NaiveDate, Decimal)>>,
+    openings: &super::OpeningFees,
+    as_of: NaiveDate,
+) -> Vec<super::PenaltyRewind> {
+    let calc = crate::services::DuesCalculationService::new();
+    for due in unit_dues.iter_mut() {
+        *due = calc.calculate_delay_penalty(due.clone(), as_of);
+    }
+    rewind_penalties(&calc, unit_dues, histories, as_of, openings)
+}
+
+/// Summarizes open principal and delay fee per debtor role for one unit.
+pub(crate) fn unit_debt_quote_items(
+    unit_id: &str,
+    unit_dues: &[DuesLiability],
+) -> Vec<DebtQuoteItem> {
+    let mut totals: std::collections::BTreeMap<&'static str, DebtQuoteItem> =
+        std::collections::BTreeMap::new();
+    for due in unit_dues {
+        if !crate::auth::same_id(&due.unit_id, unit_id) {
+            continue;
+        }
+        let total = dues_ledger::outstanding(due);
+        if total <= Decimal::ZERO {
+            continue;
+        }
+        let principal = dues_ledger::outstanding_principal(due);
+        let item = totals
+            .entry(due.debtor_type.as_str())
+            .or_insert_with(|| DebtQuoteItem {
+                unit_id: due.unit_id.clone(),
+                debtor_type: due.debtor_type,
+                principal: Decimal::ZERO,
+                delay_fee: Decimal::ZERO,
+                total: Decimal::ZERO,
+            });
+        item.principal += principal;
+        item.delay_fee += total - principal;
+        item.total += total;
+    }
+    totals.into_values().collect()
+}
+
+/// Simulates settling one statement line on `unit_dues` in memory using the same
+/// allocation and penalty re-evaluation rules as `confirm_reconciliation`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn simulate_statement_line_settlement(
+    unit_dues: &mut [DuesLiability],
+    histories: &mut std::collections::HashMap<String, Vec<(NaiveDate, Decimal)>>,
+    openings: &super::OpeningFees,
+    rewinds: Vec<super::PenaltyRewind>,
+    as_of: NaiveDate,
+    settling_role: DebtorType,
+    payer_person_id: Option<i64>,
+    on_behalf_of_owner: bool,
+    description: Option<&str>,
+    amount: Decimal,
+) {
+    let calc = crate::services::DuesCalculationService::new();
+    let mut candidates = dues_ledger::open_dues_for(unit_dues, |_| true, settling_role.as_str());
+    if on_behalf_of_owner {
+        candidates.retain(|&i| unit_dues[i].expense_type == ExpenseType::CapitalDues);
+    }
+    let transfer_designation = description.and_then(dues_ledger::transfer_period_designation);
+    let designated =
+        dues_ledger::designated_dues(unit_dues, &candidates, transfer_designation.as_ref(), None);
+    if !on_behalf_of_owner {
+        candidates =
+            dues_ledger::filter_candidates_by_payer(unit_dues, &candidates, &[], payer_person_id);
+    }
+    if let Ok((lines, _, _)) = super::payment_input::allocate_payment(
+        unit_dues,
+        &candidates,
+        &designated,
+        amount,
+        None,
+        transfer_designation.is_some(),
+        true,
+    ) {
+        for alloc in &lines {
+            if alloc.settlement.principal > Decimal::ZERO {
+                histories
+                    .entry(unit_dues[alloc.due_index].id.clone())
+                    .or_default()
+                    .push((as_of, alloc.settlement.principal));
+            }
+        }
+        finish_penalty_reevaluation(&calc, unit_dues, rewinds, &lines, as_of, openings);
+    } else {
+        finish_penalty_reevaluation(&calc, unit_dues, rewinds, &[], as_of, openings);
     }
 }
 
@@ -58,6 +156,19 @@ impl PaymentTrackingService {
         site_id: &str,
         earliest: NaiveDate,
     ) -> PaymentResult<OpenDuesSnapshot> {
+        self.open_dues_snapshot_with_history(site_id, earliest, false)
+            .await
+    }
+
+    /// Like [`Self::open_dues_snapshot`], optionally loading principal payment
+    /// histories for all partially paid dues (used when out-of-order batch
+    /// simulation advances and then rewinds a liability).
+    pub(crate) async fn open_dues_snapshot_with_history(
+        &self,
+        site_id: &str,
+        earliest: NaiveDate,
+        include_all_paid: bool,
+    ) -> PaymentResult<OpenDuesSnapshot> {
         let store = crate::services::reconciliation_store::reconciliation_store(&self.state);
         let unavailable = |e: crate::error::AppError| PaymentError::Unavailable(e.to_string());
         let dues = store.open_dues(site_id).await.map_err(unavailable)?;
@@ -66,6 +177,7 @@ impl PaymentTrackingService {
             .filter(|due| {
                 due.penalty_accrued_through
                     .is_some_and(|through| through > earliest)
+                    || (include_all_paid && due.paid_principal > Decimal::ZERO)
             })
             .map(|due| (due.id.clone(), due.paid_principal > Decimal::ZERO))
             .collect();

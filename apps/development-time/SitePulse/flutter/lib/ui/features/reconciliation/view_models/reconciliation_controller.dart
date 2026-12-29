@@ -135,11 +135,20 @@ class ReconciliationController extends ChangeNotifier {
 
   /// Whose debt posting each line would settle; empty when there is no server.
   Future<Map<String, ReconciliationPayer>> payerRoles(
-    List<ReconciliationQueueItem> items,
-  ) async {
+    List<ReconciliationQueueItem> items, {
+    Set<String>? selectedMatchIds,
+    Map<String, String> debtorAssignments = const {},
+    bool settlesOwnerCapitalDues = false,
+  }) async {
     final siteId = siteIdProvider() ?? activeUnitSiteIdProvider();
     if (_isTestMode || siteId == null || siteId.isEmpty) return const {};
-    return _repository.payerRoles(siteId: siteId, items: items);
+    return _repository.payerRoles(
+      siteId: siteId,
+      items: items,
+      selectedMatchIds: selectedMatchIds,
+      debtorAssignments: debtorAssignments,
+      settlesOwnerCapitalDues: settlesOwnerCapitalDues,
+    );
   }
 
   /// Persists unapproved statement rows so they survive reloads before approval or rejection.

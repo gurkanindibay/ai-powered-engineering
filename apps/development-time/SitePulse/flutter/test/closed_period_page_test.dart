@@ -599,6 +599,59 @@ void main() {
       expect(find.text('Şubat 2026'), findsNothing);
     },
   );
+
+  testWidgets(
+    'closed-month line shows frozen closing pack open amount, not live post-close late fees',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AuditorClosedPeriods(
+              periods: _PeriodRepository(),
+              packs: _FrozenVsLiveRepository(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Tahakkuk: ₺6.288,05 · Tahsil: ₺5.470,80 · Açık: ₺817,25'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('842,67'), findsNothing);
+    },
+  );
+}
+
+class _FrozenVsLiveRepository extends _Repository {
+  @override
+  Future<List<PeriodSnapshot>> billingPeriodSnapshots(String periodId) async =>
+      [
+        PeriodSnapshot(
+          version: 1,
+          closedBy: 'A',
+          closedAt: DateTime.utc(2026, 11, 30),
+          accrued: Decimal.parse('6288.05'),
+          collected: Decimal.parse('5470.80'),
+          outstanding: Decimal.parse('817.25'),
+          corrections: Decimal.zero,
+        ),
+      ];
+
+  @override
+  Future<DuesPeriodCollection> billingPeriodCollection(String periodId) async =>
+      DuesPeriodCollection(
+        periodId: periodId,
+        accrued: Decimal.parse('6288.05'),
+        collectedByClose: Decimal.parse('5470.80'),
+        collectedAfterClose: Decimal.zero,
+        lateFeesAfterClose: Decimal.zero,
+        correctionsAfterClose: Decimal.zero,
+        currentOutstanding: Decimal.parse('842.67'),
+        unitsOwing: 1,
+        collectedPercent: Decimal.parse('87.0'),
+      );
 }
 
 class _ManyClosedPeriodsRepository extends _PeriodRepository {

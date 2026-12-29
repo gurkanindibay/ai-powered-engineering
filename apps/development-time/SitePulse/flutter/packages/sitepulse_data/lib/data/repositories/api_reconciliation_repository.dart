@@ -179,6 +179,9 @@ class ApiReconciliationRepository implements ReconciliationRepository {
   Future<Map<String, ReconciliationPayer>> payerRoles({
     required String siteId,
     required List<ReconciliationQueueItem> items,
+    Set<String>? selectedMatchIds,
+    Map<String, String> debtorAssignments = const {},
+    bool settlesOwnerCapitalDues = false,
   }) async {
     final response = await _client.post(
       _client.uri('/api/v1/bank/statements/payer-preview'),
@@ -193,6 +196,14 @@ class ApiReconciliationRepository implements ReconciliationRepository {
                 'unit_id': item.assignedUnitId ?? item.matchedUnitId,
                 'sender_name': item.transaction.senderName,
                 'value_date': item.transaction.date.toIso8601String().split('T').first,
+                'amount': item.transaction.amount.toString(),
+                'description': item.transaction.description,
+                if (debtorAssignments[item.matchId] case final role?)
+                  'assigned_debtor_role': role,
+                if (selectedMatchIds != null)
+                  'included_in_batch': selectedMatchIds.contains(item.matchId),
+                if (settlesOwnerCapitalDues)
+                  'settles_owner_capital_dues': true,
               },
         ],
       }),
@@ -210,6 +221,12 @@ class ApiReconciliationRepository implements ReconciliationRepository {
                       for (final key in (line['assignment_debts'] as Map).keys)
                         key.toString(): readDecimal(line['assignment_debts'], key.toString()),
                     }
+                  : null,
+              debtors: line['debtors'] is List
+                  ? [
+                      for (final d in line['debtors'] as List)
+                        UnitDebtQuote.fromJson(d as Map<String, dynamic>),
+                    ]
                   : null,
             ),
     };

@@ -28,7 +28,7 @@ void main() {
       AccrualCorrectionKind.creditNote,
       AccrualCorrectionKind.reissue,
     ]) {
-      for (final amount in ['-5', '0']) {
+      for (final amount in ['-5', '0', '0.001']) {
         expect(
           correctionImpactText(
             kind: kind,

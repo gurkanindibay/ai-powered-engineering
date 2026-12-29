@@ -44,6 +44,12 @@ Future<ReconciliationConfirmationResult?> showReconciliationConfirmationPage({
   required List<ReconciliationQueueItem> items,
   required Future<ReconciliationDebtQuote?> Function(DateTime) quoteFor,
   required Future<Map<String, ReconciliationPayer>> payerRoles,
+  Future<Map<String, ReconciliationPayer>> Function(
+    List<ReconciliationQueueItem> items,
+    Map<String, String> movedTo,
+    bool settlesOwnerCapitalDues,
+  )?
+  reloadPayerRoles,
   Map<String, String> initialDebtorAssignments = const {},
   void Function(String matchId, String? role)? onDebtorAssignmentChanged,
   bool isBatch = false,
@@ -56,6 +62,7 @@ Future<ReconciliationConfirmationResult?> showReconciliationConfirmationPage({
       items: items,
       quoteFor: quoteFor,
       payerRoles: payerRoles,
+      reloadPayerRoles: reloadPayerRoles,
       initialDebtorAssignments: initialDebtorAssignments,
       onDebtorAssignmentChanged: onDebtorAssignmentChanged,
       isBatch: isBatch,
@@ -68,6 +75,7 @@ class _ReconciliationConfirmationBody extends StatefulWidget {
     required this.items,
     required this.quoteFor,
     required this.payerRoles,
+    this.reloadPayerRoles,
     required this.initialDebtorAssignments,
     required this.onDebtorAssignmentChanged,
     required this.isBatch,
@@ -76,6 +84,12 @@ class _ReconciliationConfirmationBody extends StatefulWidget {
   final List<ReconciliationQueueItem> items;
   final Future<ReconciliationDebtQuote?> Function(DateTime) quoteFor;
   final Future<Map<String, ReconciliationPayer>> payerRoles;
+  final Future<Map<String, ReconciliationPayer>> Function(
+    List<ReconciliationQueueItem> items,
+    Map<String, String> movedTo,
+    bool settlesOwnerCapitalDues,
+  )?
+  reloadPayerRoles;
   final Map<String, String> initialDebtorAssignments;
   final void Function(String matchId, String? role)? onDebtorAssignmentChanged;
   final bool isBatch;
@@ -94,12 +108,27 @@ class _ReconciliationConfirmationBodyState
   late final Map<String, String> _movedTo;
   final Map<DateTime, Future<ReconciliationDebtQuote?>> _itemQuotes = {};
   final Map<DateTime, ReconciliationDebtQuote?> _resolvedQuotes = {};
-  late final Future<Map<String, ReconciliationPayer>> _trackedPayerRoles;
+  late Future<Map<String, ReconciliationPayer>> _trackedPayerRoles;
   Map<String, ReconciliationPayer> _resolvedRoles = const {};
   late final TextEditingController _messageController;
   late String _lastDefaultMessage;
   bool _sendMessage = false;
   bool _settlesOwnerCapitalDues = false;
+
+  Future<Map<String, ReconciliationPayer>> _trackRoles(
+    Future<Map<String, ReconciliationPayer>> future,
+  ) =>
+      future.then(
+        (roles) {
+          _resolvedRoles = roles;
+          if (mounted) _syncDefaultMessage();
+          return roles;
+        },
+        onError: (_, _) {
+          _resolvedRoles = const {};
+          return const <String, ReconciliationPayer>{};
+        },
+      );
 
   @override
   void initState() {
@@ -115,17 +144,7 @@ class _ReconciliationConfirmationBodyState
     );
     _movedTo = Map<String, String>.from(widget.initialDebtorAssignments);
 
-    _trackedPayerRoles = widget.payerRoles.then(
-      (roles) {
-        _resolvedRoles = roles;
-        if (mounted) _syncDefaultMessage();
-        return roles;
-      },
-      onError: (_, _) {
-        _resolvedRoles = const {};
-        return const <String, ReconciliationPayer>{};
-      },
-    );
+    _trackedPayerRoles = _trackRoles(widget.payerRoles);
 
     _lastDefaultMessage = _buildDefaultMessage(
       _single == null
@@ -174,6 +193,18 @@ class _ReconciliationConfirmationBodyState
     _lastDefaultMessage = nextDefault;
   }
 
+  void _refreshTrackedRoles() {
+    if (widget.reloadPayerRoles case final reload?) {
+      _trackedPayerRoles = _trackRoles(
+        reload(
+          widget.items,
+          Map<String, String>.from(_movedTo),
+          _settlesOwnerCapitalDues,
+        ),
+      );
+    }
+  }
+
   void _onMove(String matchId, String? role) {
     setState(() {
       if (role == null) {
@@ -181,6 +212,7 @@ class _ReconciliationConfirmationBodyState
       } else {
         _movedTo[matchId] = role;
       }
+      _refreshTrackedRoles();
     });
     _syncDefaultMessage();
     widget.onDebtorAssignmentChanged?.call(matchId, role);
@@ -190,7 +222,11 @@ class _ReconciliationConfirmationBodyState
     final assignments = <String, String>{
       for (final item in widget.items)
         if (hasSenderDebtorMismatch(
-          quote: _resolvedQuotes[item.transaction.date],
+          quote: _resolvedRoles[item.matchId]?.debtors != null
+              ? ReconciliationDebtQuote(
+                  items: _resolvedRoles[item.matchId]!.debtors!,
+                )
+              : _resolvedQuotes[item.transaction.date],
           payerRoles: _resolvedRoles,
           unitId: item.matchedUnitId,
           matchId: item.matchId,
@@ -244,9 +280,10 @@ class _ReconciliationConfirmationBodyState
                 subtitle: const Text(
                   'Açıklama tek başına bu işlemi seçmez.',
                 ),
-                onChanged: (value) => setState(
-                  () => _settlesOwnerCapitalDues = value ?? false,
-                ),
+                onChanged: (value) => setState(() {
+                  _settlesOwnerCapitalDues = value ?? false;
+                  _refreshTrackedRoles();
+                }),
               ),
               if (single != null)
                 _SingleItemCard(

@@ -367,7 +367,10 @@ class _MatchedDebtPanelState extends State<MatchedDebtPanel> {
           return const SizedBox.shrink();
         }
         final (data, roles) = snapshot.data!;
-        if (data == null) {
+        final matchId = widget.matchId;
+        final sender = matchId == null ? null : roles[matchId];
+        final serverDebtors = sender?.debtors;
+        if (data == null && serverDebtors == null) {
           if (widget.listedFallback case final listed?) {
             return Padding(
               padding: EdgeInsets.only(top: widget.topPadding),
@@ -379,19 +382,19 @@ class _MatchedDebtPanelState extends State<MatchedDebtPanel> {
           }
           return const SizedBox.shrink();
         }
-        final debtors = debtorsAfter(
-          data.forUnit(widget.unitId),
-          widget.earlier,
-          roles,
-        );
-        final matchId = widget.matchId;
-        final sender = matchId == null ? null : roles[matchId];
+        final debtors =
+            serverDebtors ??
+            debtorsAfter(
+              data!.forUnit(widget.unitId),
+              widget.earlier,
+              roles,
+            );
         final movedTo = widget.movedTo;
         final payable = reconciliationPayableDebt(
           sender,
           movedTo,
           debtors,
-          afterEarlierLines: widget.earlier.isNotEmpty,
+          afterEarlierLines: serverDebtors == null && widget.earlier.isNotEmpty,
         );
         final others = [
           for (final d in debtors)
@@ -513,23 +516,30 @@ class _ImportRowDebtState extends State<ImportRowDebt> {
         }
         final id = widget.unitId;
         final (data, roles) = snapshot.data!;
-        if (data == null || id == null) return estimate(null);
-        final debtors = debtorsAfter(data.forUnit(id), widget.earlier, roles);
+        final sender = roles[matchId];
+        final serverDebtors = sender?.debtors;
+        if ((data == null && serverDebtors == null) || id == null) {
+          return estimate(null);
+        }
+        final debtors =
+            serverDebtors ??
+            debtorsAfter(data!.forUnit(id), widget.earlier, roles);
         // The same debtor rule as posting: a transfer settles only its
         // payer's role, so the estimate is made against that debt.
-        final sender = roles[matchId];
         final payable = reconciliationPayableDebt(
           sender,
           movedTo,
           debtors,
-          afterEarlierLines: widget.earlier.isNotEmpty,
+          afterEarlierLines: serverDebtors == null && widget.earlier.isNotEmpty,
         );
         final others = [
           for (final d in debtors)
             if (sender != null && d.debtorType != sender.role) d,
         ];
         final showWarning = hasSenderDebtorMismatch(
-          quote: data,
+          quote: serverDebtors != null
+              ? ReconciliationDebtQuote(items: debtors)
+              : data,
           payerRoles: roles,
           unitId: id,
           matchId: matchId,

@@ -36,6 +36,14 @@ class ImportSummaryReviewDialog extends StatefulWidget {
   /// Whose debt posting each line settles, by match id.
   final Future<Map<String, ReconciliationPayer>> Function(List<ReconciliationQueueItem>)?
   loadPayerRoles;
+
+  /// Batch-aware payer-role preview taking active selection and overrides.
+  final Future<Map<String, ReconciliationPayer>> Function(
+    List<ReconciliationQueueItem> items, {
+    Set<String>? selectedMatchIds,
+    Map<String, String> debtorAssignments,
+  })?
+  loadBatchPayerRoles;
   final VoidCallback onShowUnmatched;
   final VoidCallback? onOpenDetail;
 
@@ -62,6 +70,7 @@ class ImportSummaryReviewDialog extends StatefulWidget {
     this.successMessage,
     this.loadDebtQuote,
     this.loadPayerRoles,
+    this.loadBatchPayerRoles,
   });
 
   @override
@@ -75,7 +84,7 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
   late final List<ReconciliationQueueItem> _alreadyUploadedItems;
   late final List<ReconciliationQueueItem> _expenseItems;
   late final Set<String> _selectedIds;
-  late final Future<Map<String, ReconciliationPayer>> _payerRoles;
+  late Future<Map<String, ReconciliationPayer>> _payerRoles;
 
   /// Match id to the debtor role the manager moved the line to.
   final Map<String, String> _movedTo = {};
@@ -90,6 +99,18 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
             (widget.loadDebtQuote?.call(date) ?? Future.value())..ignore(),
       );
 
+  Future<Map<String, ReconciliationPayer>> _fetchPayerRoles() {
+    if (widget.loadBatchPayerRoles case final batchLoader?) {
+      return batchLoader(
+        _matchedItems,
+        selectedMatchIds: Set<String>.from(_selectedIds),
+        debtorAssignments: Map<String, String>.from(_movedTo),
+      )..ignore();
+    }
+    return (widget.loadPayerRoles?.call(_matchedItems) ?? Future.value(const {}))
+      ..ignore();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -99,9 +120,7 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
     _alreadyUploadedItems = queue.where((q) => q.isAlreadyUploaded).toList();
     _expenseItems = queue.where((q) => q.status == 'GIDER').toList();
     _selectedIds = _matchedItems.map((m) => m.matchId).toSet();
-    _payerRoles =
-        (widget.loadPayerRoles?.call(_matchedItems) ?? Future.value(const {}))
-          ..ignore();
+    _payerRoles = _fetchPayerRoles();
   }
 
   static String _valueDate(DateTime d) =>
@@ -251,6 +270,9 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
                                         } else {
                                           _selectedIds.remove(item.matchId);
                                         }
+                                        if (widget.loadBatchPayerRoles != null) {
+                                          _payerRoles = _fetchPayerRoles();
+                                        }
                                       });
                                     },
                                     title: Row(
@@ -320,6 +342,9 @@ class _ImportSummaryReviewDialogState extends State<ImportSummaryReviewDialog> {
                                         _movedTo.remove(item.matchId);
                                       } else {
                                         _movedTo[item.matchId] = role;
+                                      }
+                                      if (widget.loadBatchPayerRoles != null) {
+                                        _payerRoles = _fetchPayerRoles();
                                       }
                                     }),
                                     estimate: (owed) => Text(

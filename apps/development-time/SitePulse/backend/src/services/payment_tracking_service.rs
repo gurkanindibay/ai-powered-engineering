@@ -162,7 +162,7 @@ const VIRMAN_NOTE: &str = "Avans bakiyesinden demirbaş/ortak gider borcuna virm
 /// (in-memory `site-1` and PostgreSQL `1` are the same site) and the key.
 /// A liability whose late fee is re-evaluated because a payment carries a value
 /// date earlier than `penalty_accrued_through` (#187).
-struct PenaltyRewind {
+pub(crate) struct PenaltyRewind {
     index: usize,
     original: DuesLiability,
     history: Vec<(NaiveDate, Decimal)>,

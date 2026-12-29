@@ -170,14 +170,18 @@ Future<void> showBatchConfirmationDialog(
         );
 
   final pendingWithUnit = selectedItems
-      .where((q) => q.matchedUnitId != null)
+      .where((q) => (q.assignedUnitId ?? q.matchedUnitId) != null)
       .toList(growable: false);
+  final assignments = initialDebtorAssignments ?? const <String, String>{};
   final rolesFuture =
       payerRoles ??
       (pendingWithUnit.isEmpty
           ? Future.value(const <String, ReconciliationPayer>{})
           : (controller.reconciliationController
-                  .payerRoles(pendingWithUnit)
+                  .payerRoles(
+                    pendingWithUnit,
+                    debtorAssignments: assignments,
+                  )
                   .catchError((_, _) => const <String, ReconciliationPayer>{})
               ..ignore()));
 
@@ -186,14 +190,20 @@ Future<void> showBatchConfirmationDialog(
     items: selectedItems,
     quoteFor: resolveQuote,
     payerRoles: rolesFuture,
-    initialDebtorAssignments: initialDebtorAssignments ?? const {},
+    reloadPayerRoles: (items, movedTo, settlesOwnerCapitalDues) =>
+        controller.reconciliationController.payerRoles(
+          items,
+          debtorAssignments: movedTo,
+          settlesOwnerCapitalDues: settlesOwnerCapitalDues,
+        ),
+    initialDebtorAssignments: assignments,
     onDebtorAssignmentChanged: onDebtorAssignmentChanged,
     isBatch: true,
   );
 
   if (result == null || !context.mounted) return;
   final ok = await controller.confirmReconciliation(
-    selectedMatchIds.toList(),
+    selectedItems.map((item) => item.matchId).toList(),
     optionalHostMessage: result.optionalMessage,
     settlesOwnerCapitalDues: result.settlesOwnerCapitalDues,
     debtorAssignments: result.debtorAssignments,

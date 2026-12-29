@@ -8,6 +8,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/period_snapshot.dart';
 import 'package:sitepulse_domain/domain/repositories/accountant_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
@@ -435,21 +436,24 @@ class _PeriodTotals extends StatefulWidget {
 }
 
 class _PeriodTotalsState extends State<_PeriodTotals> {
-  late final Future<DuesPeriodCollection> _collection = _load();
+  late final Future<List<PeriodSnapshot>> _snapshots = _load();
 
-  Future<DuesPeriodCollection> _load() async =>
+  Future<List<PeriodSnapshot>> _load() async =>
       (widget.packs ?? RepositoryRegistry.paymentsPhase3())
-          .billingPeriodCollection(widget.periodId);
+          .billingPeriodSnapshots(widget.periodId);
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<DuesPeriodCollection>(
-    future: _collection,
+  Widget build(BuildContext context) => FutureBuilder<List<PeriodSnapshot>>(
+    future: _snapshots,
     builder: (context, snapshot) {
       // The row stays usable without totals; the detail page reports errors.
-      final totals = snapshot.data;
-      if (totals == null) return const SizedBox.shrink();
+      final snapshots = snapshot.data;
+      if (snapshots == null || snapshots.isEmpty) {
+        return const SizedBox.shrink();
+      }
+      final latest = snapshots.last;
       return Text(
-        'Tahakkuk: ${formatTry(totals.accrued)} · Tahsil: ${formatTry(totals.collectedByClose + totals.collectedAfterClose)} · Açık: ${formatTry(totals.currentOutstanding)}',
+        'Tahakkuk: ${formatTry(latest.accrued)} · Tahsil: ${formatTry(latest.collected)} · Açık: ${formatTry(latest.outstanding)}',
       );
     },
   );

@@ -133,6 +133,11 @@ class _RequestAccrualCorrectionPageState
     if (chosen == null || chosen == _kind) return;
     setState(() {
       _kind = chosen;
+      _amountCtrl.clear();
+      _submitAttempted = false;
+      for (final share in _shares) {
+        share.amountCtrl.clear();
+      }
       _syncShareMinimums();
     });
   }
@@ -321,8 +326,11 @@ class _RequestAccrualCorrectionPageState
     if (!_kind.usesReplacementShares) return null;
     var sum = Decimal.zero;
     for (final s in _shares) {
-      final parsed = MoneyInput.parse(s.amountCtrl.text).amount;
-      if (parsed == null) return null;
+      final input = MoneyInput.parse(s.amountCtrl.text);
+      final parsed = input.amount;
+      if (parsed == null || parsed <= Decimal.zero || input.hasSubKurusDigits) {
+        return null;
+      }
       sum += parsed;
     }
     return sum;
@@ -501,28 +509,31 @@ class _RequestAccrualCorrectionPageState
             ),
             if (_kind.requiresScalarAmount) ...[
               const SizedBox(height: AppSpacing.md),
-              testId(
-                'correction_amount_field',
-                SpMoneyFormField(
-                  key: const Key('correction_amount_field'),
-                  controller: _amountCtrl,
-                  enabled: !_submitting,
-                  // The limit is shown as soon as the amount passes it.
-                  autovalidateMode: AutovalidateMode.onUserInteraction,
-                  onAmountChanged: (_) => setState(() {}),
-                  decoration: InputDecoration(
-                    labelText: _kind == AccrualCorrectionKind.creditNote
-                        ? 'Alacak Dekontu Tutarı (₺)'
-                        : 'Yeni Anapara Tutarı (₺)',
+              KeyedSubtree(
+                key: ValueKey(_kind),
+                child: testId(
+                  'correction_amount_field',
+                  SpMoneyFormField(
+                    key: const Key('correction_amount_field'),
+                    controller: _amountCtrl,
+                    enabled: !_submitting,
+                    // The limit is shown as soon as the amount passes it.
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
+                    onAmountChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                      labelText: _kind == AccrualCorrectionKind.creditNote
+                          ? 'Alacak Dekontu Tutarı (₺)'
+                          : 'Yeni Anapara Tutarı (₺)',
+                    ),
+                    extraValidator: (amt) {
+                      if (_kind == AccrualCorrectionKind.creditNote &&
+                          _maxOriginalPrincipal != null &&
+                          amt >= _maxOriginalPrincipal!) {
+                        return 'Alacak dekontu orijinal anaparadan (${formatTry(_maxOriginalPrincipal!)}) düşük olmalıdır.';
+                      }
+                      return null;
+                    },
                   ),
-                  extraValidator: (amt) {
-                    if (_kind == AccrualCorrectionKind.creditNote &&
-                        _maxOriginalPrincipal != null &&
-                        amt >= _maxOriginalPrincipal!) {
-                      return 'Alacak dekontu orijinal anaparadan (${formatTry(_maxOriginalPrincipal!)}) düşük olmalıdır.';
-                    }
-                    return null;
-                  },
                 ),
               ),
             ],

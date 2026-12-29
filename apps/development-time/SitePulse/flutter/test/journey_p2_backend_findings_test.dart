@@ -106,6 +106,59 @@ void main() {
     expect(find.byKey(const Key('correction_impact_preview')), findsNothing);
   });
 
+  testWidgets(
+    'amount with >2 decimals shows error without preview and switching kind clears it',
+    (tester) async {
+      tester.view.physicalSize = const Size(900, 1800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final viewModel = AccrualCorrectionsViewModel(repository: _Corrections());
+      addTearDown(viewModel.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RequestAccrualCorrectionPage(
+            viewModel: viewModel,
+            initialUnitId: '1',
+            initialDueId: '7',
+            initialKind: AccrualCorrectionKind.creditNote,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('correction_amount_field')),
+        '0,001',
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Tutar en fazla 2 kuruş hanesi içerebilir'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('correction_impact_preview')), findsNothing);
+
+      // Switch kind to İptal ve Yeniden Düzenleme: old error, text, and preview stay cleared.
+      await tester.tap(find.byKey(const Key('correction_kind_picker')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('correction_kind_option_REISSUE')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Tutar en fazla 2 kuruş hanesi içerebilir'),
+        findsNothing,
+      );
+      expect(find.byKey(const Key('correction_impact_preview')), findsNothing);
+      final field = tester.widget<TextFormField>(
+        find.descendant(
+          of: find.byKey(const Key('correction_amount_field')),
+          matching: find.byType(TextFormField),
+        ),
+      );
+      expect(field.controller?.text, isEmpty);
+    },
+  );
+
   testWidgets('a moved-out resident is offered their past flat', (tester) async {
     // covers: SC-08-04-09
     await tester.pumpWidget(

@@ -11,14 +11,22 @@ String? correctionImpactText({
   Decimal? creditLimit,
 }) {
   if (before == null) return null;
-  // A refused amount has no effect to preview.
-  if (kind.requiresScalarAmount && entered != null && entered <= Decimal.zero) {
+  // A refused amount (non-positive or >2 decimal places) has no effect to preview.
+  if (kind.requiresScalarAmount &&
+      entered != null &&
+      (entered <= Decimal.zero || entered.scale > 2)) {
     return null;
   }
   if (kind == AccrualCorrectionKind.creditNote &&
       creditLimit != null &&
       entered != null &&
       entered >= creditLimit) {
+    return null;
+  }
+  if (kind.usesReplacementShares &&
+      sharesTotal != null &&
+      (sharesTotal <= Decimal.zero ||
+          (creditLimit != null && sharesTotal > creditLimit))) {
     return null;
   }
   final Decimal? after = switch (kind) {
