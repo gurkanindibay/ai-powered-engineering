@@ -1,10 +1,5 @@
 # SitePulse Test Strategy and Report (single source)
 
-Security-center pagination compares every displayed event with the site audit
-rows, excluding access events and matching period-trigger duplicates. The
-browser fixture verifies that the semantic event and an unmatched trigger
-remain visible across the complete paginated list.
-
 Receipt snapshot tests verify exact decimal allocation amounts and reject invalid stored snapshots. Seeder tests check that preset receipts write decimal amounts as strings.
 
 Ownership and tenant regression coverage includes a real title transfer followed by capital audit CSV liability attribution, pending application conflict messages, and direct site invitation delivery without dashboard notification. The site-date defaults and transfer approval messaging browser journeys remain pending.
@@ -26,6 +21,12 @@ Reassignment widget tests also cover defaulting to the source debtor role on a t
 Move-in and move-out widget tests cover server-day defaults, inline date refusals, completion summaries, settlement retries preserving saved occupancy dates, and the manager’s site registration invitation. The invitation remains subject to registration approval. Browser journey helpers dismiss the transition summary before returning to the unit workspace.
 
 Audit detail widget tests cover distinct Turkish field labels and status transitions, hidden internal and unlabelled fields, and narrow and wide layouts. Approval-card and reopen integration tests cover resolving requester and decider actor references to names without changing approval eligibility.
+
+Security-center pagination compares every displayed event with the site audit
+rows, excluding access events and matching period-trigger duplicates. The
+browser fixture verifies that the semantic event and an unmatched trigger
+remain visible across the complete paginated list.
+
 
 **Status:** Active, single source of truth for SitePulse testing · **Last assessed:** 2026-12-20 at `8364ead3f3` · **Coverage update:** 2026-12-23 at `1f9b361f06` · **Owner:** SitePulse maintainers
 
