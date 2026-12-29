@@ -555,7 +555,7 @@ pub async fn audit_report_pdf(
                 "Yedek akçe bakiyesi".to_string(),
                 try_amount(f.reserve_balance),
             ),
-            ("Daire alacakları".to_string(), try_amount(f.receivables)),
+            ("Daire borçları".to_string(), try_amount(f.receivables)),
             (
                 "Borçlu daire sayısı".to_string(),
                 f.debtor_count.to_string(),

@@ -10,6 +10,9 @@ class ResidentYearStatement {
   final Decimal openingBalance;
   final Decimal charges;
   final Decimal lateFees;
+
+  /// Waivers, write-offs and corrections; negative when they reduce the debt.
+  final Decimal adjustments;
   final Decimal paid;
   final Decimal closingBalance;
   final Decimal advanceBalance;
@@ -21,6 +24,7 @@ class ResidentYearStatement {
     required this.openingBalance,
     required this.charges,
     required this.lateFees,
+    required this.adjustments,
     required this.paid,
     required this.closingBalance,
     required this.advanceBalance,
@@ -34,6 +38,7 @@ class ResidentYearStatement {
         openingBalance: readDecimal(json, 'opening_balance'),
         charges: readDecimal(json, 'charges'),
         lateFees: readDecimal(json, 'late_fees'),
+        adjustments: readDecimal(json, 'adjustments'),
         paid: readDecimal(json, 'paid'),
         closingBalance: readDecimal(json, 'closing_balance'),
         advanceBalance: readDecimal(json, 'advance_balance'),

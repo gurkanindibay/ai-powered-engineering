@@ -79,7 +79,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void _refreshAfterFinanceDesk(int next) {
     final current = widget.selectedTab ?? _localTabIndex;
     final controller = widget.controller;
-    if (current != 3 || next > 1) return;
+    // The dues tab (1) reloads itself when it opens.
+    if (current != 3 || next != 0) return;
     if (controller.userSession.role != UserRole.siteManager) return;
     unawaited(
       controller.fetchSiteManagerOverview(

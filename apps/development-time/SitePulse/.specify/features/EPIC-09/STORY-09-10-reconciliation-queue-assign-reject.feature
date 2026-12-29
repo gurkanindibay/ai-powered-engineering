@@ -178,3 +178,9 @@ Feature: Reconciliation queue manual assign and reject
     Given a debt month is closed or locked
     When the resident reads the debt
     Then only the month name is shown
+
+  @SC-09-10-99 @layer:flutter @linked
+  Scenario: A rejected statement line has its own filter
+    Given a statement line was rejected
+    When the manager reads the queue filters
+    Then "Reddedilenler" counts the line and lists it

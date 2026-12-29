@@ -285,6 +285,8 @@ void main() {
       expect(repository.confirmations, 1);
       expect(find.byKey(const Key('opening_status')), findsOneWidget);
       expect(find.byKey(const Key('opening_confirm')), findsNothing);
+      // #2147: a flat's credit is named apart from a flat's debt.
+      expect(find.text('Daire alacakları (avans)'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

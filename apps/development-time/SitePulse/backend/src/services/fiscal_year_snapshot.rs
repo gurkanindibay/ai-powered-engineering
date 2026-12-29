@@ -1,5 +1,6 @@
 //! Builds the figures a year close freezes, from the same books the account report reads.
 
+mod adjustments;
 mod advances;
 
 use std::collections::{BTreeMap, HashMap};
@@ -543,19 +544,34 @@ pub(crate) fn person_balances(
         unit_holder_person_id,
     );
 
-    for due in inner
-        .dues
-        .iter()
-        .filter(|due| due.status != DebtStatus::Cancelled && accrual_date(due) <= end)
-    {
+    for due in inner.dues.iter().filter(|due| accrual_date(due) <= end) {
         let Some((&unit_key, label)) = units.get_key_value(due.unit_id.as_str()) else {
             continue;
         };
-        let paid_total = due.paid_principal + due.paid_penalty;
+        let adjusted = adjustments::of_due(inner, site_id, due, start, end);
+        // A cancelled debt shows what it charged and what took it back.
+        let cancelled = due.status == DebtStatus::Cancelled;
+        if cancelled && adjusted.principal + adjusted.fee == Decimal::ZERO {
+            continue;
+        }
+        // The debt as it accrued, before adjustments lowered it.
+        let mut gross = due.clone();
+        if cancelled {
+            gross.principal_amount = adjusted.principal;
+            gross.delay_penalty = adjusted.fee;
+        } else {
+            gross.principal_amount += adjusted.principal;
+            gross.delay_penalty += adjusted.fee;
+        }
+        let paid_total = if cancelled {
+            Decimal::ZERO
+        } else {
+            due.paid_principal + due.paid_penalty
+        };
         let paid_by = |later: &HashMap<&str, Decimal>| {
             paid_total - later.get(due.id.as_str()).copied().unwrap_or_default()
         };
-        let fee_by = |date| due.delay_penalty - late_fees_after(inner, site_id, due, date);
+        let fee_by = |date| gross.delay_penalty - late_fees_after(inner, site_id, &gross, date);
         let carried = accrual_date(due) < start;
         let (fee_before, paid_before) = if carried {
             (fee_by(before), paid_by(&paid_after_start))
@@ -563,20 +579,25 @@ pub(crate) fn person_balances(
             (Decimal::ZERO, Decimal::ZERO)
         };
         let fee_end = fee_by(end);
-        let paid_end = paid_by(&paid_after_end);
+        let paid_end = if cancelled {
+            Decimal::ZERO
+        } else {
+            paid_by(&paid_after_end)
+        };
         let alloc_by_end = receipt_alloc_by_end
             .get(due.id.as_str())
             .copied()
             .unwrap_or_default();
-        let offset = paid_end - alloc_by_end;
-        advances::charge_unexplained_offset(
-            &mut advances,
-            inner,
-            unit_key,
-            due,
-            offset,
-            unit_holder_person_id,
-        );
+        if !cancelled {
+            advances::charge_unexplained_offset(
+                &mut advances,
+                inner,
+                unit_key,
+                due,
+                paid_end - alloc_by_end,
+                unit_holder_person_id,
+            );
+        }
         for person_id in due_debtors(inner, &due.id) {
             let role = due.debtor_type.as_str();
             let row = rows.entry((unit_key, person_id, role)).or_insert_with(|| {
@@ -588,17 +609,20 @@ pub(crate) fn person_balances(
                     opening_balance: Decimal::ZERO,
                     charges: Decimal::ZERO,
                     late_fees: Decimal::ZERO,
+                    adjustments: Decimal::ZERO,
                     paid: Decimal::ZERO,
                     closing_balance: Decimal::ZERO,
                     advance_balance: Decimal::ZERO,
                 }
             });
             if carried {
-                row.opening_balance += due.principal_amount + fee_before - paid_before;
+                row.opening_balance +=
+                    gross.principal_amount + fee_before - adjusted.before_year - paid_before;
             } else {
-                row.charges += due.principal_amount;
+                row.charges += gross.principal_amount;
             }
             row.late_fees += fee_end - fee_before;
+            row.adjustments -= adjusted.in_year;
             row.paid += paid_end - paid_before;
         }
     }
@@ -621,6 +645,7 @@ pub(crate) fn person_balances(
                     opening_balance: Decimal::ZERO,
                     charges: Decimal::ZERO,
                     late_fees: Decimal::ZERO,
+                    adjustments: Decimal::ZERO,
                     paid: Decimal::ZERO,
                     closing_balance: Decimal::ZERO,
                     advance_balance: Decimal::ZERO,
@@ -630,7 +655,8 @@ pub(crate) fn person_balances(
 
     rows.into_values()
         .map(|mut row| {
-            row.closing_balance = row.opening_balance + row.charges + row.late_fees - row.paid;
+            row.closing_balance =
+                row.opening_balance + row.charges + row.late_fees + row.adjustments - row.paid;
             row
         })
         .filter(|row| {
@@ -638,6 +664,7 @@ pub(crate) fn person_balances(
                 row.opening_balance,
                 row.charges,
                 row.late_fees,
+                row.adjustments,
                 row.paid,
                 row.advance_balance,
             ]

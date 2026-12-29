@@ -118,3 +118,9 @@ Feature: Flat-by-flat dues ledger and filtering
     Given 3.770,26 collected of 6.308,78
     When the dues overview is shown
     Then the month and the total both read %59,8
+
+  @SC-02-02-92 @layer:flutter @linked
+  Scenario: The all-periods card says which debt it leaves out
+    Given the site has opening debt and billed periods
+    When the manager reads the all-periods figures
+    Then the card says opening and non-period debts are not included

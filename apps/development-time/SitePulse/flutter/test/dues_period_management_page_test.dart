@@ -161,10 +161,13 @@ void main() {
     );
     expect(total('₺700,00'), findsOneWidget);
     expect(
-      total('Tüm dönemler bugün açık (kayıtlı zam dahil)'),
+      total('Aidat dönemlerinde bugün açık (kayıtlı zam dahil)'),
       findsOneWidget,
     );
     expect(total('Toplam tahakkuk (kayıtlı zam dahil)'), findsOneWidget);
+    // covers: SC-02-02-92
+    // #2147: the card says why its total is below the all-debts total.
+    expect(find.textContaining('Devir (açılış) borcu'), findsOneWidget);
     expect(find.text('2 açık'), findsOneWidget);
     expect(find.text('1 kapalı'), findsOneWidget);
 

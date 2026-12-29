@@ -110,3 +110,16 @@ Feature: Year-end pack PDF and final per-unit year statements
     Given a resident has a closed year
     When the account statement opens
     Then the yearly statement comes before the debt details
+
+  @SC-07-20-18 @layer:backend @layer:flutter @linked
+  Scenario: The resident and staff year statements show the same lines
+    Given a flat's debt was lowered by a credit note in the closed year
+    When the owner and the staff open that flat's year statement
+    Then both show the accrual and late fee as charged
+    And both show the reduction on a correction line
+
+  @SC-07-20-19 @layer:flutter @linked
+  Scenario: The audit report calls what flats owe a debt
+    Given the year-end audit report is open
+    When the auditor reads its figures
+    Then the receivable is labelled "Daire borçları"

@@ -75,6 +75,29 @@ void main() {
     expect(find.textContaining('1.335,95'), findsOneWidget);
   });
 
+  // covers: SC-07-20-18
+  testWidgets('shows the correction line the staff statement shows', (
+    tester,
+  ) async {
+    await _pump(tester, [
+      ResidentYearStatement.fromJson(const {
+        'fiscal_year': 2026,
+        'is_final': true,
+        'debtor_type': 'OWNER',
+        'opening_balance': '0.00',
+        'charges': '2501.00',
+        'late_fees': '37.30',
+        'adjustments': '-10.08',
+        'paid': '1250.50',
+        'closing_balance': '1277.72',
+      }),
+    ]);
+
+    expect(find.text('Düzeltme'), findsOneWidget);
+    expect(find.textContaining('10,08'), findsOneWidget);
+    expect(find.textContaining('2.501,00'), findsOneWidget);
+  });
+
   testWidgets('a draft year says it can still change', (tester) async {
     await _pump(tester, [
       ResidentYearStatement.fromJson(const {

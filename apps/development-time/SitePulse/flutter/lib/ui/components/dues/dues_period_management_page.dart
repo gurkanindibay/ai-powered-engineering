@@ -367,6 +367,11 @@ class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
         ],
         if (figures.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.sm),
+          Text(
+            'Devir (açılış) borcu ve bir döneme bağlı olmayan borçlar bu '
+            'tutarlara girmez.',
+            style: textTheme.bodySmall,
+          ),
           testId(
             'all_periods_figures',
             Wrap(
@@ -376,7 +381,7 @@ class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
               children: [
                 _figure(
                   context,
-                  'Tüm dönemler bugün açık (kayıtlı zam dahil)',
+                  'Aidat dönemlerinde bugün açık (kayıtlı zam dahil)',
                   formatTry(outstanding),
                 ),
                 _figure(

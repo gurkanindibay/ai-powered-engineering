@@ -1929,3 +1929,82 @@ async fn year_end_advance_balance_clears_co_payer_receipt_on_exit_payout() {
     .unwrap();
     assert_eq!(view.advance_balance, Decimal::ZERO);
 }
+
+// covers: SC-07-20-18
+#[tokio::test]
+async fn a_residents_year_lines_match_the_staff_lines_after_a_credit_note_and_a_cancellation() {
+    let state = closing_year().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues.clear();
+        // 250.00 accrued, then 10.00 credited with 0.08 of its late fee.
+        let mut credited = liability("due-credited", "240.00", "0.00");
+        credited.period = "2026-10".to_string();
+        credited.due_date = date(2026, 10, 15);
+        credited.delay_penalty = d("3.00");
+        credited.penalty_accrued_through = Some(date(2026, 11, 30));
+        // Settled, so no late fee is evaluated on top for the day the test runs.
+        credited.status = DebtStatus::Paid;
+        credited.paid_principal = d("240.00");
+        credited.paid_penalty = d("3.00");
+        credited.liable_person_id = Some(777);
+        let mut cancelled = liability("due-cancelled", "50.00", "0.00");
+        cancelled.period = "2026-11".to_string();
+        cancelled.due_date = date(2026, 11, 15);
+        cancelled.status = DebtStatus::Cancelled;
+        cancelled.liable_person_id = Some(777);
+        inner.dues.push(credited);
+        inner.dues.push(cancelled);
+        for (id, due_id, kind, amount, before, fee) in [
+            (
+                1,
+                "due-credited",
+                CORRECTION_CREDIT_NOTE,
+                "10.00",
+                "250.00",
+                "0.08",
+            ),
+            (
+                2,
+                "due-cancelled",
+                CORRECTION_CANCEL,
+                "50.00",
+                "50.00",
+                "0.00",
+            ),
+        ] {
+            let correction = serde_json::from_value(serde_json::json!({
+                "id": id, "site_id": SITE, "unit_id": UNIT, "due_id": due_id,
+                "period": "2026-10", "debtor_type": "OWNER", "kind": kind,
+                "amount": amount, "reason": "Billing error", "requested_by": "manager",
+                "requested_at": "2026-12-01T09:00:00Z", "status": REQUEST_APPROVED,
+                "decided_at": "2026-12-01T10:00:00Z", "principal_before": before,
+                "penalty_before": "0.00", "penalty_reversed": fee,
+            }))
+            .unwrap();
+            inner.finance.corrections.push(correction);
+        }
+    }
+
+    let request = reasons_for_warnings(&state, 2026).await;
+    let snapshot = FiscalYearCloseService::new(&state)
+        .close(&manager("manager-close"), 2026, &request, "close-adjusted")
+        .await
+        .unwrap();
+
+    let staff = unit_row(&snapshot);
+    let person = snapshot
+        .person_balances
+        .iter()
+        .find(|p| p.person_id == 777)
+        .expect("the liable person has a year line");
+    assert_eq!(person.charges, d("300.00"));
+    assert_eq!(person.late_fees, d("3.08"));
+    assert_eq!(person.adjustments, d("-60.08"));
+    assert_eq!(person.closing_balance, Decimal::ZERO);
+    assert_eq!(
+        (person.charges, person.late_fees, person.adjustments),
+        (staff.accrued, staff.late_fees, staff.adjustments)
+    );
+    assert_eq!(person.closing_balance, staff.closing_balance);
+}
