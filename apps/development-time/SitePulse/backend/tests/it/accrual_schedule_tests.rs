@@ -158,6 +158,7 @@ async fn when_the_scheduler_was_off_then_it_accrues_the_missed_periods_oldest_fi
 }
 
 // covers: SC-13-01-08
+// covers: SC-07-07-13
 #[tokio::test]
 async fn when_proration_is_enabled_then_a_unit_without_a_titled_owner_is_not_accrued() {
     let state = clean_site(AccrualSchedule::default()).await;
@@ -181,7 +182,7 @@ async fn when_proration_is_enabled_then_a_unit_without_a_titled_owner_is_not_acc
         ownerless.tenant_user_id = None;
         inner.units.push(ownerless);
     }
-    run_accrual_with_report(&state, at(2026, 11, 2)).await;
+    let report = run_accrual_with_report(&state, at(2026, 11, 2)).await;
 
     let dues = site_dues(&state).await;
     assert!(
@@ -192,6 +193,45 @@ async fn when_proration_is_enabled_then_a_unit_without_a_titled_owner_is_not_acc
         dues.iter().any(|x| x.unit_id == "d-14"),
         "the owned unit is still charged: {dues:?}"
     );
+    let period = report.periods.first().expect("scheduled period report");
+    assert_eq!(
+        period.skipped,
+        vec!["A Blok D:15: kayıtlı kat maliki yok".to_string()],
+        "{:?}",
+        period.skipped
+    );
+    assert!(!period.skipped[0].contains("d-15"), "{:?}", period.skipped);
+}
+
+#[tokio::test]
+async fn when_a_unit_lacks_a_tariff_then_scheduler_records_turkish_skip_reason_without_ids() {
+    let state = clean_site(AccrualSchedule::default()).await;
+    {
+        let mut inner = state.inner.write().await;
+        let mut untariffed = inner
+            .units
+            .iter()
+            .find(|u| u.id == "d-14")
+            .cloned()
+            .expect("d-14");
+        untariffed.id = "d-16".to_string();
+        untariffed.unit_number = 16;
+        untariffed.house_type = None;
+        inner.units.push(untariffed);
+    }
+    let report = run_accrual_with_report(&state, at(2026, 11, 2)).await;
+    let period = report.periods.first().expect("scheduled period report");
+    assert_eq!(
+        period.skipped,
+        vec![
+            "A Blok D:16: Daireye özel aidat tutarı veya daire tipi tarifesi tanımlı değil"
+                .to_string()
+        ],
+        "{:?}",
+        period.skipped
+    );
+    assert!(!period.skipped[0].contains("d-16"), "{:?}", period.skipped);
+    assert!(!period.skipped[0].contains("Unit"), "{:?}", period.skipped);
 }
 
 // covers: SC-07-10-04

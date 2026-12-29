@@ -268,6 +268,7 @@ async fn when_a_unit_has_no_tariff_then_it_is_listed_as_skipped_with_the_reason(
     assert!(!resp.message.contains("Unit"), "{}", resp.message);
 }
 
+// covers: SC-07-07-12
 #[tokio::test]
 async fn when_no_unit_has_a_tariff_then_accrual_creates_nothing_and_reports_turkish_reasons_without_unit_ids(
 ) {
@@ -311,6 +312,7 @@ async fn when_no_unit_has_a_tariff_then_accrual_creates_nothing_and_reports_turk
     assert!(inner.dues_periods.is_empty());
 }
 
+// covers: SC-07-07-13
 #[tokio::test]
 async fn when_ownerless_units_also_lack_a_tariff_then_accrual_reports_them_as_unowned_not_skipped()
 {
@@ -349,6 +351,50 @@ async fn when_ownerless_units_also_lack_a_tariff_then_accrual_reports_them_as_un
     assert!(!resp.message.contains("d-16"), "{}", resp.message);
     assert!(!resp.message.contains("Unit"), "{}", resp.message);
     assert!(!resp.message.contains("has no"), "{}", resp.message);
+}
+
+// covers: SC-07-07-13
+#[tokio::test]
+async fn when_all_units_are_ownerless_and_lack_a_tariff_then_empty_period_is_recorded_and_rerun_is_already_accrued(
+) {
+    let state = site_with_two_units().await;
+    {
+        let mut inner = state.inner.write().await;
+        for unit in inner.units.iter_mut().filter(|u| u.site_id == SITE) {
+            unit.owner_user_id = None;
+            unit.tenant_user_id = None;
+            unit.house_type = None;
+        }
+    }
+    let resp = accrue(&state, "2026-11", day(2026, 11, 15)).await.unwrap();
+    assert_eq!(resp.newly_accrued_units_count, 0);
+    assert!(!resp.already_accrued);
+    assert!(resp.skipped_units.is_empty(), "{:?}", resp.skipped_units);
+    assert_eq!(
+        resp.units_without_owner,
+        vec!["A Blok D:14".to_string(), "A Blok D:15".to_string()],
+        "{:?}",
+        resp.units_without_owner
+    );
+    assert_eq!(
+        resp.message,
+        "'Kasım 2026' dönemi açıldı; borçlandırılacak malik veya sakin bulunamadı: A Blok D:14, A Blok D:15"
+    );
+    assert!(!resp.message.contains("yapılamadı"), "{}", resp.message);
+    {
+        let inner = state.inner.read().await;
+        assert!(inner.dues.is_empty());
+        assert_eq!(inner.dues_periods.len(), 1);
+    }
+
+    let rerun = accrue(&state, "2026-11", day(2026, 11, 15)).await.unwrap();
+    assert_eq!(rerun.newly_accrued_units_count, 0);
+    assert!(rerun.already_accrued);
+    assert!(
+        rerun.message.contains("daha önce yapılmış"),
+        "{}",
+        rerun.message
+    );
 }
 
 // covers: SC-13-05-01

@@ -113,6 +113,7 @@ pub struct AccruedPeriod {
     pub period_key: String,
     pub liabilities: usize,
     pub opened: bool,
+    pub skipped: Vec<String>,
 }
 
 /// Periods a site's catch-up limit left out: `first_key` to `last_key`.
@@ -524,6 +525,7 @@ async fn run_accrual_with_report_inner(
             period_key: committed.batch.period_key.clone(),
             liabilities: committed.batch.dues.len(),
             opened: committed.period_opened,
+            skipped: committed.batch.skipped.clone(),
         });
     }
 
