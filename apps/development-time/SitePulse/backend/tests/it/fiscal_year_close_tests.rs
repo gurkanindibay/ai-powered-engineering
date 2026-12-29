@@ -1956,8 +1956,22 @@ async fn a_residents_year_lines_match_the_staff_lines_after_a_credit_note_and_a_
         inner.dues.push(credited);
         inner.dues.push(cancelled);
         for (id, due_id, kind, amount, before, fee) in [
-            (1, "due-credited", CORRECTION_CREDIT_NOTE, "10.00", "250.00", "0.08"),
-            (2, "due-cancelled", CORRECTION_CANCEL, "50.00", "50.00", "0.00"),
+            (
+                1,
+                "due-credited",
+                CORRECTION_CREDIT_NOTE,
+                "10.00",
+                "250.00",
+                "0.08",
+            ),
+            (
+                2,
+                "due-cancelled",
+                CORRECTION_CANCEL,
+                "50.00",
+                "50.00",
+                "0.00",
+            ),
         ] {
             let correction = serde_json::from_value(serde_json::json!({
                 "id": id, "site_id": SITE, "unit_id": UNIT, "due_id": due_id,
