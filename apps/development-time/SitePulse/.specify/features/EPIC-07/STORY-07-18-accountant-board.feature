@@ -137,3 +137,15 @@ Feature: Accountant board across sites
     Given a site holds advance for a departed resident
     When the accountant reads the board
     Then the advance balance includes the held amount
+
+  @SC-07-18-23 @layer:backend @linked @core
+  Scenario: The open total includes the late fee up to today
+    Given an unpaid charge past its due date
+    When the accountant reads the board
+    Then the open total includes the late fee evaluated up to today
+
+  @SC-07-18-24 @layer:flutter @linked @core
+  Scenario: Collection rates use a Turkish decimal comma
+    Given 300.00 of 1700.00 is collected
+    When the rate is shown
+    Then it reads "%17,6"

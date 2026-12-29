@@ -154,3 +154,9 @@ Feature: Fiscal year assembly decision capture (Y4, Y6, T7, FY-5)
     Given the signed-in manager is a candidate
     When she records the assembly decision naming herself
     Then no authority warning is shown
+
+  @SC-07-26-90 @layer:flutter @linked @core @role_manager
+  Scenario: The recorded decision shows its date as dd.MM.yyyy
+    Given a recorded assembly decision
+    When the manager opens the fiscal year
+    Then the decision line shows the date as dd.MM.yyyy

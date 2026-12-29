@@ -73,7 +73,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   int get _selectedTabIndex => widget.selectedTab ?? _localTabIndex;
 
+  /// The finance desk changes debts (opening balances, collections,
+  /// corrections), so the home and dues figures are read again on leaving it.
+  void _refreshAfterFinanceDesk(int next) {
+    final current = widget.selectedTab ?? _localTabIndex;
+    final controller = widget.controller;
+    if (current != 3 || next > 1) return;
+    if (controller.userSession.role != UserRole.siteManager) return;
+    unawaited(
+      controller.fetchSiteManagerOverview(
+        siteId: controller.currentManagedSite?.id,
+        period: controller.selectedDuesMonth.isEmpty
+            ? null
+            : controller.selectedDuesMonth,
+        includeAncillaryData: false,
+      ),
+    );
+  }
+
   void _selectTab(int index) {
+    _refreshAfterFinanceDesk(index);
     if (index != 2 && _focusedResidentUnitId != null) {
       setState(() => _focusedResidentUnitId = null);
     }

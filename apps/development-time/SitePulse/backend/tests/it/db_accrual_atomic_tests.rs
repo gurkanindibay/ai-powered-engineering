@@ -452,10 +452,11 @@ async fn skipped_units_are_recorded_where_the_manager_can_read_them() {
         .as_array()
         .and_then(|rows| rows.iter().find(|row| row["period_name"] == "Ekim 2026"))
         .expect("accrued period is listed");
-    assert_eq!(period["skipped_units_count"], 1);
+    // The skipped flat is also vacant: it is stated once, as vacant.
+    assert_eq!(period["skipped_units_count"], 0);
+    assert_eq!(period["vacant_unaccrued_units_count"], 1);
     assert_eq!(
-        period["accrued_units_count"].as_u64().unwrap_or_default()
-            + period["skipped_units_count"].as_u64().unwrap_or_default(),
+        period["accrued_units_count"].as_u64().unwrap_or_default() + 1,
         period["total_units_count"].as_u64().unwrap_or_default()
     );
     env.drop_db().await;
@@ -553,6 +554,7 @@ async fn a_tenant_inside_the_month_stores_rows_that_sum_to_the_tariff() {
             source: "MANUAL",
             dues: &dues,
             skipped: &[],
+            has_unowned_units: false,
         },
     )
     .await
@@ -599,6 +601,7 @@ async fn empty_accrual_with_skipped_units_still_records_a_run() {
         source: "SCHEDULER",
         dues: &[],
         skipped: &skipped,
+        has_unowned_units: false,
     };
 
     db::commit_accrual_batch(&env.pool, &batch)
@@ -616,6 +619,52 @@ async fn empty_accrual_with_skipped_units_still_records_a_run() {
     assert_eq!(row.get::<_, i32>(0), 0);
     assert_eq!(row.get::<_, Vec<String>>(1), skipped);
     drop(client);
+    env.drop_db().await;
+}
+
+// covers: SC-07-08-07
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn an_accrual_that_skips_every_unit_leaves_the_month_open_to_accrue() {
+    let env = Env::new("all_skipped").await;
+    env.exec(&format!(
+        "UPDATE units SET house_type_id = NULL, house_type = NULL WHERE site_id = {}",
+        env.site
+    ))
+    .await;
+    env.state.reload_from_db().await.expect("reload");
+    let (status, body) = env.accrue("2026-10", "2026-10-15").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["newly_accrued_units_count"], 0);
+    let (_, periods) = env
+        .call(
+            "GET",
+            &format!("/api/v1/dues/periods?site_id={}", env.site),
+            None,
+        )
+        .await;
+    assert!(
+        !periods
+            .as_array()
+            .is_some_and(|rows| rows.iter().any(|row| row["period_name"] == "Ekim 2026")),
+        "{periods}"
+    );
+
+    env.exec(&format!(
+        "UPDATE units SET (house_type_id, house_type) =
+             (SELECT id, type_name FROM house_types WHERE site_id = {site} AND dues_amount > 0 ORDER BY id LIMIT 1)
+         WHERE site_id = {site}",
+        site = env.site
+    ))
+    .await;
+    env.state.reload_from_db().await.expect("reload");
+    let (status, body) = env.accrue("2026-10", "2026-10-15").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["already_accrued"], false);
+    assert!(
+        body["newly_accrued_units_count"].as_u64() > Some(0),
+        "{body}"
+    );
     env.drop_db().await;
 }
 
@@ -763,6 +812,7 @@ async fn a_first_accrual_batch_keeps_both_debtor_shares_and_blocks_a_rerun() {
         source: "SCHEDULER",
         dues: &dues,
         skipped: &[],
+        has_unowned_units: false,
     };
 
     let first = db::commit_accrual_batch(&env.pool, &batch)
@@ -834,6 +884,7 @@ async fn concurrent_accruals_for_one_unit_commit_once_and_leave_no_duplicate_bal
         source: "SCHEDULER",
         dues: &dues,
         skipped: &[],
+        has_unowned_units: false,
     };
     let (first, second) = tokio::join!(
         db::commit_accrual_batch(&env.pool, &batch),
@@ -994,6 +1045,7 @@ async fn joint_liability_owner_intervals_do_not_overlap_on_transfer_day_and_excl
         source: "SCHEDULER",
         dues: &dues,
         skipped: &[],
+        has_unowned_units: false,
     };
 
     let result = db::commit_accrual_batch(&env.pool, &batch)

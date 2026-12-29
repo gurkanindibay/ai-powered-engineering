@@ -816,6 +816,7 @@ async fn when_accountant_files_a_waiver_then_the_debt_picker_reads_open_dues() {
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
+// covers: SC-09-05-08
 #[tokio::test]
 async fn when_accountant_accesses_exit_settlements_then_only_manager_and_accountant_pass_authz() {
     let state = AppState::new();
@@ -845,9 +846,11 @@ async fn when_accountant_accesses_exit_settlements_then_only_manager_and_account
     let own_creds = security::create(&state, &owner, None).await.unwrap();
     let app = build_router(state);
 
-    // Without a PostgreSQL pool the service returns 503 after authorization succeeds,
-    // whereas unauthorized roles are rejected with 403 before reaching the service.
-    let (acc_list, _) = send_json(
+    // Without a PostgreSQL pool the post-authz handler returns 503 with
+    // `{"status": "ERROR", "message": "Service temporarily unavailable"}`
+    // (distinct from authz's `error.code == "SECURITY_UNAVAILABLE"`),
+    // whereas unauthorized roles are rejected with 403 PERMISSION_DENIED.
+    let (acc_list, acc_list_body) = send_json(
         &app,
         Method::GET,
         "/api/v1/site-admin/advance-exit-settlements",
@@ -856,8 +859,14 @@ async fn when_accountant_accesses_exit_settlements_then_only_manager_and_account
     )
     .await;
     assert_eq!(acc_list, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(acc_list_body["status"], "ERROR");
+    assert_eq!(acc_list_body["message"], "Service temporarily unavailable");
+    assert!(
+        acc_list_body.get("error").is_none(),
+        "503 must come from post-authz handler, not authz SECURITY_UNAVAILABLE: {acc_list_body}"
+    );
 
-    let (acc_decide, _) = send_json(
+    let (acc_decide, acc_decide_body) = send_json(
         &app,
         Method::POST,
         "/api/v1/site-admin/advance-exit-settlements/1/decide",
@@ -866,9 +875,18 @@ async fn when_accountant_accesses_exit_settlements_then_only_manager_and_account
     )
     .await;
     assert_eq!(acc_decide, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(acc_decide_body["status"], "ERROR");
+    assert_eq!(
+        acc_decide_body["message"],
+        "Service temporarily unavailable"
+    );
+    assert!(
+        acc_decide_body.get("error").is_none(),
+        "503 must come from post-authz handler, not authz SECURITY_UNAVAILABLE: {acc_decide_body}"
+    );
 
     for token in [&aud_creds.access_token, &own_creds.access_token] {
-        let (list_status, _) = send_json(
+        let (list_status, list_body) = send_json(
             &app,
             Method::GET,
             "/api/v1/site-admin/advance-exit-settlements",
@@ -877,8 +895,9 @@ async fn when_accountant_accesses_exit_settlements_then_only_manager_and_account
         )
         .await;
         assert_eq!(list_status, StatusCode::FORBIDDEN);
+        assert_eq!(list_body["error"]["code"], "PERMISSION_DENIED");
 
-        let (decide_status, _) = send_json(
+        let (decide_status, decide_body) = send_json(
             &app,
             Method::POST,
             "/api/v1/site-admin/advance-exit-settlements/1/decide",
@@ -887,9 +906,11 @@ async fn when_accountant_accesses_exit_settlements_then_only_manager_and_account
         )
         .await;
         assert_eq!(decide_status, StatusCode::FORBIDDEN);
+        assert_eq!(decide_body["error"]["code"], "PERMISSION_DENIED");
     }
 }
 
+// covers: SC-09-05-08
 #[tokio::test]
 async fn when_exit_settlement_views_are_built_then_caller_can_approve_reflects_four_eyes() {
     let state = AppState::new();
@@ -984,9 +1005,29 @@ async fn when_exit_settlement_views_are_built_then_caller_can_approve_reflects_f
     let acc_view = sitepulse_backend::services::approval_views::advance_exit_settlement_views(
         &state,
         &accountant_caller,
-        vec![row],
+        vec![row.clone()],
         false,
     )
     .await;
     assert!(acc_view[0].caller_can_approve);
+
+    let mut decided = row;
+    decided.status = "APPROVED".to_string();
+    let acc_decided = sitepulse_backend::services::approval_views::advance_exit_settlement_views(
+        &state,
+        &accountant_caller,
+        vec![decided.clone()],
+        false,
+    )
+    .await;
+    assert!(!acc_decided[0].caller_can_approve);
+
+    let mgr_decided = sitepulse_backend::services::approval_views::advance_exit_settlement_views(
+        &state,
+        &manager_caller,
+        vec![decided],
+        true,
+    )
+    .await;
+    assert!(!mgr_decided[0].caller_can_approve);
 }

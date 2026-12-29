@@ -353,6 +353,9 @@ pub struct StatementOpenItem {
     /// The charge was created after its period due date, so the two dates differ.
     pub charge_created_late: bool,
     pub days_overdue: i64,
+    /// The billed principal, after any credit note: the ceiling of a further one.
+    #[serde(default)]
+    pub principal_amount: Decimal,
     pub principal_outstanding: Decimal,
     pub penalty_outstanding: Decimal,
     pub total_outstanding: Decimal,

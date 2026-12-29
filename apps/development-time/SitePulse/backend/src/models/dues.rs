@@ -710,6 +710,13 @@ pub struct ResidentDashboardDto {
     pub my_units: Vec<MyUnitDto>,
 }
 
+/// A flat the resident has left but still has their own payment history on.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PastUnitDto {
+    pub unit_id: String,
+    pub unit_label: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MyUnitDto {
     pub unit_id: String,

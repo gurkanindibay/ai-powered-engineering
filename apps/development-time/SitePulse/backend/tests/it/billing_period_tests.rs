@@ -303,3 +303,15 @@ async fn when_accrual_amount_is_omitted_or_none_then_it_accrues_from_tariffs() {
     assert_eq!(inner.dues.len(), 2);
     assert_eq!(inner.dues_periods.len(), 1);
 }
+
+// covers: SC-07-07-11
+#[test]
+fn a_vacant_flat_that_was_skipped_is_not_counted_twice() {
+    use sitepulse_backend::services::dues_accrual_service::skipped_besides;
+    let skipped = [
+        "A Blok D:1: no house-type tariff".to_string(),
+        "A Blok D:10: no house-type tariff".to_string(),
+    ];
+    assert_eq!(skipped_besides(&skipped, &["A Blok D:1".to_string()]), 1);
+    assert_eq!(skipped_besides(&skipped, &[]), 2);
+}

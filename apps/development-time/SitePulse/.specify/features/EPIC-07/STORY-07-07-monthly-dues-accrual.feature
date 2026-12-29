@@ -69,3 +69,9 @@ Feature: Monthly dues periodic accrual and duplicate prevention
     Given the opening balances are confirmed for a date
     When the manager opens the bulk accrual
     Then earlier months are not offered and the screen says why
+
+  @SC-07-07-11 @layer:backend @linked @core @role_manager
+  Scenario: A vacant flat that was skipped is counted once
+    Given flats that are vacant and also skipped by the accrual
+    When the period card is built
+    Then each flat is counted only as vacant

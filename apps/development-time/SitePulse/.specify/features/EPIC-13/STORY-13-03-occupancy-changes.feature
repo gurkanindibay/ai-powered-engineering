@@ -246,3 +246,9 @@ Feature: Residents and owners change after periods were accrued (state F6)
     And it shows advance 0.00 and installments 2 and 3 of 2000.00 each as not yet accrued
     And it states that existing debt stays with the seller and later installments go to the buyer unless a seller-pays override is approved
     And the statement can be downloaded and totals the same as the ledger
+
+  @SC-13-03-23 @layer:backend @linked @core @role_manager
+  Scenario: A person created by a move is named at once
+    Given a vacant flat
+    When a new tenant moves in
+    Then correction cards can name the tenant without a restart

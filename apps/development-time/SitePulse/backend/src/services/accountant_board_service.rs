@@ -16,8 +16,9 @@ use crate::models::{
 use crate::services::accountant_service::assigned_sites_for_user;
 use crate::services::billing_period_service::{summary_for, BillingPeriodService};
 use crate::services::dues_ledger;
-use crate::services::finance_common::{FinanceError, FinanceResult};
+use crate::services::finance_common::{is_open, site_today_at, FinanceError, FinanceResult};
 use crate::services::site_mode_service;
+use crate::services::DuesCalculationService;
 use crate::state::{AppState, AppStateInner};
 
 pub struct AccountantBoardService<'a> {
@@ -67,7 +68,7 @@ impl<'a> AccountantBoardService<'a> {
         let (mut row, open_month, close_is_a_task) = {
             let inner = self.state.inner.read().await;
             let (mut row, open_month) = site_row(&inner, site_id, self.state.now());
-            add_figures(&inner, &mut row)?;
+            add_figures(&inner, &mut row, self.state.now())?;
             // Offered exactly when the site screen offers it: an open month
             // (also a reopened one) whose close is a person's task. Read with
             // the figures.
@@ -125,7 +126,11 @@ fn id_key(id: &str) -> (Option<i64>, &str) {
 }
 
 /// Adds the site's open debt and the figures of the month to close next.
-fn add_figures(inner: &AppStateInner, row: &mut AccountantBoardRow) -> FinanceResult<()> {
+fn add_figures(
+    inner: &AppStateInner,
+    row: &mut AccountantBoardRow,
+    now: chrono::DateTime<chrono::Utc>,
+) -> FinanceResult<()> {
     let units: HashSet<(Option<i64>, &str)> = inner
         .units
         .iter()
@@ -133,9 +138,16 @@ fn add_figures(inner: &AppStateInner, row: &mut AccountantBoardRow) -> FinanceRe
         .map(|unit| id_key(&unit.id))
         .collect();
     let mut owing = BTreeSet::new();
+    // The late fee is evaluated up to today, as on the manager's home: the
+    // stored fee lags until the daily job runs (#2112).
+    let calc = DuesCalculationService::new();
+    let today = site_today_at(inner, &row.site_id, now);
     for due in &inner.dues {
-        let open = dues_ledger::outstanding(due);
-        if open > Decimal::ZERO && units.contains(&id_key(&due.unit_id)) {
+        if !is_open(due) || !units.contains(&id_key(&due.unit_id)) {
+            continue;
+        }
+        let open = dues_ledger::outstanding(&calc.calculate_delay_penalty(due.clone(), today));
+        if open > Decimal::ZERO {
             row.outstanding += open;
             owing.insert(due.unit_id.as_str());
         }

@@ -206,6 +206,7 @@ fn credit_for(
         replacement_shares: Vec::new(),
         replacement_due_ids: Vec::new(),
         self_approved: false,
+        occupancy_origin: false,
     };
     AdjustmentCredit {
         correction,

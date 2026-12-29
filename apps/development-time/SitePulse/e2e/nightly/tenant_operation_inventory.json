@@ -259,6 +259,14 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/v1/auth/past-units",
+      "applicability": "outside_scope",
+      "reason": "Self access: lists only the caller's own former flats of the session's site.",
+      "evidence": "backend/src/app.rs: profile_switching::list_past_units (SelfOnly)",
+      "runtime_tests": []
+    },
+    {
       "method": "POST",
       "path": "/api/v1/auth/switch-profile",
       "applicability": "tenant_reference",
@@ -1053,7 +1061,7 @@
       "path": "/api/v1/capital-projects/{id}/unit-shares",
       "applicability": "tenant_reference",
       "reason": "Route accepts tenant resource path parameter id.",
-      "evidence": "backend/src/app.rs: handlers::get_unit_capital_shares (Require(UnitRead))",
+      "evidence": "backend/src/app.rs: handlers::get_unit_capital_shares (Require(UnitRead)); backend/src/handlers/capital.rs: require(SiteManage)",
       "runtime_tests": [
         "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
       ]

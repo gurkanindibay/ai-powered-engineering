@@ -197,7 +197,8 @@ pub(crate) fn accrual_date(due: &DuesLiability) -> NaiveDate {
 /// Booking date for the part of a liability's stored late fee that is not
 /// explained by daily accrual rows. Pinning it to the earliest accrual row
 /// keeps posted rows on their original date as later daily runs advance
-/// `penalty_accrued_through`.
+/// `penalty_accrued_through`. Any payment-day segment added between daily runs
+/// is also attributed here until the next daily accrual row records it.
 pub(crate) fn penalty_rest_date(
     due: &DuesLiability,
     first_booked: Option<NaiveDate>,

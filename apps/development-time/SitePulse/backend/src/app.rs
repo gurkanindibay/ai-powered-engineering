@@ -77,6 +77,7 @@ routes! {
     get "/api/v1/accountant/board" => handlers::get_accountant_board, SelfOnly;
     post "/api/v1/auth/switch-site" => profile_switching::switch_site, SelfOnly;
     get "/api/v1/auth/profiles" => profile_switching::list_profiles, SelfOnly;
+    get "/api/v1/auth/past-units" => profile_switching::list_past_units, SelfOnly;
     post "/api/v1/auth/switch-profile" => profile_switching::switch_profile, SelfOnly;
     get "/api/v1/site-admin/professionals" => handlers::list_site_professionals, Require(SiteManage);
     post "/api/v1/site-admin/professionals" => handlers::invite_site_professional, Require(RoleGrant);

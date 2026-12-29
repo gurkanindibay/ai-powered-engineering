@@ -184,7 +184,7 @@ class _RequestAccrualCorrectionPageState
       setState(() {
         _selectedUnitId = unit.unitId;
         _dueIdCtrl.text = selected.dueId;
-        _maxOriginalPrincipal = null;
+        _maxOriginalPrincipal = selected.principal;
         _selectedOutstanding = selected.outstanding;
         _selectedDueSummary = _summaryOf(selected);
         _clearSharePersonSelections();
@@ -213,6 +213,7 @@ class _RequestAccrualCorrectionPageState
       ).where((o) => o.dueId == dueId).firstOrNull;
       if (!mounted || due == null || _dueIdCtrl.text != dueId) return;
       setState(() {
+        _maxOriginalPrincipal ??= due.principal;
         _selectedOutstanding = due.outstanding;
         _selectedDueSummary = _summaryOf(due);
       });
@@ -506,6 +507,8 @@ class _RequestAccrualCorrectionPageState
                   key: const Key('correction_amount_field'),
                   controller: _amountCtrl,
                   enabled: !_submitting,
+                  // The limit is shown as soon as the amount passes it.
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   onAmountChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
                     labelText: _kind == AccrualCorrectionKind.creditNote
@@ -642,6 +645,7 @@ class _RequestAccrualCorrectionPageState
               before: _selectedOutstanding,
               entered: MoneyInput.parse(_amountCtrl.text).amount,
               sharesTotal: _sharesTotal,
+              creditLimit: _maxOriginalPrincipal,
             )
                 case final impact?) ...[
               const SizedBox(height: AppSpacing.md),

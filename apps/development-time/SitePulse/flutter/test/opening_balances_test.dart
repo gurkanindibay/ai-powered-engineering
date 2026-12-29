@@ -1,6 +1,7 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sitepulse/register_data_repositories.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse/ui/features/opening_balances/views/opening_balances_page.dart';
@@ -498,6 +499,31 @@ void main() {
     for (final MapEntry(key: server, value: shown) in refusals.entries) {
       expect(AppStrings.localizeBackendMessage(server), shown, reason: server);
     }
+  });
+
+  // covers: SC-07-28-30
+  testWidgets('closing the setup step reports that debts may have changed', (
+    tester,
+  ) async {
+    var closed = 0;
+    registerDataRepositories();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: OpeningSetupTile(
+            repository: _FakeRepository(),
+            onClosed: () => closed++,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('setup_step_opening_balances')));
+    await tester.pumpAndSettle();
+    expect(closed, 0);
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await tester.pumpAndSettle();
+    expect(closed, 1);
   });
 
   // covers: SC-07-28-16

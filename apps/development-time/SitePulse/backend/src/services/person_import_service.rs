@@ -525,14 +525,7 @@ impl PersonImportService {
                         .imported_flat_terms(site_id, block)
                         .await
                         .map_err(storage)?;
-                    let dues = req
-                        .monthly_dues
-                        .filter(|d| *d > Decimal::ZERO)
-                        .or(tariff)
-                        .map_or_else(
-                            || "bu tip için aidat tanımlı değil".to_string(),
-                            |d| format!("aylık aidat ₺{}", format_try(d)),
-                        );
+                    let dues = new_flat_dues_note(req.monthly_dues, tariff);
                     let planned = format!(
                         "{block}: {} numaralı daire yok; içe aktarılırsa {house_type} tipinde yeni bir daire eklenir ({dues}).",
                         req.unit_no
@@ -654,6 +647,20 @@ impl PersonImportService {
         .await
         .map_err(storage)?;
         Ok(())
+    }
+}
+
+/// The amount a new flat will be billed. An amount of its own that differs from the
+/// flat type's tariff is named as such, so the type and the amount do not look mismatched.
+pub fn new_flat_dues_note(row: Option<Decimal>, tariff: Option<Decimal>) -> String {
+    match (row.filter(|d| *d > Decimal::ZERO), tariff) {
+        (Some(own), Some(tariff)) if own != tariff => format!(
+            "daireye özel aylık aidat ₺{}; tip aidatı ₺{}",
+            format_try(own),
+            format_try(tariff)
+        ),
+        (Some(amount), _) | (None, Some(amount)) => format!("aylık aidat ₺{}", format_try(amount)),
+        (None, None) => "bu tip için aidat tanımlı değil".to_string(),
     }
 }
 

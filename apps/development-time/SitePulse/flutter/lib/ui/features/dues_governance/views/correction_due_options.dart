@@ -10,6 +10,7 @@ class DueOption {
     required this.dueId,
     required this.period,
     this.outstanding,
+    this.principal,
     this.periodStatus,
   });
 
@@ -21,6 +22,9 @@ class DueOption {
 
   /// Unpaid principal, or null for a settled due.
   final Decimal? outstanding;
+
+  /// Billed principal of an open due: a credit note must stay below it.
+  final Decimal? principal;
   final String? periodStatus;
 }
 
@@ -35,6 +39,7 @@ List<DueOption> dueOptionsOf(ResidentStatement statement) => [
         dueId: item.dueId,
         period: item.period,
         outstanding: item.principalOutstanding,
+        principal: item.principalAmount,
         periodStatus: item.periodStatus,
       ),
     for (final entry in debtor.timeline)

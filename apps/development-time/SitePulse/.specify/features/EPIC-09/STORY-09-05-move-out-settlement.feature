@@ -63,3 +63,13 @@ Feature: Occupancy lifecycle financial settlement on move-out
     And the requester can reject their own pending settlement without step-up to withdraw it and release its reservation
     And when a second active manager or accountant exists the same self-approval is rejected under four-eyes
 
+  @SC-09-05-08 @layer:backend @linked @role_accountant
+  Scenario: Assigned accountant approves exit settlement on a one-manager site while requester approval stays hidden
+    Given a site has one active site manager and an active assigned accountant
+    And the manager created a pending advance exit settlement
+    When the manager views the exit-settlement queue
+    Then caller_can_approve is false and the approve action and payment reference are hidden while reject remains available
+    When the accountant views waiting approvals and opens the exit-settlement queue
+    Then the pending exit settlement is counted and caller_can_approve is true
+    When the accountant approves the settlement with a payment reference
+    Then the settlement is approved under four-eyes with self_approved recorded as false

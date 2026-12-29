@@ -27,6 +27,7 @@ import '../site_today.dart';
 import '../../payments/finance/finance_workflow.dart'
     show financeDate, financeDateText;
 import '../step_up_prompt.dart';
+import '../tr_formats.dart';
 import '../dues/billing_period_close_controller.dart';
 import 'assembly_budget_section.dart';
 import 'fiscal_year_documents.dart';
@@ -588,7 +589,7 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
             'fiscal_year_assembly_decision_summary',
             Text(
               'Karar #${year.assemblyDecision!.decisionNumber} · '
-              '${year.assemblyDecision!.decidedOn} · '
+              '${trDay(year.assemblyDecision!.decidedOn)} · '
               '${year.assemblyDecision!.isApproved ? 'Onaylandı' : 'Reddedildi'}',
             ),
           ),

@@ -101,3 +101,10 @@ Feature: Occupancy-aware accrual and proration
     Given the site's proration policy is disabled
     When the manager opens accrual settings and enables occupancy proration
     Then PUT /api/v1/site-admin/proration-policy updates the policy and shows the active badge
+
+  @SC-07-09-12 @layer:backend @linked @core
+  Scenario: A same-day move-in replaces the pending move-out split
+    Given a tenant moved out and the split correction is pending
+    When a new tenant moves in on the same day
+    Then the pending split is rejected
+    And one pending correction gives the new tenant their share

@@ -8,8 +8,16 @@ String? correctionImpactText({
   required Decimal? before,
   required Decimal? entered,
   required Decimal? sharesTotal,
+  Decimal? creditLimit,
 }) {
   if (before == null) return null;
+  // A refused amount has no effect to preview.
+  if (kind == AccrualCorrectionKind.creditNote &&
+      creditLimit != null &&
+      entered != null &&
+      entered >= creditLimit) {
+    return null;
+  }
   final Decimal? after = switch (kind) {
     AccrualCorrectionKind.creditNote =>
       entered == null ? null : before - entered,

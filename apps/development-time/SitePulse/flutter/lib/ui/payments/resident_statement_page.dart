@@ -39,6 +39,9 @@ class ResidentStatementPage extends StatefulWidget {
   /// Read-only staff (accountant): no instructions, no receipt downloads.
   final bool readOnlyRole;
 
+  /// A flat the resident has left: their own lines, with nothing to pay or ask.
+  final bool historyOnly;
+
   /// Optional due ids preselected for payment when opening the statement.
   final Set<String> initialSelectedDueIds;
 
@@ -49,6 +52,7 @@ class ResidentStatementPage extends StatefulWidget {
     this.repository,
     this.staffView = false,
     this.readOnlyRole = false,
+    this.historyOnly = false,
     this.initialSelectedDueIds = const {},
   });
 
@@ -254,7 +258,7 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
                         'Yönetimi ekranındaki "Tahsilat Gir" ile kaydedin.',
                   ),
                 )
-              else
+              else if (!widget.historyOnly)
                 StatementSelfService(
                   unitId: widget.unitId,
                   statement: st,

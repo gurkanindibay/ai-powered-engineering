@@ -242,6 +242,60 @@ async fn tenant_and_site_auditor_can_read_their_authorized_receipts() {
         .await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
     }
+    // #2114: after the move-out nothing is open, and the tenant still reads her
+    // receipt and the statement, but no other part of the flat.
+    let owner = db.owner.get().await.expect("fixture connection");
+    owner
+        .execute(
+            "UPDATE units SET tenant_person_id=NULL WHERE id=$1",
+            &[&unit_id],
+        )
+        .await
+        .expect("move out");
+    owner
+        .execute(
+            "UPDATE dues_liabilities SET status='CANCELLED' WHERE unit_id=$1 AND liable_person_id=$2 AND status<>'PAID'",
+            &[&unit_id, &tenant_id],
+        )
+        .await
+        .expect("close her charges");
+    drop(owner);
+    state.reload_from_db().await.expect("reload");
+    let departed = login(&app, "zeynep@example.com").await;
+    for uri in [
+        format!("/api/v1/payments/receipts/{number}"),
+        format!("/api/v1/payments/receipts/{number}/pdf"),
+        format!("/api/v1/residents/{unit_id}/statement"),
+    ] {
+        let (status, body) =
+            request(&app, "GET", &uri, Some(&departed), serde_json::Value::Null).await;
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "{uri}: {}",
+            String::from_utf8_lossy(&body)
+        );
+    }
+    let (status, body) = request(
+        &app,
+        "GET",
+        "/api/v1/auth/past-units",
+        Some(&departed),
+        serde_json::Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let past: serde_json::Value = serde_json::from_slice(&body).expect("past units");
+    assert_eq!(past[0]["unit_id"], unit_id.to_string(), "{past}");
+    let (status, _) = request(
+        &app,
+        "GET",
+        &format!("/api/v1/residents/{unit_id}/dashboard"),
+        Some(&departed),
+        serde_json::Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
     drop(app);
     drop(state);
     db.drop_db().await;

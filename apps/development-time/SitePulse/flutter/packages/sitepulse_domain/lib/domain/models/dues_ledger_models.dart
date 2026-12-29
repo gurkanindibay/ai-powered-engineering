@@ -325,6 +325,13 @@ class ComplexCollectionSummary {
   }
 
   int get collectionPercentage => collectionRatePercent;
+
+  /// The unrounded rate, for display.
+  Decimal get collectionRate => totalExpected == Decimal.zero
+      ? Decimal.zero
+      : (totalCollected * Decimal.fromInt(100) / totalExpected).toDecimal(
+          scaleOnInfinitePrecision: 4,
+        );
   Decimal get totalOverdueAmount => totalOverdueWithInterest;
   Decimal get totalOpenReceivable =>
       totalOverdueWithInterest + olderDebtTotal + otherDebtTotal;
