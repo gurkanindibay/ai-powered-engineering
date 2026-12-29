@@ -634,22 +634,21 @@ pub async fn create_advance_exit_settlement(
 pub async fn list_advance_exit_settlements(
     State(state): State<AppState>,
     ctx: AuthzContext,
-) -> ApiResult<Vec<AdvanceExitSettlement>> {
-    let mut listed = AdvanceExitSettlementService::new(&state)
-        .list(&caller(&ctx))
-        .await;
-    if let Ok(settlements) = &mut listed {
-        let inner = state.inner.read().await;
-        for settlement in settlements {
-            settlement.unit_label =
-                crate::services::finance_common::label_of(&inner, &settlement.unit_id);
-            settlement.requested_by = crate::services::finance_common::actor_display_name(
-                &inner,
-                &settlement.requested_by,
-            );
-        }
-    }
-    ok(listed)
+) -> ApiResult<Vec<AdvanceExitSettlementView>> {
+    let caller = caller(&ctx);
+    let (settlements, can_self_approve) = AdvanceExitSettlementService::new(&state)
+        .list_with_self_approval(&caller)
+        .await
+        .map_err(fail)?;
+    Ok(Json(
+        approval_views::advance_exit_settlement_views(
+            &state,
+            &caller,
+            settlements,
+            can_self_approve,
+        )
+        .await,
+    ))
 }
 
 pub async fn decide_advance_exit_settlement(

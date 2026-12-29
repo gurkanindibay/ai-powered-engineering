@@ -2973,7 +2973,7 @@
       "path": "/api/v1/site-admin/advance-exit-settlements",
       "applicability": "implicit_tenant_scope",
       "reason": "The operation derives its site or account scope from the authenticated caller.",
-      "evidence": "backend/src/app.rs: handlers::list_advance_exit_settlements (Require(FinanceManage))",
+      "evidence": "backend/src/app.rs: handlers::list_advance_exit_settlements (RequireAny(&[FinanceManage, AdjustmentApprove]))",
       "runtime_tests": [
         "e2e/nightly/test_tenant_contract.py::test_implicit_reads_follow_manager_site"
       ]
@@ -2983,7 +2983,7 @@
       "path": "/api/v1/site-admin/advance-exit-settlements/{id}/decide",
       "applicability": "tenant_reference",
       "reason": "Route accepts tenant resource path parameter id.",
-      "evidence": "backend/src/app.rs: handlers::decide_advance_exit_settlement (Require(FinanceManage))",
+      "evidence": "backend/src/app.rs: handlers::decide_advance_exit_settlement (RequireAny(&[FinanceManage, AdjustmentApprove]))",
       "runtime_tests": [
         "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
       ]

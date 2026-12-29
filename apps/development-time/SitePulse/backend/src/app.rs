@@ -143,8 +143,8 @@ routes! {
     post "/api/v1/site-admin/units/{id}/move-in" => handlers::move_in_resident, Require(OccupancyManage);
     post "/api/v1/site-admin/units/{id}/occupancy-transitions" => handlers::apply_occupancy_transition, Require(OccupancyManage);
     post "/api/v1/site-admin/units/{unit_id}/advance-exit-settlements" => handlers::create_advance_exit_settlement, RequireAny(&[OccupancyManage, FinanceManage]);
-    get "/api/v1/site-admin/advance-exit-settlements" => handlers::list_advance_exit_settlements, Require(FinanceManage);
-    post "/api/v1/site-admin/advance-exit-settlements/{id}/decide" => handlers::decide_advance_exit_settlement, Require(FinanceManage);
+    get "/api/v1/site-admin/advance-exit-settlements" => handlers::list_advance_exit_settlements, RequireAny(&[FinanceManage, AdjustmentApprove]);
+    post "/api/v1/site-admin/advance-exit-settlements/{id}/decide" => handlers::decide_advance_exit_settlement, RequireAny(&[FinanceManage, AdjustmentApprove]);
     get "/api/v1/site-admin/units/{unit_id}/sale-clearance" => handlers::get_sale_clearance, RequireAny(&[OccupancyManage, FinanceManage]);
     post "/api/v1/site-admin/units/{unit_id}/seller-pays-overrides" => handlers::create_seller_pays_override, RequireAny(&[OccupancyManage, FinanceManage]);
     get "/api/v1/site-admin/seller-pays-overrides" => handlers::list_seller_pays_overrides, Require(FinanceManage);

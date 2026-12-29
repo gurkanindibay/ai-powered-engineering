@@ -5,7 +5,9 @@ use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
-use super::{AccrualCorrection, LedgerAdjustment, LedgerDispute, SellerPaysOverride};
+use super::{
+    AccrualCorrection, AdvanceExitSettlement, LedgerAdjustment, LedgerDispute, SellerPaysOverride,
+};
 
 /// A waiver or write-off with the liability it concerns.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -57,6 +59,15 @@ pub struct SellerPaysOverrideView {
     pub installments: Vec<SellerPaysInstallment>,
     pub installments_total: Decimal,
     /// False on the caller's own request: another manager has to decide it.
+    pub caller_can_approve: bool,
+}
+
+/// An exit settlement with whether the caller may approve it under four-eyes.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct AdvanceExitSettlementView {
+    #[serde(flatten)]
+    pub settlement: AdvanceExitSettlement,
+    /// False on the caller's own request unless the sole-manager exception applies.
     pub caller_can_approve: bool,
 }
 
