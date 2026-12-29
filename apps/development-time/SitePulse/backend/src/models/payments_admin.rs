@@ -547,9 +547,9 @@ pub struct CapitalProject {
     pub target_completion_date: Option<NaiveDate>,
     #[serde(default)]
     pub contractor_name: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contractor_tax_no: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contractor_iban: Option<String>,
     #[serde(default)]
     pub contract_amount: Option<Decimal>,
@@ -569,6 +569,17 @@ pub struct CapitalProject {
     pub decision_reference: Option<String>,
     #[serde(default)]
     pub cancel_reason: Option<String>,
+}
+
+impl CapitalProject {
+    /// The project without the contractor's tax number and IBAN, which residents
+    /// must not receive (#2152). Name, amounts and the collected total stay.
+    #[must_use]
+    pub fn without_contractor_identifiers(mut self) -> Self {
+        self.contractor_tax_no = None;
+        self.contractor_iban = None;
+        self
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

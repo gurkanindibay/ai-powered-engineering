@@ -5,11 +5,28 @@ use super::*;
 pub async fn list_capital_projects(
     State(state): State<AppState>,
     scope: crate::tenancy::TenantScope,
+    ctx: crate::authorization::AuthzContext,
     Query(q): Query<SiteIdParam>,
 ) -> Result<Json<Vec<CapitalProject>>, crate::tenancy::TenantDenied> {
     let site_id = scope.pinned(q.site_id)?;
     let service = CapitalProjectService::new(state);
-    Ok(Json(service.list_projects(&site_id).await))
+    let projects = service.list_projects(&site_id).await;
+    Ok(Json(
+        projects.into_iter().map(|p| visible_to(&ctx, p)).collect(),
+    ))
+}
+
+/// Residents read these routes through `UnitRead`; only callers who manage the
+/// site get the contractor's tax number and IBAN (#2152).
+fn visible_to(ctx: &crate::authorization::AuthzContext, project: CapitalProject) -> CapitalProject {
+    if ctx
+        .permissions
+        .contains(&crate::models::Permission::SiteManage)
+    {
+        project
+    } else {
+        project.without_contractor_identifiers()
+    }
 }
 
 pub async fn create_capital_project(
@@ -48,9 +65,11 @@ pub(crate) async fn scoped_capital_project(
 pub async fn get_capital_project(
     State(state): State<AppState>,
     scope: crate::tenancy::TenantScope,
+    ctx: crate::authorization::AuthzContext,
     Path(id): Path<String>,
 ) -> Result<Json<CapitalProject>, crate::error::AppError> {
-    scoped_capital_project(&state, &scope, &id).await.map(Json)
+    let project = scoped_capital_project(&state, &scope, &id).await?;
+    Ok(Json(visible_to(&ctx, project)))
 }
 
 pub async fn update_capital_project(
