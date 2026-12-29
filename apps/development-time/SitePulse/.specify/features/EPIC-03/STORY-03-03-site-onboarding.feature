@@ -49,3 +49,9 @@ Feature: New site onboarding and tenant provisioning workflow
     When its manager credentials are shown
     Then the screen states the temporary password's expiry date and time
     And the confirmation message does not repeat the word "sitesi" after the name
+
+  @SC-03-03-08 @layer:backend @linked @edge @role_saas
+  Scenario: Malformed manager email addresses are refused
+    Given a platform administrator creates or edits a site
+    When the manager email is "kotu@"
+    Then the server refuses the change before saving any data

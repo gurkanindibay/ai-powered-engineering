@@ -120,7 +120,7 @@ impl SiteAdminService {
                         .find(|d| d.unit_id == unit_id)
                         .map(|d| d.principal_amount)
                 })
-                .unwrap_or(DEFAULT_MONTHLY_DUES);
+                .unwrap_or(Decimal::ZERO);
 
             let household = inner
                 .unit_members

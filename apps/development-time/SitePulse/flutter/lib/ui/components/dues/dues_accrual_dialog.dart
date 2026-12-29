@@ -74,6 +74,7 @@ String accrualTariffSummary(
       .toList();
   final counts = <(String, Decimal), int>{};
   var overrideCount = 0;
+  var untariffedCount = 0;
   for (final unit in chargeableUnits) {
     final type = houseTypes
         .where((t) => t.typeName.toLowerCase() == unit.houseType?.toLowerCase())
@@ -86,6 +87,10 @@ String accrualTariffSummary(
     final effectiveAmount = unit.monthlyDues > Decimal.zero
         ? unit.monthlyDues
         : (type?.duesAmount ?? Decimal.zero);
+    if (effectiveAmount <= Decimal.zero) {
+      untariffedCount++;
+      continue;
+    }
     final key = (type?.typeName ?? 'Tipsiz daire', effectiveAmount);
     counts[key] = (counts[key] ?? 0) + 1;
   }
@@ -97,10 +102,13 @@ String accrualTariffSummary(
       ? 0
       : period.totalUnitsCount - period.accruedUnitsCount;
   return [
-    if (counts.isEmpty) 'Tarifeler daire tipine göre uygulanır.',
+    if (counts.isEmpty && untariffedCount == 0)
+      'Tarifeler daire tipine göre uygulanır.',
     for (final entry in counts.entries)
       '${entry.key.$1}: ${formatTry(entry.key.$2)} × ${entry.value} daire',
     if (counts.isNotEmpty) 'Tahmini toplam: ${formatTry(total)}',
+    if (untariffedCount > 0)
+      '$untariffedCount dairede tarife tanımlı değil; tahakkukta atlanacak.',
     if (overrideCount > 0)
       '$overrideCount dairede tipe göre özel aidat tutarı tanımlı.',
     if (remaining > 0 && period!.accruedUnitsCount > 0)

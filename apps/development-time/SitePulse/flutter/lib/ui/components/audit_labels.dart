@@ -133,6 +133,7 @@ const Map<String, String> auditEnumLabels = {
 /// Turkish field names for the changed-field rows of the audit detail.
 const Map<String, String> auditFieldLabels = {
   'amount': 'Tutar',
+  'address': 'Adres',
   'name': 'Ad',
   'full_name': 'Ad soyad',
   'email': 'E-posta',

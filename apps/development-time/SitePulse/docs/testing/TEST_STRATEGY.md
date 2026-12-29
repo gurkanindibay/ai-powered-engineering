@@ -1,10 +1,12 @@
 # SitePulse Test Strategy and Report (single source)
 
+SaaS site regression coverage checks manager email validation, atomic identity and site updates, login and password changes after reload, and site address audit visibility with unrelated addresses excluded. Flutter tests cover malformed email input and the audit address label.
+
 Receipt snapshot tests verify exact decimal allocation amounts and reject invalid stored snapshots. Seeder tests check that preset receipts write decimal amounts as strings.
 
 Ownership and tenant regression coverage includes a real title transfer followed by capital audit CSV liability attribution, pending application conflict messages, and direct site invitation delivery without dashboard notification. The site-date defaults and transfer approval messaging browser journeys remain pending.
 
-Bank import tests cover pasted virtual IBAN precedence, independently accessible debtor reassignment, and manual assignment with both parties and a unique payer-name or flat-number suggestion. Name-only matches require a unique whole-name match and respect explicit flat hints. Tests also preserve fallback transaction IDs and sender names when IBANs are appended, and verify shared compact block and unit hints and suggestion spacing.
+Bank import tests cover one-to-one matching of re-uploaded transfers to approved rows, pasted virtual IBAN precedence, independently accessible debtor reassignment, and manual assignment with both parties and a unique payer-name or flat-number suggestion. Name-only matches require a unique whole-name match and respect explicit flat hints. Tests also preserve fallback transaction IDs and sender names when IBANs are appended, and verify shared compact block and unit hints and suggestion spacing.
 
 Receipt access is exercised through authenticated PostgreSQL routes for a tenant whose joint debt was paid by the owner and for a site auditor opening the receipt and PDF. Cross-site access is denied. The card checkout widget verifies the joint-liability flag reaches the request. Dashboard tests preserve the actual debtor type and prevent owner, missing, or unknown debtor types from selecting a tenant payment when joint balances also exist. The PostgreSQL route checks the owner and joint balance separation. It also verifies that an auditor whose role has changed cannot use an old token to read receipts or PDFs.
 
@@ -96,7 +98,7 @@ Capital share collection tests cover project and current-owner liability selecti
 
 Bank reconciliation tests also cover ordered multi-date previews with foreign-site units excluded, and reuse of a liability snapshot with principal-payment history for independently recalculated penalties. Bank reconciliation coverage checks former-tenant transfers against the current tenant's debt, including advance posting, explicit redirection, and the authenticated PostgreSQL preview and confirmation routes. Flutter coverage checks the same-role warning and redirect action. Same-role partial eligibility tests compare the sender's value-date principal and penalty with the posted allocation and verify both preview panels use the eligible amount.
 
-An XLSX regression checks that an explicit sender followed by a unit number survives parsing and queue serialization. Parser tests cover alternate unit delimiters and existing comma-separated sender fields.
+An XLSX regression checks that an explicit sender followed by a unit number survives parsing and queue serialization. Parser tests cover alternate unit delimiters and existing comma-separated sender fields. Flutter regression tests cover IBAN-prefixed pasted descriptions and virtual-unit matching, re-uploaded approved transfers appearing once after a queue refresh, and wrapping and selecting reconciliation filters in a narrow report card.
 
 ## Executive summary
 

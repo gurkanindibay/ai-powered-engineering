@@ -8,6 +8,7 @@ use sitepulse_backend::services::accounting_service::AccountingService;
 use sitepulse_backend::services::correction_service::{plan_correction, CorrectionService};
 use sitepulse_backend::services::finance_common::{Caller, FinanceError};
 use sitepulse_backend::services::occupancy_service::OccupancyService;
+use sitepulse_backend::services::plan_service::PlanService;
 use sitepulse_backend::services::resident_statement::build_statement;
 use sitepulse_backend::services::PaymentTrackingService;
 use sitepulse_backend::state::AppState;
@@ -1170,7 +1171,8 @@ async fn corrections_round_trip_through_postgresql() {
         .get(0);
     assert_eq!(replacements, 2);
 
-    // A reload brings the corrections back; the cancelled liability stays out of memory.
+    // A reload brings back both the corrections and the cancelled liability,
+    // so closed-year books keep its original accrual date and late fees (#2172).
     let reloaded = AppState::with_pool(Some(pool.clone()));
     {
         let mut inner = reloaded.inner.write().await;
@@ -1185,16 +1187,33 @@ async fn corrections_round_trip_through_postgresql() {
     assert!(listed
         .iter()
         .any(|c| c.id == credited.id && c.penalty_reversed == Some(Decimal::ZERO)));
-    assert!(
-        reloaded
-            .inner
-            .read()
-            .await
-            .dues
-            .iter()
-            .all(|due| due.id != to_cancel.id),
-        "a cancelled liability is not loaded"
-    );
+    let reloaded_cancelled = reloaded
+        .inner
+        .read()
+        .await
+        .dues
+        .iter()
+        .find(|due| due.id == to_cancel.id)
+        .cloned()
+        .expect("a cancelled liability must be preserved on reload");
+    assert_eq!(reloaded_cancelled.status, DebtStatus::Cancelled);
+    assert_eq!(reloaded_cancelled.total_amount, Decimal::ZERO);
+    let expected_accrual_date = match sitepulse_domain::domain::billing_period::BillingPeriod::parse(
+        &reloaded_cancelled.period,
+    ) {
+        Ok(period) => reloaded_cancelled
+            .due_date
+            .clamp(period.first_day(), period.last_day()),
+        Err(_) => reloaded_cancelled.due_date,
+    };
+    let reloaded_journal = AccountingService::new(&reloaded)
+        .journal(&site, None, None)
+        .await;
+    let accrual_entry = reloaded_journal
+        .iter()
+        .find(|entry| entry.source == "ACCRUAL" && entry.reference == to_cancel.id)
+        .expect("cancelled liability retains its original ACCRUAL journal entry");
+    assert_eq!(accrual_entry.date, expected_accrual_date);
     assert_eq!(
         reloaded
             .inner
@@ -1724,5 +1743,73 @@ async fn when_a_credit_noted_liability_is_cancelled_then_the_books_take_the_cred
             .map(|r| r.balance)
             .sum();
         assert_eq!(balance, Decimal::ZERO, "account {code}");
+    }
+}
+
+// covers: SC-07-11-21
+#[tokio::test]
+async fn when_a_written_off_and_waived_liability_is_cancelled_then_the_books_keep_only_the_expense()
+{
+    let state = fixture().await;
+    let mut due = liability("n-w", "1400.00", today() - Days::new(10));
+    due.delay_penalty = d("23.33");
+    due.total_amount = d("1423.33");
+    push_due(&state, due).await;
+    let plans = PlanService::new(&state);
+    for (kind, amount) in [
+        ("PRINCIPAL_WRITE_OFF", "500.00"),
+        ("PENALTY_WAIVER", "10.00"),
+    ] {
+        let requested = plans
+            .request_adjustment(
+                &first_manager(),
+                RequestAdjustmentRequest {
+                    due_id: "n-w".into(),
+                    kind: kind.into(),
+                    amount: Some(d(amount)),
+                    reason: "board decision".into(),
+                },
+                "MANUAL",
+            )
+            .await
+            .unwrap();
+        plans
+            .decide_adjustment(&second_manager(), requested.id, approve())
+            .await
+            .unwrap();
+    }
+    let corrections = CorrectionService::new(&state);
+    let requested = corrections
+        .request(
+            &first_manager(),
+            request("n-w", "CANCEL", None, "duplicate charge"),
+        )
+        .await
+        .unwrap();
+    corrections
+        .decide(&second_manager(), requested.id, approve())
+        .await
+        .unwrap();
+
+    let tb = AccountingService::new(&state)
+        .trial_balance(SITE, None, None)
+        .await;
+    assert!(tb.balanced);
+    // The write-off and the waiver stay as expenses, matched by the revenue
+    // they forgave; the receivable is closed.
+    for (code, expected) in [
+        ("120", "0"),
+        ("600", "500.00"),
+        ("642", "10.00"),
+        ("653", "10.00"),
+        ("689", "500.00"),
+    ] {
+        let balance: Decimal = tb
+            .rows
+            .iter()
+            .filter(|r| r.account_code == code)
+            .map(|r| r.balance)
+            .sum();
+        assert_eq!(balance, d(expected), "account {code}");
     }
 }

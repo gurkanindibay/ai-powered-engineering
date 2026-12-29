@@ -32,6 +32,19 @@ Future<void> _pump(WidgetTester tester, AuditEvent e) => tester.pumpWidget(
 );
 
 void main() {
+  // covers: SC-03-02-99
+  test('site address audit changes have a visible label and both values', () {
+    final changes = auditFieldChanges({
+      'before': {'address': 'Old address'},
+      'after': {'address': 'New address'},
+    });
+    expect(changes.single.field, 'address');
+    expect(auditFieldVisible('address'), isTrue);
+    expect(auditFieldLabel('address'), 'Adres');
+    expect(changes.single.before, 'Old address');
+    expect(changes.single.after, 'New address');
+  });
+
   group('auditFieldChanges', () {
     test('handles per-field, top-level, plain and non-map shapes', () {
       final perField = auditFieldChanges({

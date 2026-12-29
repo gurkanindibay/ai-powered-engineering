@@ -355,7 +355,7 @@ async fn when_ownerless_units_also_lack_a_tariff_then_accrual_reports_them_as_un
 
 // covers: SC-07-07-13
 #[tokio::test]
-async fn when_all_units_are_ownerless_and_lack_a_tariff_then_empty_period_is_recorded_and_rerun_is_already_accrued(
+async fn when_all_units_are_ownerless_and_lack_a_tariff_then_month_stays_accruable_until_owners_and_tariffs_exist(
 ) {
     let state = site_with_two_units().await;
     {
@@ -376,24 +376,102 @@ async fn when_all_units_are_ownerless_and_lack_a_tariff_then_empty_period_is_rec
         "{:?}",
         resp.units_without_owner
     );
-    assert_eq!(
-        resp.message,
-        "'Kasım 2026' dönemi açıldı; borçlandırılacak malik veya sakin bulunamadı: A Blok D:14, A Blok D:15"
+    assert!(
+        resp.message.contains("yapılamadı"),
+        "nothing was billed so period is not opened: {}",
+        resp.message
     );
-    assert!(!resp.message.contains("yapılamadı"), "{}", resp.message);
     {
         let inner = state.inner.read().await;
         assert!(inner.dues.is_empty());
-        assert_eq!(inner.dues_periods.len(), 1);
+        assert!(inner.dues_periods.is_empty());
     }
 
-    let rerun = accrue(&state, "2026-11", day(2026, 11, 15)).await.unwrap();
+    // Import/add owners without tariffs yet: retrying must not claim already_accrued.
+    {
+        let mut inner = state.inner.write().await;
+        let owner_id = inner.users[0].id.clone();
+        for unit in inner.units.iter_mut().filter(|u| u.site_id == SITE) {
+            unit.owner_user_id = Some(owner_id.clone());
+        }
+    }
+    let retry_no_tariff = accrue(&state, "2026-11", day(2026, 11, 15)).await.unwrap();
+    assert_eq!(retry_no_tariff.newly_accrued_units_count, 0);
+    assert!(!retry_no_tariff.already_accrued);
+    assert_eq!(retry_no_tariff.skipped_units.len(), 2);
+    assert!(
+        !retry_no_tariff.message.contains("daha önce yapılmış"),
+        "{}",
+        retry_no_tariff.message
+    );
+    {
+        let inner = state.inner.read().await;
+        assert!(inner.dues.is_empty());
+        assert!(inner.dues_periods.is_empty());
+    }
+
+    // Define/assign house types and tariffs: the same month now accrues cleanly.
+    {
+        let mut inner = state.inner.write().await;
+        for unit in inner.units.iter_mut().filter(|u| u.site_id == SITE) {
+            unit.house_type = Some("2+1".to_string());
+        }
+    }
+    let final_run = accrue(&state, "2026-11", day(2026, 11, 15)).await.unwrap();
+    assert!(!final_run.already_accrued);
+    assert_eq!(final_run.newly_accrued_units_count, 2);
+    assert_eq!(final_run.total_amount_accrued, d("2800.00"));
+    let inner = state.inner.read().await;
+    assert_eq!(inner.dues.len(), 2);
+    assert_eq!(inner.dues_periods.len(), 1);
+}
+
+// covers: SC-13-01-11
+#[tokio::test]
+async fn when_an_existing_open_period_has_no_residents_and_tariffs_exist_then_rerun_is_blocked() {
+    let state = site_with_two_units().await;
+    {
+        let mut inner = state.inner.write().await;
+        for unit in inner.units.iter_mut().filter(|u| u.site_id == SITE) {
+            unit.owner_user_id = None;
+            unit.tenant_user_id = None;
+        }
+        inner.dues_periods.push(DuesPeriod {
+            id: "period-oct".to_string(),
+            site_id: SITE.to_string(),
+            period_name: "Ekim 2026".to_string(),
+            due_date: day(2026, 10, 10),
+            status: DuesPeriodStatus::Active,
+            review_status: Default::default(),
+            created_at: None,
+        });
+    }
+    let rerun = accrue(&state, "2026-10", day(2026, 10, 15)).await.unwrap();
     assert_eq!(rerun.newly_accrued_units_count, 0);
     assert!(rerun.already_accrued);
     assert!(
         rerun.message.contains("daha önce yapılmış"),
         "{}",
         rerun.message
+    );
+}
+
+#[tokio::test]
+async fn when_units_have_owners_and_no_tariff_then_home_owners_returns_zero_monthly_dues() {
+    let state = site_with_two_units().await;
+    {
+        let mut inner = state.inner.write().await;
+        for unit in inner.units.iter_mut().filter(|u| u.site_id == SITE) {
+            unit.house_type = None;
+            unit.monthly_tariff_override = None;
+        }
+    }
+    let service = sitepulse_backend::services::SiteAdminService::new(state);
+    let owners = service.get_home_owners_for_site(SITE).await;
+    assert!(!owners.is_empty());
+    assert!(
+        owners.iter().all(|o| o.monthly_dues == Decimal::ZERO),
+        "units without a tariff must report 0.00 rather than 1400.00: {owners:?}"
     );
 }
 

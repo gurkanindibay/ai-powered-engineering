@@ -83,11 +83,11 @@ Feature: Monthly dues periodic accrual and duplicate prevention
     Then the result snackbar uses the warning style rather than green success
 
   @SC-07-07-13 @layer:backend @linked @core @role_manager
-  Scenario: Ownerless flats are checked before tariffs and open an empty period
+  Scenario: Ownerless flats are checked before tariffs and leave an empty attempt accruable
     Given a site has ownerless flats that also lack a tariff
     When the manager runs the monthly accrual for the period
     Then the ownerless flats are reported as lacking an owner instead of a missing tariff
-    And when all flats are ownerless an empty period is recorded so a rerun reports already accrued
+    And when all flats are ownerless no period is recorded so the month can be accrued once owners and tariffs exist
 
   @SC-07-07-14 @layer:backend @linked @core
   Scenario: Scheduled accrual applies an existing advance under the scheduler identity

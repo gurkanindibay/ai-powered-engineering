@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:decimal/decimal.dart';
 import 'package:flutter/foundation.dart';
@@ -197,7 +198,39 @@ class ReconciliationController extends ChangeNotifier {
   }) {
     final merged = List<ReconciliationQueueItem>.from(liveItems);
     final seenMatchIds = liveItems.map((item) => item.matchId).toSet();
+    (String, Decimal, int, int, int) key(ReconciliationQueueItem item) {
+      final transaction = item.transaction;
+      final date = transaction.date;
+      return (
+        transaction.transactionId,
+        transaction.amount,
+        date.year,
+        date.month,
+        date.day,
+      );
+    }
+
+    final approvedRows = <(String, Decimal, int, int, int), Queue<int>>{};
+    for (final (index, item) in liveItems.indexed) {
+      if (item.isApproved && item.transaction.transactionId.isNotEmpty) {
+        approvedRows.putIfAbsent(key(item), Queue<int>.new).add(index);
+      }
+    }
     for (final item in localItems) {
+      // A re-upload gets a new local match ID. Show the imported row's
+      // already-uploaded status in place of its stored approval.
+      if (item.isAlreadyUploaded) {
+        final candidates = approvedRows[key(item)];
+        final index = candidates == null || candidates.isEmpty
+            ? null
+            : candidates.removeFirst();
+        if (index != null) {
+          seenMatchIds.remove(merged[index].matchId);
+          merged[index] = item;
+          seenMatchIds.add(item.matchId);
+          continue;
+        }
+      }
       // A waiting line that the latest upload could match (same row, no
       // duplicate) keeps that match over the stored unmatched one.
       final index = merged.indexWhere((live) => live.matchId == item.matchId);
@@ -600,7 +633,8 @@ class ReconciliationController extends ChangeNotifier {
     final nameMatches = [
       for (final f in flatsList)
         if ([f.residentName, f.ownerName, ...f.registeredPayerNames].any(
-          (name) => containsFoldedName(description, name) ||
+          (name) =>
+              containsFoldedName(description, name) ||
               containsFoldedName(explicitSender ?? '', name),
         ))
           f,

@@ -69,7 +69,9 @@ fn site_row(inner: &AppStateInner, link: &ManagementCompanySite) -> PortfolioSit
     let site_id = link.site_id.as_str();
     let today = site_today(inner, site_id);
     let (start, end) = month_bounds(today);
-    let dues: Vec<&DuesLiability> = site_dues(inner, site_id).collect();
+    let dues: Vec<&DuesLiability> = site_dues(inner, site_id)
+        .filter(|d| d.status != DebtStatus::Cancelled)
+        .collect();
     let month: Vec<&&DuesLiability> = dues
         .iter()
         .filter(|d| d.due_date >= start && d.due_date <= end)

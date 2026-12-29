@@ -543,15 +543,13 @@ pub struct AccrualBatch<'a> {
     pub source: &'a str,
     pub dues: &'a [(DuesLiability, Option<String>)],
     pub skipped: &'a [String],
-    /// Flats with nobody to bill. The month is still recorded for them (F3).
-    pub has_unowned_units: bool,
 }
 
 impl AccrualBatch<'_> {
-    /// Nothing was billed only because of skips the manager can fix, so no period
-    /// is recorded and the month can be accrued again (#2118).
+    /// Nothing was billed, so no period is recorded and the month can be
+    /// accrued again once owners and tariffs exist.
     fn leaves_month_unrecorded(&self) -> bool {
-        self.dues.is_empty() && !self.skipped.is_empty() && !self.has_unowned_units
+        self.dues.is_empty()
     }
 }
 

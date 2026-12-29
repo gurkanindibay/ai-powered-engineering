@@ -68,6 +68,8 @@ impl SaasTenantService {
             ));
         }
 
+        crate::services::site_admin_service::validate_email(&request.site_admin_email)
+            .map_err(|e| SaasTenantError::Invalid(e.to_string()))?;
         check_manager_phone(&request.site_admin_phone)?;
 
         let email_norm =
@@ -528,7 +530,15 @@ impl SaasTenantService {
         if let Some(ref phone) = req.site_admin_phone {
             check_manager_phone(phone)?;
         }
-        let mut inner = self.state.inner.write().await;
+        if let Some(ref email) = req.site_admin_email {
+            if !email.trim().is_empty() {
+                crate::services::site_admin_service::validate_email(email)
+                    .map_err(|e| SaasTenantError::Invalid(e.to_string()))?;
+            }
+        }
+        let _update_guard = self.state.saas_update_lock.lock().await;
+        // Stage changes privately. Publish them only after the database commits.
+        let mut inner = self.state.inner.read().await.clone();
         let site_idx = inner
             .sites
             .iter()
@@ -540,6 +550,15 @@ impl SaasTenantService {
                 SaasTenantError::NotFound(format!("Site with id '{}' not found", site_id))
             })?;
         let actual_site_id = inner.sites[site_idx].id.clone();
+        let original_admin = inner
+            .users
+            .iter()
+            .find(|u| {
+                crate::auth::same_id(&u.site_id, &actual_site_id)
+                    && u.role == Role::SiteManager
+                    && is_login_account(u)
+            })
+            .cloned();
 
         // Validate everything before mutating state, so a rejected request leaves
         // both memory and PostgreSQL untouched.
@@ -681,9 +700,20 @@ impl SaasTenantService {
             }
         }
 
-        if let Some(user_id) = recovery_identity_changed {
+        if let Some(ref user_id) = recovery_identity_changed {
+            if let Some(admin) = admin_user_to_save.as_ref() {
+                for card in inner.users.iter_mut().filter(|u| {
+                    u.is_person_card()
+                        && admin.person_id.is_some()
+                        && u.person_id == admin.person_id
+                }) {
+                    card.email = admin.email.clone();
+                    card.full_name = admin.full_name.clone();
+                    card.phone = admin.phone.clone();
+                }
+            }
             for entry in inner.account_activations.values_mut() {
-                if entry.user_id == user_id && entry.purpose == crate::services::account_activation_service::ActivationPurpose::PasswordReset {
+                if entry.user_id == *user_id && entry.purpose == crate::services::account_activation_service::ActivationPurpose::PasswordReset {
                     entry.used = true;
                 }
             }
@@ -789,11 +819,7 @@ impl SaasTenantService {
             |_| today,
         );
 
-        // Release the in-memory write lock before performing asynchronous database I/O
-        drop(inner);
-
         let primary_expires_at = match pending_manager_id {
-            // Display only: a failed lookup must not abort the site update.
             Some(id) => crate::security::temporary_password_expires_at(&self.state, &id)
                 .await
                 .unwrap_or_else(|error| {
@@ -803,22 +829,53 @@ impl SaasTenantService {
             None => None,
         };
 
-        // Synchronous PostgreSQL persistence without holding global memory locks
         if let Some(ref pool) = self.state.pool {
-            crate::db::save_site(pool, &updated_site)
-                .await
-                .map_err(|e| SaasTenantError::Unavailable(e.to_string()))?;
-            if let Some(ref u) = admin_user_to_save {
-                crate::db::save_user(pool, u)
-                    .await
-                    .map_err(|e| SaasTenantError::Unavailable(e.to_string()))?;
+            crate::db::site_repository::save_saas_site_update(
+                pool,
+                &updated_site,
+                original_admin.as_ref(),
+                admin_user_to_save.as_ref(),
+                req.blocks.as_ref().map(|_| updated_blocks.as_slice()),
+            )
+            .await
+            .map_err(|e| SaasTenantError::Unavailable(e.to_string()))?;
+        }
+
+        // Publish only the fields owned by this update, preserving unrelated activity.
+        {
+            let mut live = self.state.inner.write().await;
+            if let Some(site) = live.sites.iter_mut().find(|s| s.id == actual_site_id) {
+                *site = updated_site.clone();
             }
-            // Blocks are rewritten only when the request names them: re-inserting an
-            // unchanged list would delete blocks that units still reference.
+            if let Some(ref admin) = admin_user_to_save {
+                for user in live.users.iter_mut().filter(|u| {
+                    u.id == admin.id
+                        || (u.is_person_card()
+                            && admin.person_id.is_some()
+                            && u.person_id == admin.person_id)
+                }) {
+                    user.email = admin.email.clone();
+                    user.full_name = admin.full_name.clone();
+                    user.phone = admin.phone.clone();
+                }
+            }
+            if let Some(ref user_id) = recovery_identity_changed {
+                for entry in live.account_activations.values_mut() {
+                    if entry.user_id == *user_id && entry.purpose == crate::services::account_activation_service::ActivationPurpose::PasswordReset {
+                        entry.used = true;
+                    }
+                }
+            }
             if req.blocks.is_some() {
-                crate::db::replace_site_blocks(pool, &actual_site_id, &updated_blocks)
-                    .await
-                    .map_err(|e| SaasTenantError::Unavailable(e.to_string()))?;
+                live.blocks
+                    .retain(|b| !crate::auth::same_id(&b.site_id, &actual_site_id));
+                live.blocks.extend(
+                    inner
+                        .blocks
+                        .iter()
+                        .filter(|b| crate::auth::same_id(&b.site_id, &actual_site_id))
+                        .cloned(),
+                );
             }
         }
 

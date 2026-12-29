@@ -57,6 +57,11 @@ Future<void> showEditSiteDialog(
       );
       return;
     }
+    final emailError = validatePersonEmail(adminEmailCtrl.text, required: false);
+    if (emailError != null) {
+      SpToast.error(context, emailError);
+      return;
+    }
     final phoneError = validateTrMobile(adminPhoneCtrl.text, required: false);
     if (phoneError != null) {
       SpToast.error(context, phoneError);
@@ -365,6 +370,8 @@ Future<void> showEditSiteDialog(
                 textInputAction: TextInputAction.next,
                 key: const Key('edit_site_admin_email_field'),
                 controller: adminEmailCtrl,
+                validator: (v) => validatePersonEmail(v, required: false),
+                autovalidateMode: AutovalidateMode.onUserInteraction,
                 keyboardType: TextInputType.emailAddress,
                 style: TextStyle(
                   color: AppColors.textPrimary(context),

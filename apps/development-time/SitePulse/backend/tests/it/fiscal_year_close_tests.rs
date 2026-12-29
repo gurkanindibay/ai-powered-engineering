@@ -2299,3 +2299,373 @@ async fn the_year_lines_of_a_cancelled_debt_keep_its_earlier_credit_note_and_wri
         (staff.accrued, staff.adjustments, staff.closing_balance)
     );
 }
+
+#[tokio::test]
+async fn when_an_exit_advance_refund_is_approved_then_the_ledger_debits_340_and_credits_102() {
+    let parse_utc = |raw: &str| {
+        chrono::DateTime::parse_from_rfc3339(raw)
+            .unwrap()
+            .with_timezone(&chrono::Utc)
+    };
+    let payout = |id: i64,
+                  site_id: &str,
+                  kind: &str,
+                  status: &str,
+                  amount: &str,
+                  decided: Option<&str>,
+                  created: &str,
+                  payment_ref: Option<&str>| AdvanceExitSettlement {
+        id,
+        site_id: site_id.to_string(),
+        unit_id: UNIT.to_string(),
+        unit_label: String::new(),
+        request_key: format!("exit-gl-{id}"),
+        kind: kind.to_string(),
+        source_debtor: "TENANT".to_string(),
+        target_debtor: (kind == "TRANSFER").then(|| "OWNER".to_string()),
+        amount: d(amount),
+        beneficiary_name: "Departed Tenant".to_string(),
+        beneficiary_person_id: Some("9401".to_string()),
+        note: None,
+        requested_by: "manager".to_string(),
+        status: status.to_string(),
+        decided_by: decided.map(|_| "accountant".to_string()),
+        decided_at: decided.map(parse_utc),
+        decision_note: None,
+        payment_reference: payment_ref.map(str::to_string),
+        self_approved: false,
+        created_at: parse_utc(created),
+    };
+
+    let state = closing_year().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues.clear();
+        inner.dues_periods.clear();
+        inner.payment_receipts.clear();
+        // 500.00 + 200.00 + 50.00 received into bank as tenant advances in November 2026.
+        inner.payment_receipts.push(test_receipt(
+            31,
+            Some(9401),
+            DebtorType::Tenant,
+            "2026-11-01T10:00:00Z",
+            d("750.00"),
+        ));
+        inner.finance.exit_payouts.extend([
+            // Approved in-year payout: reduces 340 and 102 on 2026-12-20.
+            payout(
+                10,
+                SITE,
+                "PAYOUT",
+                REQUEST_APPROVED,
+                "500.00",
+                Some("2026-12-20T10:00:00Z"),
+                "2026-12-18T10:00:00Z",
+                Some("REF-500"),
+            ),
+            // 2026-12-31T22:30:00Z is 2027-01-01 in Europe/Istanbul (+03:00).
+            payout(
+                11,
+                SITE,
+                "PAYOUT",
+                REQUEST_APPROVED,
+                "200.00",
+                Some("2026-12-31T22:30:00Z"),
+                "2026-12-30T10:00:00Z",
+                None,
+            ),
+            // Missing decided_at falls back to created_at.
+            payout(
+                12,
+                SITE,
+                "PAYOUT",
+                REQUEST_APPROVED,
+                "50.00",
+                None,
+                "2026-12-22T10:00:00Z",
+                Some("   "),
+            ),
+            // Ignored rows: pending, transfer, foreign site, zero amount.
+            payout(
+                13,
+                SITE,
+                "PAYOUT",
+                REQUEST_PENDING,
+                "99.00",
+                Some("2026-12-20T10:00:00Z"),
+                "2026-12-20T10:00:00Z",
+                Some("REF-PENDING"),
+            ),
+            payout(
+                14,
+                SITE,
+                "TRANSFER",
+                REQUEST_APPROVED,
+                "88.00",
+                Some("2026-12-20T10:00:00Z"),
+                "2026-12-20T10:00:00Z",
+                None,
+            ),
+            payout(
+                15,
+                "site-other",
+                "PAYOUT",
+                REQUEST_APPROVED,
+                "77.00",
+                Some("2026-12-20T10:00:00Z"),
+                "2026-12-20T10:00:00Z",
+                Some("REF-OTHER"),
+            ),
+            payout(
+                16,
+                SITE,
+                "PAYOUT",
+                REQUEST_APPROVED,
+                "0.00",
+                Some("2026-12-20T10:00:00Z"),
+                "2026-12-20T10:00:00Z",
+                Some("REF-ZERO"),
+            ),
+        ]);
+    }
+
+    let accounting =
+        sitepulse_backend::services::accounting_service::AccountingService::new(&state);
+    let journal = accounting.journal(SITE, None, None).await;
+    let exits: Vec<_> = journal
+        .iter()
+        .filter(|entry| entry.source == "EXIT_PAYOUT")
+        .collect();
+    assert_eq!(exits.len(), 3);
+    assert_eq!(exits[0].reference, "EXIT-SETTLEMENT-10");
+    assert_eq!(exits[0].date, date(2026, 12, 20));
+    assert_eq!(exits[0].unit_id.as_deref(), Some(UNIT));
+    assert!(exits[0].description.contains("REF-500"));
+    assert_eq!(exits[0].lines.len(), 2);
+    assert_eq!(exits[0].lines[0].account_code, "340");
+    assert_eq!(exits[0].lines[0].debit, d("500.00"));
+    assert_eq!(exits[0].lines[1].account_code, "102");
+    assert_eq!(exits[0].lines[1].credit, d("500.00"));
+    assert_eq!(exits[1].reference, "EXIT-SETTLEMENT-12");
+    assert_eq!(exits[1].date, date(2026, 12, 22));
+    assert!(!exits[1].description.ends_with(" · "));
+    assert_eq!(exits[2].reference, "EXIT-SETTLEMENT-11");
+    assert_eq!(exits[2].date, date(2027, 1, 1));
+
+    let bank_2026 = accounting
+        .bank_ledger_balance(SITE, date(2026, 12, 31))
+        .await;
+    assert_eq!(bank_2026, d("200.00"));
+    let bank_2027 = accounting.bank_ledger_balance(SITE, date(2027, 1, 1)).await;
+    assert_eq!(bank_2027, Decimal::ZERO);
+
+    let tb_2026 = accounting
+        .trial_balance(SITE, None, Some(date(2026, 12, 31)))
+        .await;
+    assert!(tb_2026.balanced);
+    let advances_2026 = tb_2026
+        .rows
+        .iter()
+        .find(|row| row.account_code == "340")
+        .unwrap()
+        .balance;
+    assert_eq!(advances_2026, d("200.00"));
+
+    let report_2026 = accounting.account_report(SITE, 2026).await.unwrap();
+    assert!(report_2026.trial_balance_balanced);
+    assert_eq!(report_2026.closing_cash, d("200.00"));
+    assert_eq!(report_2026.advances_held, d("200.00"));
+
+    let tb_all = accounting.trial_balance(SITE, None, None).await;
+    assert!(tb_all.balanced);
+    assert_eq!(
+        tb_all
+            .rows
+            .iter()
+            .find(|row| row.account_code == "340")
+            .unwrap()
+            .balance,
+        Decimal::ZERO
+    );
+    assert_eq!(
+        tb_all
+            .rows
+            .iter()
+            .find(|row| row.account_code == "102")
+            .unwrap()
+            .balance,
+        Decimal::ZERO
+    );
+
+    // Closed-month snapshot replay preserves the EXIT_PAYOUT source code.
+    let dec_entry = exits[0].clone();
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues_periods.push(closed_month(2026, 12));
+        inner.dues_period_snapshots.push(DuesPeriodSnapshot {
+            site_id: SITE.to_string(),
+            period_id: "period-2026-12".to_string(),
+            period_key: "2026-12".to_string(),
+            accrued: Decimal::ZERO,
+            collected: Decimal::ZERO,
+            outstanding: Decimal::ZERO,
+            corrections: Decimal::ZERO,
+            per_unit: Vec::new(),
+            trial_balance: tb_2026,
+            account_report: DuesPeriodSummary {
+                period_id: "period-2026-12".to_string(),
+                period_key: "2026-12".to_string(),
+                status: DuesPeriodStatus::Closed,
+                review_status: PeriodReviewStatus::Reviewed,
+                accrued: Decimal::ZERO,
+                collected: Decimal::ZERO,
+                outstanding: Decimal::ZERO,
+                corrections: Decimal::ZERO,
+                per_unit: Vec::new(),
+                uncharged_units: None,
+            },
+            journal_entries: vec![dec_entry],
+            snapshot_version: 1,
+            closed_by: "manager".to_string(),
+            closed_at: parse_utc("2027-01-02T09:00:00Z"),
+            accepted_warnings: Vec::new(),
+            change_note: None,
+        });
+    }
+    let replayed = accounting
+        .journal(SITE, Some(date(2026, 12, 1)), Some(date(2026, 12, 31)))
+        .await;
+    assert_eq!(replayed.len(), 1);
+    assert_eq!(replayed[0].source, "EXIT_PAYOUT");
+    assert_eq!(replayed[0].unit_id.as_deref(), Some(UNIT));
+}
+
+#[tokio::test]
+async fn when_a_cancelled_december_liability_is_retained_then_journal_dates_and_active_reports_stay_accurate(
+) {
+    let state = closing_year().await;
+    let today = {
+        let mut inner = state.inner.write().await;
+        let today = sitepulse_backend::services::finance_common::site_today(&inner, SITE);
+        inner.dues.clear();
+        inner.dues_periods.clear();
+        inner.payment_receipts.clear();
+
+        let mut cancelled = liability("due-dec-cancelled", "1260.92", "0.00");
+        cancelled.period = "2026-12".to_string();
+        cancelled.due_date = date(2026, 12, 15);
+        cancelled.status = DebtStatus::Cancelled;
+        cancelled.paid_principal = d("500.00");
+        cancelled.liable_person_id = Some(777);
+        inner.dues.push(cancelled);
+
+        let mut active = liability("due-active-current", "100.00", "0.00");
+        active.period = format!(
+            "{}-{:02}",
+            chrono::Datelike::year(&today),
+            chrono::Datelike::month(&today)
+        );
+        active.due_date = today;
+        active.status = DebtStatus::Paid;
+        active.paid_principal = d("100.00");
+        active.total_amount = Decimal::ZERO;
+        inner
+            .dues_budget_basis
+            .insert(active.id.clone(), "budget-1".to_string());
+        inner.dues.push(active);
+
+        let mut cancelled_current = liability("due-cancelled-current", "900.00", "0.00");
+        cancelled_current.period = format!(
+            "{}-{:02}",
+            chrono::Datelike::year(&today),
+            chrono::Datelike::month(&today)
+        );
+        cancelled_current.due_date = today;
+        cancelled_current.status = DebtStatus::Cancelled;
+        cancelled_current.total_amount = Decimal::ZERO;
+        inner.dues.push(cancelled_current);
+
+        let correction = serde_json::from_value(serde_json::json!({
+            "id": 91, "site_id": SITE, "unit_id": UNIT, "due_id": "due-dec-cancelled",
+            "period": "2026-12", "debtor_type": "OWNER", "kind": CORRECTION_CANCEL,
+            "amount": "1260.92", "reason": "Cancelled in January", "requested_by": "manager",
+            "requested_at": "2027-01-02T09:00:00Z", "status": REQUEST_APPROVED,
+            "decided_at": "2027-01-02T10:00:00Z", "principal_before": "1260.92",
+            "penalty_before": "0.00", "paid_before": "500.00",
+            "penalty_reversed": "0.00", "advance_credited": "500.00",
+        }))
+        .unwrap();
+        inner.finance.corrections.push(correction);
+
+        let created_at = chrono::DateTime::parse_from_rfc3339("2026-12-01T10:00:00Z")
+            .unwrap()
+            .with_timezone(&chrono::Utc);
+        inner.finance.companies.push(ManagementCompany {
+            id: 50,
+            name: "Test Mgmt".to_string(),
+            tax_id: "1234567890".to_string(),
+            tax_office: "Kadıköy".to_string(),
+            address: None,
+            created_at,
+        });
+        inner.finance.company_sites.push(ManagementCompanySite {
+            id: 51,
+            company_id: 50,
+            site_id: SITE.to_string(),
+            monthly_fee: d("1000.00"),
+            vat_rate: d("20.00"),
+            active: true,
+        });
+        today
+    };
+
+    let journal = sitepulse_backend::services::accounting_service::AccountingService::new(&state)
+        .journal(SITE, None, None)
+        .await;
+    let accrual = journal
+        .iter()
+        .find(|entry| entry.source == "ACCRUAL" && entry.reference == "due-dec-cancelled")
+        .expect("retained cancelled liability produces its original accrual");
+    assert_eq!(accrual.date, date(2026, 12, 15));
+    let cancel = journal
+        .iter()
+        .find(|entry| entry.source == "CANCELLATION" && entry.reference == "KOR-91")
+        .expect("cancellation reversal entry exists");
+    assert_eq!(cancel.date, date(2027, 1, 2));
+
+    let compliance =
+        sitepulse_backend::services::budget_compliance_service::BudgetComplianceService::new(
+            &state,
+        )
+        .legal_basis(SITE)
+        .await;
+    assert_eq!(compliance.operational_liabilities, 1);
+    assert_eq!(compliance.with_legal_basis, 1);
+    assert_eq!(compliance.coverage_percent, Some(d("100.00")));
+
+    let analytics = {
+        let inner = state.inner.read().await;
+        sitepulse_backend::services::analytics_service::collection_analytics_with_house_types(
+            &inner,
+            SITE,
+            1,
+            today,
+            &[],
+        )
+    };
+    assert_eq!(analytics.months[0].principal_due, d("100.00"));
+    assert_eq!(analytics.months[0].settled, d("100.00"));
+
+    let admin = Caller {
+        role: Role::SaasAdmin,
+        ..manager("saas-admin")
+    };
+    let summary = sitepulse_backend::services::portfolio_service::PortfolioService::new(&state)
+        .summary(&admin, 50)
+        .await
+        .unwrap();
+    assert_eq!(
+        summary.sites[0].collection_rate_this_month,
+        Some(d("100.00"))
+    );
+}

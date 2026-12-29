@@ -95,6 +95,7 @@ struct EntryUnits<'a> {
     receipts: HashMap<&'a str, &'a str>,
     adjustments: HashMap<String, &'a str>,
     corrections: HashMap<String, &'a str>,
+    exit_payouts: HashMap<String, &'a str>,
 }
 
 impl<'a> EntryUnits<'a> {
@@ -123,11 +124,24 @@ impl<'a> EntryUnits<'a> {
             .iter()
             .map(|c| (format!("KOR-{}", c.id), c.unit_id.as_str()))
             .collect();
+        let exit_payouts: HashMap<String, &str> = inner
+            .finance
+            .exit_payouts
+            .iter()
+            .filter(|p| {
+                crate::auth::same_id(&p.site_id, site_id)
+                    && p.status == REQUEST_APPROVED
+                    && p.kind == "PAYOUT"
+                    && p.amount > Decimal::ZERO
+            })
+            .map(|p| (format!("EXIT-SETTLEMENT-{}", p.id), p.unit_id.as_str()))
+            .collect();
         Self {
             dues,
             receipts,
             adjustments,
             corrections,
+            exit_payouts,
         }
     }
 
@@ -138,6 +152,7 @@ impl<'a> EntryUnits<'a> {
             "RECEIPT" | "REVERSAL" => self.receipts.get(reference),
             "WAIVER" | "WRITE_OFF" | "PENALTY_REVERSAL" => self.adjustments.get(reference),
             "CANCELLATION" | "CREDIT_NOTE" => self.corrections.get(reference),
+            "EXIT_PAYOUT" => self.exit_payouts.get(reference),
             _ => None,
         }
         .copied()
@@ -380,6 +395,42 @@ fn derive_entries(inner: &AppStateInner, site_id: &str) -> Vec<Entry> {
             reference: "AVANS-MAHSUP".into(),
             description: "Avans bakiyesinden otomatik mahsup".into(),
             lines: vec![Posting::debit(dr, amount), Posting::credit(cr, amount)],
+        });
+    }
+    for p in inner.finance.exit_payouts.iter().filter(|p| {
+        crate::auth::same_id(&p.site_id, site_id)
+            && p.status == REQUEST_APPROVED
+            && p.kind == "PAYOUT"
+            && p.amount > Decimal::ZERO
+    }) {
+        let date = local_date(inner, site_id, p.decided_at.unwrap_or(p.created_at));
+        let description = match p
+            .payment_reference
+            .as_deref()
+            .map(str::trim)
+            .filter(|r| !r.is_empty())
+        {
+            Some(reference) => format!(
+                "Avans iadesi · {} · {} · {}",
+                p.beneficiary_name,
+                label_of(inner, &p.unit_id),
+                reference
+            ),
+            None => format!(
+                "Avans iadesi · {} · {}",
+                p.beneficiary_name,
+                label_of(inner, &p.unit_id)
+            ),
+        };
+        out.push(Entry {
+            date,
+            source: "EXIT_PAYOUT",
+            reference: format!("EXIT-SETTLEMENT-{}", p.id),
+            description,
+            lines: vec![
+                Posting::debit(de::ADVANCES_RECEIVED, p.amount),
+                Posting::credit(de::BANK, p.amount),
+            ],
         });
     }
     let vendor_name = |id: i64| {
@@ -652,6 +703,7 @@ fn source_kind(source: &str) -> &'static str {
         "RECEIPT" => "RECEIPT",
         "REVERSAL" => "REVERSAL",
         "ADVANCE_USE" => "ADVANCE_USE",
+        "EXIT_PAYOUT" => "EXIT_PAYOUT",
         "WAIVER" => "WAIVER",
         "WRITE_OFF" => "WRITE_OFF",
         "EXPENSE" => "EXPENSE",

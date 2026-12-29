@@ -171,6 +171,137 @@ class ScorecardTests(unittest.TestCase):
         self.assertEqual(failed[0].violations[0].subject, "91")
         self.assertIn("recorded=1500.00", failed[0].violations[0].detail)
 
+    def test_debt_components_only_exempts_cancelled_paid_rows_with_approved_cancel_correction(
+        self,
+    ) -> None:
+        i1 = next(inv for inv in health.INVARIANTS if inv.invariant_id == "I1")
+        debt_check = next(check for check in i1.checks if check.name == "debt_components")
+        sql = debt_check.sql.format(site="42")
+        self.assertIn("d.status = 'CANCELLED'", sql)
+        self.assertIn("NOT EXISTS", sql)
+        self.assertIn("FROM accrual_corrections ac", sql)
+        self.assertIn("ac.due_id = d.id", sql)
+        self.assertIn("ac.site_id = u.site_id", sql)
+        self.assertIn("ac.status = 'APPROVED'", sql)
+        for kind in ("'CANCEL'", "'REISSUE'", "'SPLIT_REISSUE'", "'RESPONSIBILITY_TRANSFER'"):
+            self.assertIn(kind, sql)
+        self.assertNotIn("'CREDIT_NOTE'", sql)
+        self.assertIn("ac.amount = ac.principal_before", sql)
+        self.assertIn("ac.paid_before = d.paid_amount", sql)
+        self.assertIn("ac.advance_credited = d.paid_amount", sql)
+        self.assertIn("d.paid_amount <> d.paid_principal + d.paid_penalty", sql)
+
+    def test_debt_components_sqlite_exercises_cancelled_paid_correction_contract(self) -> None:
+        import sqlite3
+
+        i1 = next(inv for inv in health.INVARIANTS if inv.invariant_id == "I1")
+        debt_check = next(check for check in i1.checks if check.name == "debt_components")
+
+        def run_case(
+            dues_rows: list[tuple[Any, ...]],
+            correction_rows: list[tuple[Any, ...]],
+        ) -> tuple[list[tuple[str, str, str]], health.LedgerHealthReport]:
+            conn = sqlite3.connect(":memory:")
+            try:
+                conn.executescript(
+                    """
+                    CREATE TABLE units (
+                        id INTEGER PRIMARY KEY,
+                        site_id INTEGER NOT NULL
+                    );
+                    CREATE TABLE dues_liabilities (
+                        id INTEGER PRIMARY KEY,
+                        unit_id INTEGER NOT NULL,
+                        principal_amount NUMERIC NOT NULL,
+                        delay_penalty NUMERIC NOT NULL,
+                        paid_principal NUMERIC NOT NULL,
+                        paid_penalty NUMERIC NOT NULL,
+                        paid_amount NUMERIC NOT NULL,
+                        status TEXT NOT NULL
+                    );
+                    CREATE TABLE accrual_corrections (
+                        id INTEGER PRIMARY KEY,
+                        due_id INTEGER NOT NULL,
+                        site_id INTEGER NOT NULL,
+                        status TEXT NOT NULL,
+                        kind TEXT NOT NULL,
+                        amount NUMERIC NOT NULL,
+                        principal_before NUMERIC NOT NULL,
+                        paid_before NUMERIC NOT NULL,
+                        advance_credited NUMERIC NOT NULL
+                    );
+                    """
+                )
+                conn.execute("INSERT INTO units (id, site_id) VALUES (?, ?)", (1, 42))
+                conn.executemany(
+                    """
+                    INSERT INTO dues_liabilities (
+                        id, unit_id, principal_amount, delay_penalty,
+                        paid_principal, paid_penalty, paid_amount, status
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    dues_rows,
+                )
+                conn.executemany(
+                    """
+                    INSERT INTO accrual_corrections (
+                        id, due_id, site_id, status, kind,
+                        amount, principal_before, paid_before, advance_credited
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    correction_rows,
+                )
+
+                captured_rows: list[tuple[str, str, str]] = []
+
+                def sql_fn(sql: str) -> str:
+                    if "'debt_components'" in sql:
+                        sqlite_sql = sql.replace("d.id::text", "CAST(d.id AS TEXT)")
+                        rows = conn.execute(sqlite_sql).fetchall()
+                        captured_rows.extend((str(r[0]), str(r[1]), str(r[2])) for r in rows)
+                        return "\n".join(f"{r[0]}|{r[1]}|{r[2]}" for r in rows)
+                    return ""
+
+                report = health.LedgerHealthChecker(sql_fn=sql_fn).check("42")
+                # Also execute the formatted debt_components SQL directly to verify row count.
+                direct_sql = debt_check.sql.format(site="42").replace("d.id::text", "CAST(d.id AS TEXT)")
+                direct_rows = conn.execute(direct_sql).fetchall()
+                self.assertEqual(len(captured_rows), len(direct_rows))
+                return captured_rows, report
+            finally:
+                conn.close()
+
+        # 1. Matching APPROVED CANCEL correction with 500.00 credit passes (0 rows returned).
+        rows_ok, report_ok = run_case(
+            dues_rows=[(101, 1, 1000.00, 0.00, 500.00, 0.00, 500.00, "CANCELLED")],
+            correction_rows=[(1, 101, 42, "APPROVED", "CANCEL", 1000.00, 1000.00, 500.00, 500.00)],
+        )
+        self.assertEqual(rows_ok, [])
+        self.assertEqual(report_ok.status, health.OVERALL_GREEN)
+
+        # 2. Cancelled liability with paid_amount = 500.00 and no correction is flagged.
+        rows_missing, report_missing = run_case(
+            dues_rows=[(102, 1, 1000.00, 0.00, 500.00, 0.00, 500.00, "CANCELLED")],
+            correction_rows=[],
+        )
+        self.assertEqual([r[1] for r in rows_missing], ["102"])
+        self.assertEqual(report_missing.status, health.OVERALL_RED)
+        i1_missing = next(inv for inv in report_missing.invariants if inv.invariant_id == "I1")
+        self.assertEqual(i1_missing.status, health.STATUS_FAIL)
+        self.assertEqual(i1_missing.violations[0].subject, "102")
+
+        # 3. Cancelled liability with paid_amount = 500.00 and 499.99 advance_credited is flagged.
+        rows_short, report_short = run_case(
+            dues_rows=[(103, 1, 1000.00, 0.00, 500.00, 0.00, 500.00, "CANCELLED")],
+            correction_rows=[(2, 103, 42, "APPROVED", "CANCEL", 1000.00, 1000.00, 500.00, 499.99)],
+        )
+        self.assertEqual([r[1] for r in rows_short], ["103"])
+        self.assertEqual(report_short.status, health.OVERALL_RED)
+        i1_short = next(inv for inv in report_short.invariants if inv.invariant_id == "I1")
+        self.assertEqual(i1_short.status, health.STATUS_FAIL)
+        self.assertEqual(i1_short.violations[0].subject, "103")
+
+
     def test_a_broken_check_is_an_error_not_a_pass(self) -> None:
         def sql_fn(_sql: str) -> str:
             raise RuntimeError("relation dues_liabilities does not exist")

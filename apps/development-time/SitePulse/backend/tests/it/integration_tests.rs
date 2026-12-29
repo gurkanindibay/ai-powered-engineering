@@ -6650,3 +6650,44 @@ fn duplicate_house_type_message_formats_the_amount_in_turkish() {
         "'2+1' konut tipi zaten ₺1.750,75 tutarıyla tanımlı."
     );
 }
+
+// covers: SC-03-03-08
+#[tokio::test]
+async fn saas_rejects_malformed_manager_email_without_changing_state() {
+    let state = AppState::new();
+    let service = SaasTenantService::new(state.clone());
+    let mut request = RegisterSiteRequest {
+        site_name: "Validation Site".into(),
+        city: None,
+        address: "Old address".into(),
+        site_admin_full_name: "Manager".into(),
+        site_admin_email: "kotu@".into(),
+        site_admin_phone: String::new(),
+        plan_type: None,
+        blocks: None,
+    };
+    assert!(matches!(
+        service.register_site(request.clone()).await,
+        Err(sitepulse_backend::services::saas_tenant_service::SaasTenantError::Invalid(_))
+    ));
+    request.site_admin_email = "manager@example.com".into();
+    let site = service
+        .register_site(request)
+        .await
+        .expect("register valid site");
+    let update = serde_json::from_value(serde_json::json!({
+        "address": "Rejected address", "site_admin_email": "kotu@"
+    }))
+    .expect("update request");
+    assert!(matches!(
+        service.update_site(&site.site_id, update).await,
+        Err(sitepulse_backend::services::saas_tenant_service::SaasTenantError::Invalid(_))
+    ));
+    let sites = service.get_all_sites().await;
+    let saved = sites
+        .iter()
+        .find(|s| s.site_id == site.site_id)
+        .expect("site");
+    assert_eq!(saved.address, "Old address");
+    assert_eq!(saved.primary_manager_email, "manager@example.com");
+}
