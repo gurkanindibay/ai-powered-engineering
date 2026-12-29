@@ -570,10 +570,9 @@ pub(crate) fn person_balances(
             gross.principal_amount += adjusted.principal;
             gross.delay_penalty += adjusted.fee;
         }
-        // A cancelled debt's payment moves to the advance balance, so it is not
-        // counted as paid here. `advance_offsets` treats the staff unit row the
-        // same way, also when the cancellation is dated after the year end, so
-        // both show the same closing balance.
+        // A debt cancelled by `end` moves its payment to the advance balance, so
+        // it is not counted as paid here; `advance_offsets` treats the staff
+        // unit row the same way. `as_of` leaves a later cancellation live.
         let paid_total = if cancelled {
             Decimal::ZERO
         } else {
