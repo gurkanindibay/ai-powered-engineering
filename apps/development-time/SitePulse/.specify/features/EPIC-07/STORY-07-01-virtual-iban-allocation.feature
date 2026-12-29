@@ -21,3 +21,9 @@ Feature: Flat-specific virtual IBAN allocation
     Given a flat has no virtual IBAN
     When the resident opens its payment details
     Then no IBAN number and no copy button are shown, only that none is allocated
+
+  @SC-07-01-91 @layer:flutter @linked @edge @role_manager
+  Scenario: The whole virtual IBAN is readable on a phone
+    Given a flat with a virtual IBAN
+    When the card is shown at 375px
+    Then no digit is clipped

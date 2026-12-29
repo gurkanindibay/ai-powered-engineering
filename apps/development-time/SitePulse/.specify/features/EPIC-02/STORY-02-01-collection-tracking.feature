@@ -61,3 +61,9 @@ Feature: Complex-wide dues collection tracking and progress metrics
     Given a flat owes the selected month and its due date has not passed
     When the Site Manager views the home summary
     Then the flat is counted as unpaid for the period but not as overdue
+
+  @SC-02-01-31 @layer:unit @linked @edge @role_manager
+  Scenario: A duplicate house type refusal prints the amount in Turkish format
+    Given a house type 2+1 with dues of 1750,75
+    When the manager adds 2+1 again
+    Then the refusal shows ₺1.750,75

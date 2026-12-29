@@ -30,3 +30,9 @@ Feature: Installment scheduling and accrual
     Given an owner has an advance and an older open charge
     When the manager accrues an installment
     Then the result lists the unit and amount of each automatically offset advance
+
+  @SC-10-02-93 @layer:backend @linked @role_manager
+  Scenario: Accrual amounts carry the lira sign
+    Given an owner holds an advance
+    When the manager accrues an installment
+    Then every amount in the result message is shown in lira

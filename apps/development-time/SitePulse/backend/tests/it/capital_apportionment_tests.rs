@@ -536,6 +536,7 @@ async fn when_unit_has_partial_previous_owner_or_multiple_former_owners() {
 
 #[tokio::test]
 // covers: SC-10-02-92
+// covers: SC-10-02-93
 async fn when_an_installment_offsets_advances_then_the_result_reports_the_amount() {
     let state = state_with_two_sites().await;
     let service = CapitalProjectService::new(state.clone());
@@ -567,7 +568,8 @@ async fn when_an_installment_offsets_advances_then_the_result_reports_the_amount
     assert_eq!(result.advance_offsets.len(), 1);
     assert_eq!(result.advance_offsets[0].amount, d("25.50"));
     assert_eq!(result.advance_offsets[0].debtor_type, "OWNER");
-    assert!(result.message.contains("25,50"));
+    assert!(result.message.starts_with("₺300,00 tutarındaki"));
+    assert!(result.message.contains("₺25,50 tutarındaki avans"));
     assert!(result.message.contains("otomatik mahsup"));
     assert_eq!(
         state.inner.read().await.advance_of("x-1", "OWNER"),

@@ -121,11 +121,13 @@ class _ManagementTermsPageState extends State<ManagementTermsPage> {
   }
 
   Future<void> _record() async {
+    final currentUserId =
+        widget.currentUserId ?? RepositoryRegistry.currentUserIdOrNull();
     final revokesSelfImmediately =
         _managers.isNotEmpty &&
         (_handoverDays ?? 0) == 0 &&
-        (widget.currentUserId == null ||
-            !_managers.any((p) => p.userId == widget.currentUserId));
+        (currentUserId == null ||
+            !_managers.any((p) => p.userId == currentUserId));
     if (revokesSelfImmediately) {
       final confirmed = await showSpPage<bool>(
         context: context,

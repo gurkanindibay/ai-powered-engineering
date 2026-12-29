@@ -328,6 +328,8 @@ void main() {
       expect(item.isAlreadyUploaded, false);
       expect(item.outstandingBalance, Decimal.zero);
       expect(item.notes, contains('Seçili dönemde açık aidat borcu bulunmuyor'));
+      // covers: SC-09-10-92
+      expect(item.notes, contains('Mevcut Borç tüm dönemleri kapsar'));
 
       final pendingCount = controller.reconciliationQueue.where((q) => q.isPendingApproval).length;
       expect(pendingCount, 1);

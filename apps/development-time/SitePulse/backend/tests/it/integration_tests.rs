@@ -910,6 +910,51 @@ async fn when_valid_password_registration_then_can_authenticate() {
     assert_eq!(login_res.token_type, "Bearer");
 }
 
+// covers: SC-06-02-09
+#[test]
+fn when_password_repeats_a_six_digit_block_then_refused() {
+    let refusal =
+        sitepulse_backend::auth::validate_password_for_account("123456123456", "a@x.com", "A")
+            .expect_err("a repeated block is predictable");
+    assert!(
+        refusal.contains("Tekrar eden"),
+        "unexpected refusal: {refusal}"
+    );
+}
+
+// covers: SC-06-02-10
+#[tokio::test]
+async fn when_new_password_is_the_account_name_then_change_is_refused() {
+    let state = AppState::new();
+    let invite = HomeResidentInvitationService::new(state.clone())
+        .generate_unit_invite_link("d-14", None)
+        .await
+        .expect("invitation persisted");
+    let service = AuthService::new(state);
+    let current = format!("TestPass-{}", uuid::Uuid::new_v4());
+    service
+        .register_with_password(RegisterUserRequest {
+            full_name: "Deniz Kaya".to_string(),
+            email: "dk.account@example.com".to_string(),
+            password: current.clone(),
+            phone: None,
+            unit_invite_token: Some(invite.token),
+        })
+        .await
+        .expect("Register failed");
+
+    let err = service
+        .change_password(sitepulse_backend::models::ChangePasswordRequest {
+            email: "dk.account@example.com".to_string(),
+            current_password: current,
+            new_password: "deniz kaya".to_string(),
+        })
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("adınızla"), "unexpected refusal: {err}");
+}
+
 #[tokio::test]
 async fn when_wrong_password_then_throws_exception() {
     let state = AppState::new();
@@ -6517,4 +6562,17 @@ async fn when_bulk_units_created_in_block_then_floors_follow_block_total_floors(
         .expect("4 units across 2 floors should succeed");
     let four_floors: Vec<i32> = four_units.iter().map(|u| u.floor).collect();
     assert_eq!(four_floors, vec![1, 1, 2, 2]);
+}
+
+// covers: SC-02-01-31
+#[test]
+fn duplicate_house_type_message_formats_the_amount_in_turkish() {
+    let message = sitepulse_backend::db::site_admin_repository::duplicate_house_type_message(
+        "2+1",
+        Decimal::new(175_075, 2),
+    );
+    assert_eq!(
+        message,
+        "'2+1' konut tipi zaten ₺1.750,75 tutarıyla tanımlı."
+    );
 }

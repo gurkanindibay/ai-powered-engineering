@@ -121,11 +121,7 @@ extension _UnitWorkspace on _OwnersResidentsModulePageState {
         .where((f) => f.id == ho.unitId)
         .firstOrNull;
     final owes = flat != null && flat.hasOpenDebt;
-    final overdue =
-        flat != null &&
-        (flat.overdueDebtorTypes.isNotEmpty ||
-            (!flat.isPaid && flat.daysOverdue > 0) ||
-            flat.hasOlderDebt);
+    final overdue = flat != null && flat.isOverdue;
     return _workspaceActions(
       ho,
       collect: owes && session.hasPermission('PAYMENT_RECORD_MANUAL')

@@ -290,7 +290,14 @@ class _ResidentCapitalProjectDetailsPageState
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           if (due != null)
-            Text(formatTry(due.totalAmount))
+            // A settled due has nothing left to pay; show what was charged.
+            Text(
+              formatTry(
+                due.status == DebtStatus.paid
+                    ? due.principalAmount
+                    : due.totalAmount,
+              ),
+            )
           else if (estimated != null)
             Text('Tahmini ${formatTry(estimated)}'),
           SpStatusBadge(label: label, tone: tone),

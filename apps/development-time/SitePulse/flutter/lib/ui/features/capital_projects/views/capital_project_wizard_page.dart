@@ -1,3 +1,4 @@
+import '../../../components/site_today.dart';
 import '../../../../testing/test_id.dart';
 
 import 'package:decimal/decimal.dart';
@@ -18,6 +19,8 @@ import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
 
 import '../../../components/tr_formats.dart';
+
+part 'capital_project_split_preview.dart';
 
 typedef CreateCapitalProjectCallback = Future<CapitalProjectItem?> Function({
   String? siteId,
@@ -80,6 +83,10 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
   final _decisionController = TextEditingController();
   DateTime? _pickedStartDate;
 
+  /// The server's date once loaded, the device date until then.
+  late DateTime _today;
+  bool _firstDuePicked = false;
+
   /// The first due date unless the manager chose a start date.
   DateTime get _startDate => _pickedStartDate ?? _firstDueDate;
 
@@ -108,7 +115,9 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
   void initState() {
     super.initState();
     final now = DateTime.now();
-    _firstDueDate = _addMonths(DateTime(now.year, now.month, now.day), 1);
+    _today = DateTime(now.year, now.month, now.day);
+    _firstDueDate = _addMonths(_today, 1);
+    _applySiteToday();
     _budgetController.addListener(_onBudgetChanged);
     final project = widget.existing;
     if (project == null) return;
@@ -132,6 +141,15 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
     }
   }
 
+  Future<void> _applySiteToday() async {
+    final today = await loadSiteToday();
+    if (today == null || !mounted) return;
+    setState(() {
+      _today = today;
+      if (!_isEdit && !_firstDuePicked) _firstDueDate = _addMonths(today, 1);
+    });
+  }
+
   void _onBudgetChanged() {
     if (mounted) setState(() {});
   }
@@ -145,15 +163,17 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
   }
 
   Future<void> _pickFirstDueDate() async {
-    final now = DateTime.now();
     final picked = await showDatePicker(
       context: context,
       initialDate: _firstDueDate,
-      firstDate: DateTime(now.year - 1, 1, 1),
-      lastDate: DateTime(now.year + 5, 12, 31),
+      firstDate: DateTime(_today.year - 1, 1, 1),
+      lastDate: DateTime(_today.year + 5, 12, 31),
     );
     if (picked != null && mounted) {
-      setState(() => _firstDueDate = picked);
+      setState(() {
+        _firstDuePicked = true;
+        _firstDueDate = picked;
+      });
     }
   }
 
@@ -304,7 +324,7 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
   }
 
   Widget _buildDates(BuildContext context) {
-    final latest = DateTime(DateTime.now().year + 10);
+    final latest = DateTime(_today.year + 10);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -712,79 +732,6 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
               ),
             ),
             const SizedBox(height: 24),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSplitPreviewCard(BuildContext context) {
-    final budget = MoneyInput.parse(_budgetController.text).amount;
-    if (budget == null || budget <= Decimal.zero) {
-      return const SizedBox.shrink();
-    }
-    final perInstallment = (budget / Decimal.fromInt(_installmentsCount))
-        .toDecimal(scaleOnInfinitePrecision: 2);
-    final units = widget.unitCount;
-    final hasUnits = units != null && units > 0;
-    final perUnitTotal = hasUnits
-        ? (budget / Decimal.fromInt(units)).toDecimal(
-            scaleOnInfinitePrecision: 2,
-          )
-        : null;
-    final perUnitInstallment = hasUnits
-        ? (perInstallment / Decimal.fromInt(units)).toDecimal(
-            scaleOnInfinitePrecision: 2,
-          )
-        : null;
-    final lastDueDate = _dueDate(_installmentsCount);
-
-    return testId(
-      'capital_project_split_preview',
-      Container(
-        key: const Key('capital_project_split_preview'),
-        width: double.infinity,
-        padding: const EdgeInsets.all(AppSpacing.md),
-        decoration: BoxDecoration(
-          color: AppColors.accentCyan.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(AppRadius.control),
-          border: Border.all(
-            color: AppColors.accentCyan.withValues(alpha: 0.25),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Önizleme ($_installmentsCount Taksit)',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: AppColors.primaryText(context),
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Taksit tutarı: ${formatTry(perInstallment)} • Tarihler: ${trDay(_firstDueDate.toIso8601String())} – ${trDay(lastDueDate.toIso8601String())}',
-              style: TextStyle(
-                fontSize: Theme.of(context).textTheme.bodySmall?.fontSize ?? 12,
-                color: AppColors.textPrimary(context),
-              ),
-            ),
-            if (hasUnits &&
-                perUnitTotal != null &&
-                perUnitInstallment != null) ...[
-              const SizedBox(height: 4),
-              Text(
-                _allocationBasis == 'BY_LAND_SHARE'
-                    ? 'Daire başı ortalama ($units daire): ${formatTry(perUnitTotal)} toplam (${formatTry(perUnitInstallment)} / taksit) — kesin tutar arsa payına göre hesaplanır.'
-                    : 'Daire başı eşit pay ($units daire): ${formatTry(perUnitTotal)} toplam (${formatTry(perUnitInstallment)} / taksit).',
-                style: TextStyle(
-                  fontSize:
-                      Theme.of(context).textTheme.bodySmall?.fontSize ?? 12,
-                  color: AppColors.textSecondary(context),
-                ),
-              ),
-            ],
           ],
         ),
       ),

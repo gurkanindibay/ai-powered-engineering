@@ -39,3 +39,9 @@ Feature: Quick action and modal bottom sheet link sharing
     Given a phone-sized screen
     When the invite link modal opens
     Then its subtitle wraps onto a second line instead of being cut off
+
+  @SC-04-02-07 @layer:flutter @linked @edge @role_manager
+  Scenario: A created site invitation is not reported as failed
+    Given the screen consumes the invitation as soon as it is published
+    When the manager generates a site invitation link
+    Then the action succeeds and no error message is set

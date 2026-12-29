@@ -4,6 +4,7 @@
 /// locale can be added by moving this class to ARB files
 /// (`flutter gen-l10n`) without touching every screen. Screen-specific copy
 /// still lives with its screen.
+import 'auth_strings.dart';
 import '../ui/components/tr_formats.dart';
 
 import 'package:sitepulse/l10n/handoff_strings.dart';
@@ -435,6 +436,7 @@ class AppStrings {
       return 'Bağlantı henüz yapılandırılmadı. Önce “Bağlantıyı yapılandır” ile istemci bilgilerini girin.';
     }
     final fixedSecurityMessage = switch (normalized) {
+      AuthStrings.passwordAccountRefusal => AuthStrings.googleSignInPasswordAccount,
       'security context missing' =>
         'Güvenlik yapılandırması eksik. Sistem yöneticisine bildirildi.',
       'the payment exceeds the selected outstanding balance' =>

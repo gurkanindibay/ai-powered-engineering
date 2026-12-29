@@ -20,3 +20,9 @@ Feature: Google ID token authentication and account linking
     Given a Google account whose e-mail belongs to no SitePulse user
     When it is used to sign in without an invitation
     Then the message says there is no account and an invitation link is needed
+
+  @SC-06-03-04 @layer:flutter @linked @edge
+  Scenario: A password account is told to sign in with its password
+    Given a password account with no linked Google identity
+    When Google sign-in is used with the same e-mail
+    Then the message says to sign in with the e-mail and password

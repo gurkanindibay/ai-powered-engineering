@@ -23,3 +23,9 @@ Feature: Temporary password renewal and recovery for site managers
     And the SaaS admin site card reports the temporary password as expired
     When the SaaS admin renews the temporary password
     Then the manager can sign in with the new one and choose a password
+
+  @SC-03-07-91 @layer:flutter @linked @edge @role_saas
+  Scenario: The renewed password explanation is shown in full on a phone
+    Given a renewed manager password
+    When the result screen is shown at 375px
+    Then the whole explanation is readable

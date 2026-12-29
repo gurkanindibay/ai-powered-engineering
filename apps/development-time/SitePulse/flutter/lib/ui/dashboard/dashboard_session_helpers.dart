@@ -13,15 +13,12 @@ List<FlatPaymentStatus> filterFlats(
   List<FlatPaymentStatus> list,
   String filter,
 ) => switch (filter) {
-  'OVERDUE' =>
-    list
-        .where((f) => (!f.isPaid && f.daysOverdue > 0) || f.hasOlderDebt)
-        .toList(),
+  'OVERDUE' => list.where((f) => f.isOverdue).toList(),
   // A unit that was billed nothing has not paid anything.
   'PAID' =>
     list
         .where(
-          (f) => f.isPaid && f.billedAmount > Decimal.zero && !f.hasOlderDebt,
+          (f) => f.isDebtFree && f.billedAmount > Decimal.zero,
         )
         .toList(),
   _ => list,
@@ -34,6 +31,7 @@ ComplexCollectionSummary summarizeFlats(List<FlatPaymentStatus> list) {
   var remaining = Decimal.zero;
   var advance = Decimal.zero;
   var olderDebtTotal = Decimal.zero;
+  var otherDebtTotal = Decimal.zero;
   var paid = 0;
   var unpaid = 0;
   var totalDebtUnits = 0;
@@ -42,13 +40,14 @@ ComplexCollectionSummary summarizeFlats(List<FlatPaymentStatus> list) {
     collected += flat.collectedAmount;
     advance += flat.advanceBalance;
     olderDebtTotal += flat.olderDebt;
+    otherDebtTotal += flat.otherOpenDebt;
     final owesThisPeriod = !flat.isPaid && flat.billedAmount > Decimal.zero;
     if (flat.isPaid && flat.billedAmount > Decimal.zero) paid++;
     if (owesThisPeriod) {
       unpaid++;
       remaining += flat.amountDue;
     }
-    if (owesThisPeriod || flat.hasOlderDebt) {
+    if (owesThisPeriod || flat.hasOlderDebt || flat.otherOpenDebt > Decimal.zero) {
       totalDebtUnits++;
     }
   }
@@ -58,6 +57,7 @@ ComplexCollectionSummary summarizeFlats(List<FlatPaymentStatus> list) {
     totalOverdueWithInterest: remaining,
     totalAdvanceBalance: advance,
     olderDebtTotal: olderDebtTotal,
+    otherDebtTotal: otherDebtTotal,
     paidUnitsCount: paid,
     // The same rule as the "Geciken" chip: past due, or owing from earlier.
     overdueUnitsCount: filterFlats(list, 'OVERDUE').length,

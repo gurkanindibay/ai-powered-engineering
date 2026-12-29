@@ -467,7 +467,7 @@ impl CapitalProjectService {
             )
             .await;
         let mut message = format!(
-            "{} tutarındaki {}. taksit tüm kat maliklerine başarıyla tahakkuk ettirildi.",
+            "₺{} tutarındaki {}. taksit tüm kat maliklerine başarıyla tahakkuk ettirildi.",
             crate::services::receipt_document::format_try(installment_budget),
             installment_number
         );

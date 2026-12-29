@@ -35,6 +35,17 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
   final void Function(String projectId) onRecordDisbursement;
   final void Function(UnitCapitalShareItem share)? onCollectShare;
 
+  /// The share shown beside an amount follows that amount, so equal
+  /// installments never carry the rounding remainder of a stored percentage.
+  Decimal _shareOfBudget(CapitalProjectInstallmentItem installment) {
+    if (project.totalBudget <= Decimal.zero) return installment.percentage;
+    return (installment.installmentBudget *
+            Decimal.fromInt(100) /
+            project.totalBudget)
+        .toDecimal(scaleOnInfinitePrecision: 4)
+        .round(scale: 2);
+  }
+
   @override
   Widget build(BuildContext context) {
     final proj = project;
@@ -112,7 +123,7 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '${inst.installmentNumber}. Taksit (${trShare(inst.percentage)})',
+                            '${inst.installmentNumber}. Taksit (${trShare(_shareOfBudget(inst))})',
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: Theme.of(context)

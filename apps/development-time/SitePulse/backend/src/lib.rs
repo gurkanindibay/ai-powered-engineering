@@ -17,6 +17,7 @@ pub mod finance_book;
 pub mod handlers;
 pub mod migrations;
 pub mod models;
+pub mod money_format;
 pub mod openapi;
 pub mod period_close_scheduler;
 pub mod profile_switching;

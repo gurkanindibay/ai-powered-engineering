@@ -1614,6 +1614,7 @@ class DashboardController extends ChangeNotifier {
             ? overview.summary!
             : overview.summary!.copyWith(
                 olderDebtTotal: derived.olderDebtTotal,
+                otherDebtTotal: derived.otherDebtTotal,
                 totalDebtUnitsCount: derived.totalDebtUnitsCount,
                 overdueUnitsCount: derived.overdueUnitsCount,
                 unpaidUnitsCount: derived.unpaidUnitsCount,

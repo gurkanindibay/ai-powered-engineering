@@ -1,3 +1,5 @@
+import 'package:sitepulse/ui/components/saas_site_directory.dart';
+import 'package:flutter/rendering.dart';
 import 'package:sitepulse/l10n/handoff_strings.dart';
 import 'dart:convert';
 
@@ -564,6 +566,77 @@ void main() {
       greaterThan(tester.getBottomLeft(find.text('Yönetici')).dy),
     );
   });
+
+  // covers: SC-03-02-97
+  testWidgets('the selected sort label is not truncated', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SaasSiteDirectory(
+            sites: const [],
+            itemBuilder: (_, _) => const SizedBox.shrink(),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text(SiteSort.registry.label));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(SiteSort.overdue.label).last);
+    await tester.pumpAndSettle();
+
+    final label = tester.renderObject<RenderParagraph>(
+      find.text(SiteSort.overdue.label).hitTestable(),
+    );
+    expect(
+      label.size.width,
+      greaterThanOrEqualTo(label.getMaxIntrinsicWidth(double.infinity) - 0.5),
+    );
+  });
+
+  // covers: SC-03-07-91
+  testWidgets('the renewed password explanation is shown in full at 375px', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(375, 812);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final controller = DashboardController(isTestMode: true);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showSiteProvisionedDialog(
+              context,
+              controller,
+              const ProvisionedSiteCredentials(
+                siteId: '1',
+                siteName: 'Begonya Sitesi',
+                adminName: 'Yönetici',
+                adminEmail: 'm@example.com',
+                temporaryPassword: 'x',
+                planType: 'STANDARD',
+                isRenewal: true,
+              ),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    final explanation = tester.renderObject<RenderParagraph>(
+      find.textContaining('şifresini değiştirmek zorundadır'),
+    );
+    expect(explanation.maxLines, isNull);
+    expect(explanation.didExceedMaxLines, isFalse);
+  });
+
 }
 
 class _FakeSecurity extends Fake implements AuthSecurityRepository {

@@ -72,7 +72,7 @@ Future<void> showMeetings(
               ),
               const FinanceField(
                 'scheduled_at',
-                'Tarih ve yerel saat (YYYY-AA-GG SS:dd)',
+                'Tarih ve yerel saat (GG.AA.YYYY SS:dd)',
                 kind: FinanceFieldKind.dateTime,
               ),
               const FinanceField('location', 'Toplantı yeri'),

@@ -53,3 +53,9 @@ Feature: Debt aging, delinquency tracking and sub-ledger statement
     When the resident opens the checkout
     Then it is titled as an advance top-up with no paid-month breakdown
     And the amount field uses the Turkish number format
+
+  @SC-09-03-08 @layer:flutter @linked @role_manager
+  Scenario: A payment plan starts from the site date
+    Given the device date differs from the site date
+    When the manager opens a payment plan
+    Then the first installment date follows the site date

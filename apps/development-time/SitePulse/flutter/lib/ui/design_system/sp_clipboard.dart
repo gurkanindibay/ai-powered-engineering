@@ -82,8 +82,8 @@ class SpIbanCopyRow extends StatelessWidget {
           Expanded(
             child: hasIban
                 ? SelectableText(
+                    // Wraps on a narrow screen so no digit is clipped.
                     iban,
-                    maxLines: 1,
                     style: TextStyle(
                       fontFamily: 'monospace',
                       color: AppColors.textPrimary(context),

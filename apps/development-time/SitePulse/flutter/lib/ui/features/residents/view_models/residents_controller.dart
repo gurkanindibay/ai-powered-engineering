@@ -171,9 +171,11 @@ class ResidentsController extends ChangeNotifier {
   }
 
   Future<bool> generateSiteInviteLink({String? siteId}) async {
-    unitInviteInfo = await createSiteInviteInfo(siteId: siteId);
+    final invite = await createSiteInviteInfo(siteId: siteId);
+    unitInviteInfo = invite;
+    // A listener may consume and clear [unitInviteInfo] during this call.
     notifyListeners();
-    return unitInviteInfo != null;
+    return invite != null;
   }
 
   void clearInviteInfo() {
