@@ -1688,3 +1688,41 @@ async fn an_approved_split_card_names_the_people_and_its_new_debts() {
     );
     assert_eq!(card.new_debts[0].debtor_name, "Eski Malik");
 }
+
+// covers: SC-07-11-20
+#[tokio::test]
+async fn when_a_credit_noted_liability_is_cancelled_then_the_books_take_the_credit_note_off_once() {
+    let state = fixture().await;
+    let mut due = liability("n-c", "1400.00", today() - Days::new(10));
+    due.delay_penalty = d("23.33");
+    due.total_amount = d("1423.33");
+    push_due(&state, due).await;
+    let corrections = CorrectionService::new(&state);
+    for (kind, amount) in [("CREDIT_NOTE", Some("700.00")), ("CANCEL", None)] {
+        let requested = corrections
+            .request(
+                &first_manager(),
+                request("n-c", kind, amount, "budget revision"),
+            )
+            .await
+            .unwrap();
+        corrections
+            .decide(&second_manager(), requested.id, approve())
+            .await
+            .unwrap();
+    }
+
+    let tb = AccountingService::new(&state)
+        .trial_balance(SITE, None, None)
+        .await;
+    assert!(tb.balanced);
+    for code in ["120", "600", "642"] {
+        let balance: Decimal = tb
+            .rows
+            .iter()
+            .filter(|r| r.account_code == code)
+            .map(|r| r.balance)
+            .sum();
+        assert_eq!(balance, Decimal::ZERO, "account {code}");
+    }
+}

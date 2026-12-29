@@ -13,7 +13,7 @@ use crate::{
         ADJUSTMENT_PENALTY_WAIVER, ADJUSTMENT_WRITE_OFF, CORRECTION_CREDIT_NOTE,
         CORRECTION_RESPONSIBILITY_TRANSFER, REQUEST_APPROVED,
     },
-    services::finance_common::local_date,
+    services::{accounting_service::accrual_date, finance_common::local_date},
     state::AppStateInner,
 };
 
@@ -86,8 +86,25 @@ pub(super) fn as_of<'a>(
     Cow::Owned(live)
 }
 
-/// The approved adjustments of `due`; a cancelled debt carries only the
-/// correction that cancelled it.
+/// The debts accrued by `end` as they stood then, cancelled ones first so the
+/// money they returned is in the advance pool before offsets draw on it.
+pub(super) fn accrued_by<'a>(
+    inner: &'a AppStateInner,
+    site_id: &str,
+    end: NaiveDate,
+) -> Vec<Cow<'a, DuesLiability>> {
+    let mut dues: Vec<_> = inner
+        .dues
+        .iter()
+        .filter(|due| accrual_date(due) <= end)
+        .map(|due| as_of(inner, site_id, due, end))
+        .collect();
+    dues.sort_by_key(|due| due.status != DebtStatus::Cancelled);
+    dues
+}
+
+/// The approved adjustments of `due`; a cancelled debt also carries the
+/// correction that cancelled it, on top of what was taken off before.
 pub(super) fn of_due(
     inner: &AppStateInner,
     site_id: &str,
@@ -101,12 +118,12 @@ pub(super) fn of_due(
     for c in inner.finance.corrections.iter().filter(|c| {
         c.status == REQUEST_APPROVED
             && crate::auth::same_id(&c.due_id, &due.id)
-            && is_partial(c) != cancelled
+            && (cancelled || is_partial(c))
     }) {
         let day = c
             .decided_at
             .map_or_else(today, |at| local_date(inner, site_id, at));
-        let (principal, fee) = if cancelled {
+        let (principal, fee) = if !is_partial(c) {
             (c.principal_before, c.penalty_before)
         } else {
             (Some(c.amount), c.penalty_reversed)
@@ -118,9 +135,6 @@ pub(super) fn of_due(
             start,
             end,
         );
-    }
-    if cancelled {
-        return total;
     }
     for a in inner
         .finance

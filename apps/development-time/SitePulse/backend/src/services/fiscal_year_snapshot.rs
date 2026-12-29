@@ -550,14 +550,43 @@ pub(crate) fn person_balances(
         unit_holder_person_id,
     );
 
-    for due in inner.dues.iter().filter(|due| accrual_date(due) <= end) {
-        let due = &*adjustments::as_of(inner, site_id, due, end);
+    for due in &adjustments::accrued_by(inner, site_id, end) {
+        let due: &crate::models::DuesLiability = due;
         let Some((&unit_key, label)) = units.get_key_value(due.unit_id.as_str()) else {
             continue;
         };
         let adjusted = adjustments::of_due(inner, site_id, due, start, end);
         // A cancelled debt shows what it charged and what took it back.
         let cancelled = due.status == DebtStatus::Cancelled;
+        // A debt cancelled by `end` moves its payment to the advance balance, so
+        // it is not counted as paid here; `advance_offsets` treats the staff
+        // unit row the same way. `as_of` leaves a later cancellation live.
+        let paid_total = match cancelled {
+            true => Decimal::ZERO,
+            false => due.paid_principal + due.paid_penalty,
+        };
+        let paid_by = |later: &HashMap<&str, Decimal>| {
+            paid_total - later.get(due.id.as_str()).copied().unwrap_or_default()
+        };
+        let paid_end = if cancelled {
+            Decimal::ZERO
+        } else {
+            paid_by(&paid_after_end)
+        };
+        // Paid without a receipt is taken from the advance pool; what receipts
+        // put on a cancelled debt returns to it.
+        let alloc_by_end = receipt_alloc_by_end
+            .get(due.id.as_str())
+            .copied()
+            .unwrap_or_default();
+        advances::charge_unexplained_offset(
+            &mut advances,
+            inner,
+            unit_key,
+            due,
+            paid_end - alloc_by_end,
+            unit_holder_person_id,
+        );
         if cancelled && adjusted.principal + adjusted.fee == Decimal::ZERO {
             continue;
         }
@@ -570,17 +599,6 @@ pub(crate) fn person_balances(
             gross.principal_amount += adjusted.principal;
             gross.delay_penalty += adjusted.fee;
         }
-        // A debt cancelled by `end` moves its payment to the advance balance, so
-        // it is not counted as paid here; `advance_offsets` treats the staff
-        // unit row the same way. `as_of` leaves a later cancellation live.
-        let paid_total = if cancelled {
-            Decimal::ZERO
-        } else {
-            due.paid_principal + due.paid_penalty
-        };
-        let paid_by = |later: &HashMap<&str, Decimal>| {
-            paid_total - later.get(due.id.as_str()).copied().unwrap_or_default()
-        };
         let fee_by = |date| gross.delay_penalty - late_fees_after(inner, site_id, &gross, date);
         let carried = accrual_date(due) < start;
         let (fee_before, paid_before) = if carried {
@@ -589,25 +607,6 @@ pub(crate) fn person_balances(
             (Decimal::ZERO, Decimal::ZERO)
         };
         let fee_end = fee_by(end);
-        let paid_end = if cancelled {
-            Decimal::ZERO
-        } else {
-            paid_by(&paid_after_end)
-        };
-        let alloc_by_end = receipt_alloc_by_end
-            .get(due.id.as_str())
-            .copied()
-            .unwrap_or_default();
-        if !cancelled {
-            advances::charge_unexplained_offset(
-                &mut advances,
-                inner,
-                unit_key,
-                due,
-                paid_end - alloc_by_end,
-                unit_holder_person_id,
-            );
-        }
         for person_id in due_debtors(inner, &due.id) {
             let role = due.debtor_type.as_str();
             let row = rows.entry((unit_key, person_id, role)).or_insert_with(|| {
