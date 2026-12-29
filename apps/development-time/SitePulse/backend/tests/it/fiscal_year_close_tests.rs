@@ -1638,3 +1638,294 @@ async fn receipt_with_issued_at_and_value_date_across_year_end_causes_no_phantom
     assert_eq!(person.closing_balance, d("100.00"));
     assert_eq!(person.advance_balance, d("200.00"));
 }
+
+#[tokio::test]
+async fn year_end_figures_include_late_fee_accrued_before_first_daily_row() {
+    use sitepulse_backend::services::late_fee_service::plan_accruals;
+
+    let state = closing_year().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues.clear();
+        inner.finance.late_fee_accruals.clear();
+
+        let make_preexisting_due =
+            |id: &str, period: &str, due_date: NaiveDate, person_id: i64, pre_fee: &str| {
+                let fee = d(pre_fee);
+                let mut due = liability(id, "1500.00", "0.00");
+                due.period = period.to_string();
+                due.due_date = due_date;
+                due.debtor_type = DebtorType::Tenant;
+                due.status = DebtStatus::Overdue;
+                due.delay_penalty = fee;
+                due.total_amount = d("1500.00") + fee;
+                due.penalty_accrued_through = Some(date(2026, 11, 19));
+                due.liable_person_id = Some(person_id);
+                let first = LateFeeAccrual {
+                    id: 0,
+                    site_id: SITE.to_string(),
+                    due_id: id.to_string(),
+                    accrual_date: date(2026, 11, 19),
+                    booked_on: None,
+                    outstanding_principal: d("1500.00"),
+                    segment_start: due_date,
+                    segment_base: Decimal::ZERO,
+                    cumulative_fee: fee,
+                    daily_amount: d("2.50"),
+                };
+                (due, first)
+            };
+
+        let mut next_id = 1_i64;
+        for (mut due, mut first) in [
+            make_preexisting_due(
+                "due-2026-09",
+                "Eylül 2026",
+                date(2026, 9, 10),
+                9301,
+                "175.00",
+            ),
+            make_preexisting_due("due-2025-12", "2025-12", date(2025, 12, 10), 9302, "860.00"),
+        ] {
+            first.id = next_id;
+            next_id += 1;
+            let mut rows = vec![first];
+            let mut day = date(2026, 11, 19);
+            while day < date(2027, 1, 15) {
+                day = day.succ_opt().unwrap();
+                let (mut new_rows, updated) =
+                    plan_accruals(SITE, &due, rows.last(), day).expect("daily accrual");
+                for row in &mut new_rows {
+                    row.id = next_id;
+                    next_id += 1;
+                }
+                rows.extend(new_rows);
+                due = updated;
+            }
+            inner.dues.push(due);
+            inner.finance.late_fee_accruals.extend(rows);
+        }
+    }
+
+    let request = reasons_for_warnings(&state, 2026).await;
+    let snapshot = FiscalYearCloseService::new(&state)
+        .close(
+            &manager("manager-close"),
+            2026,
+            &request,
+            "close-pre-row-late-fee",
+        )
+        .await
+        .unwrap();
+
+    // due-2026-09: 175.00 (70 days through 2026-11-19) + 42 x 2.50 = 280.00.
+    // due-2025-12: 860.00 (344 days through 2026-11-19) + 42 x 2.50 = 965.00.
+    // The 15 days in Jan 2027 (37.50 each) are excluded from 2026.
+    assert_eq!(snapshot.total_income, d("2745.00"));
+    assert_eq!(unit_row(&snapshot).late_fees, d("1245.00"));
+    let tenant_2026 = snapshot
+        .person_balances
+        .iter()
+        .find(|p| p.person_id == 9301)
+        .expect("2026 tenant balance");
+    assert_eq!(tenant_2026.late_fees, d("280.00"));
+    assert_eq!(tenant_2026.closing_balance, d("1780.00"));
+
+    let carried = unit_row(&snapshot)
+        .carried_forward_debts
+        .iter()
+        .find(|debt| debt.due_id == "due-2025-12")
+        .expect("carried 2025 debt");
+    assert_eq!(carried.remaining_amount, d("2465.00"));
+}
+
+#[tokio::test]
+async fn year_end_advance_balance_subtracts_approved_exit_payouts_in_year() {
+    let make_payout =
+        |id: i64, site_id: &str, beneficiary: &str, amount: &str, status: &str, decided: &str| {
+            AdvanceExitSettlement {
+                id,
+                site_id: site_id.to_string(),
+                unit_id: UNIT.to_string(),
+                unit_label: String::new(),
+                request_key: format!("exit-{id}"),
+                kind: "PAYOUT".to_string(),
+                source_debtor: "TENANT".to_string(),
+                target_debtor: None,
+                amount: d(amount),
+                beneficiary_name: "Departed Tenant".to_string(),
+                beneficiary_person_id: Some(beneficiary.to_string()),
+                note: None,
+                requested_by: "manager".to_string(),
+                status: status.to_string(),
+                decided_by: Some("approver".to_string()),
+                decided_at: Some(
+                    chrono::DateTime::parse_from_rfc3339(decided)
+                        .unwrap()
+                        .with_timezone(&chrono::Utc),
+                ),
+                decision_note: None,
+                payment_reference: Some(format!("PAY-{id}")),
+                self_approved: false,
+                created_at: chrono::DateTime::parse_from_rfc3339("2026-12-01T10:00:00Z")
+                    .unwrap()
+                    .with_timezone(&chrono::Utc),
+            }
+        };
+
+    let state = closing_year().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues.clear();
+        inner.payment_receipts.clear();
+        // Departed tenant (9401) had a 500.00 advance fully refunded before year end.
+        inner.payment_receipts.push(test_receipt(
+            21,
+            Some(9401),
+            DebtorType::Tenant,
+            "2026-11-01T10:00:00Z",
+            d("500.00"),
+        ));
+        // Owner (9403) advance must stay untouched by tenant payouts.
+        inner.payment_receipts.push(test_receipt(
+            23,
+            Some(9403),
+            DebtorType::Owner,
+            "2026-11-10T10:00:00Z",
+            d("200.00"),
+        ));
+        // Tenant (9404) advance with only pending, foreign-site, and post-year-end payouts.
+        inner.payment_receipts.push(test_receipt(
+            24,
+            Some(9404),
+            DebtorType::Tenant,
+            "2026-11-12T10:00:00Z",
+            d("300.00"),
+        ));
+
+        inner.finance.exit_payouts.extend([
+            make_payout(
+                1,
+                SITE,
+                "9401",
+                "500.00",
+                "APPROVED",
+                "2026-12-29T12:00:00Z",
+            ),
+            make_payout(3, SITE, "9404", "100.00", "PENDING", "2026-12-20T12:00:00Z"),
+            make_payout(
+                4,
+                "site-other",
+                "9404",
+                "100.00",
+                "APPROVED",
+                "2026-12-20T12:00:00Z",
+            ),
+            make_payout(
+                5,
+                SITE,
+                "9404",
+                "100.00",
+                "APPROVED",
+                "2027-01-05T12:00:00Z",
+            ),
+        ]);
+    }
+
+    let request = reasons_for_warnings(&state, 2026).await;
+    let snapshot = FiscalYearCloseService::new(&state)
+        .close(
+            &manager("manager-close"),
+            2026,
+            &request,
+            "close-exit-payouts",
+        )
+        .await
+        .unwrap();
+
+    assert!(snapshot.person_balances.iter().all(|p| p.person_id != 9401));
+    let owner = snapshot
+        .person_balances
+        .iter()
+        .find(|p| p.person_id == 9403 && p.debtor_type == "OWNER")
+        .expect("owner advance row");
+    assert_eq!(owner.advance_balance, d("200.00"));
+    let remaining_tenant = snapshot
+        .person_balances
+        .iter()
+        .find(|p| p.person_id == 9404 && p.debtor_type == "TENANT")
+        .expect("tenant advance not yet paid out at year end");
+    assert_eq!(remaining_tenant.advance_balance, d("300.00"));
+
+    let view = sitepulse_backend::services::fiscal_year_pack_service::unit_year_statement(
+        &state, SITE, 2026, UNIT,
+    )
+    .await
+    .unwrap();
+    assert_eq!(view.advance_balance, d("500.00"));
+}
+
+#[tokio::test]
+async fn year_end_advance_balance_clears_co_payer_receipt_on_exit_payout() {
+    let state = closing_year().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues.clear();
+        inner.payment_receipts.clear();
+        // Co-payer tenant receipt (9409) cleared by exit payout naming beneficiary 9402.
+        inner.payment_receipts.push(test_receipt(
+            22,
+            Some(9409),
+            DebtorType::Tenant,
+            "2026-11-05T10:00:00Z",
+            d("120.00"),
+        ));
+        inner.finance.exit_payouts.push(AdvanceExitSettlement {
+            id: 2,
+            site_id: SITE.to_string(),
+            unit_id: UNIT.to_string(),
+            unit_label: String::new(),
+            request_key: "exit-copayer".to_string(),
+            kind: "PAYOUT".to_string(),
+            source_debtor: "TENANT".to_string(),
+            target_debtor: None,
+            amount: d("120.00"),
+            beneficiary_name: "Departed Tenant".to_string(),
+            beneficiary_person_id: Some("9402".to_string()),
+            note: None,
+            requested_by: "manager".to_string(),
+            status: "APPROVED".to_string(),
+            decided_by: Some("approver".to_string()),
+            decided_at: Some(
+                chrono::DateTime::parse_from_rfc3339("2026-12-20T12:00:00Z")
+                    .unwrap()
+                    .with_timezone(&chrono::Utc),
+            ),
+            decision_note: None,
+            payment_reference: Some("PAY-2".to_string()),
+            self_approved: false,
+            created_at: chrono::DateTime::parse_from_rfc3339("2026-12-01T10:00:00Z")
+                .unwrap()
+                .with_timezone(&chrono::Utc),
+        });
+    }
+
+    let request = reasons_for_warnings(&state, 2026).await;
+    let snapshot = FiscalYearCloseService::new(&state)
+        .close(
+            &manager("manager-close"),
+            2026,
+            &request,
+            "close-exit-payout-copayer",
+        )
+        .await
+        .unwrap();
+
+    assert!(snapshot.person_balances.is_empty());
+    let view = sitepulse_backend::services::fiscal_year_pack_service::unit_year_statement(
+        &state, SITE, 2026, UNIT,
+    )
+    .await
+    .unwrap();
+    assert_eq!(view.advance_balance, Decimal::ZERO);
+}
