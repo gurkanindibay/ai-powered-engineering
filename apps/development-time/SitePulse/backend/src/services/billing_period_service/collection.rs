@@ -15,18 +15,21 @@ pub(super) fn collection_for(
     let key = BillingPeriod::parse(&period.period_name)
         .map_err(|_| invalid("The billing period does not have a valid month key"))?;
     let live = summary_for_live(inner, site_id, &period.id, key, period.status)?;
-    let snapshot = (period.status == DuesPeriodStatus::Closed)
-        .then(|| {
-            inner
-                .dues_period_snapshots
-                .iter()
-                .filter(|snapshot| {
-                    crate::auth::same_id(&snapshot.site_id, site_id)
-                        && crate::auth::same_id(&snapshot.period_id, period_id)
-                })
-                .max_by_key(|snapshot| snapshot.snapshot_version)
-        })
-        .flatten();
+    let snapshot = matches!(
+        period.status,
+        DuesPeriodStatus::Closed | DuesPeriodStatus::Locked
+    )
+    .then(|| {
+        inner
+            .dues_period_snapshots
+            .iter()
+            .filter(|snapshot| {
+                crate::auth::same_id(&snapshot.site_id, site_id)
+                    && crate::auth::same_id(&snapshot.period_id, period_id)
+            })
+            .max_by_key(|snapshot| snapshot.snapshot_version)
+    })
+    .flatten();
     let (accrued, collected_by_close) = snapshot
         .map(|snapshot| (snapshot.accrued, snapshot.collected))
         .unwrap_or((live.accrued, live.collected));

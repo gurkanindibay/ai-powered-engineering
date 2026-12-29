@@ -175,6 +175,7 @@ async fn preview_payer_item(
                 unit_id: UNIT.to_string(),
                 sender_name: Some(sender.to_string()),
                 value_date: Some(date),
+                ..Default::default()
             }],
         }),
     )
@@ -504,6 +505,7 @@ async fn multi_date_preview_preserves_order_and_site_scope() {
             unit_id: unit.to_string(),
             sender_name: Some("Oya Çelik".to_string()),
             value_date: Some(value_date),
+            ..Default::default()
         },
     )
     .collect();
@@ -530,4 +532,125 @@ async fn multi_date_preview_preserves_order_and_site_scope() {
             ("repeat", d("1575.00"))
         ]
     );
+}
+
+#[tokio::test]
+async fn batch_preview_matches_booked_allocation_across_different_value_dates() {
+    let state = AppState::new();
+    let nov10 = NaiveDate::from_ymd_opt(2026, 11, 10).unwrap();
+    let nov16 = NaiveDate::from_ymd_opt(2026, 11, 16).unwrap();
+    let nov17 = NaiveDate::from_ymd_opt(2026, 11, 17).unwrap();
+    let nov19 = NaiveDate::from_ymd_opt(2026, 11, 19).unwrap();
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues.retain(|x| x.unit_id != UNIT);
+        let mut due = overdue("nov-due", "1500.00", nov10);
+        due.period = "2026-11".to_string();
+        due.penalty_accrued_through = Some(nov19);
+        due.delay_penalty = d("22.50");
+        due.total_amount = d("1522.50");
+        due.liable_person_id = Some(TENANT_PERSON);
+        inner.dues.push(due);
+        inner.reconciliation_queue.clear();
+        let mut user = inner.users.first().cloned().expect("a seeded user");
+        user.id = "tenant-oya".to_string();
+        user.full_name = "Oya Çelik".to_string();
+        user.person_id = Some(TENANT_PERSON);
+        inner.users.push(user);
+        inner
+            .units
+            .iter_mut()
+            .find(|u| u.id == UNIT)
+            .expect("the seeded unit")
+            .tenant_user_id = Some("tenant-oya".to_string());
+    }
+
+    let make_preview_lines = |include_first: bool| {
+        vec![
+            sitepulse_backend::handlers::PayerPreviewLine {
+                match_id: "M-16".to_string(),
+                unit_id: UNIT.to_string(),
+                sender_name: Some("Oya Çelik".to_string()),
+                value_date: Some(nov16),
+                amount: Some(d("1500.00")),
+                included_in_batch: include_first,
+                ..Default::default()
+            },
+            sitepulse_backend::handlers::PayerPreviewLine {
+                match_id: "M-17".to_string(),
+                unit_id: UNIT.to_string(),
+                sender_name: Some("Oya Çelik".to_string()),
+                value_date: Some(nov17),
+                amount: Some(d("500.00")),
+                included_in_batch: true,
+                ..Default::default()
+            },
+        ]
+    };
+
+    // Unchecked first line does not reduce the second line's quoted debt.
+    let axum::Json(unchecked_preview) = sitepulse_backend::handlers::preview_statement_payers(
+        axum::extract::State(state.clone()),
+        sitepulse_backend::tenancy::TenantScope::platform(),
+        axum::Json(sitepulse_backend::handlers::PayerPreviewRequest {
+            site_id: SITE.to_string(),
+            lines: make_preview_lines(false),
+        }),
+    )
+    .await
+    .expect("unchecked preview");
+    assert_eq!(unchecked_preview.items[1].payable_debt, d("1517.50"));
+
+    // Checked first line (16.11 ₺1.500,00) settles ₺15,00 fee + ₺1.485,00 principal,
+    // leaving ₺15,00 principal that accrues ₺0,02 fee by 17.11 (₺15,02 total).
+    let axum::Json(batch_preview) = sitepulse_backend::handlers::preview_statement_payers(
+        axum::extract::State(state.clone()),
+        sitepulse_backend::tenancy::TenantScope::platform(),
+        axum::Json(sitepulse_backend::handlers::PayerPreviewRequest {
+            site_id: SITE.to_string(),
+            lines: make_preview_lines(true),
+        }),
+    )
+    .await
+    .expect("batch preview");
+    assert_eq!(batch_preview.items[0].payable_debt, d("1515.00"));
+    assert_eq!(batch_preview.items[1].payable_debt, d("15.02"));
+    assert_eq!(batch_preview.items[1].debtors.len(), 1);
+    assert_eq!(batch_preview.items[1].debtors[0].principal, d("15.00"));
+    assert_eq!(batch_preview.items[1].debtors[0].delay_fee, d("0.02"));
+    assert_eq!(batch_preview.items[1].debtors[0].total, d("15.02"));
+
+    // Booking the same two lines produces the exact same ₺15,02 debt + ₺484,98 advance.
+    let mut line1 = statement_line("1500.00", nov16);
+    line1.match_id = "M-16".to_string();
+    line1.transaction.transaction_id = "TX-16".to_string();
+    line1.transaction.sender_name = Some("Oya Çelik".to_string());
+    let mut line2 = statement_line("500.00", nov17);
+    line2.match_id = "M-17".to_string();
+    line2.transaction.transaction_id = "TX-17".to_string();
+    line2.transaction.sender_name = Some("Oya Çelik".to_string());
+
+    let (_, axum::Json(confirmed)) = sitepulse_backend::handlers::confirm_reconciliation(
+        axum::extract::State(state.clone()),
+        sitepulse_backend::tenancy::TenantScope::platform(),
+        axum::Json(ConfirmReconciliationRequest {
+            site_id: SITE.to_string(),
+            match_ids: vec!["M-16".to_string(), "M-17".to_string()],
+            matches: vec![line1, line2],
+            optional_message: None,
+            remember_sender_iban: None,
+            owner_capital_match_ids: Vec::new(),
+            debtor_assignments: Default::default(),
+        }),
+    )
+    .await
+    .expect("batch confirmation");
+    assert_eq!(confirmed.total_debt_applied, Some(d("1515.02")));
+    assert_eq!(confirmed.total_advance_credited, Some(d("484.98")));
+
+    let receipts = state.inner.read().await.payment_receipts.clone();
+    let second_receipt = receipts.last().expect("second receipt");
+    assert_eq!(second_receipt.allocated_principal, d("15.00"));
+    assert_eq!(second_receipt.allocated_penalty, d("0.02"));
+    assert_eq!(second_receipt.allocated_advance, d("484.98"));
 }

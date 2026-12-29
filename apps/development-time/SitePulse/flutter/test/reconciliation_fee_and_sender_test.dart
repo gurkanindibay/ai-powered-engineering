@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:archive/archive.dart';
@@ -938,4 +939,255 @@ void main() {
     );
   });
 
+  // covers: SC-09-10-24
+  testWidgets('failed preview refresh after move blocks confirmation until retried or removed', (tester) async {
+    tester.view.physicalSize = const Size(1280, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final ownerDebt = UnitDebtQuote(
+      unitId: '5',
+      debtorType: 'OWNER',
+      principal: Decimal.parse('1520.00'),
+      delayFee: Decimal.zero,
+      total: Decimal.parse('1520.00'),
+    );
+    final quote = ReconciliationDebtQuote(items: [ownerDebt]);
+    final tenantSender = ReconciliationPayer(
+      'TENANT',
+      hasPayableDebt: false,
+      debtors: [ownerDebt],
+    );
+    final item = ReconciliationQueueItem(
+      matchId: 'm-fail',
+      transaction: BankStatementParsedItem(
+        transactionId: 'TX-FAIL',
+        date: DateTime(2026, 11, 18),
+        amount: Decimal.parse('1800.00'),
+        currency: 'TRY',
+        description: 'SEVGİ ŞAHİN D:5',
+        senderName: 'SEVGİ ŞAHİN',
+      ),
+      matchedUnitId: '5',
+      matchedBlock: 'A',
+      matchedUnitNumber: 5,
+      matchedResidentName: 'SEVGİ ŞAHİN',
+      confidenceScore: 95,
+      outstandingBalance: Decimal.parse('1520.00'),
+      amountMatchesBalance: false,
+      status: 'ONAY_BEKLIYOR',
+    );
+
+    final completers = <Completer<Map<String, ReconciliationPayer>>>[];
+    ReconciliationConfirmationResult? result;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: ElevatedButton(
+              onPressed: () async {
+                result = await showReconciliationConfirmationPage(
+                  context: context,
+                  items: [item],
+                  quoteFor: (_) async => quote,
+                  payerRoles: Future.value({'m-fail': tenantSender}),
+                  reloadPayerRoles: (_, _, _) {
+                    final c = Completer<Map<String, ReconciliationPayer>>();
+                    completers.add(c);
+                    return c.future;
+                  },
+                  isBatch: true,
+                );
+              },
+              child: const Text('Open Confirm'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // 1. Fail after move -> confirm disabled -> clear assignment recovers cleanly.
+    await tester.tap(find.text('Open Confirm'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const Key('confirm_apply_other_m-fail')));
+    await tester.tap(find.byKey(const Key('confirm_apply_other_m-fail')));
+    await tester.pump();
+
+    expect(completers, hasLength(1));
+    expect(
+      tester.widget<ElevatedButton>(
+        find.widgetWithText(ElevatedButton, 'Onayla ve Kaydet'),
+      ).onPressed,
+      isNull,
+    );
+
+    completers.first.completeError(StateError('network'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Borçlu ataması doğrulanamadı'), findsOneWidget);
+    final confirmFinder = find.widgetWithText(ElevatedButton, 'Onayla ve Kaydet');
+    expect(tester.widget<ElevatedButton>(confirmFinder).onPressed, isNull);
+    await tester.ensureVisible(confirmFinder);
+    await tester.tap(confirmFinder, warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(result, isNull);
+    expect(find.text('Eşleştirme ve Tahsilat Onayı'), findsOneWidget);
+
+    await tester.ensureVisible(
+      find.byKey(const Key('reconciliation_preview_clear_assignment')),
+    );
+    await tester.tap(
+      find.byKey(const Key('reconciliation_preview_clear_assignment')),
+    );
+    await tester.pump();
+    expect(completers, hasLength(2));
+    completers[1].complete({'m-fail': tenantSender});
+    await tester.pumpAndSettle();
+
+    expect(find.text('Borçlu ataması doğrulanamadı'), findsNothing);
+    expect(tester.widget<ElevatedButton>(confirmFinder).onPressed, isNotNull);
+    await tester.ensureVisible(confirmFinder);
+    await tester.tap(confirmFinder);
+    await tester.pumpAndSettle();
+    expect(result?.debtorAssignments, isEmpty);
+
+    // 2. Fail after move -> retry succeeds -> confirms with explicit override.
+    result = null;
+    await tester.tap(find.text('Open Confirm'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const Key('confirm_apply_other_m-fail')));
+    await tester.tap(find.byKey(const Key('confirm_apply_other_m-fail')));
+    await tester.pump();
+    expect(completers, hasLength(3));
+    completers[2].completeError(StateError('timeout'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Borçlu ataması doğrulanamadı'), findsOneWidget);
+    expect(tester.widget<ElevatedButton>(confirmFinder).onPressed, isNull);
+
+    await tester.ensureVisible(
+      find.byKey(const Key('reconciliation_preview_retry')),
+    );
+    await tester.tap(find.byKey(const Key('reconciliation_preview_retry')));
+    await tester.pump();
+    expect(completers, hasLength(4));
+    expect(tester.widget<ElevatedButton>(confirmFinder).onPressed, isNull);
+
+    completers[3].complete({'m-fail': tenantSender});
+    await tester.pumpAndSettle();
+
+    expect(find.text('Borçlu ataması doğrulanamadı'), findsNothing);
+    expect(tester.widget<ElevatedButton>(confirmFinder).onPressed, isNotNull);
+    await tester.ensureVisible(confirmFinder);
+    await tester.tap(confirmFinder);
+    await tester.pumpAndSettle();
+    expect(result?.debtorAssignments, {'m-fail': 'OWNER'});
+  });
+
+  // covers: SC-09-10-24
+  testWidgets('out-of-order preview completion ignores earlier response and keeps latest state for confirm', (tester) async {
+    tester.view.physicalSize = const Size(1280, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final ownerDebt = UnitDebtQuote(
+      unitId: '5',
+      debtorType: 'OWNER',
+      principal: Decimal.parse('1520.00'),
+      delayFee: Decimal.zero,
+      total: Decimal.parse('1520.00'),
+    );
+    final quote = ReconciliationDebtQuote(items: [ownerDebt]);
+    final tenantSender = ReconciliationPayer(
+      'TENANT',
+      hasPayableDebt: false,
+      debtors: [ownerDebt],
+    );
+    final ownerSenderNoMismatch = ReconciliationPayer(
+      'OWNER',
+      hasPayableDebt: true,
+      debtors: [ownerDebt],
+    );
+    final item = ReconciliationQueueItem(
+      matchId: 'm-ooo',
+      transaction: BankStatementParsedItem(
+        transactionId: 'TX-OOO',
+        date: DateTime(2026, 11, 18),
+        amount: Decimal.parse('1800.00'),
+        currency: 'TRY',
+        description: 'SEVGİ ŞAHİN D:5',
+        senderName: 'SEVGİ ŞAHİN',
+      ),
+      matchedUnitId: '5',
+      matchedBlock: 'A',
+      matchedUnitNumber: 5,
+      matchedResidentName: 'SEVGİ ŞAHİN',
+      confidenceScore: 95,
+      outstandingBalance: Decimal.parse('1520.00'),
+      amountMatchesBalance: false,
+      status: 'ONAY_BEKLIYOR',
+    );
+
+    final completers = <Completer<Map<String, ReconciliationPayer>>>[];
+    ReconciliationConfirmationResult? result;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: ElevatedButton(
+              onPressed: () async {
+                result = await showReconciliationConfirmationPage(
+                  context: context,
+                  items: [item],
+                  quoteFor: (_) async => quote,
+                  payerRoles: Future.value({'m-ooo': tenantSender}),
+                  reloadPayerRoles: (_, _, _) {
+                    final c = Completer<Map<String, ReconciliationPayer>>();
+                    completers.add(c);
+                    return c.future;
+                  },
+                  isBatch: true,
+                );
+              },
+              child: const Text('Open OOO'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open OOO'));
+    await tester.pumpAndSettle();
+
+    // Start request 1 via move, then request 2 via capital-dues toggle before request 1 finishes.
+    await tester.ensureVisible(find.byKey(const Key('confirm_apply_other_m-ooo')));
+    await tester.tap(find.byKey(const Key('confirm_apply_other_m-ooo')));
+    await tester.pump();
+    expect(completers, hasLength(1));
+
+    await tester.tap(find.text('Seçili ödemeleri malik demirbaş borcuna işle'));
+    await tester.pump();
+    expect(completers, hasLength(2));
+
+    // Newer request (index 1) finishes first with the tenant mismatch state.
+    completers[1].complete({'m-ooo': tenantSender});
+    await tester.pumpAndSettle();
+
+    // Older request (index 0) finishes late with a conflicting role that would drop the override.
+    completers[0].complete({'m-ooo': ownerSenderNoMismatch});
+    await tester.pumpAndSettle();
+
+    final confirmFinder = find.widgetWithText(ElevatedButton, 'Onayla ve Kaydet');
+    expect(tester.widget<ElevatedButton>(confirmFinder).onPressed, isNotNull);
+    await tester.ensureVisible(confirmFinder);
+    await tester.tap(confirmFinder);
+    await tester.pumpAndSettle();
+
+    expect(result?.settlesOwnerCapitalDues, isTrue);
+    expect(result?.debtorAssignments, {'m-ooo': 'OWNER'});
+  });
 }

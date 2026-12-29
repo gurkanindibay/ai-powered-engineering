@@ -374,6 +374,7 @@ void _showImportSummaryModal(
         debtorAssignments: debtors,
       ),
       loadPayerRoles: controller.reconciliationController.payerRoles,
+      loadBatchPayerRoles: controller.reconciliationController.payerRoles,
       successMessage: () => controller.reconciliationSuccessMessage,
       failureReason: () => controller.reconciliationController.confirmationError,
       loadDebtQuote: controller.reconciliationController.debtQuote,

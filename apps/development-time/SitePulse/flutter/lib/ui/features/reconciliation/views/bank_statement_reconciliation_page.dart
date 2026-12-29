@@ -84,18 +84,23 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
       _payerRolesKey = '';
       return _payerRolesFuture = Future.value(const {});
     }
+    final useControllerBatch = widget.loadPayerRoles == null;
     final key = pending
         .map(
-          (q) =>
-              '${q.matchId}:${q.assignedUnitId ?? q.matchedUnitId}:${q.transaction.senderName ?? ''}:${q.transaction.date}',
+          (q) => useControllerBatch
+              ? '${q.matchId}:${q.assignedUnitId ?? q.matchedUnitId}:${q.transaction.senderName ?? ''}:${q.transaction.date}:${_selectedMatchIds.contains(q.matchId)}:${_movedTo[q.matchId] ?? ''}'
+              : '${q.matchId}:${q.assignedUnitId ?? q.matchedUnitId}:${q.transaction.senderName ?? ''}:${q.transaction.date}',
         )
         .join('|');
     if (key != _payerRolesKey) {
       _payerRolesKey = key;
-      final loader =
-          widget.loadPayerRoles ??
-          widget.controller.reconciliationController.payerRoles;
-      _payerRolesFuture = loader(pending)
+      _payerRolesFuture = (useControllerBatch
+              ? widget.controller.reconciliationController.payerRoles(
+                  pending,
+                  selectedMatchIds: Set<String>.from(_selectedMatchIds),
+                  debtorAssignments: Map<String, String>.from(_movedTo),
+                )
+              : widget.loadPayerRoles!(pending))
           .catchError((_, _) => const <String, ReconciliationPayer>{})
         ..ignore();
       _payerRolesFuture.then((roles) {

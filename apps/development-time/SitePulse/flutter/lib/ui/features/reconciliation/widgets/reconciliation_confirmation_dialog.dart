@@ -1,11 +1,15 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tonal_button.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
 import '../../../../l10n/app_strings.dart';
 import '../../../components/sp_dialog_pages.dart';
+import 'reconciliation_confirmation_sections.dart';
 import 'reconciliation_debt_view.dart';
 
 /// Confirmation result returned by [showReconciliationConfirmationPage].
@@ -44,6 +48,12 @@ Future<ReconciliationConfirmationResult?> showReconciliationConfirmationPage({
   required List<ReconciliationQueueItem> items,
   required Future<ReconciliationDebtQuote?> Function(DateTime) quoteFor,
   required Future<Map<String, ReconciliationPayer>> payerRoles,
+  Future<Map<String, ReconciliationPayer>> Function(
+    List<ReconciliationQueueItem> items,
+    Map<String, String> movedTo,
+    bool settlesOwnerCapitalDues,
+  )?
+  reloadPayerRoles,
   Map<String, String> initialDebtorAssignments = const {},
   void Function(String matchId, String? role)? onDebtorAssignmentChanged,
   bool isBatch = false,
@@ -56,6 +66,7 @@ Future<ReconciliationConfirmationResult?> showReconciliationConfirmationPage({
       items: items,
       quoteFor: quoteFor,
       payerRoles: payerRoles,
+      reloadPayerRoles: reloadPayerRoles,
       initialDebtorAssignments: initialDebtorAssignments,
       onDebtorAssignmentChanged: onDebtorAssignmentChanged,
       isBatch: isBatch,
@@ -68,6 +79,7 @@ class _ReconciliationConfirmationBody extends StatefulWidget {
     required this.items,
     required this.quoteFor,
     required this.payerRoles,
+    this.reloadPayerRoles,
     required this.initialDebtorAssignments,
     required this.onDebtorAssignmentChanged,
     required this.isBatch,
@@ -76,6 +88,12 @@ class _ReconciliationConfirmationBody extends StatefulWidget {
   final List<ReconciliationQueueItem> items;
   final Future<ReconciliationDebtQuote?> Function(DateTime) quoteFor;
   final Future<Map<String, ReconciliationPayer>> payerRoles;
+  final Future<Map<String, ReconciliationPayer>> Function(
+    List<ReconciliationQueueItem> items,
+    Map<String, String> movedTo,
+    bool settlesOwnerCapitalDues,
+  )?
+  reloadPayerRoles;
   final Map<String, String> initialDebtorAssignments;
   final void Function(String matchId, String? role)? onDebtorAssignmentChanged;
   final bool isBatch;
@@ -94,12 +112,61 @@ class _ReconciliationConfirmationBodyState
   late final Map<String, String> _movedTo;
   final Map<DateTime, Future<ReconciliationDebtQuote?>> _itemQuotes = {};
   final Map<DateTime, ReconciliationDebtQuote?> _resolvedQuotes = {};
-  late final Future<Map<String, ReconciliationPayer>> _trackedPayerRoles;
+  late Future<Map<String, ReconciliationPayer>> _trackedPayerRoles;
   Map<String, ReconciliationPayer> _resolvedRoles = const {};
+  int _previewSeq = 0;
+  bool _previewLoading = false;
+  bool _previewError = false;
   late final TextEditingController _messageController;
   late String _lastDefaultMessage;
   bool _sendMessage = false;
   bool _settlesOwnerCapitalDues = false;
+
+  bool get _canConfirm =>
+      _movedTo.isEmpty || (!_previewLoading && !_previewError);
+
+  Future<Map<String, ReconciliationPayer>> _trackRoles(
+    Future<Map<String, ReconciliationPayer>> future,
+  ) {
+    final seq = ++_previewSeq;
+    _previewLoading = true;
+    _previewError = false;
+    var isSync = true;
+    final tracked = future.then(
+      (roles) {
+        if (!mounted || seq != _previewSeq) return _resolvedRoles;
+        void apply() {
+          _resolvedRoles = roles;
+          _previewLoading = false;
+          _previewError = false;
+          _syncDefaultMessage();
+        }
+
+        if (isSync) {
+          apply();
+        } else {
+          setState(apply);
+        }
+        return roles;
+      },
+      onError: (_, _) {
+        if (!mounted || seq != _previewSeq) return _resolvedRoles;
+        void apply() {
+          _previewLoading = false;
+          _previewError = true;
+        }
+
+        if (isSync) {
+          apply();
+        } else {
+          setState(apply);
+        }
+        return _resolvedRoles;
+      },
+    );
+    isSync = false;
+    return tracked;
+  }
 
   @override
   void initState() {
@@ -115,17 +182,7 @@ class _ReconciliationConfirmationBodyState
     );
     _movedTo = Map<String, String>.from(widget.initialDebtorAssignments);
 
-    _trackedPayerRoles = widget.payerRoles.then(
-      (roles) {
-        _resolvedRoles = roles;
-        if (mounted) _syncDefaultMessage();
-        return roles;
-      },
-      onError: (_, _) {
-        _resolvedRoles = const {};
-        return const <String, ReconciliationPayer>{};
-      },
-    );
+    _trackedPayerRoles = _trackRoles(widget.payerRoles);
 
     _lastDefaultMessage = _buildDefaultMessage(
       _single == null
@@ -174,6 +231,39 @@ class _ReconciliationConfirmationBodyState
     _lastDefaultMessage = nextDefault;
   }
 
+  void _refreshTrackedRoles() {
+    if (widget.reloadPayerRoles case final reload?) {
+      _trackedPayerRoles = _trackRoles(
+        reload(
+          widget.items,
+          Map<String, String>.from(_movedTo),
+          _settlesOwnerCapitalDues,
+        ),
+      );
+    }
+  }
+
+  void _retryPreview() {
+    if (widget.reloadPayerRoles == null) return;
+    setState(() {
+      _refreshTrackedRoles();
+    });
+  }
+
+  void _clearAssignments() {
+    if (_movedTo.isEmpty) return;
+    final removedIds = _movedTo.keys.toList(growable: false);
+    setState(() {
+      _movedTo.clear();
+      _previewError = false;
+      _refreshTrackedRoles();
+    });
+    _syncDefaultMessage();
+    for (final matchId in removedIds) {
+      widget.onDebtorAssignmentChanged?.call(matchId, null);
+    }
+  }
+
   void _onMove(String matchId, String? role) {
     setState(() {
       if (role == null) {
@@ -181,16 +271,22 @@ class _ReconciliationConfirmationBodyState
       } else {
         _movedTo[matchId] = role;
       }
+      _refreshTrackedRoles();
     });
     _syncDefaultMessage();
     widget.onDebtorAssignmentChanged?.call(matchId, role);
   }
 
   void _confirm() {
+    if (!_canConfirm) return;
     final assignments = <String, String>{
       for (final item in widget.items)
         if (hasSenderDebtorMismatch(
-          quote: _resolvedQuotes[item.transaction.date],
+          quote: _resolvedRoles[item.matchId]?.debtors != null
+              ? ReconciliationDebtQuote(
+                  items: _resolvedRoles[item.matchId]!.debtors!,
+                )
+              : _resolvedQuotes[item.transaction.date],
           payerRoles: _resolvedRoles,
           unitId: item.matchedUnitId,
           matchId: item.matchId,
@@ -221,7 +317,7 @@ class _ReconciliationConfirmationBodyState
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _ConfirmationHeader(
+              ReconciliationConfirmationHeader(
                 icon: single != null
                     ? Icons.verified_user_outlined
                     : Icons.check_circle_outline,
@@ -244,12 +340,13 @@ class _ReconciliationConfirmationBodyState
                 subtitle: const Text(
                   'Açıklama tek başına bu işlemi seçmez.',
                 ),
-                onChanged: (value) => setState(
-                  () => _settlesOwnerCapitalDues = value ?? false,
-                ),
+                onChanged: (value) => setState(() {
+                  _settlesOwnerCapitalDues = value ?? false;
+                  _refreshTrackedRoles();
+                }),
               ),
               if (single != null)
-                _SingleItemCard(
+                ReconciliationSingleItemCard(
                   item: single,
                   displayName: _singleDisplayName,
                   occupant: _singleNames?.occupant,
@@ -259,7 +356,7 @@ class _ReconciliationConfirmationBodyState
                   onMove: (role) => _onMove(single.matchId, role),
                 )
               else ...[
-                _BatchItemsSummary(
+                ReconciliationBatchItemsSummary(
                   items: widget.items,
                   quoteFor: _trackedQuoteFor,
                   payerRoles: _trackedPayerRoles,
@@ -295,6 +392,59 @@ class _ReconciliationConfirmationBodyState
                       ),
                     ),
                   ],
+                ),
+              ],
+              if (_movedTo.isNotEmpty && _previewLoading) ...[
+                const SizedBox(height: AppSpacing.md),
+                Row(
+                  children: [
+                    const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        'Borçlu ataması doğrulanıyor…',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: AppColors.textSecondary(context),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ] else if (_movedTo.isNotEmpty && _previewError) ...[
+                const SizedBox(height: AppSpacing.md),
+                SpGuidanceCard(
+                  icon: Icons.warning_amber_rounded,
+                  tone: SpTone.danger,
+                  tonedBorder: true,
+                  title: 'Borçlu ataması doğrulanamadı',
+                  message:
+                      'Seçilen borçlu ataması sunucudan doğrulanamadığı için onay bekletildi. Tekrar deneyebilir veya atamayı kaldırabilirsiniz.',
+                  action: Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.sm,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      if (widget.reloadPayerRoles != null)
+                        SpTonalButton(
+                          id: 'reconciliation_preview_retry',
+                          label: 'Tekrar Dene',
+                          icon: Icons.refresh,
+                          tone: SpTone.info,
+                          onPressed: _retryPreview,
+                        ),
+                      SpTonalButton(
+                        id: 'reconciliation_preview_clear_assignment',
+                        label: 'Atamayı Kaldır',
+                        icon: Icons.close,
+                        tone: SpTone.warning,
+                        onPressed: _clearAssignments,
+                      ),
+                    ],
+                  ),
                 ),
               ],
               const SizedBox(height: 18),
@@ -370,7 +520,7 @@ class _ReconciliationConfirmationBodyState
                   const SizedBox(width: 12),
                   Expanded(
                     child: ElevatedButton.icon(
-                      onPressed: _confirm,
+                      onPressed: _canConfirm ? _confirm : null,
                       icon: const Icon(Icons.check, size: 16),
                       label: Text(
                         single != null
@@ -396,301 +546,6 @@ class _ReconciliationConfirmationBodyState
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _ConfirmationHeader extends StatelessWidget {
-  const _ConfirmationHeader({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: AppColors.accentGreen.withValues(alpha: 0.15),
-            borderRadius: BorderRadius.circular(AppRadius.control),
-          ),
-          child: Icon(icon, color: AppColors.accentGreen, size: 24),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: TextStyle(
-                  color: AppColors.textPrimary(context),
-                  fontSize: Theme.of(context).textTheme.bodyLarge!.fontSize,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                style: TextStyle(
-                  color: AppColors.textSecondary(context),
-                  fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _SingleItemCard extends StatelessWidget {
-  const _SingleItemCard({
-    required this.item,
-    required this.displayName,
-    required this.occupant,
-    required this.quote,
-    required this.payerRoles,
-    required this.movedTo,
-    required this.onMove,
-  });
-
-  final ReconciliationQueueItem item;
-  final String displayName;
-  final String? occupant;
-  final Future<ReconciliationDebtQuote?> quote;
-  final Future<Map<String, ReconciliationPayer>> payerRoles;
-  final String? movedTo;
-  final ValueChanged<String?> onMove;
-
-  @override
-  Widget build(BuildContext context) {
-    final txn = item.transaction;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.surface(context),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border(context)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Flexible(
-                child: Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  runSpacing: 4,
-                  children: [
-                    const Icon(
-                      Icons.apartment,
-                      color: AppColors.accentCyan,
-                      size: 16,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      item.matchedUnitDesc,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
-                      ),
-                    ),
-                    Text(
-                      ' • $displayName',
-                      style: TextStyle(
-                        color: AppColors.textSecondary(context),
-                        fontSize: Theme.of(
-                          context,
-                        ).textTheme.bodySmall!.fontSize,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Flexible(
-                child: Text(
-                  formatTry(txn.amount),
-                  style: TextStyle(
-                    color: AppColors.successText(context),
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (occupant != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                'Daire sakini: $occupant',
-                style: TextStyle(
-                  color: AppColors.textSecondary(context),
-                  fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
-                ),
-              ),
-            ),
-          if (item.matchedUnitId case final unitId?)
-            MatchedDebtPanel(
-              quote: quote,
-              unitId: unitId,
-              paying: txn.amount,
-              matchId: item.matchId,
-              payerRoles: payerRoles,
-              movedTo: movedTo,
-              onMove: onMove,
-              actionIdPrefix: 'confirm_apply_other_',
-              estimate: (owed) => Text(
-                'Tahmini: ${describeReconciliationAllocation(item, owed: owed)}',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: AppColors.textSecondary(context),
-                ),
-              ),
-            ),
-          const SizedBox(height: 6),
-          Text(
-            txn.description,
-            style: TextStyle(
-              color: AppColors.textSecondary(context),
-              fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _BatchItemsSummary extends StatelessWidget {
-  const _BatchItemsSummary({
-    required this.items,
-    required this.quoteFor,
-    required this.payerRoles,
-    required this.movedTo,
-    required this.onMove,
-  });
-
-  final List<ReconciliationQueueItem> items;
-  final Future<ReconciliationDebtQuote?> Function(DateTime) quoteFor;
-  final Future<Map<String, ReconciliationPayer>> payerRoles;
-  final Map<String, String> movedTo;
-  final void Function(String matchId, String? role) onMove;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppColors.surface(context),
-        borderRadius: BorderRadius.circular(AppRadius.control),
-        border: Border.all(color: AppColors.border(context)),
-      ),
-      // Every match stays visible: the dialog body scrolls, not this list.
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: List.generate(items.length, (i) {
-          final item = items[i];
-          final names = reconciliationPayerNames(item);
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (i > 0) Divider(color: AppColors.border(context), height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Flexible(
-                    child: Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      runSpacing: 4,
-                      children: [
-                        const Icon(
-                          Icons.apartment,
-                          size: 14,
-                          color: AppColors.accentCyan,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          item.matchedUnitDesc,
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: Theme.of(
-                              context,
-                            ).textTheme.bodySmall!.fontSize,
-                          ),
-                        ),
-                        if (names.payer != null)
-                          Text(
-                            ' • ${names.payer}',
-                            style: TextStyle(
-                              color: AppColors.textSecondary(context),
-                              fontSize: Theme.of(
-                                context,
-                              ).textTheme.bodySmall!.fontSize,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  Flexible(
-                    child: Text(
-                      formatTry(item.transaction.amount),
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: Theme.of(
-                          context,
-                        ).textTheme.bodySmall!.fontSize,
-                        color: AppColors.successText(context),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              if (names.occupant != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Text(
-                    'Daire sakini: ${names.occupant}',
-                    style: TextStyle(
-                      color: AppColors.textSecondary(context),
-                      fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
-                    ),
-                  ),
-                ),
-              if (item.matchedUnitId case final unitId?)
-                MatchedDebtPanel(
-                  quote: quoteFor(item.transaction.date),
-                  earlier: earlierLines(items, item, movedTo),
-                  unitId: unitId,
-                  paying: item.transaction.amount,
-                  matchId: item.matchId,
-                  payerRoles: payerRoles,
-                  movedTo: movedTo[item.matchId],
-                  onMove: (role) => onMove(item.matchId, role),
-                  actionIdPrefix: 'confirm_apply_other_',
-                  estimate: (owed) => Text(
-                    'Tahmini: ${describeReconciliationAllocation(item, owed: owed)}',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppColors.textSecondary(context),
-                    ),
-                  ),
-                ),
-            ],
-          );
-        }),
       ),
     );
   }
